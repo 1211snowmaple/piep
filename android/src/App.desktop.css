@@ -30,9 +30,9 @@
   }
 }
 
-/* 日本語は文節で折る。デスクトップ版 05-frontend の決まり。本文と機械の文字列は下で戻す。 */
-body { word-break: auto-phrase; line-break: strict; }
-code, textarea{ word-break: normal; overflow-wrap: anywhere; }
+/* 日本語はベタ組みで禁則だけ守る。デスクトップ版 05-frontend の決まり。機械の文字列は下でどこでも折る。 */
+body { line-break: strict; }
+code, textarea{ overflow-wrap: anywhere; }
 body, .app-shell, .main-column { background: var(--piep-bg); color: var(--piep-text); }
 button, input, select, textarea { font-family: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--piep-blue); outline-offset: 2px; }
@@ -172,7 +172,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .cover-sigil i[data-on] { background: currentColor; }
 .cover-caption { display: flex; min-height: 0; flex-direction: column; gap: 2px; margin-top: auto; }
 .cover-caption small { overflow: hidden; color: hsl(var(--work-cover-hue) 25% 38%); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.cover-caption > span { overflow: hidden; display: -webkit-box; font-size: 9px; font-weight: 700; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 4; word-break: auto-phrase; }
+.cover-caption > span { overflow: hidden; display: -webkit-box; font-size: 9px; font-weight: 700; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .cover-caption > span[data-scale="lg"] { font-size: 11px; -webkit-line-clamp: 3; }
 .cover-caption > span[data-scale="sm"] { font-size: 8px; -webkit-line-clamp: 5; }
 @media (min-width: 721px) { .cover-caption > span { font-size: 11.5px; } .cover-caption > span[data-scale="lg"] { font-size: 14px; } .cover-caption > span[data-scale="sm"] { font-size: 10px; } }

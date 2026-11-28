@@ -24,23 +24,19 @@ body,
 
 body {
   background: var(--piep-bg);
-  /* 日本語の折り返しを、文節の切れ目に寄せる。
-     既定の `normal` は CJK をどの文字の間でも折るので、
-     「入れられま／す。」「キモデブ／が溺愛されて」のように
-     読みの単位を割って改行していた。表紙の見出しだけは前から
-     こうしていたが、棚のカードにも説明文にも同じことが要る。 */
-  word-break: auto-phrase;
+  /* 日本語はベタ組みで行の端まで詰め、禁則だけ守る（句読点や小さい「ッ」を行頭に置かない）。
+     文節で折ると（`auto-phrase`）、文節ごと次の行へ送るぶん行の右に 2〜3 字の空きができ、
+     行もそろわなかった。 */
   line-break: strict;
 }
 
 /* 折る場所の無い長い文字列 — 保存先のパス、URL、識別子 — は例外。
-   文節では折れないので、どこでも折れるようにしないと枠を突き破る。 */
+   英数字の続きは単語の中で折れないので、どこでも折れるようにしないと枠を突き破る。 */
 code,
 kbd,
 samp,
 pre,
 .break-anywhere {
-  word-break: normal;
   overflow-wrap: anywhere;
 }
 
@@ -500,7 +496,6 @@ textarea { scrollbar-gutter: stable; }
   letter-spacing: -0.01em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
-  word-break: auto-phrase;
 }
 .work-cover__empty-title[data-scale="lg"] { font-size: 15px; -webkit-line-clamp: 3; }
 .work-cover__empty-title[data-scale="sm"] { font-size: 11px; -webkit-line-clamp: 5; }

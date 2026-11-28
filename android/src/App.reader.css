@@ -131,8 +131,6 @@
 .reader-enter--prev { animation: reader-enter-prev .16s ease-out; }
 
 /* 下の面。進み具合は常に小さく出し、操作部はメニューと一緒に出す。 */
-/* 小説の本文は行末をそろえたいので、文節で折らない。 */
-.reader-scroll, .reading-paper { word-break: normal; }
 .reader-bottom { position: relative; flex: none; z-index: 20; }
 .reader-status { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: calc(26px + var(--piep-safe-bottom)); padding: 0 16px var(--piep-safe-bottom); background: var(--reader-bg); color: var(--reader-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 /* メニューの進捗と同じ数字を二か所に出さない。 */
