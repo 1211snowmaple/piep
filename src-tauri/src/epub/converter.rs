@@ -9,6 +9,7 @@
 use crate::epub::intermediate::*;
 use crate::epub::meta;
 use crate::epub::xhtml;
+use piep_reader_render::image_reference::{image_references, ImageReference, ImageTarget};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -459,11 +460,14 @@ fn pixiv_text_to_html(text: &str, chapter_seq: &mut usize, page_count: usize) ->
         }
         pending_blank = false;
 
+        let mut images = image_references(trimmed).peekable();
+
         // [chapter: タイトル] → 見出し
         if let Some(chapter_title) = trimmed
             .trim()
             .strip_prefix("[chapter:")
             .and_then(|rest| rest.strip_suffix(']'))
+            .filter(|_| images.peek().is_none())
         {
             *chapter_seq += 1;
             let id = format!("chapter-{:03}", chapter_seq);
@@ -484,57 +488,46 @@ fn pixiv_text_to_html(text: &str, chapter_seq: &mut usize, page_count: usize) ->
             continue;
         }
 
-        // [pixivimage:xxxxx] → 挿絵
-        if let Some(reference) = bracketed(trimmed.trim(), "[pixivimage:") {
-            // "12345-2" は作品 12345 の 2 枚目。ファイル名は 0 起点で付く。
-            let (illust_id, page) = match reference.split_once('-') {
-                Some((id, page)) => (id, page.parse::<usize>().ok()),
-                None => (reference, Some(1)),
-            };
-            if !illust_id.chars().all(|ch| ch.is_ascii_digit()) || page.is_none_or(|page| page == 0)
-            {
-                html.push_str(&format!(
-                    "<p>挿絵 {} は参照できません</p>\n",
-                    xhtml::escape_text(reference)
-                ));
-                continue;
-            }
-            let page = page.unwrap() - 1;
-            html.push_str(&illustration_html(
-                &format!("{}_p{}", illust_id, page),
-                &format!("挿絵 {}", reference),
-            ));
+        if let Some(image) = images
+            .peek()
+            .filter(|image| image.target.is_some() && image.raw == trimmed.trim())
+        {
+            html.push_str("<div class=\"illustration\">");
+            html.push_str(&illustration_html(image));
+            html.push_str("</div>\n");
             continue;
         }
 
-        // [uploadedimage:xxxxx] → 本文に挿入された画像
-        if let Some(reference) = bracketed(trimmed.trim(), "[uploadedimage:") {
-            html.push_str(&illustration_html(
-                reference,
-                &format!("画像 {}", reference),
+        html.push_str("<p>");
+        let mut cursor = 0;
+        for image in images {
+            html.push_str(&inline_pixiv_notation(
+                &trimmed[cursor..image.range.start],
+                page_count,
             ));
-            continue;
+            html.push_str(&illustration_html(&image));
+            cursor = image.range.end;
         }
-
-        html.push_str(&format!(
-            "<p>{}</p>\n",
-            inline_pixiv_notation(trimmed, page_count)
-        ));
+        html.push_str(&inline_pixiv_notation(&trimmed[cursor..], page_count));
+        html.push_str("</p>\n");
     }
 
     RenderedText { html, chapters }
 }
 
-fn bracketed<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
-    line.strip_prefix(prefix)?.strip_suffix(']')
-}
-
 /// 挿絵一枚分のマークアップ。参照先はビルダーが実ファイルへ解決する。
-fn illustration_html(reference: &str, alt: &str) -> String {
+fn illustration_html(reference: &ImageReference<'_>) -> String {
+    let (name, alt) = match reference.target {
+        Some(target @ ImageTarget::Illustration { .. }) => {
+            (target.asset_stem(), format!("挿絵 {}", reference.spec()))
+        }
+        Some(ImageTarget::Uploaded { id }) => (id.to_owned(), format!("画像 {id}")),
+        None => return format!("{}（参照できません）", xhtml::escape_text(reference.raw)),
+    };
     format!(
-        "<div class=\"illustration\"><img src=\"../images/{}.jpg\" alt=\"{}\" /></div>\n",
-        xhtml::escape_attr(reference),
-        xhtml::escape_attr(alt)
+        "<img src=\"../images/{}.jpg\" alt=\"{}\" />",
+        xhtml::escape_attr(&name),
+        xhtml::escape_attr(&alt)
     )
 }
 
@@ -1359,11 +1352,33 @@ mod tests {
     }
 
     #[test]
+    fn pixiv_inline_illustrations_keep_surrounding_text_in_order() {
+        let manifest = pixiv("前 & [pixivimage:555-2]中[uploadedimage:456]後");
+        let html = &manifest.content.pages[0].html_content;
+        assert!(
+            html.contains("前 &amp; <img src=\"../images/555_p1.jpg\""),
+            "{html}"
+        );
+        assert!(
+            html.contains(" />中<img src=\"../images/456.jpg\""),
+            "{html}"
+        );
+        assert!(html.contains(" />後</p>"), "{html}");
+    }
+
+    #[test]
     fn invalid_pixiv_page_does_not_point_at_the_first_image() {
-        let manifest = pixiv("[pixivimage:555-0]\n[pixivimage:id=555]");
+        let manifest = pixiv("[pixivimage:555-0]\n[pixivimage:id=555]\n前[uploadedimage:456-2]後");
         let html = &manifest.content.pages[0].html_content;
         assert!(!html.contains("../images/555_p0.jpg"), "{html}");
         assert!(html.contains("参照できません"), "{html}");
+        assert!(!html.contains("<img"), "{html}");
+        assert!(html.contains("[pixivimage:555-0]"), "{html}");
+        assert!(html.contains("[pixivimage:id=555]"), "{html}");
+        assert!(
+            html.contains("前[uploadedimage:456-2]（参照できません）後"),
+            "{html}"
+        );
     }
 
     #[test]

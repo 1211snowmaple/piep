@@ -1,0 +1,15 @@
+[
+  {"raw":"[pixivimage:123]", "kind":"pixivimage", "id":"123", "linkId":"123"},
+  {"raw":"[pixivimage:123-02]", "kind":"pixivimage", "id":"123", "page":"2", "linkId":"123"},
+  {"raw":"[pixivimage:123-18446744073709551615]", "kind":"pixivimage", "id":"123", "page":"18446744073709551615", "linkId":"123"},
+  {"raw":"[uploadedimage:456]", "kind":"uploadedimage", "id":"456"},
+  {"raw":"[pixivimage:123-00]", "kind":"pixivimage", "linkId":"123", "issue":"0ページ目"},
+  {"raw":"[pixivimage:123-18446744073709551616]", "kind":"pixivimage", "linkId":"123", "issue":"ページの指定"},
+  {"raw":"[pixivimage:id=123]", "kind":"pixivimage", "linkId":"123", "issue":"指定方法"},
+  {"raw":"[pixivimage:１２３]", "kind":"pixivimage"},
+  {"raw":"[pixivimage:123-２]", "kind":"pixivimage"},
+  {"raw":"[pixivimage:]", "kind":"pixivimage"},
+  {"raw":"[pixivimage:123-+2]", "kind":"pixivimage"},
+  {"raw":"[uploadedimage:456-2]", "kind":"uploadedimage"},
+  {"raw":"[uploadedimage:abc]", "kind":"uploadedimage"}
+]
