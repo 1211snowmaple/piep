@@ -354,6 +354,24 @@ pub(crate) async fn save_folder_to_shelf(
     .await
 }
 
+/// 保存を確定した作品の後の処理。取り寄せた保存も保存フォルダーの再取り込みも、ここを通す。
+/// 検索の索引は一度だけ同期し、まとまりの提案が使う本文リンクを各作品の保存した版から取り直し、
+/// 意味検索の同期を予約する。どれも失敗しても保存は取り消さない（記録だけする）。
+pub(crate) fn after_saves(library: Arc<Library>, works: &[LibraryId]) {
+    if works.is_empty() {
+        return;
+    }
+    if let Err(error) = library.sync_search_index(&mut |_, _| {}) {
+        log::error!("保存した作品を検索の索引へ入れられません: {error}");
+    }
+    for &work in works {
+        if let Err(error) = library.refresh_shelf_work_links(work) {
+            log::warn!("保存した作品の本文リンクを取れません: {error}");
+        }
+    }
+    crate::commands::library_health::schedule_semantic_sync(library);
+}
+
 /// 取り寄せた応答を棚へ保存する。
 #[cfg(test)]
 pub(super) async fn save_to_shelf(
@@ -724,14 +742,7 @@ pub(super) async fn save_to_shelf_as(
         let library = Arc::clone(&library);
         let work = result.entity_id;
         blocking(move || {
-            if let Err(error) = library.sync_search_index(&mut |_, _| {}) {
-                log::error!("保存した作品を検索の索引へ入れられません: {error}");
-            }
-            // まとまりの提案が使う本文リンクを、保存した版から取り直す。
-            if let Err(error) = library.refresh_shelf_work_links(work) {
-                log::warn!("保存した作品の本文リンクを取れません: {error}");
-            }
-            crate::commands::library_health::schedule_semantic_sync(library);
+            after_saves(library, &[work]);
             Ok(())
         })
         .await?;

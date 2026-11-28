@@ -254,6 +254,7 @@ pub(crate) async fn reimport_into_shelf(
         imported: 0,
         skipped: Vec::new(),
     };
+    let mut saved_works = Vec::new();
     for work in works {
         let mut saved = 0;
         let mut failure = None;
@@ -274,7 +275,12 @@ pub(crate) async fn reimport_into_shelf(
             )
             .await
             {
-                Ok(_) => saved += 1,
+                Ok(id) => {
+                    saved += 1;
+                    if !saved_works.contains(&id) {
+                        saved_works.push(id);
+                    }
+                }
                 Err(error) => {
                     failure = Some(format!("{}: {error}", version.display()));
                     break;
@@ -290,13 +296,10 @@ pub(crate) async fn reimport_into_shelf(
                 .push(format!("{}/{}（{reason}）", work.source, work.key));
         }
     }
-    if outcome.imported > 0 {
+    if !saved_works.is_empty() {
         let library = Arc::clone(&library);
         tokio::task::spawn_blocking(move || {
-            if let Err(error) = library.sync_search_index(&mut |_, _| {}) {
-                log::error!("取り込んだ作品を検索の索引へ入れられません: {error}");
-            }
-            crate::commands::library_health::schedule_semantic_sync(library);
+            crate::commands::downloader::shelf::after_saves(library, &saved_works);
         })
         .await
         .map_err(|e| e.to_string())?;

@@ -195,3 +195,38 @@ async fn a_work_saved_another_way_after_the_reimport_is_left_alone() {
     assert_eq!(again.imported, 0);
     assert_eq!(card_version(&library, "7"), 2);
 }
+
+/// 再取り込みも、取り寄せた保存と同じ後の処理を通る。本文のリンクから、まとまりの
+/// 提案が使う作品のつながりが入る（以前は索引だけを更新していた）。
+#[tokio::test]
+async fn reimported_works_get_their_body_links_like_fetched_saves() {
+    let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+    let storage = temp.0.join("downloads");
+    let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+    version(
+        &storage,
+        "11",
+        1,
+        "前編です。\n次の話 https://www.pixiv.net/novel/show.php?id=12\n",
+    );
+    version(&storage, "12", 1, "後編です。");
+
+    let outcome = reimport_into_shelf(Arc::clone(&library), storage)
+        .await
+        .unwrap();
+    assert_eq!(outcome.imported, 2);
+    let first = library.work_by_key("pixiv", "11").unwrap().unwrap();
+    let second = library.work_by_key("pixiv", "12").unwrap().unwrap();
+    let conn = library.reader().unwrap();
+    let linked: Vec<Vec<u8>> = conn
+        .prepare(
+            "SELECT l.to_work_id FROM work_links l WHERE l.from_work_id=?1
+             AND EXISTS(SELECT 1 FROM link_evidence e WHERE e.link_id=l.id)",
+        )
+        .unwrap()
+        .query_map([first.as_bytes().as_slice()], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(linked, vec![second.as_bytes().to_vec()]);
+}
