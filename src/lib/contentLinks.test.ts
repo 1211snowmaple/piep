@@ -1,5 +1,34 @@
 import { describe, expect, it } from "vitest";
 import { contentLinkTarget } from "@/lib/contentLinks";
+import { describeDownloadTarget } from "@/features/browser/downloadCandidates";
+import { classifyWorkUrl } from "@shared/contentLinkTarget";
+import workUrls from "@shared/workUrls.test.json";
+
+it.each(workUrls as [string, ["pixiv" | "fanbox", "novel" | "post", string] | null][])(
+  "作品 URL を共通の例に従って判定する（%s）",
+  (url, expected) => {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(url);
+    } catch {
+      // URL として解釈できない例も共通の試験に含める。
+    }
+    const classified = parsed ? classifyWorkUrl(parsed) : null;
+    expect(classified ? [classified.source, classified.kind, classified.id] : null).toEqual(expected);
+    const link = contentLinkTarget(url);
+    const download = describeDownloadTarget(url);
+    const work = link?.kind === "work" ? link : null;
+    const single = download.kind === "pixiv_single" || download.kind === "fanbox_single" ? download : null;
+    if (expected) {
+      const [source, , id] = expected;
+      expect(work).toEqual({ kind: "work", source, sourceId: id });
+      expect(single).toEqual({ kind: `${source}_single`, id });
+    } else {
+      expect(work).toBeNull();
+      expect(single).toBeNull();
+    }
+  },
+);
 
 describe("what a link inside saved text names", () => {
   it("reads pixiv's own app scheme, which is what its captions are written with", () => {

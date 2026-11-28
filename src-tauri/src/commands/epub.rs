@@ -1584,12 +1584,12 @@ pub async fn preview_epub_template(
         None => None,
     };
 
-    let entries = preview_nav_entries(&manifest, &settings);
+    let entries = crate::epub::builder::nav_entries(&manifest, &settings);
     let nav = renderer.render_nav(
         &manifest,
         &entries,
         cover.is_some(),
-        Some("text/page_001.xhtml"),
+        crate::epub::builder::first_page_href(&manifest).as_deref(),
     )?;
     let ncx = settings
         .include_ncx
@@ -1667,58 +1667,6 @@ fn preview_page_html(page: &EpubPage, manifest: &EpubManifest) -> String {
         return crate::epub::xhtml::sanitize_fragment(&truncated);
     }
     html
-}
-
-fn preview_nav_entries(
-    manifest: &EpubManifest,
-    settings: &TemplateSettings,
-) -> Vec<crate::epub::template::NavEntry> {
-    use crate::epub::template::NavEntry;
-    let mut entries = Vec::new();
-    let mut order = 0u32;
-    if settings.include_info_page {
-        order += 1;
-        entries.push(NavEntry {
-            id: "info".into(),
-            order,
-            href: "text/info.xhtml".into(),
-            title: settings
-                .strings
-                .get("INFO_TITLE")
-                .cloned()
-                .unwrap_or_else(|| "作品情報".into()),
-            children: Vec::new(),
-        });
-    }
-    for page in &manifest.content.pages {
-        order += 1;
-        let page_order = order;
-        let href = format!("text/page_{:03}.xhtml", page.order);
-        let mut children = Vec::new();
-        if settings.chapter_toc {
-            for chapter in &page.chapters {
-                order += 1;
-                children.push(NavEntry {
-                    id: chapter.id.clone(),
-                    order,
-                    href: format!("{}#{}", href, chapter.id),
-                    title: chapter.title.clone(),
-                    children: Vec::new(),
-                });
-            }
-        }
-        entries.push(NavEntry {
-            id: format!("page-{:03}", page.order),
-            order: page_order,
-            href,
-            title: page
-                .title
-                .clone()
-                .unwrap_or_else(|| format!("ページ {}", page.order)),
-            children,
-        });
-    }
-    entries
 }
 
 /// プレビューに埋める小さな画像。

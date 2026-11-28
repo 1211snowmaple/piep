@@ -18,12 +18,52 @@ export function normalizeContentLinkUrl(raw: string): string {
   return `https://www.pixiv.net/${path}${query}${fragment}`;
 }
 
+export function isSourceHost(hostname: string, domain: string): boolean {
+  return hostname === domain || hostname.endsWith(`.${domain}`);
+}
+
+export function sourcePath(pathname: string): string {
+  return pathname.replace(/^\/(?:ja|en|ko|zh-cn|zh-tw)\//, "/");
+}
+
+function isSourceHttpsUrl(url: URL): boolean {
+  return url.protocol === "https:" && !url.port && !url.username && !url.password;
+}
+
+function isWorkId(id: string | null | undefined): id is string {
+  return typeof id === "string" && id.length >= 1 && id.length <= 20 && !/\D/.test(id);
+}
+
+export type WorkUrlTarget =
+  | { source: "pixiv"; kind: "novel"; id: string }
+  | { source: "fanbox"; kind: "post"; id: string };
+
+/** 取得元の作品ページを判定する。アプリ向けのリンクは呼び出し側で正規化する。 */
+export function classifyWorkUrl(url: URL): WorkUrlTarget | null {
+  if (!isSourceHttpsUrl(url)) return null;
+  const path = sourcePath(url.pathname).replace(/\/$/, "");
+
+  if (isSourceHost(url.hostname, "pixiv.net")) {
+    const id = path === "/novel/show.php"
+      ? url.searchParams.get("id")
+      : path.match(/^\/novels\/([^/]+)$/)?.[1];
+    if (isWorkId(id)) return { source: "pixiv", kind: "novel", id };
+  }
+
+  if (isSourceHost(url.hostname, "fanbox.cc")) {
+    const id = path.match(/^\/(?:@[^/]+\/)?posts\/([^/]+)$/)?.[1];
+    if (isWorkId(id)) return { source: "fanbox", kind: "post", id };
+  }
+
+  return null;
+}
+
 export type ContentLinkTarget =
   | { kind: "work"; source: string; sourceId: string }
   | { kind: "person"; source: string; sourceKey: string }
   | { kind: "series"; source: string; sourceKey: string };
 
-/** The creator subdomain, when a FANBOX address carries one. */
+/** FANBOX の URL が指すクリエイター。 */
 function fanboxCreator(url: URL): string | null {
   const host = url.hostname.replace(/^www\./, "");
   if (host.endsWith(".fanbox.cc")) return host.slice(0, -".fanbox.cc".length) || null;
@@ -31,23 +71,20 @@ function fanboxCreator(url: URL): string | null {
   return inPath?.[1] ?? null;
 }
 
-/**
- * What a link inside saved text names, if it names anything the app holds.
- *
- * pixiv writes its own captions with `pixiv://` deep links for the app, so the
- * addresses that most want resolving are the ones a browser cannot open either.
- */
+/** 保存した本文のリンクが指す作品・作者・シリーズを読む。 */
 export function contentLinkTarget(raw: string): ContentLinkTarget | null {
   let url: URL;
   try {
-    url = new URL(normalizeContentLinkUrl(raw.trim()));
+    url = new URL(normalizeContentLinkUrl(raw));
   } catch {
     return null;
   }
   // 取得元の内部リンクとして扱うのは、ブラウザで同じサービスへ安全に渡せる
   // 形だけ。`http:` や資格情報付きの見た目だけ FANBOX の URL を、手元の作品へ
   // 解決して本物らしく見せない。
-  if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+  if (!isSourceHttpsUrl(url)) return null;
+  const work = classifyWorkUrl(url);
+  if (work) return { kind: "work", source: work.source, sourceId: work.id };
   const host = url.hostname.replace(/^www\./, "");
 
   if (host === "pixiv.net") {
@@ -55,16 +92,10 @@ export function contentLinkTarget(raw: string): ContentLinkTarget | null {
     if (series) return { kind: "series", source: "pixiv", sourceKey: series[1] };
     const user = url.pathname.match(/^\/(?:[a-z]{2}\/)?users\/(\d+)/);
     if (user) return { kind: "person", source: "pixiv", sourceKey: user[1] };
-    const novelId = url.pathname.match(/^\/(?:[a-z]{2}\/)?novel\/show\.php$/) ? url.searchParams.get("id") : null;
-    const novelPath = url.pathname.match(/^\/(?:[a-z]{2}\/)?novels?\/(\d+)/);
-    const id = novelId ?? novelPath?.[1];
-    if (id && /^\d+$/.test(id)) return { kind: "work", source: "pixiv", sourceId: id };
     return null;
   }
 
   if (host === "fanbox.cc" || host.endsWith(".fanbox.cc")) {
-    const post = url.pathname.match(/\/posts\/(\d+)/);
-    if (post) return { kind: "work", source: "fanbox", sourceId: post[1] };
     const creator = fanboxCreator(url);
     if (creator) return { kind: "person", source: "fanbox", sourceKey: creator };
     return null;

@@ -624,14 +624,6 @@ fn illust_pages_from_urls(
     Ok(serde_json::json!({"illustId": id, "pages": pages}))
 }
 
-pub fn extract_novel_id(url: &str) -> Option<String> {
-    let re = Regex::new(r"novel/show\.php\?id=(\d+)|novels/(\d+)").unwrap();
-    if let Some(cap) = re.captures(url) {
-        return cap.get(1).or(cap.get(2)).map(|m| m.as_str().to_string());
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::{

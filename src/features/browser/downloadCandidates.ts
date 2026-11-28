@@ -1,4 +1,4 @@
-import { normalizeContentLinkUrl } from "@shared/contentLinkTarget";
+import { classifyWorkUrl, isSourceHost, normalizeContentLinkUrl, sourcePath } from "@shared/contentLinkTarget";
 
 export interface SavedSourceTarget {
   source: "pixiv" | "fanbox";
@@ -98,14 +98,6 @@ function sourceUrl(raw: string): URL | null {
   }
 }
 
-function isSourceHost(hostname: string, domain: string): boolean {
-  return hostname === domain || hostname.endsWith(`.${domain}`);
-}
-
-function sourcePath(pathname: string): string {
-  return pathname.replace(/^\/(?:ja|en|ko|zh-cn|zh-tw)\//, "/");
-}
-
 function isSourceId(value: string | null | undefined): value is string {
   return Boolean(value && /^\d+$/.test(value));
 }
@@ -153,23 +145,21 @@ export function describeDownloadTarget(url: string): DownloadTarget {
   const parsed = sourceUrl(url);
   if (!parsed) return none;
   const path = sourcePath(parsed.pathname);
+  const work = classifyWorkUrl(parsed);
 
+  if (work?.kind === "novel") return { kind: "pixiv_single", id: work.id };
   if (isSourceHost(parsed.hostname, "pixiv.net")) {
     const seriesId = path.match(/^\/novel\/series\/(\d+)\/?$/)?.[1]
       ?? (path === "/novel/series/show.php" ? parsed.searchParams.get("id") : null);
     if (isSourceId(seriesId)) return { kind: "pixiv_series", id: seriesId };
     const userId = path.match(/^\/users\/(\d+)(?:\/novels)?\/?$/)?.[1];
     if (userId) return { kind: "pixiv_user", id: userId };
-    const novelId = path.match(/^\/novels\/(\d+)\/?$/)?.[1]
-      ?? (path === "/novel/show.php" ? parsed.searchParams.get("id") : null);
-    if (isSourceId(novelId)) return { kind: "pixiv_single", id: novelId };
   }
 
   if (isSourceHost(parsed.hostname, "fanbox.cc")) {
     const creatorSegment = fanboxCreatorSegment(parsed);
     if (creatorSegment !== undefined && !validFanboxCreatorId(creatorSegment)) return none;
-    const postId = path.match(/^\/(?:@[^/]+\/)?posts\/(\d+)\/?$/)?.[1];
-    if (postId) return { kind: "fanbox_single", id: postId };
+    if (work?.kind === "post") return { kind: "fanbox_single", id: work.id };
     const creatorPage = /^\/(?:@[^/]+\/?)?$/.test(path)
       || /^\/(?:@[^/]+\/)?(?:posts|plans|about)\/?$/.test(path);
     if (creatorSegment && creatorPage) return { kind: "fanbox_creator", id: creatorSegment.toLowerCase() };
