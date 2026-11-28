@@ -235,11 +235,9 @@ pub fn load_shelf_manifest(
     let added_images = edit
         .map(|edit| apply_edited_source(&provider, &mut data, edit))
         .unwrap_or_default();
-    crate::downloader::asset_downloader::inject_local_paths(
-        &mut data,
-        "data_assets",
-        provider == "fanbox",
-    );
+    let targets =
+        crate::downloader::asset_downloader::extract_download_targets(&data, provider == "fanbox")?;
+    targets.inject_local_paths(&mut data, "data_assets");
     if let Some(cover) = cover {
         data["localCoverPath"] = serde_json::Value::String(cover.to_string_lossy().into_owned());
     }

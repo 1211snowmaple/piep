@@ -9,6 +9,9 @@ use super::{
     fetched_has_material_content, work_save_mutex,
 };
 use crate::commands::shelf::Shelf;
+use crate::downloader::asset_downloader::{
+    download_and_link_assets, extract_download_targets, fanbox_former_file_names, DownloadTargets,
+};
 use crate::library::{
     asset_reference, EntityKind, Library, LibraryId, ResourceReference, ResourceScope, StagedAsset,
     WorkSave,
@@ -79,15 +82,6 @@ pub(super) async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
-/// 取得元の画像・添付の種類（保存フォルダーと同じ名前）。
-fn target_role(sub_folder: &str) -> &'static str {
-    match sub_folder {
-        "illustrations" => "illustration",
-        "cover" => "cover",
-        _ => "file",
-    }
-}
-
 fn slot_of(reference: &ResourceReference) -> Option<&str> {
     match reference {
         ResourceReference::Media { slot } | ResourceReference::File { slot } => Some(slot),
@@ -145,7 +139,10 @@ pub(in crate::commands) fn unchanged_on_shelf(
     data: &Value,
     source: &str,
 ) -> Result<bool, String> {
-    skip_save_on_shelf(library, work, data, source, false)
+    let Ok(targets) = extract_download_targets(data, source == "fanbox") else {
+        return Ok(false);
+    };
+    skip_save_on_shelf(library, work, data, source, &targets, false)
 }
 
 fn skip_save_on_shelf(
@@ -153,6 +150,7 @@ fn skip_save_on_shelf(
     work: LibraryId,
     data: &Value,
     source: &str,
+    targets: &DownloadTargets,
     respect_repair_limit: bool,
 ) -> Result<bool, String> {
     let fail = |e: crate::library::Error| e.to_string();
@@ -172,7 +170,7 @@ fn skip_save_on_shelf(
     };
     let (old_hash, _, old_updated) = compute_content_details(&previous, source);
     let (new_hash, _, new_updated) = compute_content_details(data, source);
-    if (source == "fanbox" && !repairs::same_source(&previous, data)?)
+    if (source == "fanbox" && !repairs::same_source(&previous, data, targets)?)
         || (source == "pixiv"
             && crate::library::masked_pixiv_metadata(&previous)
                 != crate::library::masked_pixiv_metadata(data))
@@ -208,21 +206,16 @@ fn skip_save_on_shelf(
         .filter(|info| info.file.is_some())
         .filter_map(|info| slot_of(&info.reference).map(str::to_owned))
         .collect();
-    let mut targets = Vec::new();
-    crate::downloader::asset_downloader::extract_download_targets(
-        data,
-        source == "fanbox",
-        &mut targets,
-    );
+    let targets = targets.downloads();
     // 以前の保存名（FANBOX の添付に取得元の ID を付ける前）で持っている版も、同じ添付を持つ。
     let former = if source == "fanbox" {
-        crate::downloader::asset_downloader::fanbox_former_file_names(data)
+        fanbox_former_file_names(data)
     } else {
         HashMap::new()
     };
     let mut complete = true;
-    for target in &targets {
-        let role = target_role(target.sub_folder);
+    for target in targets {
+        let role = target.role();
         let mut names = vec![target.filename.as_str()];
         if role == "file" {
             names.extend(former.get(&target.filename).map(String::as_str));
@@ -262,20 +255,15 @@ fn skip_save_on_shelf(
 }
 
 /// 落とした画像・添付を、保存の入力へ。取得元の URL は応答の指定から引く。
-fn staged_from(dir: &Path, data: &Value, source: &str) -> Result<Vec<StagedAsset>, String> {
-    let mut targets = Vec::new();
-    crate::downloader::asset_downloader::extract_download_targets(
-        data,
-        source == "fanbox",
-        &mut targets,
-    );
-    let origins: HashMap<(&str, String), String> = targets
-        .into_iter()
-        .map(|t| ((target_role(t.sub_folder), t.filename), t.url))
-        .collect();
+fn staged_from(dir: &Path, targets: &DownloadTargets) -> Result<Vec<StagedAsset>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
+    let origins: HashMap<_, _> = targets
+        .downloads()
+        .iter()
+        .map(|t| ((t.role(), t.filename.as_str()), t.url.as_str()))
+        .collect();
     let (mut entries, mut size, mut cover) = (Vec::new(), 0i64, None);
     collect_assets_recursive(dir, &mut entries, &mut size, &mut cover, 0)?;
     // 棚の枠の順は名前で決まる。読み取りの順（ファイルシステム任せ）に左右されないよう並べる。
@@ -284,8 +272,8 @@ fn staged_from(dir: &Path, data: &Value, source: &str) -> Result<Vec<StagedAsset
         .into_iter()
         .map(|asset| StagedAsset {
             url: origins
-                .get(&(asset.asset_type.as_str(), asset.filename.clone()))
-                .cloned(),
+                .get(&(asset.asset_type.as_str(), asset.filename.as_str()))
+                .map(|&url| url.to_owned()),
             role: asset.asset_type,
             name: asset.filename,
             path: PathBuf::from(asset.local_path),
@@ -315,6 +303,7 @@ pub(crate) async fn save_folder_to_shelf(
         return Err("本文も挿絵もありません".into());
     }
     blocking(move || {
+        let targets = extract_download_targets(&data, source == "fanbox")?;
         let request = LibraryId::now_v7();
         library
             .begin_acquisition(request, &source, EntityKind::Work, &key, "reimport")
@@ -328,8 +317,8 @@ pub(crate) async fn save_folder_to_shelf(
                     &crate::library::CaptureSource::Bytes(input),
                 )
                 .map_err(|e| e.to_string())?;
-            let assets = staged_from(&assets, &data, &source)?;
-            let observation = (source == "fanbox").then(|| repairs::observation(&data, &assets));
+            let assets = staged_from(&assets, &targets)?;
+            let observation = (source == "fanbox").then(|| repairs::observation(&targets, &assets));
             let save = WorkSave {
                 request,
                 provider: &source,
@@ -478,11 +467,18 @@ pub(super) async fn save_to_shelf_as(
     let card = |library: Arc<Library>, work: LibraryId| async move {
         blocking(move || library.work_card(work).map_err(|e| e.to_string())).await
     };
+    let is_fanbox = source == "fanbox";
     let mut reader_only = false;
-    if let Some(work) = existing.filter(|_| !upgrade_images) {
+    let candidate = existing.filter(|_| !upgrade_images).and_then(|work| {
+        extract_download_targets(&data, is_fanbox)
+            .ok()
+            .map(|targets| (work, Arc::new(targets)))
+    });
+    if let Some((work, targets)) = candidate {
         let plan = {
             let (library, data, source) = (Arc::clone(&library), data.clone(), source.clone());
-            blocking(move || repairs::save_plan(&library, work, &data, &source)).await?
+            let targets = Arc::clone(&targets);
+            blocking(move || repairs::save_plan(&library, work, &data, &source, &targets)).await?
         };
         let unchanged = match plan {
             repairs::SavePlan::Unchanged => true,
@@ -498,16 +494,11 @@ pub(super) async fn save_to_shelf_as(
                 shelf.forget_derived();
             }
             let card = card(Arc::clone(&library), work).await?;
-            let mut targets = Vec::new();
-            crate::downloader::asset_downloader::extract_download_targets(
-                &data,
-                source == "fanbox",
-                &mut targets,
-            );
             let missing = missing_references(
                 &data,
                 &source,
                 targets
+                    .downloads()
                     .iter()
                     .filter(|t| t.sub_folder == "illustrations")
                     .map(|t| (t.filename.as_str(), Some(t.url.as_str()))),
@@ -554,11 +545,12 @@ pub(super) async fn save_to_shelf_as(
             Err(error) => log::warn!("原寸の画像を探さずに保存します: {error}"),
         }
     }
+    let targets = extract_download_targets(&data, is_fanbox).map(Arc::new);
 
     // 画像を落とす前に取得を始めた記録を作る（同じ作品の後から始まった取得に負けない）。
-    let repair = if source == "fanbox" {
-        let (library, data) = (Arc::clone(&library), data.clone());
-        blocking(move || repairs::can_record_attempt(&library, existing, &data)).await?
+    let repair = if let (true, Ok(targets)) = (is_fanbox, &targets) {
+        let (library, data, targets) = (Arc::clone(&library), data.clone(), Arc::clone(targets));
+        blocking(move || repairs::can_record_attempt(&library, existing, &data, &targets)).await?
     } else {
         false
     };
@@ -612,6 +604,8 @@ pub(super) async fn save_to_shelf_as(
     }
     let staging = std::env::temp_dir().join(format!("piep-save-{}", request.simple()));
     let saved = async {
+        // 衝突した応答も取得の入力に残し、棚へ資産を渡す前に止める。
+        let targets = targets?;
         tokio::fs::create_dir_all(&staging)
             .await
             .map_err(|e| e.to_string())?;
@@ -622,10 +616,12 @@ pub(super) async fn save_to_shelf_as(
                 staging.join("data_assets"),
             );
             let provider = source.clone();
+            let targets = Arc::clone(&targets);
             blocking(move || {
-                let aliases = repairs::restore_held(&library, existing, &data, &dir, &provider)?;
+                let aliases =
+                    repairs::restore_held(&library, existing, &data, &dir, &provider, &targets)?;
                 // ほかの作品が持つ同じ原寸の表紙も使い、取りに行かない（シリーズの表紙）。
-                repairs::restore_shared_originals(&library, &data, &dir, &provider)?;
+                repairs::restore_shared_originals(&library, &targets, &dir)?;
                 Ok::<_, String>(aliases)
             })
             .await?
@@ -636,10 +632,10 @@ pub(super) async fn save_to_shelf_as(
         let download = if reader_only {
             Ok(())
         } else {
-            crate::downloader::asset_downloader::download_and_link_assets(
+            download_and_link_assets(
                 &mut linked,
                 &staging.join("data.json"),
-                source == "fanbox",
+                &targets,
                 cookie,
                 user_agent,
             )
@@ -658,11 +654,11 @@ pub(super) async fn save_to_shelf_as(
             }
         }
         let mut assets = {
-            let (dir, data, source) = (staging.join("data_assets"), data.clone(), source.clone());
-            blocking(move || staged_from(&dir, &data, &source)).await?
+            let (dir, targets) = (staging.join("data_assets"), Arc::clone(&targets));
+            blocking(move || staged_from(&dir, &targets)).await?
         };
         let observation =
-            (source == "fanbox" && !reader_only).then(|| repairs::observation(&data, &assets));
+            (is_fanbox && !reader_only).then(|| repairs::observation(&targets, &assets));
         for asset in &mut assets {
             if let Some(held) = aliases.get(&(asset.role.clone(), asset.name.clone())) {
                 asset.name.clone_from(&held.name);

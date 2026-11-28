@@ -89,6 +89,38 @@ fn card_version(library: &Library, key: &str) -> u64 {
     library.work_card(work).unwrap().version_number
 }
 
+#[tokio::test]
+async fn a_version_with_colliding_asset_destinations_is_skipped() {
+    let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+    let storage = temp.0.join("downloads");
+    let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+    let dir = version(&storage, "8", 1, "本文");
+    let path = dir.join("data.json");
+    let mut data: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    data["illusts"] = json!({
+        "first": {"illustId": "123", "pages": [{"urls": {"original": "https://example.invalid/first.png"}}]},
+        "second": {"illustId": "123", "pages": [{"urls": {"original": "https://example.invalid/second.png"}}]}
+    });
+    std::fs::write(path, serde_json::to_vec(&data).unwrap()).unwrap();
+    png(&dir.join("data_assets/illustrations/123_p0.png"));
+    version(&storage, "8", 2, "後続の版");
+    version(&storage, "9", 1, "別の作品");
+
+    let outcome = reimport_into_shelf(Arc::clone(&library), storage)
+        .await
+        .unwrap();
+    assert_eq!(outcome.skipped.len(), 1, "{outcome:?}");
+    let reason = &outcome.skipped[0];
+    assert!(reason.starts_with("pixiv/8"), "{reason}");
+    assert!(reason.contains("illustrations/123_p0.png"), "{reason}");
+    assert!(reason.contains("異なる取得元 URL"), "{reason}");
+    assert_eq!(outcome.imported, 1);
+    assert_eq!(library.saved_work_by_key("pixiv", "8").unwrap(), None);
+    assert_eq!(card_version(&library, "9"), 1);
+    library.verify().unwrap();
+}
+
 /// 識別だけが先にできた作品（保存が一度も確定していない）は、棚に版が無いので入れる。
 #[tokio::test]
 async fn a_work_known_only_by_its_identity_comes_in() {
