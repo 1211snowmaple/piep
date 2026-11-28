@@ -5,8 +5,8 @@
 //! 取得元の画像・添付が今の版に全部ある）だけ。同じ作品でも、未作成のプロフィールの控えは補う。
 
 use super::{
-    collect_assets_recursive, compute_content_details, fanbox_missing_material_error,
-    fetched_has_material_content, work_save_mutex,
+    classify_fetched_response, collect_assets_recursive, compute_content_details, work_save_mutex,
+    FetchOutcome, FANBOX_EMPTY_RESPONSE, SAVED_WORK_PROTECTED,
 };
 use crate::commands::shelf::Shelf;
 use crate::downloader::asset_downloader::{
@@ -300,7 +300,7 @@ pub(crate) async fn save_folder_to_shelf(
 ) -> Result<LibraryId, String> {
     let work_lock = work_save_mutex(&source, &key);
     let _work_guard = work_lock.lock().await;
-    if !fetched_has_material_content(&data, &source) {
+    if classify_fetched_response(&data, &source) != FetchOutcome::Material {
         return Err("本文も挿絵もありません".into());
     }
     blocking(move || {
@@ -433,15 +433,7 @@ pub(super) async fn save_to_shelf_as(
     let upgrade_images = base_snapshot.is_some();
     let work_lock = work_save_mutex(&source, &source_id);
     let _work_guard = work_lock.lock().await;
-    // 原寸の取り直しが渡すのは、棚がもう持っている応答そのもの（原寸の在り処を足しただけ）。
-    // 中身の無い取得で手元の版を上書きしないための守りは、ここでは要らない。支援していない
-    // 投稿を表紙と説明だけで持っているときも、その表紙を原寸に替えられるようにする。
-    if !upgrade_images
-        && source == "fanbox"
-        && data.get("isRestricted").and_then(Value::as_bool) == Some(true)
-    {
-        return Err(fanbox_missing_material_error(&data).into());
-    }
+    let outcome = classify_fetched_response(&data, &source);
     // 一覧や関係で識別だけ先にできた作品（版が無い）は、初めての保存として扱う。
     let existing = {
         let (library, source, key) = (Arc::clone(&library), source.clone(), source_id.clone());
@@ -452,23 +444,26 @@ pub(super) async fn save_to_shelf_as(
         })
         .await?
     };
-    // 本文の無い作品（支援していない投稿を表紙と説明だけで持っているもの）の表紙を取り直すときは、
-    // 読む形を作らずに保存する。読む本文が無いので、読む形を作る保存は受け付けない。
-    let bodyless_upgrade = upgrade_images && !fetched_has_material_content(&data, &source);
-    // 空の応答は保存しない（初めてなら棚に入れない、あれば手元の版を守る）。
-    if !upgrade_images && !fetched_has_material_content(&data, &source) {
-        let error = match (existing.is_some(), source.as_str()) {
-            (_, "fanbox") => fanbox_missing_material_error(&data),
-            (false, _) => {
+    // 原寸化の入力は棚の基準版そのもの。表紙と説明だけの版も、読む形を作らず表紙を補える。
+    let cover_only_upgrade = match (upgrade_images, outcome) {
+        (_, FetchOutcome::Material) => false,
+        (true, FetchOutcome::Restricted { has_material, .. }) => !has_material,
+        (true, FetchOutcome::Empty) => true,
+        (false, FetchOutcome::Restricted { reason, .. }) if source == "fanbox" => {
+            return Err(reason.into());
+        }
+        (false, FetchOutcome::Empty) if source == "fanbox" => {
+            return Err(FANBOX_EMPTY_RESPONSE.to_string().into());
+        }
+        (false, _) => {
+            let message = if existing.is_some() {
+                SAVED_WORK_PROTECTED
+            } else {
                 "この作品の本文を取得できませんでした。閲覧制限がかかっている可能性があります"
-                    .to_string()
-            }
-            (true, _) => {
-                "取得した作品に本文も挿絵もありません。手元の版は変更せずに保護しました".to_string()
-            }
-        };
-        return Err(error.into());
-    }
+            };
+            return Err(message.to_string().into());
+        }
+    };
     let card = |library: Arc<Library>, work: LibraryId| async move {
         blocking(move || library.work_card(work).map_err(|e| e.to_string())).await
     };
@@ -694,7 +689,7 @@ pub(super) async fn save_to_shelf_as(
                 data: &data,
                 assets,
             };
-            if bodyless_upgrade {
+            if cover_only_upgrade {
                 library.save_work(save)
             } else {
                 library.save_readable_work(save, observation)

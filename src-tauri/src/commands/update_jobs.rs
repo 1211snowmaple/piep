@@ -13,6 +13,7 @@
 //! 落とす。長いジョブのログでライブラリを太らせない。
 
 use super::downloader::shelf::{JOB_ACQUISITION_REQUEST, JOB_ACQUISITION_RETRY};
+use super::downloader::{classify_fetched_response, FetchOutcome, FANBOX_EMPTY_RESPONSE};
 use super::job_queue::REPAIR_SNAPSHOT;
 use crate::fanbox_api::models::FanboxPost;
 use crate::library::{AcquisitionState, EntityKind, Library, LibraryId};
@@ -1720,7 +1721,8 @@ async fn hold_candidate(
     payload["holdKind"] = serde_json::json!(hold_kind);
     payload["holdReason"] = serde_json::json!(reason);
     if let Some(post) = post {
-        // Store only listing/permission metadata, never a body or credentials.
+        // 一覧と閲覧条件の情報だけを残す。本文や資格情報は保留に含めない。
+        let post = crate::fanbox_api::payload::post_or_self(post);
         payload["originalData"] = serde_json::json!({
             "id": source_id, "title": item.title,
             "creatorId": post.get("creatorId").or_else(|| post.get("creator_id")),
@@ -1780,15 +1782,13 @@ async fn recheck_deferred_item(
             }
         }
         let post = super::downloader::fanbox_post(id.into(), cookie, ua).await?;
-        if post.get("isRestricted").and_then(Value::as_bool) == Some(true)
-            || !super::downloader::fetched_has_material_content(&post, "fanbox")
-        {
-            let reason = super::downloader::fanbox_missing_material_error(&post);
-            if post.get("isRestricted").and_then(Value::as_bool) == Some(true) {
+        match classify_fetched_response(&post, source) {
+            FetchOutcome::Restricted { reason, .. } => {
                 hold_candidate(state, item, Some(&post), &reason).await?;
                 return Ok(ItemOutcome::Held(reason));
             }
-            return Err(reason);
+            FetchOutcome::Empty => return Err(FANBOX_EMPTY_RESPONSE.into()),
+            FetchOutcome::Material => {}
         }
     }
     let _library_write_guard = state.library_gate.write().await;
@@ -1951,10 +1951,10 @@ pub async fn preview_pending_revision(
         }
         _ => return Err("この取得元の改稿比較には対応していません".to_string()),
     };
-    let text = super::downloader::fetched_plain_text(&value, &source);
-    if !super::downloader::fetched_has_material_content(&value, &source) {
+    if classify_fetched_response(&value, &source) != FetchOutcome::Material {
         return Err("取得元から比較できる本文・画像・添付を取得できませんでした".to_string());
     }
+    let text = super::downloader::fetched_plain_text(&value, &source);
     let text_length = text.chars().count() as i64;
     Ok(PendingRevisionPreview {
         metadata: crate::analysis::revision_metadata(&value, &source, None),
@@ -3079,13 +3079,14 @@ fn record_candidate(
             payload_json: serde_json::to_string(&payload).map_err(|e| e.to_string())?,
             target_type: Some(target.target_type.clone()),
         })?;
-    let restricted = source == "fanbox"
-        && source_item.get("isRestricted").and_then(Value::as_bool) == Some(true);
-    if restricted {
+    let restriction = match classify_fetched_response(source_item, &source) {
+        FetchOutcome::Restricted { reason, .. } if source == "fanbox" => Some(reason),
+        _ => None,
+    };
+    let restricted = restriction.is_some();
+    if let Some(reason) = restriction {
         payload["holdKind"] = serde_json::json!("restricted");
-        payload["holdReason"] = serde_json::json!(
-            super::downloader::fanbox_missing_material_error(source_item)
-        );
+        payload["holdReason"] = serde_json::json!(reason);
         state
             .candidates()
             .upsert_update_candidate(&UpdateCandidateInput {
@@ -3507,18 +3508,18 @@ async fn process_candidate_item(
 fn observed_fanbox_restriction<'a>(
     payload: &'a Value,
     credentials: &UpdateCredentials,
-) -> Option<&'a Value> {
+) -> Option<(&'a Value, String)> {
     let post = payload.get("originalData")?;
-    if post.get("isRestricted").and_then(Value::as_bool) != Some(true) {
-        return None;
-    }
     if payload.get("kind").and_then(Value::as_str) == Some("save") {
         let observed_key = post.get("accountKey").and_then(Value::as_str)?;
         if credentials.fanbox_account_key.as_deref() != Some(observed_key) {
             return None;
         }
     }
-    Some(post)
+    match classify_fetched_response(post, "fanbox") {
+        FetchOutcome::Restricted { reason, .. } => Some((post, reason)),
+        _ => None,
+    }
 }
 
 /// 候補を取りに行って保存する。`previous` は手元にあった版の題と字数。
@@ -3579,8 +3580,7 @@ async fn save_candidate(
         // 利用者が自分で選ぶもので、勝手に増えると取得先への負荷にもなる。
         Ok(describe_candidate_save(&updated, previous, &masked))
     } else if source == "fanbox" {
-        if let Some(post) = observed_fanbox_restriction(payload, credentials) {
-            let reason = super::downloader::fanbox_missing_material_error(post);
+        if let Some((post, reason)) = observed_fanbox_restriction(payload, credentials) {
             hold_candidate(state, item, Some(post), &reason).await?;
             return Ok(ItemOutcome::Held(reason));
         }
@@ -3596,29 +3596,38 @@ async fn save_candidate(
             user_agent.clone(),
         )
         .await?;
-        let value = serde_json::to_value(&post).map_err(|e| e.to_string())?;
-        if value.get("isRestricted").and_then(Value::as_bool) == Some(true) {
-            let reason = super::downloader::fanbox_missing_material_error(&value);
-            hold_candidate(state, item, Some(&value), &reason).await?;
-            return Ok(ItemOutcome::Held(reason));
-        }
-        let updated = super::downloader::download_and_save(
-            state,
-            item,
-            value,
-            "fanbox".to_string(),
-            source_id.to_string(),
-            Some(cookie),
-            Some(user_agent),
-        )
-        .await?;
-        Ok(describe_candidate_save(&updated, previous, &[]))
+        save_fetched_fanbox_candidate(state, item, post, cookie, user_agent, previous).await
     } else {
         Ok(ItemOutcome::Skipped(format!(
             "未対応ソースをスキップ: {}",
             source
         )))
     }
+}
+
+async fn save_fetched_fanbox_candidate(
+    state: &Arc<AppState>,
+    item: &UpdateJobItem,
+    post: Value,
+    cookie: String,
+    user_agent: String,
+    previous: Option<(&str, i64)>,
+) -> Result<ItemOutcome, String> {
+    if let FetchOutcome::Restricted { reason, .. } = classify_fetched_response(&post, "fanbox") {
+        hold_candidate(state, item, Some(&post), &reason).await?;
+        return Ok(ItemOutcome::Held(reason));
+    }
+    let saved = super::downloader::download_and_save(
+        state,
+        item,
+        post,
+        "fanbox".into(),
+        item.source_id.clone().unwrap_or_default(),
+        Some(cookie),
+        Some(user_agent),
+    )
+    .await?;
+    Ok(describe_candidate_save(&saved, previous, &[]))
 }
 
 #[cfg(test)]

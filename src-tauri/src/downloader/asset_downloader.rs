@@ -502,11 +502,7 @@ pub(crate) fn extract_download_targets(
         if let Some(illusts) = data.get("illusts").and_then(Value::as_object) {
             for (key, entry) in illusts {
                 let parent = format!("/illusts/{}", pointer_token(key));
-                let images = entry.pointer("/illust/images");
-                let selected = ["original", "medium", "small"]
-                    .into_iter()
-                    .find_map(|field| Some((field, images?.get(field)?.as_str()?)));
-                if let Some((field, url)) = selected {
+                if let Some((field, url)) = pixiv_webview_image(entry) {
                     let page = entry.get("page").and_then(Value::as_i64).unwrap_or(1) - 1;
                     let ext = extract_extension(url, "jpg");
                     // 小画像しか無い場合は取得だけ行い、元の参照はそのままにする。
@@ -551,7 +547,14 @@ pub(crate) fn extract_download_targets(
     Ok(targets)
 }
 
-fn original_or_regular_url(value: &Value) -> Option<&str> {
+pub(crate) fn pixiv_webview_image(entry: &Value) -> Option<(&'static str, &str)> {
+    let images = entry.pointer("/illust/images")?;
+    ["original", "medium", "small"]
+        .into_iter()
+        .find_map(|field| Some((field, images.get(field)?.as_str()?)))
+}
+
+pub(crate) fn original_or_regular_url(value: &Value) -> Option<&str> {
     value
         .pointer("/urls/original")
         .and_then(Value::as_str)
