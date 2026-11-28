@@ -51,6 +51,7 @@ pub(crate) mod work_profiles;
 
 pub use piep_library_protocol as protocol;
 
+pub(crate) use crate::source_assets::is_pixiv_placeholder_image;
 pub use acquisitions::{
     AcquisitionInfo, AcquisitionPayload, AcquisitionReaderOutput, AcquisitionState,
     AcquisitionTicket,
@@ -59,8 +60,8 @@ pub use annotations::{TagProvenance, TagUpdate, UserTag, UserTags};
 pub use body::{BodyFormat, SourceBody};
 pub use catalogue::{CollectionInfo, CollectionMember, CollectionSave};
 pub use editing::{EditBlock, EditContent, EditInfo, EditMedia, EditState};
+pub(crate) use identity::masked_pixiv_metadata;
 pub use identity::{cover_identity, image_identity, Fingerprint, LibraryId};
-pub(crate) use identity::{is_pixiv_placeholder_image, masked_pixiv_metadata};
 pub use operations::{EditPointerChange, EditRequest, SnapshotInfo, UserState, UserStateChange};
 pub use reader::{
     ReaderBinding, ReaderBindingSet, ReaderBody, ReaderDocument, ResolvedReaderBinding,

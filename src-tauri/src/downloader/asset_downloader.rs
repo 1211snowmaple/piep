@@ -722,7 +722,7 @@ pub fn inject_local_paths(data: &mut Value, assets_dir_name: &str, is_fanbox: bo
     }
 }
 
-/// 保存前に探しておいた原寸の表紙。無ければ `None`。
+/// 保存前に補完した表紙。原寸が見つからず master を選んだ場合もある。
 fn pixiv_original_cover(data: &Value) -> Option<&str> {
     data.get(super::pixiv_originals::COVER_ORIGINAL_FIELD)
         .and_then(|v| v.as_str())
@@ -763,7 +763,9 @@ pub(crate) fn asset_source_identity(url: &str) -> String {
     };
     parsed.set_fragment(None);
     let known_cdn = parsed.host_str().is_some_and(|host| {
-        host == "pximg.net" || host.ends_with(".pximg.net") || host == "downloads.fanbox.cc"
+        host == "pximg.net"
+            || host.ends_with(".pximg.net")
+            || host == crate::source_assets::FANBOX_DOWNLOAD_HOST
     });
     if known_cdn {
         let mut pairs: Vec<_> = parsed

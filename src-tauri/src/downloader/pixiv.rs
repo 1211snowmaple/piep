@@ -1,6 +1,7 @@
 use crate::pixiv_api::aapi::AppPixivAPI;
 use crate::pixiv_api::error::PixivError;
 use crate::pixiv_api::web::{NovelBodyWeb, WebPixivAPI};
+use crate::source_assets::{image_quality, ImageQuality, Reduction};
 use piep_reader_render::image_reference::{
     image_references, ImageKind, ImageReference, ImageTarget,
 };
@@ -301,8 +302,8 @@ fn non_empty(value: String) -> Option<String> {
     (!value.trim().is_empty()).then_some(value)
 }
 
-/// Prefer an original/master cover returned by the webview endpoint. If that
-/// endpoint only exposes a transformed thumbnail, use the App API `large` URL.
+/// ウェブ版の原寸か切り抜いていない master を優先する。それ以外は App API の
+/// `large` を使い、無ければウェブ版を使う。
 pub fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> String {
     let webview_url = if is_placeholder_cover(&webview_url) {
         ""
@@ -310,10 +311,10 @@ pub fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> Str
         webview_url.as_str()
     };
     let app_large_url = app_large_url.filter(|url| !is_placeholder_cover(url));
-    let webview_is_master = webview_url.contains("img-original")
-        || webview_url.contains("novel-cover-original")
-        || !webview_url.contains("/c/");
-    if webview_is_master && !webview_url.trim().is_empty() {
+    if matches!(
+        image_quality(webview_url),
+        ImageQuality::Original | ImageQuality::Reduced(Reduction::Master)
+    ) {
         webview_url.to_string()
     } else {
         app_large_url
@@ -869,6 +870,18 @@ mod tests {
             vec!["https://example.com/0.jpg", "https://example.com/1.jpg"]
         )
         .is_err());
+    }
+
+    #[test]
+    fn cover_selection_uses_known_image_paths() {
+        let app = "https://i.pximg.net/c/1200x1200/novel-cover-master/img/app.jpg";
+        for &(url, quality, _) in crate::source_assets::tests::PIXIV_IMAGE_CASES {
+            let expected = match quality {
+                "original" | "master" => url,
+                _ => app,
+            };
+            assert_eq!(best_novel_cover(url.into(), Some(app)), expected, "{url}");
+        }
     }
 
     #[test]

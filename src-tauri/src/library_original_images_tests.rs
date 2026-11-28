@@ -58,6 +58,53 @@ fn save(
 }
 
 #[test]
+fn reduced_work_count_uses_the_same_paths_as_original_lookup() {
+    let root = std::env::temp_dir().join(format!("piep-originals-{}", LibraryId::now_v7()));
+    let _temp = Temp(root.clone());
+    let library = Library::create(&root.join("shelf")).unwrap();
+    let mut expected = Vec::new();
+    for (index, &(url, _, candidate)) in crate::source_assets::tests::PIXIV_IMAGE_CASES
+        .iter()
+        .enumerate()
+    {
+        let name = format!("cover-{index}.png");
+        let path = root.join(&name);
+        png(&path, 1);
+        let mut data = data();
+        data["cover_url"] = json!(url);
+        data["detail"]["cover_url"] = json!(url);
+        let saved = library
+            .save_readable_work(
+                WorkSave {
+                    request: LibraryId::now_v7(),
+                    provider: "pixiv",
+                    key: &index.to_string(),
+                    route: "save",
+                    data: &data,
+                    assets: vec![StagedAsset {
+                        role: "cover".into(),
+                        name,
+                        path,
+                        url: Some(url.into()),
+                        mime_type: Some("image/png".into()),
+                    }],
+                },
+                None,
+            )
+            .unwrap();
+        if candidate.is_some() {
+            expected.push(ReducedShelfWork {
+                work: saved.entity_id,
+                covers: 1,
+                illustrations: 0,
+            });
+        }
+    }
+    expected.sort_by_key(|item| item.work);
+    assert_eq!(library.reduced_works().unwrap(), expected);
+}
+
+#[test]
 fn a_reduced_cover_is_found_and_the_original_replaces_it_without_a_new_version() {
     let root = std::env::temp_dir().join(format!("piep-originals-{}", LibraryId::now_v7()));
     let _temp = Temp(root.clone());
