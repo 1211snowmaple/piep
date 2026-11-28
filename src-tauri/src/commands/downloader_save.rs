@@ -5,7 +5,7 @@
 //! 取得元の画像・添付が今の版に全部ある）だけ。同じ作品でも、未作成のプロフィールの控えは補う。
 
 use super::{
-    classify_fetched_response, collect_assets_recursive, compute_content_details, work_save_mutex,
+    classify_fetched_response, collect_assets_recursive, comparison::same_content, work_save_mutex,
     FetchOutcome, FANBOX_EMPTY_RESPONSE, SAVED_WORK_PROTECTED,
 };
 use crate::commands::shelf::Shelf;
@@ -134,6 +134,7 @@ pub(in crate::commands) async fn references_left_by_edit(
 
 /// 応答の中身が今の版の原本と同じで、取得元の画像・添付が今の版に全部あるか。棚から外した作品は
 /// 保存し直して戻すので、同じとは見なさない。
+#[cfg(test)]
 pub(in crate::commands) fn unchanged_on_shelf(
     library: &Library,
     work: LibraryId,
@@ -146,6 +147,35 @@ pub(in crate::commands) fn unchanged_on_shelf(
     skip_save_on_shelf(library, work, data, source, &targets, false)
 }
 
+fn active_snapshot(library: &Library, work: LibraryId) -> Result<Option<LibraryId>, String> {
+    let fail = |error: crate::library::Error| error.to_string();
+    if library
+        .library_item_generation(work)
+        .map_err(fail)?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    library.current_snapshot(work).map(Some).map_err(fail)
+}
+
+/// 一覧と作品詳細の省略判定では、照合した版で必要な資産がそろっているかを確かめる。
+pub(in crate::commands) fn assets_ready_for_shortcut(
+    library: &Library,
+    work: LibraryId,
+    snapshot: LibraryId,
+    original: &Value,
+    source: &str,
+) -> Result<bool, String> {
+    if active_snapshot(library, work)? != Some(snapshot) {
+        return Ok(false);
+    }
+    let Ok(targets) = extract_download_targets(original, source == "fanbox") else {
+        return Ok(false);
+    };
+    assets_complete(library, work, snapshot, original, source, &targets, false)
+}
+
 fn skip_save_on_shelf(
     library: &Library,
     work: LibraryId,
@@ -155,32 +185,43 @@ fn skip_save_on_shelf(
     respect_repair_limit: bool,
 ) -> Result<bool, String> {
     let fail = |e: crate::library::Error| e.to_string();
-    if library
-        .library_item_generation(work)
-        .map_err(fail)?
-        .is_none()
-    {
+    let Some(snapshot) = active_snapshot(library, work)? else {
         return Ok(false);
-    }
-    let snapshot = library.current_snapshot(work).map_err(fail)?;
+    };
     let Some(previous) = library.work_original(work, snapshot).map_err(fail)? else {
         return Ok(false);
     };
     let Ok(previous) = serde_json::from_str::<Value>(&previous) else {
         return Ok(false);
     };
-    let (old_hash, _, old_updated) = compute_content_details(&previous, source);
-    let (new_hash, _, new_updated) = compute_content_details(data, source);
-    if (source == "fanbox" && !repairs::same_source(&previous, data, targets)?)
-        || (source == "pixiv"
-            && crate::library::masked_pixiv_metadata(&previous)
-                != crate::library::masked_pixiv_metadata(data))
-        || old_hash != new_hash
-        || (source == "fanbox"
-            && !crate::source_time::same_instant(old_updated.as_deref(), new_updated.as_deref()))
+    if (source == "pixiv"
+        && crate::library::masked_pixiv_metadata(&previous)
+            != crate::library::masked_pixiv_metadata(data))
+        || !same_content(&previous, data, source, Some(targets))?
     {
         return Ok(false);
     }
+    assets_complete(
+        library,
+        work,
+        snapshot,
+        data,
+        source,
+        targets,
+        respect_repair_limit,
+    )
+}
+
+fn assets_complete(
+    library: &Library,
+    work: LibraryId,
+    snapshot: LibraryId,
+    data: &Value,
+    source: &str,
+    targets: &DownloadTargets,
+    respect_repair_limit: bool,
+) -> Result<bool, String> {
+    let fail = |error: crate::library::Error| error.to_string();
     let resources = library
         .resource_manifest(work, ResourceScope::Snapshot(snapshot))
         .map_err(fail)?
@@ -756,6 +797,82 @@ pub(super) async fn save_to_shelf_as(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    struct Temp(PathBuf);
+
+    impl Temp {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("piep-save-{}", LibraryId::now_v7()));
+            std::fs::create_dir(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn save_pixiv_fixture(dir: &Path, data: &Value) -> (Library, LibraryId) {
+        let library = Library::create(&dir.join("shelf")).unwrap();
+        let targets = extract_download_targets(data, false).unwrap();
+        let assets = targets
+            .downloads()
+            .iter()
+            .map(|target| {
+                let path = dir.join(&target.filename);
+                std::fs::write(&path, b"image").unwrap();
+                StagedAsset {
+                    role: target.role().into(),
+                    name: target.filename.clone(),
+                    path,
+                    url: Some(target.url.clone()),
+                    mime_type: Some("image/jpeg".into()),
+                }
+            })
+            .collect();
+        let saved = library
+            .save_readable_work(
+                WorkSave {
+                    request: LibraryId::now_v7(),
+                    provider: "pixiv",
+                    key: "1",
+                    route: "save",
+                    data,
+                    assets,
+                },
+                None,
+            )
+            .unwrap();
+        (library, saved.entity_id)
+    }
+
+    #[test]
+    fn d017_save_shortcut_detects_a_new_pixiv_image_in_the_same_slot() {
+        let dir = Temp::new();
+        let mut data = json!({
+            "detail": {"title": "作品"}, "text": "本文[uploadedimage:1]",
+            "images": {"1": {"urls": {"original": "https://i.pximg.net/img-original/img/2024/01/02/03/04/05/101_p0.jpg"}}}
+        });
+        let (library, work) = save_pixiv_fixture(&dir.0, &data);
+        assert!(unchanged_on_shelf(&library, work, &data, "pixiv").unwrap());
+        data["images"]["1"]["urls"]["original"] =
+            json!("https://i.pximg.net/img-original/img/2024/01/02/03/04/05/102_p0.jpg");
+        assert!(!unchanged_on_shelf(&library, work, &data, "pixiv").unwrap());
+    }
+
+    #[test]
+    fn d017_save_shortcut_accepts_a_different_reduced_url_for_the_same_pixiv_cover() {
+        let dir = Temp::new();
+        let cover = "https://i.pximg.net/c/240x480/novel-cover-master/img/2024/01/02/03/04/05/ci1_x_master1200.jpg";
+        let mut data = json!({"detail": {"title": "作品"}, "text": "本文", "cover_url": cover});
+        let (library, work) = save_pixiv_fixture(&dir.0, &data);
+        assert!(unchanged_on_shelf(&library, work, &data, "pixiv").unwrap());
+        data["cover_url"] = json!(cover.replace("240x480", "480x960"));
+        assert!(unchanged_on_shelf(&library, work, &data, "pixiv").unwrap());
+    }
 
     #[test]
     fn only_what_the_body_points_at_and_could_not_be_seen_is_missing() {

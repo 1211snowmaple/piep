@@ -37,53 +37,6 @@ pub(super) fn save_plan(
     }
 }
 
-pub(super) fn same_source(
-    previous: &Value,
-    next: &Value,
-    next_targets: &DownloadTargets,
-) -> Result<bool, String> {
-    let previous = crate::fanbox_api::payload::post_or_self(previous);
-    let next = crate::fanbox_api::payload::post_or_self(next);
-    for key in ["title", "caption", "tags", "creatorId", "user", "type"] {
-        if previous.get(key) != next.get(key) {
-            return Ok(false);
-        }
-    }
-    for key in ["publishedDatetime", "updatedDatetime"] {
-        if !crate::source_time::same_instant(
-            previous.get(key).and_then(Value::as_str),
-            next.get(key).and_then(Value::as_str),
-        ) {
-            return Ok(false);
-        }
-    }
-    let (Some(old), Some(new)) = (
-        previous.get("body").filter(|b| b.is_object()),
-        next.get("body").filter(|b| b.is_object()),
-    ) else {
-        return Ok(false);
-    };
-    let fingerprint = |body: &Value| {
-        crate::library::SourceBody::FanboxBody(body.clone())
-            .semantic_fingerprint()
-            .map_err(|e| e.to_string())
-    };
-    if fingerprint(old)? != fingerprint(new)? {
-        return Ok(false);
-    }
-    let Ok(previous_targets) = extract_download_targets(previous, true) else {
-        return Ok(false);
-    };
-    fn keys(targets: &DownloadTargets) -> HashSet<(&str, &str, &str)> {
-        targets
-            .downloads()
-            .iter()
-            .map(|t| (t.sub_folder, t.filename.as_str(), t.url.as_str()))
-            .collect()
-    }
-    Ok(keys(&previous_targets) == keys(next_targets))
-}
-
 pub(super) fn can_record_attempt(
     library: &Library,
     work: Option<LibraryId>,
@@ -105,10 +58,11 @@ pub(super) fn can_record_attempt(
     let Some(previous) = library.work_original(work, snapshot).map_err(fail)? else {
         return Ok(false);
     };
-    same_source(
+    same_content(
         &serde_json::from_str::<Value>(&previous).map_err(|e| e.to_string())?,
         data,
-        targets,
+        "fanbox",
+        Some(targets),
     )
 }
 
@@ -658,7 +612,13 @@ mod tests {
     fn asset_failure_is_recorded_only_for_the_same_source_including_rich_body_and_metadata() {
         let mut previous = data();
         previous["body"]["text"] = json!("同じ文章");
-        assert!(same_source(&previous, &previous, &checked(&previous, "fanbox")).unwrap());
+        assert!(same_content(
+            &previous,
+            &previous,
+            "fanbox",
+            Some(&checked(&previous, "fanbox"))
+        )
+        .unwrap());
         for pointer in [
             "/title",
             "/body/files/1/url",
@@ -668,7 +628,7 @@ mod tests {
             let mut next = previous.clone();
             *next.pointer_mut(pointer).unwrap() = json!("変更");
             assert!(
-                !same_source(&previous, &next, &checked(&next, "fanbox")).unwrap(),
+                !same_content(&previous, &next, "fanbox", Some(&checked(&next, "fanbox"))).unwrap(),
                 "{pointer}"
             );
         }

@@ -93,8 +93,8 @@ pub(super) fn can_skip_listing(
         .work_source_state(card.id, card.snapshot_id)
         .map_err(|e| e.to_string())?;
     // FANBOX の一覧には投稿の更新時刻が出て、作者が書き直せば変わる。日付が手元の版と同じなら
-    // 本文を開かない（何日経っていても）。pixiv の一覧の指紋は文字数の変わらない直しを拾えない
-    // ので、本文の突き合わせから詳細設定の日数（既定 14 日）以内のときだけ省く。
+    // 本文を開かない（何日経っていても）。pixiv は本文の突き合わせから詳細設定の日数
+    // （既定 14 日）以内のときだけ、一覧で観測した更新時刻の照合で省ける。
     let recently_verified = context
         .last_deep_checked_at
         .and_then(chrono::DateTime::from_timestamp_millis)
@@ -113,13 +113,12 @@ pub(super) fn can_skip_listing(
     };
     let original: Value = serde_json::from_str(&original).map_err(|e| e.to_string())?;
     let stored = context.source_updated_at.or_else(|| {
-        (card.provider == "fanbox")
-            .then(|| {
-                super::super::super::downloader::compute_content_details(&original, "fanbox").2
-            })
-            .flatten()
-            .as_deref()
-            .and_then(timestamp)
+        if card.provider == "fanbox" {
+            super::super::super::downloader::comparison::fanbox_updated_at(&original)
+                .and_then(timestamp)
+        } else {
+            None
+        }
     });
     if stored != Some(listed)
         || classify_fetched_response(&original, &card.provider) != FetchOutcome::Material
@@ -129,9 +128,10 @@ pub(super) fn can_skip_listing(
     if card.provider == "pixiv" {
         return pixiv_copy_ready_for_shortcut(library, card, &original);
     }
-    super::super::super::downloader::shelf::unchanged_on_shelf(
+    super::super::super::downloader::shelf::assets_ready_for_shortcut(
         library,
         card.id,
+        card.snapshot_id,
         &original,
         &card.provider,
     )
