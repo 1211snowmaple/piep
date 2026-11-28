@@ -15,6 +15,9 @@ use url::Url;
 use super::fanbox::{check_fanbox_session, FanboxUser};
 use super::pixiv::{login_with_code, PixivUser};
 use crate::pixiv_api::web::PIXIV_WEB_HOST;
+use crate::work_url::{
+    classify_work_url, is_source_host, is_source_id, source_path_segments, WorkUrl,
+};
 
 // ---------------------------------------------------------------------------
 // Thread communication structures
@@ -1922,33 +1925,8 @@ const PAGE_WORKS_TIMEOUT: Duration = Duration::from_secs(5);
 ///
 /// 題名と作者はリンクの文字から取る。カードの枠を外へたどり、別の作品のリンク
 /// が混ざったところで止めるので、隣の作品の作者を拾わない。戻った値は
-/// [`parse_page_works`] が検査する。
-const PAGE_WORKS_SCRIPT: &str = r#"
-    (function() {
-        const idOf = (href) => {
-            const match = href.match(/\/novel\/show\.php\?(?:[^#]*&)?id=(\d+)|\/novels\/(\d+)|\/posts\/(\d+)/);
-            return match ? (match[1] || match[2] || match[3]) : null;
-        };
-        const text = (element) => (element.textContent || '').trim();
-        const rows = new Map();
-        for (const link of document.querySelectorAll('a[href]')) {
-            const id = idOf(link.href);
-            if (!id) continue;
-            const row = rows.get(id) || { href: link.href, title: '', author: '' };
-            if (text(link).length > row.title.length) row.title = text(link);
-            let box = link.parentElement;
-            for (let depth = 0; box && depth < 8 && !row.author; depth += 1, box = box.parentElement) {
-                const ids = new Set([...box.querySelectorAll('a[href]')].map((other) => idOf(other.href)).filter(Boolean));
-                if (ids.size > 1) break;
-                const author = [...box.querySelectorAll('a[href*="/users/"], a[href*="/@"]')].find(text);
-                if (author) row.author = text(author);
-            }
-            rows.set(id, row);
-            if (rows.size >= 1000) break;
-        }
-        return [...rows.values()];
-    })()
-"#;
+/// [`parse_page_works`] が検査する。ここでは作品らしいリンクを URL 単位でまとめる。
+const PAGE_WORKS_SCRIPT: &str = include_str!("page_works.js");
 
 /// 表示中の一覧から、作者のリンクと名前を集める。文書には何も書き込まない。
 const PAGE_USERS_SCRIPT: &str = include_str!("page_users.js");
@@ -2009,10 +1987,6 @@ pub struct BrowserPageUsers {
     pub truncated: bool,
 }
 
-fn is_source_host(host: &str, domain: &str) -> bool {
-    host == domain || host.ends_with(&format!(".{domain}"))
-}
-
 fn is_page_work_source(url: &Url, source: &str) -> bool {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     url.scheme() == "https"
@@ -2023,35 +1997,14 @@ fn is_page_work_source(url: &Url, source: &str) -> bool {
         }
 }
 
-/// 対応する言語の接頭辞と末尾のスラッシュを除いた URL のパス。
-fn page_path_segments(url: &Url) -> Option<Vec<&str>> {
-    let mut segments: Vec<&str> = url.path_segments()?.collect();
-    if segments.len() > 1
-        && matches!(
-            segments.first(),
-            Some(&("ja" | "en" | "ko" | "zh-cn" | "zh-tw"))
-        )
-    {
-        segments.remove(0);
-    }
-    if segments.last() == Some(&"") {
-        segments.pop();
-    }
-    Some(segments)
-}
-
-fn is_page_source_id(id: &str) -> bool {
-    id.len() <= 20 && !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())
-}
-
 /// リンクが指す作者の ID。pixiv の作者のページそのものでなければ `None`。
 fn page_user_id(href: &str) -> Option<String> {
     let url = Url::parse(href).ok()?;
     if !is_page_work_source(&url, "pixiv") {
         return None;
     }
-    match page_path_segments(&url)?.as_slice() {
-        ["users", id] if is_page_source_id(id) => Some((*id).to_string()),
+    match source_path_segments(&url)?.as_slice() {
+        ["users", id] if is_source_id(id) => Some((*id).to_string()),
         _ => None,
     }
 }
@@ -2066,7 +2019,7 @@ fn page_creator_id(href: &str) -> Option<String> {
         return None;
     }
     let host = url.host_str()?.to_ascii_lowercase();
-    let segments = page_path_segments(&url)?;
+    let segments = source_path_segments(&url)?;
     let id = match (host.as_str(), segments.as_slice()) {
         ("www.fanbox.cc" | "fanbox.cc", [handle]) => handle.strip_prefix('@')?,
         (host, []) => host.strip_suffix(".fanbox.cc")?,
@@ -2089,7 +2042,7 @@ fn page_following_list(url: &Url, source: &str) -> Option<String> {
             let host = url.host_str()?.to_ascii_lowercase();
             let is_top = is_page_work_source(url, "fanbox")
                 && (host == "www.fanbox.cc" || host == "fanbox.cc");
-            match page_path_segments(url)?.as_slice() {
+            match source_path_segments(url)?.as_slice() {
                 ["creators", "following" | "supporting"] if is_top => Some(String::new()),
                 _ => None,
             }
@@ -2103,28 +2056,18 @@ fn page_following_owner(url: &Url) -> Option<String> {
     if !is_page_work_source(url, "pixiv") {
         return None;
     }
-    match page_path_segments(url)?.as_slice() {
-        ["users", id, "following"] if is_page_source_id(id) => Some((*id).to_string()),
+    match source_path_segments(url)?.as_slice() {
+        ["users", id, "following"] if is_source_id(id) => Some((*id).to_string()),
         _ => None,
     }
 }
 
 /// リンクが指す作品の ID。許可した取得元の作品リンクでなければ `None`。
 fn page_work_id(source: &str, href: &str) -> Option<String> {
-    let url = Url::parse(href).ok()?;
-    if !is_page_work_source(&url, source) {
-        return None;
+    match (source, classify_work_url(href)?) {
+        ("pixiv", WorkUrl::PixivNovel(id)) | ("fanbox", WorkUrl::FanboxPost(id)) => Some(id),
+        _ => None,
     }
-    let segments = page_path_segments(&url)?;
-    let path = segments.as_slice();
-    let id = match (source, path) {
-        ("pixiv", ["novel", "show.php"]) => query_value(&url, "id")?,
-        ("pixiv", ["novels", id]) => (*id).to_string(),
-        ("fanbox", ["posts", id]) => (*id).to_string(),
-        ("fanbox", [creator, "posts", id]) if creator.starts_with('@') => (*id).to_string(),
-        _ => return None,
-    };
-    is_page_source_id(&id).then_some(id)
 }
 
 /// 画面に出す文字へ整える。改行と制御文字を畳み、長すぎる分を切る。
