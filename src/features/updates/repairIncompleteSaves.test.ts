@@ -2,80 +2,90 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, it, vi } from "vitest";
-const api = vi.hoisted(() => ({ jobs:vi.fn(),connection:vi.fn(),list:vi.fn(),record:vi.fn(),start:vi.fn(),getJob:vi.fn() }));
-vi.mock("@/services/dbApi", () => ({ isTauriRuntime:()=>true }));
-vi.mock("@/services/authApi", () => ({ getConnectionStatus:api.connection }));
-vi.mock("@/services/updateJobApi", () => ({ listUpdateJobsCommand:api.jobs,listIncompleteSaveRepairWorksCommand:api.list,recordIncompleteSaveRepairAttemptsCommand:api.record,startSaveJobCommand:api.start,getUpdateJobCommand:api.getJob }));
-import { REPAIR_BATCH_SIZE, startIncompleteSaveRepair, useIncompleteSaveRepair } from "./repairIncompleteSaves";
 
-// DB の代わり。一部保存の作品と、今の版で試した作品を覚える。
-let incomplete: string[] = [];
-const attempted = new Set<string>();
-const work = (sourceId: string) => ({ source:"pixiv",sourceId,title:sourceId==="1"?"作品":`作品${sourceId}`,snapshot:`版${sourceId}` });
+const api = vi.hoisted(() => ({
+  jobs: vi.fn(),
+  connection: vi.fn(),
+  repair: vi.fn(),
+  getJob: vi.fn(),
+}));
+vi.mock("@/services/dbApi", () => ({ isTauriRuntime: () => true }));
+vi.mock("@/services/authApi", () => ({ getConnectionStatus: api.connection }));
+vi.mock("@/services/updateJobApi", () => ({
+  listUpdateJobsCommand: api.jobs,
+  startIncompleteSaveRepairCommand: api.repair,
+  getUpdateJobCommand: api.getJob,
+}));
+import { REPAIR_BATCH_SIZE, startIncompleteSaveRepair, useIncompleteSaveRepair } from "./repairIncompleteSaves";
 
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  incomplete = ["1"];
-  attempted.clear();
   api.jobs.mockResolvedValue([]);
-  api.connection.mockResolvedValue({ pixiv:{ name:"利用者",webSession:true },fanbox:null });
-  api.list.mockImplementation(async (limit:number) => incomplete.filter((id)=>!attempted.has(id)).slice(0,limit).map(work));
-  api.record.mockImplementation(async (attempts:Array<{sourceId:string;snapshot:string}>) => { attempts.forEach(({sourceId})=>attempted.add(sourceId)); });
-  api.start.mockResolvedValue({ jobId:"repair-job",status:"running" });
+  api.connection.mockResolvedValue({ pixiv: { name: "利用者", webSession: true }, fanbox: null });
+  api.repair.mockResolvedValue({ jobId: "repair-job", status: "running" });
 });
 
-it("queues missing details through the normal save job and does not repeat accepted work", async () => {
+it("requests a repair batch through a single IPC", async () => {
   expect((await startIncompleteSaveRepair()).job?.jobId).toBe("repair-job");
-  expect(api.start).toHaveBeenCalledWith([{source:"pixiv",sourceId:"1",title:"作品"}],false);
-  expect(api.record).toHaveBeenCalledWith([{sourceId:"1",snapshot:"版1"}]);
-  expect(await startIncompleteSaveRepair()).toEqual({ waiting:false });
-  expect(api.start).toHaveBeenCalledOnce();
+  expect(api.repair).toHaveBeenCalledExactlyOnceWith(REPAIR_BATCH_SIZE);
+
+  api.repair.mockResolvedValueOnce(null);
+  expect(await startIncompleteSaveRepair()).toEqual({ waiting: false });
 });
 
 it("waits for an existing download job instead of adding background traffic", async () => {
-  api.jobs.mockResolvedValue([{status:"running"}]);
-  expect(await startIncompleteSaveRepair()).toEqual({ waiting:true });
+  api.jobs.mockResolvedValue([{ status: "running" }]);
+  expect(await startIncompleteSaveRepair()).toEqual({ waiting: true });
   expect(api.connection).not.toHaveBeenCalled();
-  expect(api.start).not.toHaveBeenCalled();
+  expect(api.repair).not.toHaveBeenCalled();
 });
 
-it("waits for a connection without marking the saved work as attempted", async () => {
-  api.connection.mockResolvedValue({pixiv:null,fanbox:null});
-  expect(await startIncompleteSaveRepair()).toEqual({waiting:true});
-  expect(api.record).not.toHaveBeenCalled();
-  expect(api.start).not.toHaveBeenCalled();
+it("waits for a connection before requesting repairs", async () => {
+  api.connection.mockResolvedValue({ pixiv: null, fanbox: null });
+  expect(await startIncompleteSaveRepair()).toEqual({ waiting: true });
+  expect(api.repair).not.toHaveBeenCalled();
 });
 
 it("does not queue a repair after its owner has unmounted", async () => {
-  expect(await startIncompleteSaveRepair(()=>false)).toEqual({waiting:false});
-  expect(api.start).not.toHaveBeenCalled();
-  expect(api.record).not.toHaveBeenCalled();
+  expect(await startIncompleteSaveRepair(() => false)).toEqual({ waiting: false });
+  expect(api.repair).not.toHaveBeenCalled();
 });
 
 it("coalesces concurrent startup requests into one durable job", async () => {
-  const [a,b]=await Promise.all([startIncompleteSaveRepair(),startIncompleteSaveRepair()]);
+  const [a, b] = await Promise.all([startIncompleteSaveRepair(), startIncompleteSaveRepair()]);
   expect(a.job?.jobId).toBe(b.job?.jobId);
-  expect(api.start).toHaveBeenCalledOnce();
+  expect(api.repair).toHaveBeenCalledOnce();
 });
 
-it("works through a large backlog in short jobs with a pause between them",async()=>{
+it("works through a large backlog in short jobs with a pause between them", async () => {
   vi.useFakeTimers();
-  const count=REPAIR_BATCH_SIZE+3;
-  incomplete = Array.from({length:count},(_,index)=>String(index));
-  api.getJob.mockResolvedValue({jobId:"repair-job",status:"completed"});
-  const client=new QueryClient();
-  const hook=renderHook(()=>useIncompleteSaveRepair(),{wrapper:({children})=>createElement(QueryClientProvider,{client},children)});
+  let remaining = REPAIR_BATCH_SIZE + 3;
+  const batchSizes: number[] = [];
+  api.repair.mockImplementation(async (limit: number) => {
+    if (remaining === 0) return null;
+    const size = Math.min(limit, remaining);
+    batchSizes.push(size);
+    remaining -= size;
+    return { jobId: "repair-job", status: "running" };
+  });
+  api.getJob.mockResolvedValue({ jobId: "repair-job", status: "completed" });
+  const client = new QueryClient();
+  const hook = renderHook(() => useIncompleteSaveRepair(), {
+    wrapper: ({ children }) => createElement(QueryClientProvider, { client }, children),
+  });
   try {
-    await act(()=>vi.advanceTimersByTimeAsync(5_000));
-    expect(api.start).toHaveBeenCalledOnce();
-    expect(api.start.mock.calls[0][0]).toHaveLength(REPAIR_BATCH_SIZE);
-    await act(()=>vi.advanceTimersByTimeAsync(2_000));
-    await act(()=>vi.advanceTimersByTimeAsync(59_000));
-    expect(api.start).toHaveBeenCalledOnce();
-    await act(()=>vi.advanceTimersByTimeAsync(1_000));
-    expect(api.start).toHaveBeenCalledTimes(2);
-    expect(api.start.mock.calls[1][0]).toHaveLength(3);
-  } finally { hook.unmount();vi.useRealTimers(); }
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(api.repair).toHaveBeenCalledOnce();
+    expect(batchSizes).toEqual([REPAIR_BATCH_SIZE]);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(api.repair).toHaveBeenCalledOnce();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(api.repair).toHaveBeenCalledTimes(2);
+    expect(batchSizes).toEqual([REPAIR_BATCH_SIZE, 3]);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+  }
 });
-

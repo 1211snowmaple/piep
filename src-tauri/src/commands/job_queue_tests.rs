@@ -73,6 +73,78 @@ fn save(library: &Library, key: &str) -> LibraryId {
     library.save_work(WorkSave{request:LibraryId::now_v7(),provider:"pixiv",key,route:"test",data:&serde_json::json!({"detail":{"title":"現在の題","user":{"id":77,"name":"現在の作者"}},"text":"本文"}),assets:vec![]}).unwrap().entity_id
 }
 
+fn incomplete_save_repair_job(state: &AppState, library: &Library) -> String {
+    for key in ["1", "2"] {
+        save(library, key);
+        library
+            .record_discovery(
+                LibraryId::now_v7(),
+                crate::library::DiscoveryInput {
+                    provider: "pixiv",
+                    key,
+                    kind: "revision",
+                    title: "作品",
+                    payload: r#"{"holdKind":"incomplete","holdReason":"挿絵がありません"}"#,
+                    target_type: Some("work"),
+                },
+                true,
+            )
+            .unwrap();
+    }
+    let items = super::super::update_jobs::incomplete_save_repair_items(library, 50, 2).unwrap();
+    let job = id();
+    state
+        .jobs()
+        .create_update_job_if_idle(&job, &request(), &items)
+        .unwrap();
+    job
+}
+
+#[test]
+fn a_canceled_repair_job_does_not_count_unstarted_items() {
+    let (_temp, state, library) = fixture();
+    let job = incomplete_save_repair_job(&state, &library);
+    let mut claimed = state.jobs().next_update_job_item(&job).unwrap().unwrap();
+    // 項目を受け取った直後、通信の前に中止した場合も数えない。
+    state
+        .jobs()
+        .set_update_job_status(&job, "canceling", None)
+        .unwrap();
+    assert_eq!(
+        state
+            .jobs()
+            .begin_incomplete_save_repair(&mut claimed)
+            .unwrap_err(),
+        "補完の取得前にジョブが停止しました"
+    );
+    assert!(state.jobs().next_update_job_item(&job).unwrap().is_none());
+    assert_eq!(library.incomplete_save_repairs(50, 2).unwrap().len(), 2);
+}
+
+#[test]
+fn a_repair_job_counts_its_own_attempt_and_does_not_count_it_again_on_resume() {
+    let (_temp, state, library) = fixture();
+    let job = incomplete_save_repair_job(&state, &library);
+    assert_eq!(library.incomplete_save_repairs(50, 2).unwrap().len(), 2);
+    let mut claimed = state.jobs().next_update_job_item(&job).unwrap().unwrap();
+    assert!(state
+        .jobs()
+        .begin_incomplete_save_repair(&mut claimed)
+        .unwrap());
+    let eligible = library.incomplete_save_repairs(50, 2).unwrap();
+    assert_eq!(eligible.len(), 1);
+    assert_ne!(Some(eligible[0].0.as_str()), claimed.source_id.as_deref());
+
+    state.jobs().prepare_update_job_resume(&job, false).unwrap();
+    let mut resumed = state.jobs().next_update_job_item(&job).unwrap().unwrap();
+    assert_eq!(resumed.id, claimed.id);
+    assert!(state
+        .jobs()
+        .begin_incomplete_save_repair(&mut resumed)
+        .unwrap());
+    assert_eq!(library.incomplete_save_repairs(50, 3).unwrap().len(), 2);
+}
+
 #[test]
 fn queue_preserves_exact_inputs_stop_resume_and_recovery() {
     let (_temp, state, library) = fixture();

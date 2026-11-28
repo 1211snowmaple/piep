@@ -109,10 +109,7 @@ pub(super) fn protected_gate_assets(
             })
             .ok_or("保存済みの画像の取得元を確認できないため、今回の保存を止めました")?;
         protected.insert(
-            (
-                target_role(target.sub_folder).into(),
-                target.filename.clone(),
-            ),
+            (target.role().into(), target.filename.clone()),
             (held.reference.clone(), url.url.clone()),
         );
     }
@@ -180,7 +177,8 @@ mod tests {
                     Some(first.entity_id),
                     &original,
                     &temp.0.join("staging"),
-                    "pixiv"
+                    "pixiv",
+                    &extract_download_targets(&original, false).unwrap(),
                 )
                 .is_err(),
                 "{case}"

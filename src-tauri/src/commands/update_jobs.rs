@@ -13,6 +13,7 @@
 //! 落とす。長いジョブのログでライブラリを太らせない。
 
 use super::downloader::shelf::{JOB_ACQUISITION_REQUEST, JOB_ACQUISITION_RETRY};
+use super::job_queue::REPAIR_SNAPSHOT;
 use crate::fanbox_api::models::FanboxPost;
 use crate::library::{AcquisitionState, EntityKind, Library, LibraryId};
 use crate::models::{
@@ -1151,11 +1152,19 @@ pub async fn start_save_job(
     works: Vec<SaveJobWork>,
     watch_saved: Option<bool>,
 ) -> Result<UpdateJobSnapshot, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
     let items = build_save_items(&works);
     if items.is_empty() {
         return Err("保存する作品が選ばれていません".to_string());
     }
+    start_save_job_with_items(app, items, watch_saved).await
+}
+
+async fn start_save_job_with_items(
+    app: tauri::AppHandle,
+    items: Vec<UpdateJobItemInput>,
+    watch_saved: Option<bool>,
+) -> Result<UpdateJobSnapshot, String> {
+    let state = app.state::<Arc<AppState>>().inner().clone();
     let request = StartUpdateJobRequest {
         // 走らせるのは候補の保存だけ。監視対象は見に行かない。
         scope: "save".to_string(),
@@ -1183,6 +1192,15 @@ pub async fn start_save_job(
     Ok(snapshot)
 }
 
+fn save_job_title(title: &str, source_id: &str) -> String {
+    let title = title.trim();
+    if title.is_empty() {
+        source_id.to_owned()
+    } else {
+        title.to_owned()
+    }
+}
+
 /// 取得元とIDが揃っているものだけを、同じ相手先で一度ずつ預かる。
 ///
 /// 同じ作品が二度並ぶと、二度取りに行って二度目は「保存済み」で飛ぶ。
@@ -1199,11 +1217,7 @@ fn build_save_items(works: &[SaveJobWork]) -> Vec<UpdateJobItemInput> {
         if !seen.insert((source.to_string(), source_id.to_string())) {
             continue;
         }
-        let title = if work.title.trim().is_empty() {
-            source_id.to_string()
-        } else {
-            work.title.trim().to_string()
-        };
+        let title = save_job_title(&work.title, source_id);
         items.push(UpdateJobItemInput {
             item_type: "candidate".to_string(),
             source: Some(source.to_string()),
@@ -1483,81 +1497,50 @@ pub async fn count_saved_deferred_update_candidates(app: tauri::AppHandle) -> Re
         .count_saved_deferred_update_candidates()
 }
 
-/// 一部保存の補完で取り直す作品。`snapshot` は候補にした版で、試した印はこの版に付ける。
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IncompleteSaveRepairWork {
-    pub source: &'static str,
-    pub source_id: String,
-    pub title: String,
-    pub snapshot: String,
-}
-
-/// 補完の保存ジョブへ渡した作品と、候補にしたときの版。
-#[derive(Debug, Clone, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IncompleteSaveRepairAttempt {
-    pub source_id: String,
-    pub snapshot: String,
-}
-
-/// 一部保存の pixiv 作品のうち、今の版でまだ取り直していないものを `limit` 件まで返す。
+/// 一部保存の pixiv 作品を `limit` 件まで選び、補完の保存ジョブを始める。
+/// 対象がなければジョブを作らない。試行は、ジョブがその作品の取得を始めるときに数える。
 #[tauri::command]
-pub async fn list_incomplete_save_repair_works(
+pub async fn start_incomplete_save_repair(
     app: tauri::AppHandle,
     limit: i64,
-) -> Result<Vec<IncompleteSaveRepairWork>, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let library = state.shelf.library()?;
-    tokio::task::spawn_blocking(move || {
-        library
-            .incomplete_save_repairs(
-                limit.clamp(1, 500) as usize,
-                crate::advanced_settings::repair_attempts(),
-            )
-            .map_err(|error| error.to_string())
+) -> Result<Option<UpdateJobSnapshot>, String> {
+    let library = shelf::library(&app)?;
+    let limit = limit.clamp(1, crate::library::MAX_INCOMPLETE_SAVE_REPAIRS as i64) as usize;
+    let items = tokio::task::spawn_blocking(move || {
+        incomplete_save_repair_items(&library, limit, crate::advanced_settings::repair_attempts())
     })
     .await
-    .map_err(|error| format!("補完する作品を読み取れません: {error}"))?
-    .map(|works| {
-        works
-            .into_iter()
-            .map(|(source_id, title, snapshot)| IncompleteSaveRepairWork {
-                source: "pixiv",
-                source_id,
-                title,
-                snapshot: snapshot.to_string(),
-            })
-            .collect()
-    })
+    .map_err(|error| format!("補完する作品を読み取れません: {error}"))??;
+    if items.is_empty() {
+        return Ok(None);
+    }
+    start_save_job_with_items(app, items, Some(false))
+        .await
+        .map(Some)
 }
 
-/// 補完の保存ジョブへ渡した作品を、候補にしたときの版で試したと記録する。
-#[tauri::command]
-pub async fn record_incomplete_save_repair_attempts(
-    app: tauri::AppHandle,
-    attempts: Vec<IncompleteSaveRepairAttempt>,
-) -> Result<(), String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let library = state.shelf.library()?;
-    let attempts = attempts
+pub(super) fn incomplete_save_repair_items(
+    library: &Library,
+    limit: usize,
+    attempt_limit: u32,
+) -> Result<Vec<UpdateJobItemInput>, String> {
+    library
+        .incomplete_save_repairs(limit, attempt_limit)
+        .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|attempt| {
-            let snapshot = attempt
-                .snapshot
-                .parse::<crate::library::LibraryId>()
-                .map_err(|_| "補完した版の ID が不正です".to_string())?;
-            Ok((attempt.source_id, snapshot))
+        .map(|(key, title, snapshot)| {
+            let title = save_job_title(&title, &key);
+            item_from_payload(
+                "candidate",
+                "queued",
+                Some("pixiv".into()),
+                Some(key),
+                Some("work".into()),
+                title,
+                serde_json::json!({ "kind": "save", (REPAIR_SNAPSHOT): snapshot }),
+            )
         })
-        .collect::<Result<Vec<_>, String>>()?;
-    tokio::task::spawn_blocking(move || {
-        library
-            .record_incomplete_save_attempts(&attempts, chrono::Utc::now().timestamp_millis())
-            .map(|_| ())
-            .map_err(|error| error.to_string())
-    })
-    .await
-    .map_err(|error| format!("補完の記録を書けません: {error}"))?
+        .collect()
 }
 
 /// Rechecks an explicit selection after permissions change, without saving or watching.
@@ -2265,7 +2248,7 @@ async fn run_update_job(
                 // 未処理として残さない。改稿では、取得元の更新時刻だけが動いて
                 // 本文は同じだった場合がある。認証待ちと取得失敗は別分岐なので、
                 // 再試行が必要な候補までここで消えることはない。
-                if item.item_type == "candidate" {
+                if item.item_type == "candidate" && !local_only {
                     if let (Some(source), Some(source_id)) =
                         (item.source.as_deref(), item.source_id.as_deref())
                     {
@@ -3558,6 +3541,27 @@ async fn save_candidate(
                 "設定でpixivに接続してください".to_string(),
             ));
         };
+        let repair_item = if payload.get(REPAIR_SNAPSHOT).is_some() {
+            let (state, mut repair_item) = (Arc::clone(state), item.clone());
+            let started = tokio::task::spawn_blocking(move || {
+                state
+                    .jobs()
+                    .begin_incomplete_save_repair(&mut repair_item)
+                    .map(|started| started.then_some(repair_item))
+            })
+            .await
+            .map_err(|error| error.to_string())??;
+            let Some(started) = started else {
+                return Ok(ItemOutcome::LocalSkipped(format!(
+                    "補完の対象が変わったためスキップ: {}",
+                    item.title
+                )));
+            };
+            Some(started)
+        } else {
+            None
+        };
+        let item = repair_item.as_ref().unwrap_or(item);
         let data = super::downloader::fetch_pixiv_novel(source_id.to_string(), token).await?;
         let value = serde_json::to_value(&data).map_err(|e| e.to_string())?;
         let masked = crate::analysis::masked_pixiv_metadata(&value);

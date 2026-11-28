@@ -36,9 +36,6 @@ pub fn extract_extension(url: &str, default: &str) -> String {
 /// 実際にある。名前だけで決めると保存先がぶつかり、二つ目が一つ目の中身に
 /// すり替わったまま何事もなく保存が終わる - 開くまで誰も気付けない。
 /// 投稿内で一意な id を必ず添えて、ぶつかりようのない名前にする。
-///
-/// 抽出側と JSON への埋め込み側の両方がこの関数を通る。二か所が別々に同じ
-/// 規則を書いていたことが、そもそもの穴だった。
 fn fanbox_file_filename(file: &Value) -> String {
     let name = file.get("name").and_then(|v| v.as_str()).unwrap_or("file");
     let url = file.get("url").and_then(|v| v.as_str()).unwrap_or("");
@@ -332,398 +329,235 @@ pub(crate) async fn save_response_atomically(
     result
 }
 
-/// JSONファイルをパースし、オリジナルのアセットのダウンロードURLを抽出する
-pub fn extract_download_targets(data: &Value, is_fanbox: bool, targets: &mut Vec<DownloadTarget>) {
-    if is_fanbox {
-        let data = crate::fanbox_api::payload::post_or_self(data);
-        // 1. Fanboxのカバー画像
-        // 原寸が分かっていればそちら（`coverImageUrl` は 1200×630 に作り直した版）。
-        if let Some(cover_url) = data
-            .get(super::pixiv_originals::COVER_ORIGINAL_FIELD)
-            .and_then(|v| v.as_str())
-            .filter(|url| !url.trim().is_empty())
-            .or_else(|| data.get("coverImageUrl").and_then(|v| v.as_str()))
-            .or_else(|| {
-                data.get("cover")
-                    .and_then(|v| v.get("url"))
-                    .and_then(|v| v.as_str())
-            })
-        {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            targets.push(DownloadTarget {
-                url: cover_url.to_string(),
-                sub_folder: "cover",
-                filename,
-            });
-        }
-
-        // 2. Fanbox本文のアセット (imageMap, fileMap)
-        if let Some(body) = data.get("body") {
-            // articleタイプの画像マップ
-            if let Some(image_map) = body.get("imageMap").and_then(|v| v.as_object()) {
-                for (_, img) in image_map {
-                    if let Some(orig_url) = img.get("originalUrl").and_then(|v| v.as_str()) {
-                        targets.push(DownloadTarget {
-                            url: orig_url.to_string(),
-                            sub_folder: "illustrations",
-                            filename: fanbox_image_filename(img),
-                        });
-                    }
-                }
-            }
-
-            // articleタイプのファイルマップ (添付ファイル)
-            if let Some(file_map) = body.get("fileMap").and_then(|v| v.as_object()) {
-                for (_, file) in file_map {
-                    if let Some(file_url) = file.get("url").and_then(|v| v.as_str()) {
-                        targets.push(DownloadTarget {
-                            url: file_url.to_string(),
-                            sub_folder: "files",
-                            filename: fanbox_file_filename(file),
-                        });
-                    }
-                }
-            }
-
-            // fileタイプのfilesリスト
-            if let Some(files) = body.get("files").and_then(|v| v.as_array()) {
-                for file in files {
-                    if let Some(file_url) = file.get("url").and_then(|v| v.as_str()) {
-                        targets.push(DownloadTarget {
-                            url: file_url.to_string(),
-                            sub_folder: "files",
-                            filename: fanbox_file_filename(file),
-                        });
-                    }
-                }
-            }
-
-            // imageタイプのimagesリスト
-            if let Some(images) = body.get("images").and_then(|v| v.as_array()) {
-                for img in images {
-                    if let Some(orig_url) = img.get("originalUrl").and_then(|v| v.as_str()) {
-                        targets.push(DownloadTarget {
-                            url: orig_url.to_string(),
-                            sub_folder: "illustrations",
-                            filename: fanbox_image_filename(img),
-                        });
-                    }
-                }
-            }
-        }
-    } else {
-        // Pixiv小説
-        // 1. カバー画像（原寸が分かっていればそちら。`cover_url` は縮小版）
-        if let Some(cover_url) = pixiv_original_cover(data) {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            targets.push(DownloadTarget {
-                url: cover_url.to_string(),
-                sub_folder: "cover",
-                filename,
-            });
-        } else if let Some(cover_url) = data.get("cover_url").and_then(|v| v.as_str()) {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            targets.push(DownloadTarget {
-                url: cover_url.to_string(),
-                sub_folder: "cover",
-                filename,
-            });
-        } else if let Some(cover_url) = data
-            .get("detail")
-            .and_then(|d| d.get("cover_url"))
-            .and_then(|v| v.as_str())
-        {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            targets.push(DownloadTarget {
-                url: cover_url.to_string(),
-                sub_folder: "cover",
-                filename,
-            });
-        }
-
-        // 2. 挿絵 (illusts)
-        let mut illust_count = 0;
-        if let Some(illusts) = data.get("illusts").and_then(|v| v.as_object()) {
-            for (key, illust_entry) in illusts {
-                let mut found = false;
-
-                // パターン A: illust_entry.illust.images 構造
-                if let Some(illust) = illust_entry.get("illust").and_then(|v| v.as_object()) {
-                    if let Some(images) = illust.get("images").and_then(|v| v.as_object()) {
-                        if let Some(url) = images
-                            .get("original")
-                            .and_then(|v| v.as_str())
-                            .or_else(|| images.get("medium").and_then(|v| v.as_str()))
-                            .or_else(|| images.get("small").and_then(|v| v.as_str()))
-                        {
-                            let page_num = illust_entry
-                                .get("page")
-                                .and_then(|v| v.as_i64())
-                                .unwrap_or(1);
-                            let ext = extract_extension(url, "jpg");
-                            let filename =
-                                sanitize_filename(&format!("{}_p{}.{}", key, page_num - 1, ext));
-                            targets.push(DownloadTarget {
-                                url: url.to_string(),
-                                sub_folder: "illustrations",
-                                filename,
-                            });
-                            illust_count += 1;
-                            found = true;
-                        }
-                    }
-                }
-
-                // パターン B: 従来の pages 配列構造 (フォールバック)
-                if !found {
-                    if let Some(pages) = illust_entry.get("pages").and_then(|v| v.as_array()) {
-                        for (page_idx, page) in pages.iter().enumerate() {
-                            if let Some(urls) = page.get("urls") {
-                                if let Some(orig_url) = urls
-                                    .get("original")
-                                    .and_then(|v| v.as_str())
-                                    .or_else(|| urls.get("regular").and_then(|v| v.as_str()))
-                                {
-                                    let illust_id = illust_entry
-                                        .get("illustId")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or(key);
-                                    let ext = extract_extension(orig_url, "jpg");
-                                    let filename = sanitize_filename(&format!(
-                                        "{}_p{}.{}",
-                                        illust_id, page_idx, ext
-                                    ));
-                                    targets.push(DownloadTarget {
-                                        url: orig_url.to_string(),
-                                        sub_folder: "illustrations",
-                                        filename,
-                                    });
-                                    illust_count += 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        log::info!(
-            "extract_download_targets: Extracted {} Pixiv illustrations (illusts)",
-            illust_count
-        );
-
-        // 3. インライン画像 (images)
-        let mut inline_count = 0;
-        if let Some(images) = data.get("images").and_then(|v| v.as_object()) {
-            for (img_id, img_val) in images {
-                if let Some(urls) = img_val.get("urls") {
-                    if let Some(orig_url) = urls
-                        .get("original")
-                        .and_then(|v| v.as_str())
-                        .or_else(|| urls.get("regular").and_then(|v| v.as_str()))
-                    {
-                        let ext = extract_extension(orig_url, "jpg");
-                        let filename = sanitize_filename(&format!("inline_{}.{}", img_id, ext));
-                        targets.push(DownloadTarget {
-                            url: orig_url.to_string(),
-                            sub_folder: "illustrations",
-                            filename,
-                        });
-                        inline_count += 1;
-                    }
-                }
-            }
-        }
-        log::info!(
-            "extract_download_targets: Extracted {} Pixiv inline images (images)",
-            inline_count
-        );
-    }
-    log::info!(
-        "extract_download_targets: Total assets extracted = {}",
-        targets.len()
-    );
+/// 保存名と取得元を検査した一覧。ローカル参照は、同じ保存先を指す箇所もすべて残す。
+#[derive(Debug)]
+pub(crate) struct DownloadTargets {
+    downloads: Vec<DownloadTarget>,
+    links: Vec<LocalAssetLink>,
+    is_fanbox: bool,
 }
 
-/// ローカルアセットへの相対パスをJSONに埋め込み、オフライン再生に対応させる
-pub fn inject_local_paths(data: &mut Value, assets_dir_name: &str, is_fanbox: bool) {
-    if is_fanbox {
-        let data = crate::fanbox_api::payload::post_mut_or_self(data);
-        // 原寸が分かっていればそちら（`coverImageUrl` は 1200×630 に作り直した版）。
-        if let Some(cover_url) = data
-            .get(super::pixiv_originals::COVER_ORIGINAL_FIELD)
-            .and_then(|v| v.as_str())
-            .filter(|url| !url.trim().is_empty())
-            .or_else(|| data.get("coverImageUrl").and_then(|v| v.as_str()))
-            .or_else(|| {
-                data.get("cover")
-                    .and_then(|v| v.get("url"))
-                    .and_then(|v| v.as_str())
-            })
-        {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            data["localCoverPath"] =
-                Value::String(format!("./{}/cover/{}", assets_dir_name, filename));
-        }
+#[derive(Debug)]
+struct LocalAssetLink {
+    parent: String,
+    field: &'static str,
+    relative_path: String,
+}
 
-        if let Some(body) = data.get_mut("body") {
-            // article画像
-            if let Some(image_map) = body.get_mut("imageMap").and_then(|v| v.as_object_mut()) {
-                for (_, img) in image_map {
-                    let filename = fanbox_image_filename(img);
-                    img["localPath"] =
-                        Value::String(format!("./{assets_dir_name}/illustrations/{filename}"));
-                }
-            }
-            // article添付ファイル
-            if let Some(file_map) = body.get_mut("fileMap").and_then(|v| v.as_object_mut()) {
-                for (_, file) in file_map {
-                    let filename = fanbox_file_filename(file);
-                    file["localPath"] =
-                        Value::String(format!("./{assets_dir_name}/files/{filename}"));
-                }
-            }
-            // file添付ファイル
-            if let Some(files) = body.get_mut("files").and_then(|v| v.as_array_mut()) {
-                for file in files {
-                    let filename = fanbox_file_filename(file);
-                    file["localPath"] =
-                        Value::String(format!("./{assets_dir_name}/files/{filename}"));
-                }
-            }
-            // image画像
-            if let Some(images) = body.get_mut("images").and_then(|v| v.as_array_mut()) {
-                for img in images {
-                    let id = img.get("id").and_then(|v| v.as_str()).unwrap_or("image");
-                    let orig_url = img
-                        .get("originalUrl")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("");
-                    let ext = extract_extension(orig_url, "jpg");
-                    img["localPath"] = Value::String(format!(
-                        "./{}/illustrations/{}",
-                        assets_dir_name,
-                        sanitize_filename(&format!("{}.{}", id, ext))
-                    ));
-                }
+impl DownloadTarget {
+    /// 棚に渡す資産の種類。本文の中で指す枠は `asset_reference` が決める。
+    pub(crate) fn role(&self) -> &'static str {
+        match self.sub_folder {
+            "cover" => "cover",
+            "illustrations" => "illustration",
+            _ => "file",
+        }
+    }
+}
+
+impl DownloadTargets {
+    pub(crate) fn downloads(&self) -> &[DownloadTarget] {
+        &self.downloads
+    }
+
+    /// 抽出時に決めた保存先を、同じ応答の JSON に差し込む。
+    pub(crate) fn inject_local_paths(&self, data: &mut Value, assets_dir_name: &str) {
+        let data = if self.is_fanbox {
+            crate::fanbox_api::payload::post_mut_or_self(data)
+        } else {
+            data
+        };
+        for link in &self.links {
+            if let Some(parent) = data.pointer_mut(&link.parent) {
+                parent[link.field] =
+                    Value::String(format!("./{assets_dir_name}/{}", link.relative_path));
             }
         }
-    } else {
-        if let Some(cover_url) = pixiv_original_cover(data).map(str::to_string) {
-            let filename = sanitize_filename(&extract_filename(&cover_url, "cover.jpg"));
-            data["localCoverPath"] =
-                Value::String(format!("./{}/cover/{}", assets_dir_name, filename));
-        } else if let Some(cover_url) = data.get("cover_url").and_then(|v| v.as_str()) {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            data["localCoverPath"] =
-                Value::String(format!("./{}/cover/{}", assets_dir_name, filename));
-        } else if let Some(cover_url) = data
-            .get("detail")
-            .and_then(|d| d.get("cover_url"))
-            .and_then(|v| v.as_str())
-        {
-            let filename = sanitize_filename(&extract_filename(cover_url, "cover.jpg"));
-            data["localCoverPath"] =
-                Value::String(format!("./{}/cover/{}", assets_dir_name, filename));
+    }
+}
+
+fn pointer_token(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// 応答を一度読み、ダウンロードと差し込みに使う保存先を揃える。
+pub(crate) fn extract_download_targets(
+    data: &Value,
+    is_fanbox: bool,
+) -> Result<DownloadTargets, String> {
+    let mut targets = DownloadTargets {
+        downloads: Vec::new(),
+        links: Vec::new(),
+        is_fanbox,
+    };
+    let mut destinations = HashMap::new();
+    let mut add = |url: Option<&str>,
+                   sub_folder: &'static str,
+                   filename: String,
+                   link: Option<(String, &'static str)>|
+     -> Result<(), String> {
+        if let Some((parent, field)) = link {
+            targets.links.push(LocalAssetLink {
+                parent,
+                field,
+                relative_path: format!("{sub_folder}/{filename}"),
+            });
         }
-
-        // 挿絵マップ
-        if let Some(illusts) = data.get_mut("illusts").and_then(|v| v.as_object_mut()) {
-            for (key, illust_entry) in illusts {
-                let mut found = false;
-                let page_num = illust_entry
-                    .get("page")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(1);
-
-                // パターン A: illust_entry.illust.images 構造
-                if let Some(illust) = illust_entry
-                    .get_mut("illust")
-                    .and_then(|v| v.as_object_mut())
-                {
-                    if let Some(images) = illust.get_mut("images").and_then(|v| v.as_object_mut()) {
-                        let url_opt = images
-                            .get("original")
-                            .and_then(|v| v.as_str())
-                            .or_else(|| images.get("medium").and_then(|v| v.as_str()))
-                            .or_else(|| images.get("small").and_then(|v| v.as_str()))
-                            .map(|s| s.to_string());
-
-                        if let Some(url) = url_opt {
-                            let ext = extract_extension(&url, "jpg");
-                            let local_path = format!(
-                                "./{}/illustrations/{}",
-                                assets_dir_name,
-                                sanitize_filename(&format!("{}_p{}.{}", key, page_num - 1, ext))
-                            );
-
-                            if images.get("original").and_then(|v| v.as_str()).is_some() {
-                                images.insert("original".to_string(), Value::String(local_path));
-                            } else if images.get("medium").and_then(|v| v.as_str()).is_some() {
-                                images.insert("medium".to_string(), Value::String(local_path));
-                            }
-                            found = true;
-                        }
-                    }
+        if let Some(url) = url {
+            use std::collections::hash_map::Entry;
+            match destinations.entry((sub_folder, filename.clone())) {
+                Entry::Vacant(slot) => {
+                    slot.insert(targets.downloads.len());
+                    targets.downloads.push(DownloadTarget {
+                        url: url.into(),
+                        sub_folder,
+                        filename,
+                    });
                 }
-
-                // パターン B: 従来の pages 配列構造 (フォールバック)
-                if !found {
-                    let illust_id = illust_entry
-                        .get("illustId")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or(key)
-                        .to_string();
-                    if let Some(pages) =
-                        illust_entry.get_mut("pages").and_then(|v| v.as_array_mut())
-                    {
-                        for (page_idx, page) in pages.iter_mut().enumerate() {
-                            if let Some(urls) = page.get("urls") {
-                                if let Some(orig_url) = urls
-                                    .get("original")
-                                    .and_then(|v| v.as_str())
-                                    .or_else(|| urls.get("regular").and_then(|v| v.as_str()))
-                                {
-                                    let ext = extract_extension(orig_url, "jpg");
-                                    page["localPath"] = Value::String(format!(
-                                        "./{}/illustrations/{}",
-                                        assets_dir_name,
-                                        sanitize_filename(&format!(
-                                            "{}_p{}.{}",
-                                            illust_id, page_idx, ext
-                                        ))
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // インライン画像 (images)
-        if let Some(images) = data.get_mut("images").and_then(|v| v.as_object_mut()) {
-            for (img_id, img_val) in images {
-                if let Some(urls) = img_val.get("urls") {
-                    if let Some(orig_url) = urls
-                        .get("original")
-                        .and_then(|v| v.as_str())
-                        .or_else(|| urls.get("regular").and_then(|v| v.as_str()))
-                    {
-                        let ext = extract_extension(orig_url, "jpg");
-                        img_val["localPath"] = Value::String(format!(
-                            "./{}/illustrations/{}",
-                            assets_dir_name,
-                            sanitize_filename(&format!("inline_{}.{}", img_id, ext))
+                Entry::Occupied(slot) => {
+                    if targets.downloads[*slot.get()].url != url {
+                        return Err(format!(
+                            "同じ資産の保存先 {sub_folder}/{filename} に異なる取得元 URL が指定されています"
                         ));
                     }
                 }
             }
         }
+        Ok(())
+    };
+
+    let data = if is_fanbox {
+        crate::fanbox_api::payload::post_or_self(data)
+    } else {
+        data
+    };
+    // 原寸が分かっていれば、縮小版より優先する。
+    let cover = original_cover(data).or_else(|| {
+        if is_fanbox {
+            data.get("coverImageUrl")
+                .and_then(Value::as_str)
+                .or_else(|| data.pointer("/cover/url").and_then(Value::as_str))
+        } else {
+            data.get("cover_url")
+                .and_then(Value::as_str)
+                .or_else(|| data.pointer("/detail/cover_url").and_then(Value::as_str))
+        }
+    });
+    if let Some(url) = cover {
+        add(
+            Some(url),
+            "cover",
+            sanitize_filename(&extract_filename(url, "cover.jpg")),
+            Some((String::new(), "localCoverPath")),
+        )?;
     }
+
+    if is_fanbox {
+        for (field, is_map, folder, url_field, filename) in [
+            (
+                "imageMap",
+                true,
+                "illustrations",
+                "originalUrl",
+                fanbox_image_filename as fn(&Value) -> String,
+            ),
+            ("fileMap", true, "files", "url", fanbox_file_filename),
+            ("files", false, "files", "url", fanbox_file_filename),
+            (
+                "images",
+                false,
+                "illustrations",
+                "originalUrl",
+                fanbox_image_filename,
+            ),
+        ] {
+            let parent = format!("/body/{field}");
+            let Some(entries) = data.pointer(&parent) else {
+                continue;
+            };
+            let mut add_entry = |key, entry: &Value| {
+                // URL が欠けた項目にも、ローカル参照の保存名は残す。
+                add(
+                    entry.get(url_field).and_then(Value::as_str),
+                    folder,
+                    filename(entry),
+                    Some((format!("{parent}/{key}"), "localPath")),
+                )
+            };
+            if is_map {
+                if let Some(entries) = entries.as_object() {
+                    for (key, entry) in entries {
+                        add_entry(pointer_token(key), entry)?;
+                    }
+                }
+            } else if let Some(entries) = entries.as_array() {
+                for (index, entry) in entries.iter().enumerate() {
+                    add_entry(index.to_string(), entry)?;
+                }
+            }
+        }
+    } else {
+        if let Some(illusts) = data.get("illusts").and_then(Value::as_object) {
+            for (key, entry) in illusts {
+                let parent = format!("/illusts/{}", pointer_token(key));
+                let images = entry.pointer("/illust/images");
+                let selected = ["original", "medium", "small"]
+                    .into_iter()
+                    .find_map(|field| Some((field, images?.get(field)?.as_str()?)));
+                if let Some((field, url)) = selected {
+                    let page = entry.get("page").and_then(Value::as_i64).unwrap_or(1) - 1;
+                    let ext = extract_extension(url, "jpg");
+                    // 小画像しか無い場合は取得だけ行い、元の参照はそのままにする。
+                    let link =
+                        (field != "small").then(|| (format!("{parent}/illust/images"), field));
+                    add(
+                        Some(url),
+                        "illustrations",
+                        sanitize_filename(&format!("{key}_p{page}.{ext}")),
+                        link,
+                    )?;
+                } else if let Some(pages) = entry.get("pages").and_then(Value::as_array) {
+                    let id = entry.get("illustId").and_then(Value::as_str).unwrap_or(key);
+                    for (index, page) in pages.iter().enumerate() {
+                        if let Some(url) = original_or_regular_url(page) {
+                            let ext = extract_extension(url, "jpg");
+                            add(
+                                Some(url),
+                                "illustrations",
+                                sanitize_filename(&format!("{id}_p{index}.{ext}")),
+                                Some((format!("{parent}/pages/{index}"), "localPath")),
+                            )?;
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(images) = data.get("images").and_then(Value::as_object) {
+            for (id, image) in images {
+                if let Some(url) = original_or_regular_url(image) {
+                    let ext = extract_extension(url, "jpg");
+                    add(
+                        Some(url),
+                        "illustrations",
+                        sanitize_filename(&format!("inline_{id}.{ext}")),
+                        Some((format!("/images/{}", pointer_token(id)), "localPath")),
+                    )?;
+                }
+            }
+        }
+    }
+    Ok(targets)
+}
+
+fn original_or_regular_url(value: &Value) -> Option<&str> {
+    value
+        .pointer("/urls/original")
+        .and_then(Value::as_str)
+        .or_else(|| value.pointer("/urls/regular").and_then(Value::as_str))
 }
 
 /// 保存前に補完した表紙。原寸が見つからず master を選んだ場合もある。
-fn pixiv_original_cover(data: &Value) -> Option<&str> {
+fn original_cover(data: &Value) -> Option<&str> {
     data.get(super::pixiv_originals::COVER_ORIGINAL_FIELD)
         .and_then(|v| v.as_str())
         .filter(|url| !url.trim().is_empty())
@@ -830,10 +664,11 @@ fn index_existing_assets_in_other_versions(
         let Ok(json_data) = serde_json::from_str::<Value>(&json_content) else {
             continue;
         };
-        let mut previous_targets = Vec::new();
-        extract_download_targets(&json_data, is_fanbox, &mut previous_targets);
-        for target in previous_targets {
-            let key = asset_reuse_key(&target);
+        let Ok(previous_targets) = extract_download_targets(&json_data, is_fanbox) else {
+            continue;
+        };
+        for target in previous_targets.downloads() {
+            let key = asset_reuse_key(target);
             if !requested.contains(&key) || result.contains_key(&key) {
                 continue;
             }
@@ -870,10 +705,10 @@ async fn copy_saved_asset(source: &Path, destination: &Path) -> Result<(), Strin
 }
 
 /// 全てのアセットを一括並行ダウンロードし、ローカルリンクをバインドする
-pub async fn download_and_link_assets(
+pub(crate) async fn download_and_link_assets(
     json_data: &mut Value,
     json_path: &Path,
-    is_fanbox: bool,
+    targets: &DownloadTargets,
     cookie: Option<String>,
     user_agent: Option<String>,
 ) -> Result<(), String> {
@@ -893,44 +728,8 @@ pub async fn download_and_link_assets(
         .await
         .map_err(|error| format!("Failed to resolve assets directory: {error}"))?;
 
-    let mut download_targets = Vec::new();
-    extract_download_targets(json_data, is_fanbox, &mut download_targets);
-    // 同じ保存先に別のURLが来たら、黙って落とさず保存ごと止める。
-    //
-    // 重複排除は「同じアセットが二度参照されている」ぶんを畳むためのもので、
-    // 中身の違う二つを一つに畳んでよいという意味ではない。畳んでしまうと、
-    // 二つ目は一つ目の中身を指したまま保存が成功して終わる - 名前の付け方に
-    // 抜けが残っていたとき、それを知る手立てがこれしかない。
-    let mut destinations: HashMap<(&'static str, String), String> = HashMap::new();
-    let mut collision: Option<String> = None;
-    download_targets.retain(|target| {
-        match destinations.entry((target.sub_folder, target.filename.clone())) {
-            std::collections::hash_map::Entry::Vacant(slot) => {
-                slot.insert(target.url.clone());
-                true
-            }
-            std::collections::hash_map::Entry::Occupied(slot) => {
-                if slot.get() != &target.url {
-                    collision.get_or_insert_with(|| {
-                        format!(
-                            "two different assets both want {}/{}: {} and {}",
-                            target.sub_folder,
-                            target.filename,
-                            slot.get(),
-                            target.url
-                        )
-                    });
-                }
-                false
-            }
-        }
-    });
-    if let Some(reason) = collision {
-        return Err(format!(
-            "Asset destinations collide, refusing to save: {reason}"
-        ));
-    }
-
+    let download_targets = targets.downloads();
+    let is_fanbox = targets.is_fanbox;
     let msg = format!(
         "[INFO] アセットの解析中... 合計 {} 件のアセットを検出しました（is_fanbox: {}）",
         download_targets.len(),
@@ -969,7 +768,7 @@ pub async fn download_and_link_assets(
     let mut join_set = JoinSet::new();
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(concurrency));
     let previous_dir = parent_dir.to_path_buf();
-    let requested = download_targets.clone();
+    let requested = download_targets.to_vec();
     let reusable_assets = tokio::task::spawn_blocking(move || {
         index_existing_assets_in_other_versions(&previous_dir, &requested, is_fanbox)
     })
@@ -977,7 +776,7 @@ pub async fn download_and_link_assets(
     .map_err(|error| format!("Saved asset inspection failed: {error}"))?;
 
     for target in download_targets {
-        let existing_path = reusable_assets.get(&asset_reuse_key(&target)).cloned();
+        let existing_path = reusable_assets.get(&asset_reuse_key(target)).cloned();
         let dest_folder = assets_dir.join(target.sub_folder);
         let dest_path = dest_folder.join(&target.filename);
         let url = target.url.clone();
@@ -1167,7 +966,7 @@ pub async fn download_and_link_assets(
             "{fail_count} asset downloads failed ({success_count} succeeded): {reason}"
         ));
     }
-    inject_local_paths(json_data, &assets_dir_name, is_fanbox);
+    targets.inject_local_paths(json_data, &assets_dir_name);
 
     Ok(())
 }
@@ -1350,8 +1149,8 @@ mod tests {
             }
         });
 
-        let mut targets = Vec::new();
-        extract_download_targets(&data, false, &mut targets);
+        let plan = extract_download_targets(&data, false).unwrap();
+        let targets = plan.downloads();
 
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].url, "https://example.com/cover.jpg");
@@ -1361,6 +1160,33 @@ mod tests {
         assert_eq!(targets[1].url, "https://example.com/123_original.png");
         assert_eq!(targets[1].sub_folder, "illustrations");
         assert_eq!(targets[1].filename, "123_p0.png");
+    }
+
+    #[test]
+    fn shared_targets_merge_identical_references_and_reject_different_urls() {
+        let data = json!({
+            "illusts": {
+                "first/~": {"illustId": "123", "pages": [{"urls": {"original": "https://example.invalid/first.png"}}]},
+                "second": {"illustId": "123", "pages": [{"urls": {"original": "https://example.invalid/first.png"}}]}
+            }
+        });
+        let plan = extract_download_targets(&data, false).unwrap();
+        assert_eq!(plan.downloads().len(), 1);
+        let mut linked = data.clone();
+        plan.inject_local_paths(&mut linked, "data_assets");
+        for key in ["first/~", "second"] {
+            assert_eq!(
+                linked["illusts"][key]["pages"][0]["localPath"],
+                "./data_assets/illustrations/123_p0.png"
+            );
+        }
+
+        let mut conflicting = data;
+        conflicting["illusts"]["second"]["pages"][0]["urls"]["original"] =
+            json!("https://example.invalid/second.png");
+        let error = extract_download_targets(&conflicting, false).unwrap_err();
+        assert!(error.contains("illustrations/123_p0.png"), "{error}");
+        assert!(error.contains("異なる取得元 URL"), "{error}");
     }
 
     #[test]
@@ -1381,7 +1207,8 @@ mod tests {
             }
         });
 
-        inject_local_paths(&mut data, "novel_assets", false);
+        let targets = extract_download_targets(&data, false).unwrap();
+        targets.inject_local_paths(&mut data, "novel_assets");
 
         assert_eq!(data["localCoverPath"], "./novel_assets/cover/cover.jpg");
         assert_eq!(
@@ -1451,8 +1278,8 @@ mod tests {
             }
         });
 
-        let mut targets = Vec::new();
-        extract_download_targets(&post, true, &mut targets);
+        let plan = extract_download_targets(&post, true).unwrap();
+        let targets = plan.downloads();
         assert_eq!(targets.len(), 2);
         assert_ne!(
             targets[0].filename, targets[1].filename,
@@ -1463,7 +1290,7 @@ mod tests {
         // 埋め込まれる参照も、それぞれ自分のファイルを指すこと。抽出側と
         // 埋め込み側が別々に名前を組み立てていたのが、そもそもの穴だった。
         let mut injected = post.clone();
-        inject_local_paths(&mut injected, "data_assets", true);
+        plan.inject_local_paths(&mut injected, "data_assets");
         let files = injected["body"]["files"].as_array().unwrap();
         let first = files[0]["localPath"].as_str().unwrap();
         let second = files[1]["localPath"].as_str().unwrap();
@@ -1493,11 +1320,10 @@ mod tests {
                 }] }
             }}
         });
-        let mut targets = Vec::new();
-        extract_download_targets(&wrapped, true, &mut targets);
-        assert_eq!(targets.len(), 1);
+        let targets = extract_download_targets(&wrapped, true).unwrap();
+        assert_eq!(targets.downloads().len(), 1);
 
-        inject_local_paths(&mut wrapped, "data_assets", true);
+        targets.inject_local_paths(&mut wrapped, "data_assets");
         assert!(wrapped["body"]["post"]["body"]["images"][0]["localPath"]
             .as_str()
             .is_some_and(|path| path.ends_with("image-1.jpg")));
@@ -1515,13 +1341,12 @@ mod tests {
                 ]
             }
         });
-        let mut targets = Vec::new();
-        extract_download_targets(&post, true, &mut targets);
+        let plan = extract_download_targets(&post, true).unwrap();
+        let targets = plan.downloads();
         assert_ne!(targets[0].filename, targets[1].filename);
 
-        let mut again = Vec::new();
-        extract_download_targets(&post, true, &mut again);
-        assert_eq!(targets[0].filename, again[0].filename);
+        let again = extract_download_targets(&post, true).unwrap();
+        assert_eq!(targets[0].filename, again.downloads()[0].filename);
     }
 
     #[tokio::test]

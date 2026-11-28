@@ -1,6 +1,5 @@
 //! 再取得の作業場所に、同じ URL の取得済みファイルを戻す。
 use super::*;
-use crate::downloader::asset_downloader::{extract_download_targets, fanbox_former_file_names};
 use crate::library::asset_repairs::AssetRepairObservation;
 
 #[path = "downloader_pixiv.rs"]
@@ -17,8 +16,9 @@ pub(super) fn save_plan(
     work: LibraryId,
     data: &Value,
     source: &str,
+    targets: &DownloadTargets,
 ) -> Result<SavePlan, String> {
-    if !skip_save_on_shelf(library, work, data, source, true)? {
+    if !skip_save_on_shelf(library, work, data, source, targets, true)? {
         return Ok(SavePlan::Save);
     }
     let snapshot = library.current_snapshot(work).map_err(|e| e.to_string())?;
@@ -37,7 +37,11 @@ pub(super) fn save_plan(
     }
 }
 
-pub(super) fn same_source(previous: &Value, next: &Value) -> Result<bool, String> {
+pub(super) fn same_source(
+    previous: &Value,
+    next: &Value,
+    next_targets: &DownloadTargets,
+) -> Result<bool, String> {
     let previous = crate::fanbox_api::payload::post_or_self(previous);
     let next = crate::fanbox_api::payload::post_or_self(next);
     for key in ["title", "caption", "tags", "creatorId", "user", "type"] {
@@ -67,24 +71,24 @@ pub(super) fn same_source(previous: &Value, next: &Value) -> Result<bool, String
     if fingerprint(old)? != fingerprint(new)? {
         return Ok(false);
     }
-    let targets = |data: &Value| {
-        let mut targets = Vec::new();
-        extract_download_targets(data, true, &mut targets);
-        let mut keys = targets
-            .into_iter()
-            .map(|t| (t.sub_folder, t.filename, t.url))
-            .collect::<Vec<_>>();
-        keys.sort();
-        keys.dedup();
-        keys
+    let Ok(previous_targets) = extract_download_targets(previous, true) else {
+        return Ok(false);
     };
-    Ok(targets(previous) == targets(next))
+    fn keys(targets: &DownloadTargets) -> HashSet<(&str, &str, &str)> {
+        targets
+            .downloads()
+            .iter()
+            .map(|t| (t.sub_folder, t.filename.as_str(), t.url.as_str()))
+            .collect()
+    }
+    Ok(keys(&previous_targets) == keys(next_targets))
 }
 
 pub(super) fn can_record_attempt(
     library: &Library,
     work: Option<LibraryId>,
     data: &Value,
+    targets: &DownloadTargets,
 ) -> Result<bool, String> {
     let Some(work) = work else {
         return Ok(false);
@@ -104,6 +108,7 @@ pub(super) fn can_record_attempt(
     same_source(
         &serde_json::from_str::<Value>(&previous).map_err(|e| e.to_string())?,
         data,
+        targets,
     )
 }
 
@@ -139,6 +144,7 @@ pub(super) fn restore_held(
     data: &Value,
     dir: &Path,
     source: &str,
+    targets: &DownloadTargets,
 ) -> Result<Aliases, String> {
     let mut aliases = HashMap::new();
     let Some(work) = work else {
@@ -150,9 +156,13 @@ pub(super) fn restore_held(
         return Ok(aliases);
     };
     let previous: Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
-    let (mut old_targets, mut targets) = (Vec::new(), Vec::new());
-    extract_download_targets(&previous, source == "fanbox", &mut old_targets);
-    extract_download_targets(data, source == "fanbox", &mut targets);
+    // 保存先が衝突した応答からは、復元する実体の出所を確認できない。
+    let previous_targets = extract_download_targets(&previous, source == "fanbox").ok();
+    let old_targets = previous_targets
+        .as_ref()
+        .map(DownloadTargets::downloads)
+        .unwrap_or_default();
+    let targets = targets.downloads();
     let former = if source == "fanbox" {
         fanbox_former_file_names(&previous)
     } else {
@@ -162,7 +172,6 @@ pub(super) fn restore_held(
         .resource_manifest(work, ResourceScope::Snapshot(snapshot))
         .map_err(fail)?
         .resources;
-    let mut restored = HashSet::new();
     let mut reused_slots = std::collections::BTreeSet::new();
     let protected = if source == "pixiv" {
         pixiv::protected_gate_assets(
@@ -172,13 +181,13 @@ pub(super) fn restore_held(
             &previous,
             data,
             &resources,
-            (&old_targets, &targets),
+            (old_targets, targets),
         )?
     } else {
         HashMap::new()
     };
     for target in targets {
-        let role = target_role(target.sub_folder);
+        let role = target.role();
         let gate = protected.get(&(role.to_owned(), target.filename.clone()));
         // 名前が同じでも URL が変わった資産は、以前の実体で埋めない。
         if gate.is_none()
@@ -226,9 +235,6 @@ pub(super) fn restore_held(
         {
             return Err("添付の保存名が不正です".into());
         }
-        if !restored.insert(destination.clone()) {
-            continue;
-        }
         std::fs::create_dir_all(destination.parent().ok_or("添付の保存先がありません")?)
             .map_err(|e| e.to_string())?;
         // 参照だけでなく、圧縮された元バイト列を検証して復元する。破損は保存の失敗として返す。
@@ -256,7 +262,7 @@ pub(super) fn restore_held(
                 role == "file" || asset_reference(role, name).map_err(fail)? == held.reference;
             if preserve && reused_slots.insert(held.reference.clone()) {
                 aliases.insert(
-                    (role.into(), target.filename),
+                    (role.into(), target.filename.clone()),
                     RestoredAsset {
                         name: name.clone(),
                         mime_type: held.mime_type.clone(),
@@ -278,14 +284,15 @@ pub(super) fn restore_held(
 /// 置いた物はダウンロードの段が「すでに保存されている」として飛ばす。
 pub(super) fn restore_shared_originals(
     library: &Library,
-    data: &Value,
+    targets: &DownloadTargets,
     dir: &Path,
-    source: &str,
 ) -> Result<usize, String> {
-    let mut targets = Vec::new();
-    extract_download_targets(data, source == "fanbox", &mut targets);
     let mut restored = 0;
-    for target in targets.into_iter().filter(|t| t.sub_folder == "cover") {
+    for target in targets
+        .downloads()
+        .iter()
+        .filter(|t| t.sub_folder == "cover")
+    {
         if Path::new(&target.filename).components().count() != 1
             || target.filename.contains(['/', '\\'])
         {
@@ -339,16 +346,18 @@ pub(super) fn require_all_held(
     Ok(())
 }
 
-pub(super) fn observation(data: &Value, assets: &[StagedAsset]) -> AssetRepairObservation {
-    let mut targets = Vec::new();
-    extract_download_targets(data, true, &mut targets);
+pub(super) fn observation(
+    targets: &DownloadTargets,
+    assets: &[StagedAsset],
+) -> AssetRepairObservation {
+    let targets = targets.downloads();
     let complete = targets.iter().all(|target| {
         assets
             .iter()
-            .any(|a| a.role == target_role(target.sub_folder) && a.name == target.filename)
+            .any(|a| a.role == target.role() && a.name == target.filename)
     });
     let mut observation = AssetRepairObservation {
-        expected_urls: targets.into_iter().map(|t| t.url).collect(),
+        expected_urls: targets.iter().map(|t| t.url.clone()).collect(),
         complete,
     };
     observation.normalize();
@@ -360,6 +369,10 @@ mod tests {
     use super::*;
     use crate::library::repair_attempts::DEFAULT_REPAIR_ATTEMPTS as MAX_REPAIR_ATTEMPTS;
     use serde_json::json;
+
+    fn checked(data: &Value, source: &str) -> DownloadTargets {
+        extract_download_targets(data, source == "fanbox").unwrap()
+    }
 
     struct Fixture(PathBuf);
     impl Drop for Fixture {
@@ -406,7 +419,14 @@ mod tests {
         confirmed["web_detail"] = json!({});
         assert!(!unchanged_on_shelf(&library, saved.entity_id, &confirmed, "pixiv").unwrap());
         assert!(matches!(
-            save_plan(&library, saved.entity_id, &confirmed, "pixiv").unwrap(),
+            save_plan(
+                &library,
+                saved.entity_id,
+                &confirmed,
+                "pixiv",
+                &checked(&confirmed, "pixiv")
+            )
+            .unwrap(),
             SavePlan::Save
         ));
     }
@@ -416,7 +436,7 @@ mod tests {
         assets: Vec<StagedAsset>,
         complete: bool,
     ) -> crate::library::CaptureResult {
-        let mut observed = observation(data, &assets);
+        let mut observed = observation(&checked(data, "fanbox"), &assets);
         observed.complete = complete;
         library
             .save_readable_work(
@@ -456,11 +476,24 @@ mod tests {
         );
         for attempt in 2..=MAX_REPAIR_ATTEMPTS {
             let dir = fixture.0.join(format!("retry{attempt}"));
-            let aliases =
-                restore_held(&library, Some(first.entity_id), &data, &dir, "fanbox").unwrap();
+            let aliases = restore_held(
+                &library,
+                Some(first.entity_id),
+                &data,
+                &dir,
+                "fanbox",
+                &checked(&data, "fanbox"),
+            )
+            .unwrap();
             assert!(download_result(
                 Err("1 asset downloads failed (1 succeeded): HTTP 404".into()),
-                can_record_attempt(&library, Some(first.entity_id), &data).unwrap()
+                can_record_attempt(
+                    &library,
+                    Some(first.entity_id),
+                    &data,
+                    &checked(&data, "fanbox")
+                )
+                .unwrap()
             )
             .unwrap()
             .is_some());
@@ -468,8 +501,8 @@ mod tests {
                 std::fs::read(dir.join("files/alpha_a.txt")).unwrap(),
                 b"held original bytes"
             );
-            let mut assets = staged_from(&dir, &data, "fanbox").unwrap();
-            assert!(!observation(&data, &assets).complete);
+            let mut assets = staged_from(&dir, &checked(&data, "fanbox")).unwrap();
+            assert!(!observation(&checked(&data, "fanbox"), &assets).complete);
             assert_eq!(assets.len(), 1);
             for asset in &mut assets {
                 let held = &aliases[&(asset.role.clone(), asset.name.clone())];
@@ -480,17 +513,38 @@ mod tests {
             assert_eq!(result.snapshot_id, first.snapshot_id);
         }
         assert!(!unchanged_on_shelf(&library, first.entity_id, &data, "fanbox").unwrap());
-        assert!(skip_save_on_shelf(&library, first.entity_id, &data, "fanbox", true).unwrap());
+        assert!(skip_save_on_shelf(
+            &library,
+            first.entity_id,
+            &data,
+            "fanbox",
+            &checked(&data, "fanbox"),
+            true
+        )
+        .unwrap());
         let mut changed = data.clone();
         changed["body"]["files"][1]["url"] = json!("https://example.invalid/new.txt");
-        assert!(!skip_save_on_shelf(&library, first.entity_id, &changed, "fanbox", true).unwrap());
+        assert!(!skip_save_on_shelf(
+            &library,
+            first.entity_id,
+            &changed,
+            "fanbox",
+            &checked(&changed, "fanbox"),
+            true
+        )
+        .unwrap());
         changed["body"]["files"][0]["url"] = json!("https://example.invalid/changed.txt");
         let dir = fixture.0.join("changed");
-        assert!(
-            restore_held(&library, Some(first.entity_id), &changed, &dir, "fanbox")
-                .unwrap()
-                .is_empty()
-        );
+        assert!(restore_held(
+            &library,
+            Some(first.entity_id),
+            &changed,
+            &dir,
+            "fanbox",
+            &checked(&changed, "fanbox")
+        )
+        .unwrap()
+        .is_empty());
         assert!(!dir.exists());
         library.verify().unwrap();
         let resources = library
@@ -512,7 +566,15 @@ mod tests {
             .join(format!("{chunk}.obj"));
         let bytes = std::fs::read(&object).unwrap();
         std::fs::write(&object, b"broken storage object").unwrap();
-        assert!(skip_save_on_shelf(&library, first.entity_id, &data, "fanbox", true).is_err());
+        assert!(skip_save_on_shelf(
+            &library,
+            first.entity_id,
+            &data,
+            "fanbox",
+            &checked(&data, "fanbox"),
+            true
+        )
+        .is_err());
         std::fs::write(&object, bytes).unwrap();
         std::fs::rename(
             library.root().join("objects"),
@@ -520,7 +582,14 @@ mod tests {
         )
         .unwrap();
         assert!(!matches!(
-            skip_save_on_shelf(&library, first.entity_id, &data, "fanbox", true),
+            skip_save_on_shelf(
+                &library,
+                first.entity_id,
+                &data,
+                "fanbox",
+                &checked(&data, "fanbox"),
+                true
+            ),
             Ok(true)
         ));
         assert!(restore_held(
@@ -528,7 +597,8 @@ mod tests {
             Some(first.entity_id),
             &data,
             &fixture.0.join("broken"),
-            "fanbox"
+            "fanbox",
+            &checked(&data, "fanbox"),
         )
         .is_err());
     }
@@ -557,32 +627,38 @@ mod tests {
             false,
         );
         let dir = fixture.0.join("retry");
-        assert!(
-            restore_held(&library, Some(first.entity_id), &data, &dir, "fanbox")
-                .unwrap()
-                .is_empty()
-        );
+        assert!(restore_held(
+            &library,
+            Some(first.entity_id),
+            &data,
+            &dir,
+            "fanbox",
+            &checked(&data, "fanbox")
+        )
+        .unwrap()
+        .is_empty());
         assert!(!dir.exists());
-        let mut targets = Vec::new();
-        extract_download_targets(&data, true, &mut targets);
+        let targets = checked(&data, "fanbox");
         let assets = targets
-            .into_iter()
+            .downloads()
+            .iter()
+            .cloned()
             .map(|t| StagedAsset {
-                role: target_role(t.sub_folder).into(),
+                role: t.role().into(),
                 name: t.filename,
                 path: PathBuf::new(),
                 url: Some(t.url),
                 mime_type: None,
             })
             .collect::<Vec<_>>();
-        assert!(observation(&data, &assets).complete);
+        assert!(observation(&checked(&data, "fanbox"), &assets).complete);
     }
 
     #[test]
     fn asset_failure_is_recorded_only_for_the_same_source_including_rich_body_and_metadata() {
         let mut previous = data();
         previous["body"]["text"] = json!("同じ文章");
-        assert!(same_source(&previous, &previous).unwrap());
+        assert!(same_source(&previous, &previous, &checked(&previous, "fanbox")).unwrap());
         for pointer in [
             "/title",
             "/body/files/1/url",
@@ -591,7 +667,10 @@ mod tests {
         ] {
             let mut next = previous.clone();
             *next.pointer_mut(pointer).unwrap() = json!("変更");
-            assert!(!same_source(&previous, &next).unwrap(), "{pointer}");
+            assert!(
+                !same_source(&previous, &next, &checked(&next, "fanbox")).unwrap(),
+                "{pointer}"
+            );
         }
         let error = "1 asset downloads failed (1 succeeded): HTTP 404";
         assert_eq!(
@@ -653,7 +732,16 @@ mod tests {
             false,
         );
         for index in 0..5 {
-            if skip_save_on_shelf(&library, first.entity_id, &data, "fanbox", true).unwrap() {
+            if skip_save_on_shelf(
+                &library,
+                first.entity_id,
+                &data,
+                "fanbox",
+                &checked(&data, "fanbox"),
+                true,
+            )
+            .unwrap()
+            {
                 continue;
             }
             let dir = fixture.0.join(format!("attempt{index}"));
@@ -663,25 +751,33 @@ mod tests {
                 &data,
                 &dir.join("data_assets"),
                 "fanbox",
+                &checked(&data, "fanbox"),
             )
             .unwrap();
             let mut linked = data.clone();
             let result = crate::downloader::asset_downloader::download_and_link_assets(
                 &mut linked,
                 &dir.join("data.json"),
-                true,
+                &checked(&data, "fanbox"),
                 None,
                 None,
             )
             .await;
             assert!(download_result(
                 result,
-                can_record_attempt(&library, Some(first.entity_id), &data).unwrap()
+                can_record_attempt(
+                    &library,
+                    Some(first.entity_id),
+                    &data,
+                    &checked(&data, "fanbox")
+                )
+                .unwrap()
             )
             .unwrap()
             .unwrap()
             .contains("404"));
-            let mut assets = staged_from(&dir.join("data_assets"), &data, "fanbox").unwrap();
+            let mut assets =
+                staged_from(&dir.join("data_assets"), &checked(&data, "fanbox")).unwrap();
             for asset in &mut assets {
                 let held = &aliases[&(asset.role.clone(), asset.name.clone())];
                 asset.name.clone_from(&held.name);
@@ -702,7 +798,7 @@ mod tests {
                 .asset_repair_plan(
                     first.entity_id,
                     first.snapshot_id,
-                    &observation(&data, &[]).expected_urls
+                    &observation(&checked(&data, "fanbox"), &[]).expected_urls
                 )
                 .unwrap()
                 .attempts,
@@ -743,7 +839,7 @@ mod tests {
                             data: &data,
                             assets: vec![asset.clone()],
                         },
-                        observation(&data, std::slice::from_ref(&asset)),
+                        observation(&checked(&data, "fanbox"), std::slice::from_ref(&asset)),
                     )
                     .unwrap(),
             );
@@ -752,15 +848,27 @@ mod tests {
         assert!(library
             .reader_document(first.entity_id, ResourceScope::Snapshot(first.snapshot_id))
             .is_err());
-        let SavePlan::ReaderOnly(previous) =
-            save_plan(&library, first.entity_id, &data, "fanbox").unwrap()
-        else {
+        let SavePlan::ReaderOnly(previous) = save_plan(
+            &library,
+            first.entity_id,
+            &data,
+            "fanbox",
+            &checked(&data, "fanbox"),
+        )
+        .unwrap() else {
             panic!("only reader preparation is needed")
         };
         let dir = fixture.0.join("prepare");
-        let aliases =
-            restore_held(&library, Some(first.entity_id), &previous, &dir, "fanbox").unwrap();
-        let mut assets = staged_from(&dir, &previous, "fanbox").unwrap();
+        let aliases = restore_held(
+            &library,
+            Some(first.entity_id),
+            &previous,
+            &dir,
+            "fanbox",
+            &checked(&previous, "fanbox"),
+        )
+        .unwrap();
+        let mut assets = staged_from(&dir, &checked(&previous, "fanbox")).unwrap();
         for asset in &mut assets {
             let held = &aliases[&(asset.role.clone(), asset.name.clone())];
             asset.name.clone_from(&held.name);
@@ -787,7 +895,7 @@ mod tests {
                 .asset_repair_plan(
                     first.entity_id,
                     first.snapshot_id,
-                    &observation(&data, &[]).expected_urls
+                    &observation(&checked(&data, "fanbox"), &[]).expected_urls
                 )
                 .unwrap()
                 .attempts,
@@ -797,7 +905,14 @@ mod tests {
             .reader_document(first.entity_id, ResourceScope::Snapshot(first.snapshot_id))
             .unwrap();
         assert!(matches!(
-            save_plan(&library, first.entity_id, &data, "fanbox").unwrap(),
+            save_plan(
+                &library,
+                first.entity_id,
+                &data,
+                "fanbox",
+                &checked(&data, "fanbox")
+            )
+            .unwrap(),
             SavePlan::Unchanged
         ));
         library.verify().unwrap();
@@ -832,17 +947,29 @@ mod tests {
             .unwrap();
         let mut received = data.clone();
         received["detail"]["user"]["name"] = json!("現在の作者");
-        let SavePlan::ReaderOnly(previous) =
-            save_plan(&library, first.entity_id, &received, "pixiv").unwrap()
-        else {
+        let SavePlan::ReaderOnly(previous) = save_plan(
+            &library,
+            first.entity_id,
+            &received,
+            "pixiv",
+            &checked(&received, "pixiv"),
+        )
+        .unwrap() else {
             panic!("only reader preparation is needed")
         };
         assert_eq!(previous, data);
         assert!(require_all_held(&library, first.entity_id, &[]).is_err());
         let dir = fixture.0.join("prepare");
-        let aliases =
-            restore_held(&library, Some(first.entity_id), &previous, &dir, "pixiv").unwrap();
-        let mut assets = staged_from(&dir, &previous, "pixiv").unwrap();
+        let aliases = restore_held(
+            &library,
+            Some(first.entity_id),
+            &previous,
+            &dir,
+            "pixiv",
+            &checked(&previous, "pixiv"),
+        )
+        .unwrap();
+        let mut assets = staged_from(&dir, &checked(&previous, "pixiv")).unwrap();
         for asset in &mut assets {
             let held = &aliases[&(asset.role.clone(), asset.name.clone())];
             asset.name.clone_from(&held.name);
@@ -1019,7 +1146,7 @@ mod tests {
                             data: &data,
                             assets: vec![held.clone()],
                         },
-                        observation(&data, std::slice::from_ref(&held)),
+                        observation(&checked(&data, "fanbox"), std::slice::from_ref(&held)),
                     )
                     .unwrap(),
             );
@@ -1049,7 +1176,7 @@ mod tests {
                 .asset_repair_plan(
                     first.entity_id,
                     first.snapshot_id,
-                    &observation(&data, &[]).expected_urls
+                    &observation(&checked(&data, "fanbox"), &[]).expected_urls
                 )
                 .unwrap()
                 .attempts,
