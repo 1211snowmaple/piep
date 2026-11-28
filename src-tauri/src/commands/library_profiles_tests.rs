@@ -60,9 +60,10 @@ impl Drop for Fixture {
 }
 fn state(root: &std::path::Path, library: Arc<Library>) -> Arc<AppState> {
     std::fs::create_dir_all(root.join("runtime")).unwrap();
-    Arc::new(AppState::new(Arc::new(
-        crate::commands::shelf::Shelf::with_test_library(library),
-    )))
+    Arc::new(AppState::new(
+        Arc::new(crate::commands::shelf::Shelf::with_test_library(library)),
+        root.join("fetch-workdirs"),
+    ))
 }
 fn params(force: bool) -> RefreshEntityProfileParams {
     RefreshEntityProfileParams {
@@ -78,10 +79,12 @@ fn params(force: bool) -> RefreshEntityProfileParams {
 
 #[tokio::test]
 async fn the_refresh_coordinator_saves_to_the_shelf_and_uses_its_freshness_cache() {
+    use crate::fetch_workdirs::directory_count;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let fixture = Fixture::new();
     let library = Arc::new(Library::create(&fixture.0.join("shelf")).unwrap());
     let state = state(&fixture.0, library.clone());
+    let work_root = state.fetch_work_root.clone();
     let mut png = std::io::Cursor::new(Vec::new());
     image::DynamicImage::new_rgb8(1, 1)
         .write_to(&mut png, image::ImageFormat::Png)
@@ -106,11 +109,14 @@ async fn the_refresh_coordinator_saves_to_the_shelf_and_uses_its_freshness_cache
         socket.write_all(header.as_bytes()).await.unwrap();
         socket.write_all(&png).await.unwrap();
     });
+    let success_root = work_root.clone();
     let head=refresh_with(state.clone(),library.clone(),params(true),move|lib,request,_|async move {
+        assert_eq!(directory_count(&success_root), 1);
         let raw=format!(" \n{{\"user\":{{\"id\":77,\"name\":\"直接取得した作者\",\"comment\":\"紹介\",\"profile_image_urls\":{{\"medium\":{}}}}},\"profile\":{{\"background_image_url\":null}},\"future\":9007199254740993}}\n",serde_json::to_string(&url).unwrap());
         pixiv_person("77",&received(lib,request,"pixiv-user-detail",raw).await?)
     }).await.unwrap();
     server.await.unwrap();
+    assert_eq!(directory_count(&work_root), 0);
     assert_eq!(head["name"], "直接取得した作者");
     assert!(head["last_checked_at"].is_number());
     assert!(head["last_fetched_at"].is_number());
@@ -153,17 +159,18 @@ async fn the_refresh_coordinator_saves_to_the_shelf_and_uses_its_freshness_cache
     assert!(!fixture.0.join("runtime/profiles").exists());
     library.verify().unwrap();
     let old_snapshot = person.snapshot;
-    assert!(refresh_with(
-        state,
-        library.clone(),
-        params(true),
-        |lib, request, _| async move {
-            received(lib, request, "invalid-response", "{\"bad\":true}".into()).await?;
-            Err("invalid response".into())
-        }
-    )
-    .await
-    .is_err());
+    assert!(
+        refresh_with(state, library.clone(), params(true), |lib, request, _| {
+            assert_eq!(directory_count(&work_root), 1);
+            async move {
+                received(lib, request, "invalid-response", "{\"bad\":true}".into()).await?;
+                Err("invalid response".into())
+            }
+        })
+        .await
+        .is_err()
+    );
+    assert_eq!(directory_count(&work_root), 0);
     let unchanged = library
         .entity_head(EntityKind::Person, "pixiv", "77")
         .unwrap()

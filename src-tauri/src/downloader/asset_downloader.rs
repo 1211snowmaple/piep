@@ -1,6 +1,8 @@
+use crate::fetch_workdirs::WorkDir;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::fs::{self, File};
 use tokio::io::AsyncWriteExt;
 use tokio::task::JoinSet;
@@ -703,23 +705,32 @@ async fn copy_saved_asset(source: &Path, destination: &Path) -> Result<(), Strin
 }
 
 /// 全てのアセットを一括並行ダウンロードし、ローカルリンクをバインドする
+// 作業フォルダーを片付けたあと、非同期の作成処理が親ごと作り直さないようにする。
+async fn create_asset_dir(path: &Path) -> std::io::Result<()> {
+    match fs::create_dir(path).await {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if fs::metadata(path).await?.is_dir() {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        }
+        result => result,
+    }
+}
+
 pub(crate) async fn download_and_link_assets(
     json_data: &mut Value,
-    json_path: &Path,
+    staging: &Arc<WorkDir>,
     targets: &DownloadTargets,
     cookie: Option<String>,
     user_agent: Option<String>,
 ) -> Result<(), String> {
-    let file_stem = json_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("novel");
-    let parent_dir = json_path.parent().ok_or("Failed to get parent directory")?;
+    let parent_dir = staging.path();
+    let assets_dir_name = "data_assets";
+    let assets_dir = parent_dir.join(assets_dir_name);
 
-    let assets_dir_name = format!("{}_assets", file_stem);
-    let assets_dir = parent_dir.join(&assets_dir_name);
-
-    fs::create_dir_all(&assets_dir)
+    create_asset_dir(&assets_dir)
         .await
         .map_err(|e| e.to_string())?;
     let canonical_assets_dir = fs::canonicalize(&assets_dir)
@@ -786,9 +797,11 @@ pub(crate) async fn download_and_link_assets(
         let sem = semaphore.clone();
         let filename = target.filename.clone();
         let canonical_assets_dir = canonical_assets_dir.clone();
+        let staging = Arc::clone(staging);
 
         join_set.spawn(async move {
-            fs::create_dir_all(&dest_folder)
+            let _staging = staging;
+            create_asset_dir(&dest_folder)
                 .await
                 .map_err(|e| format!("Failed to create folder: {}", e))?;
             let canonical_dest_folder = fs::canonicalize(&dest_folder)
@@ -964,7 +977,7 @@ pub(crate) async fn download_and_link_assets(
             "{fail_count} asset downloads failed ({success_count} succeeded): {reason}"
         ));
     }
-    targets.inject_local_paths(json_data, &assets_dir_name);
+    targets.inject_local_paths(json_data, assets_dir_name);
 
     Ok(())
 }

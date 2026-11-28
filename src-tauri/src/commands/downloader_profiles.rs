@@ -1,4 +1,5 @@
 //! 作品に載っているプロフィールを棚に控える。
+use crate::fetch_workdirs::WorkDir;
 use crate::library::work_profiles::{work_profile_seeds, WorkProfileSeed};
 use crate::library::{Library, LibraryId, StagedAsset};
 use serde_json::Value;
@@ -19,7 +20,12 @@ async fn icon(seed: &WorkProfileSeed, staging: &Path) -> Result<Vec<StagedAsset>
 }
 
 /// 控えが作れなくても作品の保存は成功として返す。詳しい取得の失敗とは分けて記録する。
-pub(super) async fn save(library: Arc<Library>, provider: &str, data: &Value) -> bool {
+pub(super) async fn save(
+    work_root: &Path,
+    library: Arc<Library>,
+    provider: &str,
+    data: &Value,
+) -> bool {
     let seeds = match work_profile_seeds(provider, data) {
         Ok(seeds) => seeds,
         Err(error) => {
@@ -54,8 +60,11 @@ pub(super) async fn save(library: Arc<Library>, provider: &str, data: &Value) ->
                 continue;
             }
         };
-        let staging = std::env::temp_dir().join(format!("piep-profile-seed-{}", request.simple()));
-        let images = match icon(&seed, &staging).await {
+        let staging = WorkDir::create(work_root).await;
+        let images = match match &staging {
+            Ok(staging) => icon(&seed, staging.path()).await,
+            Err(error) => Err(error.clone()),
+        } {
             Ok(images) => images,
             Err(error) => {
                 log::warn!("プロフィールの控えの画像を取得できません: {error}");
@@ -64,7 +73,9 @@ pub(super) async fn save(library: Arc<Library>, provider: &str, data: &Value) ->
         };
         let completed = {
             let library = Arc::clone(&library);
+            let staging = staging.as_ref().ok().cloned();
             super::shelf::blocking(move || {
+                let _staging = staging;
                 library
                     .complete_work_profile_seed(&ticket, &seed, images)
                     .map_err(|e| e.to_string())
@@ -75,10 +86,8 @@ pub(super) async fn save(library: Arc<Library>, provider: &str, data: &Value) ->
             Ok(_) => changed = true,
             Err(error) => log::warn!("プロフィールの控えを保存できません: {error}"),
         }
-        if let Err(error) = tokio::fs::remove_dir_all(&staging).await {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                log::warn!("プロフィールの作業フォルダーを消せません: {error}");
-            }
+        if let Ok(staging) = staging {
+            staging.remove().await;
         }
     }
     changed
@@ -87,6 +96,7 @@ pub(super) async fn save(library: Arc<Library>, provider: &str, data: &Value) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fetch_workdirs::directory_count;
     use crate::library::{EntityKind, ResourceReference, ResourceScope, WorkSave};
     use serde_json::json;
     use std::{fs, path::PathBuf};
@@ -106,7 +116,11 @@ mod tests {
         }
     }
 
-    async fn server(body: Vec<u8>, mime: &'static str) -> (String, tokio::task::JoinHandle<()>) {
+    async fn server(
+        body: Vec<u8>,
+        mime: &'static str,
+        work_root: PathBuf,
+    ) -> (String, tokio::task::JoinHandle<usize>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/icon.png", listener.local_addr().unwrap());
         let task = tokio::spawn(async move {
@@ -120,9 +134,11 @@ mod tests {
             let text = String::from_utf8_lossy(&request[..count]).to_lowercase();
             assert!(text.contains("referer: https://www.pixiv.net/"));
             assert!(!text.contains("cookie:"));
+            let active = directory_count(&work_root);
             let headers=format!("HTTP/1.1 200 OK\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len());
             socket.write_all(headers.as_bytes()).await.unwrap();
             socket.write_all(&body).await.unwrap();
+            active
         });
         (url, task)
     }
@@ -133,13 +149,14 @@ mod tests {
     #[tokio::test]
     async fn the_real_save_adapter_publishes_profiles_and_images_once() {
         let fixture = Fixture::new();
+        let work_root = fixture.0.join("fetch-workdirs");
         let library = Arc::new(Library::create(&fixture.0.join("shelf")).unwrap());
         let mut png = std::io::Cursor::new(Vec::new());
         image::DynamicImage::new_rgb8(1, 1)
             .write_to(&mut png, image::ImageFormat::Png)
             .unwrap();
         let png = png.into_inner();
-        let (url, server) = server(png.clone(), "image/png").await;
+        let (url, server) = server(png.clone(), "image/png", work_root.clone()).await;
         let data = data(&url);
         library
             .save_work(WorkSave {
@@ -151,10 +168,11 @@ mod tests {
                 assets: vec![],
             })
             .unwrap();
-        assert!(save(library.clone(), "pixiv", &data).await);
-        server.await.unwrap();
+        assert!(save(&work_root, library.clone(), "pixiv", &data).await);
+        assert_eq!(server.await.unwrap(), 1);
+        assert_eq!(directory_count(&work_root), 0);
         // サーバーは終了済み。同じ作品を保存しても画像へ再接続せず、版も増やさない。
-        assert!(!save(library.clone(), "pixiv", &data).await);
+        assert!(!save(&work_root, library.clone(), "pixiv", &data).await);
         let person = library
             .entity_head(EntityKind::Person, "pixiv", "77")
             .unwrap()
@@ -196,8 +214,14 @@ mod tests {
     #[tokio::test]
     async fn an_invalid_icon_is_left_missing_without_rejecting_the_profile_or_saved_work() {
         let fixture = Fixture::new();
+        let work_root = fixture.0.join("fetch-workdirs");
         let library = Arc::new(Library::create(&fixture.0.join("shelf")).unwrap());
-        let (url, server) = server(b"<html>error</html>".to_vec(), "text/html").await;
+        let (url, server) = server(
+            b"<html>error</html>".to_vec(),
+            "text/html",
+            work_root.clone(),
+        )
+        .await;
         let data = data(&url);
         library
             .save_work(WorkSave {
@@ -209,8 +233,9 @@ mod tests {
                 assets: vec![],
             })
             .unwrap();
-        assert!(save(library.clone(), "pixiv", &data).await);
-        server.await.unwrap();
+        assert!(save(&work_root, library.clone(), "pixiv", &data).await);
+        assert_eq!(server.await.unwrap(), 1);
+        assert_eq!(directory_count(&work_root), 0);
         let person = library
             .entity_head(EntityKind::Person, "pixiv", "77")
             .unwrap()

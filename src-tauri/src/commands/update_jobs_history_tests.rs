@@ -159,9 +159,12 @@ fn clearing_finished_jobs_keeps_paused_jobs() {
             adhoc_targets: None,
         };
         let library = Arc::new(Library::create(&root.join("shelf")).unwrap());
-        let state = AppState::new(Arc::new(super::super::shelf::Shelf::with_test_library(
-            library.clone(),
-        )));
+        let state = AppState::new(
+            Arc::new(super::super::shelf::Shelf::with_test_library(
+                library.clone(),
+            )),
+            root.join("fetch-workdirs"),
+        );
         let paused = LibraryId::now_v7().to_string();
         let current = LibraryId::now_v7().to_string();
         state

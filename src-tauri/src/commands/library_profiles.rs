@@ -1,6 +1,7 @@
 //! 棚のプロフィール更新。
 use super::RefreshEntityProfileParams;
 use crate::{
+    fetch_workdirs::WorkDir,
     library::{CaptureSource, EntityKind, Library, LibraryId, ProfileSave, PROFILE_REFRESH_ROUTE},
     AppState,
 };
@@ -376,8 +377,9 @@ where
             .map_err(|e| e.to_string())
     })
     .await?;
-    let staging = std::env::temp_dir().join(format!("piep-profile-refresh-{}", request.simple()));
+    let staging = WorkDir::create(&state.fetch_work_root).await;
     let result = async {
+        let staging = staging.as_ref().map_err(Clone::clone)?;
         let profile = fetcher(library.clone(), request, params.clone()).await?;
         let checked_at = chrono::Utc::now().timestamp_millis();
         let mut images = Vec::new();
@@ -388,8 +390,13 @@ where
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
             {
-                match crate::commands::profile_images::download(&params.source, slot, url, &staging)
-                    .await
+                match crate::commands::profile_images::download(
+                    &params.source,
+                    slot,
+                    url,
+                    staging.path(),
+                )
+                .await
                 {
                     Ok(image) => images.push(image),
                     Err(error) => log::warn!("プロフィール画像を取得できません: {error}"),
@@ -401,7 +408,9 @@ where
             params.source.clone(),
             params.source_key.clone(),
         );
+        let staging = Arc::clone(staging);
         blocking(move || {
+            let _staging = staging;
             lib.save_profile(ProfileSave {
                 request,
                 provider: &provider,
@@ -429,10 +438,8 @@ where
         })
         .await;
     }
-    if let Err(error) = tokio::fs::remove_dir_all(&staging).await {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            log::warn!("プロフィールの作業フォルダーを消せません: {error}");
-        }
+    if let Ok(staging) = staging {
+        staging.remove().await;
     }
     let head = result?;
     state.shelf.forget_derived();
