@@ -1,5 +1,5 @@
 //! 実行キューに載せる作品の、表示用の情報（作者・公開日など）。本文は含めない。
-use crate::fanbox_api::payload::post_or_self;
+use piep_reader_render::fanbox_post::post_or_self;
 
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

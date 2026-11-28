@@ -8,7 +8,7 @@ use super::{
     cover_identity, image_identity, Capture, CaptureResult, CaptureSource, CapturedAttachment,
     CapturedMedia, EntityKind, Error, Library, LibraryId, ResourceReference, Result, SourceBody,
 };
-use crate::fanbox_api::payload::post_or_self;
+use piep_reader_render::fanbox_post::post_or_self;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
