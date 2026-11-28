@@ -510,7 +510,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_payload_gains_originals_without_touching_the_fingerprinted_cover() {
+    async fn the_payload_gains_originals_without_changing_the_compared_images() {
         let mut data = json!({
             "detail": {"cover_url": COVER_240},
             "cover_url": COVER_240,
@@ -523,7 +523,7 @@ mod tests {
                 "1": {"pages": [{"urls": {"original": "https://i.pximg.net/img-original/img/2020/01/01/00/00/00/1_p0.png"}}]}
             }
         });
-        let before = crate::commands::downloader::compute_content_details(&data, "pixiv").0;
+        let before = data.clone();
         add_original_urls_with(&mut data, |url| async move {
             original_candidates(&url).into_iter().nth(1)
         })
@@ -547,11 +547,11 @@ mod tests {
             data["illusts"]["1"]["pages"][0]["urls"]["original"],
             "https://i.pximg.net/img-original/img/2020/01/01/00/00/00/1_p0.png"
         );
-        // 作者の変更を見る指紋は、原寸を足しても変わらない。
-        assert_eq!(
-            before,
-            crate::commands::downloader::compute_content_details(&data, "pixiv").0
-        );
+        // 作者の変更を見る比較では、原寸を足しても同じ画像になる。
+        assert!(crate::commands::downloader::comparison::same_content(
+            &before, &data, "pixiv", None
+        )
+        .unwrap());
     }
 
     #[tokio::test]

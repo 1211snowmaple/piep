@@ -476,10 +476,10 @@ mod tests {
         // 取得前の比較では並びが違い、保存の正規化では同じ内容になる入力を通す。
         let mut reordered = original.clone();
         reordered["detail"]["tags"] = json!(["b", "a"]);
-        assert_ne!(
-            super::super::super::compute_content_details(&original, "pixiv").0,
-            super::super::super::compute_content_details(&reordered, "pixiv").0
-        );
+        assert!(!crate::commands::downloader::comparison::same_content(
+            &original, &reordered, "pixiv", None
+        )
+        .unwrap());
         let saved = save_to_shelf(
             Arc::clone(&shelf),
             Arc::clone(&library),

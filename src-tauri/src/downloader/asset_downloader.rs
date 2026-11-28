@@ -436,9 +436,7 @@ pub(crate) fn extract_download_targets(
     // 原寸が分かっていれば、縮小版より優先する。
     let cover = original_cover(data).or_else(|| {
         if is_fanbox {
-            data.get("coverImageUrl")
-                .and_then(Value::as_str)
-                .or_else(|| data.pointer("/cover/url").and_then(Value::as_str))
+            fanbox_cover_url(data)
         } else {
             data.get("cover_url")
                 .and_then(Value::as_str)
@@ -559,6 +557,12 @@ pub(crate) fn original_or_regular_url(value: &Value) -> Option<&str> {
         .pointer("/urls/original")
         .and_then(Value::as_str)
         .or_else(|| value.pointer("/urls/regular").and_then(Value::as_str))
+}
+
+pub(crate) fn fanbox_cover_url(post: &Value) -> Option<&str> {
+    post.get("coverImageUrl")
+        .and_then(Value::as_str)
+        .or_else(|| post.pointer("/cover/url").and_then(Value::as_str))
 }
 
 /// 保存前に補完した表紙。原寸が見つからず master を選んだ場合もある。

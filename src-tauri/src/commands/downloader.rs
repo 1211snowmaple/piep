@@ -11,13 +11,15 @@ use crate::downloader::candidate_list::CandidateList;
 use crate::downloader::fanbox::get_post_detail;
 use crate::downloader::pixiv::{get_novel_detail, PixivNovelContent};
 use crate::fanbox_api::models::FanboxPost;
-use crate::fanbox_api::payload::post_or_self;
 use crate::models::NewAsset;
 use crate::pixiv_api;
-use piep_reader_render::fanbox_post;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+
+#[path = "downloader_comparison.rs"]
+pub(crate) mod comparison;
+pub(crate) use comparison::fetched_plain_text;
 
 #[path = "downloader_save.rs"]
 pub(super) mod shelf;
@@ -416,245 +418,6 @@ pub async fn fetch_pixiv_novel_by_url(url: String) -> Result<PixivNovelContent, 
     .await
 }
 
-/// 本文テキストのハッシュ値、文字数、更新時間を算出する（Pixivはメタデータを含む統合ハッシュ）
-pub(crate) fn compute_content_details(
-    data: &serde_json::Value,
-    source: &str,
-) -> (String, i64, Option<String>) {
-    use sha2::{Digest, Sha256};
-    let data = if source == "fanbox" {
-        post_or_self(data)
-    } else {
-        data
-    };
-    let mut text = String::new();
-    let mut source_updated_at = None;
-    let mut meta_merged = String::new();
-
-    if source == "pixiv" {
-        // 1. 本文テキスト
-        text = data
-            .get("text")
-            .or_else(|| data.get("detail").and_then(|d| d.get("text")))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-
-        // 2. 作者が編集できる主要メタデータを抽出
-        let title = data
-            .get("title")
-            .or_else(|| data.get("detail").and_then(|d| d.get("title")))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        let caption = data
-            .get("caption")
-            .or_else(|| data.get("detail").and_then(|d| d.get("caption")))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        let cover_url = data
-            .get("cover_url")
-            .or_else(|| data.get("coverUrl"))
-            .or_else(|| data.pointer("/detail/cover_url"))
-            .or_else(|| data.pointer("/detail/coverUrl"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("");
-
-        let tags_str = data
-            .get("tags")
-            .or_else(|| data.get("detail").and_then(|d| d.get("tags")))
-            .map(|t| {
-                if let Some(arr) = t.as_array() {
-                    arr.iter()
-                        .filter_map(|v| {
-                            v.as_str()
-                                .or_else(|| v.get("name").and_then(|name| name.as_str()))
-                                .or_else(|| v.get("tag").and_then(|name| name.as_str()))
-                        })
-                        .collect::<Vec<&str>>()
-                        .join(",")
-                } else {
-                    t.as_str().unwrap_or("").to_string()
-                }
-            })
-            .unwrap_or_default();
-
-        let series_id = data
-            .get("series_id")
-            .or_else(|| data.get("seriesId"))
-            .or_else(|| data.pointer("/detail/series_id"))
-            .or_else(|| data.pointer("/detail/seriesId"))
-            .map(|v| {
-                if v.is_number() {
-                    v.as_i64().map(|n| n.to_string()).unwrap_or_default()
-                } else {
-                    v.as_str().unwrap_or("").to_string()
-                }
-            })
-            .unwrap_or_default();
-
-        // 3. ハッシュ用にすべてを統合
-        meta_merged = format!(
-            "TITLE:{}\nCAPTION:{}\nCOVER:{}\nTAGS:{}\nSERIES:{}\nBODY:{}",
-            title, caption, cover_url, tags_str, series_id, text
-        );
-    } else if source == "fanbox" {
-        text = fanbox_post::plain_text(data);
-        source_updated_at = data
-            .get("updatedDatetime")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string());
-    }
-
-    let text_len = text.chars().count() as i64;
-    let mut hasher = Sha256::new();
-    if source == "pixiv" {
-        hasher.update(meta_merged.as_bytes());
-    } else if !text.is_empty() {
-        hasher.update(text.as_bytes());
-    } else {
-        hasher.update(serde_json::to_string(data).unwrap_or_default().as_bytes());
-    }
-    let hash_bytes = hasher.finalize();
-    let hash = hash_bytes
-        .iter()
-        .map(|b| format!("{:02x}", b))
-        .collect::<String>();
-
-    (hash, text_len, source_updated_at)
-}
-
-/// 未保存の応答から改稿プレビュー用の平文を取り出す。
-pub(crate) fn fetched_plain_text(data: &serde_json::Value, source: &str) -> String {
-    if source == "pixiv" {
-        return data
-            .get("text")
-            .or_else(|| data.get("detail").and_then(|detail| detail.get("text")))
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .to_string();
-    }
-
-    if source == "fanbox" {
-        return fanbox_post::plain_text(post_or_self(data));
-    }
-
-    String::new()
-}
-
-// ============================================================
-// pixiv の軽量な更新確認
-// ============================================================
-
-/// 本文を除いたメタデータだけの指紋。
-///
-/// pixiv の作品詳細 API（`fetch_pixiv_novel_metadata`）は本文を返さないが、
-/// ここで使う材料はすべて返す。保存時と更新確認時に同じ関数で作ることで、
-/// 「変わっていない作品の本文を取りに行かない」判断ができる。
-///
-/// **取りこぼし**: 文字数が1字も変わらない修正（誤字の置換、句読点の差し替え
-/// など）は、この指紋には現れない。呼び出し側は `last_deep_checked_at` を見て、
-/// 一定期間ごとに必ず本文まで突き合わせること。
-pub(crate) fn pixiv_meta_signature(
-    title: &str,
-    caption: &str,
-    cover_url: &str,
-    tags: &[String],
-    series_id: &str,
-    text_length: u64,
-) -> String {
-    use sha2::{Digest, Sha256};
-    let merged = format!(
-        "TITLE:{}\nCAPTION:{}\nCOVER:{}\nTAGS:{}\nSERIES:{}\nLENGTH:{}",
-        title,
-        caption,
-        cover_url,
-        tags.join(","),
-        series_id,
-        text_length
-    );
-    let mut hasher = Sha256::new();
-    hasher.update(merged.as_bytes());
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{:02x}", byte))
-        .collect()
-}
-
-/// 保存する JSON から指紋を作る。
-///
-/// **必ず `detail` を先に見る。** `PixivNovelContent` は最上位にも `cover_url` を
-/// 持つが、そちらは webview 側の原寸 URL を優先して選び直したもので、更新確認が
-/// 受け取る詳細 API の `image_urls.large` とは別物になる。最上位を先に読むと
-/// 指紋が永久に一致せず、短絡が一度も効かない。
-///
-/// 文字数が読めない形（取得経路によっては持たない）のときは `None` を返す。
-/// 指紋が無ければ更新確認は従来どおり本文まで取りに行くだけなので、精度は落ちない。
-pub(crate) fn pixiv_meta_signature_from_json(data: &serde_json::Value) -> Option<String> {
-    let detail = data.get("detail");
-    let field = |key: &str| -> Option<&serde_json::Value> {
-        detail
-            .and_then(|d| d.get(key))
-            .filter(|value| !value.is_null())
-            .or_else(|| data.get(key).filter(|value| !value.is_null()))
-    };
-    let text = |key: &str| -> String {
-        field(key)
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .to_string()
-    };
-
-    let text_length = field("text_length")
-        .or_else(|| field("textLength"))
-        .and_then(|value| value.as_u64())?;
-    let cover_url = {
-        let snake = text("cover_url");
-        if snake.is_empty() {
-            text("coverUrl")
-        } else {
-            snake
-        }
-    };
-    let series_id = {
-        let value = field("series_id").or_else(|| field("seriesId"));
-        match value {
-            Some(value) if value.is_number() => value.as_i64().unwrap_or_default().to_string(),
-            Some(value) => value.as_str().unwrap_or("").to_string(),
-            None => String::new(),
-        }
-    };
-    let tags = field("tags")
-        .and_then(|value| value.as_array())
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| {
-                    item.as_str()
-                        .map(str::to_string)
-                        .or_else(|| {
-                            item.get("name")
-                                .and_then(|name| name.as_str())
-                                .map(str::to_string)
-                        })
-                        .unwrap_or_default()
-                })
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-
-    Some(pixiv_meta_signature(
-        &text("title"),
-        &text("caption"),
-        &cover_url,
-        &tags,
-        &series_id,
-        text_length,
-    ))
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum FetchOutcome {
     Restricted {
@@ -1038,9 +801,10 @@ fn collect_assets_recursive_inner(
 }
 
 #[cfg(test)]
-mod pixiv_meta_signature_tests {
-    use super::*;
+mod pixiv_detail_comparison_tests {
+    use super::comparison::same_pixiv_detail;
     use crate::downloader::pixiv::{PixivNovelDetail, PixivNovelTag, PixivNovelUser};
+    use serde_json::{to_value, Value};
 
     fn detail() -> PixivNovelDetail {
         PixivNovelDetail {
@@ -1067,18 +831,6 @@ mod pixiv_meta_signature_tests {
         }
     }
 
-    fn signature_of(detail: &PixivNovelDetail) -> String {
-        let tags: Vec<String> = detail.tags.iter().map(|tag| tag.name.clone()).collect();
-        pixiv_meta_signature(
-            &detail.title,
-            &detail.caption,
-            detail.cover_url.as_deref().unwrap_or(""),
-            &tags,
-            detail.series_id.as_deref().unwrap_or(""),
-            u64::from(detail.text_length),
-        )
-    }
-
     /// 実際に保存される形。最上位の `cover_url` は webview 側の原寸を優先して
     /// 選び直したもので、`detail.cover_url`（詳細 API の large）とは別物になる。
     fn saved_json(detail: &PixivNovelDetail, text: &str) -> serde_json::Value {
@@ -1091,14 +843,9 @@ mod pixiv_meta_signature_tests {
         })
     }
 
-    /// 保存した JSON から作る指紋と、更新確認で受け取る詳細から作る指紋が
-    /// 一致すること。ここがずれると短絡が一度も効かない。
-    ///
-    /// 保存側には表紙 URL が2つある（最上位＝原寸優先で選び直したもの、
-    /// detail＝詳細 API の large）。更新確認が受け取るのは後者だけなので、
-    /// 指紋も detail から作らなければならない。
+    /// 更新確認で受け取る作品詳細の表紙は、保存時に作品詳細で観測した表紙と照合する。
     #[test]
-    fn the_saved_work_and_the_fetched_detail_agree_on_one_signature() {
+    fn the_saved_work_and_the_fetched_detail_agree_on_observed_items() {
         let detail = detail();
         let saved = saved_json(&detail, "本文はここ");
         assert_ne!(
@@ -1106,49 +853,46 @@ mod pixiv_meta_signature_tests {
             saved.get("detail").and_then(|d| d.get("cover_url")),
             "保存形の前提: 表紙 URL は2つあり、中身が違う"
         );
-        let stored = pixiv_meta_signature_from_json(&saved).unwrap();
-        assert_eq!(stored, signature_of(&detail));
+        assert!(same_pixiv_detail(&saved, &to_value(detail).unwrap()));
     }
 
     #[test]
-    fn a_changed_title_tag_or_length_shows_up_in_the_signature() {
-        let base = signature_of(&detail());
+    fn a_changed_title_tag_or_length_is_detected_in_the_detail() {
+        let base = to_value(detail()).unwrap();
 
         let mut renamed = detail();
         renamed.title = "夜明けの糸（改稿）".into();
-        assert_ne!(signature_of(&renamed), base);
+        assert!(!same_pixiv_detail(&base, &to_value(renamed).unwrap()));
 
         let mut retagged = detail();
         retagged.tags.push(PixivNovelTag {
             name: "長編".into(),
         });
-        assert_ne!(signature_of(&retagged), base);
+        assert!(!same_pixiv_detail(&base, &to_value(retagged).unwrap()));
 
         let mut longer = detail();
         longer.text_length += 1;
-        assert_ne!(signature_of(&longer), base);
+        assert!(!same_pixiv_detail(&base, &to_value(longer).unwrap()));
     }
 
-    /// 取りこぼしの明文化。文字数の変わらない修正は指紋に現れない。
-    /// これを拾うのは 詳細設定の日数（既定 14 日）ごとの本文突き合わせの役目。
+    /// 文字数の変わらない本文の修正は、定期的な本文の突き合わせで拾う。
     #[test]
-    fn a_same_length_body_edit_is_invisible_to_the_signature() {
+    fn a_same_length_body_edit_is_invisible_to_the_detail_check() {
         let detail = detail();
-        let before =
-            pixiv_meta_signature_from_json(&saved_json(&detail, "港の灯が落ちる")).unwrap();
-        let after = pixiv_meta_signature_from_json(&saved_json(&detail, "港の灯が消える")).unwrap();
-        assert_eq!(
-            before, after,
-            "本文だけの差は指紋に出ない — 深い確認で拾う前提"
-        );
+        let before = saved_json(&detail, "港の灯が落ちる");
+        let after = saved_json(&detail, "港の灯が消える");
+        let observed = to_value(detail).unwrap();
+        assert!(same_pixiv_detail(&before, &observed));
+        assert!(same_pixiv_detail(&after, &observed));
+        assert!(!super::comparison::same_content(&before, &after, "pixiv", None).unwrap());
     }
 
-    /// 文字数を持たない形で保存された作品は指紋を作らない。
-    /// 指紋が無ければ更新確認は従来どおり本文まで取りに行く。
     #[test]
-    fn a_payload_without_a_length_has_no_signature() {
-        let payload = serde_json::json!({ "title": "題", "caption": "", "tags": [] });
-        assert!(pixiv_meta_signature_from_json(&payload).is_none());
+    fn a_payload_without_a_length_requires_fetching_the_body() {
+        let observed = to_value(detail()).unwrap();
+        let mut original: Value = observed.clone();
+        original.as_object_mut().unwrap().remove("text_length");
+        assert!(!same_pixiv_detail(&original, &observed));
     }
 }
 
@@ -1157,11 +901,8 @@ mod pixiv_meta_signature_tests {
 /// 「保存しないほうが正しい」数少ない場面なので、判定を固定しておく。
 #[cfg(test)]
 mod material_content_tests {
-    use super::{
-        classify_fetched_response, compute_content_details, fetched_plain_text, FetchOutcome,
-    };
+    use super::{classify_fetched_response, fetched_plain_text, FetchOutcome};
     use serde_json::{json, Value};
-    use sha2::{Digest, Sha256};
 
     #[test]
     fn a_pixiv_novel_with_a_body_is_material() {
@@ -1374,73 +1115,6 @@ mod material_content_tests {
             ),
             "包まれた本文"
         );
-    }
-
-    fn assert_fanbox_comparison_text(post: serde_json::Value, expected: &str) {
-        let wrapped = json!({ "body": { "post": post } });
-        assert_eq!(fetched_plain_text(&wrapped, "fanbox"), expected);
-        let (hash, length, _) = compute_content_details(&wrapped, "fanbox");
-        assert_eq!(length, expected.chars().count() as i64);
-        let expected_hash: String = Sha256::digest(expected.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(hash, expected_hash);
-    }
-
-    #[test]
-    fn fanbox_comparison_preserves_article_and_text_post_prose() {
-        for (kind, body, expected) in [
-            (
-                "article",
-                json!({ "blocks": [
-                    { "type": "header", "text": "見出し" },
-                    { "type": "p", "text": "  本文😀  " },
-                    { "type": "p", "text": " \n " },
-                    { "type": "image", "text": "画像" },
-                    { "type": "file", "text": "添付" },
-                    { "type": "embed", "text": "埋め込み" },
-                    { "type": "url_embed", "text": "リンク" }
-                ], "text": "ブロックがあるときは使わない" }),
-                "見出し\n\n  本文😀  ",
-            ),
-            (
-                "text",
-                json!({ "text": "一行目\n二行目" }),
-                "一行目\n二行目",
-            ),
-        ] {
-            assert_fanbox_comparison_text(
-                json!({ "id": "1", "type": kind, "body": body }),
-                expected,
-            );
-        }
-    }
-
-    #[test]
-    fn fanbox_comparison_follows_the_rendered_text() {
-        for (post, expected) in [
-            (
-                json!({ "id": "1", "type": "text", "text": "表示する本文", "body": {
-                    "text": "表示されない本文"
-                } }),
-                "表示する本文",
-            ),
-            (
-                json!({ "id": "1", "type": "article", "text": " ", "body": { "blocks": [
-                    { "type": "h", "text": "見出し" },
-                    { "type": "paragraph", "text": "段落" },
-                    { "type": "unknown", "text": "読める本文" }
-                ] } }),
-                "見出し\n\n段落\n\n読める本文",
-            ),
-        ] {
-            let html = piep_reader_render::parser::parse_fanbox_value_to_html(&post, &[]);
-            for text in expected.split("\n\n") {
-                assert!(html.contains(text), "{html}");
-            }
-            assert_fanbox_comparison_text(post, expected);
-        }
     }
 }
 

@@ -165,13 +165,12 @@ fn content_changed(library: &Library, card: &WorkCard, fetched: &Value) -> Resul
         return Ok(true);
     };
     let original: Value = serde_json::from_str(&original).map_err(|e| e.to_string())?;
-    let (old, _, old_date) =
-        super::super::downloader::compute_content_details(&original, &card.provider);
-    let (new, _, new_date) =
-        super::super::downloader::compute_content_details(fetched, &card.provider);
-    Ok(old != new
-        || (card.provider == "fanbox"
-            && !crate::source_time::same_instant(old_date.as_deref(), new_date.as_deref())))
+    Ok(!super::super::downloader::comparison::same_content(
+        &original,
+        fetched,
+        &card.provider,
+        None,
+    )?)
 }
 
 fn can_skip_pixiv_body(
@@ -206,22 +205,8 @@ fn can_skip_pixiv_body(
     {
         return Ok(false);
     }
-    let tags = metadata
-        .tags
-        .iter()
-        .map(|t| t.name.clone())
-        .collect::<Vec<_>>();
-    let signature = super::super::downloader::pixiv_meta_signature(
-        &metadata.title,
-        &metadata.caption,
-        metadata.cover_url.as_deref().unwrap_or(""),
-        &tags,
-        metadata.series_id.as_deref().unwrap_or(""),
-        u64::from(metadata.text_length),
-    );
-    if super::super::downloader::pixiv_meta_signature_from_json(&original).as_deref()
-        != Some(&signature)
-    {
+    let observed = serde_json::to_value(metadata).map_err(|error| error.to_string())?;
+    if !super::super::downloader::comparison::same_pixiv_detail(&original, &observed) {
         return Ok(false);
     }
     pixiv_copy_ready_for_shortcut(library, card, &original)
@@ -242,8 +227,12 @@ fn pixiv_copy_ready_for_shortcut(
             .get("missing_illustrations")
             .and_then(Value::as_array)
             .is_some_and(|items| !items.is_empty())
-        || !super::super::downloader::shelf::unchanged_on_shelf(
-            library, card.id, original, "pixiv",
+        || !super::super::downloader::shelf::assets_ready_for_shortcut(
+            library,
+            card.id,
+            card.snapshot_id,
+            original,
+            "pixiv",
         )?
     {
         return Ok(false);
@@ -1125,6 +1114,44 @@ pub(super) mod tests {
             .unwrap();
         assert!(!can_skip_pixiv_body(&library, &card, &metadata).unwrap());
         assert!(!listings::can_skip_listing(&library, &card, &listed).unwrap());
+    }
+
+    fn pixiv_tag_boundary_fixture() -> (Value, Value) {
+        let mut original = data("pixiv", "本文", "77");
+        original["detail"]["tags"] = json!([{"name": "A,B"}]);
+        original["detail"]["text_length"] = json!(2);
+        let mut changed = original.clone();
+        changed["detail"]["tags"] = json!([{"name": "A"}, {"name": "B"}]);
+        (original, changed)
+    }
+
+    #[test]
+    fn d017_full_check_detects_a_change_in_pixiv_tag_boundaries() {
+        let (_temp, _state, library) = fixture();
+        let (original, changed) = pixiv_tag_boundary_fixture();
+        let card = save(&library, "pixiv", "one", &original, true);
+        assert!(!content_changed(&library, &card, &original).unwrap());
+        assert!(content_changed(&library, &card, &changed).unwrap());
+    }
+
+    #[test]
+    fn d017_light_check_detects_a_change_in_pixiv_tag_boundaries() {
+        let (_temp, _state, library) = fixture();
+        let (original, changed) = pixiv_tag_boundary_fixture();
+        let card = save(&library, "pixiv", "one", &original, true);
+        library
+            .record_work_check(card.id, card.snapshot_id, card.saved_at, true)
+            .unwrap();
+        let metadata = |data: &Value| {
+            serde_json::from_value(json!({
+                "id": 1, "title": "作品", "caption": "説明", "tags": data["detail"]["tags"],
+                "text_length": 2, "create_date": "2026-11-01T00:00:00Z",
+                "user": { "id": 77, "name": "作者", "account": "a" }
+            }))
+            .unwrap()
+        };
+        assert!(can_skip_pixiv_body(&library, &card, &metadata(&original)).unwrap());
+        assert!(!can_skip_pixiv_body(&library, &card, &metadata(&changed)).unwrap());
     }
 
     #[test]
