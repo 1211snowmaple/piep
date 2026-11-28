@@ -2,7 +2,7 @@
 //!
 //! 取りに行くのは画像サーバー（`i.pximg.net`・`pixiv.pximg.net`）だけで、pixiv・FANBOX の
 //! API もアカウントも使わない。原寸の在り処は保存済みの縮小版の URL から決まる。
-//! 決め方は `downloader::pixiv_originals` にある。
+//! `source_assets` の画質判定に従い、`downloader::pixiv_originals` で候補を組み立てる。
 //!
 //! 版は増やさず、今の版の画像をその場で差し替える。作者が何かを変えたわけ
 //! ではないので、版の履歴に「更新」を残すと読み手を誤らせる。

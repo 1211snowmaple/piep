@@ -19,10 +19,15 @@
 //! 同じ道の `c/…/` を抜いた場所に作者が上げたままの画像がある。大きいものも、
 //! 1200×630 より小さく引き伸ばされていたものもある。
 
+use crate::source_assets::{
+    fanbox_cover_path, image_quality, pixiv_image_path, ImageQuality, PixivImageDirectory,
+    Reduction, FANBOX_COVER_HOST, PIXIV_IMAGE_HOST,
+};
 use regex::Regex;
 use serde_json::Value;
 use std::sync::LazyLock;
 use std::time::Duration;
+use url::Url;
 
 /// 原寸の表紙を入れておく欄。`cover_url`（作者の変更を見る指紋）とは分ける。
 pub(crate) const COVER_ORIGINAL_FIELD: &str = "cover_original_url";
@@ -32,75 +37,92 @@ const FANBOX_REFERER: &str = "https://www.fanbox.cc/";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /// 表紙の縮小版と、縮めていない master 版。
-static NOVEL_COVER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^https://i\.pximg\.net/(?P<crop>c/[^/]+/)?novel-cover-master/(?P<path>img/.+?)_master1200\.(?:jpg|png|gif)$",
-    )
-    .unwrap()
-});
+static NOVEL_COVER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?P<path>img/.+?)_master1200\.(?:jpg|png|gif)$").unwrap());
 
 /// イラストの縮小版と master 版（`_p0_master1200.jpg`）。
-static ILLUST: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^https://i\.pximg\.net/(?P<crop>c/[^/]+/)?img-master/(?P<path>img/.+?_p\d+)_master1200\.(?:jpg|png|gif)$",
-    )
-    .unwrap()
-});
+static ILLUST: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?P<path>img/.+?_p\d+)_master1200\.(?:jpg|png|gif)$").unwrap());
 
 /// FANBOX の表紙の作り直した版（`c/1200x630_90_a2_g5/` など）。
-static FANBOX_COVER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^https://pixiv\.pximg\.net/c/[^/]+/(?P<path>fanbox/public/images/post/[0-9]+/cover/[^/?#]+)$",
-    )
-    .unwrap()
-});
+static FANBOX_COVER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^fanbox/public/images/post/[0-9]+/cover/[^/]+$").unwrap());
 
 /// FANBOX の表紙の作り直した版から、作者が上げたままの版の URL を作る。
 pub(crate) fn fanbox_original_cover(url: &str) -> Option<String> {
-    FANBOX_COVER
-        .captures(url.trim())
-        .map(|captures| format!("https://pixiv.pximg.net/{}", &captures["path"]))
+    let url = candidate_source_url(url)?;
+    let (cropped, path) = fanbox_cover_path(&url)?;
+    (cropped && FANBOX_COVER.is_match(path)).then(|| format!("https://{FANBOX_COVER_HOST}/{path}"))
+}
+
+fn candidate_source_url(url: &str) -> Option<Url> {
+    let url = Url::parse(url.trim()).ok()?;
+    (url.query().is_none() && url.fragment().is_none()).then_some(url)
 }
 
 /// 縮小された画像の URL から、良い順に試す候補を作る。
 ///
-/// 原寸（拡張子違い）を先に、最後に縮めていない master 版を置く（元が切り抜き
-/// 版だったときだけ）。縮小版でない URL には空を返す。
+/// 原寸の切り抜きは切り抜きの指定を外す。master 版は原寸の拡張子違いを先に置き、
+/// 切り抜き版から探すときだけ、最後に切り抜いていない master 版も置く。
 pub(crate) fn original_candidates(url: &str) -> Vec<String> {
-    let url = url.trim();
-    let (captures, original_dir, extensions, master) =
-        if let Some(captures) = NOVEL_COVER.captures(url) {
-            (
-                captures,
-                "novel-cover-original",
-                &["png", "jpg"][..],
-                "novel-cover-master",
-            )
-        } else if let Some(captures) = ILLUST.captures(url) {
-            (
-                captures,
-                "img-original",
-                &["png", "jpg", "gif"][..],
-                "img-master",
-            )
-        } else {
-            return Vec::new();
-        };
+    use PixivImageDirectory::*;
+    let Some(url) = candidate_source_url(url) else {
+        return Vec::new();
+    };
+    let Some(image) = pixiv_image_path(&url) else {
+        return Vec::new();
+    };
+    if !matches!(image.quality(), ImageQuality::Reduced(_)) {
+        return Vec::new();
+    }
+    let (captures, original_dir, extensions, master) = match image.directory {
+        NovelCoverOriginal | IllustrationOriginal => {
+            let directory = match image.directory {
+                NovelCoverOriginal => "novel-cover-original",
+                _ => "img-original",
+            };
+            return uncropped_original(directory, image.asset)
+                .into_iter()
+                .collect();
+        }
+        NovelCoverMaster => (
+            NOVEL_COVER.captures(image.asset),
+            "novel-cover-original",
+            &["png", "jpg"][..],
+            "novel-cover-master",
+        ),
+        IllustrationMaster => (
+            ILLUST.captures(image.asset),
+            "img-original",
+            &["png", "jpg", "gif"][..],
+            "img-master",
+        ),
+        Other => return Vec::new(),
+    };
+    let Some(captures) = captures else {
+        return Vec::new();
+    };
     let path = &captures["path"];
     let mut candidates: Vec<String> = extensions
         .iter()
-        .map(|extension| format!("https://i.pximg.net/{original_dir}/{path}.{extension}"))
+        .map(|extension| format!("https://{PIXIV_IMAGE_HOST}/{original_dir}/{path}.{extension}"))
         .collect();
-    if captures.name("crop").is_some() {
+    if image.cropped {
         candidates.push(format!(
-            "https://i.pximg.net/{master}/{path}_master1200.jpg"
+            "https://{PIXIV_IMAGE_HOST}/{master}/{path}_master1200.jpg"
         ));
     }
     candidates
 }
 
-/// 縮小版として保存されている（原寸に取り直す対象になる）URL か。
-pub(crate) fn is_reduced_pixiv_image(url: &str) -> bool {
+fn uncropped_original(directory: &str, path: &str) -> Option<String> {
+    let (stem, extension) = path.strip_prefix("img/")?.rsplit_once('.')?;
+    (!stem.is_empty() && matches!(extension, "jpg" | "jpeg" | "png" | "gif"))
+        .then(|| format!("https://{PIXIV_IMAGE_HOST}/{directory}/{path}"))
+}
+
+/// 原寸の候補を組み立てられる縮小版か。
+pub(crate) fn can_find_pixiv_original(url: &str) -> bool {
     !original_candidates(url).is_empty()
 }
 
@@ -109,22 +131,16 @@ pub(crate) fn is_reduced_fanbox_cover(url: &str) -> bool {
     fanbox_original_cover(url).is_some()
 }
 
-/// 原寸の在り処がもう決まっているか。切り抜いていない縮小版（master）が入っているだけなら、
-/// 原寸はまだ探す（そのとき公開元に無かっただけかもしれない）。
-fn is_original_url(url: Option<&Value>) -> bool {
-    url.and_then(Value::as_str)
-        .is_some_and(|url| !url.is_empty() && !is_master(url))
-}
-
-/// 切り抜いていない縮小版（master）の URL か。棚が画質を分ける印
-/// （`library::work_capture::quality` の `-master/`）と同じ。
-fn is_master(url: &str) -> bool {
-    !url.contains("/c/") && url.contains("-master/")
+/// 明示された取得先を使えるか。画質が不明でも取得先としては尊重し、縮小版なら原寸を探し直す。
+fn has_preferred_url(url: Option<&Value>) -> bool {
+    url.and_then(Value::as_str).is_some_and(|url| {
+        !url.trim().is_empty() && !matches!(image_quality(url), ImageQuality::Reduced(_))
+    })
 }
 
 /// 表紙の原寸の候補（良い順）。もう原寸の在り処が書き足されているときと、縮小版でないときは空。
 pub(crate) fn cover_original_candidates(data: &Value, provider: &str) -> Vec<String> {
-    if is_original_url(data.get(COVER_ORIGINAL_FIELD)) {
+    if has_preferred_url(data.get(COVER_ORIGINAL_FIELD)) {
         return Vec::new();
     }
     match provider {
@@ -196,7 +212,10 @@ pub(crate) async fn find_original(
     client: &reqwest::Client,
     url: &str,
 ) -> Result<OriginalLookup, String> {
-    find_first_existing(client, original_candidates(url), PIXIV_REFERER).await
+    find_first_existing(original_candidates(url), PIXIV_REFERER, |url| {
+        client.head(url)
+    })
+    .await
 }
 
 /// FANBOX の表紙の作り直した版から、作者が上げたままの版を探す。
@@ -205,17 +224,16 @@ pub(crate) async fn find_fanbox_original_cover(
     url: &str,
 ) -> Result<OriginalLookup, String> {
     let candidates = fanbox_original_cover(url).into_iter().collect();
-    find_first_existing(client, candidates, FANBOX_REFERER).await
+    find_first_existing(candidates, FANBOX_REFERER, |url| client.head(url)).await
 }
 
 async fn find_first_existing(
-    client: &reqwest::Client,
     candidates: Vec<String>,
     referer: &str,
+    head: impl Fn(&str) -> reqwest::RequestBuilder,
 ) -> Result<OriginalLookup, String> {
     for candidate in candidates {
-        let response = client
-            .head(&candidate)
+        let response = head(&candidate)
             .header("Referer", referer)
             .header("User-Agent", USER_AGENT)
             .send()
@@ -228,11 +246,13 @@ async fn find_first_existing(
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("image/"));
         if status.is_success() && is_image {
-            return Ok(if is_master(&candidate) {
-                OriginalLookup::MasterOnly(candidate)
-            } else {
-                OriginalLookup::Found(candidate)
-            });
+            return Ok(
+                if image_quality(&candidate) == ImageQuality::Reduced(Reduction::Master) {
+                    OriginalLookup::MasterOnly(candidate)
+                } else {
+                    OriginalLookup::Found(candidate)
+                },
+            );
         }
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
             return Err(format!("画像サーバーが {status} を返しました"));
@@ -288,7 +308,7 @@ where
     F: FnOnce(String) -> Fut,
     Fut: std::future::Future<Output = Option<String>>,
 {
-    if is_original_url(data.get(COVER_ORIGINAL_FIELD)) {
+    if has_preferred_url(data.get(COVER_ORIGINAL_FIELD)) {
         return;
     }
     let Some(cover) = data
@@ -310,12 +330,12 @@ where
     F: FnMut(String) -> Fut,
     Fut: std::future::Future<Output = Option<String>>,
 {
-    if !is_original_url(data.get(COVER_ORIGINAL_FIELD)) {
+    if !has_preferred_url(data.get(COVER_ORIGINAL_FIELD)) {
         let cover = data
             .get("cover_url")
             .and_then(Value::as_str)
             .or_else(|| data.pointer("/detail/cover_url").and_then(Value::as_str))
-            .filter(|url| is_reduced_pixiv_image(url))
+            .filter(|url| can_find_pixiv_original(url))
             .map(str::to_string);
         if let Some(cover) = cover {
             if let Some(found) = find(cover).await {
@@ -333,12 +353,11 @@ where
             .and_then(|illust| illust.get_mut("images"))
             .and_then(Value::as_object_mut)
         {
-            let has_original = is_original_url(images.get("original"));
-            if !has_original {
-                let reduced = ["medium", "small"]
-                    .iter()
-                    .filter_map(|key| images.get(*key).and_then(Value::as_str))
-                    .find(|url| is_reduced_pixiv_image(url))
+            if !has_preferred_url(images.get("original")) {
+                let reduced = ["original", "medium", "small"]
+                    .into_iter()
+                    .filter_map(|key| images.get(key).and_then(Value::as_str))
+                    .find(|url| can_find_pixiv_original(url))
                     .map(str::to_string);
                 if let Some(reduced) = reduced {
                     if let Some(found) = find(reduced).await {
@@ -358,7 +377,7 @@ where
             let Some(reduced) = urls
                 .get("original")
                 .and_then(Value::as_str)
-                .filter(|url| is_reduced_pixiv_image(url))
+                .filter(|url| can_find_pixiv_original(url))
                 .map(str::to_string)
             else {
                 continue;
@@ -378,6 +397,29 @@ mod tests {
     use serde_json::json;
 
     const COVER_240: &str = "https://i.pximg.net/c/240x480_80/novel-cover-master/img/2024/11/15/19/39/13/ci23413112_bbb0c381096512a7d02ab80ef9ec4d6b_master1200.jpg";
+
+    fn local_head(address: std::net::SocketAddr) -> impl Fn(&str) -> reqwest::RequestBuilder {
+        let client = cdn_client().unwrap();
+        // 候補の画質は実際の配信先の URL で判定し、通信だけ試験サーバーに向ける。
+        move |url| {
+            client.head(url.replacen(
+                &format!("https://{PIXIV_IMAGE_HOST}"),
+                &format!("http://{address}"),
+                1,
+            ))
+        }
+    }
+
+    #[test]
+    fn candidates_use_known_image_paths() {
+        for &(url, _, first) in crate::source_assets::tests::PIXIV_IMAGE_CASES {
+            assert_eq!(
+                original_candidates(url).first().map(String::as_str),
+                first,
+                "{url}"
+            );
+        }
+    }
 
     #[test]
     fn a_cropped_cover_offers_originals_then_the_uncropped_master() {
@@ -547,14 +589,13 @@ mod tests {
             }
             paths
         });
-        // 候補は本物と同じものを、手元の試験サーバーへ向け直して使う。
-        let candidates: Vec<String> = original_candidates(COVER_240)
-            .into_iter()
-            .map(|url| url.replacen("https://i.pximg.net", &format!("http://{address}"), 1))
-            .collect();
-        let found = find_first_existing(&cdn_client().unwrap(), candidates, PIXIV_REFERER)
-            .await
-            .unwrap();
+        let found = find_first_existing(
+            original_candidates(COVER_240),
+            PIXIV_REFERER,
+            local_head(address),
+        )
+        .await
+        .unwrap();
         let paths = server.await.unwrap();
         assert!(paths[0].ends_with(".png"));
         assert!(paths[1].ends_with(".jpg"));
@@ -585,13 +626,13 @@ mod tests {
                 stream.write_all(response.as_bytes()).await.unwrap();
             }
         });
-        let candidates: Vec<String> = original_candidates(COVER_240)
-            .into_iter()
-            .map(|url| url.replacen("https://i.pximg.net", &format!("http://{address}"), 1))
-            .collect();
-        let found = find_first_existing(&cdn_client().unwrap(), candidates, PIXIV_REFERER)
-            .await
-            .unwrap();
+        let found = find_first_existing(
+            original_candidates(COVER_240),
+            PIXIV_REFERER,
+            local_head(address),
+        )
+        .await
+        .unwrap();
         server.await.unwrap();
         let OriginalLookup::MasterOnly(master) = found else {
             panic!("master だけが在る: {found:?}");
@@ -637,12 +678,13 @@ mod tests {
                     .unwrap();
             }
         });
-        let candidates: Vec<String> = original_candidates(COVER_240)
-            .into_iter()
-            .map(|url| url.replacen("https://i.pximg.net", &format!("http://{address}"), 1))
-            .collect();
         assert_eq!(
-            find_first_existing(&cdn_client().unwrap(), candidates, PIXIV_REFERER).await,
+            find_first_existing(
+                original_candidates(COVER_240),
+                PIXIV_REFERER,
+                local_head(address)
+            )
+            .await,
             Ok(OriginalLookup::Unavailable)
         );
         server.await.unwrap();
