@@ -731,7 +731,7 @@ mod tests {
             }],
             false,
         );
-        for index in 0..5 {
+        for _ in 0..5 {
             if skip_save_on_shelf(
                 &library,
                 first.entity_id,
@@ -744,7 +744,10 @@ mod tests {
             {
                 continue;
             }
-            let dir = fixture.0.join(format!("attempt{index}"));
+            let staging = WorkDir::create(&fixture.0.join("fetch-workdirs"))
+                .await
+                .unwrap();
+            let dir = staging.path();
             let aliases = restore_held(
                 &library,
                 Some(first.entity_id),
@@ -757,7 +760,7 @@ mod tests {
             let mut linked = data.clone();
             let result = crate::downloader::asset_downloader::download_and_link_assets(
                 &mut linked,
-                &dir.join("data.json"),
+                &staging,
                 &checked(&data, "fanbox"),
                 None,
                 None,
@@ -1000,18 +1003,29 @@ mod tests {
     #[tokio::test]
     async fn the_app_save_publishes_a_readable_work_and_keeps_the_old_copy_and_input_on_asset_failure(
     ) {
+        use crate::fetch_workdirs::directory_count;
         use std::sync::atomic::{AtomicUsize, Ordering};
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let fixture =
+            Fixture(std::env::temp_dir().join(format!("piep-app-save-{}", LibraryId::now_v7())));
+        let work_root = fixture.0.join("fetch-workdirs");
+        let counts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let requests = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&requests);
+        let observed_counts = Arc::clone(&counts);
+        let observed_root = work_root.clone();
         let server = tokio::spawn(async move {
             loop {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut bytes = [0u8; 4096];
                 let count = socket.read(&mut bytes).await.unwrap();
                 seen.fetch_add(1, Ordering::SeqCst);
+                observed_counts
+                    .lock()
+                    .unwrap()
+                    .push(directory_count(&observed_root));
                 let response =
                     if String::from_utf8_lossy(&bytes[..count]).starts_with("GET /a.txt ") {
                         b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nheld"
@@ -1023,8 +1037,6 @@ mod tests {
                 socket.write_all(response).await.unwrap();
             }
         });
-        let fixture =
-            Fixture(std::env::temp_dir().join(format!("piep-app-save-{}", LibraryId::now_v7())));
         let library = Arc::new(Library::create(&fixture.0.join("shelf")).unwrap());
         let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
         let mut data = json!({"title":"投稿","type":"file","body":{"files":[{"id":"a","name":"alpha","url":format!("http://{address}/a.txt")}]}});
@@ -1039,6 +1051,7 @@ mod tests {
         )
         .await
         .unwrap();
+        assert_eq!(directory_count(&work_root), 0);
         assert!(saved.created);
         let snapshot = library.current_snapshot(saved.work).unwrap();
         let document = library
@@ -1073,6 +1086,8 @@ mod tests {
         .await
         .unwrap_err();
         assert!(error.contains("404"));
+        assert_eq!(directory_count(&work_root), 0);
+        assert_eq!(*counts.lock().unwrap(), [1, 1]);
         assert_eq!(requests.load(Ordering::SeqCst), 2);
         assert_eq!(library.current_snapshot(saved.work).unwrap(), snapshot);
         assert_eq!(library.work_card(saved.work).unwrap().title, "投稿");

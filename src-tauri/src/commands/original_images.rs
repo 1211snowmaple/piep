@@ -248,6 +248,7 @@ struct WorkLabel {
 
 /// 一作品の縮小版を原寸に取り直す。原寸が一枚も見つからなければ保存しない。
 async fn upgrade_shelf_work<F, Fut>(
+    work_root: &Path,
     shelf: &Arc<crate::commands::shelf::Shelf>,
     library: &Arc<crate::library::Library>,
     work: crate::library::LibraryId,
@@ -338,6 +339,7 @@ where
         return Ok(lookups);
     }
     match crate::commands::downloader::shelf::save_originals_to_shelf(
+        work_root,
         Arc::clone(shelf),
         Arc::clone(library),
         data,
@@ -475,15 +477,23 @@ pub async fn shelf_upgrade_images_to_original(
         let images = reduced.covers + reduced.illustrations;
         let asked_before = asked.load(Ordering::Relaxed);
         let mut label = WorkLabel::default();
-        let lookups =
-            match upgrade_shelf_work(&shelf, &library, reduced.work, &find, &mut label).await {
-                Ok(result) => result,
-                Err(error) => Lookups {
-                    failed: images,
-                    last_error: Some(error),
-                    ..Lookups::default()
-                },
-            };
+        let lookups = match upgrade_shelf_work(
+            &state.fetch_work_root,
+            &shelf,
+            &library,
+            reduced.work,
+            &find,
+            &mut label,
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(error) => Lookups {
+                failed: images,
+                last_error: Some(error),
+                ..Lookups::default()
+            },
+        };
         completed += images;
         upgraded += lookups.found;
         unavailable += lookups.unavailable;
@@ -656,6 +666,7 @@ mod tests {
         let first = save("最初の本文", REDUCED, "1_master1200.png");
         let newer = std::cell::OnceCell::new();
         let lookups = upgrade_shelf_work(
+            &temp.0.join("fetch-workdirs"),
             &shelf,
             &library,
             first.entity_id,

@@ -10,6 +10,7 @@ mod credential_manager;
 mod downloader;
 pub mod epub;
 pub mod fanbox_api;
+mod fetch_workdirs;
 /// 元ファイルを保持する新しいライブラリの保管・履歴モデル。
 pub mod library;
 pub mod library_assist;
@@ -98,6 +99,7 @@ impl LibraryProcessLock {
 pub struct AppState {
     /// 起動時に開いた棚。取得ワーカーも同じ口から参照する。
     pub(crate) shelf: Arc<commands::shelf::Shelf>,
+    pub(crate) fetch_work_root: std::path::PathBuf,
     /// Export holds a read guard while every library mutation holds a write
     /// guard, giving backups one coherent DB/filesystem generation.
     pub library_gate: Arc<tokio::sync::RwLock<()>>,
@@ -107,9 +109,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(shelf: Arc<commands::shelf::Shelf>) -> Self {
+    pub fn new(shelf: Arc<commands::shelf::Shelf>, fetch_work_root: std::path::PathBuf) -> Self {
         Self {
             shelf,
+            fetch_work_root,
             library_gate: Arc::new(tokio::sync::RwLock::new(())),
             _library_process_lock: None,
         }
@@ -117,12 +120,12 @@ impl AppState {
 
     fn new_with_library_lock(
         shelf: Arc<commands::shelf::Shelf>,
+        fetch_work_root: std::path::PathBuf,
         library_process_lock: LibraryProcessLock,
     ) -> Self {
         Self {
-            shelf,
-            library_gate: Arc::new(tokio::sync::RwLock::new(())),
             _library_process_lock: Some(library_process_lock),
+            ..Self::new(shelf, fetch_work_root)
         }
     }
 }
@@ -135,6 +138,10 @@ fn prepare_library(
     app_data: &Path,
     library_process_lock: LibraryProcessLock,
 ) -> Result<(), String> {
+    let fetch_work_root = app_data.join("fetch-workdirs");
+    if let Err(error) = fetch_workdirs::sweep(&fetch_work_root) {
+        log::warn!("取得の作業領域を回収できません: {error}");
+    }
     // 埋め込みモデルの置き場は、開く前に決めておく。既定は起動した場所
     // なので、決めないと起動場所ごとに 465MB を落として置き去りにする。
     search_engine::semantic_index::set_model_cache_dir(app_data);
@@ -159,7 +166,11 @@ fn prepare_library(
 
     let shelf = app.state::<Arc<commands::shelf::Shelf>>().inner().clone();
     commands::shelf::open_for_startup(Arc::clone(&shelf), app_data)?;
-    let state = Arc::new(AppState::new_with_library_lock(shelf, library_process_lock));
+    let state = Arc::new(AppState::new_with_library_lock(
+        shelf,
+        fetch_work_root,
+        library_process_lock,
+    ));
     if let Err(e) = state.jobs().recover_update_jobs_on_startup() {
         log::warn!("Failed to recover update jobs: {}", e);
     }

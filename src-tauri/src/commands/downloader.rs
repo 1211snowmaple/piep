@@ -771,6 +771,7 @@ pub(super) async fn download_and_save(
     let shelf = Arc::clone(&state.shelf);
     let library = shelf.library()?;
     shelf::save_to_shelf_as(
+        &state.fetch_work_root,
         shelf,
         library,
         data,

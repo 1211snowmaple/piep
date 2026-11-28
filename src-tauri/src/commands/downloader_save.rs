@@ -12,6 +12,7 @@ use crate::commands::shelf::Shelf;
 use crate::downloader::asset_downloader::{
     download_and_link_assets, extract_download_targets, fanbox_former_file_names, DownloadTargets,
 };
+use crate::fetch_workdirs::WorkDir;
 use crate::library::{
     asset_reference, EntityKind, Library, LibraryId, ResourceReference, ResourceScope, StagedAsset,
     WorkSave,
@@ -372,8 +373,9 @@ pub(super) async fn save_to_shelf(
     cookie: Option<String>,
     user_agent: Option<String>,
 ) -> Result<ShelfSaved, String> {
+    let work_root = library.root().with_file_name("fetch-workdirs");
     save_to_shelf_as(
-        shelf, library, data, source, source_id, cookie, user_agent, None, None,
+        &work_root, shelf, library, data, source, source_id, cookie, user_agent, None, None,
     )
     .await
     .map_err(ShelfSaveError::into_message)
@@ -386,6 +388,7 @@ pub(super) async fn save_to_shelf(
 /// 棚は画質の違いを版の違いとして扱わないので、版は増えない。
 /// 応答を読んだときの保存版が現在版でなくなった場合は `None` を返す。
 pub(crate) async fn save_originals_to_shelf(
+    work_root: &Path,
     shelf: Arc<Shelf>,
     library: Arc<Library>,
     data: Value,
@@ -394,6 +397,7 @@ pub(crate) async fn save_originals_to_shelf(
     base_snapshot: LibraryId,
 ) -> Result<Option<ShelfSaved>, String> {
     match save_to_shelf_as(
+        work_root,
         shelf,
         library,
         data,
@@ -414,6 +418,7 @@ pub(crate) async fn save_originals_to_shelf(
 
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn save_to_shelf_as(
+    work_root: &Path,
     shelf: Arc<Shelf>,
     library: Arc<Library>,
     data: Value,
@@ -490,7 +495,7 @@ pub(super) async fn save_to_shelf_as(
             }
         };
         if unchanged {
-            if super::shelf_profiles::save(Arc::clone(&library), &source, &data).await {
+            if super::shelf_profiles::save(work_root, Arc::clone(&library), &source, &data).await {
                 shelf.forget_derived();
             }
             let card = card(Arc::clone(&library), work).await?;
@@ -602,22 +607,18 @@ pub(super) async fn save_to_shelf_as(
         .await
         .map_err(|e| e.to_string())??;
     }
-    let staging = std::env::temp_dir().join(format!("piep-save-{}", request.simple()));
+    let staging = WorkDir::create(work_root).await;
     let saved = async {
         // 衝突した応答も取得の入力に残し、棚へ資産を渡す前に止める。
         let targets = targets?;
-        tokio::fs::create_dir_all(&staging)
-            .await
-            .map_err(|e| e.to_string())?;
+        let staging = staging.as_ref().map_err(Clone::clone)?;
         let aliases = if matches!(source.as_str(), "fanbox" | "pixiv") || reader_only {
-            let (library, data, dir) = (
-                Arc::clone(&library),
-                data.clone(),
-                staging.join("data_assets"),
-            );
+            let (library, data, staging) =
+                (Arc::clone(&library), data.clone(), Arc::clone(staging));
             let provider = source.clone();
             let targets = Arc::clone(&targets);
             blocking(move || {
+                let dir = staging.path().join("data_assets");
                 let aliases =
                     repairs::restore_held(&library, existing, &data, &dir, &provider, &targets)?;
                 // ほかの作品が持つ同じ原寸の表紙も使い、取りに行かない（シリーズの表紙）。
@@ -632,14 +633,7 @@ pub(super) async fn save_to_shelf_as(
         let download = if reader_only {
             Ok(())
         } else {
-            download_and_link_assets(
-                &mut linked,
-                &staging.join("data.json"),
-                &targets,
-                cookie,
-                user_agent,
-            )
-            .await
+            download_and_link_assets(&mut linked, staging, &targets, cookie, user_agent).await
         };
         let asset_failure = repairs::download_result(download, repair)?;
         // FANBOX の補完では通信に失敗しても保存と試行回数を確定する。再開時にも再試行を続ける。
@@ -654,8 +648,8 @@ pub(super) async fn save_to_shelf_as(
             }
         }
         let mut assets = {
-            let (dir, targets) = (staging.join("data_assets"), Arc::clone(&targets));
-            blocking(move || staged_from(&dir, &targets)).await?
+            let (staging, targets) = (Arc::clone(staging), Arc::clone(&targets));
+            blocking(move || staged_from(&staging.path().join("data_assets"), &targets)).await?
         };
         let observation =
             (is_fanbox && !reader_only).then(|| repairs::observation(&targets, &assets));
@@ -689,7 +683,9 @@ pub(super) async fn save_to_shelf_as(
             source.clone(),
             source_id.clone(),
         );
+        let staging = Arc::clone(staging);
         let result = tauri::async_runtime::spawn_blocking(move || {
+            let _staging = staging;
             let save = WorkSave {
                 request,
                 provider: &source,
@@ -709,13 +705,8 @@ pub(super) async fn save_to_shelf_as(
         Ok::<_, ShelfSaveError>((result, missing, asset_failure))
     }
     .await;
-    if let Err(error) = tokio::fs::remove_dir_all(&staging).await {
-        if error.kind() != std::io::ErrorKind::NotFound {
-            log::warn!(
-                "保存の作業フォルダーを消せません: {}: {error}",
-                staging.display()
-            );
-        }
+    if let Ok(staging) = staging {
+        staging.remove().await;
     }
     let (result, mut missing, asset_failure) = match saved {
         Ok(saved) => saved,
@@ -732,7 +723,7 @@ pub(super) async fn save_to_shelf_as(
             return Err(error);
         }
     };
-    super::shelf_profiles::save(Arc::clone(&library), &source, &data).await;
+    super::shelf_profiles::save(work_root, Arc::clone(&library), &source, &data).await;
     shelf.forget_derived();
     {
         let library = Arc::clone(&library);
