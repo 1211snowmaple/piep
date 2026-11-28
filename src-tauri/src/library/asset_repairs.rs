@@ -115,7 +115,7 @@ impl Library {
 /// 試験で取得の観測を組むための URL 群。本番の観測は保存の対象から作る。
 #[cfg(test)]
 pub(crate) fn fanbox_expected_urls(data: &serde_json::Value) -> Vec<String> {
-    let data = super::execution::metadata_post(data);
+    let data = crate::fanbox_api::payload::post_or_self(data);
     let mut urls = Vec::new();
     if let Some(url) = data
         .get("coverImageUrl")

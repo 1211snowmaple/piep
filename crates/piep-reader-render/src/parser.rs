@@ -409,32 +409,20 @@ pub fn parse_fanbox_to_html(raw_json: &str, assets: &[AssetEntry]) -> String {
 
 /// 読み込み済みの値から組む。呼び出し側が値へ手を入れたあとで使う。
 pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) -> String {
-    // 保存元やAPI世代によって異なるラッパーを共通の投稿形へ寄せる。
-    let post = crate::fanbox_post::post_or_self(v);
+    use crate::fanbox_post::{self, BlockKind, PostContent};
 
-    // 2. 古いプレーンテキスト形式 (PostBodyText) の場合
-    //
-    // 空文字の `text` を持ったまま `body.blocks` に本文がある形もある。中身の
-    // 無い `text` でここを抜けると、**投稿全体が空になる**。
-    if let Some(text) = post
-        .get("text")
-        .and_then(|t| t.as_str())
-        .filter(|text| !text.trim().is_empty())
-    {
-        let escaped = escape_html(text);
-        return escaped.replace("\n", "<br />\n");
-    }
-
-    let body = match post.get("body") {
-        Some(b) => b,
-        None => return String::new(),
+    let post = fanbox_post::post_or_self(v);
+    let (body, blocks) = match fanbox_post::content(post) {
+        PostContent::Text(text) => return escape_html(text).replace("\n", "<br />\n"),
+        PostContent::Body { body, blocks } => (body, blocks),
+        PostContent::Empty => return String::new(),
     };
 
     // image/file 投稿は text と配列を併せ持つ。text だけを返してしまうと、
     // 正常に保存済みの画像・添付が閲覧画面から消える。
-    let Some(blocks) = body.get("blocks").and_then(|b| b.as_array()) else {
+    let Some(blocks) = blocks else {
         let mut parts = Vec::new();
-        if let Some(text) = body.get("text").and_then(|t| t.as_str()) {
+        if let Some(text) = fanbox_post::text(body) {
             let escaped = escape_html(text).replace("\n", "<br />\n");
             if !escaped.trim().is_empty() {
                 parts.push(escaped);
@@ -525,18 +513,14 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
     let num_blocks = blocks.len();
 
     for (i, block) in blocks.iter().enumerate() {
-        let block_type = block
-            .get("type")
-            .and_then(|t| t.as_str())
-            .unwrap_or("unknown");
-        let part = match block_type {
-            "header" | "h" => {
-                let text = block.get("text").and_then(|t| t.as_str()).unwrap_or("");
+        let part = match fanbox_post::block_kind(block) {
+            BlockKind::Heading => {
+                let text = fanbox_post::text(block).unwrap_or_default();
                 let escaped = escape_html(text);
                 format!("<h2>{}</h2>", escaped)
             }
-            "p" | "paragraph" => parse_fanbox_paragraph(block),
-            "image" => {
+            BlockKind::Paragraph => parse_fanbox_paragraph(block),
+            BlockKind::Image => {
                 let image_id = block
                     .get("imageId")
                     .and_then(|id| id.as_str())
@@ -566,7 +550,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     )
                 }
             }
-            "file" => {
+            BlockKind::File => {
                 let file_id = block.get("fileId").and_then(|id| id.as_str()).unwrap_or("");
                 let file_info = post
                     .get("body")
@@ -610,7 +594,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     )
                 }
             }
-            "url_embed" => {
+            BlockKind::UrlEmbed => {
                 let embed_id = block
                     .get("urlEmbedId")
                     .and_then(|id| id.as_str())
@@ -760,7 +744,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
             // 動画・音源・フォームの埋め込み。URL は保存された JSON に書かれて
             // いないので、提供元と id から組み直す。組み直せない提供元でも、
             // 何が貼られていたかは残す。
-            "embed" => {
+            BlockKind::Embed => {
                 let embed_id = block
                     .get("embedId")
                     .and_then(|id| id.as_str())
@@ -800,7 +784,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
             // piep が差し込んだ印。添付から取り込んだ本文の前に一行だけ置く。
             // 取り込みは piep がやったことであって作者が書いたことではないので、
             // どこから来た文章なのかを読み手に伝える。
-            crate::NOTICE_BLOCK_TYPE => {
+            BlockKind::AttachmentNotice => {
                 let file_name = block
                     .get("fileName")
                     .and_then(|value| value.as_str())
@@ -852,15 +836,11 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     )
                 }
             }
-            _ => {
+            BlockKind::Other(block_type) => {
                 // 知らないブロックでも、文字を持っているなら本文として出す。
                 // 「表示できません」の札だけを置いていたころは、取得元が種類を
                 // 増やすたびに、読める本文が札に置き換わっていた。
-                if block
-                    .get("text")
-                    .and_then(|value| value.as_str())
-                    .is_some_and(|text| !text.trim().is_empty())
-                {
+                if fanbox_post::text(block).is_some_and(|text| !text.trim().is_empty()) {
                     parse_fanbox_paragraph(block)
                 } else {
                     format!(
@@ -890,7 +870,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
 
 /// FANBOXの段落ブロック内の装飾テキスト（逆順インデックス挿入アルゴリズム）を解析する
 fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
-    let raw_text = block.get("text").and_then(|t| t.as_str()).unwrap_or("");
+    let raw_text = crate::fanbox_post::text(block).unwrap_or_default();
     if raw_text.is_empty() {
         return "<br />".to_string();
     }
