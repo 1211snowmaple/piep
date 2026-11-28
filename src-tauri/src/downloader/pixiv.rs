@@ -4,7 +4,6 @@ use crate::pixiv_api::web::{NovelBodyWeb, WebPixivAPI};
 use piep_reader_render::image_reference::{
     image_references, ImageKind, ImageReference, ImageTarget,
 };
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::error::Error;
