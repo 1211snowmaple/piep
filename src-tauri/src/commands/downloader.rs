@@ -393,8 +393,10 @@ mod candidate_limit_tests {
 /// **取ってくるだけで、保存はしない。** ライブラリへ入れるのは別の手順。
 #[tauri::command]
 pub async fn fetch_pixiv_novel_by_url(url: String) -> Result<PixivNovelContent, String> {
-    let novel_id =
-        crate::downloader::pixiv::extract_novel_id(&url).ok_or("Invalid Pixiv Novel URL")?;
+    use crate::work_url::{classify_work_url, WorkUrl};
+    let Some(WorkUrl::PixivNovel(novel_id)) = classify_work_url(&url) else {
+        return Err("小説の作品ページの URL を指定してください".to_string());
+    };
     let credentials = crate::auth::saved::Vault::app().update_credentials();
     let refresh_token = credentials
         .pixiv_refresh_token
