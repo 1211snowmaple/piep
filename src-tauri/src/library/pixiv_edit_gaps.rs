@@ -1,24 +1,17 @@
 //! 反映中の同じ取得元の版の編集だけを、挿絵の不足の判定へ反映する。
-use super::{
-    BodyAssetReference, Error, Library, LibraryId, ReaderBody, ResourceScope, Result, SourceBody,
-};
-use regex::Regex;
+use super::reader_references::pixiv_binding;
+use super::{BodyAssetReference, Error, Library, LibraryId, ReaderBody, ResourceScope, Result};
+use piep_reader_render::image_reference::{image_references, ImageReference};
 use rusqlite::{params, OptionalExtension};
-use std::{collections::BTreeSet, sync::LazyLock};
-
-static REFERENCE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[(?:pixivimage|uploadedimage):[^\]]+\]").unwrap());
+use std::collections::BTreeSet;
 
 // 明示した 1 ページ目と省略形を同じ指定として比べる。解釈できない指定は元の字句で残す。
-fn key(token: &str) -> String {
-    match SourceBody::PixivText(token.into())
-        .asset_references()
-        .ok()
-        .as_deref()
-    {
-        Some([reference]) => reference_key(reference).unwrap_or_else(|| token.into()),
-        _ => token.into(),
-    }
+fn key(reference: &ImageReference<'_>) -> String {
+    reference
+        .target
+        .and_then(|target| pixiv_binding(target).ok().flatten())
+        .and_then(|binding| reference_key(&binding))
+        .unwrap_or_else(|| reference.raw.into())
 }
 
 fn reference_key(reference: &BodyAssetReference) -> Option<String> {
@@ -71,11 +64,9 @@ impl Library {
             }
         }
         let mut seen = BTreeSet::new();
-        Ok(REFERENCE
-            .find_iter(&text)
-            .map(|m| m.as_str())
-            .filter(|token| !held.contains(&key(token)) && seen.insert(*token))
-            .map(str::to_owned)
+        Ok(image_references(&text)
+            .filter(|reference| !held.contains(&key(reference)) && seen.insert(reference.raw))
+            .map(|reference| reference.raw.to_owned())
             .collect())
     }
 
@@ -130,10 +121,15 @@ impl Library {
                 block.text.as_deref()
             };
             if let Some(text) = text {
-                shown.extend(REFERENCE.find_iter(text).map(|m| key(m.as_str())));
+                shown.extend(image_references(text).map(|reference| key(&reference)));
             }
         }
-        missing.retain(|reference| shown.contains(&key(reference)));
+        missing.retain(|raw| {
+            image_references(raw)
+                .next()
+                .filter(|reference| reference.raw == raw)
+                .is_some_and(|reference| shown.contains(&key(&reference)))
+        });
         Ok(missing)
     }
 }

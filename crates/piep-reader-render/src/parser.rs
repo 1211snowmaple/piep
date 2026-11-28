@@ -1,5 +1,6 @@
 //! Pixivの小説タグ置換およびFANBOXのブロックリッチテキスト構文解析を行う高速オンザフライパーサーエンジン。
 
+use crate::image_reference::{image_references, ImageReference, ImageTarget};
 use crate::AssetEntry;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -21,10 +22,6 @@ static RE_NOVEL_SCHEME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"pixiv://novels/(?P<id>\d+)").unwrap());
 static RE_ILLUST_SCHEME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"pixiv://illusts/(?P<id>\d+)").unwrap());
-static RE_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\[(?P<kind>uploadedimage|pixivimage):(?:(?P<id>\d+)(?:-(?P<page>\d+))?|(?P<invalid>[^\]\r\n]*))\]").unwrap()
-});
-
 /// HTML文字を安全にエスケープするインライン軽量エスケープ
 pub fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -325,98 +322,65 @@ pub fn parse_pixiv_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) -
         return String::new();
     }
 
-    // 1. 安全のためにHTMLエスケープ
-    let mut html = escape_html(text);
+    let mut html = String::new();
+    let mut cursor = 0;
+    for reference in image_references(text) {
+        html.push_str(&render_pixiv_text(&text[cursor..reference.range.start]));
+        html.push_str(&render_pixiv_image(&reference, assets));
+        cursor = reference.range.end;
+    }
+    html.push_str(&render_pixiv_text(&text[cursor..]));
+    html.replace("\n", "<br />\n")
+}
 
-    // 2. 行内記法（ルビ・ページ内移動・外部リンク）を開く
-    html = expand_pixiv_inline_notation(&html);
-
-    // 3. 見出し [chapter:タイトル] -> <h2>タイトル</h2>
-    html = RE_CHAPTER.replace_all(&html, "<h2>$title</h2>").to_string();
-
-    // 3.5 改ページ [newpage] -> HTMLコメント <!-- newpage --> (大カッコ一重・二重、大文字小文字、スペース完全許容)
-    html = RE_NEWPAGE
-        .replace_all(&html, "<!-- newpage -->")
-        .to_string();
-
-    // 6. Pixiv内部スキーム
-    // pixiv://novels/ID
-    html = RE_NOVEL_SCHEME
-        .replace_all(&html, "https://www.pixiv.net/novel/show.php?id=$id")
-        .to_string();
-
-    // pixiv://illusts/ID
-    html = RE_ILLUST_SCHEME
+fn render_pixiv_text(text: &str) -> String {
+    let html = expand_pixiv_inline_notation(&escape_html(text));
+    let html = RE_CHAPTER.replace_all(&html, "<h2>$title</h2>");
+    let html = RE_NEWPAGE.replace_all(&html, "<!-- newpage -->");
+    let html = RE_NOVEL_SCHEME.replace_all(&html, "https://www.pixiv.net/novel/show.php?id=$id");
+    RE_ILLUST_SCHEME
         .replace_all(&html, "https://www.pixiv.net/artworks/$id")
-        .to_string();
+        .into_owned()
+}
 
-    // 7. 画像置換 [uploadedimage:ID] または [pixivimage:ID]
-    html = RE_IMAGE
-        .replace_all(&html, |caps: &regex::Captures| {
-            let Some(image_id) = caps.name("id").map(|value| value.as_str()) else {
-                let reference = caps.get(0).unwrap().as_str();
-                return format!(r#"<div class="missing-image-placeholder" role="note" data-image-reference="{}" data-image-missing="true">取得できなかった画像 {}（参照形式を確認してください）</div>"#, escape_html(reference), escape_html(reference));
-            };
-            let reference = caps.get(0).map(|value| value.as_str()).unwrap_or(image_id);
-            let alt_id = if &caps["kind"] == "uploadedimage" {
-                image_id
-            } else {
-                reference
-            };
-            let page = caps
-                .name("page")
-                .and_then(|value| value.as_str().parse::<usize>().ok());
-            let invalid_page = caps.name("page").is_some() && page.is_none();
-            let name = if invalid_page || (&caps["kind"] == "uploadedimage" && caps.name("page").is_some()) {
-                None
-            } else if &caps["kind"] == "uploadedimage" {
-                Some(format!("inline_{image_id}"))
-            } else {
-                page.filter(|page| *page > 0)
-                    .or(Some(1))
-                    .filter(|_| page != Some(0))
-                    .map(|page| format!("{image_id}_p{}", page - 1))
-            };
-            let found_asset = name.as_deref().and_then(|name| {
-                assets.iter().find(|asset| {
-                    let stem = std::path::Path::new(&asset.filename)
-                        .file_stem()
-                        .and_then(|value| value.to_str())
-                        .unwrap_or("");
-                    stem == name
-                        || (&caps["kind"] == "uploadedimage" && stem == image_id)
-                        || stem == format!("illust_{name}")
-                        || (page.is_some()
-                            && &caps["kind"] == "pixivimage"
-                            && stem
-                                == format!(
-                                    "{image_id}-{}_p{}",
-                                    page.unwrap_or(0),
-                                    page.unwrap_or(1).saturating_sub(1)
-                                ))
-                })
-            });
-            if let Some(asset) = found_asset {
-                format!(
-                    r##"<img class="novel-image" data-image-reference="{}" data-local-path="{}" alt="image_{}" />"##,
-                    escape_html(reference),
-                    escape_html(&asset.local_path),
-                    escape_html(alt_id)
-                )
-            } else {
-                format!(
-                    r##"<div class="missing-image-placeholder" role="note" data-image-reference="{}" data-image-missing="true">取得できなかった画像 {}（見つかりません）</div>"##,
-                    escape_html(reference),
-                    escape_html(reference)
-                )
-            }
+fn render_pixiv_image(reference: &ImageReference<'_>, assets: &[AssetEntry]) -> String {
+    let raw = escape_html(reference.raw);
+    let missing = |reason| {
+        format!(
+            r#"<div class="missing-image-placeholder" role="note" data-image-reference="{raw}" data-image-missing="true">取得できなかった画像 {raw}（{reason}）</div>"#
+        )
+    };
+    let Some(target) = reference.target else {
+        return missing("参照形式を確認してください");
+    };
+
+    let name = target.asset_stem();
+    let prefixed_name = format!("illust_{name}");
+    let alternative_name = match target {
+        ImageTarget::Uploaded { id } => Some(id.to_string()),
+        ImageTarget::Illustration { id, page } => {
+            page.map(|page| format!("{id}-{page}_p{}", page - 1))
+        }
+    };
+    let found_asset = assets.iter().find(|asset| {
+        let stem = std::path::Path::new(&asset.filename)
+            .file_stem()
+            .and_then(|value| value.to_str());
+        stem.is_some_and(|stem| {
+            stem == name || stem == prefixed_name || Some(stem) == alternative_name.as_deref()
         })
-        .to_string();
-
-    // 8. 改行を <br /> に置換
-    html = html.replace("\n", "<br />\n");
-
-    html
+    });
+    let Some(asset) = found_asset else {
+        return missing("見つかりません");
+    };
+    let alt_id = match target {
+        ImageTarget::Uploaded { id } => id,
+        ImageTarget::Illustration { .. } => &raw,
+    };
+    format!(
+        r#"<img class="novel-image" data-image-reference="{raw}" data-local-path="{}" alt="image_{alt_id}" />"#,
+        escape_html(&asset.local_path)
+    )
 }
 
 /// 添付ファイルの記述に対応するアセットを探す。

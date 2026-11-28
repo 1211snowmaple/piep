@@ -1,8 +1,7 @@
 use super::{Error, Result, SourceBody};
-use regex::Regex;
-
+use piep_reader_render::image_reference::{image_references, ImageTarget};
 use serde_json::Value;
-use std::{collections::BTreeSet, sync::LazyLock};
+use std::collections::BTreeSet;
 
 pub(super) const MAX_BODY_ASSETS: usize = 10_000;
 fn insert(set: &mut BTreeSet<BodyAssetReference>, reference: BodyAssetReference) -> Result<()> {
@@ -18,8 +17,28 @@ fn insert(set: &mut BTreeSet<BodyAssetReference>, reference: BodyAssetReference)
 /// 本文に書かれた指定。取得 URL・保存名・OS のパスを識別子に使わない。
 pub use piep_reader_render::document::BodyAssetReference;
 
-static PIXIV_IMAGE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[(uploadedimage|pixivimage):([0-9]+)(?:-([0-9]+))?\]").unwrap());
+pub(super) fn pixiv_binding(target: ImageTarget<'_>) -> Result<Option<BodyAssetReference>> {
+    let id = match target {
+        ImageTarget::Uploaded { id } | ImageTarget::Illustration { id, .. } => id,
+    };
+    if id.len() > 1024 {
+        return Err(Error::Unsupported("本文の画像指定が長すぎます".into()));
+    }
+    Ok(match target {
+        ImageTarget::Uploaded { id } => Some(BodyAssetReference::PixivUploaded {
+            image_id: id.into(),
+        }),
+        ImageTarget::Illustration { id, page } => {
+            // 台帳に記録できるページ番号には上限がある。
+            u32::try_from(page.unwrap_or(1)).ok().map(|page| {
+                BodyAssetReference::PixivIllustration {
+                    illustration_id: id.into(),
+                    page,
+                }
+            })
+        }
+    })
+}
 
 impl SourceBody {
     pub fn asset_references(&self) -> Result<Vec<BodyAssetReference>> {
@@ -41,32 +60,10 @@ pub(super) fn required(body: &SourceBody) -> Result<BTreeSet<BodyAssetReference>
     match body {
         SourceBody::PlainText(_) => {}
         SourceBody::PixivText(text) => {
-            for caps in PIXIV_IMAGE.captures_iter(text) {
-                let id = &caps[2];
-                if id.len() > 1024 {
-                    return Err(Error::Unsupported("本文の画像指定が長すぎます".into()));
+            for target in image_references(text).filter_map(|reference| reference.target) {
+                if let Some(reference) = pixiv_binding(target)? {
+                    insert(&mut references, reference)?;
                 }
-                let reference = if &caps[1] == "uploadedimage" {
-                    if caps.get(3).is_some() {
-                        continue;
-                    }
-                    BodyAssetReference::PixivUploaded {
-                        image_id: id.into(),
-                    }
-                } else {
-                    let page = match caps.get(3) {
-                        Some(page) => match page.as_str().parse::<u32>() {
-                            Ok(page) if page > 0 => page,
-                            _ => continue,
-                        },
-                        None => 1,
-                    };
-                    BodyAssetReference::PixivIllustration {
-                        illustration_id: id.into(),
-                        page,
-                    }
-                };
-                insert(&mut references, reference)?;
             }
         }
         SourceBody::FanboxBody(body) => {

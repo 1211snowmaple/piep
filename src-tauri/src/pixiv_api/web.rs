@@ -190,7 +190,9 @@ impl NovelBodyWeb {
     /// 1枚ごとに別の問い合わせが要る。webview はこれを解決して返すが、
     /// web は記法のまま置いていく。**欠けたまま保存しないための判定。**
     pub fn references_unresolved_illusts(&self) -> bool {
-        self.text.contains("[pixivimage:")
+        use piep_reader_render::image_reference::{image_references, ImageTarget};
+        image_references(&self.text)
+            .any(|reference| matches!(reference.target, Some(ImageTarget::Illustration { .. })))
     }
 }
 

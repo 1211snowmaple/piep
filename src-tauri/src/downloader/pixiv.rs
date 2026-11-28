@@ -1,7 +1,9 @@
 use crate::pixiv_api::aapi::AppPixivAPI;
 use crate::pixiv_api::error::PixivError;
 use crate::pixiv_api::web::{NovelBodyWeb, WebPixivAPI};
-use regex::Regex;
+use piep_reader_render::image_reference::{
+    image_references, ImageKind, ImageReference, ImageTarget,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::error::Error;
@@ -168,27 +170,22 @@ pub async fn get_novel_content(
     let (text, webview_cover, mut illusts, images) =
         get_novel_text_and_assets(novel_id, refresh_token, web).await?;
     strip_placeholder_illustration_urls(&mut illusts);
-    // A successful webview can still omit individual references. Fill only
-    // unresolved IDs, without repeating an authenticated Web attempt.
-    let unresolved = missing_illustrations(&text, &illusts)
-        .into_iter()
-        .filter(|reference| {
-            let id = reference
-                .trim_start_matches("[pixivimage:")
-                .trim_end_matches(']')
-                .split('-')
-                .next()
-                .unwrap_or("");
+    // 本文取得で欠けた挿絵だけ補う。確認済みの作品に同じ問い合わせを繰り返さない。
+    let unresolved = referenced_illust_pages(
+        missing_illustration_references(&text, &illusts).filter(|reference| {
+            let Some(ImageTarget::Illustration { id, .. }) = reference.target else {
+                return false;
+            };
             illusts
                 .get(id)
                 .and_then(|item| item.get("webChecked"))
                 .and_then(serde_json::Value::as_bool)
                 != Some(true)
-        })
-        .collect::<Vec<_>>();
+        }),
+    );
     if !unresolved.is_empty() {
         let api = super::session::pixiv(refresh_token.to_string())?;
-        let recovered = resolve_web_novel_illusts(&unresolved.join(""), &api).await?;
+        let recovered = resolve_web_novel_illusts(unresolved, &api).await?;
         merge_recovered_illustrations(&mut illusts, &recovered);
     }
     let cover_url = recover_novel_cover(
@@ -432,7 +429,8 @@ async fn novel_text_from_web_body(
 ) -> Result<(String, String, serde_json::Value, serde_json::Value), Box<dyn Error>> {
     let illusts = if body.references_unresolved_illusts() {
         let api = app_api.ok_or("挿絵を取得するためのpixiv接続がありません")?;
-        resolve_web_novel_illusts(&body.text, api).await?
+        resolve_web_novel_illusts(referenced_illust_pages(image_references(&body.text)), api)
+            .await?
     } else {
         serde_json::Value::Object(serde_json::Map::new())
     };
@@ -445,10 +443,9 @@ async fn novel_text_from_web_body(
 }
 
 async fn resolve_web_novel_illusts(
-    text: &str,
+    references: BTreeMap<String, usize>,
     api: &AppPixivAPI,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    let references = referenced_illust_pages(text)?;
     let mut illusts = serde_json::Map::new();
     for (id, required_page) in references {
         let response = api.illust_detail(id.parse()?, true).await;
@@ -492,38 +489,34 @@ fn unavailable_illust(id: &str, reason: &str) -> serde_json::Value {
     serde_json::json!({"illustId": id, "visible": false, "reason": reason, "pages": []})
 }
 
-/// The source may return a body while some illustration references are hidden.
-/// Keep the exact references so a later repair can be distinguished from a
-/// complete archive without relying on the text hash.
+/// 取得できなかった指定を、修復後も照合できるように原文の字句で返す。
 pub fn missing_illustrations(text: &str, illusts: &serde_json::Value) -> Vec<String> {
-    let re = Regex::new(r"\[pixivimage:([^\]\r\n]*)\]").unwrap();
-    let numeric = Regex::new(r"^(\d+)(?:-(\d+))?$").unwrap();
-    let mut missing = Vec::new();
-    for captures in re.captures_iter(text) {
-        let spec = captures.get(0).unwrap().as_str();
-        let Some(parts) = numeric.captures(&captures[1]) else {
-            if !missing.iter().any(|value| value == spec) {
-                missing.push(spec.to_string());
-            }
-            continue;
-        };
-        let id = &parts[1];
-        let page = parts.get(2).and_then(|m| m.as_str().parse::<usize>().ok());
-        let unavailable = page == Some(0)
-            || (parts.get(2).is_some() && page.is_none())
-            || [
-                parts.get(2).map(|_| format!("{id}-{}", page.unwrap_or(0))),
-                Some(id.to_string()),
-            ]
-            .into_iter()
-            .flatten()
-            .filter_map(|key| illusts.get(&key))
-            .all(|entry| !illust_entry_has_page(entry, page.unwrap_or(1)));
-        if unavailable && !missing.iter().any(|value| value == spec) {
-            missing.push(spec.to_string());
-        }
-    }
-    missing
+    let mut seen = std::collections::HashSet::new();
+    missing_illustration_references(text, illusts)
+        .filter(|reference| seen.insert(reference.raw))
+        .map(|reference| reference.raw.to_string())
+        .collect()
+}
+
+fn missing_illustration_references<'a>(
+    text: &'a str,
+    illusts: &'a serde_json::Value,
+) -> impl Iterator<Item = ImageReference<'a>> {
+    image_references(text)
+        .filter(|reference| reference.kind == ImageKind::Illustration)
+        .filter(|reference| {
+            let Some(ImageTarget::Illustration { id, page }) = reference.target else {
+                return true;
+            };
+            let Ok(required_page) = usize::try_from(page.unwrap_or(1)) else {
+                return true;
+            };
+            let indexed = page.and_then(|page| illusts.get(format!("{id}-{page}")));
+            [indexed, illusts.get(id)]
+                .into_iter()
+                .flatten()
+                .all(|entry| !illust_entry_has_page(entry, required_page))
+        })
 }
 
 fn illust_entry_has_page(entry: &serde_json::Value, page: usize) -> bool {
@@ -556,28 +549,24 @@ fn illust_entry_has_page(entry: &serde_json::Value, page: usize) -> bool {
         })
 }
 
-fn referenced_illust_pages(text: &str) -> Result<BTreeMap<String, usize>, Box<dyn Error>> {
-    let re = Regex::new(r"\[pixivimage:(\d+)(?:-(\d+))?\]")?;
-    let mut references = BTreeMap::new();
-    for captures in re.captures_iter(text) {
-        let id = captures[1].to_string();
-        if id.parse::<u64>().is_err() {
+fn referenced_illust_pages<'a>(
+    references: impl Iterator<Item = ImageReference<'a>>,
+) -> BTreeMap<String, usize> {
+    let mut pages = BTreeMap::new();
+    for reference in references {
+        let Some(ImageTarget::Illustration { id, page }) = reference.target else {
             continue;
-        }
-        let page = match captures
-            .get(2)
-            .map_or(Ok(1), |part| part.as_str().parse::<usize>())
-        {
-            Ok(page) => page,
-            Err(_) => continue,
         };
-        if page == 0 {
+        // 取得 API が受け付ける作品 ID と、この環境で扱えるページに絞る。
+        let Ok(page) = usize::try_from(page.unwrap_or(1)) else {
             continue;
+        };
+        if id.parse::<u64>().is_ok() {
+            let entry = pages.entry(id.to_owned()).or_insert(0);
+            *entry = (*entry).max(page);
         }
-        let entry = references.entry(id).or_insert(0);
-        *entry = (*entry).max(page);
     }
-    Ok(references)
+    pages
 }
 
 fn illust_pages(
@@ -826,17 +815,13 @@ mod tests {
 
     #[test]
     fn referenced_illustrations_keep_the_highest_requested_page() {
-        let refs =
-            referenced_illust_pages("[pixivimage:123-2]\n[pixivimage:123-1]\n[pixivimage:456]")
-                .unwrap();
+        let refs = referenced_illust_pages(super::image_references(
+            "[pixivimage:123-2]\n[pixivimage:123-1]\n[pixivimage:456]",
+        ));
         assert_eq!(refs.get("123"), Some(&2));
         assert_eq!(refs.get("456"), Some(&1));
-        assert!(referenced_illust_pages("[pixivimage:123-0]")
-            .unwrap()
-            .is_empty());
-        assert!(referenced_illust_pages("[pixivimage:abc]")
-            .unwrap()
-            .is_empty());
+        assert!(referenced_illust_pages(super::image_references("[pixivimage:123-0]")).is_empty());
+        assert!(referenced_illust_pages(super::image_references("[pixivimage:abc]")).is_empty());
         assert_eq!(
             super::missing_illustrations(
                 "[pixivimage:abc][pixivimage:123-0]",
