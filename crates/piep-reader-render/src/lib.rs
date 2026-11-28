@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 pub mod blocks;
 pub mod document;
 pub mod fanbox_post;
+pub mod image_reference;
 pub mod mobile;
 pub mod pages;
 pub mod parser;

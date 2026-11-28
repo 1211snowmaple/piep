@@ -1,6 +1,7 @@
 //! On-demand inspection of one work; list screens never read its JSON or image bytes.
 use crate::downloader::asset_downloader::{asset_source_identity, extract_download_targets};
 use crate::models::AssetEntry;
+use piep_reader_render::image_reference::image_references;
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -130,29 +131,16 @@ pub(crate) fn revision_metadata(
         );
     }
     if source == "pixiv" {
-        static REFERENCE: LazyLock<Regex> =
-            LazyLock::new(|| Regex::new(r"\[(uploadedimage|pixivimage):([^\]]+)\]").unwrap());
-        static SPEC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d+)(?:-(\d+))?$").unwrap());
         let body = crate::commands::downloader::fetched_plain_text(value, source);
-        for capture in REFERENCE.captures_iter(&body) {
-            let reference = capture.get(0).unwrap().as_str();
-            let key = if &capture[1] == "uploadedimage" {
-                format!("illustrations:inline_{}", &capture[2])
-            } else if let Some(spec) = SPEC.captures(&capture[2]) {
-                let page = spec
-                    .get(2)
-                    .map_or(Some(1), |v| v.as_str().parse::<u64>().ok());
-                match page.and_then(|page| page.checked_sub(1)) {
-                    Some(page) => format!("illustrations:{}_p{page}", &spec[1]),
-                    None => format!("reference:{reference}"),
-                }
-            } else {
-                format!("reference:{reference}")
+        for reference in image_references(&body) {
+            let key = match reference.target {
+                Some(target) => format!("illustrations:{}", target.asset_stem()),
+                None => format!("reference:{}", reference.raw),
             };
             items.entry(key.clone()).or_insert_with(|| RevisionAsset {
                 key,
                 kind: "illustrations".to_string(),
-                label: reference.to_string(),
+                label: reference.raw.to_string(),
                 source: String::new(),
                 local_path: None,
                 available: assets.map(|_| false),

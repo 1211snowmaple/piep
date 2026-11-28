@@ -1,11 +1,6 @@
-use regex::Regex;
+use piep_reader_render::image_reference::{image_references, ImageTarget};
 use serde_json::Value;
 use std::collections::HashSet;
-use std::sync::LazyLock;
-
-static REFERENCES: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[(pixivimage|uploadedimage):([^\]]+)\]").unwrap());
-static PIXIV_SPEC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d+)(?:-(\d+))?$").unwrap());
 
 /// Fields the App API blanked when it gated an R-18 novel. The age-gate cover
 /// is the evidence: an empty caption on its own is an ordinary author choice.
@@ -29,31 +24,24 @@ pub(crate) fn masked_metadata_label(fields: &[&str]) -> String {
 
 fn missing_saved_references(text: &str, filenames: &HashSet<String>) -> Vec<String> {
     let mut missing = Vec::new();
-    for capture in REFERENCES.captures_iter(text) {
-        let spec = &capture[2];
-        let prefixes = if &capture[1] == "uploadedimage" {
-            vec![format!("inline_{spec}.")]
-        } else if let Some(parts) = PIXIV_SPEC.captures(spec) {
-            let page = parts
-                .get(2)
-                .map_or(Some(1), |value| value.as_str().parse::<u64>().ok());
-            match page.and_then(|page| page.checked_sub(1)) {
-                Some(index) => vec![
-                    format!("{}_p{index}.", &parts[1]),
-                    format!("{spec}_p{index}."),
-                ],
-                None => Vec::new(),
-            }
-        } else {
-            Vec::new()
-        };
-        let available = filenames.iter().any(|filename| {
-            let filename = filename.strip_prefix("illust_").unwrap_or(filename);
-            prefixes.iter().any(|prefix| filename.starts_with(prefix))
+    for reference in image_references(text) {
+        let available = reference.target.is_some_and(|target| {
+            let stem = target.asset_stem();
+            let alternate = match target {
+                ImageTarget::Illustration { page, .. } => {
+                    Some(format!("{}_p{}", reference.spec(), page.unwrap_or(1) - 1))
+                }
+                ImageTarget::Uploaded { .. } => None,
+            };
+            filenames.iter().any(|filename| {
+                let filename = filename.strip_prefix("illust_").unwrap_or(filename);
+                filename
+                    .split_once('.')
+                    .is_some_and(|(name, _)| name == stem || Some(name) == alternate.as_deref())
+            })
         });
-        let reference = capture.get(0).unwrap().as_str();
-        if !available && !missing.iter().any(|existing| existing == reference) {
-            missing.push(reference.to_string());
+        if !available && !missing.iter().any(|existing| existing == reference.raw) {
+            missing.push(reference.raw.to_string());
         }
     }
     missing
@@ -85,6 +73,15 @@ mod tests {
         assert_eq!(missing_saved_references(
             "[pixivimage:123-2][pixivimage:456-3][uploadedimage:789][pixivimage:123][pixivimage:123-0][pixivimage:id=123][pixivimage:123]", &names),
             vec!["[pixivimage:123]", "[pixivimage:123-0]", "[pixivimage:id=123]"]);
+    }
+
+    #[test]
+    fn malformed_uploaded_references_are_missing_even_with_matching_filenames() {
+        let names = HashSet::from(["inline_789-2.jpg".into()]);
+        assert_eq!(
+            missing_saved_references("前[uploadedimage:789-2][pixivimage:]後", &names),
+            ["[uploadedimage:789-2]", "[pixivimage:]"]
+        );
     }
 
     #[test]
