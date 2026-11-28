@@ -1,12 +1,9 @@
+use crate::source_assets::{is_pixiv_placeholder_image, pixiv_image_path, PixivImageDirectory};
+
 pub use piep_storage::Fingerprint;
 
 /// 棚のコピーや端末間の送受信でも変わらない識別子。
 pub type LibraryId = uuid::Uuid;
-
-/// 閲覧制限の案内画像は、作者が投稿した画像の代わりに使わない。
-pub(crate) fn is_pixiv_placeholder_image(url: &str) -> bool {
-    url.contains("/common/images/limit_")
-}
 
 /// 閲覧制限の表紙があり、web 詳細で確認していない空欄だけを未取得とする。
 pub(crate) fn masked_pixiv_metadata(value: &serde_json::Value) -> Vec<&'static str> {
@@ -40,72 +37,58 @@ pub fn cover_identity(provider: &str, url: &str) -> String {
 
 pub fn image_identity(provider: &str, url: &str) -> String {
     if provider == "pixiv" {
-        if let Ok(parsed) = url::Url::parse(url) {
-            if parsed.scheme() == "https"
-                && parsed.host_str() == Some("i.pximg.net")
-                && parsed.port().is_none()
-                && parsed.username().is_empty()
-                && parsed.password().is_none()
-                && parsed.query().is_none()
-                && parsed.fragment().is_none()
-            {
-                let path = parsed.path();
-                let rest = path.strip_prefix("/c/").and_then(|p| p.split_once('/'));
-                let path = rest.map_or(path, |(_, path)| path);
-                let path = path.trim_start_matches('/');
-                let (kind, original, master) = if path.starts_with("novel-cover-") {
-                    (
-                        "novel-cover",
-                        path.strip_prefix("novel-cover-original/img/"),
-                        path.strip_prefix("novel-cover-master/img/"),
-                    )
-                } else {
-                    (
-                        "illustration",
-                        path.strip_prefix("img-original/img/"),
-                        path.strip_prefix("img-master/img/"),
-                    )
-                };
-                let stem = original.or(master).and_then(|p| {
-                    let (stem, ext) = p.rsplit_once('.')?;
-                    matches!(ext, "jpg" | "jpeg" | "png" | "gif").then_some(stem)
-                });
-                if let Some(stem) = stem {
-                    let stem = if master.is_some() {
-                        stem.strip_suffix("_master1200")
-                    } else {
-                        Some(stem)
-                    };
-                    if let Some(stem) = stem {
-                        // 日時と固有名を含む既知の形に限る。形式の拡張は試験と一緒に行う。
-                        let parts: Vec<_> = stem.split('/').collect();
-                        if parts.len() == 7
-                            && parts[..6]
-                                .iter()
-                                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-                            && !parts[6].is_empty()
-                            && parts[6]
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-                        {
-                            if kind == "illustration"
-                                && !parts[6].split_once("_p").is_some_and(|(id, page)| {
-                                    !id.is_empty()
-                                        && !page.is_empty()
-                                        && id.bytes().all(|b| b.is_ascii_digit())
-                                        && page.bytes().all(|b| b.is_ascii_digit())
-                                })
-                            {
-                                return format!("url:v1:{provider}:{url}");
-                            }
-                            return format!("pixiv:{kind}:v1:{stem}");
-                        }
-                    }
-                }
-            }
+        if let Some(identity) = pixiv_image_identity(url) {
+            return identity;
         }
     }
     format!("url:v1:{provider}:{url}")
+}
+
+fn pixiv_image_identity(url: &str) -> Option<String> {
+    use PixivImageDirectory::*;
+    let parsed = url::Url::parse(url).ok()?;
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return None;
+    }
+    let image = pixiv_image_path(&parsed)?;
+    let (kind, is_master) = match image.directory {
+        NovelCoverOriginal => ("novel-cover", false),
+        NovelCoverMaster => ("novel-cover", true),
+        IllustrationOriginal => ("illustration", false),
+        IllustrationMaster => ("illustration", true),
+        Other => return None,
+    };
+    let (stem, ext) = image.asset.strip_prefix("img/")?.rsplit_once('.')?;
+    if !matches!(ext, "jpg" | "jpeg" | "png" | "gif") {
+        return None;
+    }
+    let stem = if is_master {
+        stem.strip_suffix("_master1200")?
+    } else {
+        stem
+    };
+    // 日時と固有名を含む既知の形に限る。形式の拡張は試験と一緒に行う。
+    let parts: Vec<_> = stem.split('/').collect();
+    if parts.len() != 7
+        || !parts[..6].iter().all(|part| is_ascii_number(part))
+        || parts[6].is_empty()
+        || !parts[6]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    if kind == "illustration" {
+        let (id, page) = parts[6].split_once("_p")?;
+        if !is_ascii_number(id) || !is_ascii_number(page) {
+            return None;
+        }
+    }
+    Some(format!("pixiv:{kind}:v1:{stem}"))
+}
+
+fn is_ascii_number(part: &str) -> bool {
+    !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
 }
 
 #[cfg(test)]
