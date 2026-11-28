@@ -7,7 +7,7 @@
 use super::image_validation::validate_display_image;
 use super::offline::OfflineKey;
 use super::{
-    ASSET_TIMEOUT, MAX_ASSET_BYTES, PcClientState, SavedConnection, authenticated_get_with_saved,
+    ASSET_TIMEOUT, MAX_ASSET_BYTES, PcClientState, SavedConnection, authenticated_get,
     bounded_response_bytes,
 };
 use sha2::{Digest, Sha256};
@@ -426,7 +426,10 @@ async fn fetch_and_cache(
     state
         .with_connection(generation, || Ok(()))
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    let response = authenticated_get_with_saved(state, saved, endpoint, ASSET_TIMEOUT)
+    let client = state
+        .client(saved)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let response = authenticated_get(&client, saved, endpoint, ASSET_TIMEOUT)
         .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let mime = response
@@ -616,6 +619,33 @@ mod tests {
     }
 
     #[test]
+    fn online_cover_reports_get_failures_as_unavailable() {
+        use super::super::tests::{GET_FAILURES, local_connection};
+
+        tauri::async_runtime::block_on(async {
+            let root =
+                std::env::temp_dir().join(format!("piep-cover-failures-{}", uuid::Uuid::new_v4()));
+            let state =
+                PcClientState::new(root.join("connection"), std::sync::Arc::new(TestCipher));
+            let cache = CoverCacheState::new(root.join("covers"));
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            for (wire_response, code) in GET_FAILURES {
+                let saved = local_connection(wire_response);
+                *state.client.lock().unwrap() = Some((format!("{}|", saved.url), client.clone()));
+                let file = cache_path(&cache.dir, &saved.url, "/cover");
+                assert_eq!(
+                    fetch_and_cache(&state, &cache, &saved, 0, &file, "/cover")
+                        .await
+                        .unwrap_err(),
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "{code}",
+                );
+            }
+            assert!(!root.exists());
+        });
+    }
+
+    #[test]
     fn queued_image_requests_do_not_follow_a_new_connection() {
         tauri::async_runtime::block_on(async {
             let root =
@@ -639,7 +669,7 @@ mod tests {
 
     #[test]
     fn an_image_received_after_registration_changes_is_not_cached() {
-        use std::io::{Read, Write};
+        use std::io::{BufRead, BufReader, Write};
         tauri::async_runtime::block_on(async {
             for change in [false, true] {
                 let root = std::env::temp_dir()
@@ -665,12 +695,21 @@ mod tests {
                     socket
                         .set_read_timeout(Some(Duration::from_secs(3)))
                         .unwrap();
-                    let mut request = [0; 4096];
-                    let length = socket.read(&mut request).unwrap();
+                    let mut request = BufReader::new(&mut socket).lines();
+                    let request_line = request.next().unwrap().unwrap();
                     assert!(
-                        String::from_utf8_lossy(&request[..length])
+                        request_line
                             .starts_with(&format!("GET {} ", "/api/libraries/01a1eeaa-0000-7000-8000-000000000001/works/01a1eeaa-0000-7000-8000-000000000002/cover"))
                     );
+                    let headers: Vec<_> = request
+                        .map_while(Result::ok)
+                        .take_while(|line| !line.is_empty())
+                        .collect();
+                    assert!(headers.iter().any(|line| {
+                        line.split_once(": ").is_some_and(|(name, value)| {
+                            name.eq_ignore_ascii_case("Authorization") && value == "Bearer dummy"
+                        })
+                    }));
                     if change {
                         *changed_state.connection_generation.lock().unwrap() += 1;
                     }
