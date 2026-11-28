@@ -93,10 +93,9 @@ pub(crate) fn revision_metadata(
             target_value["cover_url"] = Value::String(cover);
         }
     }
-    let mut targets = Vec::new();
-    extract_download_targets(&target_value, source == "fanbox", &mut targets);
+    let targets = extract_download_targets(&target_value, source == "fanbox");
     let mut items = BTreeMap::new();
-    for target in targets {
+    for target in targets.iter().flat_map(|plan| plan.downloads()) {
         let key = asset_key(target.sub_folder, &target.filename);
         let saved = assets.and_then(|list| {
             list.iter().find(|asset| {
@@ -118,7 +117,7 @@ pub(crate) fn revision_metadata(
             RevisionAsset {
                 key,
                 kind: target.sub_folder.to_string(),
-                label: target.filename,
+                label: target.filename.clone(),
                 source: asset_source_identity(&target.url),
                 local_path: saved
                     .filter(|_| available)
@@ -302,7 +301,7 @@ pub(crate) fn revision_metadata(
                 "/detail/uploadDate",
             ],
         ),
-        assets_known: None,
+        assets_known: targets.is_err().then_some(false),
         assets: items.into_values().collect(),
     }
 }

@@ -642,12 +642,12 @@ mod tests {
         assert!(
             super::missing_illustrations("[pixivimage:123-1][pixivimage:123-2]", &old).is_empty()
         );
-        let mut targets = Vec::new();
-        super::super::asset_downloader::extract_download_targets(
+        let plan = super::super::asset_downloader::extract_download_targets(
             &json!({"illusts":old}),
             false,
-            &mut targets,
-        );
+        )
+        .unwrap();
+        let targets = plan.downloads();
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].filename, "123_p0.jpg");
         let mut existing =
@@ -666,12 +666,12 @@ mod tests {
             &mut masked,
             &json!({"123":{"visible":false,"webChecked":true,"pages":[]}}),
         );
-        let mut targets = Vec::new();
-        super::super::asset_downloader::extract_download_targets(
+        let plan = super::super::asset_downloader::extract_download_targets(
             &json!({"illusts":masked}),
             false,
-            &mut targets,
-        );
+        )
+        .unwrap();
+        let targets = plan.downloads();
         assert!(targets.is_empty());
     }
 
