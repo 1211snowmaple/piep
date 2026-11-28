@@ -59,6 +59,17 @@ fn keys(rows: Vec<(String, String, LibraryId)>) -> Vec<String> {
     keys
 }
 
+fn begin_attempt(library: &Library, key: &str, snapshot: LibraryId, limit: u32, at: i64) -> bool {
+    let mut conn = library.conn.lock().unwrap();
+    let tx = conn.transaction().unwrap();
+    let started = library
+        .begin_pixiv_repair_attempt(&tx, key, snapshot, None, limit, at)
+        .unwrap()
+        .is_some();
+    tx.commit().unwrap();
+    started
+}
+
 #[test]
 fn pending_revisions_are_the_undecided_revisions_of_works_on_the_shelf() {
     let (_temp, library) = fixture();
@@ -139,25 +150,13 @@ fn incomplete_saves_are_tried_once_per_snapshot() {
         .unwrap();
     let first = listed.iter().find(|(key, ..)| key == "1").unwrap().2;
     let second = listed.iter().find(|(key, ..)| key == "2").unwrap().2;
-    let keys_tried = [
-        ("1".to_owned(), first),
-        ("9".to_owned(), first),
-        ("missing".to_owned(), first),
-        ("2".to_owned(), first),
-    ];
     assert_ne!(first, second);
-    assert_eq!(
-        library
-            .record_incomplete_save_attempts(&keys_tried, 10)
-            .unwrap(),
-        1
-    );
-    assert_eq!(
-        library
-            .record_incomplete_save_attempts(&keys_tried, 11)
-            .unwrap(),
-        1
-    );
+    for key in ["9", "missing", "2"] {
+        assert!(!begin_attempt(&library, key, first, 5, 10));
+    }
+    assert!(begin_attempt(&library, "1", first, 5, 10));
+    assert!(begin_attempt(&library, "1", first, 5, 11));
+    assert_eq!(rows(&library), 1);
     assert_eq!(
         keys(
             library
@@ -181,8 +180,7 @@ fn incomplete_saves_are_tried_once_per_snapshot() {
     library.verify().unwrap();
 }
 
-/// 補完のジョブが先に新しい版を保存してから数えても、もう今の版でない試した版には記録を
-/// 残さず、新しい版は次の候補に残る。
+/// 取得を始める前に版が進んだら、新しい版を次の候補に残す。
 #[test]
 fn an_attempt_on_a_version_that_is_no_longer_current_is_not_kept() {
     let (_temp, library) = fixture();
@@ -193,15 +191,16 @@ fn an_attempt_on_a_version_that_is_no_longer_current_is_not_kept() {
         .unwrap();
     assert_eq!(keys(listed.clone()), ["1"]);
     let tried = listed[0].2;
-    // ジョブが先に保存を確定した（まだ一部保存のまま）。
+    // 取得開始までに別の保存が確定した（まだ一部保存のまま）。
     save(&library, "1", "直した本文");
     discover(&library, "1", "revision", Some("incomplete"));
-    assert_eq!(
-        library
-            .record_incomplete_save_attempts(&[("1".to_owned(), tried)], 10)
-            .unwrap(),
-        0
-    );
+    assert!(!begin_attempt(
+        &library,
+        "1",
+        tried,
+        DEFAULT_REPAIR_ATTEMPTS,
+        10
+    ));
     assert_eq!(rows(&library), 0);
     assert_eq!(
         keys(
@@ -222,6 +221,27 @@ fn rows(library: &Library) -> i64 {
         .unwrap()
 }
 
+#[test]
+fn repair_selects_the_same_snapshot_again_after_its_gaps_change() {
+    let (_temp, library) = fixture();
+    let saved = save(&library, "1", "前[pixivimage:123][pixivimage:456]後");
+    discover(&library, "1", "revision", Some("incomplete"));
+
+    // 同じ版に、欠けた挿絵が一つだけだったときの上限到達記録を置く。
+    let conn = library.conn.lock().unwrap();
+    let old_gap =
+        repair_attempts::gap_fingerprint(&conn, saved.snapshot_id, &["[pixivimage:123]".into()])
+            .unwrap();
+    repair_attempts::record_retry(&conn, saved.entity_id, saved.snapshot_id, old_gap, 10).unwrap();
+    drop(conn);
+
+    let selected = library
+        .incomplete_save_repairs(1, DEFAULT_REPAIR_ATTEMPTS)
+        .unwrap();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].2, saved.snapshot_id);
+}
+
 /// 試した版の後に新しい版を保存したら、前の版の記録は保存と一緒に消える。
 #[test]
 fn saving_a_new_version_drops_the_attempts_on_the_previous_one() {
@@ -232,9 +252,13 @@ fn saving_a_new_version_drops_the_attempts_on_the_previous_one() {
         .incomplete_save_repairs(50, DEFAULT_REPAIR_ATTEMPTS)
         .unwrap()[0]
         .2;
-    library
-        .record_incomplete_save_attempts(&[("1".to_owned(), tried)], 10)
-        .unwrap();
+    assert!(begin_attempt(
+        &library,
+        "1",
+        tried,
+        DEFAULT_REPAIR_ATTEMPTS,
+        10
+    ));
     assert_eq!(rows(&library), 1);
     // 同じ内容の保存では版は変わらず、記録も残る。
     save(&library, "1", "本文");
@@ -255,9 +279,13 @@ fn pixiv_attempts_count_the_save_that_left_the_gap() {
         .incomplete_save_repairs(50, DEFAULT_REPAIR_ATTEMPTS)
         .unwrap()[0]
         .2;
-    library
-        .record_incomplete_save_attempts(&[("1".to_owned(), tried)], 10)
-        .unwrap();
+    assert!(begin_attempt(
+        &library,
+        "1",
+        tried,
+        DEFAULT_REPAIR_ATTEMPTS,
+        10
+    ));
     let (attempts, fingerprint, request): (u32, Vec<u8>, Option<Vec<u8>>) = library
         .reader()
         .unwrap()
@@ -294,9 +322,13 @@ fn the_attempt_limit_comes_from_the_caller() {
         .incomplete_save_repairs(50, DEFAULT_REPAIR_ATTEMPTS)
         .unwrap()[0]
         .2;
-    library
-        .record_incomplete_save_attempts(&[("1".to_owned(), tried)], 10)
-        .unwrap();
+    assert!(begin_attempt(
+        &library,
+        "1",
+        tried,
+        DEFAULT_REPAIR_ATTEMPTS,
+        10
+    ));
     assert!(library.incomplete_save_repairs(50, 2).unwrap().is_empty());
     assert_eq!(keys(library.incomplete_save_repairs(50, 3).unwrap()), ["1"]);
     // 1 は「取り直さない」：最初の保存だけで上限に届く。
