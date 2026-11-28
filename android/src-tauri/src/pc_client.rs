@@ -825,14 +825,12 @@ pub async fn pc_disconnect(
     Ok(ConnectionStatus::empty())
 }
 
-// キャッシュの名前空間を決めた接続と、実際の送信先を一致させる。
-async fn authenticated_get_with_saved(
-    state: &PcClientState,
+async fn authenticated_get(
+    client: &reqwest::Client,
     saved: &SavedConnection,
     endpoint: &str,
     timeout: Duration,
 ) -> Result<reqwest::Response, ClientError> {
-    let client = state.client(saved)?;
     let response = client
         .get(format!("{}{}", saved.url, endpoint))
         .bearer_auth(&saved.token)
@@ -1086,7 +1084,23 @@ mod tests {
     use super::*;
     use piep_mobile_api::MAX_NUMBERED_OFFSET;
 
-    pub(super) async fn local_response(wire_response: impl Into<String>) -> reqwest::Response {
+    pub(super) const GET_FAILURES: [(&str, &str); 4] = [
+        (
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
+            "revoked",
+        ),
+        (
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n",
+            "not_ready",
+        ),
+        (
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
+            "remote_error",
+        ),
+        ("", "offline"),
+    ];
+
+    fn local_server(wire_response: impl Into<Vec<u8>>) -> String {
         use std::io::{Read, Write};
         let wire_response = wire_response.into();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1098,17 +1112,56 @@ mod tests {
                 .unwrap();
             let mut request = [0; 4096];
             let _ = stream.read(&mut request);
-            let _ = stream.write_all(wire_response.as_bytes());
+            let _ = stream.write_all(&wire_response);
         });
+        format!("http://{address}")
+    }
+
+    pub(super) async fn local_response(wire_response: impl Into<Vec<u8>>) -> reqwest::Response {
         reqwest::Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(3))
             .build()
             .unwrap()
-            .get(format!("http://{address}/"))
+            .get(local_server(wire_response))
             .send()
             .await
             .unwrap()
+    }
+
+    #[test]
+    fn authenticated_get_maps_status_and_send_errors() {
+        tauri::async_runtime::block_on(async {
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            let timeout = Duration::from_secs(3);
+            let saved = local_connection("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok");
+            let response = authenticated_get(&client, &saved, "/cover", timeout)
+                .await
+                .unwrap();
+            assert_eq!(response.text().await.unwrap(), "ok");
+            for (wire_response, code) in GET_FAILURES {
+                let saved = local_connection(wire_response);
+                assert_eq!(
+                    authenticated_get(&client, &saved, "/cover", timeout)
+                        .await
+                        .unwrap_err()
+                        .code,
+                    code,
+                );
+            }
+        });
+    }
+
+    pub(super) fn local_connection(wire_response: impl Into<Vec<u8>>) -> SavedConnection {
+        SavedConnection {
+            url: local_server(wire_response),
+            fingerprint: None,
+            certificate_der: None,
+            token: "dummy".into(),
+            device_id: "dummy".into(),
+            device_name: "dummy".into(),
+            capabilities: vec![],
+        }
     }
 
     #[test]

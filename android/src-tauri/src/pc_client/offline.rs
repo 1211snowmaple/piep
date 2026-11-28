@@ -421,22 +421,6 @@ fn read_manifest(
     Ok((manifest, snapshot))
 }
 
-async fn get_pc_with_timeout(
-    client: &reqwest::Client,
-    saved: &SavedConnection,
-    endpoint: &str,
-    timeout: Duration,
-) -> Result<reqwest::Response, ClientError> {
-    let response = client
-        .get(format!("{}{}", saved.url, endpoint))
-        .bearer_auth(&saved.token)
-        .timeout(timeout)
-        .send()
-        .await
-        .map_err(|error| ClientError::from_send(&error, saved.pinned()))?;
-    check_response(response)
-}
-
 async fn validated_image_response(
     response: reqwest::Response,
 ) -> Result<MobileAssetData, ClientError> {
@@ -463,27 +447,13 @@ async fn save_entity_cover(
     if key.is_empty() {
         return Ok(None);
     }
-    let mut url = reqwest::Url::parse(&format!(
-        "{}/api/libraries/{}/{kind}/cover",
-        saved.url,
-        library.get()
-    ))
-    .map_err(|_| ClientError::protocol())?;
-    url.query_pairs_mut()
+    let query = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("provider", source)
-        .append_pair("key", key);
-    let response = match client
-        .get(url)
-        .bearer_auth(&saved.token)
-        .timeout(ASSET_TIMEOUT)
-        .send()
-        .await
-    {
-        Ok(response) => match check_response(response) {
-            Ok(response) => response,
-            Err(_) => return Ok(None),
-        },
-        Err(_) => return Ok(None),
+        .append_pair("key", key)
+        .finish();
+    let endpoint = format!("/api/libraries/{}/{kind}/cover?{query}", library.get());
+    let Ok(response) = authenticated_get(client, saved, &endpoint, ASSET_TIMEOUT).await else {
+        return Ok(None);
     };
     let image = match validated_image_response(response).await {
         Ok(image) => image,
@@ -539,7 +509,7 @@ async fn save_collection_covers(
         );
         let response = match tokio::time::timeout_at(
             deadline,
-            get_pc_with_timeout(client, saved, &endpoint, ASSET_TIMEOUT),
+            authenticated_get(client, saved, &endpoint, ASSET_TIMEOUT),
         )
         .await
         {
@@ -838,7 +808,7 @@ async fn save_shelf_into(
     // 表紙は取れなくても本文の保存は続ける。
     let mut cover = None;
     if work.has_cover
-        && let Ok(response) = get_pc_with_timeout(
+        && let Ok(response) = authenticated_get(
             client,
             saved,
             &shelf::cover_endpoint(
@@ -1149,6 +1119,66 @@ pub async fn offline_delete_corrupt_work(
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+
+    #[test]
+    fn offline_cover_saves_only_successful_gets_with_valid_images() {
+        use super::super::tests::{GET_FAILURES, local_connection};
+
+        tauri::async_runtime::block_on(async {
+            let staging =
+                std::env::temp_dir().join(format!("piep-offline-cover-{}", Uuid::new_v4()));
+            let client = reqwest::Client::builder().no_proxy().build().unwrap();
+            let library = Id::new(Uuid::from_u128(1)).unwrap();
+            let mut total_bytes = 0;
+            let invalid_image =
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: 3\r\n\r\nbad";
+            for (wire_response, case) in GET_FAILURES.into_iter().chain([(invalid_image, "image")])
+            {
+                let saved = local_connection(wire_response);
+                let cover = save_entity_cover(
+                    &client,
+                    &saved,
+                    library,
+                    "pixiv",
+                    "people",
+                    "author",
+                    &staging,
+                    &mut total_bytes,
+                )
+                .await
+                .unwrap();
+                assert!(cover.is_none(), "{case}");
+            }
+            assert_eq!(total_bytes, 0);
+            assert!(!staging.exists());
+
+            let image = include_bytes!("fixtures/apng-2-frames.png");
+            let headers = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\r\n",
+                image.len()
+            );
+            let saved = local_connection([headers.as_bytes(), image].concat());
+            fs::create_dir(&staging).unwrap();
+            let cover = save_entity_cover(
+                &client,
+                &saved,
+                library,
+                "pixiv",
+                "people",
+                "author",
+                &staging,
+                &mut total_bytes,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            let stored = fs::read(staging.join("people-cover.bin")).unwrap();
+            fs::remove_dir_all(&staging).unwrap();
+            assert_eq!(cover.mime_type, "image/png");
+            assert_eq!(stored, image);
+            assert_eq!(total_bytes, image.len());
+        });
+    }
 
     /// 試験用の鍵。番号から決まった UUID を作る。
     pub(in super::super) fn key(number: u128) -> OfflineKey {
