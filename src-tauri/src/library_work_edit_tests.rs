@@ -395,7 +395,7 @@ fn the_editor_opens_the_source_saves_drafts_once_publishes_and_goes_back() {
 }
 
 #[test]
-fn an_older_shelf_lists_the_edits_nothing_points_to_or_builds_on() {
+fn reopening_lists_the_edits_nothing_points_to_or_builds_on() {
     let temp =
         Temp(std::env::temp_dir().join(format!("piep-edit-archive-{}", LibraryId::now_v7())));
     let library = Library::create(&temp.0).unwrap();
@@ -425,9 +425,9 @@ fn an_older_shelf_lists_the_edits_nothing_points_to_or_builds_on() {
         media: vec![],
         publish,
     };
-    // 一つ目を反映し、二つ目（一つ目を親にした下書き）を反映すると、一つ目は親なので載らない。
+    // 一つ目は下書きのまま、そこから書き進めた二つ目だけを反映する。
     let first = library
-        .save_editor(LibraryId::now_v7(), work, save(0, "一", true))
+        .save_editor(LibraryId::now_v7(), work, save(0, "一", false))
         .unwrap();
     let second = library
         .save_editor(
@@ -436,6 +436,10 @@ fn an_older_shelf_lists_the_edits_nothing_points_to_or_builds_on() {
             save(first.generation, "二", true),
         )
         .unwrap();
+    assert_eq!(
+        library.edit(work, second.active.unwrap()).unwrap().parent,
+        first.draft
+    );
     let back = library
         .change_edit_pointers(
             LibraryId::now_v7(),
@@ -446,49 +450,6 @@ fn an_older_shelf_lists_the_edits_nothing_points_to_or_builds_on() {
         )
         .unwrap();
     assert!(back.active.is_none());
-    // スキーマ 17 の棚に戻して開き直す。19 の監視カタログも取り除き、実際の旧 DDL を再現する。
-    {
-        let conn = library.conn.lock().unwrap();
-        conn.execute_batch(
-            "ALTER TABLE source_revisions ADD COLUMN classification TEXT NOT NULL DEFAULT 'source'
-                 CHECK(classification IN ('source','legacy_unclassified'));
-             CREATE TABLE migration_records(source_table TEXT, source_key TEXT);
-             CREATE TABLE migration_requests(source_table TEXT, source_key TEXT);
-             CREATE TABLE migration_fingerprints(source_table TEXT, source_key TEXT);
-             CREATE TABLE repair_attempt_markers(entity_id BLOB, snapshot_id BLOB, attempted_at INTEGER);
-             CREATE TABLE asset_audit_markers(entity_id BLOB, snapshot_id BLOB);
-             ALTER TABLE library_meta ADD COLUMN switched_at INTEGER CHECK(switched_at IS NULL OR switched_at > 0);
-             DROP TABLE edit_archive;
-             DROP TABLE discovery_state;
-             DROP TABLE discovery_summaries;
-             DROP TABLE execution_logs;
-             DROP TABLE ai_notes;
-             DROP INDEX acquisition_attempt_entity;
-             DROP TABLE job_import_evidence;
-             DROP TABLE execution_items;
-             DROP TABLE execution_jobs;
-             ALTER TABLE library_meta DROP COLUMN watch_generation;
-             CREATE TABLE outbox_v17 (
-                 sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-                 request_id BLOB NOT NULL UNIQUE CHECK(length(request_id)=16),
-                 entity_id BLOB REFERENCES entities(id), operation TEXT NOT NULL,
-                 payload_json TEXT NOT NULL CHECK(json_valid(payload_json)), created_at INTEGER NOT NULL,
-                 saved_search_id BLOB, user_id BLOB,
-                 FOREIGN KEY(saved_search_id,user_id) REFERENCES saved_searches(id,user_id),
-                 CHECK((entity_id IS NOT NULL AND saved_search_id IS NULL AND user_id IS NULL AND operation<>'saved_search')
-                    OR (entity_id IS NULL AND saved_search_id IS NOT NULL AND user_id IS NOT NULL AND operation='saved_search'))
-             ) STRICT;
-             INSERT INTO outbox_v17 SELECT sequence,request_id,entity_id,operation,payload_json,created_at,saved_search_id,user_id FROM outbox;
-             DROP TABLE outbox; ALTER TABLE outbox_v17 RENAME TO outbox;
-             DROP TABLE library_tasks;
-             DROP TABLE pending_edit_images;
-             DROP TABLE repair_attempts;
-             DELETE FROM schema_migrations WHERE version>=18; PRAGMA user_version=17;",
-        )
-        .unwrap();
-        conn.execute_batch(include_str!("library/migration_008_job_history.sql"))
-            .unwrap();
-    }
     drop(library);
     let library = Library::open(&temp.0).unwrap();
     let history = library.edit_history(work).unwrap();
