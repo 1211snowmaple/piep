@@ -1,5 +1,9 @@
 //! 実行項目の入力・表示用の写し・集計を、一つの確定で更新する。
 use super::*;
+use crate::commands::job_queue::REPAIR_SNAPSHOT;
+
+const REPAIR_STARTED_GAP: &str = "repairStartedGap";
+
 fn known_hold(payload: &str) -> Result<bool, String> {
     Ok(
         serde_json::from_str::<serde_json::Value>(payload).map_err(|e| e.to_string())?["knownHold"]
@@ -41,6 +45,74 @@ const COUNTERS:&str="UPDATE execution_jobs SET
  saved_count=(SELECT count(*) FROM execution_items WHERE job_id=?1 AND status='saved'),
  error_count=(SELECT count(*) FROM execution_items WHERE job_id=?1 AND status='failed') WHERE id=?1";
 impl Queue<'_> {
+    /// 取得の開始を中止・一時停止と順序付ける。回数と項目の印は一緒に確定する。
+    pub(crate) fn begin_incomplete_save_repair(
+        &self,
+        item: &mut UpdateJobItem,
+    ) -> Result<bool, String> {
+        let mut payload: serde_json::Value =
+            serde_json::from_str(&item.payload_json).map_err(|e| e.to_string())?;
+        let snapshot: LibraryId =
+            serde_json::from_value(payload[REPAIR_SNAPSHOT].clone()).map_err(|e| e.to_string())?;
+        let started_gap: Option<Fingerprint> =
+            serde_json::from_value(payload[REPAIR_STARTED_GAP].clone())
+                .map_err(|e| e.to_string())?;
+        let key = item
+            .source_id
+            .as_deref()
+            .ok_or("補完する作品の ID がありません")?;
+
+        let _storage = self
+            .library
+            .storage_gate
+            .lock()
+            .map_err(|e| e.to_string())?;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
+        let running = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM execution_items i JOIN execution_jobs j ON j.id=i.job_id
+              WHERE i.id=?1 AND i.status='running' AND j.status='running')",
+            [item.id],
+            |row| row.get::<_, bool>(0),
+        ).map_err(|e| e.to_string())?;
+        if !running {
+            return Err("補完の取得前にジョブが停止しました".into());
+        }
+        let gap = self
+            .library
+            .begin_pixiv_repair_attempt(
+                &tx,
+                key,
+                snapshot,
+                started_gap,
+                crate::advanced_settings::repair_attempts(),
+                chrono::Utc::now().timestamp_millis(),
+            )
+            .map_err(|e| e.to_string())?;
+        let Some(gap) = gap else {
+            return Ok(false);
+        };
+        if started_gap != Some(gap) {
+            payload[REPAIR_STARTED_GAP] = serde_json::json!(gap);
+            let marked = payload.to_string();
+            let file = self
+                .library
+                .store_bytes(marked.as_bytes())
+                .map_err(|e| e.to_string())?;
+            Library::register_file(&tx, &file).map_err(|e| e.to_string())?;
+            tx.execute(
+                "UPDATE execution_items SET payload_file_id=?2 WHERE id=?1",
+                params![item.id, file.file.id.0.as_slice()],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            item.payload_json = marked;
+        }
+        Ok(true)
+    }
+
     pub(crate) fn create_update_job_if_idle(
         &self,
         job: &str,

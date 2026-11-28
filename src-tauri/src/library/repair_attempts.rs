@@ -2,12 +2,12 @@
 //!
 //! - 欠けの状態は指紋（`gap_fingerprint`）で表す。期待した項目（FANBOX は応答が指す画像・添付の
 //!   URL、pixiv は見られなかった挿絵の参照と伏せられた作品情報）と、その版が持つ画像・添付から作る。
-//! - `attempts` は、同じ版・同じ指紋のまま欠けが残った保存の回数。0 は揃った。版か指紋が変われば
+//! - `attempts` は、同じ版・同じ指紋で欠けを補おうとした回数。0 は揃った。版か指紋が変われば
 //!   1 から数え直す。上限（詳細設定の「欠けた作品を取りに行く回数」、既定は
 //!   [`DEFAULT_REPAIR_ATTEMPTS`]）に届いたら、その状態ではもう取りに行かない。上限は呼ぶ側が渡す。
 //! - 行は今の版だけを指す。新しい版を保存したら前の版の行は消える（`forget_other_versions`）。
 //! - 取得の要求と結んだ行（FANBOX）は `request_id` を持ち、取得の入力の観測と突き合わせる
-//!   （`asset_repairs::verify_asset_repairs`）。pixiv の補完は保存ジョブの外で数えるので持たない。
+//!   （`asset_repairs::verify_asset_repairs`）。pixiv の補完は保存ジョブの取得開始時に数える。
 use super::{Error, Fingerprint, LibraryId, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -94,7 +94,7 @@ fn write(
     Ok(())
 }
 
-/// 保存の外で数える取り直し（pixiv の補完）を一回足す。欠けた版を作った保存は記録の外にあるので、
+/// 保存ジョブが始めた取り直し（pixiv の補完）を一回足す。欠けた版を作った保存は記録の外にあるので、
 /// その保存を 1 回目に数える。数えた後の回数を返す。
 pub(super) fn record_retry(
     conn: &Connection,
@@ -110,7 +110,7 @@ pub(super) fn record_retry(
     Ok(attempts)
 }
 
-/// その版・その指紋で、欠けたまま終わった試みの回数。版か指紋が違えば 0。
+/// その版・その指紋で記録した試行の回数。版か指紋が違えば 0。
 pub(super) fn attempts(
     conn: &Connection,
     work: LibraryId,

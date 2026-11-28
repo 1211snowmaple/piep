@@ -61,8 +61,8 @@ features:
 | | |
 |---|---:|
 | 画面 | <!--stat:screens.count-->10<!--/stat--> |
-| IPC コマンド | <!--stat:commands.total-->185<!--/stat--> |
-| うち説明のあるもの | <!--stat:commands.described-->185<!--/stat--> |
+| IPC コマンド | <!--stat:commands.total-->184<!--/stat--> |
+| うち説明のあるもの | <!--stat:commands.described-->184<!--/stat--> |
 | イベント | <!--stat:events.total-->12<!--/stat--> |
 | テーブル | <!--stat:tables.total-->75<!--/stat--> |
 

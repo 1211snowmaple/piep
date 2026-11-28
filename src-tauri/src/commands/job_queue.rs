@@ -6,6 +6,9 @@ use std::sync::Arc;
 #[path = "job_queue_store.rs"]
 mod store;
 use store::Queue;
+
+pub(super) const REPAIR_SNAPSHOT: &str = "repairSnapshot";
+
 pub(crate) struct Jobs {
     library: Option<Arc<Library>>,
 }
@@ -17,6 +20,13 @@ impl AppState {
     }
 }
 impl Jobs {
+    pub(crate) fn begin_incomplete_save_repair(
+        &self,
+        item: &mut UpdateJobItem,
+    ) -> Result<bool, String> {
+        self.queue()?.begin_incomplete_save_repair(item)
+    }
+
     fn queue(&self) -> Result<Queue<'_>, String> {
         let library = self
             .library
