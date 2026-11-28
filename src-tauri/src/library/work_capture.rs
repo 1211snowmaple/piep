@@ -197,26 +197,14 @@ fn work_reader_bindings(
         .collect()
 }
 
-/// 画像を URL の印から分ける（縮小版・原寸・不明）。
-///
-/// pixiv の画像サーバーは縮小・切り抜きを `/c/…/` で表し、原寸を `…-original/` に置く。FANBOX は
-/// 本文の画像の原寸を `downloads.fanbox.cc` から配り、表紙の原寸は同じ画像サーバーの
-/// `fanbox/public/` にある（作り直した版は `/c/…/` の下）。
+/// 取得元の画質判定を棚の記録に使う値へ変換する。
 pub(crate) fn quality(url: Option<&str>) -> &'static str {
-    let Some(url) = url else {
-        return "unknown";
-    };
-    if url.contains("/c/") {
-        "thumbnail"
-    } else if url.contains("-original/")
-        || url.starts_with("https://downloads.fanbox.cc/")
-        || url.starts_with("https://pixiv.pximg.net/fanbox/public/")
-    {
-        "original"
-    } else if url.contains("-master/") {
-        "master"
-    } else {
-        "unknown"
+    use crate::source_assets::{image_quality, ImageQuality, Reduction};
+    match url.map(image_quality).unwrap_or(ImageQuality::Unknown) {
+        ImageQuality::Original => "original",
+        ImageQuality::Reduced(Reduction::Cropped) => "thumbnail",
+        ImageQuality::Reduced(Reduction::Master) => "master",
+        ImageQuality::Unknown => "unknown",
     }
 }
 

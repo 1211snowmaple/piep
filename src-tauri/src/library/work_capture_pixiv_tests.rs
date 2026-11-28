@@ -222,3 +222,9 @@ fn receiving_gate_images_does_not_claim_the_author_added_images_or_that_they_are
     assert!(document.bindings.iter().all(|b| b.resource.is_none()));
     library.verify().unwrap();
 }
+#[test]
+fn records_quality_from_known_image_paths() {
+    for &(url, expected, _) in crate::source_assets::tests::PIXIV_IMAGE_CASES {
+        assert_eq!(super::quality(Some(url)), expected, "{url}");
+    }
+}

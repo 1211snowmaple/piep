@@ -667,8 +667,15 @@ mod tests {
         );
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
         let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
-        let cover = format!("http://{address}/novel-cover-master/sci1_master1200.png");
-        let original_cover = format!("http://{address}/novel-cover-original/sci1.png");
+        // 手元のサーバーを pixiv の画像配信と見なす（画質は配信ホストとパスで決まる）。
+        *crate::source_assets::TEST_PIXIV_IMAGE_ORIGIN
+            .lock()
+            .unwrap() = Some(address.to_string());
+        let cover = format!(
+            "http://{address}/novel-cover-master/img/2024/01/02/03/04/05/sci1_master1200.png"
+        );
+        let original_cover =
+            format!("http://{address}/novel-cover-original/img/2024/01/02/03/04/05/sci1.png");
         let mut works = Vec::new();
         for key in ["1", "2"] {
             let data = json!({"detail":{"title":format!("題{key}"), "caption":"説明", "tags":["タグ"]},
@@ -735,7 +742,7 @@ mod tests {
         works.push(("3", json!(null), third.work));
         assert_eq!(
             *paths.lock().unwrap(),
-            vec!["/novel-cover-original/sci1.png".to_string()]
+            vec!["/novel-cover-original/img/2024/01/02/03/04/05/sci1.png".to_string()]
         );
         for (_, _, work) in &works {
             let snapshot = library.current_snapshot(*work).unwrap();
