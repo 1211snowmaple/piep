@@ -2975,6 +2975,14 @@ textarea { scrollbar-gutter: stable; }
   transition: border-color 120ms ease, background 120ms ease;
 }
 
+/* 一番長い札（「保存済み」）が収まる幅。空のときも取る。 */
+.candidate-status {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  width: 4.5rem;
+}
+
 .candidate-row[data-selected] {
   border-color: light-dark(#9bcdf3, #306da0);
   background: light-dark(#f4faff, #10283b);

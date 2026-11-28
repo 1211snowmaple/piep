@@ -38,7 +38,7 @@ import { updateJobStatusMeta, invalidateAfterUpdateJob, isUpdateJobTerminal, use
 import { DeferredCandidatesPanel } from "./DeferredCandidatesPanel";
 import { useShelfStatus } from "@/features/library/shelf";
 import { UpdateWorkLinks } from "./UpdateWorkLinks";
-import { UpdateStatusBadge } from "./UpdateStatusBadge";
+import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
 import { heldAcquisitionKind, heldReason, summarizeUpdateJobItems, updateJobSubject } from "./updateJobOutcome";
 import { acquisitionStatusMeta } from "@/lib/acquisition";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
@@ -734,7 +734,7 @@ export function JobResultsPanel({ job, subject, items, loading, error, onRetry, 
               <Text size="sm" fw={600}>{item.title || item.sourceId || "作品"}</Text>
               <UpdateWorkMetadata metadata={item.metadata} />
             </Stack>
-            <UpdateStatusBadge title={item.title || item.sourceId || "作品"} {...acquisitionStatusMeta(heldAcquisitionKind(reason))} detail={item.error || "確認を保留しました。保存済みの内容は保持されています。"} />
+            <DetailedStatusBadge title={item.title || item.sourceId || "作品"} {...acquisitionStatusMeta(heldAcquisitionKind(reason))} detail={item.error || "確認を保留しました。保存済みの内容は保持されています。"} />
             {item.source && item.sourceId && <UpdateWorkLinks source={item.source} sourceId={item.sourceId} workId={item.workId} title={item.title || item.sourceId} />}
           </Group>
         </Paper>;
@@ -949,7 +949,7 @@ export function CandidatesPanel({ candidates, selectedIds, selectableIds, runnin
                 </Group>
                 <UpdateWorkMetadata metadata={candidate.metadata} fallback={[candidate.targetLabel, candidate.subtitle].filter(Boolean).join(" · ")} />
               </Stack>
-              <UpdateStatusBadge title={candidate.title} {...candidateStatusMeta(candidate)} detail={candidate.error} />
+              <DetailedStatusBadge title={candidate.title} {...candidateStatusMeta(candidate)} detail={candidate.error} />
               <UpdateWorkLinks source={candidate.source} sourceId={candidate.sourceId} workId={candidate.workId} title={candidate.title} />
               {isSavableCandidate(candidate) && (
                 <Tooltip label="候補から外す（保留・非表示の一覧から戻せます）">

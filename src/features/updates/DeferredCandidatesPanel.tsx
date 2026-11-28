@@ -8,7 +8,7 @@ import { listDeferredUpdateCandidatesCommand, recheckDeferredUpdateCandidatesCom
 import { errorMessage } from "@/lib/format";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { UpdateWorkLinks } from "./UpdateWorkLinks";
-import { UpdateStatusBadge } from "./UpdateStatusBadge";
+import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
 import { ProviderMark } from "@/lib/providers";
 import { acquisitionStatusMeta } from "@/lib/acquisition";
 
@@ -81,7 +81,7 @@ export function DeferredCandidatesPanel({ runtime, onRechecked }: { runtime: boo
         }} />
         <ProviderMark provider={row.source} compact />
         <Stack gap={3} style={{ flex: 1, minWidth: 0 }}><Text size="sm" fw={600}>{row.title}</Text><UpdateWorkMetadata metadata={row.metadata} /></Stack>
-        <UpdateStatusBadge title={row.title} {...status} detail={reason} />
+        <DetailedStatusBadge title={row.title} {...status} detail={reason} />
         <UpdateWorkLinks source={row.source} sourceId={row.sourceId} workId={row.workId} title={row.title} />
       </Group>;
     })}

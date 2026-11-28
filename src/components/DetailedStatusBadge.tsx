@@ -2,8 +2,8 @@ import { Badge, Popover, Text, UnstyledButton } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 import { errorMessage } from "@/lib/format";
 
-/** Compact status in every update list; the full diagnostic stays available. */
-export function UpdateStatusBadge({ label, color, detail, title }: {
+/** 一覧の行の状態を短い札で出し、長い理由は札から開いて読む。行の高さは理由の長さで変わらない。 */
+export function DetailedStatusBadge({ label, color, detail, title }: {
   label: string; color: string; detail?: string | null; title: string;
 }) {
   const badge = <Badge color={color} variant="light" rightSection={detail ? <Icons.info size={IconSize.inline} /> : undefined} style={{ flex: "none", cursor: detail ? "pointer" : undefined }}>{label}</Badge>;

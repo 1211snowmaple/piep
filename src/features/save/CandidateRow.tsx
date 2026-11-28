@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { Badge, Card, Checkbox, Group, Loader, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Box, Card, Checkbox, Group, Stack, Text, ThemeIcon } from "@mantine/core";
+import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
 import { Icons, IconSize } from "@/lib/icons";
 import type { SidebarItem } from "@/features/browser/downloadCandidates";
 
@@ -47,44 +48,30 @@ export const CandidateRow = memo(function CandidateRow({
               {item.subtitle}
             </Text>
           )}
-          {item.error && (
-            <Text size="xs" c="red" className="line-clamp-3">
-              {item.error}
-            </Text>
-          )}
           <Text size="10px" c="dimmed">
             ID {item.id}
           </Text>
         </Stack>
-        <StatusIcon status={status} />
+        {/* 状態の欄は、何も出ていないときも同じ幅を取る。状態が変わるたびに題名の幅が変わらないように。
+            理由は行に出さず札から開く。失敗したとたんに行が伸びて下の行が動くのを避けるため。 */}
+        <Box className="candidate-status">
+          {status && STATUS[status] && (
+            <DetailedStatusBadge title={item.title} {...STATUS[status]} detail={item.error} />
+          )}
+        </Box>
       </Group>
     </Card>
   );
 });
 
-function StatusIcon({ status }: { status: SidebarItem["status"] }) {
-  if (status === "held") return <Badge color="yellow" size="xs">保留</Badge>;
-  if (status === "downloading") return <Loader size="xs" />;
-  if (status === "success")
-    return (
-      <ThemeIcon color="green" size="sm" radius="xl">
-        <Icons.confirm size={IconSize.inline} />
-      </ThemeIcon>
-    );
-  if (status === "skipped")
-    return (
-      <Badge color="gray" size="xs">
-        保存済み
-      </Badge>
-    );
-  if (status === "failed")
-    return (
-      <ThemeIcon color="red" size="sm" radius="xl">
-        <Icons.cancel size={IconSize.inline} />
-      </ThemeIcon>
-    );
-  return null;
-}
+/** 更新の画面の候補と同じ札と言葉。「保存済み」は、選ぶ前から棚にあった物。 */
+const STATUS: Partial<Record<NonNullable<SidebarItem["status"]>, { label: string; color: string }>> = {
+  held: { label: "保留", color: "yellow" },
+  downloading: { label: "保存中", color: "blue" },
+  success: { label: "保存した", color: "green" },
+  skipped: { label: "保存済み", color: "gray" },
+  failed: { label: "失敗", color: "red" },
+};
 
 export function EmptyCandidates({ supportedPages }: { supportedPages: string }) {
   return (
