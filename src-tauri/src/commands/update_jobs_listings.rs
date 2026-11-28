@@ -122,15 +122,12 @@ pub(super) fn can_skip_listing(
             .and_then(timestamp)
     });
     if stored != Some(listed)
-        || !super::super::super::downloader::fetched_has_material_content(&original, &card.provider)
+        || classify_fetched_response(&original, &card.provider) != FetchOutcome::Material
     {
         return Ok(false);
     }
     if card.provider == "pixiv" {
         return pixiv_copy_ready_for_shortcut(library, card, &original);
-    }
-    if original.get("isRestricted").and_then(Value::as_bool) == Some(true) {
-        return Ok(false);
     }
     super::super::super::downloader::shelf::unchanged_on_shelf(
         library,
@@ -170,7 +167,10 @@ pub(in crate::commands::update_jobs) fn listed_candidate(
         return Ok(None);
     }
     let listed = string_at(source_item, &[&["updatedDatetime"], &["updated_datetime"]]);
-    let restricted = source_item.get("isRestricted").and_then(Value::as_bool) == Some(true);
+    let restricted = matches!(
+        classify_fetched_response(source_item, source),
+        FetchOutcome::Restricted { .. }
+    );
     if !restricted
         && !listed
             .as_deref()

@@ -131,6 +131,53 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn ordinary_save_keeps_the_saved_version_on_empty_or_restricted_responses() {
+        let temp = Temp(std::env::temp_dir().join(format!("piep-save-{}", LibraryId::now_v7())));
+        let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let post = |body, restricted| {
+            json!({
+                "id": "1", "title": "投稿", "creatorId": "c", "type": "text",
+                "isRestricted": restricted, "feeRequired": 500, "body": body
+            })
+        };
+        let first = library
+            .save_work(WorkSave {
+                request: LibraryId::now_v7(),
+                provider: "fanbox",
+                key: "1",
+                route: "save",
+                data: &post(json!({"text": "保存済みの本文"}), false),
+                assets: vec![],
+            })
+            .unwrap();
+        for (body, restricted, message) in [
+            (Value::Null, false, "投稿本文と添付が空の応答"),
+            (
+                json!({"text": "プレビュー"}),
+                true,
+                "必要な支援額: 月額500円以上",
+            ),
+        ] {
+            let result = save_to_shelf(
+                Arc::clone(&shelf),
+                Arc::clone(&library),
+                json!({"body": {"post": post(body, restricted)}}),
+                "fanbox".into(),
+                "1".into(),
+                None,
+                None,
+            )
+            .await;
+            assert_eq!(
+                library.current_snapshot(first.entity_id).unwrap(),
+                first.snapshot_id
+            );
+            assert!(result.unwrap_err().contains(message));
+        }
+    }
+
     #[test]
     fn unknown_origin_or_invalid_held_cover_stops_before_replacing_it_with_a_gate() {
         for case in ["unknown", "invalid"] {

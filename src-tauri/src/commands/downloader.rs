@@ -655,50 +655,112 @@ pub(crate) fn pixiv_meta_signature_from_json(data: &serde_json::Value) -> Option
     ))
 }
 
-/// pixiv の取得結果に、作品と呼べる中身があるか。
-///
-/// webview の応答は「読めなかった」を綺麗な JSON で返してくることがある
-/// （閲覧制限・年齢確認・本文だけ落ちた部分障害）。パースが通る以上、
-/// エラーとしては上がってこない。
-fn pixiv_has_material_content(data: &serde_json::Value) -> bool {
-    let has_text = ["text"]
-        .iter()
-        .filter_map(|key| {
-            data.get(*key)
-                .or_else(|| data.get("detail").and_then(|detail| detail.get(*key)))
-        })
-        .any(|value| value.as_str().is_some_and(|text| !text.trim().is_empty()));
-    if has_text {
-        return true;
-    }
-    ["illusts", "images"].iter().any(|key| {
-        data.get(*key)
-            .map(|value| {
-                value.as_array().is_some_and(|items| !items.is_empty())
-                    || value.as_object().is_some_and(|items| !items.is_empty())
-            })
-            .unwrap_or(false)
-    })
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FetchOutcome {
+    Restricted {
+        reason: String,
+        // 保存済みの応答で表紙を原寸化するときに、読む形も作れるかを決める。
+        has_material: bool,
+    },
+    Empty,
+    Material,
 }
 
-/// 取得してきたものに、保存するだけの中身があるか。
-///
-/// 相手のサーバーは、落ちているときも 200 と整形式の JSON で答える。だから
-/// 「通信が成功した」は「作品が取れた」の保証にならない。手元にある版が
-/// 中身を持っているのに、取ってきたほうが空なら、それは更新ではなく欠落で、
-/// 版を上げれば読めていた作品が読めなくなる。
-pub(crate) fn fetched_has_material_content(data: &serde_json::Value, source: &str) -> bool {
+pub(super) const FANBOX_EMPTY_RESPONSE: &str =
+    "FANBOXから投稿本文と添付が空の応答を受け取りました。時間をおいて再取得し、続く場合は投稿の公開状態を確認してください";
+pub(super) const SAVED_WORK_PROTECTED: &str =
+    "取得した作品に本文も挿絵もありません。手元の版は変更せずに保護しました";
+
+/// 通信が成功しても、制限や部分障害で取得元が本文・資産を返さないことがある。
+/// 保存・比較の前に、取得した応答で手元の版を上書きしてよいかを判定する。
+pub(crate) fn classify_fetched_response(data: &serde_json::Value, source: &str) -> FetchOutcome {
     match source {
-        "fanbox" => fanbox_has_material_content(data),
-        "pixiv" => pixiv_has_material_content(data),
-        // 知らない取得元は判断材料が無い。止めるほうに倒すと保存が通らなく
-        // なるので、ここは通し、既存の版と衝突しない限り従来どおり扱う。
-        _ => true,
+        "fanbox" => {
+            let post = crate::fanbox_api::payload::post_or_self(data);
+            let has_material = fanbox_has_material_content(post);
+            if post
+                .get("isRestricted")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true)
+            {
+                FetchOutcome::Restricted {
+                    reason: fanbox_restriction_reason(post),
+                    has_material,
+                }
+            } else if has_material {
+                FetchOutcome::Material
+            } else {
+                FetchOutcome::Empty
+            }
+        }
+        "pixiv" => classify_pixiv_response(data),
+        // 未知の取得元には、取得元固有の判定を適用しない。
+        _ => FetchOutcome::Material,
     }
 }
 
-fn fanbox_has_material_content(data: &serde_json::Value) -> bool {
-    let post = crate::fanbox_api::payload::post_or_self(data);
+fn classify_pixiv_response(data: &serde_json::Value) -> FetchOutcome {
+    use crate::downloader::asset_downloader::{original_or_regular_url, pixiv_webview_image};
+    use crate::source_assets::is_pixiv_placeholder_image;
+    use serde_json::Value;
+
+    let has_text = data
+        .get("text")
+        .or_else(|| data.pointer("/detail/text"))
+        .and_then(Value::as_str)
+        .is_some_and(|text| !text.trim().is_empty());
+    if has_text {
+        return FetchOutcome::Material;
+    }
+
+    let entries = |key| {
+        data.get(key)
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+            .map(|(_, value)| value)
+    };
+    let mut restricted = ["/cover_url", "/detail/cover_url"].iter().any(|path| {
+        data.pointer(path)
+            .and_then(Value::as_str)
+            .is_some_and(is_pixiv_placeholder_image)
+    });
+    let mut usable = |url: &str| {
+        let placeholder = is_pixiv_placeholder_image(url);
+        restricted |= placeholder;
+        !placeholder && !url.trim().is_empty()
+    };
+    let has_image = entries("illusts")
+        .filter(|entry| entry.get("visible").and_then(Value::as_bool) != Some(false))
+        .any(|entry| match pixiv_webview_image(entry) {
+            Some((_, url)) => usable(url),
+            None => entry
+                .get("pages")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(original_or_regular_url)
+                .any(&mut usable),
+        })
+        || entries("images")
+            .filter_map(original_or_regular_url)
+            .any(usable);
+    if has_image {
+        FetchOutcome::Material
+    } else if restricted
+        || entries("illusts")
+            .any(|entry| entry.get("visible").and_then(Value::as_bool) == Some(false))
+    {
+        FetchOutcome::Restricted {
+            reason: SAVED_WORK_PROTECTED.to_string(),
+            has_material: false,
+        }
+    } else {
+        FetchOutcome::Empty
+    }
+}
+
+fn fanbox_has_material_content(post: &serde_json::Value) -> bool {
     let Some(body) = post.get("body").filter(|v| !v.is_null()) else {
         return false;
     };
@@ -786,28 +848,19 @@ pub(super) async fn download_and_save(
     .map_err(shelf::ShelfSaveError::into_message)
 }
 
-pub(crate) fn fanbox_missing_material_error(data: &serde_json::Value) -> String {
-    let post = crate::fanbox_api::payload::post_or_self(data);
-    if post
-        .get("isRestricted")
-        .and_then(|value| value.as_bool())
-        .unwrap_or(false)
-    {
-        let fee = post
-            .get("feeRequired")
-            .and_then(|value| value.as_u64())
-            .unwrap_or(0);
-        let requirement = if fee > 0 {
-            format!("（必要な支援額: 月額{fee}円以上）")
-        } else {
-            String::new()
-        };
-        return format!(
-            "現在のFANBOX連携ではこの投稿を閲覧できません{requirement}。通常の再試行から外して保留します。支援プランや連携アカウントの変更後に、保留一覧から再確認してください"
-        );
-    }
-    "FANBOXから投稿本文と添付が空の応答を受け取りました。時間をおいて再取得し、続く場合は投稿の公開状態を確認してください"
-        .to_string()
+fn fanbox_restriction_reason(post: &serde_json::Value) -> String {
+    let fee = post
+        .get("feeRequired")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(0);
+    let requirement = if fee > 0 {
+        format!("（必要な支援額: 月額{fee}円以上）")
+    } else {
+        String::new()
+    };
+    format!(
+        "現在のFANBOX連携ではこの投稿を閲覧できません{requirement}。通常の再試行から外して保留します。支援プランや連携アカウントの変更後に、保留一覧から再確認してください"
+    )
 }
 
 pub(crate) fn collect_assets_recursive(
@@ -1104,29 +1157,42 @@ mod pixiv_meta_signature_tests {
 /// 「保存しないほうが正しい」数少ない場面なので、判定を固定しておく。
 #[cfg(test)]
 mod material_content_tests {
-    use super::{compute_content_details, fetched_has_material_content, fetched_plain_text};
-    use serde_json::json;
+    use super::{
+        classify_fetched_response, compute_content_details, fetched_plain_text, FetchOutcome,
+    };
+    use serde_json::{json, Value};
     use sha2::{Digest, Sha256};
 
     #[test]
     fn a_pixiv_novel_with_a_body_is_material() {
-        assert!(fetched_has_material_content(
-            &json!({ "detail": { "title": "題" }, "text": "港の灯が落ちる" }),
-            "pixiv",
-        ));
-        assert!(fetched_has_material_content(
-            &json!({ "detail": { "title": "題", "text": "本文" } }),
-            "pixiv",
-        ));
+        assert_eq!(
+            classify_fetched_response(
+                &json!({ "detail": { "title": "題" }, "text": "港の灯が落ちる" }),
+                "pixiv",
+            ),
+            FetchOutcome::Material
+        );
+        assert_eq!(
+            classify_fetched_response(
+                &json!({ "detail": { "title": "題", "text": "本文" } }),
+                "pixiv",
+            ),
+            FetchOutcome::Material
+        );
     }
 
     /// 挿絵だけの作品もある。本文が空でも中身が無いとは限らない。
     #[test]
     fn a_pixiv_novel_carrying_only_illustrations_is_material() {
-        assert!(fetched_has_material_content(
-            &json!({ "text": "", "illusts": { "12": { "id": 12 } } }),
-            "pixiv",
-        ));
+        assert_eq!(
+            classify_fetched_response(
+                &json!({ "text": "", "illusts": { "12": {
+                "illustId": "12", "pages": [{"urls": {"original": "https://example.invalid/12.png"}}]
+            } } }),
+                "pixiv",
+            ),
+            FetchOutcome::Material
+        );
     }
 
     /// 閲覧制限や部分障害は、本文だけが空の綺麗な JSON として返ってくる。
@@ -1139,8 +1205,9 @@ mod material_content_tests {
             json!({ "detail": { "title": "題" }, "text": "", "illusts": {}, "images": [] }),
             json!({ "detail": { "title": "題" } }),
         ] {
-            assert!(
-                !fetched_has_material_content(&payload, "pixiv"),
+            assert_eq!(
+                classify_fetched_response(&payload, "pixiv"),
+                FetchOutcome::Empty,
                 "{payload}"
             );
         }
@@ -1148,21 +1215,137 @@ mod material_content_tests {
 
     #[test]
     fn fanbox_posts_keep_their_own_judgement() {
-        assert!(fetched_has_material_content(
-            &json!({ "body": { "text": "制作ノート" } }),
-            "fanbox",
-        ));
-        assert!(!fetched_has_material_content(
-            &json!({ "body": null }),
-            "fanbox",
-        ));
-        assert!(!fetched_has_material_content(&json!({}), "fanbox"));
-        assert!(fetched_has_material_content(
-            &json!({ "body": { "post": {
-                "id": "1", "title": "投稿", "body": { "text": "制作ノート" }
-            }}}),
-            "fanbox",
-        ));
+        assert_eq!(
+            classify_fetched_response(&json!({ "body": { "text": "制作ノート" } }), "fanbox",),
+            FetchOutcome::Material
+        );
+        assert_eq!(
+            classify_fetched_response(&json!({ "body": null }), "fanbox",),
+            FetchOutcome::Empty
+        );
+        assert_eq!(
+            classify_fetched_response(&json!({}), "fanbox"),
+            FetchOutcome::Empty
+        );
+        assert_eq!(
+            classify_fetched_response(
+                &json!({ "body": { "post": {
+                    "id": "1", "title": "投稿", "body": { "text": "制作ノート" }
+                }}}),
+                "fanbox",
+            ),
+            FetchOutcome::Material
+        );
+    }
+
+    #[test]
+    fn classifies_fetched_responses_by_provider_and_content() {
+        let gate = "https://example.invalid/common/images/limit_r18.png";
+        let image = "https://example.invalid/image.png";
+        let unavailable = json!({"visible": false, "pages": []});
+        let post = |restricted, body| {
+            json!({
+                "id": "1", "title": "投稿", "isRestricted": restricted, "feeRequired": 500, "body": body,
+            })
+        };
+        for (label, source, payload, expected) in [
+            (
+                "閲覧制限の表紙だけ",
+                "pixiv",
+                json!({"text": "", "cover_url": gate}),
+                "restricted",
+            ),
+            (
+                "閲覧制限の挿絵だけ",
+                "pixiv",
+                json!({"illusts": {"1": unavailable}}),
+                "restricted",
+            ),
+            (
+                "閲覧制限の案内画像だけ",
+                "pixiv",
+                json!({"images": {"1": {"urls": {"original": gate}}}}),
+                "restricted",
+            ),
+            (
+                "URLのない挿絵",
+                "pixiv",
+                json!({"illusts": {"1": {"pages": [{"urls": {}}]}}}),
+                "empty",
+            ),
+            (
+                "説明と表紙だけ",
+                "pixiv",
+                json!({"detail": {"caption": "説明", "cover_url": image}}),
+                "empty",
+            ),
+            (
+                "本文と閲覧できない挿絵",
+                "pixiv",
+                json!({"text": "本文", "illusts": {"1": unavailable}}),
+                "material",
+            ),
+            (
+                "投稿画像だけ",
+                "pixiv",
+                json!({"images": {"1": {"urls": {"regular": image}}}}),
+                "material",
+            ),
+            (
+                "制限付きプレビュー",
+                "fanbox",
+                post(true, json!({"text": "プレビュー"})),
+                "restricted",
+            ),
+            (
+                "包まれた制限付き投稿",
+                "fanbox",
+                json!({"body": {"post": post(true, Value::Null)}}),
+                "restricted",
+            ),
+            (
+                "包まれた空の投稿",
+                "fanbox",
+                json!({"data": {"result": post(false, Value::Null)}}),
+                "empty",
+            ),
+            (
+                "本文だけ",
+                "fanbox",
+                post(false, json!({"text": "本文"})),
+                "material",
+            ),
+            (
+                "画像だけ",
+                "fanbox",
+                post(
+                    false,
+                    json!({"images": [{"id": "1", "originalUrl": image}]}),
+                ),
+                "material",
+            ),
+            (
+                "添付だけ",
+                "fanbox",
+                post(
+                    false,
+                    json!({"fileMap": {"1": {"url": "https://example.invalid/file.zip"}}}),
+                ),
+                "material",
+            ),
+        ] {
+            let actual = match classify_fetched_response(&payload, source) {
+                FetchOutcome::Restricted { reason, .. } => {
+                    if source == "fanbox" {
+                        assert!(reason.contains("必要な支援額: 月額500円以上"), "{reason}");
+                    }
+                    "restricted"
+                }
+                FetchOutcome::Empty => "empty",
+                FetchOutcome::Material => "material",
+            };
+            assert_eq!(actual, expected, "{label} ({source}): {payload}");
+        }
     }
 
     #[test]

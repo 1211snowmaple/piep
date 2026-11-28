@@ -90,6 +90,50 @@ fn card_version(library: &Library, key: &str) -> u64 {
 }
 
 #[tokio::test]
+async fn reimport_keeps_the_saved_version_on_empty_or_restricted_responses() {
+    for restricted in [false, true] {
+        let temp =
+            Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+        let storage = temp.0.join("downloads");
+        let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+        let work = storage.join("fanbox/1");
+        let post = |body, restricted| {
+            json!({
+                "id": "1", "title": "投稿", "creatorId": "作者", "type": "text",
+                "isRestricted": restricted, "body": body
+            })
+        };
+        let write = |number, data: serde_json::Value| {
+            let dir = work.join(format!("v{number}"));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("original.json"), data.to_string()).unwrap();
+        };
+        write(1, post(json!({"text": "保存済みの本文"}), false));
+        let first = reimport_into_shelf(library.clone(), storage.clone())
+            .await
+            .unwrap();
+        assert_eq!(first.imported, 1, "{first:?}");
+        let work_id = library.saved_work_by_key("fanbox", "1").unwrap().unwrap();
+        let snapshot = library.current_snapshot(work_id).unwrap();
+        let body = if restricted {
+            json!({"text": "プレビュー"})
+        } else {
+            json!(null)
+        };
+        write(2, json!({"body": {"post": post(body, restricted)}}));
+        let next = reimport_into_shelf(library.clone(), storage).await.unwrap();
+        assert_eq!(
+            library.current_snapshot(work_id).unwrap(),
+            snapshot,
+            "{next:?}"
+        );
+        assert_eq!(next.imported, 0);
+        assert_eq!(next.skipped.len(), 1);
+        assert!(next.skipped[0].contains("本文も挿絵もありません"));
+    }
+}
+
+#[tokio::test]
 async fn a_version_with_colliding_asset_destinations_is_skipped() {
     let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
     let storage = temp.0.join("downloads");

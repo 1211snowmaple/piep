@@ -466,15 +466,8 @@ pub(super) async fn process_work(
             )))
         }
     };
-    if source == "fanbox" && fetched.get("isRestricted").and_then(Value::as_bool) == Some(true) {
-        let reason = super::super::downloader::fanbox_missing_material_error(&fetched);
-        hold_candidate(state, item, Some(&fetched), &reason).await?;
-        return Ok(ItemOutcome::Held(reason));
-    }
-    if !super::super::downloader::fetched_has_material_content(&fetched, source) {
-        return Err(
-            "取得した作品に本文も挿絵もありません。手元の版は変更せずに保護しました".into(),
-        );
+    if let Some(held) = check_fetched_work(state, item, source, &fetched).await? {
+        return Ok(held);
     }
     // 一覧を作ったあとに保存や削除が進んでいても、処理時の現在版で判断する。
     let Some(card) = saved_card(library, source, key)? else {
@@ -530,6 +523,26 @@ pub(super) async fn process_work(
         &saved,
         (&card.title, card.text_length as i64),
     ))
+}
+
+/// 改稿の比較や確認時刻の記録に進める応答かを確かめる。
+async fn check_fetched_work(
+    state: &Arc<AppState>,
+    item: &UpdateJobItem,
+    source: &str,
+    fetched: &Value,
+) -> Result<Option<ItemOutcome>, String> {
+    use super::super::downloader::SAVED_WORK_PROTECTED;
+
+    match classify_fetched_response(fetched, source) {
+        FetchOutcome::Restricted { reason, .. } if source == "fanbox" => {
+            hold_candidate(state, item, Some(fetched), &reason).await?;
+            Ok(Some(ItemOutcome::Held(reason)))
+        }
+        FetchOutcome::Restricted { reason, .. } => Err(reason),
+        FetchOutcome::Empty => Err(SAVED_WORK_PROTECTED.into()),
+        FetchOutcome::Material => Ok(None),
+    }
 }
 
 pub(super) fn describe_work_save(
@@ -644,6 +657,78 @@ pub(super) mod tests {
             )
             .unwrap();
         library.work_card(saved.entity_id).unwrap()
+    }
+
+    #[tokio::test]
+    async fn watch_and_candidate_save_keep_the_saved_version_on_empty_or_restricted_responses() {
+        let (_temp, state, library) = fixture();
+        for path in ["work", "candidate"] {
+            let job = make_job_id();
+            let card = save(
+                &library,
+                "fanbox",
+                path,
+                &data("fanbox", "保存済みの本文", "c"),
+                true,
+            );
+            let item = item_from_payload(
+                path,
+                "queued",
+                Some("fanbox".into()),
+                Some(path.into()),
+                None,
+                card.title.clone(),
+                json!({"kind": "revision"}),
+            )
+            .unwrap();
+            state
+                .jobs()
+                .create_update_job(&job, &request("work"), &[item])
+                .unwrap();
+            let item = state.jobs().next_update_job_item(&job).unwrap().unwrap();
+            for restricted in [false, true] {
+                let post = json!({
+                    "id": path, "title": "投稿", "type": "text", "creatorId": "c",
+                    "isRestricted": restricted, "feeRequired": 500,
+                    "body": if restricted { json!({"text": "プレビュー"}) } else { Value::Null }
+                });
+                let wrapped = json!({"body": {"post": post}});
+                let result = if path == "work" {
+                    check_fetched_work(&state, &item, "fanbox", &wrapped)
+                        .await
+                        .map(|outcome| outcome.expect("比較に進んだ"))
+                } else {
+                    save_fetched_fanbox_candidate(
+                        &state,
+                        &item,
+                        wrapped,
+                        String::new(),
+                        String::new(),
+                        None,
+                    )
+                    .await
+                };
+                if restricted {
+                    assert!(matches!(result, Ok(ItemOutcome::Held(reason))
+                        if reason.contains("必要な支援額: 月額500円以上")));
+                    assert_eq!(
+                        state
+                            .candidates()
+                            .update_candidate_hold("fanbox", path)
+                            .unwrap(),
+                        Some(("held".into(), Some("restricted".into())))
+                    );
+                } else {
+                    let expected = if path == "work" {
+                        super::super::super::downloader::SAVED_WORK_PROTECTED
+                    } else {
+                        FANBOX_EMPTY_RESPONSE
+                    };
+                    assert!(matches!(result, Err(reason) if reason == expected));
+                }
+                assert_eq!(library.current_snapshot(card.id).unwrap(), card.snapshot_id);
+            }
+        }
     }
 
     #[test]
