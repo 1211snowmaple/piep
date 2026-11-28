@@ -1,6 +1,6 @@
 //! 棚の台帳（`library.db`）のテーブル定義を読む。
 //!
-//! 台帳のスキーマは `src-tauri/src/library/schema.rs` が `include_str!` で並べた SQL で、最初の
+//! 台帳のスキーマは `src-tauri/src/library/schema.rs` の `MIGRATIONS` に並ぶ。基準の
 //! `schema.sql` のあとに移行が続く。移行には `ALTER TABLE` や作り直し（`DROP TABLE` のあと同じ名前で
 //! `CREATE TABLE`）があるので、`CREATE TABLE` の文を拾うだけでは今の姿にならない。そこで、並んだ順に
 //! 空のメモリ上のデータベースへ当て、出来上がった `sqlite_master` から定義を読む。SQLite は
@@ -9,7 +9,9 @@
 //! ここで読むのは「今のコードが新しく作る台帳」であって、利用者の手元の台帳の実際の姿ではない。
 
 use crate::model::{Column, Table};
+use anyhow::Context as _;
 use std::path::{Path, PathBuf};
+use syn::{Expr, Item, LitStr};
 
 /// `schema_rs` が並べた SQL を順に当て、出来上がったテーブルを名前の順に返す。
 ///
@@ -62,19 +64,56 @@ pub fn scan_tables(schema_rs: &Path, repo_root: &Path) -> anyhow::Result<Vec<Tab
     Ok(out)
 }
 
-/// `schema_rs` の `include_str!("…")` を、書かれた順に `schema_rs` からの位置で返す。
+/// `MIGRATIONS` に登録した基準と移行の SQL ファイルを、適用順に返す。
 fn migration_files(schema_rs: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let text = std::fs::read_to_string(schema_rs)?;
     let dir = schema_rs.parent().unwrap_or(Path::new("."));
-    let re = regex::Regex::new(r#"include_str!\(\s*"([^"]+\.sql)"\s*\)"#)?;
-    Ok(re.captures_iter(&text).map(|m| dir.join(&m[1])).collect())
+    let constants = syn::parse_file(&text)?
+        .items
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Const(constant) => Some(constant),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let migrations = constants
+        .iter()
+        .find(|item| item.ident == "MIGRATIONS")
+        .context("MIGRATIONS が無い")?;
+    let Expr::Reference(reference) = migrations.expr.as_ref() else {
+        anyhow::bail!("MIGRATIONS は配列の参照で指定する");
+    };
+    let Expr::Array(array) = reference.expr.as_ref() else {
+        anyhow::bail!("MIGRATIONS は配列の参照で指定する");
+    };
+    array
+        .elems
+        .iter()
+        .map(|entry| {
+            let entry = match entry {
+                Expr::Path(path) => constants
+                    .iter()
+                    .find(|item| path.path.is_ident(&item.ident))
+                    .context("移行 SQL の定数が無い")?
+                    .expr
+                    .as_ref(),
+                _ => entry,
+            };
+            match entry {
+                Expr::Macro(expr) if expr.mac.path.is_ident("include_str") => {
+                    Ok(dir.join(expr.mac.parse_body::<LitStr>()?.value()))
+                }
+                _ => anyhow::bail!("移行 SQL は include_str! で指定する"),
+            }
+        })
+        .collect()
 }
 
 /// テーブルを最後に `CREATE TABLE` したファイルと行。
 fn created_at<'a>(name: &str, sources: &'a [(PathBuf, String)]) -> Option<(&'a Path, usize)> {
+    let name = regex::escape(name);
     let re = regex::Regex::new(&format!(
-        r"(?i)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{}\s*\(",
-        regex::escape(name)
+        r#"(?im)^[ \t]*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:{name}|"{name}")\s*\("#,
     ))
     .ok()?;
     sources.iter().rev().find_map(|(file, text)| {
