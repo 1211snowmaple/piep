@@ -18,9 +18,6 @@ pub(crate) async fn download(
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| e.to_string())?;
-    tokio::fs::create_dir_all(staging)
-        .await
-        .map_err(|e| e.to_string())?;
     let ext = crate::downloader::asset_downloader::extract_extension(url, "jpg");
     let name = format!("{slot}.{ext}");
     let path = staging.join(&name);

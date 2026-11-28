@@ -577,6 +577,7 @@ mod tests {
         upgraded[crate::downloader::pixiv_originals::COVER_ORIGINAL_FIELD] =
             json!(format!("http://{address}/cover_original.png"));
         let saved = save_originals_to_shelf(
+            &temp.0.join("fetch-workdirs"),
             Arc::clone(&shelf),
             Arc::clone(&library),
             upgraded,
@@ -712,6 +713,7 @@ mod tests {
             upgraded[crate::downloader::pixiv_originals::COVER_ORIGINAL_FIELD] =
                 json!(original_cover);
             save_originals_to_shelf(
+                &temp.0.join("fetch-workdirs"),
                 Arc::clone(&shelf),
                 Arc::clone(&library),
                 upgraded,
@@ -819,6 +821,7 @@ mod tests {
         upgraded[crate::downloader::pixiv_originals::COVER_ORIGINAL_FIELD] =
             json!(format!("http://{address}/cover/abc.jpeg"));
         let saved = save_originals_to_shelf(
+            &temp.0.join("fetch-workdirs"),
             Arc::clone(&shelf),
             Arc::clone(&library),
             upgraded,
