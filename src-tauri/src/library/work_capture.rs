@@ -2,12 +2,13 @@
 //! （どちらから入った作品も同じ形になるように）。
 //!
 //! 入力は取得元の応答の JSON と、手元に落とした画像・添付のファイル。応答の形は保存フォルダーと同じ
-//! （pixiv は `detail` の下、FANBOX は投稿そのもの）。
+//! （pixiv は `detail` の下、FANBOX は共通規則で包みを外して読む）。
 
 use super::{
     cover_identity, image_identity, Capture, CaptureResult, CaptureSource, CapturedAttachment,
     CapturedMedia, EntityKind, Error, Library, LibraryId, ResourceReference, Result, SourceBody,
 };
+use piep_reader_render::fanbox_post::post_or_self;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -53,6 +54,11 @@ pub fn asset_reference(role: &str, name: &str) -> Result<ResourceReference> {
 
 /// 応答から項目と本文を取り出す。
 pub(crate) fn work_fields(provider: &str, data: &Value) -> WorkFields {
+    let data = if provider == "fanbox" {
+        post_or_self(data)
+    } else {
+        data
+    };
     let detail = data.get("detail").unwrap_or(data);
     let mut metadata = BTreeMap::new();
     match provider {
@@ -214,6 +220,11 @@ pub(crate) fn staged_assets(
     data: &Value,
     assets: Vec<StagedAsset>,
 ) -> Result<(Vec<CapturedMedia>, Vec<CapturedAttachment>, Vec<String>)> {
+    let data = if provider == "fanbox" {
+        post_or_self(data)
+    } else {
+        data
+    };
     let detail = data.get("detail").unwrap_or(data);
     let mut media = Vec::new();
     let mut attachments = Vec::new();

@@ -11,8 +11,10 @@ use crate::downloader::candidate_list::CandidateList;
 use crate::downloader::fanbox::get_post_detail;
 use crate::downloader::pixiv::{get_novel_detail, PixivNovelContent};
 use crate::fanbox_api::models::FanboxPost;
+use crate::fanbox_api::payload::post_or_self;
 use crate::models::NewAsset;
 use crate::pixiv_api;
+use piep_reader_render::fanbox_post;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -420,6 +422,11 @@ pub(crate) fn compute_content_details(
     source: &str,
 ) -> (String, i64, Option<String>) {
     use sha2::{Digest, Sha256};
+    let data = if source == "fanbox" {
+        post_or_self(data)
+    } else {
+        data
+    };
     let mut text = String::new();
     let mut source_updated_at = None;
     let mut meta_merged = String::new();
@@ -493,31 +500,8 @@ pub(crate) fn compute_content_details(
             title, caption, cover_url, tags_str, series_id, text
         );
     } else if source == "fanbox" {
-        let post = crate::fanbox_api::payload::post_or_self(data);
-        if let Some(body) = post.get("body") {
-            if let Some(blocks) = body.get("blocks").and_then(|b| b.as_array()) {
-                let parts: Vec<String> = blocks
-                    .iter()
-                    .map(|block| {
-                        let block_type = block.get("type").and_then(|t| t.as_str());
-                        if block_type == Some("p") || block_type == Some("header") {
-                            block
-                                .get("text")
-                                .and_then(|t| t.as_str())
-                                .unwrap_or("")
-                                .to_string()
-                        } else {
-                            "".to_string()
-                        }
-                    })
-                    .filter(|t| !t.trim().is_empty())
-                    .collect();
-                text = parts.join("\n\n");
-            } else if let Some(txt) = body.get("text").and_then(|t| t.as_str()) {
-                text = txt.to_string();
-            }
-        }
-        source_updated_at = post
+        text = fanbox_post::plain_text(data);
+        source_updated_at = data
             .get("updatedDatetime")
             .and_then(|v| v.as_str())
             .map(|s| s.to_string());
@@ -527,17 +511,10 @@ pub(crate) fn compute_content_details(
     let mut hasher = Sha256::new();
     if source == "pixiv" {
         hasher.update(meta_merged.as_bytes());
+    } else if !text.is_empty() {
+        hasher.update(text.as_bytes());
     } else {
-        if !text.is_empty() {
-            hasher.update(text.as_bytes());
-        } else {
-            let value = if source == "fanbox" {
-                crate::fanbox_api::payload::post_or_self(data)
-            } else {
-                data
-            };
-            hasher.update(serde_json::to_string(value).unwrap_or_default().as_bytes());
-        }
+        hasher.update(serde_json::to_string(data).unwrap_or_default().as_bytes());
     }
     let hash_bytes = hasher.finalize();
     let hash = hash_bytes
@@ -548,10 +525,7 @@ pub(crate) fn compute_content_details(
     (hash, text_len, source_updated_at)
 }
 
-/// Pull the readable prose out of a freshly fetched provider payload without
-/// saving it. The revision preview and the save path must compare the same
-/// text; keeping this beside `compute_content_details` prevents the two views
-/// of a FANBOX block document from drifting apart.
+/// 未保存の応答から改稿プレビュー用の平文を取り出す。
 pub(crate) fn fetched_plain_text(data: &serde_json::Value, source: &str) -> String {
     if source == "pixiv" {
         return data
@@ -563,34 +537,7 @@ pub(crate) fn fetched_plain_text(data: &serde_json::Value, source: &str) -> Stri
     }
 
     if source == "fanbox" {
-        let post = crate::fanbox_api::payload::post_or_self(data);
-        let Some(body) = post.get("body") else {
-            return String::new();
-        };
-        if let Some(blocks) = body.get("blocks").and_then(|value| value.as_array()) {
-            return blocks
-                .iter()
-                .filter(|block| {
-                    matches!(
-                        block.get("type").and_then(|value| value.as_str()),
-                        Some("p" | "header")
-                    )
-                })
-                .map(|block| {
-                    block
-                        .get("text")
-                        .and_then(|value| value.as_str())
-                        .unwrap_or("")
-                })
-                .filter(|text| !text.trim().is_empty())
-                .collect::<Vec<_>>()
-                .join("\n\n");
-        }
-        return body
-            .get("text")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .to_string();
+        return fanbox_post::plain_text(post_or_self(data));
     }
 
     String::new()
@@ -1157,8 +1104,9 @@ mod pixiv_meta_signature_tests {
 /// 「保存しないほうが正しい」数少ない場面なので、判定を固定しておく。
 #[cfg(test)]
 mod material_content_tests {
-    use super::{fetched_has_material_content, fetched_plain_text};
+    use super::{compute_content_details, fetched_has_material_content, fetched_plain_text};
     use serde_json::json;
+    use sha2::{Digest, Sha256};
 
     #[test]
     fn a_pixiv_novel_with_a_body_is_material() {
@@ -1243,6 +1191,73 @@ mod material_content_tests {
             ),
             "包まれた本文"
         );
+    }
+
+    fn assert_fanbox_comparison_text(post: serde_json::Value, expected: &str) {
+        let wrapped = json!({ "body": { "post": post } });
+        assert_eq!(fetched_plain_text(&wrapped, "fanbox"), expected);
+        let (hash, length, _) = compute_content_details(&wrapped, "fanbox");
+        assert_eq!(length, expected.chars().count() as i64);
+        let expected_hash: String = Sha256::digest(expected.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        assert_eq!(hash, expected_hash);
+    }
+
+    #[test]
+    fn fanbox_comparison_preserves_article_and_text_post_prose() {
+        for (kind, body, expected) in [
+            (
+                "article",
+                json!({ "blocks": [
+                    { "type": "header", "text": "見出し" },
+                    { "type": "p", "text": "  本文😀  " },
+                    { "type": "p", "text": " \n " },
+                    { "type": "image", "text": "画像" },
+                    { "type": "file", "text": "添付" },
+                    { "type": "embed", "text": "埋め込み" },
+                    { "type": "url_embed", "text": "リンク" }
+                ], "text": "ブロックがあるときは使わない" }),
+                "見出し\n\n  本文😀  ",
+            ),
+            (
+                "text",
+                json!({ "text": "一行目\n二行目" }),
+                "一行目\n二行目",
+            ),
+        ] {
+            assert_fanbox_comparison_text(
+                json!({ "id": "1", "type": kind, "body": body }),
+                expected,
+            );
+        }
+    }
+
+    #[test]
+    fn fanbox_comparison_follows_the_rendered_text() {
+        for (post, expected) in [
+            (
+                json!({ "id": "1", "type": "text", "text": "表示する本文", "body": {
+                    "text": "表示されない本文"
+                } }),
+                "表示する本文",
+            ),
+            (
+                json!({ "id": "1", "type": "article", "text": " ", "body": { "blocks": [
+                    { "type": "h", "text": "見出し" },
+                    { "type": "paragraph", "text": "段落" },
+                    { "type": "unknown", "text": "読める本文" }
+                ] } }),
+                "見出し\n\n段落\n\n読める本文",
+            ),
+        ] {
+            let html = piep_reader_render::parser::parse_fanbox_value_to_html(&post, &[]);
+            for text in expected.split("\n\n") {
+                assert!(html.contains(text), "{html}");
+            }
+            assert_fanbox_comparison_text(post, expected);
+        }
     }
 }
 

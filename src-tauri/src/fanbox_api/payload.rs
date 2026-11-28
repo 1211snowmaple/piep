@@ -1,56 +1,11 @@
-use serde_json::Value;
-
-use piep_reader_render::fanbox_post::{looks_like_post, MAX_WRAPPER_DEPTH, WRAPPER_KEYS};
-pub(crate) use piep_reader_render::fanbox_post::{post_or_self, post_ref};
-
-pub(crate) fn post_mut_or_self(value: &mut Value) -> &mut Value {
-    if post_ref(value).is_none() {
-        return value;
-    }
-    fn descend(value: &mut Value, depth: usize) -> &mut Value {
-        if depth >= MAX_WRAPPER_DEPTH || looks_like_post(value) {
-            return value;
-        }
-        let key = value.as_object().and_then(|object| {
-            WRAPPER_KEYS
-                .iter()
-                .copied()
-                .find(|key| object.get(*key).is_some_and(Value::is_object))
-        });
-        match key {
-            Some(key) => {
-                let nested = value
-                    .as_object_mut()
-                    .and_then(|object| object.get_mut(key))
-                    .expect("wrapper key was checked above");
-                descend(nested, depth + 1)
-            }
-            None => value,
-        }
-    }
-    descend(value, 0)
-}
-
-pub(crate) fn into_post(mut value: Value) -> Option<Value> {
-    for _ in 0..=MAX_WRAPPER_DEPTH {
-        if looks_like_post(&value) {
-            return Some(value);
-        }
-        let key = value.as_object().and_then(|object| {
-            WRAPPER_KEYS
-                .iter()
-                .copied()
-                .find(|key| object.get(*key).is_some_and(Value::is_object))
-        })?;
-        value = value.as_object_mut()?.remove(key)?;
-    }
-    None
-}
+pub(crate) use piep_reader_render::fanbox_post::{into_post, post_mut_or_self, post_or_self};
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piep_reader_render::fanbox_post::post_ref;
     use serde_json::json;
+    use serde_json::Value;
 
     fn post() -> Value {
         json!({

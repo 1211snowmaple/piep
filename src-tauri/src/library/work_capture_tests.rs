@@ -39,6 +39,37 @@ fn fields_follow_the_saved_response_shape() {
 }
 
 #[test]
+fn a_wrapped_fanbox_save_reads_the_post_and_keeps_the_original_envelope() {
+    let body = json!({ "blocks": [{ "type": "p", "text": "本文", "styles": [] }] });
+    let data = json!({ "body": { "post": {
+        "id": "1", "title": "投稿", "type": "article", "body": body
+    } }, "status": "ok" });
+    let fields = work_fields("fanbox", &data);
+    assert_eq!(fields.metadata.get("title"), Some(&json!("投稿")));
+    assert!(matches!(fields.body, Some(SourceBody::FanboxBody(value)) if value == body));
+
+    let temp = Temp(std::env::temp_dir().join(format!("piep-work-save-{}", LibraryId::now_v7())));
+    let library = Library::create(&temp.0.join("shelf")).unwrap();
+    let saved = library
+        .save_work(WorkSave {
+            request: LibraryId::now_v7(),
+            provider: "fanbox",
+            key: "1",
+            route: "save",
+            data: &data,
+            assets: Vec::new(),
+        })
+        .unwrap();
+    assert_eq!(
+        library
+            .work_original(saved.entity_id, saved.snapshot_id)
+            .unwrap()
+            .as_deref(),
+        Some(serde_json::to_string_pretty(&data).unwrap().as_str())
+    );
+}
+
+#[test]
 fn a_save_keeps_the_response_and_files_and_does_not_repeat_the_same_content() {
     let temp = Temp(std::env::temp_dir().join(format!("piep-work-save-{}", LibraryId::now_v7())));
     let library = Library::create(&temp.0.join("shelf")).unwrap();
