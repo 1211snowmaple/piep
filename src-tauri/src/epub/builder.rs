@@ -196,17 +196,12 @@ impl EpubBuilder {
         }
 
         // 8. 目次
-        let entries = self.nav_entries(&settings);
+        let entries = nav_entries(&self.manifest, &settings);
         let nav = renderer.render_nav(
             &self.manifest,
             &entries,
             has_cover_page,
-            self.manifest
-                .content
-                .pages
-                .first()
-                .map(|page| format!("text/{}", page_filename(page.order, page.part)))
-                .as_deref(),
+            first_page_href(&self.manifest).as_deref(),
         )?;
         self.write_text_entry(&mut zip, "OEBPS/nav.xhtml", &nav)?;
         if settings.include_ncx {
@@ -475,62 +470,6 @@ impl EpubBuilder {
     // 目次とパッケージ文書
     // ------------------------------------------------------------
 
-    fn nav_entries(&self, settings: &TemplateSettings) -> Vec<NavEntry> {
-        let mut entries = Vec::new();
-        let mut order = 0u32;
-
-        if settings.include_info_page {
-            order += 1;
-            entries.push(NavEntry {
-                id: "info".into(),
-                order,
-                href: "text/info.xhtml".into(),
-                title: settings
-                    .strings
-                    .get("INFO_TITLE")
-                    .cloned()
-                    .unwrap_or_else(|| "作品情報".into()),
-                children: Vec::new(),
-            });
-        }
-
-        for page in &self.manifest.content.pages {
-            order += 1;
-            let page_order = order;
-            let href = format!("text/{}", page_filename(page.order, page.part));
-            let mut children = Vec::new();
-            if settings.chapter_toc {
-                // 見出しがページの題を兼ねているときは、目次に二度出さない。
-                let skip_first = page
-                    .chapters
-                    .first()
-                    .is_some_and(|chapter| Some(&chapter.title) == page.title.as_ref());
-                for chapter in page.chapters.iter().skip(usize::from(skip_first)) {
-                    order += 1;
-                    children.push(NavEntry {
-                        id: chapter.id.clone(),
-                        order,
-                        href: format!("{}#{}", href, chapter.id),
-                        title: chapter.title.clone(),
-                        children: Vec::new(),
-                    });
-                }
-            }
-            entries.push(NavEntry {
-                id: page_manifest_id(page),
-                order: page_order,
-                href,
-                title: page
-                    .title
-                    .clone()
-                    .unwrap_or_else(|| format!("ページ {}", page.order)),
-                children,
-            });
-        }
-
-        entries
-    }
-
     fn build_manifest_and_spine(
         &self,
         settings: &TemplateSettings,
@@ -641,6 +580,72 @@ impl EpubBuilder {
 ///
 /// `page_005.xhtml` はそのまま残るので、本文の `[jump:5]` は割ったあとも
 /// 同じところへ着く。番号を振り直していたら、長い作品ほどリンクがずれた。
+/// 目次の項目。書き出しとテンプレートのプレビューが同じものを使う。
+pub(crate) fn nav_entries(manifest: &EpubManifest, settings: &TemplateSettings) -> Vec<NavEntry> {
+    let mut entries = Vec::new();
+    let mut order = 0u32;
+
+    if settings.include_info_page {
+        order += 1;
+        entries.push(NavEntry {
+            id: "info".into(),
+            order,
+            href: "text/info.xhtml".into(),
+            title: settings
+                .strings
+                .get("INFO_TITLE")
+                .cloned()
+                .unwrap_or_else(|| "作品情報".into()),
+            children: Vec::new(),
+        });
+    }
+
+    for page in &manifest.content.pages {
+        order += 1;
+        let page_order = order;
+        let href = format!("text/{}", page_filename(page.order, page.part));
+        let mut children = Vec::new();
+        if settings.chapter_toc {
+            // 見出しがページの題を兼ねているときは、目次に二度出さない。
+            let skip_first = page
+                .chapters
+                .first()
+                .is_some_and(|chapter| Some(&chapter.title) == page.title.as_ref());
+            for chapter in page.chapters.iter().skip(usize::from(skip_first)) {
+                order += 1;
+                children.push(NavEntry {
+                    id: chapter.id.clone(),
+                    order,
+                    href: format!("{}#{}", href, chapter.id),
+                    title: chapter.title.clone(),
+                    children: Vec::new(),
+                });
+            }
+        }
+        entries.push(NavEntry {
+            id: page_manifest_id(page),
+            order: page_order,
+            href,
+            title: page
+                .title
+                .clone()
+                .unwrap_or_else(|| format!("ページ {}", page.order)),
+            children,
+        });
+    }
+
+    entries
+}
+
+/// 目次の「本文の始まり」が指す、最初のページの場所。
+pub(crate) fn first_page_href(manifest: &EpubManifest) -> Option<String> {
+    manifest
+        .content
+        .pages
+        .first()
+        .map(|page| format!("text/{}", page_filename(page.order, page.part)))
+}
+
 fn page_filename(order: u32, part: u32) -> String {
     if part == 0 {
         format!("page_{:03}.xhtml", order)
@@ -1143,6 +1148,30 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
+    /// 書き出しとテンプレートのプレビューは同じ目次を使う。分けたページは分けた
+    /// ファイル名を指し、ページの題を兼ねる最初の見出しは二度出さない。
+    #[test]
+    fn nav_entries_name_split_pages_and_skip_a_heading_that_repeats_the_page_title() {
+        let mut manifest = hostile_manifest();
+        manifest.content.pages[1].order = 1;
+        manifest.content.pages[1].part = 1;
+        let settings = TemplateSettings {
+            include_info_page: false,
+            chapter_toc: true,
+            ..TemplateSettings::default()
+        };
+        let entries = nav_entries(&manifest, &settings);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].href, "text/page_001.xhtml");
+        assert!(entries[0].children.is_empty());
+        assert_eq!(entries[1].href, "text/page_001_2.xhtml");
+        assert_eq!(entries[1].id, "page-001-2");
+        assert_eq!(
+            first_page_href(&manifest).as_deref(),
+            Some("text/page_001.xhtml")
+        );
+    }
+
     #[test]
     fn nested_ncx_entries_have_a_strict_play_order() {
         let mut manifest = hostile_manifest();
@@ -1155,7 +1184,7 @@ mod tests {
             TemplateSettings::default(),
             ImageCompressOptions::default(),
         );
-        let entries = builder.nav_entries(&TemplateSettings::default());
+        let entries = nav_entries(&builder.manifest, &TemplateSettings::default());
         let orders: Vec<u32> = entries
             .iter()
             .flat_map(|entry| {
