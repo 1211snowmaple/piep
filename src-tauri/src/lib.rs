@@ -40,6 +40,7 @@ pub mod server;
 mod smoke_test;
 mod source_assets;
 mod source_time;
+mod work_url;
 
 use std::path::Path;
 use std::sync::Arc;
