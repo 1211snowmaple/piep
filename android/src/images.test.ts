@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { PcWork } from "./pcApi";
 
+vi.mock("@shared/mobileApi", () => ({ SEARCH_SOURCES: ["fanbox"] }));
+
 vi.mock("@tauri-apps/api/core", () => ({
   isTauri: () => true,
   convertFileSrc: (path: string) => `http://pcimg.localhost/${path}`,
@@ -20,6 +22,13 @@ async function load() {
   } as never);
   return import("./images");
 }
+
+it("プロフィール画像の対象は表紙プロトコルと同じ取得元に従う", async () => {
+  const { hasProfileImages } = await import("./images");
+  expect(hasProfileImages("fanbox")).toBe(true);
+  expect(hasProfileImages("pixiv")).toBe(false);
+  expect(hasProfileImages("")).toBe(false);
+});
 
 it("同じ作品でも接続を変えたら、WebView の古い画像キャッシュを使わない", async () => {
   const images = await load();

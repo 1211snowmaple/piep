@@ -16,9 +16,9 @@ use axum::{
     Extension,
 };
 use piep_mobile_api::{
-    MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail, MobileCollectionMember,
-    MobileCollectionPage, MobileEntity, MobileEntityDetail, MobileEntityPage,
-    MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
+    valid_entity_key, MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail,
+    MobileCollectionMember, MobileCollectionPage, MobileEntity, MobileEntityDetail,
+    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -56,10 +56,7 @@ fn this_library(ctx: &Context, library: Id) -> Result<(), ApiError> {
 
 /// 取得元と ID。空や長すぎるものは棚に無いのと同じに扱う。
 fn valid_key(provider: &str, key: &str) -> bool {
-    !provider.is_empty()
-        && provider.len() <= 128
-        && !key.is_empty()
-        && key.chars().count() <= MAX_TEXT_CHARS
+    !provider.is_empty() && provider.len() <= 128 && valid_entity_key(key)
 }
 
 fn text(value: Option<String>) -> Result<String, ApiError> {
@@ -119,6 +116,18 @@ fn offset_cursor(offset: usize) -> Option<String> {
 /// 画像のファイルの識別子（16 進の 64 文字）。
 fn file(hex: &str) -> Option<Fingerprint> {
     Fingerprint::parse(hex).ok()
+}
+
+#[cfg(test)]
+#[test]
+fn group_key_follows_search_contract_without_limiting_shelf_providers() {
+    let key = "海".repeat(piep_mobile_api::MAX_KEY_CHARS);
+    assert!(valid_key("other", &key));
+    assert!(!valid_key("other", &(key.clone() + "海")));
+    assert!(!valid_key("other", ""));
+    assert!(valid_key(&"a".repeat(128), &key));
+    assert!(!valid_key(&"a".repeat(129), &key));
+    assert!(!valid_key("", &key));
 }
 
 #[cfg(test)]
