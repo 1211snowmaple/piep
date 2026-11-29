@@ -7,6 +7,7 @@ use crate::library::{
     WorkFilter, WorkListQuery,
 };
 use crate::library_view::VersionView;
+use piep_mobile_api::MobileEntitySort;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -75,35 +76,6 @@ pub struct SeriesFacet {
     pub total_media: u64,
     /// 作者の改稿を保存した数（修復の版は数えない）。
     pub total_revisions: u64,
-}
-
-/// 作者のシリーズを並べる鍵。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SeriesSort {
-    WorkCount,
-    /// 中の作品の最も新しい保存日。
-    Saved,
-    /// 中の作品の最も新しい公開日。
-    Published,
-    /// 中の作品の最も新しい更新日。
-    Updated,
-    Name,
-    /// 中の作品の合計の文字数。
-    Length,
-    /// 中の作品の合計の容量。
-    Size,
-    /// 中の作品の合計の添付数。
-    Media,
-    /// 中の作品の改稿の合計。
-    Version,
-}
-
-impl SeriesSort {
-    /// 向きを指さないときの向き（名前だけ昇順）。
-    pub fn ascending_by_default(self) -> bool {
-        self == Self::Name
-    }
 }
 
 /// 作者のシリーズの一ページ。続きは `next` を `offset` に渡す。
@@ -378,7 +350,7 @@ impl Library {
         &self,
         person: LibraryId,
         query: &str,
-        sort: SeriesSort,
+        sort: MobileEntitySort,
         ascending: bool,
         offset: usize,
         limit: usize,
@@ -500,19 +472,19 @@ impl Library {
         }
         let key = |item: &SeriesFacet| -> i64 {
             match sort {
-                SeriesSort::WorkCount => item.work_count as i64,
-                SeriesSort::Saved => item.latest_saved_at,
-                SeriesSort::Published => item.latest_published_at,
-                SeriesSort::Updated => item.latest_updated_at,
-                SeriesSort::Length => item.total_text_length as i64,
-                SeriesSort::Size => item.total_size as i64,
-                SeriesSort::Media => item.total_media as i64,
-                SeriesSort::Version => item.total_revisions as i64,
-                SeriesSort::Name => 0,
+                MobileEntitySort::WorkCount => item.work_count as i64,
+                MobileEntitySort::Saved => item.latest_saved_at,
+                MobileEntitySort::Published => item.latest_published_at,
+                MobileEntitySort::Updated => item.latest_updated_at,
+                MobileEntitySort::Length => item.total_text_length as i64,
+                MobileEntitySort::Size => item.total_size as i64,
+                MobileEntitySort::Media => item.total_media as i64,
+                MobileEntitySort::Version => item.total_revisions as i64,
+                MobileEntitySort::Name => 0,
             }
         };
         items.sort_by(|left, right| {
-            let primary = if sort == SeriesSort::Name {
+            let primary = if sort == MobileEntitySort::Name {
                 nocase(&left.name, &right.name)
             } else {
                 key(left).cmp(&key(right))

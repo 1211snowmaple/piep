@@ -1,8 +1,8 @@
-//! 携帯の一覧の条件と、その検査。
+//! 一覧の並べ方と、携帯の一覧の条件・検査。
 //!
 //! 携帯が組み、サーバーが受ける。どちらも同じ `validate` を通すので、送る前に断られる条件と
-//! サーバーで断られる条件が食い違わない。並べ方・日付の欄の名前は、デスクトップの棚の
-//! 並べ方（`WorkSort`・`DateField`）と同じ。
+//! サーバーで断られる条件が食い違わない。並べ方の名前と既定の向きは棚と共有する。
+//! 日付の欄の名前は棚の `DateField` と同じ。
 
 use serde::{Deserialize, Serialize};
 
@@ -17,8 +17,11 @@ pub const MAX_SEARCH_CURSOR_BYTES: usize = 4096;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MobileWorkSort {
+    /// 保存日（いまの改稿を初めて保存した日）。
     Saved,
+    /// 公開日。なければ保存日。
     Published,
+    /// 取得元の更新日。なければ公開日、保存日。
     Updated,
     Title,
     Author,
@@ -26,6 +29,7 @@ pub enum MobileWorkSort {
     Size,
     Media,
     Version,
+    /// 属するシリーズで最も小さい位置の順。同じ位置は公開日の順で、位置のない作品は後ろ。
     SeriesOrder,
 }
 
@@ -41,14 +45,28 @@ impl MobileWorkSort {
 #[serde(rename_all = "snake_case")]
 pub enum MobileEntitySort {
     WorkCount,
+    /// 中の作品の最も新しい保存日。
     Saved,
+    /// 中の作品の最も新しい公開日。
     Published,
+    /// 中の作品の最も新しい更新日。
     Updated,
     Name,
+    /// 中の作品の合計の文字数。
     Length,
+    /// 中の作品の合計の容量。
     Size,
+    /// 中の作品の合計の添付数。
     Media,
+    /// 中の作品の改稿の合計。
     Version,
+}
+
+impl MobileEntitySort {
+    /// 向きを指さないときの向き（名前だけ昇順）。
+    pub fn ascending_by_default(self) -> bool {
+        self == Self::Name
+    }
 }
 
 /// 日付の絞り込みに使う欄。
@@ -277,6 +295,53 @@ impl MobileSearchRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_sorts_keep_wire_names_and_default_directions() {
+        for (sort, name, ascending) in [
+            (MobileWorkSort::Saved, "saved", false),
+            (MobileWorkSort::Published, "published", false),
+            (MobileWorkSort::Updated, "updated", false),
+            (MobileWorkSort::Title, "title", true),
+            (MobileWorkSort::Author, "author", true),
+            (MobileWorkSort::Length, "length", false),
+            (MobileWorkSort::Size, "size", false),
+            (MobileWorkSort::Media, "media", false),
+            (MobileWorkSort::Version, "version", false),
+            (MobileWorkSort::SeriesOrder, "series_order", true),
+        ] {
+            let wire = serde_json::json!(name);
+            assert_eq!(serde_json::to_value(sort).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<MobileWorkSort>(wire).unwrap(),
+                sort
+            );
+            assert_eq!(sort.ascending_by_default(), ascending, "{name}");
+        }
+        for (sort, name, ascending) in [
+            (MobileEntitySort::WorkCount, "work_count", false),
+            (MobileEntitySort::Saved, "saved", false),
+            (MobileEntitySort::Published, "published", false),
+            (MobileEntitySort::Updated, "updated", false),
+            (MobileEntitySort::Name, "name", true),
+            (MobileEntitySort::Length, "length", false),
+            (MobileEntitySort::Size, "size", false),
+            (MobileEntitySort::Media, "media", false),
+            (MobileEntitySort::Version, "version", false),
+        ] {
+            let wire = serde_json::json!(name);
+            assert_eq!(serde_json::to_value(sort).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<MobileEntitySort>(wire).unwrap(),
+                sort
+            );
+            assert_eq!(sort.ascending_by_default(), ascending, "{name}");
+        }
+        assert!(serde_json::from_value::<MobileWorkSort>(serde_json::json!("relevance")).is_err());
+        assert!(
+            serde_json::from_value::<MobileEntitySort>(serde_json::json!("relevance")).is_err()
+        );
+    }
 
     fn parse(value: serde_json::Value) -> MobileSearchRequest {
         serde_json::from_value(value).expect("request")

@@ -12,11 +12,12 @@ use crate::library::{
     Fingerprint, Library, LibraryId, NeighborKind, ResourceScope, WorkCard, WorkFilter,
     WorkListQuery,
 };
-use crate::library_entity::{EntityHead, SeriesFacetPage, SeriesSort, TagCount};
+use crate::library_entity::{EntityHead, SeriesFacetPage, TagCount};
 use crate::library_entity_list::{CollectionSummary, EntityListPage, EntityRow, EntityScope};
 use crate::library_search::{parse_query, SearchDecoration, SearchMatch, SearchPage, TextSearch};
 use crate::library_view::{MediaView, RenderedDocument, VersionView};
 use crate::models::{ReaderOutlineEntry, ReaderSearchHit};
+use piep_mobile_api::MobileEntitySort;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -1015,13 +1016,13 @@ pub async fn shelf_person_series(
     state: State<'_, Arc<Shelf>>,
     person: LibraryId,
     query: Option<String>,
-    sort: Option<SeriesSort>,
+    sort: Option<MobileEntitySort>,
     order: Option<String>,
     offset: Option<usize>,
     limit: usize,
 ) -> Result<SeriesFacetPage, String> {
     let state = Arc::clone(&state);
-    let sort = sort.unwrap_or(SeriesSort::Published);
+    let sort = sort.unwrap_or(MobileEntitySort::Published);
     let ascending = match order.as_deref() {
         Some("asc") => true,
         Some("desc") => false,
@@ -1079,14 +1080,14 @@ pub async fn shelf_entities(
     mut filter: WorkFilter,
     series: Option<SeriesKey>,
     scope: Option<EntityScope>,
-    sort: Option<SeriesSort>,
+    sort: Option<MobileEntitySort>,
     order: Option<String>,
     offset: Option<usize>,
     limit: usize,
 ) -> Result<EntityListPage, String> {
     let state = Arc::clone(&state);
     let kind = entity_kind(&kind)?;
-    let sort = sort.unwrap_or(SeriesSort::WorkCount);
+    let sort = sort.unwrap_or(MobileEntitySort::WorkCount);
     let ascending = match order.as_deref() {
         Some("asc") => true,
         Some("desc") => false,

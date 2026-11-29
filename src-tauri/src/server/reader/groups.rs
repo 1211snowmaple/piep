@@ -9,18 +9,16 @@ use super::{
 };
 use crate::library::protocol::Id;
 use crate::library::{EntityKind, Fingerprint, LibraryId, WorkFilter};
-use crate::library_entity::SeriesSort;
 use crate::library_entity_list::{CollectionSummary, EntityRow, EntityScope};
 use axum::{
     extract::{Path, Query, State},
     response::Response,
     Extension,
 };
-use piep_mobile_api::MobileEntitySort;
 use piep_mobile_api::{
     MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail, MobileCollectionMember,
     MobileCollectionPage, MobileEntity, MobileEntityDetail, MobileEntityPage,
-    MobileEntitySeriesPage, MobileFacet,
+    MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -72,29 +70,12 @@ fn text(value: Option<String>) -> Result<String, ApiError> {
     Ok(value)
 }
 
-/// 携帯の作者・シリーズの並べ方を棚の並べ方にする。名前は同じ。
-fn entity_sort(sort: MobileEntitySort) -> SeriesSort {
-    match sort {
-        MobileEntitySort::WorkCount => SeriesSort::WorkCount,
-        MobileEntitySort::Saved => SeriesSort::Saved,
-        MobileEntitySort::Published => SeriesSort::Published,
-        MobileEntitySort::Updated => SeriesSort::Updated,
-        MobileEntitySort::Name => SeriesSort::Name,
-        MobileEntitySort::Length => SeriesSort::Length,
-        MobileEntitySort::Size => SeriesSort::Size,
-        MobileEntitySort::Media => SeriesSort::Media,
-        MobileEntitySort::Version => SeriesSort::Version,
-    }
-}
-
 /// 並べる鍵と向き。向きを省くと鍵ごとの既定（名前だけ昇順）。
-fn sort(sort: Option<&str>, order: Option<&str>) -> Result<(SeriesSort, bool), ApiError> {
+fn sort(sort: Option<&str>, order: Option<&str>) -> Result<(MobileEntitySort, bool), ApiError> {
     let sort = match sort {
-        None => SeriesSort::WorkCount,
-        Some(value) => entity_sort(
-            serde_json::from_value(serde_json::Value::String(value.to_owned()))
-                .map_err(|_| invalid())?,
-        ),
+        None => MobileEntitySort::WorkCount,
+        Some(value) => serde_json::from_value(serde_json::Value::String(value.to_owned()))
+            .map_err(|_| invalid())?,
     };
     let ascending = match order {
         None => sort.ascending_by_default(),
@@ -358,7 +339,7 @@ async fn detail(
         let person = kind == EntityKind::Person;
         let series_count = if person {
             let page = library
-                .person_series(head.id, "", SeriesSort::WorkCount, false, 0, 1)
+                .person_series(head.id, "", MobileEntitySort::WorkCount, false, 0, 1)
                 .map_err(library_error)?;
             Some(count(page.total as u64))
         } else {

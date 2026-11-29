@@ -1,5 +1,6 @@
 use super::*;
 use crate::library::{Capture, SortValue, WorkCursor, WorkSort};
+use piep_mobile_api::MobileWorkSort;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 
@@ -206,7 +207,7 @@ fn the_series_order_follows_positions_then_dates_across_pages() {
         .unwrap()
         .unwrap();
     let mut query = WorkListQuery {
-        sort: WorkSort::SeriesOrder,
+        sort: WorkSort::Field(MobileWorkSort::SeriesOrder),
         descending: false,
         limit: 2,
         filter: WorkFilter {
@@ -258,7 +259,7 @@ fn an_authors_series_are_aggregated_filtered_sorted_and_paged() {
         .unwrap()
         .unwrap();
     let page = library
-        .person_series(person, "", SeriesSort::Published, false, 0, 10)
+        .person_series(person, "", MobileEntitySort::Published, false, 0, 10)
         .unwrap();
     assert_eq!(page.total, 2);
     assert_eq!(page.next, None);
@@ -277,31 +278,31 @@ fn an_authors_series_are_aggregated_filtered_sorted_and_paged() {
     assert_eq!(page.items[1].is_concluded, None);
     // 名前は既定で昇順、ASCII は大文字小文字を区別しない。
     let named = library
-        .person_series(person, "", SeriesSort::Name, true, 0, 10)
+        .person_series(person, "", MobileEntitySort::Name, true, 0, 10)
         .unwrap();
     assert_eq!(named.items[0].external_key, "s2");
     // 作品の多い順。
     let counted = library
-        .person_series(person, "", SeriesSort::WorkCount, true, 0, 10)
+        .person_series(person, "", MobileEntitySort::WorkCount, true, 0, 10)
         .unwrap();
     assert_eq!(counted.items[0].external_key, "s2");
     // 名前か説明に語を含むもの。
     let found = library
-        .person_series(person, "あらす", SeriesSort::Published, false, 0, 10)
+        .person_series(person, "あらす", MobileEntitySort::Published, false, 0, 10)
         .unwrap();
     assert_eq!(found.total, 1);
     assert_eq!(found.items[0].external_key, "s1");
     let found = library
-        .person_series(person, "S2 の", SeriesSort::Published, false, 0, 10)
+        .person_series(person, "S2 の", MobileEntitySort::Published, false, 0, 10)
         .unwrap();
     assert_eq!(found.items[0].external_key, "s2");
     // ページを分けても同じ並び。
     let head = library
-        .person_series(person, "", SeriesSort::Published, false, 0, 1)
+        .person_series(person, "", MobileEntitySort::Published, false, 0, 1)
         .unwrap();
     assert_eq!(head.next, Some(1));
     let tail = library
-        .person_series(person, "", SeriesSort::Published, false, 1, 1)
+        .person_series(person, "", MobileEntitySort::Published, false, 1, 1)
         .unwrap();
     assert_eq!(head.items[0].external_key, "s1");
     assert_eq!(tail.items[0].external_key, "s2");
