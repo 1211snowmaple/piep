@@ -35,8 +35,7 @@ body {
 code,
 kbd,
 samp,
-pre,
-.break-anywhere {
+pre {
   overflow-wrap: anywhere;
 }
 
@@ -238,16 +237,6 @@ textarea { scrollbar-gutter: stable; }
   outline-offset: 2px;
 }
 
-.shortcut-key {
-  padding: 2px 6px;
-  border: 1px solid light-dark(#d8dde4, #343c48);
-  border-radius: 5px;
-  color: var(--mantine-color-dimmed);
-  background: light-dark(#fff, #202630);
-  font-size: 10px;
-  line-height: 1.3;
-}
-
 .page {
   box-sizing: border-box;
   min-width: 0;
@@ -289,13 +278,6 @@ textarea { scrollbar-gutter: stable; }
   clip: rect(0, 0, 0, 0) !important;
   white-space: nowrap !important;
   border: 0 !important;
-}
-
-.surface {
-  border: 1px solid light-dark(#e2e7ed, #252c37);
-  border-radius: var(--mantine-radius-lg);
-  background: light-dark(rgb(255 255 255 / 92%), rgb(18 23 31 / 94%));
-  box-shadow: light-dark(0 1px 2px rgb(14 29 48 / 3%), 0 1px 2px rgb(0 0 0 / 12%));
 }
 
 .surface--interactive {
@@ -394,27 +376,6 @@ textarea { scrollbar-gutter: stable; }
   opacity: 0.075;
 }
 .stat-card .mantine-ThemeIcon-root { width: 27px; height: 27px; min-width: 27px; min-height: 27px; }
-
-.cover-placeholder {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  color: white;
-  background:
-    radial-gradient(circle at 24% 18%, rgb(255 255 255 / 28%), transparent 26%),
-    linear-gradient(145deg, var(--cover-a, #279cff), var(--cover-b, #0869c5));
-}
-
-.cover-placeholder::after {
-  position: absolute;
-  inset: auto -18% -35% 28%;
-  height: 72%;
-  border: 1px solid rgb(255 255 255 / 20%);
-  border-radius: 50%;
-  content: "";
-}
 
 /* 表紙の形。**表紙を置く枠は、どこでもこれを使う。**
    pixiv が返す表紙は 240x338（0.710）でほぼ揃っている（棚の 400 枚を数えたら
@@ -520,8 +481,7 @@ textarea { scrollbar-gutter: stable; }
 }
 
 .line-clamp-1,
-.line-clamp-2,
-.line-clamp-3 {
+.line-clamp-2 {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -545,7 +505,6 @@ textarea { scrollbar-gutter: stable; }
   padding: 3px 0;
 }
 .line-clamp-2 { -webkit-line-clamp: 2; }
-.line-clamp-3 { -webkit-line-clamp: 3; }
 
 /* Folded prose. The clamp is an attribute rather than a class so the same
    element can carry a caption's own styling and be expanded in place, and the
@@ -1498,40 +1457,6 @@ textarea { scrollbar-gutter: stable; }
 
 .quick-save-input--error { border-color: var(--mantine-color-red-6); }
 
-.hero-art {
-  position: relative;
-  min-height: 250px;
-}
-
-.hero-art__book {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  left: 50%;
-  display: grid;
-  width: 142px;
-  height: 142px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 52%);
-  border-radius: 42px;
-  color: white;
-  background: linear-gradient(145deg, #289eff, #0b69c6 64%, #86b918);
-  box-shadow: 0 26px 64px rgb(8 91 164 / 28%);
-  transform: translate(-50%, -50%) rotate(-5deg);
-}
-
-.hero-art__orbit {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  border: 1px solid light-dark(rgb(13 134 244 / 20%), rgb(89 184 255 / 20%));
-  border-radius: 50%;
-  transform: translate(-50%, -50%) rotate(-16deg);
-}
-
-.hero-art__orbit--one { width: 250px; height: 132px; }
-.hero-art__orbit--two { width: 320px; height: 190px; transform: translate(-50%, -50%) rotate(26deg); }
-
 /* Fixed column counts clipped the card contents on narrow windows, so the
    dashboard grid tracks the same intrinsic card width as the library grid. */
 .work-grid {
@@ -1989,8 +1914,6 @@ textarea { scrollbar-gutter: stable; }
 .asset-card__badge { position: absolute; top: 7px; right: 7px; }
 .asset-card__meta { padding: 8px 10px 9px; }
 .asset-card__name { white-space: normal; overflow-wrap: anywhere; }
-/* Title and body share one left edge; Mantine indents the message by default. */
-.work-note .mantine-Alert-message { margin-left: 0; padding-left: 0; }
 /* 本体の丸めと切り抜きは、窓ぜんぶに効く規則が引き受けるようになった。
    ここに残すのは、この窓だけ角を一段大きく取ること。 */
 .asset-preview-modal { border-radius: var(--mantine-radius-lg); }
@@ -2866,29 +2789,6 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 999px;
 }
 
-/* The mode picker heads the sidebar because it decides what the rest of the
-   sidebar lists. It reads as a control rather than another destination: a
-   filled well with a chevron, not a nav row. */
-.mode-picker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 10px;
-  border-radius: var(--mantine-radius-md);
-  border: 1px solid light-dark(#dce3ea, #29323d);
-  background: light-dark(#f1f5f9, #182029);
-  color: light-dark(#1d2530, #e4ebf3);
-  transition: background 120ms ease, border-color 120ms ease;
-}
-
-.mode-picker:hover { background: light-dark(#e7eef6, #1e2833); border-color: light-dark(#c8d4e0, #36424f); }
-.mode-picker:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 1px; }
-.mode-picker > svg:first-child { flex: none; color: var(--mantine-color-piep-6); }
-.mode-picker__chevron { margin-left: auto; flex: none; opacity: 0.55; }
-
-.mode-picker[data-railed] { justify-content: center; padding: 8px 0; }
-
 /* In the rail every saved search would otherwise wear the same bookmark icon.
    Its initial is the only thing at 18px that tells them apart. */
 .saved-search-mark {
@@ -3170,10 +3070,6 @@ textarea { scrollbar-gutter: stable; }
   .selection-bar__actions { justify-content: flex-end; }
 }
 
-@media (max-width: 58em) {
-  .hero-art { min-height: 190px; }
-}
-
 @media (max-width: 40em) {
   .page {
     --page-padding: 16px;
@@ -3392,8 +3288,6 @@ textarea { scrollbar-gutter: stable; }
 .collection-hero { overflow: hidden; }
 .collection-hero__cover { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .collection-member-toolbar { min-height: 34px; }
-.collections-panel__intro { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.suggestion-inbox--quiet { min-height: 30px; margin-top: -4px; }
 
 .collection-members { display: flex; flex-direction: column; gap: 10px; }
 .collection-members--gallery {
@@ -3471,7 +3365,6 @@ textarea { scrollbar-gutter: stable; }
 
 @media (max-width: 620px) {
   .collections-panel__header { align-items: stretch; flex-direction: column; }
-  .collections-panel__intro { white-space: normal; }
   .collection-hero > .mantine-Group-root { align-items: flex-start; flex-wrap: wrap; }
   .collection-cover--detail { width: 88px; }
   .collection-members--gallery { grid-template-columns: minmax(0, 1fr); }
@@ -3494,15 +3387,6 @@ textarea { scrollbar-gutter: stable; }
 .collection-cover-pick__item { border-radius: 7px; outline: 2px solid transparent; outline-offset: 2px; }
 .collection-cover-pick__item[data-selected] { outline-color: var(--mantine-color-piep-6); }
 
-/* ---- 見つかったまとまり ---------------------------------------------------
-   束の候補は、題名の行だけでは判断できない。知っている束かどうかは表紙で
-   分かるので、まず表紙を並べる。マスを押すとその作品だけ束から外れる。 */
-
-.suggestion-grid {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-}
 /* 束へ足す候補の一行。外した作品は薄くなるが、消えはしない — 戻せることが
    見えていなければ、外すのは取り消せない操作に見える。 */
 .addition-row {
@@ -3573,7 +3457,6 @@ textarea { scrollbar-gutter: stable; }
   overflow-y: auto;
 }
 
-.suggestion-members { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .suggestion-member {
   display: flex;
   align-items: center;
