@@ -120,5 +120,6 @@ CSS 側の受け皿（`.illustration` の余白と改ページ抑止、`.caption
 - `epub::builder::tests::every_builtin_template_renders_its_own_front_matter`
   — 3テンプレートを実際に組んで内部検証を通す
 - `cargo run --example epub_specimen -- <出力先>`
-  — 情報ページを1枚の HTML に書き出してブラウザで見る
+  — 情報ページを組み込みテンプレートごとに1枚の HTML に書き出してブラウザで見る。
+  アプリと同じ組み込みテンプレートの解決規則で読み、編集したテンプレートは参照しない
 - アプリ内の `validate_epub_file`

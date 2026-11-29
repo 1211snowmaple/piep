@@ -651,9 +651,7 @@ pub async fn pc_entity_detail(
     key: String,
 ) -> Result<MobileEntityDetail, ClientError> {
     let kind = kind_path(&kind)?;
-    if !super::valid_entity_identity(&source, &key) {
-        return Err(ClientError::remote());
-    }
+    super::validate_entity_identity(&source, &key)?;
     let endpoint = format!(
         "/api/libraries/{}/{kind}/detail?{}",
         library.library_id.get(),
@@ -685,8 +683,8 @@ pub async fn pc_entity_series(
     sort: Option<String>,
     order: Option<String>,
 ) -> Result<MobileEntitySeriesPage, ClientError> {
-    if !super::valid_entity_identity(&source, &key)
-        || text.chars().count() > 200
+    super::validate_entity_identity(&source, &key)?;
+    if text.chars().count() > 200
         || cursor.as_ref().is_some_and(|cursor| {
             cursor.is_empty() || cursor.len() > 7 || !cursor.bytes().all(|b| b.is_ascii_digit())
         })

@@ -45,7 +45,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { demoFacets, searchDemoWorks } from "@/mocks/demoData";
-import { errorMessage, formatNumber } from "@/lib/format";
+import { contentTypeLabel, errorMessage, formatNumber } from "@/lib/format";
 import { ProviderMark } from "@/lib/providers";
 import { scrollViewportToTop } from "@/lib/scroll";
 import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
@@ -1567,7 +1567,7 @@ export default function LibraryPage() {
               <Text size="xs" c="dimmed" fw={600}>適用中</Text>
               {tab === "works" && versionScope === "all" && <FilterChip label="検索対象: 過去版も" onRemove={() => writeUrl({ versionScope: "current" })} />}
               {filters.sources.map((source) => <FilterChip key={source} label={source} onRemove={() => setFilters({ ...filters, sources: filters.sources.filter((item) => item !== source) })} />)}
-              {filters.contentType && <FilterChip label={`種別: ${contentTypeName(filters.contentType)}`} onRemove={() => setFilters({ ...filters, contentType: null })} />}
+              {filters.contentType && <FilterChip label={`種別: ${contentTypeLabel(filters.contentType)}`} onRemove={() => setFilters({ ...filters, contentType: null })} />}
               {filters.favorite && <FilterChip label="お気に入り" onRemove={() => setFilters({ ...filters, favorite: false })} />}
               {filters.readingOnly && <FilterChip label="読みかけ" onRemove={() => setFilters({ ...filters, readingOnly: false })} />}
               {filters.excludeFavorite && <FilterChip label="お気に入り以外" onRemove={() => setFilters({ ...filters, excludeFavorite: false })} />}
@@ -1753,7 +1753,7 @@ export default function LibraryPage() {
           runtime={runtime}
           authors={facets.data?.authors ?? []}
           tags={facets.data?.tags ?? []}
-          contentTypes={facets.data?.contentTypes.map((item) => ({ value: item.name, label: `${contentTypeName(item.name)} (${formatNumber(item.count)})` })) ?? []}
+          contentTypes={facets.data?.contentTypes.map((item) => ({ value: item.name, label: `${contentTypeLabel(item.name)} (${formatNumber(item.count)})` })) ?? []}
           onApply={(nextFilters, nextScope, nextVersionScope) => { writeUrl({ filters: nextFilters, entityScope: nextScope, versionScope: nextVersionScope }); filterDrawer.close(); }}
         />
       </Modal>
@@ -2074,13 +2074,6 @@ function facetMatches(facets: FacetCount[], query: string, limit: number) {
       || left.index - right.index)
     .slice(0, limit)
     .map((match) => match.facet);
-}
-
-function contentTypeName(value: string) {
-  if (value === "novel") return "小説";
-  if (value === "article") return "記事";
-  if (value === "image") return "画像";
-  return value;
 }
 
 function assetFilterName(value: LibraryAssetFilter) {
@@ -2495,9 +2488,9 @@ function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, c
     { id: "asset:no_assets", label: "添付がない作品", detail: "内容・ファイル", keywords: "添付なし 画像なし", active: draft.assetFilter === "no_assets" },
     ...contentTypes.map((item) => ({
       id: `content:${item.value}`,
-      label: `${contentTypeName(item.value)}のみ`,
+      label: `${contentTypeLabel(item.value)}のみ`,
       detail: "コンテンツ種別",
-      keywords: `${item.value} ${contentTypeName(item.value)} コンテンツ 種別`,
+      keywords: `${item.value} ${contentTypeLabel(item.value)} コンテンツ 種別`,
       active: draft.contentType === item.value,
     })),
   ], [activeSection, contentTypes, draft.acquisitionFilter, draft.assetFilter, draft.contentType, draft.coverFilter, draft.editFilter, draft.favorite, draft.excludeFavorite, draft.readingOnly, draft.revisionFilter, draft.seriesFilter, draft.sources, draft.tagMode, draft.watch, entityTab, versionScopeDraft]);

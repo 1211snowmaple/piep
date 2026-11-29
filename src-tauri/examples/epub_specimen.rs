@@ -9,8 +9,7 @@
 //! （テンプレートの色は prefers-color-scheme に追随する）。
 
 use piep_lib::epub::intermediate::*;
-use piep_lib::epub::template::{builtin_file_content, DefaultTemplates, EpubRenderer};
-use std::collections::HashMap;
+use piep_lib::epub::template::{load_builtin_template, EpubRenderer, BUILTIN_TEMPLATES};
 use std::path::PathBuf;
 
 /// 表紙の実物は要らない。枠だけの SVG を data URI で埋める。
@@ -18,33 +17,6 @@ const COVER_PLACEHOLDER: &str = "data:image/svg+xml;utf8,\
 <svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 420'>\
 <rect width='300' height='420' fill='%23ececea'/>\
 <text x='150' y='215' font-size='18' fill='%23888' text-anchor='middle'>表紙画像</text></svg>";
-
-fn contents_for(template_name: &str) -> HashMap<String, String> {
-    let mut contents: HashMap<String, String> = DefaultTemplates::get_all()
-        .into_iter()
-        .map(|(filename, _)| {
-            let body = builtin_file_content(template_name, filename)
-                .unwrap_or_else(|| panic!("{template_name}/{filename} がありません"));
-            (filename.to_string(), body.to_string())
-        })
-        .collect();
-    let base = contents["_base_style.css.j2"].clone();
-    let style = contents["style.css.j2"].replace("{% include \"_base_style.css.j2\" %}", &base);
-    contents.insert("style.css.j2".into(), style);
-    contents
-}
-
-fn settings_for(template_name: &str) -> TemplateSettings {
-    use piep_lib::epub::template::{FanboxTemplates, PixivTemplates};
-    let json = match template_name {
-        "pixiv" => PixivTemplates::settings(),
-        "fanbox" => FanboxTemplates::settings(),
-        _ => DefaultTemplates::settings(),
-    };
-    serde_json::from_str::<TemplateSettings>(json)
-        .expect("template.json")
-        .normalized()
-}
 
 fn sample(source: &str) -> EpubManifest {
     let pixiv = source == "pixiv";
@@ -144,14 +116,15 @@ fn main() -> Result<(), String> {
     );
     std::fs::create_dir_all(&out_dir).map_err(|error| error.to_string())?;
 
-    for template_name in ["default", "pixiv", "fanbox"] {
+    for &template_name in BUILTIN_TEMPLATES {
         let source = if template_name == "fanbox" {
             "fanbox"
         } else {
             "pixiv"
         };
         let manifest = sample(source);
-        let renderer = EpubRenderer::new(contents_for(template_name), settings_for(template_name));
+        let (contents, settings) = load_builtin_template(template_name)?;
+        let renderer = EpubRenderer::new(contents, settings);
         let css = renderer.render_style(&manifest)?;
         let info = renderer.render_info_page(&manifest, Some(COVER_PLACEHOLDER))?;
 

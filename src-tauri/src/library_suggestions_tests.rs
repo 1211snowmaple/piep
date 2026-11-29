@@ -300,6 +300,111 @@ fn additions_and_names_are_proposed_from_the_collection_on_the_shelf() {
 }
 
 #[test]
+fn collection_suggestions_match_the_baseline() {
+    let (_temp, library) = shelf();
+    let first = save(
+        &library,
+        "101",
+        "雨の街を旅する手紙の物語 前編",
+        &next_link("102"),
+    );
+    save(
+        &library,
+        "102",
+        "雨の街を旅する手紙の物語 中編",
+        &next_link("103"),
+    );
+    save(
+        &library,
+        "103",
+        "雨の街を旅する手紙の物語 後編",
+        "おしまい。",
+    );
+    save(
+        &library,
+        "104",
+        "【お知らせ】雨の街を旅する手紙の物語",
+        &next_link("101"),
+    );
+    let collection = LibraryId::now_v7();
+    library
+        .edit_collection(
+            LibraryId::now_v7(),
+            collection,
+            CollectionEdit::Create {
+                title: "雨の束".into(),
+                description: None,
+                ordered: true,
+                works: vec![first],
+            },
+        )
+        .unwrap();
+    let corpus = ShelfSuggestions::load(&library).unwrap();
+
+    // 共通化前の候補・順序・根拠。リンクのある告知も候補から外れる。
+    let seed =
+        crate::analysis::seed_suggestion_plan(&corpus, &[corpus.id_of(first).unwrap()], None)
+            .unwrap();
+    assert_eq!(seed.evidence_summary, "本文のリンクで3作がつながっています");
+    assert_eq!(
+        seed.members
+            .iter()
+            .map(|member| (member.source_id.as_str(), member.evidence[0].label.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("101", "選択した基準作品"),
+            ("102", "本文・キャプションの直接リンク（continues_to）"),
+            ("103", "本文のリンクを2回たどってつながる"),
+        ]
+    );
+
+    let additions =
+        crate::analysis::collection_additions(&corpus, &collection.to_string()).unwrap();
+    assert_eq!(additions.eligible_count, 2);
+    assert_eq!(
+        additions
+            .candidates
+            .iter()
+            .map(|work| (
+                work.source_id.as_str(),
+                work.reason.as_str(),
+                work.confidence
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "102",
+                "このコレクションの作品から、本文やキャプションでリンクされています",
+                0.94
+            ),
+            ("103", "同じ作者の、題名の付け方が同じ作品です", 0.88),
+        ]
+    );
+
+    // 走査では別版を同じ作品として畳み、本文が長い元の版を残す。
+    save(
+        &library,
+        "105",
+        "【サンプル】雨の街を旅する手紙の物語 前編",
+        "冒頭。",
+    );
+    let corpus = ShelfSuggestions::load(&library).unwrap();
+    let sweep = crate::analysis::sweep_plan(&corpus).unwrap();
+    assert_eq!(sweep.prepared.len(), 1);
+    let bundle = &sweep.prepared[0];
+    assert_eq!(bundle.track, "sequence");
+    assert_eq!(bundle.evidence, "本文のリンクで3作がつながっています");
+    assert_eq!(
+        bundle
+            .members
+            .iter()
+            .map(|member| member.source_id.as_str())
+            .collect::<Vec<_>>(),
+        ["101", "102", "103"]
+    );
+}
+
+#[test]
 fn the_working_tables_see_the_shelf_text() {
     let (_temp, library) = shelf();
     let [first, ..] = chain(&library);

@@ -60,37 +60,10 @@ const OVERSIZED_SERIES_CONFIDENCE: f64 = 0.60;
 
 /// 候補ひとつぶんの、根拠を持った採点結果。
 struct ScoredCandidate {
-    work: AdditionWork,
+    work: SuggestionWork,
     confidence: f64,
     reason: String,
     evidence: Vec<CollectionSuggestionEvidence>,
-}
-
-/// 追加候補を測るために要る、作品ひとつぶん。
-#[derive(Debug, Clone)]
-struct AdditionWork {
-    id: i64,
-    source: String,
-    source_id: String,
-    title: String,
-    author_name: String,
-    author_id: String,
-    cover_path: Option<String>,
-    text_length: i64,
-    published_at: String,
-    content_type: String,
-}
-
-impl AdditionWork {
-    /// 取得元をまたいで同じ作者を指す鍵。走査と同じ規則を使う。
-    fn author_key(&self) -> String {
-        let name = self.author_name.trim();
-        if name.is_empty() {
-            format!("{}:{}", self.source, self.author_id)
-        } else {
-            crate::search_engine::text::normalize_search_text(name)
-        }
-    }
 }
 
 /// 束にあとから入れるとよさそうな作品を探す（出どころは棚から組んだ作業用の表）。
@@ -116,7 +89,7 @@ pub(crate) fn collection_additions(
         ));
     }
 
-    let works = load_addition_works(&conn)?;
+    let works = load_suggestion_works(&conn, None)?;
     let member_id_set = member_ids.iter().copied().collect::<HashSet<_>>();
     let members = works
         .iter()
@@ -291,43 +264,11 @@ fn load_collection_shape(
 }
 
 /// 候補になりうる作品を、棚から一度に読む。
-fn load_addition_works(conn: &Connection) -> Result<Vec<AdditionWork>, String> {
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
-                    cover_path, text_length, COALESCE(source_created_at, saved_at, ''),
-                    content_type
-             FROM works",
-        )
-        .map_err(|e| format!("Failed to prepare addition works: {e}"))?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok(AdditionWork {
-                id: row.get(0)?,
-                source: row.get(1)?,
-                source_id: row.get(2)?,
-                title: row.get(3)?,
-                author_name: row.get(4)?,
-                author_id: row.get(5)?,
-                cover_path: row.get(6)?,
-                text_length: row.get(7)?,
-                published_at: row.get(8)?,
-                content_type: row.get(9)?,
-            })
-        })
-        .map_err(|e| format!("Failed to query addition works: {e}"))?;
-    let mut out = Vec::new();
-    for row in rows {
-        out.push(row.map_err(|e| format!("Failed to read addition works: {e}"))?);
-    }
-    Ok(out)
-}
-
 /// 近さを測る起点にするメンバー。多すぎる束からは等間隔に抜く。
 ///
 /// 先頭から24作を採ると、長い連載では「1話のあたりに似た作品」しか出てこない。
 /// 束の端から端までを代表させたいので、等間隔に散らす。
-fn pick_seed_members(members: &[AdditionWork]) -> Vec<AdditionWork> {
+fn pick_seed_members(members: &[SuggestionWork]) -> Vec<SuggestionWork> {
     if members.len() <= MAX_SEED_MEMBERS {
         return members.to_vec();
     }
@@ -365,8 +306,8 @@ struct MemberProfile {
 impl MemberProfile {
     fn load(
         conn: &Connection,
-        works: &[AdditionWork],
-        members: &[AdditionWork],
+        works: &[SuggestionWork],
+        members: &[SuggestionWork],
         member_ids: &[i64],
     ) -> Result<Self, String> {
         let member_json = serde_json::to_string(member_ids)
@@ -564,7 +505,7 @@ impl MemberProfile {
             .collect::<HashSet<_>>();
 
         Ok(Self {
-            author_keys: members.iter().map(AdditionWork::author_key).collect(),
+            author_keys: members.iter().map(SuggestionWork::author_key).collect(),
             family_keys: members
                 .iter()
                 .map(|work| collection_rules::family_match_key(&work.title))
@@ -585,11 +526,11 @@ impl MemberProfile {
         })
     }
 
-    fn rejected_against_members(&self, work: &AdditionWork) -> bool {
+    fn rejected_against_members(&self, work: &SuggestionWork) -> bool {
         self.rejected.contains(&work.id)
     }
 
-    fn shared_tags(&self, work: &AdditionWork) -> usize {
+    fn shared_tags(&self, work: &SuggestionWork) -> usize {
         self.tags_by_work
             .get(&work.id)
             .map(|tags| {
@@ -601,21 +542,21 @@ impl MemberProfile {
     }
 
     /// 読む単位として通るシリーズを共有しているか。
-    fn shares_series(&self, work: &AdditionWork) -> bool {
+    fn shares_series(&self, work: &SuggestionWork) -> bool {
         self.series_by_work
             .get(&work.id)
             .is_some_and(|keys| keys.iter().any(|key| self.series_keys.contains(key)))
     }
 
     /// 「置き場」を共有しているだけか。近いことは近いが、それだけでは足せない。
-    fn shares_oversized_series(&self, work: &AdditionWork) -> bool {
+    fn shares_oversized_series(&self, work: &SuggestionWork) -> bool {
         self.series_by_work.get(&work.id).is_some_and(|keys| {
             keys.iter()
                 .any(|key| self.oversized_series_keys.contains(key))
         })
     }
 
-    fn shares_family(&self, work: &AdditionWork) -> bool {
+    fn shares_family(&self, work: &SuggestionWork) -> bool {
         let key = collection_rules::family_match_key(&work.title);
         if key.chars().count() < 9 {
             return false;
@@ -636,7 +577,7 @@ impl MemberProfile {
 /// 0.61 になった。下限 0.62 を割るので、**ほぼ確実な一作が黙って消えていた。**
 /// 根拠が二つある作品は、一つしかない作品より弱くなってはいけない。
 fn rule_confidence(
-    work: &AdditionWork,
+    work: &SuggestionWork,
     profile: &MemberProfile,
 ) -> Option<(f64, String, Vec<CollectionSuggestionEvidence>)> {
     let same_author = profile.author_keys.contains(&work.author_key());
@@ -829,8 +770,8 @@ mod tests {
         }
     }
 
-    fn work(id: i64, title: &str, author: &str) -> AdditionWork {
-        AdditionWork {
+    fn work(id: i64, title: &str, author: &str) -> SuggestionWork {
+        SuggestionWork {
             id,
             source: "pixiv".to_string(),
             source_id: id.to_string(),

@@ -19,7 +19,7 @@ fn evidence(kind: &str, label: String) -> CollectionSuggestionEvidence {
 pub(super) fn contextualize(
     src: &dyn SuggestionSource,
     bundles: &mut Vec<SweepBundle>,
-    works: &HashMap<i64, SweepWork>,
+    works: &HashMap<i64, SuggestionWork>,
     aliases: &HashMap<i64, i64>,
 ) -> Result<DiscoveryContext, String> {
     let mut context = DiscoveryContext::default();
@@ -326,13 +326,13 @@ pub(super) fn ambiguous_link_context(text: &str) -> bool {
         .is_some_and(|(kind, _)| !matches!(kind, "continues_from" | "continues_to"))
 }
 
-pub(super) fn same_episode(left: &SweepWork, right: &SweepWork) -> bool {
+pub(super) fn same_episode(left: &SuggestionWork, right: &SuggestionWork) -> bool {
     let a = collection_rules::parse_sequence_title(&left.title);
     let b = collection_rules::parse_sequence_title(&right.title);
     !a.key.is_empty() && a.key == b.key && a.order_path == b.order_path
 }
 
-fn has_cycle(members: &[&SweepWork], edges: &[(i64, i64)]) -> bool {
+fn has_cycle(members: &[&SuggestionWork], edges: &[(i64, i64)]) -> bool {
     let mut pending = members.iter().map(|w| w.id).collect::<HashSet<_>>();
     while !pending.is_empty() {
         let next = pending
@@ -348,7 +348,10 @@ fn has_cycle(members: &[&SweepWork], edges: &[(i64, i64)]) -> bool {
     false
 }
 
-pub(super) fn ordered<'a>(members: &[&'a SweepWork], edges: &[(i64, i64)]) -> Vec<&'a SweepWork> {
+pub(super) fn ordered<'a>(
+    members: &[&'a SuggestionWork],
+    edges: &[(i64, i64)],
+) -> Vec<&'a SuggestionWork> {
     let fallback = order_bundle_members(members, "sequence");
     let mut result = Vec::new();
     let mut pending = fallback;
