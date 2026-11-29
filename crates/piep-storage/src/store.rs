@@ -136,7 +136,6 @@ pub fn regular_file(path: &Path) -> Result<fs::Metadata> {
     Ok(meta)
 }
 
-/// 原本の実体を DB から参照する前に、ディレクトリの公開も同期する。
 /// 使い回した実体の更新時刻を今にする。回収は、未参照でも最後に使われてから猶予が
 /// 過ぎていない実体を退けない。保存は実体を置いた（使い回した）あとで台帳に確定するので、
 /// その間の実体を未参照と見て退けないための印になる。印を付けられなくても保存は続ける
@@ -170,6 +169,7 @@ pub struct StoredListing {
     pub bytes: u64,
 }
 
+/// 実体を台帳から参照する前に、公開先のディレクトリを同期する。
 pub fn sync_directory(path: &Path) -> Result<()> {
     #[cfg(windows)]
     let file = {
@@ -310,23 +310,25 @@ fn validate_header(
     Ok((original, stored))
 }
 
+/// 保存表現を検証し、元のバイト列だけを返す。
 fn decode_object(source: impl Read, encoded_length: u64, expected: &FileChunk) -> Result<Vec<u8>> {
     decode_encoded(source, encoded_length, expected).map(|(bytes, _)| bytes)
 }
 
-/// 展開結果と一緒に、読んだ実体の保存表現も返す。同じ実体を二度読まずに済ませる。
-/// 書き終えた一時ファイルを、開き直さずに頭から読み戻して復元する。
+/// 書き終えた一時ファイルを、開き直さずに先頭から読み戻して検証する。
 ///
 /// 書いた直後のファイルを開き直すと、Windows では開くたびに数ミリ秒待たされる
 /// （常駐の検査が新しいファイルを開くところで走る）。棚全体（実体 13 万個）を保管したときの
 /// 実測では、保管の時間の 6 割がこの開き直しだった。
-/// 確定（`sync_all`）の後に同じ手で読むので、確かめている中身は開き直した場合と同じ。
+/// `sync_all` の後に同じファイルハンドルで読み戻す。
 fn read_back(mut file: File, expected: &FileChunk) -> Result<Vec<u8>> {
     let length = file.metadata()?.len();
     file.rewind()?;
     decode_encoded(file, length, expected).map(|(bytes, _)| bytes)
 }
 
+/// v1 の実体を検証し、元のバイト列と保存表現を一度の読み取りで返す。
+/// すべての復号経路がここを通る。入力サイズ・展開結果・圧縮ウィンドウの上限はここで一括して適用する。
 fn decode_encoded(
     mut source: impl Read,
     encoded_length: u64,
@@ -364,7 +366,6 @@ fn decode_encoded(
     Ok((bytes, encoding))
 }
 
-/// 固定した v1 のデコーダー。出力・圧縮ウィンドウ・入力サイズを制限する。
 /// 圧縮して十分に小さくなれば圧縮した中身を、ならなければ `None` を返す（保管の判断と同じ）。
 fn compress(original: &[u8]) -> Result<Option<Vec<u8>>> {
     let mut encoder = zstd::stream::Encoder::new(Vec::new(), 3)?;
@@ -450,6 +451,12 @@ pub fn encode_chunk(original: &[u8]) -> Result<(FileChunk, Vec<u8>)> {
 
 pub fn decode_chunk(encoded: &[u8], expected: &FileChunk) -> Result<Vec<u8>> {
     decode_object(Cursor::new(encoded), encoded.len() as u64, expected)
+}
+
+/// 実体のパスに使う、ハッシュの先頭 2 桁のフォルダー名を判定する。
+fn is_object_shard(name: &std::ffi::OsStr) -> bool {
+    name.to_str()
+        .is_some_and(|name| name.len() == 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 impl ObjectStore {
@@ -642,19 +649,6 @@ impl ObjectStore {
         }
     }
 
-    /// 未受信だけを false とする。破損はエラーで、再利用可能とは扱わない。
-    /// 受信し直す部分を決めるときは、破損も区別できる `chunk_state` を使う。
-    pub fn has_verified_chunk(&self, expected: &FileChunk) -> Result<bool> {
-        match self.read_chunk(expected) {
-            Ok(_) => {
-                freshen(&self.chunk_path(expected.id, false)?);
-                Ok(true)
-            }
-            Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(e),
-        }
-    }
-
     /// 圧縮済みの受信実体を検証して公開する。認可やファイル全体の完成は別途必要。
     /// 入力は一つの実体で終わるストリームとし、ヘッダーの長さを超える入力も拒否する。
     pub fn import_chunk(&self, expected: &FileChunk, mut source: impl Read) -> Result<()> {
@@ -699,12 +693,6 @@ impl ObjectStore {
 
     fn read_chunk(&self, chunk: &FileChunk) -> Result<Vec<u8>> {
         self.decode(&self.chunk_path(chunk.id, false)?, chunk)
-    }
-
-    /// 実体を検証して保存表現を返す。読むのは一度だけ。
-    pub fn chunk_info(&self, chunk: &FileChunk) -> Result<(&'static str, u64)> {
-        let (_, encoding) = self.load(&self.chunk_path(chunk.id, false)?, chunk)?;
-        Ok((encoding.codec, encoding.stored_bytes))
     }
 
     fn validate_manifest(file: &ContentFile) -> Result<()> {
@@ -858,9 +846,7 @@ impl ObjectStore {
         let mut found = Vec::new();
         for dir in fs::read_dir(&self.root)? {
             let dir = dir?;
-            let name = dir.file_name();
-            let name = name.to_string_lossy();
-            if name.len() != 2 || !name.bytes().all(|b| b.is_ascii_hexdigit()) {
+            if !is_object_shard(&dir.file_name()) {
                 continue;
             }
             regular_directory(&dir.path())?;
@@ -871,7 +857,10 @@ impl ObjectStore {
                 };
                 let parts: Vec<&str> = file_name.split('.').collect();
                 let entry = match parts.as_slice() {
-                    [hash, "obj"] => StoredEntry::Object(Fingerprint::parse(hash)?),
+                    [hash, "obj"] => match Fingerprint::parse(hash) {
+                        Ok(id) => StoredEntry::Object(id),
+                        Err(_) => continue,
+                    },
                     [_, _, "part"] => StoredEntry::Part,
                     [_, _, "damaged"] => StoredEntry::Damaged,
                     [hash, at, "quarantined"] => StoredEntry::Quarantined {
@@ -957,19 +946,24 @@ impl ObjectStore {
         Ok(true)
     }
 
-    /// 隔離した実体を戻す。同じ実体がもう置き直されていれば、隔離した方を消す。
+    /// 隔離した実体を上書きなしで公開する。同じ実体がもう置き直されていれば、隔離した方を消す。
     /// 戻したら true。
     pub fn restore_quarantined(&self, listing: &StoredListing) -> Result<bool> {
         let StoredEntry::Quarantined { id, .. } = listing.entry else {
             return Err(Error::Integrity("隔離した実体ではありません".into()));
         };
         let dest = self.chunk_path(id, false)?;
-        let restored = match fs::hard_link(&listing.path, &dest) {
+        let restored = match publish_new(&listing.path, &dest) {
             Ok(()) => true,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
             Err(e) => return Err(e.into()),
         };
-        fs::remove_file(&listing.path)?;
+        match fs::remove_file(&listing.path) {
+            Ok(()) => (),
+            // 名前変更で公開した場合、隔離した名前はすでに消えている。
+            Err(e) if restored && e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
+        }
         sync_directory(dest.parent().unwrap())?;
         Ok(restored)
     }
@@ -995,26 +989,27 @@ impl ObjectStore {
 
     /// 実体の個数と容量を、各実体のヘッダーだけを読んで数える。
     /// 中身は確かめない。確かめるのは `verify` の役目で、同じ実体を二度読まない。
+    /// ハッシュとして読めない名前の `.obj` は集計から除く。
     pub fn stats(&self) -> Result<StorageStats> {
         let mut stats = StorageStats::default();
         for dir in fs::read_dir(&self.root)? {
             let dir = dir?;
-            if !dir
-                .file_name()
-                .to_string_lossy()
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit())
-            {
+            if !is_object_shard(&dir.file_name()) {
                 continue;
             }
             regular_directory(&dir.path())?;
             for entry in fs::read_dir(dir.path())? {
                 let path = entry?.path();
-                if path.extension().and_then(|s| s.to_str()) != Some("obj") {
+                let Some(hash) = path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .and_then(|name| name.strip_suffix(".obj"))
+                else {
                     continue;
-                }
-                let id =
-                    Fingerprint::parse(path.file_stem().and_then(|s| s.to_str()).unwrap_or(""))?;
+                };
+                let Ok(id) = Fingerprint::parse(hash) else {
+                    continue;
+                };
                 let stored_bytes = regular_file(&path)?.len();
                 let mut header = [0u8; HEADER_BYTES as usize];
                 File::open(&path)?.read_exact(&mut header)?;
@@ -1120,10 +1115,6 @@ mod tests {
                         "raw"
                     }
                 );
-                assert_eq!(
-                    store.chunk_info(chunk).unwrap(),
-                    (encoding.codec, encoding.stored_bytes)
-                );
             }
             // すでにある実体を使った二度目の保管も、検査だけの読み取りも同じ結果を返す。
             assert_eq!(store.put_stored(Cursor::new(&input)).unwrap(), stored);
@@ -1174,7 +1165,6 @@ mod tests {
             store.chunk_state(&file.chunks[0]).unwrap(),
             ChunkState::Damaged
         );
-        assert!(store.has_verified_chunk(&file.chunks[0]).is_err());
         let dest = temp.0.join("not-published");
         assert!(store.export_new(&file, &dest).is_err());
         assert!(!dest.exists());
@@ -1187,6 +1177,102 @@ mod tests {
             .map(|entry| entry.unwrap().path())
             .filter(|path| path.extension().is_some_and(|ext| ext == extension))
             .collect()
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn restores_a_quarantined_object_when_a_hard_link_cannot_be_added() {
+        let temp = Temp::new();
+        let store = ObjectStore::open(&temp.0).unwrap();
+        let file = store.put(&b"quarantined"[..]).unwrap();
+        let id = file.chunks[0].id;
+        let dest = store.chunk_path(id, false).unwrap();
+        assert!(store
+            .quarantine(id, std::time::SystemTime::now(), 1)
+            .unwrap());
+        let listing = store.listing().unwrap().pop().unwrap();
+        // ハードリンクを使える保存先でも、上限に達した実体はリンクを増やせない。
+        let links = temp.0.join("links");
+        fs::create_dir(&links).unwrap();
+        let link_error = (0..1024)
+            .find_map(|index| fs::hard_link(&listing.path, links.join(index.to_string())).err())
+            .expect("ハードリンクの上限に達していません");
+        assert!(
+            matches!(link_error.raw_os_error(), Some(1 | 50 | 1142)),
+            "{link_error}"
+        );
+
+        assert!(store.restore_quarantined(&listing).unwrap());
+        assert!(!listing.path.exists());
+        assert!(dest.exists());
+        store.verify(&file).unwrap();
+    }
+
+    #[test]
+    fn restoring_an_object_already_present_only_removes_the_quarantine_copy() {
+        let temp = Temp::new();
+        let store = ObjectStore::open(&temp.0).unwrap();
+        let file = store.put(&b"quarantined"[..]).unwrap();
+        let id = file.chunks[0].id;
+        assert!(store
+            .quarantine(id, std::time::SystemTime::now(), 1)
+            .unwrap());
+        let listing = store.listing().unwrap().pop().unwrap();
+        assert_eq!(store.put(&b"quarantined"[..]).unwrap(), file);
+        let dest = store.chunk_path(id, false).unwrap();
+        let current = OpenOptions::new().write(true).open(&dest).unwrap();
+        current
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+            .unwrap();
+        let modified = current.metadata().unwrap().modified().unwrap();
+        drop(current);
+
+        assert!(!store.restore_quarantined(&listing).unwrap());
+        assert!(!listing.path.exists());
+        assert_eq!(fs::metadata(&dest).unwrap().modified().unwrap(), modified);
+        store.verify(&file).unwrap();
+    }
+
+    #[test]
+    fn listing_and_stats_ignore_shards_that_are_not_two_hex_digits() {
+        let temp = Temp::new();
+        let store = ObjectStore::open(&temp.0).unwrap();
+        let file = store.put(&b"counted"[..]).unwrap();
+        let path = store.chunk_path(file.chunks[0].id, false).unwrap();
+        for name in ["a", "abc", "gh"] {
+            let dir = temp.0.join(name);
+            fs::create_dir(&dir).unwrap();
+            fs::copy(&path, dir.join(path.file_name().unwrap())).unwrap();
+        }
+
+        let listing = store.listing().unwrap();
+        assert_eq!(listing.len(), 1);
+        assert_eq!(listing[0].path, path);
+        let stats = store.stats().unwrap();
+        assert_eq!(stats.chunks, 1);
+        assert_eq!(stats.original_bytes, file.length);
+    }
+
+    #[test]
+    fn listing_and_stats_ignore_unrecognized_object_names() {
+        let temp = Temp::new();
+        let store = ObjectStore::open(&temp.0).unwrap();
+        let file = store.put(&b"counted"[..]).unwrap();
+        let path = store.chunk_path(file.chunks[0].id, false).unwrap();
+        let shard = path.parent().unwrap();
+        fs::write(shard.join("unknown.obj"), b"unrelated").unwrap();
+        fs::write(
+            shard.join(format!("{}.extra.obj", file.chunks[0].id)),
+            b"unrelated",
+        )
+        .unwrap();
+
+        let stats = store.stats().unwrap();
+        assert_eq!(stats.chunks, 1);
+        assert_eq!(stats.stored_bytes, fs::metadata(&path).unwrap().len());
+        let listing = store.listing().unwrap();
+        assert_eq!(listing.len(), 1);
+        assert_eq!(listing[0].path, path);
     }
 
     #[test]
