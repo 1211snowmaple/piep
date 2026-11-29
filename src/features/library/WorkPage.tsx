@@ -24,7 +24,6 @@ import {
   Stack,
   Switch,
   Text,
-  ThemeIcon,
   Title,
   Tooltip,
   Indicator,
@@ -64,7 +63,7 @@ import type { PendingRevision } from "@/services/updateJobApi";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { ShelfWorkPage } from "@/features/library/ShelfWorkPage";
 import { SHELF_WORK_ID } from "@/services/shelfApi";
-import { ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
+import { AssetCard, AssetGrid, ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
 
 // React StrictMode briefly mounts, cleans up, and mounts an effect again in
 // development. Track the active work so that rehearsal does not evict the
@@ -623,30 +622,18 @@ function PreviewWorkPage() {
         </Tabs.Panel>
         <Tabs.Panel value="assets" pt="lg">
           <Group justify="space-between" mb="md"><Text size="xs" c="dimmed">選んだ保存版の画像・添付を表示します。{addedImages.length > 0 && assetVersion === null && "編集で追加した画像も並べています。"}</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetVersion === null ? "current" : String(assetVersion)} onChange={(value) => { setAssetVersion(value && value !== "current" ? Number(value) : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（v${work.currentVersion}）` }, ...historyVersions.filter((version) => version.version !== work.currentVersion).map((version) => ({ value: String(version.version), label: `保存済み v${version.version}` }))]} /></Group>
-          {assetsQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : assetsQuery.error ? <ErrorState error={assetsQuery.error} retry={() => assetsQuery.refetch()} /> : assets.length ? <Stack gap="lg"><SimpleGrid cols={{ base: 2, sm: 3, lg: 4, xl: 5 }} spacing="md">{visibleAssets.map((asset) => {
+          {assetsQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : assetsQuery.error ? <ErrorState error={assetsQuery.error} retry={() => assetsQuery.refetch()} /> : <AssetGrid total={assets.length} shown={visibleAssets.length} onShowMore={() => setVisibleAssetCount((count) => Math.min(assets.length, count + 80))}>{visibleAssets.map((asset) => {
             const url = getAssetUrl(asset.localPath);
             const image = asset.mimeType?.startsWith("image/") && url;
             const original = Boolean(asset.originalUrl && (/original/i.test(asset.originalUrl) || !/\/c\//.test(asset.originalUrl)));
             const openTarget = () => {
               if (image) previewAsset(asset);
             };
-            return <Card key={asset.id} p={0} className="asset-card surface--interactive" onClick={openTarget}>
-              <Box className="asset-card__preview">
-                {image ? <Image src={url} alt={asset.filename} className="asset-card__image" loading="lazy" decoding="async" /> : <ThemeIcon size={56} variant="light" color="gray"><Icons.file size={IconSize.feature} /></ThemeIcon>}
-                {original && <Badge className="asset-card__badge" size="xs" color="green" variant="filled">原寸</Badge>}
-                {asset.assetType === "editor_image" && <Badge className="asset-card__badge" size="xs" color="blue" variant="filled">編集で追加</Badge>}
-              </Box>
-              {/* Filename first and on its own line: it is what identifies the
-                  file, and crushing it beside a badge only truncated it. */}
-              <Stack gap={2} className="asset-card__meta">
-                <Text size="xs" fw={650} className="asset-card__name" title={asset.filename}>{asset.filename}</Text>
-                <Group justify="space-between" gap="xs" wrap="nowrap">
-                  <Text size="10px" c="dimmed">{formatBytes(asset.fileSizeBytes)}</Text>
-                  <Text size="10px" c="dimmed" tt="uppercase">{(asset.mimeType || asset.assetType).split("/").pop()}</Text>
-                </Group>
-              </Stack>
-            </Card>;
-          })}</SimpleGrid>{visibleAssets.length < assets.length && <Group justify="center"><Button variant="default" onClick={() => setVisibleAssetCount((count) => Math.min(assets.length, count + 80))}>さらに表示（残り{formatNumber(assets.length - visibleAssets.length)}件）</Button></Group>}</Stack> : <Alert color="gray" icon={<Icons.imageFile size={IconSize.action} />}>この版に画像・添付はありません。</Alert>}
+            return <AssetCard key={asset.id} name={asset.filename} src={image || null} bytes={asset.fileSizeBytes} type={asset.mimeType || asset.assetType} onOpen={openTarget} badges={<>
+              {original && <Badge className="asset-card__badge" size="xs" color="green" variant="filled">原寸</Badge>}
+              {asset.assetType === "editor_image" && <Badge className="asset-card__badge" size="xs" color="blue" variant="filled">編集で追加</Badge>}
+            </>} />;
+          })}</AssetGrid>}
         </Tabs.Panel>
         <Tabs.Panel value="history" pt="lg">
           {doc.isEdited && <Alert color="blue" mb="md">編集しても取得元の版は増えません。編集版は v{doc.activeEditRevision?.baseVersion ?? work.currentVersion} の上に重ねて保存してあり、いま読む本文と EPUB に使います。取得元が改稿すれば、これまでどおり新しい版として届きます。</Alert>}
