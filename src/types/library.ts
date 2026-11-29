@@ -168,69 +168,6 @@ export interface ReaderSearchHit {
   count: number;
 }
 
-export interface LibraryDiagnostics {
-  measuredAt: string;
-  totalWorks: number;
-  totalAssets: number;
-  totalVersions: number;
-  totalTextLength: number;
-  databaseSizeBytes: number;
-  walSizeBytes: number;
-  storageSizeBytes: number;
-  storageUniqueFileBytes?: number | null;
-  lexicalIndexSizeBytes: number;
-  lexicalIndexFileCount: number;
-  lexicalIndexSegmentCount: number;
-  semanticIndexSizeBytes: number;
-  sqlitePageCount: number;
-  sqliteFreePages: number;
-  sqliteCacheSizeBytes: number;
-  liveDatabaseBytes: number;
-  fragmentationPercent: number;
-  orphanAssetRows: number;
-  orphanAssetBytes: number;
-  orphanAssetFiles: number;
-  orphanAssetFileBytes: number;
-  unregisteredAssetSamples?: LibraryFileIssue[];
-  checkedFileReferences: number;
-  missingJsonFiles: number;
-  missingAssetFiles: number;
-  missingProfileFiles: number;
-  unsafeReferencedFiles: number;
-  unreadableReferencedFiles: number;
-  emptyReferencedFiles: number;
-  mismatchedAssetFiles: number;
-  transientFiles: number;
-  transientFileBytes: number;
-  fileIssueSamples: LibraryFileIssue[];
-  /** Tauri host and all descendant WebView processes. */
-  processMemoryBytes: number | null;
-  processPrivateMemoryBytes: number | null;
-  processCount: number;
-  webviewProcessCount: number;
-  gpuDedicatedMemoryBytes: number | null;
-  gpuSharedMemoryBytes: number | null;
-  listFirstPageMs: number;
-  listP50Ms: number;
-  listP95Ms: number;
-  lexicalSearchMs: number | null;
-  lexicalSearchP50Ms: number | null;
-  lexicalSearchP95Ms: number | null;
-  exactAuthorP50Ms: number | null;
-  exactAuthorP95Ms: number | null;
-  benchmarkQuery: string | null;
-  searchIndex: SearchIndexStatus;
-}
-
-export interface LibraryFileIssue {
-  issueType: "missing" | "unsafe" | "unreadable" | "empty" | "size_mismatch" | "transient" | string;
-  category: "work_json" | "work_asset" | "profile" | "entity_json" | "transient" | string;
-  path: string;
-  label: string | null;
-  expectedSizeBytes: number | null;
-  actualSizeBytes: number | null;
-}
-
 export interface SearchIndexStatus {
   totalWorks: number;
   indexedWorks: number;

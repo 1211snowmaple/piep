@@ -1,152 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Accordion,
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Card,
-  Divider,
-  Group,
-  Progress,
-  SimpleGrid,
-  Stack,
-  Table,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
-import { modals } from "@mantine/modals";
+import { Alert, Badge, Box, Button, Card, Group, Progress, Text, ThemeIcon } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ActionRow } from "@/components/ActionRow";
-import { DangerButton } from "@/components/DangerButton";
-import { Icons, IconSize } from "@/lib/icons";
-import { ErrorState } from "@/components/AsyncState";
-import { JobProgress } from "@/components/JobProgress";
-import { PageHeader } from "@/components/PageHeader";
 import { useAppNavigate } from "@/app/router";
+import { DangerButton } from "@/components/DangerButton";
+import { PageHeader } from "@/components/PageHeader";
 import { requestOperationCancel, startOperation, type OperationController } from "@/features/jobs/operationJobs";
-import { errorMessage, formatBytes, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber } from "@/lib/format";
+import { Icons, IconSize } from "@/lib/icons";
 import {
   cancelEntityProfileRepair,
   getEntityProfileRepairStatus,
-  isTauriRuntime,
   repairIncompleteEntityProfiles,
   type EntityProfileRepairProgress,
 } from "@/services/dbApi";
 import { onTauriEvent, subscribeTauriEvent } from "@/services/eventBus";
-import { openFilesystemPath } from "@/services/openerApi";
-import type { LibraryDiagnostics, LibraryFileIssue } from "@/types/library";
-import { useLibraryDiagnostics } from "./useLibraryDiagnostics";
+import { getIpc } from "@/services/ipc";
 import { OriginalImagesCard } from "./OriginalImagesCard";
-import { MaintenanceTaskCard, MetricCard } from "./diagnosticsParts";
 import { ShelfDiagnosticsSection } from "./ShelfDiagnostics";
 
-export const previewDiagnostics: LibraryDiagnostics = {
-  measuredAt: "2026-08-09T12:00:00.000Z", totalWorks: 1284, totalAssets: 8241, totalVersions: 1392, totalTextLength: 31_400_000,
-  databaseSizeBytes: 94_000_000, walSizeBytes: 1_200_000, storageSizeBytes: 14_680_000_000, storageUniqueFileBytes: 14_000_000_000, lexicalIndexSizeBytes: 36_000_000, lexicalIndexFileCount: 120, lexicalIndexSegmentCount: 8, semanticIndexSizeBytes: 210_000_000,
-  sqlitePageCount: 22949, sqliteFreePages: 140, sqliteCacheSizeBytes: 8_000_000, liveDatabaseBytes: 93_400_000, fragmentationPercent: 0.61,
-  orphanAssetRows: 0, orphanAssetBytes: 0, orphanAssetFiles: 0, orphanAssetFileBytes: 0, processMemoryBytes: 286_000_000, processPrivateMemoryBytes: 244_000_000, processCount: 7, webviewProcessCount: 6, gpuDedicatedMemoryBytes: 67_000_000, gpuSharedMemoryBytes: 9_000_000, listFirstPageMs: 8.3, listP50Ms: 8.1, listP95Ms: 10.7,
-  checkedFileReferences: 9633, missingJsonFiles: 0, missingAssetFiles: 0, missingProfileFiles: 0, unsafeReferencedFiles: 0, unreadableReferencedFiles: 0, emptyReferencedFiles: 0, mismatchedAssetFiles: 0, transientFiles: 0, transientFileBytes: 0, fileIssueSamples: [],
-  lexicalSearchMs: 43.2, lexicalSearchP50Ms: 42.8, lexicalSearchP95Ms: 51.4, exactAuthorP50Ms: 5.2, exactAuthorP95Ms: 7.8, benchmarkQuery: "preview author",
-  searchIndex: { totalWorks: 1284, indexedWorks: 1284, pendingWorks: 0, isComplete: true, phase: "ready", semanticIndexedChunks: 1284, semanticIndexedWorks: 1284, semanticPendingWorks: 0, semanticEnabled: true, semanticModelReady: true, embeddingProvider: "DirectML (preview)", gpuEnabled: true, throughputPerSec: null },
-};
-
-function scoreColor(ms: number | null) {
-  if (ms === null) return "gray";
-  if (ms < 100) return "green";
-  if (ms < 500) return "yellow";
-  return "red";
-}
-
-function formatLatency(ms: number | null) {
-  if (ms === null) return "—";
-  return ms >= 1_000 ? `${(ms / 1_000).toFixed(2)} s` : `${ms.toFixed(1)} ms`;
-}
-
-/**
- * 色は **p50 に付ける**。
- *
- * 「初回」は7回測ったうちの1回目で、索引のセグメントもページキャッシュも
- * 冷えている。**構造的に必ずいちばん遅い**ので、そこへ閾値の色を付けると
- * 何度測っても赤いままになり、壊れているように見える。実際に効いていたのは
- * これで、5,410 作品の棚で「初回 919ms・p50 366ms」が毎回赤く出ていた。
- *
- * 初回の数字自体は捨てない。アプリを開いて最初に引くときの体感がそれである。
- */
-function PerformanceRow({ name, cold, p50, p95 }: { name: string; cold: number | null; p50: number | null; p95: number | null }) {
-  return <Table.Tr><Table.Td><Text fw={650} size="sm">{name}</Text></Table.Td><Table.Td c="dimmed">{formatLatency(cold)}</Table.Td><Table.Td><Badge variant="light" color={scoreColor(p50)} tt="none">{formatLatency(p50)}</Badge></Table.Td><Table.Td>{formatLatency(p95)}</Table.Td></Table.Tr>;
-}
-
-/** Named so the wait reads as work in progress rather than a stalled screen. */
-const MEASURE_PHASE_LABEL: Record<string, string> = {
-  database: "データベースの統計を読み取っています",
-  "list-benchmark": "一覧表示の応答時間を計測しています",
-  "search-benchmark": "全文検索の応答時間を計測しています",
-  "author-benchmark": "作者の絞り込みを計測しています",
-  "file-integrity": "登録情報と保存ファイルを照合しています",
-  "storage-scan": "保存フォルダーを走査しています（作品数が多いと時間がかかります）",
-  "index-size": "索引と保存領域のサイズを集計しています",
-};
-
-
-const FILE_ISSUE_LABEL: Record<string, string> = {
-  missing: "参照先がありません",
-  unsafe: "保存フォルダーの外、またはリンク",
-  unreadable: "読み取れません",
-  empty: "0バイトです",
-  size_mismatch: "記録された容量と異なります",
-  transient: "未完了の一時ファイル",
-  unregistered: "未登録",
-};
-
-const FILE_CATEGORY_LABEL: Record<string, string> = {
-  work_json: "作品データ",
-  work_asset: "画像・添付",
-  profile: "作者・シリーズ画像",
-  entity_json: "作者・シリーズ情報",
-  transient: "一時ファイル",
-};
-
-function parentDirectory(path: string): string | null {
-  if (path.endsWith("…") || !/^(?:[A-Za-z]:[\\/]|\/)/.test(path)) return null;
-  const trimmed = path.replace(/[\\/]+$/, "");
-  const separator = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
-  return separator > 0 ? trimmed.slice(0, separator) : null;
-}
-
-function issueSizeDetail(issue: LibraryFileIssue): string | null {
-  if (issue.issueType === "size_mismatch") {
-    return `記録 ${formatBytes(issue.expectedSizeBytes ?? 0)} / 実ファイル ${formatBytes(issue.actualSizeBytes ?? 0)}`;
-  }
-  if (issue.actualSizeBytes !== null) return formatBytes(issue.actualSizeBytes);
-  return null;
-}
-
-/** Ticks once a second so a phase without a percentage still shows movement. */
-function useElapsedSeconds(active: boolean, startedAt?: number) {
-  const [elapsed, setElapsed] = useState(0);
-  useEffect(() => {
-    if (!active) { setElapsed(0); return; }
-    const start = startedAt ?? Date.now();
-    const tick = () => setElapsed((Date.now() - start) / 1000);
-    tick();
-    const timer = window.setInterval(tick, 500);
-    return () => window.clearInterval(timer);
-  }, [active, startedAt]);
-  return elapsed;
-}
-
-/**
- * Measurement and maintenance of the library.
- *
- * Reachable both as its own screen and as a settings section: it is about the
- * app's own housekeeping rather than about the works, so settings is where it
- * belongs - but the route stays valid for anything already pointing at it.
- */
-export default function DiagnosticsPage({ previewData = previewDiagnostics }: { previewData?: LibraryDiagnostics } = {}) {
-  const runtime = isTauriRuntime();
+export default function DiagnosticsPage() {
+  const unavailableReason = getIpc().maintenanceUnavailableReason;
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const profileRepairOperationRef = useRef<OperationController | null>(null);
@@ -165,32 +39,19 @@ export default function DiagnosticsPage({ previewData = previewDiagnostics }: { 
   };
   const profileRepairRetryRef = useRef<() => void>(() => undefined);
   const [profileRepairProgress, setProfileRepairProgress] = useState<EntityProfileRepairProgress | null>(null);
-  // Never on arrival. Measuring walks the whole storage folder and runs three
-  // benchmarks against the real library; on a large one that is seconds of work
-  // and disk, started by nothing more than opening a screen. A result already
-  // in the cache is still shown - it is the *running* that waits to be asked
-  // for, not the reading.
-  const diagnostics = useLibraryDiagnostics(previewData);
-  // 計測・照合・手入れは棚の仕組みで行う。下の計測の表はプレビューの見本だけに出す。
-  const legacyView = !runtime;
-  const measurePhase = diagnostics.progress;
   const profileRepairStatus = useQuery({
     queryKey: ["entity-profile-repair-status"],
-    queryFn: () => runtime
-      ? getEntityProfileRepairStatus()
-      : Promise.resolve({ personCount: 0, seriesCount: 0, totalCount: 0, running: false, progress: null }),
+    queryFn: getEntityProfileRepairStatus,
     staleTime: 0,
     refetchInterval: (query) => query.state.data?.running ? 2_000 : false,
   });
   const refetchProfileRepairStatus = profileRepairStatus.refetch;
   useEffect(() => {
-    if (!runtime) return;
     return subscribeTauriEvent<EntityProfileRepairProgress>("entity-profile-repair-progress", ({ payload }) => {
       setProfileRepairProgress(payload);
       if (payload.phase === "complete" || payload.phase === "canceled" || payload.phase === "paused") void refetchProfileRepairStatus();
     });
-  }, [runtime, refetchProfileRepairStatus]);
-  const measureElapsed = useElapsedSeconds(diagnostics.isFetching, measurePhase?.startedAt);
+  }, [refetchProfileRepairStatus]);
   const profileRepair = useMutation({
     mutationFn: async () => {
       profileRepairOperationRef.current = startOperation({
@@ -201,25 +62,22 @@ export default function DiagnosticsPage({ previewData = previewDiagnostics }: { 
         onCancel: async () => { await cancelEntityProfileRepair(); },
         onRetry: () => profileRepairRetryRef.current(),
       });
-      let dispose: (() => void) | undefined;
-      if (runtime) {
-        dispose = await onTauriEvent<EntityProfileRepairProgress>("entity-profile-repair-progress", ({ payload }) => {
-          setProfileRepairProgress(payload);
-          profileRepairOperationRef.current?.progress(
-            payload.completed,
-            payload.total,
-            payload.activeLabel ? `確認中: ${payload.activeLabel}` : undefined,
-          );
-          if (payload.error) profileRepairOperationRef.current?.log(`${payload.activeLabel ?? "プロフィール"}: ${payload.error}`, "warn");
-        });
-      }
+      const dispose = await onTauriEvent<EntityProfileRepairProgress>("entity-profile-repair-progress", ({ payload }) => {
+        setProfileRepairProgress(payload);
+        profileRepairOperationRef.current?.progress(
+          payload.completed,
+          payload.total,
+          payload.activeLabel ? `確認中: ${payload.activeLabel}` : undefined,
+        );
+        if (payload.error) profileRepairOperationRef.current?.log(`${payload.activeLabel ?? "プロフィール"}: ${payload.error}`, "warn");
+      });
       try {
         return await repairIncompleteEntityProfiles();
       } catch (error) {
         profileRepairOperationRef.current?.fail(error);
         throw error;
       } finally {
-        dispose?.();
+        dispose();
       }
     },
     onSuccess: async (result) => {
@@ -258,77 +116,11 @@ export default function DiagnosticsPage({ previewData = previewDiagnostics }: { 
   profileRepairRetryRef.current = () => profileRepair.mutate();
   const repairProgress = profileRepairProgress ?? profileRepairStatus.data?.progress;
   const profileRunning = profileRepair.isPending || Boolean(profileRepairStatus.data?.running);
-  const data = diagnostics.data;
-  const indexRatio = data?.searchIndex.totalWorks ? data.searchIndex.indexedWorks / data.searchIndex.totalWorks * 100 : 100;
-  const fileIntegrityIssues = data ? data.missingJsonFiles + data.missingAssetFiles + data.missingProfileFiles + data.unsafeReferencedFiles + data.unreadableReferencedFiles + data.emptyReferencedFiles + data.mismatchedAssetFiles + data.transientFiles : 0;
 
-  const openIssueParent = async (issue: LibraryFileIssue) => {
-    const parent = parentDirectory(issue.path);
-    if (!parent) return;
-    try {
-      await openFilesystemPath(parent);
-    } catch (error) {
-      notifications.show({ color: "red", title: "親フォルダーを開けません", message: errorMessage(error) });
-    }
-  };
-
-  const showFileIssues = (unregistered = false) => {
-    if (!data) return;
-    const samples = unregistered ? data.unregisteredAssetSamples ?? [] : data.fileIssueSamples;
-    const total = unregistered ? data.orphanAssetFiles : fileIntegrityIssues;
-    modals.open({
-    title: (unregistered ? "未登録のファイル" : "確認が必要なファイル") + "（最大" + formatNumber(samples.length) + "件）",
-    size: "xl",
-    children: <Stack gap="md">
-      <Alert color="blue" title="表示だけでは変更しません">
-        DBやファイルを削除せず、診断で見つかった先頭{formatNumber(samples.length)}件を表示しています。全体は{formatNumber(total)}件です。
-      </Alert>
-      {/* 縦に積む箱と、縦に流れる箱は別物である。Stack のまま高さを絞ると、
-          中の Card が flex で縮み、Card は自分の中身を切り落とす - 帯の文字が
-          上下で切れて重なっていたのはこれだった。流すのは外の箱の仕事にする。 */}
-      <Box mah="55vh" className="piep-scroll-y">
-        <Stack gap="sm">
-          {samples.map((issue, index) => {
-            const sizeDetail = issueSizeDetail(issue);
-            const parent = parentDirectory(issue.path);
-            return <Card key={`${issue.issueType}-${issue.path}-${index}`} withBorder p="sm">
-              <Group justify="space-between" align="flex-start" wrap="nowrap">
-                <Box miw={0}>
-                  <Group gap="xs">
-                    <Badge color={issue.issueType === "unregistered" || issue.issueType === "transient" || issue.issueType === "empty" || issue.issueType === "size_mismatch" ? "yellow" : "red"} variant="light">{FILE_ISSUE_LABEL[issue.issueType] ?? issue.issueType}</Badge>
-                    <Badge color="gray" variant="light">{FILE_CATEGORY_LABEL[issue.category] ?? issue.category}</Badge>
-                  </Group>
-                  {issue.label && <Text mt="xs" size="sm" fw={650}>{issue.label}</Text>}
-                  <Text mt="xs" size="xs" ff="monospace" style={{ overflowWrap: "anywhere" }}>{issue.path}</Text>
-                  {sizeDetail && <Text mt={4} size="xs" c="dimmed">{sizeDetail}</Text>}
-                </Box>
-                <Button size="compact-xs" variant="default" disabled={!runtime || !parent} onClick={() => openIssueParent(issue)}>親フォルダーを開く</Button>
-              </Group>
-            </Card>;
-          })}
-        </Stack>
-      </Box>
-      {samples.length < total && <Text size="xs" c="dimmed">画面負荷を抑えるため先頭{formatNumber(samples.length)}件だけ表示しています。原因別の総件数は診断画面のバッジで確認できます。</Text>}
-    </Stack>,
-  });
-  };
-
-  return <div className="diagnostics-page">
+  return <div>
     <PageHeader title="診断とメンテナンス" description="保存状態を確認し、見つかった問題に合わせて修復します。" />
-    {/* Settings already carries one at the top of the screen. */}
-
-    {runtime && <ShelfDiagnosticsSection runtime={runtime} busy={profileRunning} />}
-    {legacyView && <Card p="lg" mt="lg">
-      <Group justify="space-between" align="center" wrap="wrap">
-        <Group gap="sm"><ThemeIcon variant="light" size={40}><Icons.diagnostics size={IconSize.feature} /></ThemeIcon><Box>
-          <Text fw={700}>ライブラリの状態</Text>
-          <Text size="xs" c="dimmed" mt={3}>{diagnostics.isFetching ? "診断中です。ほかの画面に移動しても続けます。" : data ? "最終確認: " + new Date(data.measuredAt).toLocaleString("ja-JP") : "まだ診断していません。保存ファイルと登録情報を照合します。"}</Text>
-        </Box></Group>
-        <Button size="sm" leftSection={<Icons.retry size={IconSize.menu} />} loading={diagnostics.isFetching} onClick={() => diagnostics.refetch()}>{data ? "再確認" : "診断する"}</Button>
-      </Group>
-      <Text size="xs" c="dimmed" mt="sm">診断は読み取りだけを行います。作品数が多い場合は時間がかかります。</Text>
-    </Card>}
-
+    {unavailableReason && <Text size="sm" c="dimmed" mt="sm">{unavailableReason}</Text>}
+    <ShelfDiagnosticsSection busy={profileRunning} />
     {profileRepairStatus.error && <Alert mt="lg" color="red" icon={<Icons.warning size={IconSize.nav} />} title="作者・シリーズ情報の状態を確認できません">
       <Group justify="space-between"><Text size="sm">{errorMessage(profileRepairStatus.error)}</Text><Button size="xs" variant="default" onClick={() => profileRepairStatus.refetch()}>再確認</Button></Group>
     </Alert>}
@@ -347,7 +139,7 @@ export default function DiagnosticsPage({ previewData = previewDiagnostics }: { 
         </Group>
         {profileRepairStatus.data.totalCount > 0 && (profileRunning
           ? <DangerButton leftSection={<Icons.stop size={IconSize.menu} />} onClick={cancelProfileRepair}>中止</DangerButton>
-          : <Button leftSection={<Icons.retry size={IconSize.menu} />} disabled={!runtime} onClick={() => profileRepair.mutate()}>残件を修復</Button>)}
+          : <Button leftSection={<Icons.retry size={IconSize.menu} />} disabled={Boolean(unavailableReason)} title={unavailableReason} onClick={() => profileRepair.mutate()}>残件を修復</Button>)}
       </Group>
       {repairProgress && <Box mt="md">
         <Group justify="space-between" mb={6} wrap="nowrap"><Text size="xs" c="dimmed" className="line-clamp-1" title={repairProgress.activeLabel ?? undefined}>{repairProgress.activeLabel ? `${repairProgress.phase === "checked" ? "確認済み" : "確認中"}: ${repairProgress.activeLabel}` : profileRunning ? "修復を準備しています" : repairProgress.phase === "canceled" ? "停止しました" : repairProgress.phase === "paused" ? "一時停止しました" : "今回の修復が完了しました"}</Text><Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>{formatNumber(repairProgress.completed)} / {formatNumber(repairProgress.total)}</Text></Group>
@@ -357,99 +149,6 @@ export default function DiagnosticsPage({ previewData = previewDiagnostics }: { 
         {repairProgress.failed > 0 && <Button size="xs" variant="subtle" mt={6} onClick={() => navigate("/operations")}>失敗の詳細</Button>}
       </Box>}
     </Card>}
-    <OriginalImagesCard runtime={runtime} disabled={false} />
-    {legacyView && diagnostics.isFetching && (
-      <Card p="md" mt="md">
-        {diagnostics.isFetching && (
-          <JobProgress
-            phase={MEASURE_PHASE_LABEL[measurePhase?.phase ?? ""] ?? "実ライブラリを計測しています"}
-            processed={measurePhase ? measurePhase.step : null}
-            total={measurePhase ? measurePhase.total : null}
-            elapsedSeconds={measureElapsed}
-            unit="工程"
-          />
-        )}
-      </Card>
-    )}
-    {!legacyView ? null : diagnostics.error ? <Box mt="lg"><ErrorState error={diagnostics.error} retry={() => diagnostics.refetch()} /></Box> : data && <Stack gap="lg" mt="xl">
-      {data.fragmentationPercent >= 20 && <Alert color={data.fragmentationPercent >= 70 ? "red" : "yellow"} icon={<Icons.warning size={IconSize.nav} />} title={`DBの${data.fragmentationPercent.toFixed(2)}%が使われていない領域です`}>
-        <Group justify="space-between" align="flex-end"><Text size="sm" maw={720}>中身は約{formatBytes(data.liveDatabaseBytes)}ですが、ファイルは{formatBytes(data.databaseSizeBytes)}あります。検索結果には影響しませんが、バックアップの容量と読み書きが増えます。</Text><Button color="yellow" disabled>空き容量を検査して圧縮</Button></Group>
-      </Alert>}
-
-      <Alert
-        color={fileIntegrityIssues ? (data.missingJsonFiles + data.missingAssetFiles + data.unsafeReferencedFiles > 0 ? "red" : "yellow") : "green"}
-        icon={fileIntegrityIssues ? <Icons.warning size={IconSize.nav} /> : <Icons.success size={IconSize.nav} />}
-        title={fileIntegrityIssues ? `保存ファイルに${formatNumber(fileIntegrityIssues)}件の確認事項があります` : "登録情報と保存ファイルは一致しています"}
-      >
-        {fileIntegrityIssues ? <Stack gap="xs">
-          <Text size="sm">手動で移動・削除・置換された可能性があるファイルを検出しました。診断は原本を自動削除・上書きしません。参照切れはバックアップからの復元または元サービスからの再保存、一時ファイルは、アプリを再起動してから診断し直してください。</Text>
-          <Group gap="xs">
-            {data.missingJsonFiles > 0 && <Badge color="red" variant="light">保存データの参照切れ {formatNumber(data.missingJsonFiles)}</Badge>}
-            {data.missingAssetFiles > 0 && <Badge color="red" variant="light">画像・添付の参照切れ {formatNumber(data.missingAssetFiles)}</Badge>}
-            {data.missingProfileFiles > 0 && <Badge color="yellow" variant="light">プロフィール画像参照切れ {formatNumber(data.missingProfileFiles)}</Badge>}
-            {data.unsafeReferencedFiles > 0 && <Badge color="red" variant="light">領域外・リンク {formatNumber(data.unsafeReferencedFiles)}</Badge>}
-            {data.unreadableReferencedFiles > 0 && <Badge color="red" variant="light">読取不能 {formatNumber(data.unreadableReferencedFiles)}</Badge>}
-            {data.emptyReferencedFiles > 0 && <Badge color="yellow" variant="light">0バイト {formatNumber(data.emptyReferencedFiles)}</Badge>}
-            {data.mismatchedAssetFiles > 0 && <Badge color="yellow" variant="light">容量差 {formatNumber(data.mismatchedAssetFiles)}</Badge>}
-            {data.transientFiles > 0 && <Badge color="yellow" variant="light">一時ファイル {formatNumber(data.transientFiles)} · {formatBytes(data.transientFileBytes)}</Badge>}
-          </Group>
-          <Card withBorder p="md" mt="xs">
-            <Stack gap="sm">
-              <Box>
-                <Text fw={700} size="sm">次に行うこと</Text>
-                <Text size="xs" c="dimmed" mt={2}>対象を確認してから、状態に合う安全な方法を選べます。診断の画面が勝手に削除したり、参照を外したりはしません。</Text>
-              </Box>
-              <ActionRow>
-                <Button size="xs" variant="default" leftSection={<Icons.save size={IconSize.menu} />} onClick={() => navigate("/save")}>元サービスから再保存</Button>
-                <Button size="xs" variant="default" leftSection={<Icons.import size={IconSize.menu} />} onClick={() => navigate("/settings?section=library")}>バックアップ復元へ</Button>
-                <Button size="xs" variant="default" leftSection={<Icons.retry size={IconSize.menu} />} disabled>残ったフォルダーを再取り込み</Button>
-                <Button size="xs" variant="default" leftSection={<Icons.openFolder size={IconSize.menu} />} disabled>保存先を開く</Button>
-                <Button size="xs" variant="filled" leftSection={<Icons.read size={IconSize.menu} />} disabled={!data.fileIssueSamples.length} onClick={() => showFileIssues()}>対象ファイルを確認</Button>
-              </ActionRow>
-              <Text size="xs" c="dimmed">
-                保存データ・画像の参照切れ／0バイト／容量差は「バックアップ復元」または「元サービスから再保存」。登録情報だけ消えた作品は「残ったフォルダーを再取り込み」。領域外・リンクは対象一覧で場所を確認し、管理フォルダー内の実ファイルとして再保存してください。一時ファイルはアプリ再起動後に再計測します。
-              </Text>
-            </Stack>
-          </Card>
-        </Stack> : <Text size="sm">{formatNumber(data.checkedFileReferences)}件の登録情報を照合し、参照切れ・領域外リンク・0バイト化・既知の容量差は見つかりませんでした。</Text>}
-      </Alert>
-
-      <Accordion variant="separated"><Accordion.Item value="details"><Accordion.Control><Text size="sm" fw={650}>容量・検索速度・登録状況の詳細</Text></Accordion.Control><Accordion.Panel>
-      <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }}>
-        <MetricCard label="作品" value={`${formatNumber(data.totalWorks)}件`} detail={`${formatNumber(data.totalTextLength)}文字 · ${formatNumber(data.totalVersions)}版`} icon={Icons.database} />
-        <MetricCard label="保存ファイル" value={formatBytes(data.storageUniqueFileBytes ?? data.storageSizeBytes)} detail={`${data.storageUniqueFileBytes != null ? "共有分は1回だけ集計" : "共有分を含む合計"} · 登録画像・添付 ${formatNumber(data.totalAssets)}件`} icon={Icons.storage} color="gray" />
-        <MetricCard label="検索索引" value={`${indexRatio.toFixed(1)}%`} detail={`${formatNumber(data.searchIndex.indexedWorks)} / ${formatNumber(data.searchIndex.totalWorks)}作品`} icon={Icons.search} color={data.searchIndex.isComplete ? "green" : "yellow"} />
-        <MetricCard label="アプリ全体メモリ" value={data.processPrivateMemoryBytes === null ? (data.processMemoryBytes === null ? "取得不可" : formatBytes(data.processMemoryBytes)) : formatBytes(data.processPrivateMemoryBytes)} detail={`${formatNumber(data.processCount)}プロセス · WebView ${formatNumber(data.webviewProcessCount)} · WS ${data.processMemoryBytes === null ? "取得不可" : formatBytes(data.processMemoryBytes)}`} icon={Icons.activity} color="gray" />
-        <MetricCard label="GPUメモリ" value={data.gpuDedicatedMemoryBytes === null ? "取得不可" : formatBytes(data.gpuDedicatedMemoryBytes)} detail={`共有 ${data.gpuSharedMemoryBytes === null ? "取得不可" : formatBytes(data.gpuSharedMemoryBytes)}`} icon={Icons.activity} color="gray" />
-      </SimpleGrid>      <SimpleGrid cols={{ base: 1, lg: 2 }}>
-        <Card p="lg"><Group justify="space-between"><Box><Title order={3}>実データ性能</Title><Text size="sm" c="dimmed">同じ処理を何度か測った、アプリの中での所要時間</Text></Box><ThemeIcon size={44} variant="light" color="green"><Icons.diagnostics size={IconSize.feature} /></ThemeIcon></Group><Table.ScrollContainer minWidth={380} type="native"><Table mt="lg" verticalSpacing="sm"><Table.Thead><Table.Tr><Table.Th>処理</Table.Th><Table.Th>初回</Table.Th><Table.Th>通常（中央値）</Table.Th><Table.Th>遅い時（95%点）</Table.Th></Table.Tr></Table.Thead><Table.Tbody><PerformanceRow name="一覧の先頭80件" cold={data.listFirstPageMs} p50={data.listP50Ms} p95={data.listP95Ms} /><PerformanceRow name="作品のいちばん多い作者名で全文検索" cold={data.lexicalSearchMs} p50={data.lexicalSearchP50Ms} p95={data.lexicalSearchP95Ms} /><PerformanceRow name="作者の完全一致絞り込み" cold={null} p50={data.exactAuthorP50Ms} p95={data.exactAuthorP95Ms} /></Table.Tbody></Table></Table.ScrollContainer>{data.benchmarkQuery && <Text size="xs" c="dimmed" mt="md">作者名の実データを端末内だけで使用して計測しました。</Text>}</Card>
-        <Card p="lg"><Title order={3}>索引と保存領域</Title><Stack gap="md" mt="lg"><Box><Group justify="space-between"><Box><Text size="sm">全文索引</Text><Text size="xs" c="dimmed">{formatNumber(data.lexicalIndexSegmentCount)}セグメント · {formatNumber(data.lexicalIndexFileCount)}ファイル</Text></Box><Text size="sm" fw={650}>{formatBytes(data.lexicalIndexSizeBytes)}</Text></Group><Group justify="space-between" mt="sm"><Box><Text size="sm">意味検索索引</Text><Text size="xs" c="dimmed">{formatNumber(data.searchIndex.semanticIndexedWorks)} / {formatNumber(data.searchIndex.totalWorks)}作品{data.searchIndex.semanticPendingWorks ? ` · ${formatNumber(data.searchIndex.semanticPendingWorks)}件が未反映` : ""}</Text></Box><Text size="sm" fw={650}>{formatBytes(data.semanticIndexSizeBytes)}</Text></Group></Box><Divider /><Box><Group justify="space-between"><Text size="sm">索引の進み具合</Text><Text size="xs" c="dimmed">{data.searchIndex.pendingWorks}件待機</Text></Group><Progress value={indexRatio} mt="xs" color={data.searchIndex.isComplete ? "green" : "yellow"} /></Box><Divider /><Group justify="space-between"><Box><Text size="sm">作品のない記録</Text><Text size="xs" c="dimmed">どの作品にも結び付いていない記録</Text></Box><Badge variant="light" color={data.orphanAssetRows ? "red" : "green"}>{data.orphanAssetRows ? `${formatNumber(data.orphanAssetRows)}件 · ${formatBytes(data.orphanAssetBytes)}` : "0件"}</Badge></Group><Group justify="space-between"><Box><Text size="sm">未登録の画像・添付</Text><Text size="xs" c="dimmed">登録情報から直接参照されていないファイル。未使用・削除可能とは限りません。</Text></Box><Badge variant="light" color="gray">{data.orphanAssetFiles ? `${formatNumber(data.orphanAssetFiles)}件 · ${formatBytes(data.orphanAssetFileBytes)}` : "0件"}</Badge></Group><Text size="xs" c="dimmed">容量はファイルサイズの合計で、共有している実体も重複して数えます。削除で空く容量ではありません。</Text>{data.orphanAssetFiles > 0 && <Button size="xs" variant="subtle" disabled={!data.unregisteredAssetSamples?.length} onClick={() => showFileIssues(true)}>未登録ファイルを確認</Button>}</Stack></Card>
-      </SimpleGrid>
-      </Accordion.Panel></Accordion.Item></Accordion>
-      <Text size="xs" c="dimmed">最終計測: {new Date(data.measuredAt).toLocaleString("ja-JP")} · 計測値はこの端末から送信されません。</Text>
-    </Stack>}
-    {legacyView && <Accordion variant="separated" mt="lg"><Accordion.Item value="maintenance"><Accordion.Control><Text fw={650} size="sm">最適化と復元</Text><Text size="xs" c="dimmed">DB・検索索引の整理、保存フォルダーからの復旧</Text></Accordion.Control><Accordion.Panel>
-      <SimpleGrid cols={{ base: 1, md: 2 }}>
-        <MaintenanceTaskCard
-          icon={Icons.database}
-          title="データベース"
-          description="検索統計と一時ログを軽く整理します。計測なしでも実行できます。"
-          status={<Badge color="blue" variant="light">日常的な保守</Badge>}
-          action={<Button variant="light" leftSection={<Icons.optimize size={IconSize.menu} />} disabled>DBを最適化</Button>}
-        />
-        <MaintenanceTaskCard
-          icon={Icons.search}
-          title="全文検索索引"
-          description="分割された索引を統合し、検索時の負担を減らします。"
-          status={!data
-            ? <><Badge color="gray" variant="light">状態不明</Badge><Text size="xs" c="dimmed" mt={6}>診断すると、最適化が要るかどうか分かります。</Text></>
-            : data.lexicalIndexSegmentCount <= 1
-              ? <Badge color="green" variant="light">最適です</Badge>
-              : <Badge color={data.lexicalIndexSegmentCount >= 16 ? "yellow" : "blue"} variant="light">{formatNumber(data.lexicalIndexSegmentCount)}セグメント</Badge>}
-          action={<Button variant="light" color={data && data.lexicalIndexSegmentCount >= 16 ? "yellow" : "piep"} leftSection={<Icons.search size={IconSize.menu} />} disabled>検索索引を最適化</Button>}
-        />
-      </SimpleGrid>
-    </Accordion.Panel></Accordion.Item></Accordion>}
-
+    <OriginalImagesCard />
   </div>;
 }

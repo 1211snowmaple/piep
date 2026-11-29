@@ -22,7 +22,7 @@ beforeEach(() => {
   api.cancel.mockResolvedValue(true);
   api.listen.mockResolvedValue(() => undefined);
 });
-const renderCard = () => render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><OriginalImagesCard runtime disabled={false} /></AppRouter></QueryClientProvider></MantineProvider>);
+const renderCard = () => render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><OriginalImagesCard /></AppRouter></QueryClientProvider></MantineProvider>);
 
 it("stays out of the way once every image is the original", async () => {
   api.status.mockResolvedValue({ covers: 0, illustrations: 0, running: false, progress: null });

@@ -9,7 +9,6 @@ import DiagnosticsPage from "./DiagnosticsPage";
 const api = vi.hoisted(() => ({ status: vi.fn(), cancel: vi.fn(), listen: vi.fn() }));
 vi.mock("@/services/dbApi", async (original) => ({
   ...await original<typeof import("@/services/dbApi")>(),
-  isTauriRuntime: () => true,
   getEntityProfileRepairStatus: api.status,
   cancelEntityProfileRepair: api.cancel,
 }));

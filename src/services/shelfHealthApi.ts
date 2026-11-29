@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getIpc } from "./ipc";
 import type { OriginalImageResult, OriginalImageStatus } from "@/services/dbApi";
 import type { DashboardCounts, FacetCount, FilterFacets, LibraryMaintenanceResult, LibraryShelfCounts, SearchIndexOptimizationResult, SearchIndexStatus } from "@/types/library";
 
@@ -61,24 +62,24 @@ export function shelfCounts(): Promise<LibraryShelfCounts> {
 }
 
 export function shelfDiagnostics(): Promise<ShelfDiagnostics> {
-  return invoke<ShelfDiagnostics>("shelf_diagnostics");
+  return getIpc().invoke<ShelfDiagnostics>("shelf_diagnostics");
 }
 
 export function shelfMaintain(compact: boolean): Promise<LibraryMaintenanceResult> {
-  return invoke<LibraryMaintenanceResult>("shelf_maintain", { compact });
+  return getIpc().invoke<LibraryMaintenanceResult>("shelf_maintain", { compact });
 }
 
 export function shelfOptimizeSearchIndex(): Promise<SearchIndexOptimizationResult> {
-  return invoke<SearchIndexOptimizationResult>("shelf_optimize_search_index");
+  return getIpc().invoke<SearchIndexOptimizationResult>("shelf_optimize_search_index");
 }
 
 /** 台帳と全ファイルを照合し、確かめたファイルの数を返す（問題があれば誤り）。 */
 export function shelfVerify(): Promise<number> {
-  return invoke<number>("shelf_verify");
+  return getIpc().invoke<number>("shelf_verify");
 }
 
 export function shelfReclaim(): Promise<ShelfReclaimReport> {
-  return invoke<ShelfReclaimReport>("shelf_reclaim");
+  return getIpc().invoke<ShelfReclaimReport>("shelf_reclaim");
 }
 
 /** 一覧の絞り込みの選択肢（タグ・作者・種別・添付）。作者・シリーズの束ねは含めない。 */
@@ -93,10 +94,10 @@ export function shelfSearchFilterFacets(kind: "tags" | "authors", query: string 
 
 /** 棚の、縮小版のまま残る表紙・挿絵（pixiv と FANBOX の表紙）の数と、走っている取り直しの進み具合。 */
 export function shelfOriginalImageStatus(): Promise<OriginalImageStatus> {
-  return invoke<OriginalImageStatus>("shelf_original_image_status");
+  return getIpc().invoke<OriginalImageStatus>("shelf_original_image_status");
 }
 
 /** 棚で、縮小版の表紙・挿絵を原寸に取り直す（版は増えない）。 */
 export function shelfUpgradeImagesToOriginal(): Promise<OriginalImageResult> {
-  return invoke<OriginalImageResult>("shelf_upgrade_images_to_original");
+  return getIpc().invoke<OriginalImageResult>("shelf_upgrade_images_to_original");
 }

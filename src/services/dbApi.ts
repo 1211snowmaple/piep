@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getIpc } from "./ipc";
 import type {
   UpdateTarget,
   WatchGroup,
@@ -39,15 +40,15 @@ export interface EntityProfileRepairResult {
 }
 
 export function getEntityProfileRepairStatus(): Promise<EntityProfileRepairStatus> {
-  return invoke<EntityProfileRepairStatus>("get_entity_profile_repair_status");
+  return getIpc().invoke<EntityProfileRepairStatus>("get_entity_profile_repair_status");
 }
 
 export function repairIncompleteEntityProfiles(): Promise<EntityProfileRepairResult> {
-  return invoke<EntityProfileRepairResult>("repair_incomplete_entity_profiles");
+  return getIpc().invoke<EntityProfileRepairResult>("repair_incomplete_entity_profiles");
 }
 
 export function cancelEntityProfileRepair(): Promise<boolean> {
-  return invoke<boolean>("cancel_entity_profile_repair");
+  return getIpc().invoke<boolean>("cancel_entity_profile_repair");
 }
 
 /** 縮小版で保存された pixiv の表紙・挿絵の数と、取り直しの進み具合。 */
@@ -93,7 +94,7 @@ export interface OriginalImageResult {
 }
 
 export function cancelOriginalImageUpgrade(): Promise<boolean> {
-  return invoke<boolean>("cancel_original_image_upgrade");
+  return getIpc().invoke<boolean>("cancel_original_image_upgrade");
 }
 
 /** 保存フォルダーを走査した結果。読めなかったものは飛ばして続ける。 */

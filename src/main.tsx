@@ -10,6 +10,8 @@ import "@mantine/spotlight/styles.css";
 import App from "@/App";
 import { applyStoredDensity } from "@/lib/density";
 import { queryClient } from "@/lib/queryClient";
+import { isTauriRuntime } from "@/services/dbApi";
+import { initializeIpc } from "@/services/ipc";
 import { showStartupFailure, waitForLibrary } from "@/services/startupApi";
 import { theme } from "@/theme";
 import { applyProviderBrandColors } from "@shared/brand/providers";
@@ -24,6 +26,7 @@ if (!container) throw new Error("#root element was not found");
 
 applyStoredDensity();
 applyProviderBrandColors(document.documentElement);
+initializeIpc(isTauriRuntime());
 
 // The app's first queries need the library, so the startup screen in index.html
 // stays until it has opened. Rendering replaces that screen.
