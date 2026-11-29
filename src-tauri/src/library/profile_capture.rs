@@ -20,6 +20,50 @@ pub struct ProfileSave<'a> {
     pub checked_at: i64,
 }
 
+/// URL が分かれば、画像の実体を取得できなかった場合も参照を残す。
+pub(super) fn profile_image(
+    provider: &str,
+    slot: &str,
+    role: &str,
+    url: Option<&str>,
+    image: Option<StagedAsset>,
+) -> Result<Option<CapturedMedia>> {
+    const DEFAULT_MIME_TYPE: &str = "application/octet-stream";
+    let Some(url) = url.filter(|url| !url.trim().is_empty()) else {
+        if image.is_some() {
+            return Err(Error::Integrity(
+                "プロフィールの画像に取得元がありません".into(),
+            ));
+        }
+        return Ok(None);
+    };
+    let (original_name, mime_type, bytes) = match image {
+        Some(image) => {
+            if image.url.as_deref() != Some(url) {
+                return Err(Error::Integrity(
+                    "プロフィールの画像の取得元が一致しません".into(),
+                ));
+            }
+            (
+                image.name,
+                image.mime_type.unwrap_or_else(|| DEFAULT_MIME_TYPE.into()),
+                Some(CaptureSource::File(image.path)),
+            )
+        }
+        None => (slot.into(), DEFAULT_MIME_TYPE.into(), None),
+    };
+    Ok(Some(CapturedMedia {
+        slot: slot.into(),
+        role: role.into(),
+        source_key: Some(cover_identity(provider, url)),
+        source_url: Some(url.into()),
+        quality: "unknown".into(),
+        original_name,
+        mime_type,
+        bytes,
+    }))
+}
+
 impl Library {
     /// 保存済み作品の現在版に載る作者・シリーズのうち、プロフィールを直接取得していない対象。
     /// 作品の原本は読まず、同じ対象を一度だけ返す。
@@ -90,54 +134,20 @@ impl Library {
                 if save.kind == EntityKind::Series && slot == "icon" {
                     continue;
                 }
-                let Some(url) = save
-                    .data
-                    .get(field)
-                    .and_then(Value::as_str)
-                    .filter(|v| !v.is_empty())
-                else {
-                    continue;
+                let role = if slot == "cover" && save.kind == EntityKind::Person {
+                    "banner"
+                } else {
+                    slot
                 };
-                let image = images.remove(slot);
-                if image
-                    .as_ref()
-                    .is_some_and(|i| i.url.as_deref() != Some(url))
+                let url = save.data.get(field).and_then(Value::as_str);
+                if let Some(image) =
+                    profile_image(save.provider, slot, role, url, images.remove(slot))?
                 {
-                    return Err(Error::Integrity(
-                        "プロフィールの画像の取得元が一致しません".into(),
-                    ));
+                    media.push(image);
+                } else if url.is_some_and(|url| !url.is_empty()) {
+                    // 空白だけの値で、画像の削除を確定しない。
+                    states.insert("media".into(), "unknown".into());
                 }
-                let (name, mime, bytes) = image.map_or_else(
-                    || (slot.into(), "application/octet-stream".into(), None),
-                    |i| {
-                        (
-                            i.name,
-                            i.mime_type
-                                .unwrap_or_else(|| "application/octet-stream".into()),
-                            Some(CaptureSource::File(i.path)),
-                        )
-                    },
-                );
-                media.push(CapturedMedia {
-                    slot: slot.into(),
-                    role: if slot == "cover" && save.kind == EntityKind::Person {
-                        "banner"
-                    } else {
-                        slot
-                    }
-                    .into(),
-                    source_key: Some(cover_identity(save.provider, url)),
-                    source_url: Some(url.into()),
-                    quality: "unknown".into(),
-                    original_name: name,
-                    mime_type: mime,
-                    bytes,
-                });
-            }
-            if !images.is_empty() {
-                return Err(Error::Integrity(
-                    "プロフィールの画像に取得元がありません".into(),
-                ));
             }
             self.complete_profile_acquisition(
                 request,

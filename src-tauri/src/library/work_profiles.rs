@@ -1,7 +1,8 @@
 //! 作品の応答から得た作者・シリーズの控え。直接取得したプロフィールと混同しない。
+use super::profile_capture::profile_image;
 use super::{
-    cover_identity, AcquisitionTicket, Capture, CaptureResult, CaptureSource, CapturedMedia,
-    EntityKind, Error, Library, LibraryId, Result, StagedAsset,
+    AcquisitionTicket, Capture, CaptureResult, CaptureSource, EntityKind, Error, Library,
+    LibraryId, Result, StagedAsset,
 };
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -206,65 +207,30 @@ impl Library {
             } = profile_fields(&seed.data)?;
             // 作品に載らなかった画像の有無は分からない。
             states.insert("media".into(), "unknown".into());
-            let mut by_role = BTreeMap::new();
+            let mut images_by_role = BTreeMap::new();
             for image in images {
-                if by_role.insert(image.role.clone(), image).is_some() {
+                if images_by_role.insert(image.role.clone(), image).is_some() {
                     return Err(Error::Integrity(
                         "プロフィールの画像の用途が重複しています".into(),
                     ));
                 }
             }
-            let mut images = by_role;
-            if images.keys().any(|role| role != "icon")
-                || (seed.kind != EntityKind::Person && !images.is_empty())
+            if images_by_role.keys().any(|role| role != "icon")
+                || (seed.kind != EntityKind::Person && !images_by_role.is_empty())
             {
                 return Err(Error::Integrity(
                     "プロフィールの控えの画像の用途が不正です".into(),
                 ));
             }
-            let mut media = Vec::new();
-            if let Some(url) = seed
-                .data
-                .get("iconUrl")
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty())
-            {
-                let image = images.remove("icon");
-                if image
-                    .as_ref()
-                    .is_some_and(|a| a.url.as_deref() != Some(url))
-                {
-                    return Err(Error::Integrity(
-                        "プロフィールの画像の取得元が一致しません".into(),
-                    ));
-                }
-                let (name, mime, bytes) = image.map_or_else(
-                    || ("icon".into(), "application/octet-stream".into(), None),
-                    |a| {
-                        (
-                            a.name,
-                            a.mime_type
-                                .unwrap_or_else(|| "application/octet-stream".into()),
-                            Some(CaptureSource::File(a.path)),
-                        )
-                    },
-                );
-                media.push(CapturedMedia {
-                    slot: "icon".into(),
-                    role: "icon".into(),
-                    source_key: Some(cover_identity(&seed.provider, url)),
-                    source_url: Some(url.into()),
-                    quality: "unknown".into(),
-                    original_name: name,
-                    mime_type: mime,
-                    bytes,
-                });
-            }
-            if !images.is_empty() {
-                return Err(Error::Integrity(
-                    "プロフィールの画像に取得元がありません".into(),
-                ));
-            }
+            let media = profile_image(
+                &seed.provider,
+                "icon",
+                "icon",
+                seed.data.get("iconUrl").and_then(Value::as_str),
+                images_by_role.remove("icon"),
+            )?
+            .into_iter()
+            .collect();
             self.complete_acquisition(
                 ticket.id,
                 Capture {
