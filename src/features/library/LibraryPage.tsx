@@ -39,7 +39,7 @@ import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons, IconSize } from "@/lib/icons";
-import { useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
+import { useAppNavigate, useAppSearchParams } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
@@ -47,7 +47,8 @@ import { ScrollToTop } from "@/components/ScrollToTop";
 import { demoFacets, searchDemoWorks } from "@/mocks/demoData";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { ProviderMark } from "@/lib/providers";
-import { listenForScrollIntent, scrollViewportToTop } from "@/lib/scroll";
+import { scrollViewportToTop } from "@/lib/scroll";
+import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
 import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";
 import { invalidateShelf, searchShelf, searchShelfEntities, ShelfUnsupportedError, type ShelfEntityFacet } from "@/features/library/shelf";
 import { LibraryShelfMenu } from "./LibraryShelfMenu";
@@ -572,7 +573,6 @@ function uniqueWorks(pages: SearchResult[] | undefined) {
 export default function LibraryPage() {
   const runtime = isTauriRuntime();
   const queryClient = useQueryClient();
-  const { pathname, search, navigationId } = useAppRouter();
   const [urlParams, setUrlParams] = useAppSearchParams();
   // Query, tab and the favourite flag live in the URL so history navigation and
   // deep links such as /library?favorite=1 actually change what is shown.
@@ -581,36 +581,8 @@ export default function LibraryPage() {
   const searchText = (urlParams.get("q") ?? "").slice(0, MAX_SEARCH_LENGTH);
   const tab = parseLibraryTab(urlParams.get("tab"));
   const versionScope: LibraryVersionScope = urlParams.get("versions") === "all" ? "all" : "current";
-  // A deferred movement belongs to one exact navigation. Without this owner,
-  // a slow request can settle after Back/Forward and overwrite the scroll
-  // position that the router has just restored for another history entry.
-  const pendingPageScroll = useRef<{ navigationId: number; location: string } | null>(null);
-  const stopPendingPageScrollIntent = useRef<() => void>(() => undefined);
-  const cancelPendingPageScroll = useCallback(() => {
-    pendingPageScroll.current = null;
-    stopPendingPageScrollIntent.current();
-    stopPendingPageScrollIntent.current = () => undefined;
-  }, []);
-  const armPendingPageScroll = useCallback((target: URLSearchParams) => {
-    cancelPendingPageScroll();
-    pendingPageScroll.current = {
-      navigationId: navigationId + 1,
-      location: `${pathname}${target.size ? `?${target.toString()}` : ""}`,
-    };
-    const viewport = document.getElementById("main-content");
-    stopPendingPageScrollIntent.current = viewport
-      ? listenForScrollIntent(viewport, cancelPendingPageScroll)
-      : () => undefined;
-  }, [cancelPendingPageScroll, navigationId, pathname]);
-  const currentLocation = `${pathname}${search}`;
-  useEffect(() => {
-    const pending = pendingPageScroll.current;
-    if (!pending || navigationId < pending.navigationId) return;
-    if (navigationId !== pending.navigationId || currentLocation !== pending.location) {
-      cancelPendingPageScroll();
-    }
-  }, [cancelPendingPageScroll, currentLocation, navigationId]);
-  useEffect(() => cancelPendingPageScroll, [cancelPendingPageScroll]);
+  const pageScroll = usePendingPageScroll();
+  const armPendingPageScroll = pageScroll.arm;
   // Natural-language assist is the only library entry that asks the work
   // semantic index. Ordinary typing always stays lexical.
   const [defaultSearchMode] = useDefaultSearchMode();
@@ -1501,16 +1473,8 @@ export default function LibraryPage() {
   // is already cached settles in the same render it was asked for, so the flag
   // never changes and an effect watching only it would never run.
   const listIdentity = `${tab}\0${urlParams.toString()}`;
-  useLayoutEffect(() => {
-    const pending = pendingPageScroll.current;
-    if (!pending || !showingRequestedPage) return;
-    if (pending.navigationId !== navigationId || pending.location !== currentLocation) {
-      cancelPendingPageScroll();
-      return;
-    }
-    cancelPendingPageScroll();
-    scrollViewportToTop(document.getElementById("main-content"));
-  }, [cancelPendingPageScroll, currentLocation, listIdentity, navigationId, showingRequestedPage]);
+  const scrollListToTop = useCallback(() => scrollViewportToTop(document.getElementById("main-content")), []);
+  useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollListToTop);
 
   usePageAssist("library-search", "ライブラリで使えるAIの手伝い", tab === "works" ? [{
     id: "search_interpretation",
