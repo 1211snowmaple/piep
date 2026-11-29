@@ -13,7 +13,7 @@ use super::{
     Error, FileChunk, Fingerprint, Library, LibraryId, ObjectStore, ReadingAnchor, ReadingLocation,
     ReadingPosition, ReadingUpdate, ResourceScope, Result,
 };
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{backup::StepResult, Connection, OpenFlags};
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -86,7 +86,12 @@ impl Library {
                     Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                 let mut target = assembled.conn.lock().map_err(|_| Error::Busy)?;
                 let copying = rusqlite::backup::Backup::new(&source, &mut target)?;
-                copying.run_to_completion(i32::MAX, std::time::Duration::from_millis(0), None)?;
+                // 受信した台帳は確定済みで、書き手はいない。錠に当たったら組み立てを拒否する。
+                match copying.step(-1)? {
+                    StepResult::Done => {}
+                    StepResult::Busy | StepResult::Locked => return Err(Error::Busy),
+                    _ => return Err(Error::Integrity("受け取った台帳を写し切れません".into())),
+                }
                 drop(copying);
                 // 送られた台帳が同じ棚のものか（形式の版も）をここで確かめる。
                 super::schema::open(&target, expected)?;

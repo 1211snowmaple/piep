@@ -83,6 +83,36 @@ fn interrupted_publish_of_shipment_can_be_retried() {
 }
 
 #[test]
+fn assembly_rejects_a_locked_received_database_while_it_is_still_locked() {
+    let temp = Temp::new();
+    let source = Library::create(&temp.0.join("source")).unwrap();
+    let database = temp.0.join("shipment.db");
+    source.ship_snapshot(&database).unwrap();
+    let received = store(&temp.0.join("received"));
+    let destination = temp.0.join("shipment");
+    let lock = Connection::open(&database).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+
+    let (send, done) = std::sync::mpsc::channel();
+    let outcome = std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let result =
+                Library::assemble_shipment(&destination, &database, &received, None, source.id);
+            send.send(result).unwrap();
+        });
+        let outcome = done.recv_timeout(std::time::Duration::from_secs(15));
+        // 失敗時も先に錠を解き、組み立てのスレッドを回収する。
+        lock.execute_batch("ROLLBACK").unwrap();
+        outcome
+    });
+    assert!(matches!(
+        outcome.expect("台帳の錠を待ち続けています"),
+        Err(Error::Busy)
+    ));
+    assert!(!destination.exists());
+}
+
+#[test]
 fn reclaim_cannot_quarantine_objects_in_a_shipment_snapshot() {
     let temp = Temp::new();
     let source = Library::create(&temp.0.join("source")).unwrap();
