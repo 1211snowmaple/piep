@@ -28,13 +28,14 @@ import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { reportJobAction } from "@/features/jobs/operationJobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SHELF_SCOPE_LIMIT } from "@shared/updateJobLimits";
 import { Icons, IconSize } from "@/lib/icons";
 import { BrowserListShortcuts } from "./BrowserListShortcuts";
 import { useAppSearchParams } from "@/app/router";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { PageHeader } from "@/components/PageHeader";
-import { updateJobStatusMeta, invalidateAfterUpdateJob, isUpdateJobTerminal, useUpdateJobs, type UpdateJobSnapshot, type UpdateJobSummary } from "@/features/updates/updateJobs";
+import { updateJobStatusMeta, invalidateAfterUpdateJob, isUpdateJobActive, isUpdateJobTerminal, useUpdateJobs, type UpdateJobSnapshot, type UpdateJobSummary } from "@/features/updates/updateJobs";
 import { DeferredCandidatesPanel } from "./DeferredCandidatesPanel";
 import { useShelfStatus } from "@/features/library/shelf";
 import { UpdateWorkLinks } from "./UpdateWorkLinks";
@@ -90,8 +91,6 @@ export function isSettledCandidateStatus(status: string): boolean {
   return status === "saved" || status === "skipped" || status === "done";
 }
 
-/** お気に入り・読みかけの確認で棚が選ぶ作品の上限（`update_jobs_items.rs` と同じ）。 */
-const SHELF_SCOPE_LIMIT = 500;
 const CANDIDATE_DISPLAY_PAGE_SIZE = 60;
 
 /** `?work=` の作品。棚の作品の ID（UUID）だけを受け取る。 */
@@ -417,7 +416,8 @@ export default function UpdatesPage() {
     staleTime: 0,
   });
   const scheduleSummary = describeSchedule(schedule.data, groups.data);
-  const worksOnlyScope = Boolean(workId) || ["work", "favorite", "reading"].includes(form.values.scope);
+  const shelfScope = form.values.scope === "favorite" || form.values.scope === "reading";
+  const worksOnlyScope = Boolean(workId) || form.values.scope === "work" || shelfScope;
   const newWorksDepth = !worksOnlyScope && form.values.depth === "new";
   // A log records that a limit happened in the past. The active label records
   // whether this worker is waiting for that retry right now.
@@ -430,7 +430,7 @@ export default function UpdatesPage() {
     .filter((candidate) => !dismissedIds.includes(candidate.id) && candidate.status !== "held" && !isSettledCandidateStatus(candidate.status)).length;
   const finishedJobCount = jobs.filter((job) => isUpdateJobTerminal(job.status)).length;
   const status = activeSnapshot?.status;
-  const running = status === "queued" || status === "running" || status === "canceling";
+  const running = status !== undefined && isUpdateJobActive(status);
   // 一時停止と再接続待ちは、どちらも「止まっていて、押せば続きから動く」。
   // 再接続が要るほうにだけボタンが無いと、連携し直しても戻る道が無くなる。
   const stalled = status === "paused" || status === "auth_required";
@@ -495,10 +495,10 @@ export default function UpdatesPage() {
           </Group>
         </Group>
         {/* 選んだときだけ必要な注意は、列を崩さず下に出す。 */}
-        {(workId || form.values.scope === "favorite" || form.values.scope === "reading") && (
+        {(workId || shelfScope) && (
           <Group gap="xs" mt={6} wrap="wrap">
             {workId && <Badge variant="light" color="gray">作品 ID {workId} のみ</Badge>}
-            {(form.values.scope === "favorite" || form.values.scope === "reading") && (
+            {shelfScope && (
               <Text size="xs" c="dimmed" role="status">
                 この確認では最大{SHELF_SCOPE_LIMIT}件を対象にします。{SHELF_SCOPE_LIMIT + 1}件目以降は含まれません。
               </Text>

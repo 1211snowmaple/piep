@@ -62,7 +62,8 @@ fn cards(library: &Library, filter: WorkFilter) -> Result<Vec<WorkCard>, String>
     }
 }
 
-/// 棚の範囲で確認する作品の上限。画面の `SHELF_SCOPE_LIMIT` と同じ。
+/// お気に入り・読みかけの確認で対象にできる作品の上限。画面は
+/// `shared/updateJobLimits.ts` の同じ値を最初の描画から使う（下の試験で揃える）。
 const SHELF_SCOPE_LIMIT: usize = 500;
 
 pub(super) fn work_items(
@@ -91,7 +92,6 @@ pub(super) fn work_items(
         selected.extend(cards(library, filter)?);
     }
     // 棚の範囲（お気に入り・読みかけ）は、監視の有無に関わらず今その棚にある作品を見る。
-    // 画面が知らせる上限（SHELF_SCOPE_LIMIT）と同じ件数までにする。
     let shelf = match request.scope.as_str() {
         "favorite" => Some(WorkFilter {
             favorite: Some(true),
@@ -567,6 +567,18 @@ pub(super) fn describe_work_save(
 
 #[cfg(test)]
 pub(super) mod tests {
+    #[test]
+    fn the_screen_shows_the_same_shelf_scope_limit() {
+        let screen = include_str!("../../../shared/updateJobLimits.ts");
+        assert!(
+            screen.contains(&format!(
+                "export const SHELF_SCOPE_LIMIT = {};",
+                super::SHELF_SCOPE_LIMIT
+            )),
+            "shared/updateJobLimits.ts の上限が Rust と違います"
+        );
+    }
+
     use super::*;
     use crate::library::{LibraryId, UserStateChange, WorkSave};
     use crate::models::AdhocUpdateTarget;
