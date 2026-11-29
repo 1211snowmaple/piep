@@ -4,11 +4,21 @@
 // public/backend/ に丸ごと置いて静的資産として配る。相対リンクも検索も
 // rustdoc が生成したまま動く。
 
+import { execFileSync } from "node:child_process";
 import { cp, rm, mkdir, stat } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 
 const here = import.meta.dirname;
-const from = resolve(here, "..", "..", "src-tauri", "target", "doc");
+// 組み立ての置き場は cargo に聞く。自前の実行役は CARGO_TARGET_DIR で外に置くので、
+// src-tauri/target と決めつけると無い所を探す。
+const manifest = resolve(here, "..", "..", "src-tauri", "Cargo.toml");
+const metadata = JSON.parse(
+  execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }),
+);
+const from = resolve(metadata.target_directory, "doc");
 const to = resolve(here, "..", "site", "public", "backend");
 
 try {
