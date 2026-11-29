@@ -7,10 +7,10 @@ use crate::auth::fanbox::validate_creator_id;
 use crate::downloader::candidate_list::CandidateList;
 use crate::fanbox_api::error::FanboxError;
 use crate::fanbox_api::models::*;
+use crate::http_body::{read_body_limited, ReadBodyError};
 
 const FANBOX_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_FANBOX_JSON_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
-const MAX_INITIAL_RESPONSE_CAPACITY: usize = 64 * 1024;
 /// 一覧を辿るときに、ページとページの間で空ける時間。
 ///
 /// 長く続けている creator の履歴は数十ページになる。続けざまに取りに行けば
@@ -32,39 +32,18 @@ fn build_api_client(
 }
 
 async fn read_response_text_limited(
-    mut response: reqwest::Response,
+    response: reqwest::Response,
     max_bytes: usize,
 ) -> Result<(StatusCode, String), FanboxError> {
     let status = response.status();
-    if response
-        .content_length()
-        .is_some_and(|length| length > max_bytes as u64)
-    {
-        return Err(FanboxError::Other(format!(
-            "FANBOX API response exceeded the {max_bytes}-byte safety limit"
-        )));
-    }
-
-    let initial_capacity = response
-        .content_length()
-        .and_then(|length| usize::try_from(length).ok())
-        .unwrap_or(0)
-        .min(max_bytes)
-        .min(MAX_INITIAL_RESPONSE_CAPACITY);
-    let mut body = Vec::with_capacity(initial_capacity);
-    while let Some(chunk) = response.chunk().await? {
-        let next_len = body
-            .len()
-            .checked_add(chunk.len())
-            .filter(|length| *length <= max_bytes)
-            .ok_or_else(|| {
-                FanboxError::Other(format!(
-                    "FANBOX API response exceeded the {max_bytes}-byte safety limit"
-                ))
-            })?;
-        body.reserve(next_len - body.len());
-        body.extend_from_slice(&chunk);
-    }
+    let body = read_body_limited(response, max_bytes)
+        .await
+        .map_err(|error| match error {
+            ReadBodyError::TooLarge => FanboxError::Other(format!(
+                "FANBOX API response exceeded the {max_bytes}-byte safety limit"
+            )),
+            ReadBodyError::Read(error) => FanboxError::from(error),
+        })?;
     let body = String::from_utf8(body)
         .map_err(|_| FanboxError::Other("FANBOX の応答が UTF-8 ではありません".into()))?;
     Ok((status, body))

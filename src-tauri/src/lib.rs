@@ -11,6 +11,7 @@ mod downloader;
 pub mod epub;
 pub mod fanbox_api;
 mod fetch_workdirs;
+mod http_body;
 /// 元ファイルを保持する新しいライブラリの保管・履歴モデル。
 pub mod library;
 pub mod library_assist;

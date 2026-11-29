@@ -10,6 +10,7 @@ use chrono::{DateTime, FixedOffset};
 use reqwest::StatusCode;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
+use crate::http_body::{read_body_limited, ReadBodyError};
 use crate::pixiv_api::error::PixivError;
 use log::{error, warn};
 
@@ -559,7 +560,6 @@ pub(crate) const MAX_PIXIV_JSON_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 /// 小説 webview は本文を HTML 内に含むため、通常 JSON より大きな上限を許可する。
 pub(crate) const MAX_PIXIV_WEBVIEW_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
-const MAX_INITIAL_RESPONSE_CAPACITY: usize = 64 * 1024;
 
 // ----------------------------------------------------------------------------
 // Parsing
@@ -595,6 +595,24 @@ pub fn pixiv_body_is_rate_limited(res_body: &str) -> bool {
         })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum PixivResponseStatus {
+    RateLimited,
+    NotFound,
+    Other,
+}
+
+/// 本文に取得制限が明記されていれば、404 より先に扱う。
+pub(crate) fn classify_pixiv_response(status: StatusCode, body: &str) -> PixivResponseStatus {
+    if status == StatusCode::TOO_MANY_REQUESTS || pixiv_body_is_rate_limited(body) {
+        PixivResponseStatus::RateLimited
+    } else if status == StatusCode::NOT_FOUND {
+        PixivResponseStatus::NotFound
+    } else {
+        PixivResponseStatus::Other
+    }
+}
+
 /// レスポンスボディを型 `T` にデシリアライズします。失敗した場合は `PixivError::Serde` を返します。
 ///
 pub fn parse_into<T: DeserializeOwned, S: AsRef<str> + Into<String>>(
@@ -616,68 +634,41 @@ pub fn parse_into<T: DeserializeOwned, S: AsRef<str> + Into<String>>(
     }
 }
 
-/// Content-Length と実際に受信した（展開後の）バイト数の両方を検査して読み込む。
+/// 通常の JSON と HTML は、不正な UTF-8 を置換して後段の構造検証に委ねる。
 pub(crate) async fn read_response_text_limited(
     response: reqwest::Response,
     max_bytes: usize,
 ) -> Result<(StatusCode, String), PixivError> {
-    read_response_text_mode(response, max_bytes, false).await
-}
-async fn read_response_text_mode(
-    mut response: reqwest::Response,
-    max_bytes: usize,
-    strict: bool,
-) -> Result<(StatusCode, String), PixivError> {
     let status = response.status();
-    if response
-        .content_length()
-        .is_some_and(|length| length > max_bytes as u64)
-    {
-        return Err(PixivError::ResponseTooLarge {
-            limit_bytes: max_bytes,
-        });
-    }
+    let body = read_response_bytes(response, max_bytes).await?;
+    Ok((status, String::from_utf8_lossy(&body).into_owned()))
+}
 
-    let initial_capacity = response
-        .content_length()
-        .and_then(|length| usize::try_from(length).ok())
-        .unwrap_or(0)
-        .min(max_bytes)
-        .min(MAX_INITIAL_RESPONSE_CAPACITY);
-    let mut body = Vec::with_capacity(initial_capacity);
-    while let Some(chunk) = response.chunk().await? {
-        let next_len = body
-            .len()
-            .checked_add(chunk.len())
-            .filter(|length| *length <= max_bytes)
-            .ok_or(PixivError::ResponseTooLarge {
+async fn read_response_bytes(
+    response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, PixivError> {
+    read_body_limited(response, max_bytes)
+        .await
+        .map_err(|error| match error {
+            ReadBodyError::TooLarge => PixivError::ResponseTooLarge {
                 limit_bytes: max_bytes,
-            })?;
-        body.reserve(next_len - body.len());
-        body.extend_from_slice(&chunk);
-    }
-
-    // Pixiv の JSON/HTML は UTF-8。従来の reqwest::Response::text と同様、
-    // 不正バイトだけを置換して後段の構造検証に委ねる。
-    let text = if strict {
-        String::from_utf8(body).map_err(|_| PixivError::UnintelligibleResponse {
-            body: "原応答が UTF-8 ではありません".into(),
-        })?
-    } else {
-        String::from_utf8_lossy(&body).into_owned()
-    };
-    Ok((status, text))
+            },
+            ReadBodyError::Read(error) => PixivError::from(error),
+        })
 }
 
 /// 保管用の原応答。前後の空白と数の字句を保ち、不正な文字を置き換えない。
 pub(crate) async fn parse_response_raw(response: reqwest::Response) -> Result<String, PixivError> {
-    let (status, body) =
-        read_response_text_mode(response, MAX_PIXIV_JSON_RESPONSE_BYTES, true).await?;
-    if status == StatusCode::TOO_MANY_REQUESTS || pixiv_body_is_rate_limited(&body) {
-        return Err(PixivError::RateLimited { body });
-    }
-    if status == StatusCode::NOT_FOUND {
-        return Err(PixivError::NotFound { body });
+    let status = response.status();
+    let bytes = read_response_bytes(response, MAX_PIXIV_JSON_RESPONSE_BYTES).await?;
+    let body = String::from_utf8(bytes).map_err(|_| PixivError::UnintelligibleResponse {
+        body: "原応答が UTF-8 ではありません".into(),
+    })?;
+    match classify_pixiv_response(status, &body) {
+        PixivResponseStatus::RateLimited => return Err(PixivError::RateLimited { body }),
+        PixivResponseStatus::NotFound => return Err(PixivError::NotFound { body }),
+        PixivResponseStatus::Other => {}
     }
     let parsed: serde_json::Value = parse_into(body.as_str())?;
     if !status.is_success()
@@ -699,23 +690,23 @@ pub async fn parse_response_into<T: DeserializeOwned>(
     let (status, body) =
         read_response_text_limited(response, MAX_PIXIV_JSON_RESPONSE_BYTES).await?;
 
-    match status {
-        _ if status == StatusCode::TOO_MANY_REQUESTS || pixiv_body_is_rate_limited(&body) => {
+    match classify_pixiv_response(status, &body) {
+        PixivResponseStatus::RateLimited => {
             // 応答本文は認証情報を含みうるため、ログには長さだけを記録する。
             crate::pixiv_api::error::log_response_body("API rate limited", &body);
             Err(PixivError::RateLimited { body })
         }
-        StatusCode::NOT_FOUND => {
+        PixivResponseStatus::NotFound => {
             crate::pixiv_api::error::log_response_body("API resource not found", &body);
             Err(PixivError::NotFound { body })
         }
-        _ => {
+        PixivResponseStatus::Other => {
             if !status.is_success() {
                 warn!("API request returned non-success status: {status}, parse body anyway");
             }
 
             parse_into(body).map_err(|e| {
-                // If it failed to parse, check if it's an error response
+                // 型に合わない応答でも、API のエラーならその理由で扱う。
                 if let PixivError::Serde { error, body } = e {
                     if is_error_response(&body) {
                         crate::pixiv_api::error::log_response_body(
@@ -832,6 +823,41 @@ mod tests {
         assert!(matches!(
             error,
             PixivError::ResponseTooLarge { limit_bytes: 4 }
+        ));
+    }
+
+    #[test]
+    fn classifies_pixiv_response_status_and_rate_limit_body() {
+        use PixivResponseStatus::{NotFound, Other, RateLimited};
+
+        let normal = r#"{"novel":{"id":1}}"#;
+        let limited = r#"{"error":{"message":"Rate Limit"}}"#;
+        for (status, body, expected) in [
+            (StatusCode::TOO_MANY_REQUESTS, "", RateLimited),
+            (StatusCode::NOT_FOUND, "", NotFound),
+            (StatusCode::OK, normal, Other),
+            (StatusCode::FORBIDDEN, "", Other),
+            (StatusCode::INTERNAL_SERVER_ERROR, normal, Other),
+            (StatusCode::OK, limited, RateLimited),
+            (StatusCode::NOT_FOUND, limited, RateLimited),
+        ] {
+            assert_eq!(classify_pixiv_response(status, body), expected, "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn normal_json_replaces_invalid_utf8_that_raw_storage_rejects() {
+        let wire = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"name\":\"\xff\"}";
+        let response = response_from_wire(wire).await;
+        let parsed = parse_response_into::<serde_json::Value>(response)
+            .await
+            .unwrap();
+        assert_eq!(parsed["name"], "\u{fffd}");
+
+        let response = response_from_wire(wire).await;
+        assert!(matches!(
+            parse_response_raw(response).await,
+            Err(PixivError::UnintelligibleResponse { body }) if body == "原応答が UTF-8 ではありません"
         ));
     }
 
