@@ -56,6 +56,26 @@ fn capture(provider: &str, body: SourceBody, image: &[u8], text_length: i64) -> 
     }
 }
 
+pub(super) fn capture_with_reader(
+    library: &Library,
+    capture: Capture,
+    bindings: Vec<ReaderBinding>,
+) -> crate::library::CaptureResult {
+    let request = capture.request_id;
+    library
+        .begin_acquisition(
+            request,
+            &capture.provider,
+            capture.kind,
+            &capture.external_key,
+            &capture.route,
+        )
+        .unwrap();
+    library
+        .complete_acquisition_with_reader(request, capture, bindings)
+        .unwrap()
+}
+
 fn bind(reference: BodyAssetReference, resource: ResourceReference) -> ReaderBinding {
     ReaderBinding {
         reference,
@@ -70,39 +90,34 @@ fn pixiv_images_are_resolved_through_the_new_shelf_bindings() {
     let body = SourceBody::PixivText(
         "一[uploadedimage:123]二[pixivimage:9-2]三[uploadedimage:404]".into(),
     );
-    let saved = library
-        .capture(capture("pixiv", body, b"picture", 3))
-        .unwrap();
     let picture = ResourceReference::Media {
         slot: "picture".into(),
     };
-    library
-        .publish_reader_bindings(
-            saved.entity_id,
-            saved.snapshot_id,
-            vec![
-                bind(
-                    BodyAssetReference::PixivUploaded {
-                        image_id: "123".into(),
-                    },
-                    picture.clone(),
-                ),
-                bind(
-                    BodyAssetReference::PixivIllustration {
-                        illustration_id: "9".into(),
-                        page: 2,
-                    },
-                    picture,
-                ),
-                ReaderBinding {
-                    reference: BodyAssetReference::PixivUploaded {
-                        image_id: "404".into(),
-                    },
-                    resource: None,
+    let saved = capture_with_reader(
+        &library,
+        capture("pixiv", body, b"picture", 3),
+        vec![
+            bind(
+                BodyAssetReference::PixivUploaded {
+                    image_id: "123".into(),
                 },
-            ],
-        )
-        .unwrap();
+                picture.clone(),
+            ),
+            bind(
+                BodyAssetReference::PixivIllustration {
+                    illustration_id: "9".into(),
+                    page: 2,
+                },
+                picture,
+            ),
+            ReaderBinding {
+                reference: BodyAssetReference::PixivUploaded {
+                    image_id: "404".into(),
+                },
+                resource: None,
+            },
+        ],
+    );
     let rendered = library
         .render_document(
             saved.entity_id,
@@ -138,27 +153,24 @@ fn article_images_and_files_point_at_their_files() {
         ],
         "fileMap": {"f1": {"name": "notes", "extension": "txt", "size": 4}}
     }));
-    let saved = library.capture(capture("fanbox", body, b"art", 3)).unwrap();
-    library
-        .publish_reader_bindings(
-            saved.entity_id,
-            saved.snapshot_id,
-            vec![
-                bind(
-                    BodyAssetReference::ArticleImage { key: "img".into() },
-                    ResourceReference::Media {
-                        slot: "picture".into(),
-                    },
-                ),
-                bind(
-                    BodyAssetReference::ArticleFile { key: "f1".into() },
-                    ResourceReference::File {
-                        slot: "attachment".into(),
-                    },
-                ),
-            ],
-        )
-        .unwrap();
+    let saved = capture_with_reader(
+        &library,
+        capture("fanbox", body, b"art", 3),
+        vec![
+            bind(
+                BodyAssetReference::ArticleImage { key: "img".into() },
+                ResourceReference::Media {
+                    slot: "picture".into(),
+                },
+            ),
+            bind(
+                BodyAssetReference::ArticleFile { key: "f1".into() },
+                ResourceReference::File {
+                    slot: "attachment".into(),
+                },
+            ),
+        ],
+    );
     let html = library
         .render_document(
             saved.entity_id,
@@ -197,36 +209,33 @@ fn image_and_file_posts_bind_their_lists_by_position() {
         // 本文を取り込まない種類の添付（テキスト・PDF は下の試験）。
         "files": [{"id": "f1", "name": "notes", "extension": "zip", "size": 4}, {"id": "f2", "name": "lost", "extension": "psd"}]
     }));
-    let saved = library.capture(capture("fanbox", body, b"art", 3)).unwrap();
     let picture = ResourceReference::Media {
         slot: "picture".into(),
     };
-    library
-        .publish_reader_bindings(
-            saved.entity_id,
-            saved.snapshot_id,
-            vec![
-                bind(
-                    BodyAssetReference::ArticleImageAt { index: 0 },
-                    picture.clone(),
-                ),
-                ReaderBinding {
-                    reference: BodyAssetReference::ArticleImageAt { index: 1 },
-                    resource: None,
+    let saved = capture_with_reader(
+        &library,
+        capture("fanbox", body, b"art", 3),
+        vec![
+            bind(
+                BodyAssetReference::ArticleImageAt { index: 0 },
+                picture.clone(),
+            ),
+            ReaderBinding {
+                reference: BodyAssetReference::ArticleImageAt { index: 1 },
+                resource: None,
+            },
+            bind(
+                BodyAssetReference::ArticleFileAt { index: 0 },
+                ResourceReference::File {
+                    slot: "attachment".into(),
                 },
-                bind(
-                    BodyAssetReference::ArticleFileAt { index: 0 },
-                    ResourceReference::File {
-                        slot: "attachment".into(),
-                    },
-                ),
-                ReaderBinding {
-                    reference: BodyAssetReference::ArticleFileAt { index: 1 },
-                    resource: None,
-                },
-            ],
-        )
-        .unwrap();
+            ),
+            ReaderBinding {
+                reference: BodyAssetReference::ArticleFileAt { index: 1 },
+                resource: None,
+            },
+        ],
+    );
     let html = library
         .render_document(
             saved.entity_id,
@@ -272,19 +281,16 @@ fn attachment_bodies_are_inserted_for_reading_and_search_alike() {
         .as_bytes()
         .to_vec()
         .into();
-    let saved = library.capture(captured).unwrap();
-    library
-        .publish_reader_bindings(
-            saved.entity_id,
-            saved.snapshot_id,
-            vec![bind(
-                BodyAssetReference::ArticleFileAt { index: 0 },
-                ResourceReference::File {
-                    slot: "attachment".into(),
-                },
-            )],
-        )
-        .unwrap();
+    let saved = capture_with_reader(
+        &library,
+        captured,
+        vec![bind(
+            BodyAssetReference::ArticleFileAt { index: 0 },
+            ResourceReference::File {
+                slot: "attachment".into(),
+            },
+        )],
+    );
     let rendered = library
         .render_document(
             saved.entity_id,
@@ -346,19 +352,16 @@ fn a_pdf_attachment_opens_its_original_by_its_file() {
     captured.attachments[0].original_name = "sample.pdf".into();
     captured.attachments[0].mime_type = Some("application/pdf".into());
     captured.attachments[0].bytes = pdf.clone().into();
-    let saved = library.capture(captured).unwrap();
-    library
-        .publish_reader_bindings(
-            saved.entity_id,
-            saved.snapshot_id,
-            vec![bind(
-                BodyAssetReference::ArticleFileAt { index: 0 },
-                ResourceReference::File {
-                    slot: "attachment".into(),
-                },
-            )],
-        )
-        .unwrap();
+    let saved = capture_with_reader(
+        &library,
+        captured,
+        vec![bind(
+            BodyAssetReference::ArticleFileAt { index: 0 },
+            ResourceReference::File {
+                slot: "attachment".into(),
+            },
+        )],
+    );
     let html = library
         .render_document(
             saved.entity_id,

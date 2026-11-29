@@ -255,19 +255,6 @@ pub(super) fn move_to_manifest(
 
 impl Library {
     /// 対応表は独立した不変の派生物。表を補っても原本・改稿・保存版の指紋を変えない。
-    pub fn publish_reader_bindings(
-        &self,
-        entity: LibraryId,
-        snapshot: LibraryId,
-        bindings: Vec<ReaderBinding>,
-    ) -> Result<ReaderBindingSet> {
-        let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
-        let tx = conn.transaction()?;
-        let plan = self.publish_reader_bindings_in_tx(&tx, entity, snapshot, bindings)?;
-        tx.commit()?;
-        Ok(plan)
-    }
-
     pub(super) fn publish_reader_bindings_in_tx(
         &self,
         conn: &Connection,

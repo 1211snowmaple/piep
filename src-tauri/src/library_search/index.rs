@@ -49,13 +49,6 @@ pub struct HistoryIndexReport {
     pub skipped: usize,
 }
 
-/// 一致した作品と関連度。
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SearchHit {
-    pub work: LibraryId,
-    pub score: f32,
-}
-
 /// 索引の種類。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Space {
@@ -572,37 +565,6 @@ impl Library {
 
     pub(super) fn matching_documents(&self, query: &str) -> Result<Vec<(i64, f32)>> {
         self.matching_in(Space::Current, query)
-    }
-
-    /// 問い合わせに一致する作品を、関連度の高い順に返す（同点は作品の鍵の順）。
-    /// 問い合わせの書き方は語の AND、`-` で除外、同義語の展開。
-    pub fn search_text(&self, query: &str) -> Result<Vec<SearchHit>> {
-        let found = self.matching_documents(query)?;
-        let conn = self.reader()?;
-        // 鍵は千件ずつまとめて引く（一件ずつ引くと、一致の多い語で問い合わせより遅くなる）。
-        let mut works = conn.prepare_cached(
-            "SELECT d.doc_key,d.work_id FROM json_each(?1) j JOIN search_documents d ON d.doc_key=j.value",
-        )?;
-        let mut hits = Vec::with_capacity(found.len());
-        for chunk in found.chunks(1000) {
-            let scores: HashMap<i64, f32> = chunk.iter().copied().collect();
-            let keys = serde_json::to_string(&scores.keys().collect::<Vec<_>>())?;
-            let mut rows = works.query([keys])?;
-            // 対応のない鍵は、同期の途中か消し損ねの文書。棚の作品ではないので出さない。
-            while let Some(row) = rows.next()? {
-                let key: i64 = row.get(0)?;
-                let bytes: Vec<u8> = row.get(1)?;
-                hits.push((
-                    key,
-                    SearchHit {
-                        work: library_id(&bytes)?,
-                        score: scores[&key],
-                    },
-                ));
-            }
-        }
-        hits.sort_by(|(a_key, a), (b_key, b)| b.score.total_cmp(&a.score).then(a_key.cmp(b_key)));
-        Ok(hits.into_iter().map(|(_, hit)| hit).collect())
     }
 }
 

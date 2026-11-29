@@ -47,6 +47,20 @@ fn input(body: SourceBody, image: &[u8]) -> Capture {
         }],
     }
 }
+// 保存済みの同じ版に対する再試行と、途中で失敗した場合のロールバックを調べる。
+fn write_bindings(
+    library: &Library,
+    entity: LibraryId,
+    snapshot: LibraryId,
+    bindings: Vec<ReaderBinding>,
+) -> Result<ReaderBindingSet> {
+    let mut conn = library.conn.lock().unwrap();
+    let tx = conn.transaction()?;
+    let plan = library.publish_reader_bindings_in_tx(&tx, entity, snapshot, bindings)?;
+    tx.commit()?;
+    Ok(plan)
+}
+
 fn binding(reference: BodyAssetReference, slot: &str) -> ReaderBinding {
     let resource = if reference.is_image() {
         ResourceReference::Media { slot: slot.into() }
@@ -85,19 +99,25 @@ fn bindings_pin_images_and_files_to_each_source_snapshot_and_backup() {
             "chosen-file",
         ),
     ];
-    let plan = library
-        .publish_reader_bindings(first.entity_id, first.snapshot_id, bindings.clone())
-        .unwrap();
+    let plan = write_bindings(
+        &library,
+        first.entity_id,
+        first.snapshot_id,
+        bindings.clone(),
+    )
+    .unwrap();
     assert_eq!(
-        library
-            .publish_reader_bindings(first.entity_id, first.snapshot_id, bindings.clone())
-            .unwrap(),
+        write_bindings(
+            &library,
+            first.entity_id,
+            first.snapshot_id,
+            bindings.clone()
+        )
+        .unwrap(),
         plan
     );
     let next = library.capture(input(body, b"next image")).unwrap();
-    library
-        .publish_reader_bindings(next.entity_id, next.snapshot_id, bindings)
-        .unwrap();
+    write_bindings(&library, next.entity_id, next.snapshot_id, bindings).unwrap();
     let old = library
         .reader_document(first.entity_id, ResourceScope::Snapshot(first.snapshot_id))
         .unwrap();
@@ -166,40 +186,42 @@ fn invalid_or_foreign_bindings_never_publish_a_partial_mapping_and_missing_is_ex
             }),
         }],
     ] {
-        assert!(library
-            .publish_reader_bindings(first.entity_id, first.snapshot_id, bindings)
-            .is_err());
+        assert!(write_bindings(&library, first.entity_id, first.snapshot_id, bindings).is_err());
         assert!(library
             .reader_bindings(first.entity_id, first.snapshot_id)
             .is_err());
     }
-    assert!(library
-        .publish_reader_bindings(
-            LibraryId::now_v7(),
-            first.snapshot_id,
-            vec![binding(reference.clone(), "chosen-picture")]
-        )
-        .is_err());
+    assert!(write_bindings(
+        &library,
+        LibraryId::now_v7(),
+        first.snapshot_id,
+        vec![binding(reference.clone(), "chosen-picture")]
+    )
+    .is_err());
     let missing = vec![ReaderBinding {
         reference: reference.clone(),
         resource: None,
     }];
-    library
-        .publish_reader_bindings(first.entity_id, first.snapshot_id, missing.clone())
-        .unwrap();
+    write_bindings(
+        &library,
+        first.entity_id,
+        first.snapshot_id,
+        missing.clone(),
+    )
+    .unwrap();
     assert!(library
         .reader_document(first.entity_id, ResourceScope::Snapshot(first.snapshot_id))
         .unwrap()
         .bindings[0]
         .resource
         .is_none());
-    assert!(library
-        .publish_reader_bindings(
-            first.entity_id,
-            first.snapshot_id,
-            vec![binding(reference, "chosen-picture")]
-        )
-        .is_err());
+    assert!(write_bindings(
+        &library,
+        first.entity_id,
+        first.snapshot_id,
+        vec![binding(reference, "chosen-picture")]
+    )
+    .is_err());
     assert_eq!(
         library
             .reader_bindings(first.entity_id, first.snapshot_id)
@@ -228,9 +250,13 @@ fn publication_failure_rolls_back_every_row_and_sql_cannot_rewrite_a_sealed_plan
         "chosen-picture",
     )];
     library.conn.lock().unwrap().execute_batch("CREATE TRIGGER refuse_binding BEFORE INSERT ON reader_bindings BEGIN SELECT RAISE(ABORT,'injected failure'); END;").unwrap();
-    assert!(library
-        .publish_reader_bindings(first.entity_id, first.snapshot_id, bindings.clone())
-        .is_err());
+    assert!(write_bindings(
+        &library,
+        first.entity_id,
+        first.snapshot_id,
+        bindings.clone()
+    )
+    .is_err());
     assert_eq!(
         library
             .conn
@@ -247,9 +273,7 @@ fn publication_failure_rolls_back_every_row_and_sql_cannot_rewrite_a_sealed_plan
         .unwrap()
         .execute_batch("DROP TRIGGER refuse_binding;")
         .unwrap();
-    library
-        .publish_reader_bindings(first.entity_id, first.snapshot_id, bindings)
-        .unwrap();
+    write_bindings(&library, first.entity_id, first.snapshot_id, bindings).unwrap();
     {
         let conn = library.conn.lock().unwrap();
         assert!(conn.execute("DELETE FROM reader_binding_sets", []).is_err());
@@ -337,18 +361,18 @@ fn auditing_and_reading_reject_a_corrupted_binding_even_when_its_target_exists()
             b"image",
         ))
         .unwrap();
-    library
-        .publish_reader_bindings(
-            first.entity_id,
-            first.snapshot_id,
-            vec![binding(
-                BodyAssetReference::PixivUploaded {
-                    image_id: "123".into(),
-                },
-                "chosen-picture",
-            )],
-        )
-        .unwrap();
+    write_bindings(
+        &library,
+        first.entity_id,
+        first.snapshot_id,
+        vec![binding(
+            BodyAssetReference::PixivUploaded {
+                image_id: "123".into(),
+            },
+            "chosen-picture",
+        )],
+    )
+    .unwrap();
     {
         let conn = library.conn.lock().unwrap();
         conn.execute_batch("DROP TRIGGER reader_binding_update; UPDATE reader_bindings SET reference_json='{\"kind\":\"pixiv_uploaded\",\"image_id\":\"other\"}';").unwrap();

@@ -37,8 +37,20 @@ fn reads_the_filters_and_leaves_the_rest_as_words() {
     // 除外を書けない項目の除外と、空の値。
     let parts = parse_query("-series:灯台 -source:pixiv -id:1 tag: author:\"\"");
     assert_eq!(parts.text, "-series:灯台 -source:pixiv -id:1");
-    assert!(parts.is_plain());
-    assert!(parse_query("ただの 語").is_plain());
+    assert_eq!(
+        parts,
+        QueryParts {
+            text: "-series:灯台 -source:pixiv -id:1".into(),
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        parse_query("ただの 語"),
+        QueryParts {
+            text: "ただの 語".into(),
+            ..Default::default()
+        }
+    );
 }
 
 #[test]

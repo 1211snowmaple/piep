@@ -130,6 +130,37 @@ fn shelf(library: &Library) -> BTreeMap<&'static str, LibraryId> {
     works
 }
 
+/// 一覧の問い合わせ。並べる鍵は作者のシリーズと同じ語彙（[`MobileEntitySort`]）。
+#[derive(Clone, Debug)]
+struct EntityListQuery {
+    kind: EntityKind,
+    /// 名前か説明に含む語（ASCII だけ大文字と小文字を区別しない）。空なら絞らない。
+    query: String,
+    /// 作品の絞り込み。当てはまる作品を持つものだけを出し、作品の数もその作品で数える。
+    filter: WorkFilter,
+    scope: EntityScope,
+    sort: MobileEntitySort,
+    ascending: bool,
+    offset: usize,
+    limit: usize,
+}
+
+fn page_for(library: &Library, request: &EntityListQuery) -> EntityListPage {
+    let rows = library
+        .entity_rows(request.kind, &request.query, &request.filter, request.scope)
+        .unwrap();
+    library
+        .entity_page(
+            &rows,
+            request.kind,
+            request.sort,
+            request.ascending,
+            request.offset,
+            request.limit,
+        )
+        .unwrap()
+}
+
 fn query(kind: EntityKind) -> EntityListQuery {
     EntityListQuery {
         kind,
@@ -155,7 +186,7 @@ fn authors_are_grouped_from_named_works_and_ordered_by_their_count() {
     let temp = temp();
     let library = Library::create(&temp.0).unwrap();
     shelf(&library);
-    let page = library.list_entities(&query(EntityKind::Person)).unwrap();
+    let page = page_for(&library, &query(EntityKind::Person));
     // 名前の載らない作品だけの p3 は出ない。
     assert_eq!(keys(&page), vec!["p1", "p2"]);
     assert_eq!(page.total, 2);
@@ -180,13 +211,13 @@ fn work_filters_narrow_both_the_entities_and_their_counts() {
     shelf(&library);
     let mut request = query(EntityKind::Person);
     request.filter.tags = vec!["a".into()];
-    let page = library.list_entities(&request).unwrap();
+    let page = page_for(&library, &request);
     assert_eq!(keys(&page), vec!["p1", "p2"]);
     assert_eq!(page.items[0].work_count, 2);
     assert_eq!(page.items[1].work_count, 1);
     request.filter.tags = vec!["b".into()];
     request.filter.text_length.min = Some(4);
-    let page = library.list_entities(&request).unwrap();
+    let page = page_for(&library, &request);
     assert_eq!(keys(&page), vec!["p1"]);
     assert_eq!(page.items[0].work_count, 1);
 }
@@ -198,11 +229,11 @@ fn names_and_descriptions_are_searched_without_ascii_case() {
     shelf(&library);
     let mut request = query(EntityKind::Person);
     request.query = "bet".into();
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["p2"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["p2"]);
     request.query = "紹介".into();
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["p1"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["p1"]);
     request.query = "ない語".into();
-    let page = library.list_entities(&request).unwrap();
+    let page = page_for(&library, &request);
     assert!(page.items.is_empty());
     assert_eq!(page.total, 0);
 }
@@ -212,7 +243,7 @@ fn series_are_scoped_by_conclusion_and_size_and_sorted_by_name() {
     let temp = temp();
     let library = Library::create(&temp.0).unwrap();
     shelf(&library);
-    let page = library.list_entities(&query(EntityKind::Series)).unwrap();
+    let page = page_for(&library, &query(EntityKind::Series));
     assert_eq!(keys(&page), vec!["s1", "s2"]);
     let s1 = &page.items[0];
     // 別の作者の回も数える。
@@ -225,22 +256,19 @@ fn series_are_scoped_by_conclusion_and_size_and_sorted_by_name() {
     // 完結を知らない s2 は、完結にも連載中にも入らない。
     let mut request = query(EntityKind::Series);
     request.scope.concluded = Some(false);
-    assert!(library.list_entities(&request).unwrap().items.is_empty());
+    assert!(page_for(&library, &request).items.is_empty());
     request.scope.concluded = Some(true);
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["s1"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["s1"]);
     let mut request = query(EntityKind::Series);
     request.scope.min_work_count = Some(2);
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["s1"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["s1"]);
     // 1 以下は条件なしと同じ。
     request.scope.min_work_count = Some(1);
-    assert_eq!(library.list_entities(&request).unwrap().total, 2);
+    assert_eq!(page_for(&library, &request).total, 2);
     let mut request = query(EntityKind::Series);
     request.sort = MobileEntitySort::Name;
     request.ascending = true;
-    assert_eq!(
-        keys(&library.list_entities(&request).unwrap()),
-        vec!["s2", "s1"]
-    );
+    assert_eq!(keys(&page_for(&library, &request)), vec!["s2", "s1"]);
 }
 
 #[test]
@@ -251,15 +279,15 @@ fn pages_split_one_order_and_the_total_does_not_depend_on_the_page() {
     let mut request = query(EntityKind::Person);
     request.sort = MobileEntitySort::Published;
     request.limit = 1;
-    let head = library.list_entities(&request).unwrap();
+    let head = page_for(&library, &request);
     request.offset = 1;
-    let tail = library.list_entities(&request).unwrap();
+    let tail = page_for(&library, &request);
     assert_eq!(head.total, 2);
     assert_eq!(tail.total, 2);
     assert_eq!(keys(&head), vec!["p1"]);
     assert_eq!(keys(&tail), vec!["p2"]);
     request.offset = 2;
-    assert!(library.list_entities(&request).unwrap().items.is_empty());
+    assert!(page_for(&library, &request).items.is_empty());
 }
 
 #[test]
@@ -283,16 +311,16 @@ fn watch_registrations_scope_the_list_and_mark_each_row() {
             ],
         )
         .unwrap();
-    let page = library.list_entities(&query(EntityKind::Person)).unwrap();
+    let page = page_for(&library, &query(EntityKind::Person));
     assert_eq!(page.items[0].watch, Some("paused"));
     assert_eq!(page.items[1].watch, None);
     let mut request = query(EntityKind::Person);
     request.scope.watch = Some(WatchScope::Paused);
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["p1"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["p1"]);
     request.scope.watch = Some(WatchScope::Watched);
-    assert!(library.list_entities(&request).unwrap().items.is_empty());
+    assert!(page_for(&library, &request).items.is_empty());
     request.scope.watch = Some(WatchScope::Unwatched);
-    assert_eq!(keys(&library.list_entities(&request).unwrap()), vec!["p2"]);
+    assert_eq!(keys(&page_for(&library, &request)), vec!["p2"]);
 }
 
 #[test]

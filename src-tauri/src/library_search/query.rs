@@ -47,19 +47,6 @@ pub struct WorkRef {
     pub key: String,
 }
 
-impl QueryParts {
-    /// 絞り込みを一つも書いていないか。
-    pub fn is_plain(&self) -> bool {
-        self.tags.is_empty()
-            && self.excluded_tags.is_empty()
-            && self.authors.is_empty()
-            && self.excluded_authors.is_empty()
-            && self.series.is_empty()
-            && self.providers.is_empty()
-            && self.works.is_empty()
-    }
-}
-
 fn push_unique(list: &mut Vec<String>, value: &str) {
     if !list.iter().any(|item| item == value) {
         list.push(value.to_owned());

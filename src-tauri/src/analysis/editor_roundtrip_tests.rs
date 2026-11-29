@@ -13,8 +13,8 @@ fn no_assets() -> Vec<AssetEntry> {
 }
 
 fn pixiv_html(text: &str) -> String {
-    let raw = serde_json::json!({ "text": text }).to_string();
-    parser::parse_pixiv_to_html(&raw, &no_assets())
+    let body = serde_json::json!({ "text": text });
+    parser::parse_pixiv_value_to_html(&body, &no_assets())
 }
 
 /// 読み手に見える形だけを比べる。`<!-- content-block -->` は転送用の印で
@@ -151,8 +151,8 @@ fn an_image_keeps_the_reference_the_source_used() {
         mime_type: Some("image/jpeg".to_string()),
         file_size_bytes: 10,
     }];
-    let html = parser::parse_pixiv_to_html(
-        &serde_json::json!({ "text": "前\n[uploadedimage:12345]\n後" }).to_string(),
+    let html = parser::parse_pixiv_value_to_html(
+        &serde_json::json!({ "text": "前\n[uploadedimage:12345]\n後" }),
         &assets,
     );
     let blocks = html_to_editor_blocks(&html, &assets);
@@ -284,11 +284,10 @@ fn an_edited_work_reaches_the_epub_with_its_pictures_and_pages() {
         mime_type: Some("image/jpeg".to_string()),
         file_size_bytes: 10,
     }];
-    let source = parser::parse_pixiv_to_html(
+    let source = parser::parse_pixiv_value_to_html(
         &serde_json::json!({
             "text": "[chapter:一章]\n本文の一行目\n本文の二行目\n\n[uploadedimage:98765]\n\n[newpage]\n次のページ"
-        })
-        .to_string(),
+        }),
         &assets,
     );
     let blocks = html_to_editor_blocks(&source, &assets);

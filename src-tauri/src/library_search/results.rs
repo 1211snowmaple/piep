@@ -72,14 +72,6 @@ impl TextSearch {
         }
     }
 
-    pub fn all_versions(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            versions: VersionScope::All,
-            ..Default::default()
-        }
-    }
-
     pub fn meaning(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
