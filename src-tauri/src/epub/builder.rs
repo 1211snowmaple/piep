@@ -436,8 +436,9 @@ impl EpubBuilder {
             let matched = images
                 .iter()
                 .find(|image| image.keys.iter().any(|key| key == stem))
-                // Older webview saves name page N `ID-N_p(N-1)` while the
-                // fallback API names it `ID_p(N-1)`.
+                // 内蔵ブラウザで保存した古い版は、N 枚目を `ID-N_p(N-1)` と名付けた。
+                // API での保存は `ID_p(N-1)`。実棚の写し（2026-11-30）で、古い名前の
+                // 画像が版に 644 枚・編集に 16 枚残っていたので、この引き直しは要る。
                 .or_else(|| {
                     let (id, page) = stem.rsplit_once("_p")?;
                     let number = page.parse::<usize>().ok()?.checked_add(1)?;
