@@ -290,7 +290,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
       }).then(settle);
     }
     extend();
-  }, [applyTarget, extend, sections]);
+  }, [applyTarget, extend, sections, viewportRef]);
 
   useEffect(() => {
     const viewport = viewportRef.current;

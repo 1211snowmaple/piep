@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cachedShelf, isLocalReadingLoaded, loadLocalReading, loadShelf, localReadingKey, readingScope, shelfChangedEvent, type RecentWork, type WorkIdentity } from "./localReading";
 
 export type { RecentWork } from "./localReading";
@@ -33,9 +33,12 @@ export function useLocalReadingsReady(works: (WorkIdentity | null | undefined)[]
   const [, setLoaded] = useState(0);
   const present = works.filter((work): work is WorkIdentity => Boolean(work));
   const key = present.map(localReadingKey).join("|");
+  // 配列は描くたびに作り直されるので、読み込みは作品の顔ぶれ（key）が変わったときだけ始める。
+  const latest = useRef(present);
+  latest.current = present;
   useEffect(() => {
     let alive = true;
-    for (const work of present) {
+    for (const work of latest.current) {
       if (!isLocalReadingLoaded(work)) void loadLocalReading(work).then(() => { if (alive) setLoaded((count) => count + 1); });
     }
     return () => { alive = false; };

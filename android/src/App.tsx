@@ -384,9 +384,9 @@ function App() {
       if (event.key === "Escape") {
         if (readerOpen) {
           const backWindow = window as Window & { piepAndroidReaderLayerBack?: () => boolean };
-          if (!backWindow.piepAndroidReaderLayerBack?.()) closeReader();
+          if (!backWindow.piepAndroidReaderLayerBack?.()) back();
         } else {
-          closeDetail();
+          back();
         }
         event.preventDefault();
         return;
@@ -415,7 +415,7 @@ function App() {
     };
     window.addEventListener("keydown", handleModalKeys);
     return () => window.removeEventListener("keydown", handleModalKeys);
-  }, [readerOpen, detailOpen]);
+  }, [readerOpen, detailOpen, back]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -565,7 +565,7 @@ function App() {
     check();
     const timer = window.setInterval(check, 30_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [section, pcConnection?.paired]);
+  }, [section, pcConnection?.paired, setPcConnection]);
 
   const canBrowseServer = Boolean(pcConnection?.reachable);
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer }), [entry, depth, push, replace, back, canBrowseServer]);

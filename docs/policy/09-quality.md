@@ -4,7 +4,7 @@
 
 | 層 | 道具 | 何を守るか |
 |---|---|---|
-| フロント静的検査 | tsc + oxlint | 型、hooks の依存、取りこぼした Promise |
+| フロント静的検査 | tsc + oxlint | 型、hooks の依存、取りこぼした Promise。デスクトップ・携帯・共通の画面と、組み立ての設定ファイルまで |
 | フロント単体 | Vitest + Testing Library | 純粋な道具（`lib/`）、画面の状態遷移、部品の振る舞い |
 | Rust 単体・結合 | `cargo nextest` | スキーマ移行、検索、EPUB の組み立てと検証、解析 |
 | 視覚回帰 | Playwright | 3つのウィンドウ幅 × ライト／ダーク × 3段階の DPI |

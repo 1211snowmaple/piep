@@ -1,6 +1,6 @@
 import { adoptLocalPosition, flushLocalReading, localPage, localPosition, localReadingKey, localReadingTime, markLocalReading, rememberReading, saveLocalPage, saveLocalPosition, type SavedPosition } from "./localReading";
 import { progressLabel, readingFinished } from "@shared/readingProgress";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { followContentLink } from "./contentLinks";
 import { useAppNavigation } from "./appHistory";
 import { useReaderSelection } from "./readerSelection";
@@ -172,7 +172,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     return url;
   };
 
+  // 作品の ID・版・再試行が変わったときだけ開き直す。作品の他の値と文字の設定は、開く時点のものを使う。
+  const openContext = useEffectEvent(() => ({ work, fontFamily }));
   useEffect(() => {
+    const { work, fontFamily } = openContext();
     if (offline) return;
     let alive = true;
     void (async () => {
@@ -299,7 +302,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     setRemoteOffer(null);
   };
 
+  // PC の位置の確認は作品ごとに一度組む。版と読む作品は組んだ時点のものを使う。
+  const remoteContext = useEffectEvent(() => ({ selectedVersion, readingWork }));
   useEffect(() => {
+    const { selectedVersion, readingWork } = remoteContext();
     if (selectedVersion !== null || !positionKey) return;
     let alive = true;
     const check = () => {
@@ -409,13 +415,19 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     finally { setSaving(false); }
   };
 
+  // ページが変わったときだけ書く。版と読む作品は書く時点のものを使う。
+  const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork }));
   useEffect(() => {
+    const { selectedVersion, readingWork } = pageSaveContext();
     // 版が分からないあいだの位置は、どの本文のものか決まらないので残さない。
     if (selectedVersion !== null || !positionKey) return;
     saveLocalPage(readingWork, pageIndex);
   }, [positionKey, pageIndex]);
 
+  // 位置の記録は表示が変わったときに組み直す。版・読む作品・送り先は組んだ時点のものを使う。
+  const positionContext = useEffectEvent(() => ({ selectedVersion, readingWork, queueReadingWrite }));
   useEffect(() => {
+    const { selectedVersion, readingWork, queueReadingWrite } = positionContext();
     const viewport = scrollRef.current;
     if (continuous || !viewport || !positionKey || loading || problem || !page || page.page !== pageIndex) return;
     let restored = false;
@@ -560,7 +572,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     return () => { alive = false; };
   }, [infoOpen, offline, work.id]);
 
+  // ページの読み込みは、ページ・再試行・作品が変わったときだけ。読み方は読み込む時点のものを使う。
+  const pageContext = useEffectEvent(() => ({ work, imageSource, readPage }));
   useEffect(() => {
+    const { work, imageSource, readPage } = pageContext();
     if (!textReady || continuous) return;
     let cancelled = false;
     setLoading(true);

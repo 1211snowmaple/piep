@@ -113,7 +113,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   useStatusRecovery(detailQuery.error);
   const detail = detailQuery.data;
   const seriesCount = detail?.seriesCount ?? 0;
-  const collections = detail?.collections ?? [];
+  const collections = useMemo(() => detail?.collections ?? [], [detail?.collections]);
 
   const [workSort, setWorkSort] = useState<EntityWorkSort>(() => loadEntityWorkSort(page.kind));
   const [relevance, setRelevance] = useState(false);
