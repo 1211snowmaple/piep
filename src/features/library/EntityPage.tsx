@@ -687,7 +687,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     try {
       const directory = await openSingleDialog({ directory: true, title: "アーカイブの書き出し先" });
       if (!directory) return;
-      const written = await shelfExportEntityArchive(kind, source, key, directory, displayName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 80) || key);
+      const written = await shelfExportEntityArchive(kind, source, key, directory, displayName || key);
       notifications.show({ color: "green", title: `${formatNumber(written.works)}作品を書き出しました`, message: written.path });
     }
     catch (error) { notifications.show({ color: "red", title: "書き出しに失敗しました", message: errorMessage(error) }); }

@@ -277,3 +277,32 @@ fn an_archive_folder_gets_a_safe_unused_name() {
         temp.0.join("piep-archive")
     );
 }
+
+#[test]
+fn filename_archive_escapes_device_names_before_numbering() {
+    let temp = temp();
+    let first = unused_folder(&temp.0, "cOn .txt . ").unwrap();
+    assert_eq!(first, temp.0.join("_cOn .txt"));
+    std::fs::create_dir(&first).unwrap();
+    assert_eq!(
+        unused_folder(&temp.0, "cOn .txt . ").unwrap(),
+        temp.0.join("_cOn .txt (2)")
+    );
+    assert_eq!(
+        unused_folder(&temp.0, "lPt²").unwrap(),
+        temp.0.join("_lPt²")
+    );
+}
+
+#[test]
+fn filename_archive_reserves_room_for_the_collision_number() {
+    let temp = temp();
+    let name = "巻📚".repeat(150);
+    let first = unused_folder(&temp.0, &name).unwrap();
+    std::fs::create_dir(&first).unwrap();
+    let next = unused_folder(&temp.0, &name).unwrap();
+    let next = next.file_name().unwrap().to_str().unwrap();
+    assert_eq!(next, format!("{}巻 (2)", "巻📚".repeat(26)));
+    assert!(next.len() <= 255);
+    assert!(next.ends_with(" (2)"));
+}

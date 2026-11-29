@@ -361,16 +361,15 @@ impl Library {
             // フォルダーを分けて名前の衝突を避け、危ない文字は保存時と同じ規則で均す。
             let place = dir.join(index.to_string());
             std::fs::create_dir_all(&place)?;
-            let path = place.join(crate::downloader::asset_downloader::sanitize_filename(
-                &name,
-            ));
+            let filename = piep_storage::filename::sanitize_filename(&name);
+            let path = place.join(&filename);
             let mut output = std::fs::File::create(&path)?;
             self.objects.export(&content, &mut output)?;
             texts.files.push(AssetEntry {
                 id: index as i64,
                 work_id: 0,
                 asset_type: "file".into(),
-                filename: name,
+                filename,
                 local_path: path.to_string_lossy().into_owned(),
                 original_url: None,
                 mime_type: mime,

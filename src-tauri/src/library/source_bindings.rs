@@ -1,5 +1,6 @@
 //! 取得元の本文の指定と、取得した画像・添付の名前・URL を照合する共通の規則。
 use super::{BodyAssetReference, SourceBody};
+use piep_storage::filename::sanitize_filename;
 use serde_json::Value;
 use std::path::Path;
 
@@ -14,15 +15,6 @@ pub(crate) fn entry<'a>(body: &'a SourceBody, reference: &BodyAssetReference) ->
         BodyAssetReference::ArticleFileAt { index } => body.get("files")?.get(*index as usize),
         _ => None,
     }
-}
-
-fn sanitized(name: &str) -> String {
-    name.replace("..", "__")
-        .chars()
-        .map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c })
-        .collect::<String>()
-        .trim()
-        .to_owned()
 }
 
 pub(crate) fn source_matches(
@@ -63,19 +55,31 @@ pub(crate) fn source_matches(
             format!("{illustration_id}-{page}_p{}", page - 1),
         ]),
         _ => {
-            let id = data.and_then(|v| v.get("id")).and_then(|v| {
+            let Some(id) = data.and_then(|v| v.get("id")).and_then(|v| {
                 v.as_str()
                     .map(str::to_owned)
                     .or_else(|| v.as_i64().map(|n| n.to_string()))
-            });
-            if let Some(id) = id {
-                if reference.is_image() {
-                    stems.push(sanitized(&id));
-                } else if let Some(name) = data.and_then(|v| v.get("name")).and_then(Value::as_str)
-                {
-                    stems.push(sanitized(&format!("{name}_{id}")));
-                }
-            }
+            }) else {
+                return false;
+            };
+            let stem = if reference.is_image() {
+                id
+            } else {
+                let Some(title) = data.and_then(|v| v.get("name")).and_then(Value::as_str) else {
+                    return false;
+                };
+                format!("{title}_{id}")
+            };
+            // 拡張子付きの保存名で正規化し、長さ制限と予約名の扱いを取得時に揃える。
+            let path = Path::new(name);
+            let original = match path.extension().and_then(|ext| ext.to_str()) {
+                Some(ext) => format!("{stem}.{ext}"),
+                None => stem,
+            };
+            let candidate = sanitize_filename(&original);
+            return path
+                .file_name()
+                .is_some_and(|name| name == candidate.as_str());
         }
     }
     let stem = Path::new(name)

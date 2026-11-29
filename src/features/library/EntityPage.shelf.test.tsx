@@ -184,6 +184,17 @@ describe("author and series pages on the new shelf", () => {
   });
 
 
+  it("passes the full archive name to the backend", async () => {
+    const name = `CON/${"📚".repeat(80)}`;
+    api.shelfEntity.mockResolvedValue(head({ name }));
+    archive.choose.mockResolvedValue("D:/archives");
+    archive.exportShelf.mockResolvedValue({ path: "D:/archives/書き出し", works: 1 });
+    renderEntity("person", "#/people/pixiv/77");
+    await screen.findByRole("heading", { name });
+    fireEvent.click(screen.getByRole("button", { name: "アーカイブ" }));
+    await waitFor(() => expect(archive.exportShelf).toHaveBeenCalledWith("person", "pixiv", "77", "D:/archives", name));
+  });
+
   it.each(["person", "series"] as const)("changes watching and starts a one-off %s check on the switched shelf", async (kind) => {
     const sourceKey = kind === "person" ? "77" : "55";
     const name = kind === "person" ? "作者一" : "シリーズ";

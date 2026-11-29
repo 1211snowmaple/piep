@@ -13,6 +13,7 @@
 
 use crate::commands::shelf::{library_dir, Shelf};
 use crate::library::{Library, LibraryId, PartTransfer};
+use piep_storage::filename::clean_filename_component;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::ErrorKind;
@@ -210,25 +211,20 @@ pub struct ShelfArchiveExport {
 
 /// `parent` の中の、まだ無い名前のフォルダー。同じ名前があれば「名前 (2)」のように番号を足す。
 pub(crate) fn unused_folder(parent: &Path, name: &str) -> Result<PathBuf, String> {
-    let name: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
+    // 画面で使っていた UTF-16 の 80 単位を上限にし、文字の途中では切らない。
+    // UTF-8 で最大 240 バイトなので、予約名の前置きと連番を加えても収まる。
+    let mut units = 0;
+    let end = name
+        .char_indices()
+        .find_map(|(index, c)| {
+            units += c.len_utf16();
+            (units > 80).then_some(index)
         })
-        .collect();
-    let name = name.trim().trim_end_matches('.').trim();
-    let name = if name.is_empty() {
-        "piep-archive"
-    } else {
-        name
-    };
+        .unwrap_or(name.len());
+    let name = clean_filename_component(&name[..end], "piep-archive");
     for n in 1..1000 {
         let candidate = if n == 1 {
-            parent.join(name)
+            parent.join(&name)
         } else {
             parent.join(format!("{name} ({n})"))
         };
