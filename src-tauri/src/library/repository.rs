@@ -252,7 +252,7 @@ impl Library {
         Self::create_with_id(root, LibraryId::now_v7())
     }
 
-    pub(crate) fn create_with_id(root: &Path, id: LibraryId) -> Result<Self> {
+    fn create_with_id(root: &Path, id: LibraryId) -> Result<Self> {
         if let (Some(parent), Some(name)) = (root.parent(), root.file_name()) {
             if parent
                 .canonicalize()

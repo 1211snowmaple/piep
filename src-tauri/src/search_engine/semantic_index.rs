@@ -906,7 +906,7 @@ fn split_text_chunks(text: &str) -> Vec<String> {
 ///
 /// かなやローマ字で引き当てるのは**字面の索引（tantivy）の仕事**で、
 /// 検索はその二つを束ねている。ここで面倒を見る必要はない。
-pub fn semantic_query_text(query: &str) -> String {
+fn semantic_query_text(query: &str) -> String {
     query.trim().to_string()
 }
 

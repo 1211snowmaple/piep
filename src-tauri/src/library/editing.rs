@@ -1,6 +1,6 @@
-use super::{
-    repository::PreparedFile, ContentFile, Error, Fingerprint, Library, LibraryId, Result,
-};
+#[cfg(test)]
+use super::ContentFile;
+use super::{repository::PreparedFile, Error, Fingerprint, Library, LibraryId, Result};
 use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -245,12 +245,8 @@ impl Library {
         })
     }
 
-    pub fn edit_media_file(
-        &self,
-        work: LibraryId,
-        edit: LibraryId,
-        slot: &str,
-    ) -> Result<ContentFile> {
+    #[cfg(test)]
+    fn edit_media_file(&self, work: LibraryId, edit: LibraryId, slot: &str) -> Result<ContentFile> {
         self.resource_file(
             work,
             super::ResourceScope::Edit(edit),

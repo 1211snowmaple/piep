@@ -1270,7 +1270,7 @@ impl Library {
         Self::list_works_from_conn(&conn, self.id, query, Some(matches))
     }
 
-    pub(super) fn list_works_from_conn(
+    fn list_works_from_conn(
         conn: &Connection,
         owner: LibraryId,
         query: &WorkListQuery,

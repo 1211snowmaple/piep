@@ -454,7 +454,7 @@ fn render(claims: &[GroundedClaim]) -> AssistNote {
 ///
 /// 日本語は Qwen 系の語彙でおおむね1文字1トークン以下になる。番号の分を
 /// 足し、出力と照合の会話の分を残して、文脈に収まるときだけ一括で読ませる。
-pub(super) fn fits_whole(units: &[SummaryUnit], context_tokens: usize) -> bool {
+fn fits_whole(units: &[SummaryUnit], context_tokens: usize) -> bool {
     let estimated = units
         .iter()
         .map(|unit| unit.text.chars().count() + 6)

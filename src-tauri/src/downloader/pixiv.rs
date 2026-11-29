@@ -304,7 +304,7 @@ fn non_empty(value: String) -> Option<String> {
 
 /// ウェブ版の原寸か切り抜いていない master を優先する。それ以外は App API の
 /// `large` を使い、無ければウェブ版を使う。
-pub fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> String {
+fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> String {
     let webview_url = if is_placeholder_cover(&webview_url) {
         ""
     } else {
@@ -326,12 +326,12 @@ pub fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> Str
 
 /// Pixiv returns this age-gate icon as a cover URL for some R-18 novels.
 /// It is valid image data, so asset validation alone cannot reject it.
-pub fn is_placeholder_cover(url: &str) -> bool {
+fn is_placeholder_cover(url: &str) -> bool {
     crate::source_assets::is_pixiv_placeholder_image(url)
 }
 
 /// Fetch the real web cover only when both regular API responses were gated.
-pub async fn recover_novel_cover(novel_id: &str, selected: String) -> Option<String> {
+async fn recover_novel_cover(novel_id: &str, selected: String) -> Option<String> {
     if !selected.is_empty() {
         return Some(selected);
     }
@@ -346,7 +346,7 @@ pub async fn recover_novel_cover(novel_id: &str, selected: String) -> Option<Str
 }
 
 /// 本文とアセット（表紙、挿絵）の全データを取得する
-pub async fn get_novel_text_and_assets(
+async fn get_novel_text_and_assets(
     novel_id: &str,
     refresh_token: &str,
     cached_web: Option<NovelBodyWeb>,

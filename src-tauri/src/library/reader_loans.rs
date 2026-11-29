@@ -71,7 +71,7 @@ pub(super) struct Loans {
 
 /// 書き戻しの進み具合の見張り。時刻と数だけを受け取り、ログに出すことを返す。
 #[derive(Debug, Default)]
-pub(crate) struct WalWatch {
+struct WalWatch {
     checked: Option<Instant>,
     frames: i64,
     checkpointed: i64,
@@ -82,7 +82,7 @@ pub(crate) struct WalWatch {
 
 /// 一度に読んだ WAL の様子。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct WalState {
+struct WalState {
     /// WAL のフレーム数。
     pub(crate) frames: i64,
     /// そのうち書き戻し済みの数。
@@ -95,7 +95,7 @@ pub(crate) struct WalState {
 
 /// 書き戻しの見張りが伝えること。
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum WalEvent {
+enum WalEvent {
     /// 書き戻せない分が溜まったまま進んでいないか、WAL が大きいまま使い直されていない。
     Stalled {
         frames: i64,
@@ -114,7 +114,7 @@ impl WalWatch {
     }
 
     /// 読んだ WAL の様子を受け取る。
-    pub(crate) fn observe(&mut self, now: Instant, state: WalState) -> Option<WalEvent> {
+    fn observe(&mut self, now: Instant, state: WalState) -> Option<WalEvent> {
         let WalState {
             frames,
             checkpointed,

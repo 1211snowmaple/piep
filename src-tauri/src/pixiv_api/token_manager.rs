@@ -22,15 +22,13 @@ pub const AUTH_TOKEN_URL: &str = "https://oauth.secure.pixiv.net/auth/token";
 pub const DEFAULT_CLIENT_ID: &str = "MOBrBDS8blbauoSck0ZfDbtuzpyT";
 /// デフォルトのOAuthクライアントシークレット（Pixiv iOSアプリ）。
 pub const DEFAULT_CLIENT_SECRET: &str = "lsACyCD94FhDUtGTXi3QzcFE2uU1hqtDaKeqrdwj";
-/// Pixiv認証に使用されるハッシュシークレット。
-pub const HASH_SECRET: &str = "28c1fdd170a5204386cb1313c7077b34f83e4aaf4aa829ce78c231e05b0bae2c";
 /// トークンリフレッシュ時に送信されるUser-Agent。
 pub const AUTH_USER_AGENT: &str = "PixivAndroidApp/5.0.234 (Android 11; Pixel 5)";
 
 /// アクセストークンのデフォルト有効期限（秒）。
-pub const DEFAULT_EXPIRES_IN: u64 = 3600;
+const DEFAULT_EXPIRES_IN: u64 = 3600;
 /// トークンリフレッシュの安全マージン（秒）。
-pub const TOKEN_REFRESH_SAFE_MARGIN: u64 = 300;
+const TOKEN_REFRESH_SAFE_MARGIN: u64 = 300;
 const MAX_TOKEN_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
 
 pub(crate) fn oauth_client() -> Result<Client, reqwest::Error> {

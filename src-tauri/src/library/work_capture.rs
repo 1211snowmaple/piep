@@ -215,7 +215,7 @@ pub(crate) fn quality(url: Option<&str>) -> &'static str {
 }
 
 /// 手元の画像・添付を、保存の画像と添付へ。返す枠の名前は、渡した順に並ぶ。
-pub(crate) fn staged_assets(
+fn staged_assets(
     provider: &str,
     data: &Value,
     assets: Vec<StagedAsset>,

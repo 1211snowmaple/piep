@@ -1,7 +1,7 @@
 use super::{Error, Fingerprint, LibraryId, Result};
 use rusqlite::Connection;
 
-pub(crate) const APPLICATION_ID: i64 = 0x504C5632;
+const APPLICATION_ID: i64 = 0x504C5632;
 pub(crate) const VERSION: i64 = 35;
 const BASELINE_VERSION: i64 = 34;
 const BASELINE: &str = include_str!("schema.sql");

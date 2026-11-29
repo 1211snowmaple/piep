@@ -568,7 +568,7 @@ fn original_cover(data: &Value) -> Option<&str> {
         .filter(|url| !url.trim().is_empty())
 }
 
-pub(crate) fn extract_filename(url: &str, default: &str) -> String {
+fn extract_filename(url: &str, default: &str) -> String {
     let raw = url
         .split('?')
         .next()

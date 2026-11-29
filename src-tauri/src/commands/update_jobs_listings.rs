@@ -208,7 +208,7 @@ pub(in crate::commands::update_jobs) fn fanbox_scan_posts(
     Ok(selected)
 }
 
-pub(super) fn apply_pixiv_listing(
+fn apply_pixiv_listing(
     state: &Arc<AppState>,
     library: &Library,
     job_id: &str,

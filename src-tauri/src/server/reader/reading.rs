@@ -33,11 +33,7 @@ use std::sync::Arc;
 const PAGE: i64 = 200;
 const MAX_PAGE: i64 = 500;
 
-pub(super) fn reading_item(
-    work: LibraryId,
-    position: &ReadingPosition,
-    device: LibraryId,
-) -> MobileReading {
+fn reading_item(work: LibraryId, position: &ReadingPosition, device: LibraryId) -> MobileReading {
     let location = position.location.as_ref().and_then(|location| {
         let (view_kind, view, anchor) = match location {
             ReadingLocation::Source { snapshot, anchor } => ("snapshot", snapshot, anchor),

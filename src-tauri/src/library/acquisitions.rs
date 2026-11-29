@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
-pub(super) const MAX_ACQUISITION_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_ACQUISITION_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
 
 /// 取得前の状態。ID はアクセス権ではなく、書き手の処理を結び付ける識別子。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
