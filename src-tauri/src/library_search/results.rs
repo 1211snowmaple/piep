@@ -12,6 +12,7 @@ use crate::search_engine::tantivy_index;
 use crate::search_engine::text::{
     make_match_highlights, match_fields_and_score, parse_search_query,
 };
+use piep_mobile_api::MobileWorkSort;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -185,8 +186,8 @@ impl Library {
         let text = parts.text.trim();
         if text.is_empty() {
             if query.sort == WorkSort::Relevance {
-                query.sort = WorkSort::Saved;
-                query.descending = true;
+                query.sort = WorkSort::Field(MobileWorkSort::Saved);
+                query.descending = !query.sort.ascending_by_default();
             }
             return Ok(SearchPage {
                 page: self.list_works(query)?,
@@ -231,8 +232,8 @@ impl Library {
         };
         // 続きのページの位置は、最初のページを保存日の順で返したときのもの。そのまま使える。
         if query.sort == WorkSort::Relevance {
-            query.sort = WorkSort::Saved;
-            query.descending = true;
+            query.sort = WorkSort::Field(MobileWorkSort::Saved);
+            query.descending = !query.sort.ascending_by_default();
         }
         match &intent {
             EntityIntent::Author { label } => query.filter.authors = vec![label.clone()],

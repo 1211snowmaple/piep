@@ -63,6 +63,9 @@ pub enum PixivError {
     /// 認証方法が提供されていないのにトークンが必要な場合。
     #[error("認証が必要ですが、認証情報が提供されていません")]
     NoAuth,
+    /// 取得元が更新用トークンの無効または失効を返した。
+    #[error("更新用トークンが無効または期限切れです。再接続が必要です")]
+    InvalidRefreshToken,
     /// 保存済みの pixiv Web セッションが失効している。
     #[error("pixivのWeb連携が切れています。再接続が必要です")]
     WebSessionExpired,
@@ -156,6 +159,7 @@ impl std::fmt::Debug for PixivError {
             Self::Reqwest(_) => "Reqwest",
             Self::ResponseTooLarge { .. } => "ResponseTooLarge",
             Self::NoAuth => "NoAuth",
+            Self::InvalidRefreshToken => "InvalidRefreshToken",
             Self::WebSessionExpired => "WebSessionExpired",
             Self::RefreshCoolingDown => "RefreshCoolingDown",
             Self::UntrustedNextUrl => "UntrustedNextUrl",

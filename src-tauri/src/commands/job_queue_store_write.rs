@@ -3,6 +3,8 @@ use super::*;
 use crate::commands::job_queue::REPAIR_SNAPSHOT;
 
 const REPAIR_STARTED_GAP: &str = "repairStartedGap";
+const HAS_ACTIVE_UPDATE_JOB: &str =
+    "SELECT EXISTS(SELECT 1 FROM execution_jobs WHERE status IN ('queued','running','canceling'))";
 
 fn known_hold(payload: &str) -> Result<bool, String> {
     Ok(
@@ -159,7 +161,13 @@ impl Queue<'_> {
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| e.to_string())?;
-        if idle && tx.query_row("SELECT EXISTS(SELECT 1 FROM execution_jobs WHERE status IN ('queued','running','canceling'))",[],|r|r.get::<_,bool>(0)).map_err(|e|e.to_string())? {return Err("別の更新または保存ジョブが進行中です".into());}
+        if idle
+            && tx
+                .query_row(HAS_ACTIVE_UPDATE_JOB, [], |row| row.get::<_, bool>(0))
+                .map_err(|e| e.to_string())?
+        {
+            return Err("別の更新または保存ジョブが進行中です".into());
+        }
         let now = chrono::Utc::now().to_rfc3339();
         tx.execute("INSERT INTO execution_jobs(id,scope,mode,status,watch_saved,new_works_only,started_at,updated_at) VALUES(?1,?2,?3,'queued',?4,?5,?6,?6)",params![job_bytes(job)?,request.scope,request.mode,request.watch_saved.unwrap_or(false),request.new_works_only.unwrap_or(false),now]).map_err(|e|e.to_string())?;
         for (item, file) in items.iter().zip(prepared.iter()) {
@@ -180,7 +188,9 @@ impl Queue<'_> {
         self.update_job_snapshot(job)
     }
     pub(crate) fn has_active_update_job(&self) -> Result<bool, String> {
-        self.read_conn()?.query_row("SELECT EXISTS(SELECT 1 FROM execution_jobs WHERE status IN ('queued','running','canceling'))",[],|r|r.get(0)).map_err(|e|e.to_string())
+        self.read_conn()?
+            .query_row(HAS_ACTIVE_UPDATE_JOB, [], |row| row.get(0))
+            .map_err(|e| e.to_string())
     }
     pub(crate) fn set_update_job_item_payload(
         &self,

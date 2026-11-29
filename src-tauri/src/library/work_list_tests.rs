@@ -7,16 +7,38 @@ use serde_json::json;
 use std::{cmp::Ordering, collections::BTreeMap, fs, path::PathBuf};
 
 const SORTS: [WorkSort; 9] = [
-    WorkSort::Saved,
-    WorkSort::Published,
-    WorkSort::Updated,
-    WorkSort::Title,
-    WorkSort::Author,
-    WorkSort::Length,
-    WorkSort::Size,
-    WorkSort::Media,
-    WorkSort::Version,
+    WorkSort::Field(MobileWorkSort::Saved),
+    WorkSort::Field(MobileWorkSort::Published),
+    WorkSort::Field(MobileWorkSort::Updated),
+    WorkSort::Field(MobileWorkSort::Title),
+    WorkSort::Field(MobileWorkSort::Author),
+    WorkSort::Field(MobileWorkSort::Length),
+    WorkSort::Field(MobileWorkSort::Size),
+    WorkSort::Field(MobileWorkSort::Media),
+    WorkSort::Field(MobileWorkSort::Version),
 ];
+
+#[test]
+fn shelf_query_keeps_the_shared_sort_names_and_relevance() {
+    for (name, expected) in [
+        ("saved", WorkSort::Field(MobileWorkSort::Saved)),
+        ("published", WorkSort::Field(MobileWorkSort::Published)),
+        ("updated", WorkSort::Field(MobileWorkSort::Updated)),
+        ("title", WorkSort::Field(MobileWorkSort::Title)),
+        ("author", WorkSort::Field(MobileWorkSort::Author)),
+        ("length", WorkSort::Field(MobileWorkSort::Length)),
+        ("size", WorkSort::Field(MobileWorkSort::Size)),
+        ("media", WorkSort::Field(MobileWorkSort::Media)),
+        ("version", WorkSort::Field(MobileWorkSort::Version)),
+        ("series_order", WorkSort::Field(MobileWorkSort::SeriesOrder)),
+        ("relevance", WorkSort::Relevance),
+    ] {
+        let query: WorkListQuery = serde_json::from_value(json!({"sort": name})).unwrap();
+        assert_eq!(query.sort, expected);
+        assert_eq!(serde_json::to_value(query).unwrap()["sort"], name);
+    }
+    assert!(serde_json::from_value::<WorkListQuery>(json!({"sort": {"field": "title"}})).is_err());
+}
 
 struct Temp(PathBuf);
 impl Temp {
@@ -160,22 +182,28 @@ fn shelf(library: &Library) -> Vec<LibraryId> {
 
 fn key(card: &WorkCard, sort: WorkSort) -> SortValue {
     match sort {
-        WorkSort::Saved => SortValue::Number(card.saved_at),
-        WorkSort::Published => SortValue::Number(card.published_at.unwrap_or(card.saved_at)),
-        WorkSort::Updated => SortValue::Number(
+        WorkSort::Field(MobileWorkSort::Saved) => SortValue::Number(card.saved_at),
+        WorkSort::Field(MobileWorkSort::Published) => {
+            SortValue::Number(card.published_at.unwrap_or(card.saved_at))
+        }
+        WorkSort::Field(MobileWorkSort::Updated) => SortValue::Number(
             card.updated_at
                 .or(card.published_at)
                 .unwrap_or(card.saved_at),
         ),
         // SQLite の NOCASE は ASCII だけを畳む。
-        WorkSort::Title => SortValue::Text(card.title.to_ascii_lowercase()),
-        WorkSort::Author => SortValue::Text(card.author_name.to_ascii_lowercase()),
-        WorkSort::Length => SortValue::Number(card.text_length as i64),
-        WorkSort::Size => SortValue::Number(card.logical_size as i64),
-        WorkSort::Media => SortValue::Number(card.media_count as i64),
-        WorkSort::Version => SortValue::Number(card.version_number as i64),
+        WorkSort::Field(MobileWorkSort::Title) => SortValue::Text(card.title.to_ascii_lowercase()),
+        WorkSort::Field(MobileWorkSort::Author) => {
+            SortValue::Text(card.author_name.to_ascii_lowercase())
+        }
+        WorkSort::Field(MobileWorkSort::Length) => SortValue::Number(card.text_length as i64),
+        WorkSort::Field(MobileWorkSort::Size) => SortValue::Number(card.logical_size as i64),
+        WorkSort::Field(MobileWorkSort::Media) => SortValue::Number(card.media_count as i64),
+        WorkSort::Field(MobileWorkSort::Version) => SortValue::Number(card.version_number as i64),
         WorkSort::Relevance => unreachable!("関連度の順は本文の検索の試験で見る"),
-        WorkSort::SeriesOrder => unreachable!("シリーズの順は library_entity の試験で見る"),
+        WorkSort::Field(MobileWorkSort::SeriesOrder) => {
+            unreachable!("シリーズの順は library_entity の試験で見る")
+        }
     }
 }
 
@@ -327,7 +355,7 @@ fn filters_count_only_matching_works_and_favorites_update_the_list_at_once() {
     assert_eq!(library.list_works(&favorites).unwrap().total, Some(1));
     // 続きの位置の型が鍵と違えば、推測で読み替えない。
     let wrong = WorkListQuery {
-        sort: WorkSort::Title,
+        sort: WorkSort::Field(MobileWorkSort::Title),
         after: Some(WorkCursor {
             value: SortValue::Number(1),
             work: ids[0],
@@ -430,7 +458,7 @@ fn an_active_edit_title_is_what_the_title_sort_uses_and_the_list_is_rebuilt_when
             })
             .unwrap();
         let title = WorkListQuery {
-            sort: WorkSort::Title,
+            sort: WorkSort::Field(MobileWorkSort::Title),
             descending: false,
             ..WorkListQuery::default()
         };
@@ -466,7 +494,7 @@ fn an_active_edit_title_is_what_the_title_sort_uses_and_the_list_is_rebuilt_when
     library.verify().unwrap();
     let page = library
         .list_works(&WorkListQuery {
-            sort: WorkSort::Title,
+            sort: WorkSort::Field(MobileWorkSort::Title),
             descending: false,
             ..WorkListQuery::default()
         })

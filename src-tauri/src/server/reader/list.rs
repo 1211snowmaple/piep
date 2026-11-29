@@ -23,10 +23,10 @@ use axum::{
 };
 use chrono::{NaiveDate, SecondsFormat};
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits};
-use piep_mobile_api::{MobileDateField, MobileSearchRequest, MobileSortOrder, MobileWorkSort};
 use piep_mobile_api::{
-    MobilePerson, MobileSearchSuggestion, MobileSearchSuggestions, MobileSeriesMembership,
-    MobileVersion, MobileWork, MobileWorkDetail, MobileWorkPage,
+    MobileDateField, MobilePerson, MobileSearchRequest, MobileSearchSuggestion,
+    MobileSearchSuggestions, MobileSeriesMembership, MobileSortOrder, MobileVersion, MobileWork,
+    MobileWorkDetail, MobileWorkPage, MobileWorkSort,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -174,22 +174,6 @@ fn decode_cursor(value: &str, epoch: Id, subject: Id) -> Result<WorkCursor, ApiE
 /// 作者の指名（取得元と ID）。棚の作者の ID は要求ごとに棚で引く。
 type PersonKey = (String, String);
 
-/// 携帯の並べ方を棚の並べ方にする。名前は同じ。
-fn work_sort(sort: MobileWorkSort) -> WorkSort {
-    match sort {
-        MobileWorkSort::Saved => WorkSort::Saved,
-        MobileWorkSort::Published => WorkSort::Published,
-        MobileWorkSort::Updated => WorkSort::Updated,
-        MobileWorkSort::Title => WorkSort::Title,
-        MobileWorkSort::Author => WorkSort::Author,
-        MobileWorkSort::Length => WorkSort::Length,
-        MobileWorkSort::Size => WorkSort::Size,
-        MobileWorkSort::Media => WorkSort::Media,
-        MobileWorkSort::Version => WorkSort::Version,
-        MobileWorkSort::SeriesOrder => WorkSort::SeriesOrder,
-    }
-}
-
 struct ShelfRequest {
     search: TextSearch,
     query: WorkListQuery,
@@ -210,14 +194,13 @@ fn shelf_request(
         None => SeriesRef::KeyOrTitle(key),
     });
     let sort = match request.sort_by {
-        None if text.is_empty() && series.is_none() => WorkSort::Saved,
+        Some(sort) => WorkSort::Field(sort),
+        None if text.is_empty() && series.is_none() => WorkSort::Field(MobileWorkSort::Saved),
         None => WorkSort::Relevance,
-        Some(sort) => work_sort(sort),
     };
-    let descending = match (request.sort_order, request.sort_by) {
-        (Some(order), _) => order == MobileSortOrder::Desc,
-        (None, Some(sort)) => !sort.ascending_by_default(),
-        (None, None) => true,
+    let descending = match request.sort_order {
+        Some(order) => order == MobileSortOrder::Desc,
+        None => !sort.ascending_by_default(),
     };
     let after = request
         .cursor

@@ -1,6 +1,7 @@
 use super::super::TextSearch;
 use super::*;
 use crate::library::{Capture, EntityKind, TagProvenance, TagUpdate, UserTag, WorkListQuery};
+use piep_mobile_api::MobileWorkSort;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -300,7 +301,7 @@ fn search_results_page_by_relevance_and_combine_with_filters_and_sorts() {
         .search_works(
             &TextSearch::current("林檎"),
             &WorkListQuery {
-                sort: WorkSort::Title,
+                sort: WorkSort::Field(MobileWorkSort::Title),
                 descending: false,
                 limit: 4,
                 ..Default::default()

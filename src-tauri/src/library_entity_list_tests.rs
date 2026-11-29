@@ -136,7 +136,7 @@ fn query(kind: EntityKind) -> EntityListQuery {
         query: String::new(),
         filter: WorkFilter::default(),
         scope: EntityScope::default(),
-        sort: SeriesSort::WorkCount,
+        sort: MobileEntitySort::WorkCount,
         ascending: false,
         offset: 0,
         limit: 50,
@@ -235,7 +235,7 @@ fn series_are_scoped_by_conclusion_and_size_and_sorted_by_name() {
     request.scope.min_work_count = Some(1);
     assert_eq!(library.list_entities(&request).unwrap().total, 2);
     let mut request = query(EntityKind::Series);
-    request.sort = SeriesSort::Name;
+    request.sort = MobileEntitySort::Name;
     request.ascending = true;
     assert_eq!(
         keys(&library.list_entities(&request).unwrap()),
@@ -249,7 +249,7 @@ fn pages_split_one_order_and_the_total_does_not_depend_on_the_page() {
     let library = Library::create(&temp.0).unwrap();
     shelf(&library);
     let mut request = query(EntityKind::Person);
-    request.sort = SeriesSort::Published;
+    request.sort = MobileEntitySort::Published;
     request.limit = 1;
     let head = library.list_entities(&request).unwrap();
     request.offset = 1;

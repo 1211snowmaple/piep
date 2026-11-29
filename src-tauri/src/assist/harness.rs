@@ -18,7 +18,8 @@ use serde::Deserialize;
 
 use super::{
     checked_request_body_with_limit, client, describe_http_failure, extract_json,
-    normalized_base_url, read_response_limited, request_limiter, validate_engine, AssistEngine,
+    model_timeout_message, normalized_base_url, read_response_limited, request_limiter,
+    validate_engine, AssistEngine, ChatUsage,
 };
 
 /// 全文を一度に読ませる要求の上限。ローカルの推論サーバーは文脈長で
@@ -60,6 +61,10 @@ pub(super) struct CallOptions {
     pub top_k: Option<u32>,
     /// None はサーバーの既定。Strata は既定で presence_penalty を掛ける。
     pub presence_penalty: Option<f32>,
+    pub repetition_penalty: Option<f32>,
+    /// 思考の切り替え（`reasoning_effort`・`chat_template_kwargs`）を送るか。
+    /// 切り替えを持たないモデルには送らない。
+    pub thinking_control: bool,
     pub timeout: Duration,
     pub max_request_bytes: usize,
     /// 考える量の上限（トークン）。Strata は上限で思考を閉じて答えに移る。
@@ -89,6 +94,8 @@ impl CallOptions {
             top_p,
             top_k: Some(20),
             presence_penalty: None,
+            repetition_penalty: None,
+            thinking_control: true,
             timeout: crate::advanced_settings::assist_long_timeout(),
             max_request_bytes: LOCAL_LONG_REQUEST_BYTES,
             reasoning_budget: None,
@@ -163,6 +170,9 @@ pub(super) struct Completion {
     pub content: String,
     pub tool_calls: Vec<WireToolCall>,
     pub finish_reason: Option<String>,
+    /// 出力の量。思考だけで枠を使い切ったかを利用者に伝えるのに使う。
+    pub completion_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u32>,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
@@ -187,6 +197,8 @@ pub(super) struct WireFunctionCall {
 #[derive(Deserialize)]
 struct WireResponse {
     choices: Vec<WireChoice>,
+    #[serde(default)]
+    usage: Option<ChatUsage>,
 }
 
 #[derive(Deserialize)]
@@ -240,13 +252,18 @@ pub(super) async fn complete(
         "temperature": options.temperature,
         "top_p": options.top_p,
         "max_tokens": options.max_tokens,
-        "reasoning_effort": options.effort.wire(),
     });
+    if options.thinking_control {
+        body["reasoning_effort"] = serde_json::json!(options.effort.wire());
+    }
     if let Some(top_k) = options.top_k {
         body["top_k"] = serde_json::json!(top_k);
     }
     if let Some(penalty) = options.presence_penalty {
         body["presence_penalty"] = serde_json::json!(penalty);
+    }
+    if let Some(penalty) = options.repetition_penalty {
+        body["repetition_penalty"] = serde_json::json!(penalty);
     }
     if let Some(budget) = options
         .reasoning_budget
@@ -260,7 +277,7 @@ pub(super) async fn complete(
     {
         body["strata_prefix"] = serde_json::json!({ "messages": shared });
     }
-    if options.effort == Effort::Off {
+    if options.thinking_control && options.effort == Effort::Off {
         // reasoning_effort を読まないサーバー（llama.cpp 系）向けにも切る。
         body["chat_template_kwargs"] = serde_json::json!({ "enable_thinking": false });
     }
@@ -276,9 +293,13 @@ pub(super) async fn complete(
     }
     let (mut status, mut bytes) = post(&base_url, &body, options).await?;
     if !status.is_success() {
-        let rejected = rejected_optional_fields(status.as_u16(), &bytes);
+        // 速さやモデル向けの項目は他のサーバーに無い。送った項目を名指しで
+        // 断られたら、その項目だけを外して一度だけ送り直す。
+        let rejected: Vec<_> = rejected_optional_fields(status.as_u16(), &bytes)
+            .into_iter()
+            .filter(|key| body.get(key).is_some())
+            .collect();
         if !rejected.is_empty() {
-            // 速さのための項目は他のサーバーに無い。断られたら外して一度だけ送り直す。
             if let Some(object) = body.as_object_mut() {
                 for key in rejected {
                     object.remove(key);
@@ -301,10 +322,20 @@ pub(super) async fn complete(
         .into_iter()
         .next()
         .ok_or_else(|| "モデルが何も返しませんでした".to_string())?;
+    let completion_tokens = parsed
+        .usage
+        .as_ref()
+        .and_then(|usage| usage.completion_tokens);
+    let reasoning_tokens = parsed
+        .usage
+        .and_then(|usage| usage.completion_tokens_details)
+        .and_then(|details| details.reasoning_tokens);
     Ok(Completion {
         content: choice.message.content.unwrap_or_default(),
         tool_calls: choice.message.tool_calls.unwrap_or_default(),
         finish_reason: choice.finish_reason,
+        completion_tokens,
+        reasoning_tokens,
     })
 }
 
@@ -323,26 +354,25 @@ async fn post(
         .await
         .map_err(|error| {
             if error.is_timeout() {
-                format!(
-                    "モデルが{}秒たっても答えませんでした。推論サーバーが止まっているか、とても遅くなっています。\
-                     GPU のメモリが足りないと大きく遅くなるので、ほかのアプリを閉じるか、推論サーバーを起動し直してから試してください",
-                    options.timeout.as_secs()
-                )
+                model_timeout_message(options.timeout)
             } else {
                 format!("モデルに接続できません: {error}")
             }
         })?;
     let status = response.status();
-    let bytes = read_response_limited(response).await?;
+    let bytes = read_response_limited(response, options.timeout).await?;
     Ok((status, bytes))
 }
 
 /// 外しても答えの意味が変わらない項目。tool_choice 以外は OpenAI 標準に無く、
-/// tool_choice も道具の名指しを断るサーバーがある。
-const OPTIONAL_FIELDS: [&str; 6] = [
+/// tool_choice も道具の名指しを断るサーバーがある。罰の二つは Qwen 向けの推奨値で、
+/// 外すとサーバーの既定に戻るだけ。
+const OPTIONAL_FIELDS: [&str; 8] = [
     "strata_prefix",
     "reasoning_budget_tokens",
     "top_k",
+    "presence_penalty",
+    "repetition_penalty",
     "chat_template_kwargs",
     "reasoning_effort",
     "tool_choice",
@@ -367,7 +397,7 @@ fn rejected_optional_fields(status: u16, body: &[u8]) -> Vec<&'static str> {
 
 /// Strata はスキーマをサーバーで検査し、合わない応答を 502 で返す。
 /// サーバーの故障と区別して、形の直しとして扱う。
-const STRUCTURED_OUTPUT_FAILED: &str = "structured_output_failed";
+pub(super) const STRUCTURED_OUTPUT_FAILED: &str = "structured_output_failed";
 
 fn is_structured_output_failure(status: u16, detail: &str) -> bool {
     status == 502 && detail.contains(STRUCTURED_OUTPUT_FAILED)

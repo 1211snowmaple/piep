@@ -4,11 +4,16 @@ use std::{sync::Arc, time::Duration};
 
 use arc_swap::ArcSwapOption;
 use chrono::{DateTime, Utc};
-use kv_pairs::kv_pairs;
+use reqwest::{Client, StatusCode};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 use tokio::sync::Mutex as AsyncMutex;
 
+use crate::downloader::pacing::{self, ApiGate};
 use crate::pixiv_api::error::PixivError;
-use crate::pixiv_api::models::{parse_into, read_response_text_limited, TokenRefreshResult};
+use crate::pixiv_api::models::{
+    classify_pixiv_response, read_response_text_limited, PixivResponseStatus, TokenRefreshResult,
+};
 use log::{debug, info};
 
 /// Pixiv OAuth トークンエンドポイント。
@@ -27,6 +32,85 @@ pub const DEFAULT_EXPIRES_IN: u64 = 3600;
 /// トークンリフレッシュの安全マージン（秒）。
 pub const TOKEN_REFRESH_SAFE_MARGIN: u64 = 300;
 const MAX_TOKEN_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+pub(crate) fn oauth_client() -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
+        // 資格情報を送る先が変わらないよう、リダイレクトは追わない。
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
+
+fn is_invalid_grant(error: &Value) -> bool {
+    // エラーコードが文字列で返る形と、エラーの項目に含まれる形がある。
+    std::iter::once(error)
+        .chain(
+            ["code", "message", "reason", "user_message"]
+                .iter()
+                .filter_map(|field| error.get(*field)),
+        )
+        .filter_map(Value::as_str)
+        .any(|text| {
+            text.split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+                .any(|word| word == "invalid_grant")
+        })
+}
+
+/// 登録と実行時更新は、取得元への問い合わせ間隔と交換の判定を共有する。
+pub(crate) async fn exchange_refresh_token<T: DeserializeOwned>(
+    client: &Client,
+    endpoint: &str,
+    refresh_token: &str,
+    gate: &ApiGate,
+) -> Result<T, PixivError> {
+    let request = client
+        .post(endpoint)
+        .header("User-Agent", AUTH_USER_AGENT)
+        .form(&[
+            ("client_id", DEFAULT_CLIENT_ID),
+            ("client_secret", DEFAULT_CLIENT_SECRET),
+            ("grant_type", "refresh_token"),
+            ("include_policy", "true"),
+            ("refresh_token", refresh_token),
+        ]);
+    gate.wait().await;
+    let response = request.send().await?;
+    let status = response.status();
+    let retry_after = pacing::retry_after(response.headers());
+    let http_rate_limit = status == StatusCode::TOO_MANY_REQUESTS;
+    if http_rate_limit {
+        // 本文を待つ間も、次の問い合わせを進めない。
+        gate.defer(retry_after).await;
+    }
+    let body = match read_response_text_limited(response, MAX_TOKEN_RESPONSE_BYTES).await {
+        Ok((_, body)) => body,
+        // 本文が読めなくても、429 だけで取得制限は確定する。
+        Err(_) if http_rate_limit => String::new(),
+        Err(error) => return Err(error),
+    };
+    if classify_pixiv_response(status, &body) == PixivResponseStatus::RateLimited {
+        if !http_rate_limit {
+            gate.defer(retry_after).await;
+        }
+        return Err(PixivError::RateLimited { body });
+    }
+
+    let mut json = serde_json::from_str::<Value>(&body).unwrap_or_default();
+    if is_invalid_grant(&json["error"]) || is_invalid_grant(&json["response"]["error"]) {
+        return Err(PixivError::InvalidRefreshToken);
+    }
+    if !status.is_success() {
+        crate::pixiv_api::error::log_response_body(
+            &format!("pixiv のトークン更新が失敗しました（{status}）"),
+            &body,
+        );
+        return Err(PixivError::ErrResponse { body });
+    }
+
+    let payload = json.get_mut("response").map(Value::take).unwrap_or(json);
+    serde_json::from_value(payload).map_err(|_| PixivError::UnintelligibleResponse { body })
+}
 
 /// 更新に失敗したあと、次にやり直すまで待つ時間。
 ///
@@ -113,50 +197,9 @@ impl TokenManager {
     }
 
     async fn try_refresh_token(refresh_token: &str) -> Result<(String, DateTime<Utc>), PixivError> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(30))
-            // OAuth credentials and refresh tokens must never follow a server
-            // redirect to a different destination.
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
-        let request = client
-            .post(AUTH_TOKEN_URL)
-            .form(
-                &kv_pairs![
-                    "client_id" =>  DEFAULT_CLIENT_ID,
-                    "client_secret" => DEFAULT_CLIENT_SECRET,
-                    "grant_type" => "refresh_token",
-                    "include_policy" => "true",
-                    "refresh_token" => refresh_token,
-                ]
-                .content,
-            )
-            .header("User-Agent", AUTH_USER_AGENT);
-        crate::downloader::pacing::PIXIV.wait().await;
-        let response = request.send().await?;
-        if response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            crate::downloader::pacing::PIXIV
-                .defer(crate::downloader::pacing::retry_after(response.headers()))
-                .await;
-        }
-        // **状態コードを捨てない。** 捨てていたころは、429（取得制限）も
-        // 401（再認証が要る）も 5xx（向こうの不調）も、`access_token` が
-        // 無いという理由で全部「レスポンスを解析できませんでした」になった。
-        // 認証を続けられるかどうかを支える最重要の経路なのに、呼び出し元は
-        // 何が起きたのか言い分けられない。
-        let (status, body) = read_response_text_limited(response, MAX_TOKEN_RESPONSE_BYTES).await?;
-        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(PixivError::RateLimited { body });
-        }
-        if !status.is_success() {
-            crate::pixiv_api::error::log_response_body(
-                &format!("pixiv のトークン更新が失敗しました（{status}）"),
-                &body,
-            );
-            return Err(PixivError::ErrResponse { body });
-        }
-        let parsed: TokenRefreshResult = parse_into(body)?;
+        let client = oauth_client()?;
+        let parsed: TokenRefreshResult =
+            exchange_refresh_token(&client, AUTH_TOKEN_URL, refresh_token, &pacing::PIXIV).await?;
 
         let access_token = parsed.access_token;
         let expires_at = Utc::now() + Duration::from_secs(token_cache_seconds(parsed.expires_in));
