@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { PcWork } from "./pcApi";
+import { PROVIDER_BRANDS } from "@shared/brand/providers";
 import { coverSigil, titleScale } from "@shared/coverSigil";
 import { imageRecentlyFailed, savedCoverUrl, SmoothImage, workCoverUrl } from "./images";
 
@@ -15,12 +16,13 @@ export function WorkThumbnail({ work, hasCover = work.hasCover, offline = false,
   const src = !hasCover ? null : offline ? savedCoverUrl(work.id, snapshotGeneration ?? 0) : workCoverUrl(work, variant === "detail");
   const [failed, setFailed] = useState(() => imageRecentlyFailed(src));
   const [shape, setShape] = useState<string | null>(null);
-  const sigil = useMemo(() => coverSigil(work), [work.source, work.sourceId, work.authorName]);
+  const { source, sourceId, authorName } = work;
+  const sigil = useMemo(() => coverSigil({ source, sourceId, authorName }), [source, sourceId, authorName]);
   useEffect(() => { setFailed(imageRecentlyFailed(src)); setShape(null); }, [src]);
   const showImage = src !== null && !failed;
   const style = {
     "--work-cover-hue": sigil.hue,
-    "--work-cover-accent": work.source === "fanbox" ? "#f2c624" : "#0096fa",
+    "--work-cover-accent": PROVIDER_BRANDS[source === "fanbox" ? "fanbox" : "pixiv"].color,
     ...(variant === "detail" && shape ? { aspectRatio: shape } : {}),
   } as CSSProperties;
 

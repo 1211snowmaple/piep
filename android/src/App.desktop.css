@@ -184,16 +184,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .work-author-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .work-author-avatar svg { width: 13px; height: 13px; stroke-width: 1.8; }
 .provider-mark { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 2px 8px 2px 4px; border: 1px solid color-mix(in srgb, var(--provider-color) 28%, transparent); border-radius: 9px; background: var(--provider-soft); color: var(--provider-ink); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
-.provider-mark--pixiv { --provider-color: #0096fa; --provider-soft: light-dark(#e8f5ff, #123350); --provider-ink: light-dark(#0074bd, #79c8ff); }
-.provider-mark--fanbox { --provider-color: #f2c624; --provider-soft: light-dark(#fff8d9, #3b3218); --provider-ink: light-dark(#7a5d00, #f5d874); }
+:root {
+  --provider-pixiv-dark-mark-background: #123350;
+  --provider-pixiv-dark-mark-ink: #79c8ff;
+  --provider-fanbox-dark-mark-background: #3b3218;
+  --provider-fanbox-dark-mark-ink: #f5d874;
+}
+.provider-mark--pixiv {
+  --provider-color: var(--provider-pixiv-color);
+  --provider-soft: light-dark(var(--provider-pixiv-mark-background), var(--provider-pixiv-dark-mark-background));
+  --provider-ink: light-dark(var(--provider-pixiv-mark-ink), var(--provider-pixiv-dark-mark-ink));
+}
+.provider-mark--fanbox {
+  --provider-color: var(--provider-fanbox-color);
+  --provider-soft: light-dark(var(--provider-fanbox-mark-background), var(--provider-fanbox-dark-mark-background));
+  --provider-ink: light-dark(var(--provider-fanbox-mark-ink), var(--provider-fanbox-dark-mark-ink));
+}
 .provider-mark--other { --provider-color: #68707a; --provider-soft: var(--piep-active); --provider-ink: var(--piep-muted); }
 .provider-mark--compact { flex: none; width: 24px; padding: 2px; justify-content: center; }
 .provider-mark__icon { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; flex: none; }
 .brand-word-glyph { display: inline-grid; min-width: 18px; width: 18px; height: 18px; place-items: center; border: 1.5px solid currentColor; border-radius: 6px; font-family: Arial, sans-serif; font-size: 12px; font-weight: 800; line-height: 1; }
 .brand-word-glyph[data-chars="2"] { font-size: 10px; }
 .brand-word-glyph svg { display: block; width: 15px; height: 15px; fill: currentColor; }
-.brand-word-glyph--pixiv { color: light-dark(#0096fa, #79c8ff); }
-.brand-word-glyph[data-wide] { color: light-dark(#7a5d00, #f5d874); }
+.brand-word-glyph--pixiv { color: light-dark(var(--provider-pixiv-color), var(--provider-pixiv-dark-mark-ink)); }
+.brand-word-glyph[data-wide] { color: light-dark(var(--provider-fanbox-mark-ink), var(--provider-fanbox-dark-mark-ink)); }
 .provider-mark__label { line-height: 1; }
 .work-tags [data-hidden] { display: none; }
 .work-tag, .work-tag-overflow { flex: none; max-width: 100%; height: 24px; padding: 2px 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: var(--fs-tiny); line-height: 18px; }

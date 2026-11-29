@@ -28,6 +28,7 @@ import { isTauriRuntime } from "@/services/dbApi";
 import { shelfDashboard, shelfSearchIndexStatus } from "@/services/shelfHealthApi";
 import { searchShelf } from "@/features/library/shelf";
 import { getConnectionStatus } from "@/services/authApi";
+import { PROVIDER_BRANDS } from "@shared/brand/providers";
 
 export type QuickSaveSource = "pixiv" | "fanbox";
 
@@ -179,7 +180,11 @@ export default function DashboardPage() {
                   {/* 件数は棒に並んだ月の合計。棚全体の数は下の「全期間の内訳」にある。 */}
                   <Text size="xs" c="dimmed" mt={3}>直近{chartData.length}か月 · {formatNumber(chartData.reduce((sum, month) => sum + month.total, 0))}件</Text>
                 </Box>
-                <Group gap="md"><TrendLegend color="#0096fa" label="pixiv" /><TrendLegend color="#d1a900" label="FANBOX" /></Group>
+                <Group gap="md">
+                  {[PROVIDER_BRANDS.pixiv, PROVIDER_BRANDS.fanbox].map(({ label, chart }) => (
+                    <TrendLegend key={label} color={chart.legendColor} label={label} />
+                  ))}
+                </Group>
               </Group>
               <SourceTrend months={chartData} breakdown={data.sourceBreakdown} total={data.stats.totalWorks} />
             </Card>

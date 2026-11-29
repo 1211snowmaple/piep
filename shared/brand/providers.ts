@@ -17,11 +17,43 @@ export const BRAND_GLYPHS: Record<string, BrandGlyph> = {
   fanbox: { kind: "word", text: "F", wide: true },
 };
 
-/** 取得元の名前と色。知らない取得元は `null`。 */
-export const PROVIDER_BRANDS: Record<string, { label: string; color: string; softColor: string }> = {
-  pixiv: { label: "pixiv", color: "#0096FA", softColor: "#E8F5FF" },
-  fanbox: { label: "FANBOX", color: "#F2C624", softColor: "#FFF8D9" },
+interface ProviderBrand {
+  label: string;
+  color: string;
+  softColor: string;
+  markInkColor: string;
+  chart: { legendColor: string; barBackground: string };
+}
+
+const pixivColor = "#0096FA";
+
+/** 取得元の名前と基準色、印とグラフの配色。 */
+export const PROVIDER_BRANDS: Record<string, ProviderBrand> = {
+  pixiv: {
+    label: "pixiv",
+    color: pixivColor,
+    softColor: "#E8F5FF",
+    markInkColor: "#0074BD",
+    chart: { legendColor: pixivColor, barBackground: "linear-gradient(180deg, #38adff, #0087e0)" },
+  },
+  fanbox: {
+    label: "FANBOX",
+    color: "#F2C624",
+    softColor: "#FFF8D9",
+    markInkColor: "#7A5D00",
+    chart: { legendColor: "#d1a900", barBackground: "linear-gradient(180deg, #f3cf42, #c99d00)" },
+  },
 };
+
+/** 起動時に文書のルートへ取得元ごとの CSS 変数を設定する。 */
+export function applyProviderBrandColors(root: HTMLElement): void {
+  for (const [id, brand] of Object.entries(PROVIDER_BRANDS)) {
+    root.style.setProperty(`--provider-${id}-color`, brand.color);
+    root.style.setProperty(`--provider-${id}-mark-background`, brand.softColor);
+    root.style.setProperty(`--provider-${id}-mark-ink`, brand.markInkColor);
+    root.style.setProperty(`--provider-${id}-chart-bar`, brand.chart.barBackground);
+  }
+}
 
 /** 画面に出す取得元の名前。知らない取得元は記録のまま、空なら「その他」。 */
 export function providerLabel(id: string): string {
