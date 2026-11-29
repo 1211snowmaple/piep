@@ -24,7 +24,6 @@ import {
   Stack,
   Switch,
   Text,
-  ThemeIcon,
   Title,
   Tooltip,
 } from "@mantine/core";
@@ -71,7 +70,7 @@ import { editShelfCollection, invalidateShelf, shelfEntry, shelfWorkCollections 
 import { EpubQueueGlyph } from "@/components/EpubQueueGlyph";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
-import { ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
+import { AssetCard, AssetGrid, ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
 import { ActionRow } from "@/components/ActionRow";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { EditStatusStrip } from "@/features/library/EditStatusStrip";
@@ -475,27 +474,17 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         </Tabs.Panel>
         <Tabs.Panel value="assets" pt="lg">
           <Group justify="space-between" mb="md"><Text size="xs" c="dimmed">選んだ保存版の画像・添付を表示します。</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetSnapshot ?? "current"} onChange={(value) => { setAssetSnapshot(value && value !== "current" ? value : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（v${current?.version ?? work.version_number}）` }, ...versions.filter((version) => version.snapshot !== current?.snapshot).map((version) => ({ value: version.snapshot, label: `保存済み v${version.version}` }))]} /></Group>
-          {mediaQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : mediaQuery.error ? <ErrorState error={mediaQuery.error} retry={() => mediaQuery.refetch()} /> : media.length ? <Stack gap="lg"><SimpleGrid cols={{ base: 2, sm: 3, lg: 4, xl: 5 }} spacing="md">{visibleMedia.map((item, index) => {
+          {mediaQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : mediaQuery.error ? <ErrorState error={mediaQuery.error} retry={() => mediaQuery.refetch()} /> : <AssetGrid total={media.length} shown={visibleMedia.length} onShowMore={() => setVisibleAssetCount((count) => Math.min(media.length, count + 80))}>{visibleMedia.map((item, index) => {
             const src = item.kind === "media" ? shelfFileUrl(item.file) : null;
             const name = item.name ?? item.role;
             // PDF は外のアプリへ渡さない方針なので、アプリの中で紙面を見せる。
             const pdf = isShelfPdf(item) ? item.file : null;
             const open = src ? () => previewImage(item) : pdf ? () => setPdfOriginal({ workId, localPath: pdf, fileName: name }) : undefined;
-            return <Card key={`${item.kind}-${index}`} p={0} className={open ? "asset-card surface--interactive" : "asset-card"} onClick={open}>
-              <Box className="asset-card__preview">
-                {src ? <Image src={src} alt={name} className="asset-card__image" loading="lazy" decoding="async" /> : <ThemeIcon size={56} variant="light" color="gray"><Icons.file size={IconSize.feature} /></ThemeIcon>}
-                {pdf && <Badge className="asset-card__badge" size="xs" color="gray" variant="filled">原本を見る</Badge>}
-                {!item.file && <Badge className="asset-card__badge" size="xs" color="gray" variant="filled">未保存</Badge>}
-              </Box>
-              <Stack gap={2} className="asset-card__meta">
-                <Text size="xs" fw={650} className="asset-card__name" title={name}>{name}</Text>
-                <Group justify="space-between" gap="xs" wrap="nowrap">
-                  <Text size="10px" c="dimmed">{formatBytes(item.length)}</Text>
-                  <Text size="10px" c="dimmed" tt="uppercase">{(item.mime_type || item.kind).split("/").pop()}</Text>
-                </Group>
-              </Stack>
-            </Card>;
-          })}</SimpleGrid>{visibleMedia.length < media.length && <Group justify="center"><Button variant="default" onClick={() => setVisibleAssetCount((count) => Math.min(media.length, count + 80))}>さらに表示（残り{formatNumber(media.length - visibleMedia.length)}件）</Button></Group>}</Stack> : <Alert color="gray" icon={<Icons.imageFile size={IconSize.action} />}>この版に画像・添付はありません。</Alert>}
+            return <AssetCard key={`${item.kind}-${index}`} name={name} src={src} bytes={item.length} type={item.mime_type || item.kind} onOpen={open} badges={<>
+              {pdf && <Badge className="asset-card__badge" size="xs" color="gray" variant="filled">原本を見る</Badge>}
+              {!item.file && <Badge className="asset-card__badge" size="xs" color="gray" variant="filled">未保存</Badge>}
+            </>} />;
+          })}</AssetGrid>}
         </Tabs.Panel>
         <Tabs.Panel value="history" pt="lg">
           {edited && <Alert color="blue" mb="md">編集しても取得元の版は増えません。編集版は{work.editBaseVersion === null ? "取得元の版" : ` v${work.editBaseVersion} `}の上に重ねて保存してあり、いま読む本文に使います。</Alert>}
