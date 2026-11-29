@@ -7,6 +7,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
 import { theme } from "@/theme";
+import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@/styles/app.css";
 import "@/styles/server.css";
@@ -22,6 +23,7 @@ const adminTheme = mergeThemeOverrides(theme, createTheme({
 const container = document.getElementById("root");
 if (!container) throw new Error("#root element was not found");
 
+applyProviderBrandColors(document.documentElement);
 createRoot(container).render(
   <React.StrictMode>
     <MantineProvider theme={adminTheme} defaultColorScheme="auto">
