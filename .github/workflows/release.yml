@@ -38,10 +38,10 @@ jobs:
       - name: Verify release tag and version files
         shell: pwsh
         run: |
-          if ('${{ github.ref_name }}' -notmatch '^v\d+\.\d+\.\d+$') {
+          if ($env:GITHUB_REF_NAME -notmatch '^v\d+\.\d+\.\d+$') {
             throw 'Release tag must be vX.Y.Z'
           }
-          $expected = '${{ github.ref_name }}'.Substring(1)
+          $expected = $env:GITHUB_REF_NAME.Substring(1)
           $package = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json -AsHashtable)['version']
           $packageLock = (Get-Content -LiteralPath package-lock.json -Raw | ConvertFrom-Json -AsHashtable)['version']
           $tauri = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json -AsHashtable)['version']
@@ -95,8 +95,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          $version = '${{ github.ref_name }}'.Substring(1)
-          $tag = '${{ github.ref_name }}'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $tag = $env:GITHUB_REF_NAME
           npm run build:admin
           if ($LASTEXITCODE -ne 0) { throw 'Could not build the admin screen' }
           # 管理画面が空のまま配らない。
@@ -125,7 +125,7 @@ jobs:
       - name: Collect the desktop assets
         shell: pwsh
         run: |
-          $version = '${{ github.ref_name }}'.Substring(1)
+          $version = $env:GITHUB_REF_NAME.Substring(1)
           $out = Join-Path $env:RUNNER_TEMP 'desktop-assets'
           New-Item -ItemType Directory -Force $out | Out-Null
           $target = (cargo metadata --format-version 1 --no-deps --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json).target_directory
@@ -159,7 +159,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: ./tools/android-release-plan.ps1 -Tag '${{ github.ref_name }}' | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        run: ./tools/android-release-plan.ps1 -Tag $env:GITHUB_REF_NAME | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
   android-build:
     needs: android-plan
@@ -261,7 +261,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $tag = '${{ github.ref_name }}'
+          $tag = $env:GITHUB_REF_NAME
           $version = $tag.Substring(1)
           $notes = 'Windows 向けインストーラー・単独サーバー・Android 版（APK）は下のアセットからダウンロードできます。'
           $desktop = Join-Path $env:RUNNER_TEMP 'assets/desktop'
