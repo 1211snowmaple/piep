@@ -33,14 +33,15 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { Icons, IconSize } from "@/lib/icons";
 import { NoImageMark } from "@/components/NoImageMark";
 import { Note } from "@/components/Note";
-import { useAppNavigate, useAppRouter, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
+import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
 import { ActionBar } from "@/components/ActionBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
 import { ExpandableText } from "@/components/ExpandableText";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { ScrollToTop } from "@/components/ScrollToTop";
-import { holdRegionInPlace, listenForScrollIntent, scrollRegionIntoView } from "@/lib/scroll";
+import { holdRegionInPlace, scrollRegionIntoView } from "@/lib/scroll";
+import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
 import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";
 import { VirtualizedEntityGrid } from "@/features/library/VirtualizedEntityGrid";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
@@ -119,43 +120,14 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const queryClient = useQueryClient();
   // アプリでは棚から、ブラウザのプレビューでは見本から出す。
   const previewMode = !runtime;
-  const { pathname, search, navigationId } = useAppRouter();
   const [urlParams, setUrlParams] = useAppSearchParams();
   const tab = parseEntityTab(urlParams.get("tab"), kind);
   const tabsRef = useRef<HTMLDivElement>(null);
   const entityHeroRef = useRef<HTMLDivElement>(null);
   const entityMarksRef = useRef<HTMLDivElement>(null);
   const seriesCoverRef = useRef<HTMLDivElement>(null);
-  // Keep a deferred list movement owned by the exact navigation that asked for
-  // it. A request finishing after Back must never clobber the restored position
-  // of the destination history entry.
-  const pendingPageScroll = useRef<{ navigationId: number; location: string } | null>(null);
-  const stopPendingPageScrollIntent = useRef<() => void>(() => undefined);
-  const cancelPendingPageScroll = useCallback(() => {
-    pendingPageScroll.current = null;
-    stopPendingPageScrollIntent.current();
-    stopPendingPageScrollIntent.current = () => undefined;
-  }, []);
-  const armPendingPageScroll = useCallback((target: URLSearchParams) => {
-    cancelPendingPageScroll();
-    pendingPageScroll.current = {
-      navigationId: navigationId + 1,
-      location: `${pathname}${target.size ? `?${target.toString()}` : ""}`,
-    };
-    const viewport = document.getElementById("main-content");
-    stopPendingPageScrollIntent.current = viewport
-      ? listenForScrollIntent(viewport, cancelPendingPageScroll)
-      : () => undefined;
-  }, [cancelPendingPageScroll, navigationId, pathname]);
-  const currentLocation = `${pathname}${search}`;
-  useEffect(() => {
-    const pending = pendingPageScroll.current;
-    if (!pending || navigationId < pending.navigationId) return;
-    if (navigationId !== pending.navigationId || currentLocation !== pending.location) {
-      cancelPendingPageScroll();
-    }
-  }, [cancelPendingPageScroll, currentLocation, navigationId]);
-  useEffect(() => cancelPendingPageScroll, [cancelPendingPageScroll]);
+  const pageScroll = usePendingPageScroll();
+  const armPendingPageScroll = pageScroll.arm;
   // Switching tabs does not move the page: a tab changes what is listed, not
   // where the reader is standing. Rewriting the query string cannot move it -
   // the navigation is a replace, which scroll restoration leaves alone - but the
@@ -609,16 +581,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   // is already cached settles in the same render it was asked for, so the flag
   // never changes and an effect watching only it would never run.
   const listIdentity = `${kind}\0${source}\0${key}\0${urlParams.toString()}`;
-  useLayoutEffect(() => {
-    const pending = pendingPageScroll.current;
-    if (!pending || !showingRequestedPage) return;
-    if (pending.navigationId !== navigationId || pending.location !== currentLocation) {
-      cancelPendingPageScroll();
-      return;
-    }
-    cancelPendingPageScroll();
-    scrollRegionIntoView(tabsRef.current);
-  }, [cancelPendingPageScroll, currentLocation, listIdentity, navigationId, showingRequestedPage]);
+  const scrollToTabs = useCallback(() => scrollRegionIntoView(tabsRef.current), []);
+  useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollToTabs);
   // 作品と同じ視線の始点にする。操作列の高さを決め打ちせず、実際の
   // 保存元表示（pixiv など）の上辺へ表紙を合わせる。
   useLayoutEffect(() => {
