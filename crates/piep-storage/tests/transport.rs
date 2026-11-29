@@ -108,10 +108,10 @@ fn resumed_transfer_preserves_compressed_bytes_and_requires_all_chunks_and_whole
     let file = source.put(Cursor::new(&input)).unwrap();
     assert_eq!(file.chunks.len(), 3);
     for (index, chunk) in file.chunks.iter().enumerate() {
-        assert!(!target.has_verified_chunk(chunk).unwrap());
+        assert_eq!(target.chunk_state(chunk).unwrap(), ChunkState::Missing);
         let wire = encoded(&source, chunk);
         target.import_chunk(chunk, Cursor::new(&wire)).unwrap();
-        assert!(target.has_verified_chunk(chunk).unwrap());
+        assert_eq!(target.chunk_state(chunk).unwrap(), ChunkState::Verified);
         assert_eq!(encoded(&target, chunk), wire);
         if index < file.chunks.len() - 1 {
             assert!(target.verify(&file).is_err());
@@ -157,7 +157,7 @@ fn malformed_inputs_never_publish_and_cannot_replace_a_verified_cached_object() 
     for (index, bad) in cases.into_iter().enumerate() {
         let target = temp.store(&format!("bad-{index}"));
         assert!(target.import_chunk(&expected, Cursor::new(&bad)).is_err());
-        assert!(!target.has_verified_chunk(&expected).unwrap());
+        assert_eq!(target.chunk_state(&expected).unwrap(), ChunkState::Missing);
         assert!(decode_chunk(&bad, &expected).is_err());
         target.import_chunk(&expected, Cursor::new(&good)).unwrap();
         assert!(target.import_chunk(&expected, Cursor::new(&bad)).is_err());
@@ -191,7 +191,6 @@ fn corrupt_existing_objects_are_reported_and_replaced_only_by_verified_input() {
         .join(&hash[..2])
         .join(format!("{hash}.obj"));
     fs::write(&path, b"corruption").unwrap();
-    assert!(target.has_verified_chunk(&chunk).is_err());
     assert_eq!(target.chunk_state(&chunk).unwrap(), ChunkState::Damaged);
     let mut out = Vec::new();
     assert!(target.export_chunk(&chunk, &mut out).is_err());
