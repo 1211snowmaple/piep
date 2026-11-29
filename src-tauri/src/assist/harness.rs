@@ -24,20 +24,18 @@ use super::{
 
 /// 全文を一度に読ませる要求の上限。ローカルの推論サーバーは文脈長で
 /// 自分から断るので、こちらは誤設定で無制限に膨らまない程度に抑える。
-pub(super) const LOCAL_LONG_REQUEST_BYTES: usize = 4 * 1024 * 1024;
+const LOCAL_LONG_REQUEST_BYTES: usize = 4 * 1024 * 1024;
 
 /// どれだけ考えさせるか。
 ///
 /// いまはどの仕事も考えさせない（`Off`）。2026-11-01 に、最後まで考えさせて
 /// いたあらすじの下書きと照合も止めた。思考は毎回ほぼ上限まで使われて時間の
 /// 大半を占め、止めても棚の実作品で答えの質が落ちなかったため（grounded.rs）。
-/// 考えさせないと誤る仕事が見つかったときのために、段階は残しておく。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Effort {
     Off,
-    #[allow(dead_code)]
-    Low,
-    #[allow(dead_code)]
+    // 思考を有効にしたときのサンプリング条件を単体試験で確かめる。
+    #[cfg(test)]
     Medium,
 }
 
@@ -45,7 +43,7 @@ impl Effort {
     fn wire(self) -> &'static str {
         match self {
             Effort::Off => "none",
-            Effort::Low => "low",
+            #[cfg(test)]
             Effort::Medium => "medium",
         }
     }
@@ -67,10 +65,6 @@ pub(super) struct CallOptions {
     pub thinking_control: bool,
     pub timeout: Duration,
     pub max_request_bytes: usize,
-    /// 考える量の上限（トークン）。Strata は上限で思考を閉じて答えに移る。
-    /// `reasoning_effort` は訓練上の目安にすぎず、low でも毎回4千トークン
-    /// 以上考えた（Qwen3.6, 実作品）。上限を置かないと一回が90秒を超える。
-    pub reasoning_budget: Option<u32>,
     /// 先頭の何メッセージが、後の問いと共有する材料か。Strata はその境目の
     /// 状態を固定して残し、同じ本文への二問目で本文を読み直さない。
     /// Qwen3.6 は再帰層を持つため、固定しないと途中までの状態を再利用できない。
@@ -82,10 +76,10 @@ impl CallOptions {
     /// 形の決まった仕事でも温度0にしない。思考型は温度0で同じ言い回しを
     /// 繰り返しやすい。
     pub fn for_effort(effort: Effort, max_tokens: u32) -> Self {
-        let (temperature, top_p) = if effort == Effort::Off {
-            (0.7, 0.8)
-        } else {
-            (0.6, 0.95)
+        let (temperature, top_p) = match effort {
+            Effort::Off => (0.7, 0.8),
+            #[cfg(test)]
+            Effort::Medium => (0.6, 0.95),
         };
         Self {
             effort,
@@ -98,13 +92,11 @@ impl CallOptions {
             thinking_control: true,
             timeout: crate::advanced_settings::assist_long_timeout(),
             max_request_bytes: LOCAL_LONG_REQUEST_BYTES,
-            reasoning_budget: None,
             shared_prefix_messages: None,
         }
     }
 
-    /// 温度0。形の決まった仕事は揺らがない方が検査しやすい。思考の上限と
-    /// 併せて使う（思考型は温度0で同じ言い回しを繰り返すことがある）。
+    /// 温度0。形の決まった仕事は揺らがない方が検査しやすい。
     ///
     /// Strata の MTP 先読みは、温度0で、かつ出現済みの語に罰を掛けない要求で
     /// だけ働く。Strata は既定で presence_penalty を掛けるので、明示して外す
@@ -112,12 +104,6 @@ impl CallOptions {
     pub fn greedy(mut self) -> Self {
         self.temperature = 0.0;
         self.presence_penalty = Some(0.0);
-        self
-    }
-
-    #[allow(dead_code)]
-    pub fn thinking_budget(mut self, tokens: u32) -> Self {
-        self.reasoning_budget = Some(tokens);
         self
     }
 
@@ -265,12 +251,6 @@ pub(super) async fn complete(
     if let Some(penalty) = options.repetition_penalty {
         body["repetition_penalty"] = serde_json::json!(penalty);
     }
-    if let Some(budget) = options
-        .reasoning_budget
-        .filter(|_| options.effort != Effort::Off)
-    {
-        body["reasoning_budget_tokens"] = serde_json::json!(budget);
-    }
     if let Some(shared) = options
         .shared_prefix_messages
         .filter(|shared| *shared > 0 && *shared < messages.len())
@@ -367,9 +347,8 @@ async fn post(
 /// 外しても答えの意味が変わらない項目。tool_choice 以外は OpenAI 標準に無く、
 /// tool_choice も道具の名指しを断るサーバーがある。罰の二つは Qwen 向けの推奨値で、
 /// 外すとサーバーの既定に戻るだけ。
-const OPTIONAL_FIELDS: [&str; 8] = [
+const OPTIONAL_FIELDS: [&str; 7] = [
     "strata_prefix",
-    "reasoning_budget_tokens",
     "top_k",
     "presence_penalty",
     "repetition_penalty",

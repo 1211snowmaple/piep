@@ -8,7 +8,7 @@ use serde::Serialize;
 use std::time::Duration;
 
 /// 操作がなければ切る。
-pub const SESSION_IDLE: Duration = Duration::from_secs(30 * 60);
+const SESSION_IDLE: Duration = Duration::from_secs(30 * 60);
 /// ログインから必ず切る。
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 /// この間にパスワードを入れていれば、大事な操作で聞き直さない。

@@ -81,7 +81,7 @@ impl TextSearch {
     }
 
     /// 実際に使う照合。意味検索は過去の改稿を持たない。
-    pub fn effective_mode(&self) -> SearchMode {
+    fn effective_mode(&self) -> SearchMode {
         match (self.mode, self.versions) {
             (SearchMode::Meaning, VersionScope::Current) => SearchMode::Meaning,
             _ => SearchMode::Words,

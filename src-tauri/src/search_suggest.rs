@@ -89,7 +89,7 @@ fn same(left: &SearchSuggestion, right: &SearchSuggestion) -> bool {
 }
 
 /// 束から、前方一致で埋まらなかった種類の候補を足す。
-pub fn fallbacks(
+fn fallbacks(
     candidates: &[Candidate],
     text: &str,
     limit: i64,

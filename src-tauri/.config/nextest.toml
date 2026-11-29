@@ -1,5 +1,6 @@
 # 試験は `cargo nextest run` で、テストごとに別のプロセスで走らせる。
-# 理由は .github/workflows/quality.yml の Quality の手順に書いた。
+# tantivy は一つの索引に書き手を一つしか許さず、同じプロセスの中で別の試験の書き手と
+# 当たると、Windows では "Access is denied" でコミットが落ちる（docs/policy/06-backend.md）。
 
 [profile.ci]
 # 一つ落ちても最後まで流し、落ちた物を全部並べる。

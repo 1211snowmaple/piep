@@ -193,7 +193,7 @@ impl ServerPaths {
         self.root.join(CONFIG_FILE)
     }
     /// 管理画面から接続の設定を変える前の写し。
-    pub fn config_previous(&self) -> PathBuf {
+    fn config_previous(&self) -> PathBuf {
         self.root.join("server.toml.previous")
     }
     /// 管理画面から変えた接続の設定を、まだ試している印。立ち上がれたら消す。
@@ -590,7 +590,7 @@ pub async fn command_admin_pair(
     admin_pairing_text(&store, url.as_str(), fingerprint)
 }
 
-pub fn command_status(data: &Path) -> Result<String, String> {
+fn command_status(data: &Path) -> Result<String, String> {
     let paths = ServerPaths::new(data)?;
     let config = load_config(&paths)?;
     let store = ServerStore::open(&paths.store())?;
@@ -829,7 +829,7 @@ pub fn command_admin_setup(data: &Path, url: Option<String>) -> Result<String, S
 }
 
 /// パスワードの再設定のリンクを出す。再設定すると、今のログインはすべて切れる。
-pub fn command_admin_password(data: &Path, url: Option<String>) -> Result<String, String> {
+fn command_admin_password(data: &Path, url: Option<String>) -> Result<String, String> {
     let paths = ServerPaths::new(data)?;
     let config = load_config(&paths)?;
     let store = ServerStore::open(&paths.store())?;
@@ -856,7 +856,7 @@ fn admin_link(
 }
 
 /// 管理画面を止める、または戻す。
-pub fn command_admin_web(data: &Path, enable: bool) -> Result<(), String> {
+fn command_admin_web(data: &Path, enable: bool) -> Result<(), String> {
     let paths = ServerPaths::new(data)?;
     let store = ServerStore::open(&paths.store())?;
     store.set_admin_web_disabled(!enable)?;
@@ -880,7 +880,7 @@ pub fn command_admin_web(data: &Path, enable: bool) -> Result<(), String> {
 
 /// 本体。終了コードを返す。`EXIT_APPLY_UPDATE` なら、見張り役が新しい版へ切り替える。
 /// `EXIT_RESTART` なら、管理画面から頼まれたので立ち上げ直す。
-pub async fn command_run(data: &Path) -> Result<i32, String> {
+async fn command_run(data: &Path) -> Result<i32, String> {
     let paths = ServerPaths::new(data)?;
     let _lock = lock_server(&paths)?;
     match run_locked(paths.clone(), check_database).await {

@@ -74,13 +74,13 @@ impl StartupDeadline {
 
 /// 立ち上げ直すまでの間隔を決める。
 #[derive(Debug, Default)]
-pub struct Backoff {
+struct Backoff {
     failures: u32,
 }
 
 impl Backoff {
     /// 本体が終わるたびに呼ぶ。次に試すまでの間隔を返す。
-    pub fn after_exit(&mut self, ran_for: Duration) -> Duration {
+    fn after_exit(&mut self, ran_for: Duration) -> Duration {
         if ran_for >= STABLE_AFTER {
             self.failures = 0;
         }
@@ -92,7 +92,7 @@ impl Backoff {
         BACKOFF[index]
     }
 
-    pub fn is_down(&self) -> bool {
+    fn is_down(&self) -> bool {
         self.failures >= FAILURES_BEFORE_DOWN
     }
 }

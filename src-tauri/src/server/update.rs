@@ -322,7 +322,7 @@ impl UpdateHistory {
 }
 
 /// 署名を検証する。Tauri の署名は minisign の文字列を base64 にしたもの。
-pub fn verify_signature(public_key: &str, signature: &str, data: &[u8]) -> Result<(), String> {
+fn verify_signature(public_key: &str, signature: &str, data: &[u8]) -> Result<(), String> {
     let decode = |text: &str| -> Result<String, String> {
         use base64::Engine;
         let bytes = base64::engine::general_purpose::STANDARD
@@ -554,7 +554,7 @@ async fn download(client: &reqwest::Client, url: &str, destination: &Path) -> Re
 }
 
 /// 公開されている最新の版を確かめて記録する。取ってはこない。
-pub async fn check_latest(source: &UpdateSource, paths: &ServerPaths) -> Result<String, String> {
+async fn check_latest(source: &UpdateSource, paths: &ServerPaths) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!("piep-server/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
@@ -629,7 +629,7 @@ impl Drop for PackageWorkspace {
 }
 
 /// 新しいバージョンがあれば取ってきて検証し、`versions\<版>\` に置く。置いた版を返す。
-pub async fn prepare_latest(
+async fn prepare_latest(
     source: &UpdateSource,
     paths: &ServerPaths,
     current: &str,

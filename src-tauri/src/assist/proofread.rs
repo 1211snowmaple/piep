@@ -17,9 +17,9 @@ use super::{
 };
 
 /// 一回に読ませる本文の上限（字）。手元のモデルで一往復が数十秒に収まる量。
-pub const MAX_PROOFREAD_CHARS: usize = 6_000;
+const MAX_PROOFREAD_CHARS: usize = 6_000;
 /// 一回に渡す段落の上限。
-pub const MAX_PROOFREAD_SEGMENTS: usize = 60;
+const MAX_PROOFREAD_SEGMENTS: usize = 60;
 /// 一回で返す候補の上限。多すぎる答えは、細かな好みまで拾い始めている。
 const MAX_SUGGESTIONS: usize = 40;
 /// 書き換える部分の長さの上限（字）。これより長い差は校正ではなく書き直し。

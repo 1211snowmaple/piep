@@ -16,7 +16,7 @@
 //!
 //! 1件取得（[`novel_series`](WebPixivAPI::novel_series) など）はログイン不要で、
 //! R-18 でも読める。一覧は閲覧設定によって R-18 を省くことがあるため、
-//! [`user_novels_by_ids`](WebPixivAPI::user_novels_by_ids) は省かれた作品を個別確認する。
+//! [`user_novels_by_ids_with_control`](WebPixivAPI::user_novels_by_ids_with_control) は省かれた作品を個別確認する。
 //!
 //! 読み方（上限つきで読む・レートリミットと 404 を型で分ける）はアプリAPIと
 //! 同じ道具に揃えてあるので、呼ぶ側から見た失敗の扱いは変わらない。
@@ -37,10 +37,10 @@ pub const PIXIV_WEB_HOST: &str = "https://www.pixiv.net";
 /// なければ通るが、Cloudflare の判定は予告なく変わるので、素直にブラウザとして
 /// 名乗っておく。**セッションを送るときは話が別で、`cf_clearance` が発行時の
 /// UA に紐づくため、必ず取得時の UA と一致させる**（[`WebSession`] を参照）。
-pub const PIXIV_WEB_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+const PIXIV_WEB_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 一覧が1リクエストで受け取れる ID の数。101 件から 400 が返る。
-pub const MAX_IDS_PER_REQUEST: usize = 100;
+const MAX_IDS_PER_REQUEST: usize = 100;
 /// Stop a run of missing details before a provider failure can mark many works unavailable.
 const MAX_CONSECUTIVE_MISSING_DETAILS: usize = 8;
 
@@ -110,7 +110,7 @@ fn trimmed_string(value: Option<&Value>) -> Option<String> {
 }
 
 /// 返事から表紙を選ぶ。
-pub fn pick_cover_url(cover: Option<&Value>) -> Option<String> {
+fn pick_cover_url(cover: Option<&Value>) -> Option<String> {
     let urls = cover?.get("urls")?;
     COVER_PREFERENCE
         .into_iter()
@@ -336,7 +336,7 @@ fn number_at(value: Option<&Value>) -> Option<i64> {
 /// `requested` は投げた ID の数。**返ってきた数がこれに満たなければ、
 /// 中身がどれだけ正しく読めてもエラーにする。** pixiv は R-18 を落とすとき
 /// 何も言わないので、ここで数えないと「更新なし」と区別がつかなくなる。
-pub fn parse_user_novels(
+fn parse_user_novels(
     payload: &Value,
     requested: usize,
 ) -> Result<Vec<NovelListEntryWeb>, PixivError> {
@@ -578,7 +578,8 @@ impl WebPixivAPI {
     /// 一覧にない作品が個別取得でも 404 なら、その ID を利用不能として分ける。
     /// それ以外の件数・ID の不一致は [`PixivError::PartialListing`] とし、
     /// 不完全な一覧を「変更なし」として通さない。
-    pub async fn user_novels_by_ids(
+    #[cfg(test)]
+    async fn user_novels_by_ids(
         &self,
         user_id: &str,
         novel_ids: &[String],

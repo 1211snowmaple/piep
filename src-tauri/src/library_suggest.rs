@@ -12,7 +12,7 @@ use rusqlite::{params, Connection};
 use std::sync::{Arc, Mutex};
 
 /// 候補の上限。 1〜50。
-pub const SUGGESTION_LIMIT_MAX: i64 = 50;
+const SUGGESTION_LIMIT_MAX: i64 = 50;
 
 /// 正規化で足す候補の束を、棚の世代ごとに覚えておく。
 #[derive(Default)]

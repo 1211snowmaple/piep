@@ -76,7 +76,7 @@ pub fn is_xml_char(ch: char) -> bool {
 }
 
 /// XML が許さない文字だけを落とす（マークアップには触れない）。
-pub fn strip_invalid_chars(value: &str) -> String {
+fn strip_invalid_chars(value: &str) -> String {
     value.chars().filter(|ch| is_xml_char(*ch)).collect()
 }
 

@@ -73,7 +73,7 @@ fn job_start_and_active_query_agree_for_every_status() {
 }
 
 #[test]
-#[ignore = "開発版で実行キューの表示を確かめるための棚を残す"]
+#[ignore = "開発版で実行キューを確認する合成棚を一時フォルダーに残す（--ignored --nocapture で実行し QUEUE_FIXTURE を開く）"]
 fn queue_fixture() {
     let (temp, state, library) = fixture();
     let work = save(&library, "1");

@@ -197,7 +197,7 @@ impl Library {
 }
 
 /// 畳むと失うもの・食い違うものを、今の版が持っているか。
-pub(super) fn keeps_what_folding_would_lose(
+fn keeps_what_folding_would_lose(
     tx: &Connection,
     entity: LibraryId,
     current: LibraryId,

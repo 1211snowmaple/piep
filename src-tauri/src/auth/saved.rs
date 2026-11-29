@@ -89,7 +89,7 @@ pub struct FanboxStatus {
 }
 
 /// 一つの取得元に登録できるアカウントの数。一覧を一つの資格情報に収めるため。
-pub const MAX_ACCOUNTS: usize = 8;
+const MAX_ACCOUNTS: usize = 8;
 
 /// 一覧の名前に使えるバイト数。JSON のエスケープを含め、128 バイトの ID が
 /// 8 件あっても収まるようにする。

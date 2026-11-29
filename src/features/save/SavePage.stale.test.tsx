@@ -1,11 +1,12 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import type { CandidateList } from "@/services/downloadApi";
 import SavePage from "./SavePage";
-import { resetSaveDraftsForTest } from "./saveDraft";
+import { requestListRead, resetSaveDraftsForTest } from "./saveDraft";
 
 const browserApi = vi.hoisted(() => ({
   openEmbeddedBrowser: vi.fn().mockResolvedValue(undefined),
@@ -20,6 +21,7 @@ const browserApi = vi.hoisted(() => ({
   openStandaloneBrowser: vi.fn().mockResolvedValue(false),
   closeStandaloneBrowser: vi.fn().mockResolvedValue(true),
   getStandaloneBrowserUrl: vi.fn().mockResolvedValue(null),
+  readBrowserPageWorkCandidates: vi.fn(),
 }));
 const pixivApi = vi.hoisted(() => ({
   fetchPixivSeriesNovels: vi.fn(),
@@ -42,13 +44,16 @@ const SERIES = "https://www.pixiv.net/novel/series/1000";
 const OTHER = "https://www.pixiv.net/novel/series/2000";
 /** 同じシリーズを見たまま、URLだけが動いた形。 */
 const SAME_SERIES_DRIFT = "https://www.pixiv.net/en/novel/series/1000?p=2";
+const BOOKMARKS = "https://www.pixiv.net/novel/bookmark.php";
+const BOOKMARKS_ROUTE = `#/save/pixiv?url=${encodeURIComponent(BOOKMARKS)}`;
 
-function renderSavePage() {
+function renderSavePage(strict = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = <AppRouter><SavePage /></AppRouter>;
   return render(
     <MantineProvider>
       <QueryClientProvider client={client}>
-        <AppRouter><SavePage /></AppRouter>
+        {strict ? <StrictMode>{page}</StrictMode> : page}
       </QueryClientProvider>
     </MantineProvider>,
   );
@@ -72,10 +77,35 @@ describe("SavePage stale candidates", () => {
     resetSaveDraftsForTest();
     window.location.hash = "#/save/pixiv";
     Object.values(browserApi).forEach((mock) => mock.mockClear());
+    browserApi.readBrowserPageWorkCandidates.mockResolvedValue({
+      url: BOOKMARKS,
+      truncated: false,
+      works: [{ sourceId: "1", title: "一覧から読んだ作品", author: "作者", saved: false }],
+    });
     pixivApi.fetchPixivSeriesNovels.mockReset().mockResolvedValue({ truncated: false, items: [
       { id: 1, title: "第一話", user: { name: "作者" } },
       { id: 2, title: "第二話", user: { name: "作者" } },
     ] });
+  });
+
+  it("同じ取得元の保存画面で URL が変わっても、新しい一覧の読み取り依頼を受ける", async () => {
+    renderSavePage();
+
+    requestListRead("pixiv");
+    window.location.hash = BOOKMARKS_ROUTE;
+
+    expect(await screen.findByText("一覧から読んだ作品")).toBeInTheDocument();
+  });
+
+  it("一覧の読み取り依頼は、引き継いだ大きいウィンドウを使う", async () => {
+    browserApi.getStandaloneBrowserUrl.mockResolvedValueOnce(BOOKMARKS);
+    requestListRead("pixiv");
+    window.location.hash = BOOKMARKS_ROUTE;
+
+    renderSavePage(true);
+
+    await waitFor(() => expect(browserApi.readBrowserPageWorkCandidates).toHaveBeenCalledWith("standalone", "pixiv"));
+    expect(await screen.findByText("一覧から読んだ作品")).toBeInTheDocument();
   });
 
   it("moves the warning onto the controls it concerns instead of a band", async () => {

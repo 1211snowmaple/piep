@@ -155,22 +155,22 @@ pub struct MobileSearchRequest {
 }
 
 /// 取得元の名前。
-pub fn valid_source(value: &str) -> bool {
+fn valid_source(value: &str) -> bool {
     SEARCH_SOURCES.contains(&value)
 }
 
 /// 作者・シリーズの識別子として使える文字数か。
-fn valid_key(value: &str) -> bool {
+pub fn valid_entity_key(value: &str) -> bool {
     !value.is_empty() && value.chars().count() <= MAX_KEY_CHARS
 }
 
 /// 取得元と識別子の組で作者・シリーズを指せるか。
 pub fn valid_entity_identity(source: &str, key: &str) -> bool {
-    valid_source(source) && valid_key(key)
+    valid_source(source) && valid_entity_key(key)
 }
 
 /// `YYYY-MM-DD` の実在する日付か。
-pub fn valid_date(value: &str) -> bool {
+fn valid_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10
         || bytes[4] != b'-'
@@ -234,7 +234,7 @@ impl MobileSearchRequest {
             return Err("ページ番号の範囲が正しくありません".into());
         }
         for key in [&self.person_key, &self.series_key] {
-            if key.as_ref().is_some_and(|value| !valid_key(value)) {
+            if key.as_ref().is_some_and(|value| !valid_entity_key(value)) {
                 return Err("作者・シリーズの識別子が正しくありません".into());
             }
         }

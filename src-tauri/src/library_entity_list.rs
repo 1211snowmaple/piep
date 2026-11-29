@@ -110,7 +110,7 @@ pub struct CollectionSummary {
 }
 
 const ENTITY_PAGE_LIMIT: usize = 200;
-pub(crate) const COLLECTION_TILES: i64 = 4;
+const COLLECTION_TILES: i64 = 4;
 
 /// 集計の一行。並べ替えと絞り込みに要るものだけ。画像と見本の題はページの分だけ後で引く。
 struct Aggregate {

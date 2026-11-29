@@ -32,7 +32,7 @@ pub const READER_PAGE_TARGET_BYTES: usize = 128 * 1024;
 /// 置き場の長さは本文と関係がない（保存先のフォルダーを含むパスのことも、ファイルの
 /// 識別子のこともある）。数えると、同じ本文でも保存先や棚が替わるだけでページの切れ目が動き、
 /// 「何ページ目の何行目」で憶えた読書位置としおりが別の行を指す。
-pub fn transport_len(html: &str) -> usize {
+fn transport_len(html: &str) -> usize {
     static PLACE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
         Regex::new(r#"data-local-path="[^"]*""#).expect("valid local path regex")
     });
@@ -116,7 +116,7 @@ pub fn paginate_reader_html(html: &str, source: &str) -> (Vec<String>, Vec<usize
     (pages, source_page_starts)
 }
 
-pub fn plain_text_from_reader_html(html: &str) -> String {
+fn plain_text_from_reader_html(html: &str) -> String {
     static TAGS: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").expect("valid HTML tag regex"));
     let separated = html
@@ -172,11 +172,11 @@ pub fn fold_char(ch: char) -> char {
     }
 }
 
-pub static READER_HEADING: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+static READER_HEADING: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"(?is)<h2\b[^>]*>(.*?)</h2>").expect("valid heading regex")
 });
 
-pub fn fold_for_reader_search(query: &str) -> String {
+fn fold_for_reader_search(query: &str) -> String {
     query.chars().map(fold_char).collect()
 }
 

@@ -906,7 +906,7 @@ fn split_text_chunks(text: &str) -> Vec<String> {
 ///
 /// かなやローマ字で引き当てるのは**字面の索引（tantivy）の仕事**で、
 /// 検索はその二つを束ねている。ここで面倒を見る必要はない。
-pub fn semantic_query_text(query: &str) -> String {
+fn semantic_query_text(query: &str) -> String {
     query.trim().to_string()
 }
 
@@ -1511,7 +1511,7 @@ mod tests {
     // 通常の単体試験は疑似埋め込みを使う。実モデルのリンクは比較を行うときだけ有効にする。
     #[cfg(feature = "semantic-probe")]
     #[test]
-    #[ignore]
+    #[ignore = "実モデルで検索順位を比較する（--features semantic-probe を付け、PIEP_SEMANTIC_PROBE に索引 DB、PIEP_SEMANTIC_PROBE_MODEL にモデルの写しを指定）"]
     fn probe_semantic_ranking() {
         use fastembed::{
             InitOptionsUserDefined, Pooling, TextEmbedding, TokenizerFiles,

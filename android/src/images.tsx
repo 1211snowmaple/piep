@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactEventHandler } from "react";
 import { convertFileSrc, isTauri } from "@tauri-apps/api/core";
+import { SEARCH_SOURCES } from "@shared/mobileApi";
 import type { PcCollection, PcWork } from "./pcApi";
 import { shelfCoverPath, shelfEntityCoverPath } from "./shelf";
 
@@ -39,10 +40,9 @@ export const savedEntityCoverUrl = (workId: string, kind: "people" | "series", g
 export const savedCollectionCoverUrl = (workId: string, collectionId: string, generation: number) => imageUrl(`saved-collection/${workId}/${collectionId}/${generation}`, false);
 
 /**
- * プロフィール画像を持つ取得元か。pixiv はアイコンの無い人にも「画像なし」の絵を返すが、
- * FANBOX は URL を返さないので、保存するものが無い。持たない取得元には「画像なし」の絵を出さない。
+ * 表紙プロトコルが受け付ける取得元にだけ、プロフィール画像が無いときの絵を出す。
  */
-export const hasProfileImages = (source: string) => source === "pixiv" || source === "fanbox";
+export const hasProfileImages = (source: string) => SEARCH_SOURCES.some((value) => value === source);
 
 /** アイコンを置いていない作者の絵。デスクトップ版（`NoImageMark`）と同じ絵で、保存元での見え方に揃える。 */
 export function NoProfileImage() {

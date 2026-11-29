@@ -310,7 +310,7 @@ pub fn composite_episode_range(title: &str) -> Option<(i64, i64)> {
 ///
 /// 棚のほとんどに付いているので、共有していても何も説明しない。
 /// 「R-18 の作品をまとめました」は、まとまりの説明になっていない。
-pub const UNINFORMATIVE_TAGS: &[&str] = &[
+const UNINFORMATIVE_TAGS: &[&str] = &[
     "R-18",
     "R18",
     "R-18G",

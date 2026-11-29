@@ -12,7 +12,7 @@ static TOKENIZER: OnceLock<Option<Tokenizer>> = OnceLock::new();
 static SYNONYM_READINGS: OnceLock<Vec<Vec<SynonymEntry>>> = OnceLock::new();
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AnalyzedToken {
+struct AnalyzedToken {
     pub surface: String,
     pub normalized: String,
     pub base: String,
@@ -184,7 +184,7 @@ pub fn normalize_for_search(input: &str) -> String {
     out.trim().to_string()
 }
 
-pub fn analyze_text(input: &str) -> Vec<AnalyzedToken> {
+fn analyze_text(input: &str) -> Vec<AnalyzedToken> {
     if input.trim().is_empty() {
         return Vec::new();
     }
@@ -599,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "measurement harness, run with --ignored --nocapture"]
+    #[ignore = "合成本文の前処理時間を測る（辞書を組み込んだビルドで --ignored --nocapture を指定）"]
     fn measure_body_preparation() {
         use std::time::Instant;
         // Real prose keeps introducing new vocabulary, so the deduplication set

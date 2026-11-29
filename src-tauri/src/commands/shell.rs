@@ -23,7 +23,7 @@ const OPENABLE_FILE_EXTENSIONS: &[&str] = &[
     "jpg", "jpeg", "webp", "gif", "avif", "bmp", "svg",
 ];
 
-pub(crate) fn file_extension_is_openable(canonical: &Path) -> bool {
+fn file_extension_is_openable(canonical: &Path) -> bool {
     canonical
         .extension()
         .and_then(|extension| extension.to_str())

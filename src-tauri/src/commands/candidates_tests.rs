@@ -206,7 +206,7 @@ fn stale_recheck_cannot_reverse_a_choice_made_during_the_request() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "開発版で取得候補を確認する合成棚を一時フォルダーに残す（--ignored --nocapture で実行し CANDIDATE_FIXTURE を開く）"]
 fn candidates_fixture() {
     let root = std::env::temp_dir().join(format!("piep-candidate-fixture-{}", LibraryId::now_v7()));
     let library = Library::create(&root).unwrap();

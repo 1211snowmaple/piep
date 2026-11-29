@@ -14,7 +14,8 @@ pub fn to_utc_timestamp(value: &str) -> Option<String> {
 }
 
 /// `dc:date` 向けに日付だけを取り出す。
-pub fn to_date(value: &str) -> Option<String> {
+#[cfg(test)]
+fn to_date(value: &str) -> Option<String> {
     parse_datetime(value).map(|dt| dt.format("%Y-%m-%d").to_string())
 }
 

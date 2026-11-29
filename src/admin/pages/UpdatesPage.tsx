@@ -50,16 +50,17 @@ function AutoCard() {
   const status = useStatus();
   const client = useQueryClient();
   const update = status.data?.update;
+  const updateWindow = update?.window;
   const [start, setStart] = useState("03:00");
   const [end, setEnd] = useState("06:00");
   useEffect(() => {
-    if (!update) return;
-    const [from, to] = update.window.split("-");
+    if (updateWindow === undefined) return;
+    const [from, to] = updateWindow.split("-");
     if (from && to) {
       setStart(from);
       setEnd(to);
     }
-  }, [update?.window]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [updateWindow]);
   if (!update) return null;
   const save = async (auto: boolean, window: string) => {
     try {

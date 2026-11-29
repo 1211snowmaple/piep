@@ -35,8 +35,8 @@ CI で落ちた。段の使い分けは
 
 残してあるのは、外すと実際に壊れるものだけ:
 
-- `react-hooks/exhaustive-deps` — 依存の漏れは stale closure になる。入れた
-  当日に7件見つかった
+- `react-hooks/exhaustive-deps` — 依存の漏れがあると、効果が古い値で動く。
+  効果をやり直す条件と、実行時の最新値を読む処理は `useEffectEvent` で分けられる。
 - `react-hooks/rules-of-hooks`
 - `typescript/no-floating-promises` — `await` 忘れは失敗が消える
 
@@ -53,6 +53,12 @@ Tantivy は一つのディレクトリに `IndexWriter` を一つしか許さな
 以前は `--test-threads=1` で直列にしていた。今は `cargo nextest` でテストごとに
 別のプロセスを立てる。**1プロセスに1つの棚という実際の使われ方のまま並べられる。**
 一時フォルダーは試験ごとに一意の名前にしてある。設定は `src-tauri/.config/nextest.toml`。
+
+### 手動の確認と測定
+
+手動の確認や測定は `#[ignore = "…"]` に目的と必要な入力を書く。実行するときは
+試験名で絞り、`-- --ignored --nocapture` を付ける。棚や索引が必要な試験には写しを渡す。
+開発版の画面を確認するための試験は、一時フォルダーに作った棚の場所を表示する。
 
 ## 境界のドリフト検査
 

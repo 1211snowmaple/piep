@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use subtle::ConstantTimeEq;
 
-pub const MAX_READERS: i64 = 16;
+const MAX_READERS: i64 = 16;
 
 fn parse_role(value: &str) -> Option<Role> {
     match value {

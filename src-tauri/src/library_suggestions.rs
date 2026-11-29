@@ -340,7 +340,7 @@ impl Library {
     }
 
     /// 候補を画面の形で返す。作品の取得元の鍵は今の棚から引く。
-    pub fn suggestion_view(&self, id: LibraryId) -> Result<CollectionSuggestion> {
+    fn suggestion_view(&self, id: LibraryId) -> Result<CollectionSuggestion> {
         let conn = self.reader().map_err(err)?;
         let head = conn
             .query_row(

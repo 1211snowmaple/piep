@@ -372,7 +372,7 @@ pub fn default_info_fields() -> Vec<InfoField> {
     ]
 }
 
-pub fn default_strings() -> BTreeMap<String, String> {
+fn default_strings() -> BTreeMap<String, String> {
     [
         ("TOC_TITLE", "目次"),
         ("LANDMARKS_TITLE", "ランドマーク"),

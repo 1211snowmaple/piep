@@ -39,7 +39,7 @@ pub struct LastSend {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
-pub struct DesktopServerSettings {
+struct DesktopServerSettings {
     pub remote: Option<RemoteServer>,
     pub auto_send: bool,
     pub last_send: LastSend,
@@ -140,7 +140,7 @@ impl AutoSendProgress {
 }
 
 /// 携帯がお気に入りを変えたと画面へ知らせる係。
-pub type FavoritesListener = Arc<dyn Fn() + Send + Sync>;
+type FavoritesListener = Arc<dyn Fn() + Send + Sync>;
 
 pub struct DesktopServer {
     dir: PathBuf,
@@ -597,7 +597,7 @@ impl DesktopServer {
     }
 
     /// 携帯で変えたお気に入りと読書位置を単独サーバーの棚から受け取り、棚へ書く。送信の途中なら何もしない。
-    pub async fn pull_favorites(&self, state: &Arc<AppState>) -> Result<usize, String> {
+    async fn pull_favorites(&self, state: &Arc<AppState>) -> Result<usize, String> {
         let Ok(_running) = self.send_lock.try_lock() else {
             return Ok(0);
         };

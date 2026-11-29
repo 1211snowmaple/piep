@@ -254,9 +254,8 @@ fn watch_receipts_are_catalog_owned_and_cannot_be_reused_for_other_operations() 
         .is_err());
 }
 
-/// 開発版で手で確かめる用。空の棚を作り、場所だけ表示する。利用者の棚へは触らない。
 #[test]
-#[ignore]
+#[ignore = "開発版で監視を確認する空の棚を一時フォルダーに残す（--ignored --nocapture で実行し WATCH_FIXTURE を開く）"]
 fn watching_fixture() {
     let root = std::env::temp_dir().join(format!("piep-watch-fixture-{}", LibraryId::now_v7()));
     Library::create(&root).unwrap();

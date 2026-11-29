@@ -247,7 +247,7 @@ pub fn load_shelf_manifest(
 }
 
 /// 読み込んだ一冊。棚の作品は、書き出した一時の置き場を手放すまで画像が読める。
-pub(crate) struct LoadedWork {
+struct LoadedWork {
     pub manifest: EpubManifest,
     pub source: String,
     pub title: String,
@@ -255,7 +255,7 @@ pub(crate) struct LoadedWork {
 }
 
 /// 棚の作品を一冊分読む。
-pub(crate) fn load_work_manifest(
+fn load_work_manifest(
     shelf: &crate::commands::shelf::Shelf,
     work: EpubWork,
 ) -> Result<LoadedWork, String> {
