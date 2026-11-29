@@ -1,4 +1,5 @@
-//! 携帯端末とサーバーの間を流れる読取専用データの型。
+//! 携帯端末とサーバーの間を流れるデータの型。読む側の型と、お気に入り・読書位置の
+//! 書き込みの型（`MobileFavoriteUpdate`・`MobileReadingUpdate`）がある。
 //!
 //! サーバー（`src-tauri/src/server`）がこの形で送り、携帯の Rust（`android/src-tauri`）が
 //! 同じ型で受けて、そのまま画面へ渡す。画面側の TypeScript の型
