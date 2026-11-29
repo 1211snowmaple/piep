@@ -1,10 +1,10 @@
 import { MantineProvider } from "@mantine/core";
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_NUMBERED_OFFSET } from "@shared/mobileApi";
 import {
   DEFAULT_PAGE_SIZE,
   ListPager,
-  MAX_NUMBERED_OFFSET,
   PAGE_SIZE_OPTIONS,
   maxDirectNumberedPage,
   normalizeNumberedPage,
