@@ -5,7 +5,7 @@ Android 版はデスクトップ版 piep の閲覧用付属アプリ。デザイ
 | 項目 | デスクトップ版の基準 | Android 版 |
 | --- | --- | --- |
 | アプリアイコン | `../src/assets/icon.svg` | バイト単位で同じ `public/desktop-icon.svg` から Tauri アイコンを生成 |
-| 画面内ロゴ | `shared/brand/mark.svg` と `src/components/PiepLockup.tsx` | 同じ内容の `public/piep-mark.svg` と同じ比率・文字色 |
+| 画面内ロゴ | `shared/brand/mark.svg` と `src/components/PiepLockup.tsx` | `android/src/PiepLockup.tsx` が同じ `shared/brand/mark.svg` を読み、同じ比率・文字色 |
 | 基調色 | `../src/theme.ts` の piep / leaf | 同じ青・緑と白い面、薄いグレーの背景 |
 | 配色の初期値 | システムに追従 | システムに追従 |
 | ライブラリの初期表示 | 表紙カード | 表紙カード |
