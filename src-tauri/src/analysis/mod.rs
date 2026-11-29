@@ -1634,6 +1634,20 @@ fn compare_optional_order<T: Ord>(left: Option<T>, right: Option<T>) -> Ordering
 /// 何行で畳むかは画面が決め、切れた先はホバーで読める。
 const COLLECTION_NAME_MAX_CHARS: usize = collection_rules::NAME_STORAGE_MAX_CHARS;
 
+/// 題名の語幹ごとの組から、名前の案に使う組を選ぶ。メンバーが多い組、次に
+/// 語幹の長い組。それも並んだら語幹の並び順で前の方。`HashMap` の順に任せていた
+/// ころは、同じ棚から開くたびに違う名前が先頭に来た。
+fn largest_title_family<T>(families: &HashMap<String, Vec<T>>) -> Option<&Vec<T>> {
+    families
+        .iter()
+        .max_by(|(a_key, a), (b_key, b)| {
+            (a.len(), a_key.chars().count())
+                .cmp(&(b.len(), b_key.chars().count()))
+                .then_with(|| b_key.cmp(a_key))
+        })
+        .map(|(_, group)| group)
+}
+
 /// 名前の案を、確からしい順に並べて返す。
 ///
 /// 一つに決めて押し付けない。どの案も外れることがあり、外れたときに直せる
@@ -1671,10 +1685,7 @@ fn collection_name_options(
             families.entry(key).or_default().push(member);
         }
     }
-    if let Some((_, group)) = families
-        .iter()
-        .max_by_key(|(key, group)| (group.len(), key.chars().count()))
-    {
+    if let Some(group) = largest_title_family(&families) {
         if group.len() >= 2 {
             if let Some(shortest) = group
                 .iter()
@@ -2405,6 +2416,40 @@ fn decode_editor_entities(value: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&#x27;", "'")
         .replace("&#39;", "'")
+}
+
+#[cfg(test)]
+mod title_family_tests {
+    use super::largest_title_family;
+    use std::collections::HashMap;
+
+    #[test]
+    fn tied_title_families_always_pick_the_same_stem() {
+        for order in [
+            ["かきくけこさ", "あいうえおか"],
+            ["あいうえおか", "かきくけこさ"],
+        ] {
+            let mut families: HashMap<String, Vec<i64>> = HashMap::new();
+            for (index, key) in order.iter().enumerate() {
+                families.insert(key.to_string(), vec![index as i64, 10 + index as i64]);
+            }
+            let chosen = largest_title_family(&families).unwrap();
+            assert_eq!(Some(chosen), families.get("あいうえおか"));
+        }
+        let mut families: HashMap<String, Vec<i64>> = HashMap::new();
+        families.insert("あいうえおか".into(), vec![1, 2]);
+        families.insert("かきくけこさしす".into(), vec![3, 4]);
+        families.insert("さしすせそた".into(), vec![5, 6, 7]);
+        assert_eq!(
+            largest_title_family(&families),
+            families.get("さしすせそた")
+        );
+        families.remove("さしすせそた");
+        assert_eq!(
+            largest_title_family(&families),
+            families.get("かきくけこさしす")
+        );
+    }
 }
 
 #[cfg(test)]
