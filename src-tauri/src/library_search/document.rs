@@ -366,7 +366,7 @@ impl Library {
             let mut output = std::fs::File::create(&path)?;
             self.objects.export(&content, &mut output)?;
             texts.files.push(AssetEntry {
-                id: index as i64,
+                id: index as i64 + 1,
                 work_id: 0,
                 asset_type: "file".into(),
                 filename,
@@ -412,6 +412,57 @@ struct Head {
 
 /// 一覧の題と同じく、前後から落とす空白（Unicode の空白すべて）。
 const SPACES: &str = "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::library::{Capture, CapturedAttachment, EntityKind};
+
+    #[test]
+    fn exported_search_attachments_have_positive_consecutive_ids() {
+        let root = std::env::temp_dir().join(format!("piep-attachment-{}", LibraryId::now_v7()));
+        let (ids, contents) = {
+            let library = Library::create(&root).unwrap();
+            let saved = library
+                .capture(Capture {
+                    request_id: LibraryId::now_v7(),
+                    acquired_at: None,
+                    provider: "fanbox".into(),
+                    external_key: "1".into(),
+                    kind: EntityKind::Work,
+                    route: "test".into(),
+                    raw: b"{}".to_vec().into(),
+                    metadata: Default::default(),
+                    field_states: Default::default(),
+                    body: Some(SourceBody::PlainText("本文".into())),
+                    media: vec![],
+                    attachments: ["a", "b"]
+                        .into_iter()
+                        .map(|name| CapturedAttachment {
+                            slot: name.into(),
+                            original_name: format!("{name}.txt"),
+                            mime_type: Some("text/plain".into()),
+                            bytes: name.as_bytes().to_vec().into(),
+                        })
+                        .collect(),
+                })
+                .unwrap();
+            let files = library
+                .attachment_text_files(&library.conn.lock().unwrap(), saved.snapshot_id)
+                .unwrap();
+            let ids = files.files.iter().map(|file| file.id).collect::<Vec<_>>();
+            let contents = files
+                .files
+                .iter()
+                .map(|file| std::fs::read_to_string(&file.local_path).unwrap())
+                .collect::<Vec<_>>();
+            (ids, contents)
+        };
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(contents, ["a", "b"]);
+        assert_eq!(ids, [1, 2]);
+    }
+}
 
 fn id(bytes: &[u8]) -> Result<LibraryId> {
     LibraryId::from_slice(bytes).map_err(|_| Error::Integrity("ID が不正です".into()))

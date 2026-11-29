@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, formatDate, formatFreshness, parseDate } from "./format";
+import { errorMessage, formatBytes, formatDate, formatFreshness, parseDate } from "./format";
+
+it("1 バイト未満と非有限値を 0 B と表示する", () => {
+  for (const bytes of [0.5, Number.MIN_VALUE, 0, -1, Number.NaN, Infinity]) {
+    expect(formatBytes(bytes)).toBe("0 B");
+  }
+  expect(formatBytes(1)).toBe("1 B");
+  expect(formatBytes(1024)).toBe("1 KB");
+});
 
 it("interprets SQLite timestamps as UTC and date-only values as local dates", () => {
   expect(parseDate("2026-10-07 10:32:14").toISOString()).toBe("2026-10-07T10:32:14.000Z");

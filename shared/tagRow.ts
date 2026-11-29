@@ -11,7 +11,8 @@ export function visibleTagCount({
   if (widths.length === 0) return 0;
   let used = 0;
   let fits = 0;
-  for (let index = 0; index < limit; index += 1) {
+  const count = Math.min(limit, widths.length);
+  for (let index = 0; index < count; index += 1) {
     const next = used + (index === 0 ? 0 : gap) + widths[index];
     const hidden = widths.length - index - 1;
     const reserve = hidden > 0 && overflowWidth ? gap + overflowWidth(hidden) : 0;

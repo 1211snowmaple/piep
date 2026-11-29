@@ -19,3 +19,18 @@ it("公開日が欠けた作品は、棚の保存日を使って公開日順に�
   expect(sortOfflineWorks(works, "published:asc")).toEqual([older, missing, newer]);
   expect(sortOfflineWorks(works, "published:desc")).toEqual([newer, missing, older]);
 });
+
+it("棚と同じ照合順で題を並べ、同値のときは作品 ID で決める", () => {
+  const works = [
+    { id: "4", title: "漢字" },
+    { id: "2", title: "alpha" },
+    { id: "3", title: "あさ" },
+    { id: "1", title: "Alpha" },
+  ].map(({ id, title }) => {
+    const item = saved(id, null, "1970-01-01T00:00:00Z", 100);
+    return { ...item, work: { ...item.work, title } };
+  });
+  expect(sortOfflineWorks(works, "title:asc").map(({ work }) => work.id)).toEqual(["1", "2", "3", "4"]);
+  expect(sortOfflineWorks(works, "title:desc").map(({ work }) => work.id)).toEqual(["4", "3", "2", "1"]);
+  expect(sortOfflineWorks(works, "saved:asc").map(({ work }) => work.id)).toEqual(["1", "2", "3", "4"]);
+});

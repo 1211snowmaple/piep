@@ -1,6 +1,6 @@
 import { contentTypeLabel } from "@shared/format";
 import { ENTITY_SORT_OPTIONS, RELEVANCE_SORT_OPTION, SERIES_ORDER_SORT_OPTIONS, WORK_SORT_OPTIONS, sortLabel, type SortChoice } from "@shared/sortOptions";
-import { publishedSortTime } from "@shared/workSort";
+import { compareShelfWorkKeys, shelfWorkSortKeys } from "@shared/workSort";
 import { defaultPcSearch, type FixedSort, type OfflineWork, type PcSearchCriteria, type PcSort, type PcWorkSort, joinSearchTerms } from "./pcApi";
 
 export type { FixedSort } from "./pcApi";
@@ -50,39 +50,17 @@ export function effectiveSort(criteria: PcSearchCriteria, remembered: FixedSort)
   return criteria.sort;
 }
 
-function time(value: string | null | undefined): number {
-  const parsed = value ? Date.parse(value) : NaN;
-  return Number.isNaN(parsed) ? 0 : parsed;
-}
-
-function offlineCompare(sort: FixedSort): (left: OfflineWork, right: OfflineWork) => number {
-  const saved = (item: OfflineWork) => time(item.work.savedAt) || item.savedAtMs;
-  const published = (item: OfflineWork) => {
-    const key = publishedSortTime(item.work.sourceCreatedAt, item.work.savedAt);
-    return Number.isNaN(key) ? item.savedAtMs : key;
-  };
-  const text = (a: string, b: string) => a.localeCompare(b, "ja");
-  switch (sort) {
-    case "saved:desc": return (a, b) => saved(b) - saved(a);
-    case "saved:asc": return (a, b) => saved(a) - saved(b);
-    case "published:desc": return (a, b) => published(b) - published(a);
-    case "published:asc": return (a, b) => published(a) - published(b);
-    case "title:asc": return (a, b) => text(a.work.title, b.work.title);
-    case "title:desc": return (a, b) => text(b.work.title, a.work.title);
-    case "author:asc": return (a, b) => text(a.work.authorName, b.work.authorName);
-    case "author:desc": return (a, b) => text(b.work.authorName, a.work.authorName);
-    case "length:desc": return (a, b) => b.work.textLength - a.work.textLength;
-    case "length:asc": return (a, b) => a.work.textLength - b.work.textLength;
-    case "media:desc": return (a, b) => b.work.assetCount - a.work.assetCount;
-    case "media:asc": return (a, b) => a.work.assetCount - b.work.assetCount;
-    case "version:desc": return (a, b) => b.work.currentVersion - a.work.currentVersion;
-    case "version:asc": return (a, b) => a.work.currentVersion - b.work.currentVersion;
-  }
-}
+type OfflineSortField = FixedSort extends `${infer Field}:${string}` ? Field : never;
 
 /** 端末内の一覧はサーバーを通らないので、同じ順を手元で並べる。 */
 export function sortOfflineWorks(items: OfflineWork[], sort: FixedSort): OfflineWork[] {
-  return [...items].sort(offlineCompare(sort));
+  const [field, direction] = sort.split(":") as [OfflineSortField, "asc" | "desc"];
+  return items.map((item) => {
+    const value = shelfWorkSortKeys[field](item.work);
+    const key = [Number.isNaN(value) ? item.savedAtMs : value, item.work.id] as const;
+    return { item, key };
+  }).sort((left, right) => compareShelfWorkKeys(left.key, right.key, direction))
+    .map(({ item }) => item);
 }
 
 export interface SavedCondition {

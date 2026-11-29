@@ -49,18 +49,9 @@ pub enum ChunkState {
     Damaged,
 }
 
-/// 壊れた実体とみなす失敗。権限や安全でないパスは修復の対象にしない。
+/// 実体の検証で破損が確かめられた場合だけ修復する。
 fn damaged(error: &Error) -> bool {
-    match error {
-        Error::Integrity(_) => true,
-        Error::Io(e) => matches!(
-            e.kind(),
-            std::io::ErrorKind::InvalidData
-                | std::io::ErrorKind::UnexpectedEof
-                | std::io::ErrorKind::Other
-        ),
-        Error::UnsafePath(_) => false,
-    }
+    matches!(error, Error::Integrity(_))
 }
 
 fn missing(error: &Error) -> bool {
@@ -327,6 +318,28 @@ fn read_back(mut file: File, expected: &FileChunk) -> Result<Vec<u8>> {
     decode_encoded(file, length, expected).map(|(bytes, _)| bytes)
 }
 
+/// 読み取り元からのエラーに印を付け、復号器が返す形式エラーと区別する。
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+struct SourceReadError(std::io::Error);
+
+struct ObjectReader<R>(R);
+
+impl<R: Read> Read for ObjectReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.0
+            .read(buffer)
+            .map_err(|error| std::io::Error::new(error.kind(), SourceReadError(error)))
+    }
+}
+
+fn decode_error(error: std::io::Error) -> Error {
+    match error.downcast::<SourceReadError>() {
+        Ok(source) => Error::Io(source.0),
+        Err(error) => Error::Integrity(format!("部分実体を復号できません: {error}")),
+    }
+}
+
 /// v1 の実体を検証し、元のバイト列と保存表現を一度の読み取りで返す。
 /// すべての復号経路がここを通る。入力サイズ・展開結果・圧縮ウィンドウの上限はここで一括して適用する。
 fn decode_encoded(
@@ -338,7 +351,9 @@ fn decode_encoded(
         return Err(Error::Integrity("部分実体の保存サイズが不正です".into()));
     }
     let mut header = [0; HEADER_BYTES as usize];
-    source.read_exact(&mut header)?;
+    ObjectReader(&mut source)
+        .read_exact(&mut header)
+        .map_err(decode_error)?;
     let (original, stored) = validate_header(&header, expected)?;
     if encoded_length != HEADER_BYTES + stored {
         return Err(Error::Integrity(
@@ -349,9 +364,13 @@ fn decode_encoded(
     if header[8] == 0 {
         source.take(original + 1).read_to_end(&mut bytes)?;
     } else {
-        let mut decoder = zstd::stream::read::Decoder::new(source)?;
-        decoder.window_log_max(23)?;
-        decoder.take(original + 1).read_to_end(&mut bytes)?;
+        let mut decoder =
+            zstd::stream::read::Decoder::new(ObjectReader(source)).map_err(decode_error)?;
+        decoder.window_log_max(23).map_err(decode_error)?;
+        decoder
+            .take(original + 1)
+            .read_to_end(&mut bytes)
+            .map_err(decode_error)?;
     }
     if bytes.len() as u64 != original || Fingerprint::of(&bytes) != expected.id {
         return Err(Error::Integrity(format!(
@@ -1288,6 +1307,30 @@ mod tests {
         bytes.push(0);
         fs::write(&path, &bytes).unwrap();
         assert!(store.stats().is_err());
+    }
+
+    #[test]
+    fn read_failures_are_not_corruption_even_inside_compressed_objects() {
+        let (expected, encoded) = encode_chunk(&vec![b'z'; 30_000]).unwrap();
+        assert_eq!(encoded[8], 1);
+        for kind in [
+            std::io::ErrorKind::Other,
+            std::io::ErrorKind::InvalidData,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            let source = encoded[..HEADER_BYTES as usize].chain(FailingRead(kind));
+            let error = decode_encoded(source, encoded.len() as u64, &expected).unwrap_err();
+            assert!(matches!(&error, Error::Io(error) if error.kind() == kind));
+            assert!(!damaged(&error), "{error}");
+        }
+    }
+
+    struct FailingRead(std::io::ErrorKind);
+
+    impl Read for FailingRead {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(self.0))
+        }
     }
 
     #[test]
