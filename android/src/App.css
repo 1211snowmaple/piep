@@ -37,11 +37,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
  .empty-card, .settings-card { background: #fff; border: 1px solid #dfe6ed; border-radius: 20px; box-shadow: 0 4px 14px #24425d08; }
 .section-heading { margin: 38px 0 16px; }
 .section-heading h2 { font-size: 17px; margin: 0; }
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
-.steps > div { background: #fff; border: 1px solid #e2e8ee; border-radius: 16px; padding: 22px; min-height: 144px; }
-.steps span { display: block; color: #1594e5; font-size: 12px; font-weight: 800; margin-bottom: 13px; }
-.steps strong { display: block; font-size: 14px; }
-.steps p { color: #798896; font-size: 12px; line-height: 1.65; margin: 8px 0 0; }
 .inline-alert { margin: 0 0 20px; padding: 13px 16px; border: 1px solid #f0b9b6; border-radius: 10px; background: #fff3f2; color: #a42e2a; font-size: var(--fs-control); line-height: 1.6; }
 .work-list { display: grid; gap: 11px; }
 .work-cover { flex: none; width: 57px; height: 76px; border-radius: 7px; background: linear-gradient(155deg, #dcecf8, #c3dded); color: #4584ac; display: grid; place-items: center; font-family: Georgia, serif; font-size: 27px; font-weight: 700; }
@@ -93,10 +88,6 @@ html.qr-scanning #root { visibility: hidden; }
   .mobile-header { flex: none; height: calc(58px + var(--piep-safe-top)); padding: var(--piep-safe-top) 19px 0; display: flex; align-items: center; gap: 7px; background: #fff; border-bottom: 1px solid #e2e8ee; }
   .main-content { flex: 1; min-height: 0; overflow: auto; padding: 27px 18px 35px; width: 100%; }
   .connection-badge{ font-size: 10px; padding: 6px 9px; }
-  .steps { grid-template-columns: 1fr; gap: 10px; }
-  .steps > div { min-height: 0; padding: 17px 19px; }
-  .steps span { margin-bottom: 5px; }
-  .steps p { margin-top: 4px; }
   .bottom-nav { flex: none; min-height: calc(78px + var(--piep-safe-bottom)); padding: 5px 6px max(20px, var(--piep-safe-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #dce4ec; background: #fff; }
   .bottom-item { border: 0; background: transparent; color: #8b9aa7; display: grid; place-items: center; align-content: center; gap: 3px; font-size: 10px; font-weight: 700; }
   .bottom-item .icon { width: 20px; height: 20px; }

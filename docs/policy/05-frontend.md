@@ -40,8 +40,8 @@ type Section = (typeof SECTIONS)[number];
 （2 行で切る一覧で見える字が増える）。`text-wrap: pretty` は日本語ではほとんど効かず、
 `text-wrap: balance` は行をそろえるぶん右の空きが今より大きくなるので使わない。
 
-例外は折る場所を持たない文字列 — 保存先のパス、URL、識別子。`code` 系と
-`.break-anywhere` だけ `overflow-wrap: anywhere` で、英数字の続きの中でも折る。
+保存先のパス、URL、識別子など、折る場所を持たない文字列には
+`overflow-wrap: anywhere` を指定し、英数字の続きの中でも折る。`code` 系の要素には一括で指定する。
 
 ### 通知で操作列を覆わない
 

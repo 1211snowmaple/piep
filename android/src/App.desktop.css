@@ -56,7 +56,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .connection-badge{ border-color: var(--piep-line); border-radius: 7px; background: var(--piep-surface); color: var(--piep-muted); font-weight: 550; }
 .connection-badge.connected { color: #23865f; border-color: #a8ddc4; background: #f0fbf5; }
 
- .empty-card, .settings-card, .steps > div {
+ .empty-card, .settings-card {
   border: 1px solid var(--piep-line);
   border-radius: 14px;
   background: var(--piep-surface);
@@ -218,8 +218,7 @@ button.work-tag-overflow:active { background: var(--piep-tag-bg); }
 .work-meta { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .work-meta svg { width: 12px; height: 12px; }
 .load-more { margin: 18px 0; }
-.steps span { color: var(--piep-blue); }
-.steps p, .empty-card p{ color: var(--piep-muted); }
+.empty-card p{ color: var(--piep-muted); }
 .setting-title p, .connection-setting p { color: var(--piep-muted); }
 .setting-choice { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px 0; font-size: var(--fs-control); }
 .setting-choice > span { font-weight: 600; }
