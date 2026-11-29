@@ -102,7 +102,7 @@ export interface AdminStatus {
   shelfPending?: boolean;
 }
 
-export interface WebState {
+interface WebState {
   account: boolean;
   authenticated: boolean;
   serverName: string | null;

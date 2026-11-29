@@ -30,12 +30,12 @@ export interface ShelfArchiveExport {
   works: number;
 }
 
-export interface ShelfRestoreRequest {
+interface ShelfRestoreRequest {
   backup: string;
   requestedAt: number;
 }
 
-export interface ShelfRestoreOutcome {
+interface ShelfRestoreOutcome {
   backup: string;
   /** 退けた前の棚（入れ替えたとき）。 */
   previous: string | null;
@@ -43,7 +43,7 @@ export interface ShelfRestoreOutcome {
   finishedAt: number;
 }
 
-export interface ShelfRestoreState {
+interface ShelfRestoreState {
   pending: ShelfRestoreRequest | null;
   last: ShelfRestoreOutcome | null;
 }

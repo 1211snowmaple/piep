@@ -4,7 +4,7 @@ import type {
   SearchIndexStatus,
 } from "@/types/library";
 
-export interface SearchRebuildOptions {
+interface SearchRebuildOptions {
   /** Documents read and analysed together. Larger keeps more cores busy. */
   batchSize?: number;
   /** Also build the semantic vectors. This is the GPU-accelerated part and is

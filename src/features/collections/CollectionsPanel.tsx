@@ -35,7 +35,7 @@ import { editShelfCollection, invalidateShelf } from "@/features/library/shelf";
  * 「いつ作ったか」「名前」「何作品入っているか」の三つで足りる。
  */
 /** 名前と説明にかかる、ただの絞り込み。件数を数える側と同じ関数を使う。 */
-export function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
+function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
   const normalized = query.trim().toLocaleLowerCase("ja-JP");
   if (!normalized) return items;
   return items.filter((collection) =>

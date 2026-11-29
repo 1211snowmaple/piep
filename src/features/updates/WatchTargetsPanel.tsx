@@ -32,7 +32,7 @@ import { getAssetUrl } from "@/services/dbApi";
 import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 
-export type TargetValues = { targetType: string; source: string; sourceKey: string; displayName: string };
+type TargetValues = { targetType: string; source: string; sourceKey: string; displayName: string };
 const watchSourceOptions = Object.values(providers)
   .filter((provider) => provider.capability === "available")
   .map(({ id, label }) => ({ value: id, label }));
@@ -48,7 +48,7 @@ export type GroupAction =
  * 左の束。既定の四つは監視対象そのものの性質で決まり、その下に利用者が
  * 作ったグループが並ぶ。どれを選んでも右の一覧の作法は同じ。
  */
-export type WatchView = "all" | "author" | "series" | "paused" | `group:${WatchId}`;
+type WatchView = "all" | "author" | "series" | "paused" | `group:${WatchId}`;
 
 const PAGE_SIZE = 60;
 /** 行に並べるグループ名の数。それより多ければ「+N」に畳む。 */

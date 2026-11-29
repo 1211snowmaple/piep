@@ -68,7 +68,7 @@ export function jobItemStatesById(states: UpdateJobItemState[], source: string):
   );
 }
 
-export type SaveJobOutcome = "canceled" | "paused" | "failed" | "completed";
+type SaveJobOutcome = "canceled" | "paused" | "failed" | "completed";
 
 /** 終わったジョブの数え上げと、どう終わったか。 */
 export function summarizeSaveJob(final: UpdateJobSnapshot): {

@@ -80,7 +80,7 @@ export function connectionWarnings(connection: Connection): string[] {
   return warnings;
 }
 
-export interface Issue {
+interface Issue {
   message: string;
   page: AdminPage;
 }

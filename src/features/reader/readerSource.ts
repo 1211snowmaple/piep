@@ -10,7 +10,7 @@ import type { ReaderContentPage, ReaderMetadata, ReaderOutlineEntry, ReaderSearc
  */
 
 /** 読む画面の頭に出す作品の情報。 */
-export interface ReaderHead {
+interface ReaderHead {
   /** 作品の画面の ID（棚は UUID、プレビューの見本は短い文字列）。読書位置・しおりもこれで引く。 */
   id: string;
   title: string;
@@ -34,7 +34,7 @@ export interface ReaderHead {
 }
 
 /** 作品の頭。見本なら見本の読む画面の情報も持つ（前後の作品）。 */
-export interface ReaderHeadData {
+interface ReaderHeadData {
   head: ReaderHead;
 }
 
@@ -42,7 +42,7 @@ export interface ReaderHeadData {
  * 作品の頭の問い合わせ。取ってきたものは作品の画面と同じ鍵・同じ形で持ち（棚は
  * `shelf-work`、見本は `reader-metadata`）、読む画面は `select` で読み替える。
  */
-export interface ReaderHeadQuery {
+interface ReaderHeadQuery {
   queryKey: readonly unknown[];
   queryFn: () => Promise<unknown>;
   select: (data: unknown) => ReaderHeadData;

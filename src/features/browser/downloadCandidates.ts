@@ -5,12 +5,12 @@ export interface PixivUser {
   name: string;
 }
 
-export interface PixivSeriesNavigation {
+interface PixivSeriesNavigation {
   seriesId: string;
   seriesTitle: string;
 }
 
-export interface PixivTag {
+interface PixivTag {
   name: string;
 }
 
@@ -73,16 +73,7 @@ export type SidebarDownloadType =
   | "fanbox_creator"
   | "pixiv_page"
   | "fanbox_page";
-export type SidebarMode = "empty" | "loading" | "analysis" | "downloadProgress" | "downloadDone";
 export type DownloadTargetKind = SidebarDownloadType | "unsupported";
-
-export interface SidebarAnalysisState {
-  sourceUrl: string;
-  title: string;
-  items: SidebarItem[];
-  downloadType: SidebarDownloadType;
-  analyzedAt: number;
-}
 
 function sourceUrl(raw: string): URL | null {
   try {

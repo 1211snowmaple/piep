@@ -16,7 +16,7 @@ import { isTauriRuntime } from "@/services/dbApi";
 
 export type { Update };
 
-export interface AppUpdateProgress {
+interface AppUpdateProgress {
   downloaded: number;
   /** 配信側が長さを告げないことがあるので、割合を出せるとは限らない。 */
   total: number | null;

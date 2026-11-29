@@ -36,9 +36,9 @@ export type EntityPageState = {
 export type OfflineTab = "works" | "people" | "series" | "collections";
 export type OfflinePageState = { name: "offline"; tab: OfflineTab; groupId: string | null };
 export type AppPage = LibraryPage | EntityPageState | OfflinePageState | { name: "settings" };
-export type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
-export type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
-export type EntryPatch = Partial<Omit<AppEntry, "id">>;
+type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
+type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
+type EntryPatch = Partial<Omit<AppEntry, "id">>;
 
 export const homePage: LibraryPage = { name: "library", tab: "works", criteria: defaultPcSearch, queries: { people: "", series: "", collections: "", members: "" }, listPage: 1, collectionId: null, shelf: null };
 

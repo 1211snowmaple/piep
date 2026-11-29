@@ -1,11 +1,9 @@
 import {
   open,
-  save,
   type DialogFilter,
   type ConfirmDialogOptions,
   type MessageDialogOptions,
   type OpenDialogOptions,
-  type SaveDialogOptions,
 } from "@tauri-apps/plugin-dialog";
 
 export async function openSingleDialog(options?: OpenDialogOptions): Promise<string | null> {
@@ -13,8 +11,4 @@ export async function openSingleDialog(options?: OpenDialogOptions): Promise<str
   return typeof result === "string" ? result : null;
 }
 
-export function saveDialog(options?: SaveDialogOptions): Promise<string | null> {
-  return save(options);
-}
-
-export type { ConfirmDialogOptions, DialogFilter, MessageDialogOptions, OpenDialogOptions, SaveDialogOptions };
+export type { ConfirmDialogOptions, DialogFilter, MessageDialogOptions, OpenDialogOptions };

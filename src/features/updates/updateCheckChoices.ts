@@ -2,7 +2,7 @@ import { useLocalStorage } from "@mantine/hooks";
 import { useCallback } from "react";
 
 /** 「新作・改稿」の画面で、確認を始める前に選ぶもの。 */
-export type UpdateCheckChoices = {
+type UpdateCheckChoices = {
   scope: string;
   mode: "check_only" | "auto_save";
   depth: "new" | "full";

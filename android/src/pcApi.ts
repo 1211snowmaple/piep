@@ -27,7 +27,7 @@ export interface PcConnectionStatus {
   };
 }
 
-export const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, string> = {
+const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, string> = {
   offline: "サーバーに接続できません。通信状態と、サーバーが動いているかを確認してください。",
   certificate_changed: "サーバーの証明書が登録時と違います。接続先を確認して登録し直してください。",
   certificate_untrusted: "サーバーの証明書を確認できません。URL が正しいか確かめてください。",
@@ -144,7 +144,7 @@ export function joinSearchTerms(terms: string[]): string {
 }
 
 /** 作品の保存した版。写しの ID で以前の版を棚から開く。 */
-export type PcVersion = MobileVersion;
+type PcVersion = MobileVersion;
 
 /** 作品の画面と読む画面が使う、作品・作者・シリーズ・版。 */
 export interface PcMetadata {
@@ -156,9 +156,9 @@ export interface PcMetadata {
   /** 編集の印（`edit:{UUID}`）。編集がなければ null。 */
 }
 
-export type PcPerson = MobilePerson;
+type PcPerson = MobilePerson;
 
-export type PcSeriesMembership = MobileSeriesMembership;
+type PcSeriesMembership = MobileSeriesMembership;
 
 export type PcPage = MobilePage;
 
@@ -175,7 +175,7 @@ export interface PcOutlineEntry {
   title: string;
 }
 
-export interface PcAsset {
+interface PcAsset {
   mimeType: string;
   base64: string;
 }

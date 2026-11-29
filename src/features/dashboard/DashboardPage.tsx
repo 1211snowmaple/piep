@@ -30,7 +30,7 @@ import { searchShelf } from "@/features/library/shelf";
 import { getConnectionStatus } from "@/services/authApi";
 import { PROVIDER_BRANDS } from "@shared/brand/providers";
 
-export type QuickSaveSource = "pixiv" | "fanbox";
+type QuickSaveSource = "pixiv" | "fanbox";
 
 export function quickSaveSource(value: string): QuickSaveSource | null {
   try {
@@ -46,7 +46,7 @@ export function quickSaveSource(value: string): QuickSaveSource | null {
 }
 
 /** 索引の状態を、ホームの一行で言うときの言葉。 */
-export interface SearchIndexNoteInput {
+interface SearchIndexNoteInput {
   pendingWorks: number;
   isComplete: boolean;
   semanticIndexedChunks: number;

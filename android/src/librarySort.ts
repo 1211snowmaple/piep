@@ -103,7 +103,7 @@ export function hasConditionToSave(criteria: PcSearchCriteria): boolean {
 
 // ---- 作者・シリーズの一覧の順。デスクトップ版の ENTITY_SORT_OPTIONS と同じ項目を持つ。
 
-export type EntitySortField = "work_count" | "saved" | "published" | "updated" | "name" | "length" | "size" | "media" | "version";
+type EntitySortField = "work_count" | "saved" | "published" | "updated" | "name" | "length" | "size" | "media" | "version";
 export type EntitySort = `${EntitySortField}:${"asc" | "desc"}`;
 
 const entityItems = (...sorts: EntitySort[]) => sorts.map((value) => ({ value, label: sortLabel(ENTITY_SORT_OPTIONS, value) }));

@@ -28,7 +28,7 @@ export type CollectionSortBy =
  * 順序付き、テーマを順序なしで作るので、「順序付き」の紋とほぼ必ず一致し、
  * 二つ並べても片方がもう片方の言い換えになるだけだった。
  */
-export type CollectionTrack = "manual" | "sequence" | "theme";
+type CollectionTrack = "manual" | "sequence" | "theme";
 
 /** 名前がどこから来たか。`manual` は自動命名で上書きしない。 */
 export type CollectionNameSource = "manual" | "title" | "series" | "tags" | "author" | "llm";
@@ -100,34 +100,6 @@ export interface WorkCollectionInput {
   coverMode?: CollectionCoverMode | null;
   coverImagePath?: string | null;
   nameSource?: CollectionNameSource | null;
-}
-
-export interface WorkCollectionMemberInput extends WorkKey {
-  titleSnapshot?: string | null;
-  authorSnapshot?: string | null;
-  position?: number | null;
-  memberRole?: "main" | "supplement" | "appendix" | null;
-  addedBy?: "manual" | "suggestion" | "import" | null;
-  pinned?: boolean | null;
-  note?: string | null;
-}
-
-export interface WorkLink {
-  id: number;
-  fromSource: string;
-  fromSourceId: string;
-  fromWorkId: number | null;
-  toSource: string;
-  toSourceId: string;
-  toWorkId: number | null;
-  relationType: string;
-  evidenceType: string;
-  anchorText: string | null;
-  contextText: string | null;
-  confidence: number;
-  status: "observed" | "accepted" | "rejected";
-  discoveredAt: string;
-  updatedAt: string;
 }
 
 export interface CollectionSuggestionEvidence {

@@ -17,7 +17,7 @@
  * 半角カナの濁点のように長さが変わるものは畳まない ―― 位置がずれるほうが、
  * 少し見つからないことより困る。
  */
-export function foldChar(ch: string): string {
+function foldChar(ch: string): string {
   if (ch === "　") return " ";
   const compat = ch.normalize("NFKC");
   const single = [...compat].length === 1 ? compat : ch;
@@ -56,7 +56,7 @@ function fold(text: string): FoldedText {
   return { chars, offsets };
 }
 
-export interface MatchRange {
+interface MatchRange {
   start: number;
   end: number;
 }

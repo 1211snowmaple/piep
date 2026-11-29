@@ -5,7 +5,7 @@ import { listenForScrollIntent } from "@/lib/scroll";
 type Pending = { navigationId: number; location: string };
 
 /** ページ移動のあとの一度きりのスクロールの予約。`usePendingPageScroll` が返す。 */
-export interface PendingPageScroll {
+interface PendingPageScroll {
   /** 次の移動先（URL の検索部分）に予約する。前の予約は取り消す。 */
   arm: (target: URLSearchParams) => void;
   /** @internal `useSpendPendingPageScroll` が読む。 */

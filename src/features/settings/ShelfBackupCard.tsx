@@ -20,7 +20,7 @@ import {
 } from "@/services/shelfBackupApi";
 
 /** 取り込みの結果を一文にする。数の無い項目は言わない。 */
-export function archiveImportMessage(result: ShelfArchiveImport): string {
+function archiveImportMessage(result: ShelfArchiveImport): string {
   const parts = [
     result.added ? `${formatNumber(result.added)}作品を足しました` : "",
     result.restored ? `${formatNumber(result.restored)}作品を棚に戻しました` : "",

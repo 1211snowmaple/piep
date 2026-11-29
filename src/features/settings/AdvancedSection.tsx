@@ -77,7 +77,7 @@ function unitLabel(spec: AdvancedSettingSpec): string {
   }
 }
 
-export function describeValue(spec: AdvancedSettingSpec, value: number): string {
+function describeValue(spec: AdvancedSettingSpec, value: number): string {
   return `${formatNumber(toDisplay(spec.unit, value))} ${unitLabel(spec)}`;
 }
 

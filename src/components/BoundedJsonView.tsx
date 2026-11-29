@@ -3,10 +3,10 @@ import { Button, CopyButton, Group, Paper, Stack, Text } from "@mantine/core";
 import { formatNumber } from "@/lib/format";
 
 export const JSON_INITIAL_RENDER_CHARS = 50_000;
-export const JSON_RENDER_STEP_CHARS = 50_000;
+const JSON_RENDER_STEP_CHARS = 50_000;
 export const JSON_MAX_RENDER_CHARS = 300_000;
 
-export function stringifyJson(value: unknown): string {
+function stringifyJson(value: unknown): string {
   try {
     return JSON.stringify(value ?? {}, null, 2) ?? "{}";
   } catch (error) {

@@ -1,6 +1,6 @@
 import { Pill } from "@mantine/core";
 
-export type FilterTokenTone = "include" | "exclude";
+type FilterTokenTone = "include" | "exclude";
 
 /**
  * A selected filter has one visual language everywhere it appears.

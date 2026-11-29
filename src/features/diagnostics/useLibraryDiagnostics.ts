@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LibraryDiagnostics } from "@/types/library";
 
-export interface DiagnosticsProgress {
+interface DiagnosticsProgress {
   phase: string;
   step: number;
   total: number;

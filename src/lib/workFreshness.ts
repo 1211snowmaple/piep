@@ -11,7 +11,7 @@
  */
 
 /** 取得元と手元のずれ。 */
-export type WorkFreshness =
+type WorkFreshness =
   /** 取得元の最終更新と、手元にある版が一致している。既定の状態。 */
   | "current"
   /** 取得元のほうが新しい。取り直す入口になる。 */
@@ -20,7 +20,7 @@ export type WorkFreshness =
   | "unchecked";
 
 /** 状態を決めるのに要る、作品の断片。 */
-export interface FreshnessInput {
+interface FreshnessInput {
   /** 取得元での最終更新。照合できた範囲のもの。 */
   sourceUpdatedAt: string | null;
   /** 改稿の候補が出ているか。取得元のほうが新しいと分かっている印。 */

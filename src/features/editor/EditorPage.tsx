@@ -1043,7 +1043,7 @@ function PreviewImage({ src, alt }: { src: string | null; alt: string }) {
 }
 
 /** 取り込んだときに絵が見つからなかった画像ブロックなら、元の参照（無ければ空文字）。 */
-export function missingImageRef(attrsJson: string | null | undefined): string | null {
+function missingImageRef(attrsJson: string | null | undefined): string | null {
   try {
     const value = JSON.parse(attrsJson || "{}");
     if (value?.missing !== true) return null;

@@ -1,7 +1,7 @@
 import { Box, Group, Progress, Text, Tooltip } from "@mantine/core";
 import { formatDuration, formatNumber, formatRate } from "@/lib/format";
 
-export interface JobProgressProps {
+interface JobProgressProps {
   /** Short description of the step running right now. */
   phase: string;
   processed?: number | null;

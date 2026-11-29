@@ -1,6 +1,6 @@
-export type TextDiffKind = "equal" | "added" | "removed";
+type TextDiffKind = "equal" | "added" | "removed";
 
-export interface TextDiffPart {
+interface TextDiffPart {
   kind: TextDiffKind;
   value: string;
 }

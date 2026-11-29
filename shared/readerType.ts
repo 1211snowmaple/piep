@@ -3,7 +3,7 @@
  * 上限は大きいほう、刻みは細かいほうに揃えた（読む距離や目の具合に幅広く応えるため）。
  */
 
-export interface ReaderTypeLimit {
+interface ReaderTypeLimit {
   min: number;
   max: number;
   step: number;

@@ -1,6 +1,6 @@
 import type { UpdateJobItemState, UpdateJobSummary } from "@/services/updateJobApi";
 
-export type HeldReason = "partial" | "missing" | "access" | "error" | "other";
+type HeldReason = "partial" | "missing" | "access" | "error" | "other";
 
 export function heldReason(item: Pick<UpdateJobItemState, "error">): HeldReason {
   const reason = item.error ?? "";

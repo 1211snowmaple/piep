@@ -21,7 +21,7 @@ export const typeLimits = {
 } as const;
 
 /** タブレットは携帯より離して持つので、何も選んでいないときの本文を少し大きくする。 */
-export function defaultFontSize(): number {
+function defaultFontSize(): number {
   return window.matchMedia("(min-width: 600px)").matches ? READER_TYPE_DEFAULTS.fontSize + 3 : READER_TYPE_DEFAULTS.fontSize;
 }
 
@@ -37,7 +37,7 @@ export function defaultReaderType(): ReaderType {
 
 /** pages は転送ページごとに区切り、continuous は全ページを一続きにする。 */
 export type ReaderLayout = "pages" | "continuous";
-export type TapTurn = "sides" | "updown" | "off";
+type TapTurn = "sides" | "updown" | "off";
 
 export interface ReaderBehavior {
   layout: ReaderLayout;

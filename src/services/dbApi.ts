@@ -38,18 +38,6 @@ export interface EntityProfileRepairResult {
   remaining: number;
 }
 
-/** 取りこぼした FANBOX の添付を数えた結果。読むだけで、棚には何も書かない。 */
-export interface FanboxRepairScan {
-  /** 取り直しの対象になる作品の id。そのまま更新ジョブへ渡せる。 */
-  workIds: number[];
-  /** 手元に無い添付の総数。 */
-  missingFiles: number;
-  /** そのうち、支援していないと取れない投稿の数。 */
-  restrictedWorks: number;
-  /** 走査した FANBOX の行数。 */
-  scannedWorks: number;
-}
-
 export function getEntityProfileRepairStatus(): Promise<EntityProfileRepairStatus> {
   return invoke<EntityProfileRepairStatus>("get_entity_profile_repair_status");
 }

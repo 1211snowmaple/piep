@@ -75,7 +75,7 @@ export function maxDirectNumberedPage(pageSize: number): number {
   return Math.floor(MAX_NUMBERED_OFFSET / size) + 1;
 }
 
-export interface NormalizedNumberedPage {
+interface NormalizedNumberedPage {
   page: number;
   maxPage: number;
   /** The URL asked for a valid positive page beyond the direct-jump budget. */
@@ -234,7 +234,7 @@ export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; s
   );
 }
 
-export interface ListPagerProps {
+interface ListPagerProps {
   /** どの一覧か。読み込み方をこの単位で覚える。 */
   scope: PagingScope;
   hasNext: boolean;
