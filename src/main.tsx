@@ -12,6 +12,7 @@ import { applyStoredDensity } from "@/lib/density";
 import { queryClient } from "@/lib/queryClient";
 import { showStartupFailure, waitForLibrary } from "@/services/startupApi";
 import { theme } from "@/theme";
+import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
 import "@/styles/app.css";
@@ -22,6 +23,7 @@ const container = document.getElementById("root");
 if (!container) throw new Error("#root element was not found");
 
 applyStoredDensity();
+applyProviderBrandColors(document.documentElement);
 
 // The app's first queries need the library, so the startup screen in index.html
 // stays until it has opened. Rendering replaces that screen.

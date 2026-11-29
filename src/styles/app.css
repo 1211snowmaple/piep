@@ -352,8 +352,8 @@ textarea { scrollbar-gutter: stable; }
 .brand-word-glyph[data-chars="2"] { font-size: 10px; }
 .brand-word-glyph svg { display: block; width: 15px; height: 15px; fill: currentColor; }
 /* 絵で描く印は正方形のまま。 */
-.brand-word-glyph--pixiv { width: 18px; color: #0096fa; }
-.brand-word-glyph[data-wide] { color: #7a5d00; }
+.brand-word-glyph--pixiv { width: 18px; color: var(--provider-pixiv-color); }
+.brand-word-glyph[data-wide] { color: var(--provider-fanbox-mark-ink); }
 .external-service-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--external-brand); }
 
 .empty-state {
@@ -976,9 +976,11 @@ textarea { scrollbar-gutter: stable; }
 .source-composition__segment { min-width: 3px; }
 .source-composition__dot { width: 10px; height: 10px; border-radius: 3px; }
 .source-composition__segment[data-source="pixiv"],
-.source-composition__dot[data-source="pixiv"] { background: linear-gradient(180deg, #38adff, #0087e0); }
+.source-composition__dot[data-source="pixiv"],
+.download-trend__segment[data-source="pixiv"] { background: var(--provider-pixiv-chart-bar); }
 .source-composition__segment[data-source="fanbox"],
-.source-composition__dot[data-source="fanbox"] { background: linear-gradient(180deg, #f3cf42, #c99d00); }
+.source-composition__dot[data-source="fanbox"],
+.download-trend__segment[data-source="fanbox"] { background: var(--provider-fanbox-chart-bar); }
 .source-composition__segment:not([data-source="pixiv"]):not([data-source="fanbox"]),
 .source-composition__dot:not([data-source="pixiv"]):not([data-source="fanbox"]) { background: light-dark(#aeb6c0, #626d79); }
 
@@ -1026,8 +1028,6 @@ textarea { scrollbar-gutter: stable; }
   transition: height 280ms ease;
 }
 .download-trend__segment { min-height: 2px; }
-.download-trend__segment[data-source="pixiv"] { background: linear-gradient(180deg, #38adff, #0087e0); }
-.download-trend__segment[data-source="fanbox"] { background: linear-gradient(180deg, #f3cf42, #c99d00); }
 .download-trend__segment[data-source="other"] { background: light-dark(#aeb6c0, #626d79); }
 
 /* Cards stretch to the tallest in their grid row instead of being pinned to a
