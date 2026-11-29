@@ -748,6 +748,9 @@ pub(crate) fn process_resource_snapshot() -> ProcessResourceSnapshot {
     }
 }
 
+/// 束の提案（指定した作品から作る・あとから足す・棚全体の走査）が読む、作品ひとつぶん。
+/// 三つとも同じ行を読む。どの作品を対象にするか、告知をどの段で外すか、候補の
+/// 採点は各処理が決める。
 #[derive(Debug, Clone)]
 struct SuggestionWork {
     id: i64,
@@ -799,41 +802,80 @@ struct RankedSuggestionMember {
     episode_order: Option<i64>,
 }
 
-fn load_suggestion_works(conn: &Connection, ids: &[i64]) -> Result<Vec<SuggestionWork>, String> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
+impl SuggestionWork {
+    /// 作者の表示名を比べるための形。
+    fn author_name_key(&self) -> String {
+        normalize_search_text(self.author_name.trim())
     }
-    let encoded = serde_json::to_string(ids)
-        .map_err(|e| format!("Failed to encode suggestion work IDs: {e}"))?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
-                    cover_path, text_length,
-                    COALESCE(source_created_at, saved_at, ''), content_type
-             FROM works
-             WHERE id IN (SELECT value FROM json_each(?1))",
-        )
-        .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?;
-    let works = stmt
-        .query_map(params![encoded], |row| {
-            Ok(SuggestionWork {
-                id: row.get(0)?,
-                source: row.get(1)?,
-                source_id: row.get(2)?,
-                title: row.get(3)?,
-                author_name: row.get(4)?,
-                author_id: row.get(5)?,
-                cover_path: row.get(6)?,
-                text_length: row.get(7)?,
-                published_at: row.get(8)?,
-                content_type: row.get(9)?,
-            })
-        })
-        .map_err(|e| format!("Failed to query suggestion works: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read suggestion works: {e}"))?;
-    Ok(works)
+
+    /// 取得元をまたいで同じ作者を指す鍵。
+    ///
+    /// `author_id` は取得元ごとに違う。同じ人が pixiv では数字の ID、FANBOX では
+    /// 英字の名前を名乗る。ID で束ねると**取得元をまたげない** — pixiv の
+    /// 前編と FANBOX の後編を同じまとまりにする、というコレクションの一番の
+    /// 目的が果たせなくなる。
+    ///
+    /// 表示名は候補検索の鍵であり、本人確認の証拠ではない。呼び出し側は
+    /// 題名も照合し、同じ取得元に異なる作者IDがある組合せは統合しない。
+    fn author_key(&self) -> String {
+        if self.author_name.trim().is_empty() {
+            format!("{}:{}", self.source, self.author_id)
+        } else {
+            self.author_name_key()
+        }
+    }
 }
+
+/// 作業用の表から作品を読む。`ids` が `None` なら全部、`Some` ならその作品だけ。
+fn load_suggestion_works(
+    conn: &Connection,
+    ids: Option<&[i64]>,
+) -> Result<Vec<SuggestionWork>, String> {
+    const COLUMNS: &str =
+        "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
+                cover_path, text_length,
+                COALESCE(source_created_at, saved_at, ''), content_type
+         FROM works";
+    let read = |row: &rusqlite::Row<'_>| {
+        Ok(SuggestionWork {
+            id: row.get(0)?,
+            source: row.get(1)?,
+            source_id: row.get(2)?,
+            title: row.get(3)?,
+            author_name: row.get(4)?,
+            author_id: row.get(5)?,
+            cover_path: row.get(6)?,
+            text_length: row.get(7)?,
+            published_at: row.get(8)?,
+            content_type: row.get(9)?,
+        })
+    };
+    let works = match ids {
+        None => conn
+            .prepare(COLUMNS)
+            .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?
+            .query_map([], read)
+            .map_err(|e| format!("Failed to query suggestion works: {e}"))?
+            .collect::<Result<Vec<_>, _>>(),
+        Some([]) => return Ok(Vec::new()),
+        Some(ids) => {
+            let encoded = serde_json::to_string(ids)
+                .map_err(|e| format!("Failed to encode suggestion work IDs: {e}"))?;
+            conn.prepare(&format!(
+                "{COLUMNS} WHERE id IN (SELECT value FROM json_each(?1))"
+            ))
+            .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?
+            .query_map(params![encoded], read)
+            .map_err(|e| format!("Failed to query suggestion works: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+        }
+    };
+    works.map_err(|e| format!("Failed to read suggestion works: {e}"))
+}
+
+#[cfg(test)]
+#[path = "suggestion_work_tests.rs"]
+mod suggestion_work_tests;
 
 /// これだけの本数のリンクを持ち、かつ本文が薄い作品は、橋として使わない。
 const LINK_HUB_MIN_DEGREE: i64 = 5;
@@ -1466,7 +1508,7 @@ fn flag_duplicate_content_members(ranked: &mut [RankedSuggestionMember]) {
     for (index, member) in ranked.iter().enumerate() {
         let key = (
             normalize_search_text(&member.work.title),
-            normalize_search_text(&member.work.author_name),
+            member.work.author_name_key(),
         );
         if key.0.is_empty() {
             continue;
