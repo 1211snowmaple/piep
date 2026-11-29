@@ -63,7 +63,7 @@ fn file_name(name: Option<&str>, fallback: &str) -> String {
         .and_then(|value| value.to_str())
         .filter(|value| !value.trim().is_empty() && *value != "." && *value != "..")
         .unwrap_or(fallback);
-    piep_reader_render::sanitize_filename(name)
+    piep_storage::filename::sanitize_filename(name)
 }
 
 /// 同じ名前を二度書かない（先のものを残す）。

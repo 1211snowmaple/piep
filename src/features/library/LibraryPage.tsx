@@ -1292,7 +1292,7 @@ export default function LibraryPage() {
         if (!directory) return 0;
         let written = 0;
         for (const entity of selectedEntities) {
-          const name = entity.displayName.replace(/[/:*?"<>|]/g, "_").slice(0, 80) || entity.sourceKey;
+          const name = entity.displayName || entity.sourceKey;
           // 作品だけを写した棚の部分写し（フォルダー一つ）。設定の復元から取り込める。
           await shelfExportEntityArchive(entityKind, entity.source, entity.sourceKey, directory, name);
           written += 1;

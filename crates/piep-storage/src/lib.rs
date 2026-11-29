@@ -1,6 +1,7 @@
 //! デスクトップ・Android 共通の可逆保管。UI・認証・SQLite の状態は扱わない。
 //! 保存形式 v1 と既存の元ハッシュは変えない。
 
+pub mod filename;
 mod fingerprint;
 mod media;
 mod store;

@@ -756,24 +756,16 @@ fn image_dimensions_from_path(path: &Path) -> Option<(u32, u32)> {
 }
 
 pub fn sanitize_epub_filename(title: &str) -> String {
-    let mut cleaned: String = title
-        .chars()
-        .map(|c| match c {
-            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
-            // 制御文字はファイル名に置けない
-            c if (c as u32) < 0x20 => '_',
-            _ => c,
-        })
-        .collect();
-    cleaned = cleaned.trim().trim_matches('.').to_string();
-    if cleaned.is_empty() {
-        cleaned = "epub_export".to_string();
-    }
-    // バイト数で切ると多バジト文字の途中で割れる
-    if cleaned.chars().count() > 120 {
-        cleaned = cleaned.chars().take(120).collect();
-    }
-    format!("{}.epub", cleaned)
+    let title =
+        title.trim_start_matches(|c: char| c == '.' || (c.is_whitespace() && !c.is_control()));
+    let title = &title[..title
+        .char_indices()
+        .nth(120)
+        .map_or(title.len(), |(i, _)| i)];
+    let stem = piep_storage::filename::clean_filename_component(title, "epub_export");
+    let end = stem.char_indices().nth(120).map_or(stem.len(), |(i, _)| i);
+    let stem = stem[..end].trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    format!("{stem}.epub")
 }
 
 #[cfg(test)]
@@ -817,6 +809,13 @@ mod tests {
         let name = sanitize_epub_filename(&long);
         assert!(name.ends_with(".epub"));
         assert_eq!(name.chars().count(), 125);
+    }
+
+    #[test]
+    fn filename_epub_escapes_devices_and_del() {
+        assert_eq!(sanitize_epub_filename("nUl.tar"), "_nUl.tar.epub");
+        assert_eq!(sanitize_epub_filename("LPT³ . "), "_LPT³.epub");
+        assert_eq!(sanitize_epub_filename("a\u{007f}b"), "a_b.epub");
     }
 
     #[test]

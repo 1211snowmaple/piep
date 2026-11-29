@@ -1,4 +1,5 @@
 use crate::fetch_workdirs::WorkDir;
+use piep_storage::filename::sanitize_filename;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -100,8 +101,6 @@ fn short_url_digest(url: &str) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
-
-pub use piep_reader_render::sanitize_filename;
 
 /// Authentication is supplied manually rather than through a cookie jar, so
 /// it must never follow an arbitrary asset URL from post JSON. Keep this list
@@ -209,12 +208,9 @@ async fn create_unique_part_file(destination: &Path) -> Result<PendingAssetFile,
     let parent = destination
         .parent()
         .ok_or_else(|| "Asset destination has no parent directory".to_string())?;
-    let filename = destination
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("asset");
+    // 保存名が上限まで長くても、同じフォルダーに一時ファイルを作れるようにする。
     for _ in 0..16 {
-        let part_path = parent.join(format!(".{filename}.{:016x}.part", rand::random::<u64>()));
+        let part_path = parent.join(format!(".asset.{:016x}.part", rand::random::<u64>()));
         match File::options()
             .create_new(true)
             .write(true)

@@ -389,7 +389,7 @@ pub fn find_file_asset<'a>(
     id: &str,
     full_name: &str,
 ) -> Option<&'a AssetEntry> {
-    let sanitized = crate::sanitize_filename(full_name);
+    let sanitized = piep_storage::filename::sanitize_filename(full_name);
     assets.iter().find(|asset| {
         asset.filename == sanitized || (!id.is_empty() && asset.local_path.contains(id))
     })
