@@ -1,6 +1,8 @@
 //! 編集したブロックを、読む画面の HTML と取得元の本文の形へ戻す。
 
-use crate::parser::{escape_html as escape_editor_html, expand_pixiv_inline_notation};
+use crate::parser::{
+    escape_html as escape_editor_html, expand_pixiv_inline_notation, missing_image_html,
+};
 use crate::{AssetEntry, WorkBlock};
 use std::path::Path;
 
@@ -49,11 +51,23 @@ pub fn block_source_ref(block: &WorkBlock) -> Option<String> {
 }
 
 pub fn blocks_to_plain_text(blocks: &[WorkBlock]) -> String {
+    plain_text_of(
+        blocks
+            .iter()
+            .map(|block| (block.block_type.as_str(), block.text.as_deref())),
+    )
+}
+
+/// 本文の平文の数え方。画像・区切り・改ページを除き、ブロックを空行でつなぐ。
+///
+/// 取り込んだブロックと編集のブロックは型が違うが、字数と索引は同じ形で数える。
+/// 種別と文字列の組で受け取り、どちらもここを通す。
+pub fn plain_text_of<'a>(blocks: impl IntoIterator<Item = (&'a str, Option<&'a str>)>) -> String {
     blocks
-        .iter()
-        .filter_map(|block| match block.block_type.as_str() {
+        .into_iter()
+        .filter_map(|(kind, text)| match kind {
             "image" | "separator" | "page_break" => None,
-            _ => block.text.as_deref(),
+            _ => text,
         })
         .collect::<Vec<_>>()
         .join("\n\n")
@@ -222,11 +236,7 @@ pub fn block_to_html(block: &WorkBlock, assets: &[AssetEntry]) -> String {
             let Some(asset) = asset else {
                 // 取り込んだときから絵が無かったものは、どの絵だったかを残す。
                 return match block_source_ref(block) {
-                    Some(reference) => format!(
-                        r#"<div class="missing-image-placeholder" role="note" data-image-reference="{}" data-image-missing="true">取得できなかった画像 {}</div>"#,
-                        escape_editor_html(&reference),
-                        escape_editor_html(&reference)
-                    ),
+                    Some(reference) => missing_image_html(&reference, None),
                     None => "<div class=\"missing-image-placeholder\">画像が見つかりません</div>"
                         .to_string(),
                 };
