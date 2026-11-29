@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, expect, it, vi } from "vitest";
+import type { UpdateJobStatus } from "@/services/updateJobApi";
+import { isUpdateJobActive } from "./updateJobs";
 
 const api = vi.hoisted(() => ({
   jobs: vi.fn(),
@@ -39,6 +41,19 @@ it("waits for an existing download job instead of adding background traffic", as
   expect(await startIncompleteSaveRepair()).toEqual({ waiting: true });
   expect(api.connection).not.toHaveBeenCalled();
   expect(api.repair).not.toHaveBeenCalled();
+});
+
+const jobStatuses = {
+  queued: true, running: true, canceling: true, paused: false,
+  auth_required: true, canceled: false, completed: false, failed: false,
+} satisfies Record<UpdateJobStatus, boolean>;
+
+it.each(Object.entries(jobStatuses))("状態が %s のとき、稼働中または再接続待ちなら補完を待つ", async (status, waiting) => {
+  api.jobs.mockResolvedValue([{ status }]);
+  const result = await startIncompleteSaveRepair();
+  expect(result.waiting).toBe(waiting);
+  expect(result.waiting).toBe(isUpdateJobActive(status as UpdateJobStatus) || status === "auth_required");
+  expect(api.repair).toHaveBeenCalledTimes(waiting ? 0 : 1);
 });
 
 it("waits for a connection before requesting repairs", async () => {

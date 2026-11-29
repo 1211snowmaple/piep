@@ -40,6 +40,39 @@ fn id() -> String {
 }
 
 #[test]
+fn job_start_and_active_query_agree_for_every_status() {
+    for (status, active) in [
+        ("queued", true),
+        ("running", true),
+        ("canceling", true),
+        ("paused", false),
+        ("auth_required", false),
+        ("canceled", false),
+        ("completed", false),
+        ("failed", false),
+    ] {
+        let (_temp, state, _library) = fixture();
+        let jobs = state.jobs();
+        let existing = id();
+        jobs.create_update_job_if_idle(&existing, &request(), &[])
+            .unwrap();
+        jobs.set_update_job_status(&existing, status, None).unwrap();
+
+        assert_eq!(jobs.has_active_update_job().unwrap(), active, "{status}");
+        let started = jobs.create_update_job_if_idle(&id(), &request(), &[]);
+        if active {
+            assert_eq!(
+                started.unwrap_err(),
+                "別の更新または保存ジョブが進行中です",
+                "{status}"
+            );
+        } else {
+            started.unwrap();
+        }
+    }
+}
+
+#[test]
 #[ignore = "開発版で実行キューの表示を確かめるための棚を残す"]
 fn queue_fixture() {
     let (temp, state, library) = fixture();
