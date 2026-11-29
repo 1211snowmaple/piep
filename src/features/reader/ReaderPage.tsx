@@ -1,5 +1,5 @@
 import { readingFinished, readingPercent } from "@shared/readingProgress";
-import { READER_SETTINGS_KEY } from "./readingFont";
+import { READER_SETTINGS_KEY, READING_FONT_VARIABLE } from "./readingFont";
 import { READER_FONTS, READER_TYPE_DEFAULTS, READER_TYPE_LIMITS, readerTypeFont, readerTypeNumber, type ReaderFont } from "@shared/readerType";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -1052,7 +1052,7 @@ function Reader({ source }: { source: ReaderSource }) {
               "--reader-font-size": `${settings.fontSize}px`,
               "--reader-line-height": settings.lineHeight,
               "--reader-max-width": `${settings.maxWidth}px`,
-              "--reader-font-family": READER_FONTS[settings.font].family,
+              [READING_FONT_VARIABLE]: READER_FONTS[settings.font].family,
             }}
           >
             {!contentReady ? <LoadingState label="読書位置のページを読み込んでいます" /> : <>

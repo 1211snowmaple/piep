@@ -1,7 +1,6 @@
 :root {
   --piep-safe-top: max(env(safe-area-inset-top), var(--piep-android-top-inset, 0px));
   --piep-safe-bottom: max(env(safe-area-inset-bottom), var(--piep-android-bottom-inset, 0px));
-  font-family: "Noto Sans JP", "Yu Gothic UI", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
   color: #202b35;
   background: #f4f7fb;
   font-synthesis: none;

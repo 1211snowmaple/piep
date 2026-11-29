@@ -95,7 +95,7 @@
 .reader-rail-bubble { position: absolute; top: 50%; right: calc(100% + 12px); padding: 6px 10px; border: 1px solid var(--reader-line); border-radius: 10px; background: var(--reader-surface); box-shadow: 0 6px 18px var(--reader-shadow); color: var(--reader-control-ink); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; transform: translateY(-50%); }
 @media (prefers-reduced-motion: reduce) { .reader-rail-track, .reader-rail-fill, .reader-rail-thumb { transition: none; } }
 .reader-scroll:focus-visible { outline: none; }
-.reading-paper { max-width: 680px; min-height: 100%; margin: 0 auto; padding: 28px 22px 48px; color: var(--reader-ink); font-family: "Noto Sans JP", "Yu Gothic UI", sans-serif; overflow-wrap: anywhere; }
+.reading-paper { max-width: 680px; min-height: 100%; margin: 0 auto; padding: 28px 22px 48px; color: var(--reader-ink); overflow-wrap: anywhere; }
 .reader-bars--auto .reading-paper { padding-top: 68px; }
 .reader-eyebrow { margin-bottom: 8px; color: var(--reader-muted); font-family: system-ui, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
 .reading-paper h1 { margin: 0 0 10px; color: inherit; font-size: clamp(20px, 1.18em, 30px); line-height: 1.4; }
