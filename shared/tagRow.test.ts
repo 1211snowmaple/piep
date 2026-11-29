@@ -22,6 +22,10 @@ it("先頭が長くても一件は残し、タグがなければ空にする", (
   expect(visibleTagCount({ widths: [], available: 20, gap: 4 })).toBe(0);
 });
 
+it("上限がタグの数より大きくても、存在する幅だけを数える", () => {
+  expect(visibleTagCount({ widths: [30, 30], available: 64, gap: 4, limit: 4 })).toBe(2);
+});
+
 /** 札の幅を文字数から決める、並びの無い試験環境向けの行。 */
 function fakeRow(tags: string[], available: number, gap: number) {
   const row = document.createElement("span");

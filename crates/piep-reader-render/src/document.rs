@@ -207,6 +207,8 @@ fn local_path(info: &ViewResource, key: Option<&str>) -> Option<String> {
 /// 置き換え、その印で照合させる。
 #[derive(Default)]
 pub struct Marks {
+    /// 印を割り当てた数。同じ鍵を置き換えても増える。
+    issued: usize,
     /// `blocks` の `fileId` と `fileMap` の鍵 → 印。
     file_keys: BTreeMap<String, String>,
     /// `images` の何番目 → 印。
@@ -216,9 +218,10 @@ pub struct Marks {
 }
 
 impl Marks {
-    fn next(&self, kind: &str) -> String {
-        let count = self.file_keys.len() + self.images_at.len() + self.files_at.len();
-        format!("piep-{kind}-z{count}z")
+    fn next(&mut self, kind: &str) -> String {
+        let index = self.issued;
+        self.issued += 1;
+        format!("piep-{kind}-z{index}z")
     }
 
     /// 印を置く。画像の印と元の ID の組を返す（組んだ HTML の中で元に戻すため）。
@@ -323,7 +326,7 @@ pub fn bound_assets(document: &ReaderView) -> (Vec<AssetEntry>, Marks) {
             continue;
         };
         assets.push(AssetEntry {
-            id: assets.len() as i64,
+            id: assets.len() as i64 + 1,
             work_id: 0,
             asset_type: asset_type.into(),
             filename,
@@ -395,4 +398,64 @@ fn edit_html(content: &ViewEdit, document: &ReaderView) -> String {
         })
         .collect();
     crate::blocks::blocks_to_html(&blocks, &assets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn article_with_bindings(references: Vec<BodyAssetReference>) -> ReaderView {
+        let bindings = references
+            .into_iter()
+            .enumerate()
+            .map(|(index, reference)| ViewBinding {
+                reference,
+                resource: Some(ViewResource {
+                    reference: ViewReference::File {
+                        slot: index.to_string(),
+                    },
+                    mime_type: Some("text/plain".into()),
+                    file: Some(ViewFile {
+                        id: Fingerprint::of(&index.to_le_bytes()),
+                        length: 1,
+                    }),
+                }),
+            })
+            .collect();
+        ReaderView {
+            format: READER_DOCUMENT_FORMAT.into(),
+            body: ViewBody::Article(json!({})),
+            base_resources: None,
+            bindings,
+            reading: None,
+        }
+    }
+
+    #[test]
+    fn duplicate_binding_keys_do_not_reuse_a_file_marker() {
+        let document = article_with_bindings(vec![
+            BodyAssetReference::ArticleFile { key: "a".into() },
+            BodyAssetReference::ArticleFile { key: "a".into() },
+            BodyAssetReference::ArticleFileAt { index: 0 },
+        ]);
+        let (assets, marks) = bound_assets(&document);
+        assert_ne!(assets[1].filename, assets[2].filename);
+        let mut body = json!({"files": [{}], "blocks": [{"fileId": "a"}]});
+        marks.apply(&mut body);
+        assert_eq!(body["blocks"][0]["fileId"], assets[1].filename);
+        assert_eq!(body["files"][0]["id"], assets[2].filename);
+    }
+
+    #[test]
+    fn bound_assets_have_positive_consecutive_ids() {
+        let document = article_with_bindings(vec![
+            BodyAssetReference::ArticleFile { key: "a".into() },
+            BodyAssetReference::ArticleFileAt { index: 0 },
+        ]);
+        let (assets, _) = bound_assets(&document);
+        assert_eq!(
+            assets.iter().map(|asset| asset.id).collect::<Vec<_>>(),
+            [1, 2]
+        );
+    }
 }

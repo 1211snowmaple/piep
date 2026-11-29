@@ -15,10 +15,11 @@ pub mod parser;
 /// 添付ファイルの本文の前に置く、注意書きのブロックの種類。
 pub const NOTICE_BLOCK_TYPE: &str = "piep_attachment_notice";
 
-/// アセットエントリ（DB行に対応）
+/// 読書・編集・書き出しなどで使うアセットの情報。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetEntry {
+    /// 一覧の中で添付を指す 1 始まりの番号。
     pub id: i64,
     pub work_id: i64,
     pub asset_type: String,
