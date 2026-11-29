@@ -6,6 +6,9 @@ function value(name: string): string | undefined {
   return new RegExp(`${name}: ([^;]+);`).exec(css)?.[1];
 }
 
+// 書体は明暗で変わらないので、暗い配色では置き換えない。
+const FONT_TOKENS = new Set(["--piep-font", "--piep-reading-font"]);
+
 describe("見た目の土台", () => {
   it("CSS と JavaScript が同じ色の段階と書体を持つ", () => {
     // Mantine のテーマは JavaScript の値から、携帯と素の CSS は変数から色を引く。
@@ -21,7 +24,7 @@ describe("見た目の土台", () => {
     const [light, chosen, followsDevice] = blocks.map(names);
     expect(chosen.length).toBeGreaterThan(10);
     expect(followsDevice).toEqual(chosen);
-    const semantic = light.map((entry) => entry.split("=")[0]).filter((name) => !/-\d$/.test(name) && name !== "--piep-font");
+    const semantic = light.map((entry) => entry.split("=")[0]).filter((name) => !/-\d$/.test(name) && !FONT_TOKENS.has(name));
     expect(chosen.map((entry) => entry.split("=")[0])).toEqual(semantic);
   });
 

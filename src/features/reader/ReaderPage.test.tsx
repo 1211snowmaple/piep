@@ -2,10 +2,12 @@ import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { READER_FONTS } from "@shared/readerType";
 import { AppRouter } from "@/app/router";
 import { getDemoReader } from "@/mocks/demoData";
 import type { ReaderContentPage } from "@/types/library";
 import ReaderPage from "./ReaderPage";
+import { READER_SETTINGS_KEY, READING_FONT_VARIABLE } from "./readingFont";
 
 const dbApi = vi.hoisted(() => ({
   getReaderMetadata: vi.fn(),
@@ -54,6 +56,16 @@ describe("ReaderPage position restoration", () => {
       activeEditRevision: demo.activeEditRevision,
     });
     dbApi.searchReaderContent.mockResolvedValue([]);
+  });
+
+  it("保存した書体を本文共通の変数に渡す", async () => {
+    dbApi.getReaderContentPage.mockResolvedValue(content(0, "<p>書体を選んだ本文</p>"));
+    window.localStorage.setItem(READER_SETTINGS_KEY, JSON.stringify({ font: "serif" }));
+
+    renderReader();
+    const prose = await screen.findByText("書体を選んだ本文");
+    const paper = prose.closest<HTMLElement>(".reader-paper");
+    expect(paper?.style.getPropertyValue(READING_FONT_VARIABLE)).toBe(READER_FONTS.serif.family);
   });
 
   it("waits for the saved source page and never exposes or persists its placeholder", async () => {

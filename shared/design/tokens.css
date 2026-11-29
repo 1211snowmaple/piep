@@ -28,6 +28,8 @@
   --piep-leaf-8: #506b13;
   --piep-leaf-9: #455b15;
 
+  /* 本文の書体の既定。選んだ書体は画面が上書きする（readingFont.ts・読む画面）。 */
+  --piep-reading-font: "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --piep-font: "Segoe UI", "Yu Gothic UI", Meiryo, "Hiragino Sans", system-ui, -apple-system, sans-serif;
 
   /* 面 */

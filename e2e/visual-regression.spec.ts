@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
     /* Reader prose normally follows the user's serif preference. The Windows
        runner and an ordinary installation carry different Japanese serif
        faces, so layout snapshots use the same stable UI face as the shell. */
-    .reader-paper{--reader-font-family:"Yu Gothic UI",sans-serif!important}
+    .reader-paper{--piep-reading-font:"Yu Gothic UI",sans-serif!important}
   ` });
   await page.evaluate(async () => { await document.fonts.ready; });
 });

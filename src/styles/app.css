@@ -1714,7 +1714,7 @@ textarea { scrollbar-gutter: stable; }
 .content-preview {
   max-width: 880px;
   margin-inline: auto;
-  font-family: var(--piep-reading-font, "Noto Sans JP", "Yu Gothic UI", sans-serif);
+  font-family: var(--piep-reading-font);
   font-size: 17px;
   line-height: 2;
   overflow-x: clip;
@@ -1928,13 +1928,13 @@ textarea { scrollbar-gutter: stable; }
   .history-layout__versions .version-row { flex: 0 0 176px; }
 }
 .version-preview { position: sticky; top: 82px; min-height: 310px; }
-.version-preview__text { max-height: max(320px, calc(100vh - 280px)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--piep-reading-font, "Noto Sans JP", "Yu Gothic UI", sans-serif); line-height: 1.9; }
+.version-preview__text { max-height: max(320px, calc(100vh - 280px)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--piep-reading-font); line-height: 1.9; }
 .revision-diff__content {
   max-height: max(320px, calc(100vh - 280px));
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-family: var(--piep-reading-font, "Noto Sans JP", "Yu Gothic UI", sans-serif);
+  font-family: var(--piep-reading-font);
   line-height: 1.9;
 }
 /* 左右は同じ行の中で揃える。段落の先頭が同じ高さにあると、どこが違うのかを
@@ -2259,7 +2259,7 @@ textarea { scrollbar-gutter: stable; }
 .reader-title-page h1 {
   max-width: 100%;
   margin: 14px 0 10px;
-  font-family: var(--reader-font-family);
+  font-family: var(--piep-reading-font);
   font-size: clamp(21px, 2.1vw, 29px);
   line-height: 1.36;
   letter-spacing: -0.025em;
@@ -2294,7 +2294,7 @@ textarea { scrollbar-gutter: stable; }
 .reader-content {
   max-width: var(--reader-max-width);
   margin-inline: auto;
-  font-family: var(--reader-font-family);
+  font-family: var(--piep-reading-font);
   font-size: var(--reader-font-size);
   line-height: var(--reader-line-height);
   overflow-wrap: anywhere;
@@ -2302,7 +2302,7 @@ textarea { scrollbar-gutter: stable; }
 
 .reader-content p { margin: 0 0 1.25em; }
 .reader-content h2,
-.reader-content h3 { margin: 2.8em 0 1.2em; font-family: var(--reader-font-family); line-height: 1.55; }
+.reader-content h3 { margin: 2.8em 0 1.2em; font-family: var(--piep-reading-font); line-height: 1.55; }
 .reader-content img { display: block; max-width: 100%; height: auto; margin: 2em auto; border-radius: 8px; }
 .reader-content a { color: var(--mantine-color-piep-7); }
 .reader-content blockquote {
@@ -2440,7 +2440,7 @@ textarea { scrollbar-gutter: stable; }
 .reader-content figcaption {
   margin-top: 8px;
   color: var(--mantine-color-dimmed);
-  font-family: "Noto Sans JP", sans-serif;
+  font-family: var(--piep-reading-font);
   font-size: 0.78em;
 }
 
@@ -2564,19 +2564,19 @@ textarea { scrollbar-gutter: stable; }
   color: light-dark(#24272b, #dde3ea);
   background: light-dark(#fff, #151a22);
   box-shadow: light-dark(0 16px 44px rgb(30 42 55 / 7%), 0 16px 44px rgb(0 0 0 / 20%));
-  font-family: var(--piep-reading-font, "Noto Sans JP", "Yu Gothic UI", sans-serif);
+  font-family: var(--piep-reading-font);
   font-size: 16px;
   line-height: 1.95;
   overflow-wrap: anywhere;
 }
-.editor-preview-series { min-height: 1em; font-family: "Noto Sans JP", sans-serif; }
+.editor-preview-series { min-height: 1em; font-family: var(--piep-reading-font); }
 .editor-preview-title { margin: 4px 0 8px; font-size: clamp(20px, 2vw, 27px); line-height: 1.4; }
 .editor-preview-document h2 { margin: 2em 0 0.8em; font-size: 1.45em; line-height: 1.5; }
 .editor-preview-document p { margin: 0 0 1.25em; white-space: pre-wrap; }
 .editor-preview-document blockquote { margin: 1.4em 0; padding-left: 1.1em; border-left: 3px solid var(--mantine-color-violet-3); color: var(--mantine-color-dimmed); white-space: pre-wrap; }
 .editor-preview-document figure { margin: 2em 0; text-align: center; }
 .editor-preview-document figure img { max-width: 100%; max-height: 65vh; border-radius: var(--mantine-radius-md); object-fit: contain; }
-.editor-preview-document figcaption { margin-top: 8px; color: var(--mantine-color-dimmed); font-family: "Noto Sans JP", sans-serif; font-size: 0.78rem; }
+.editor-preview-document figcaption { margin-top: 8px; color: var(--mantine-color-dimmed); font-family: var(--piep-reading-font); font-size: 0.78rem; }
 .editor-preview-link { display: flex; align-items: center; gap: 12px; margin: 1.4em 0; padding: 14px; border: 1px solid light-dark(#dbe2e9, #303a46); border-radius: var(--mantine-radius-md); color: inherit; text-decoration: none; font-family: "Noto Sans JP", sans-serif; }
 .editor-preview-link span { display: flex; min-width: 0; flex-direction: column; }
 .editor-preview-link small { color: var(--mantine-color-dimmed); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2590,7 +2590,7 @@ textarea { scrollbar-gutter: stable; }
   transition: background 100ms ease, box-shadow 100ms ease;
 }
 .editor-preview-block[data-active] { background: light-dark(rgb(13 134 244 / 5%), rgb(60 158 236 / 8%)); box-shadow: 0 0 0 5px light-dark(rgb(13 134 244 / 5%), rgb(60 158 236 / 8%)); }
-.editor-preview-page-break { display: flex; align-items: center; gap: 10px; margin: 2.2em 0; color: var(--mantine-color-dimmed); font-family: "Noto Sans JP", sans-serif; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; }
+.editor-preview-page-break { display: flex; align-items: center; gap: 10px; margin: 2.2em 0; color: var(--mantine-color-dimmed); font-family: var(--piep-reading-font); font-size: 0.68rem; font-weight: 700; text-transform: uppercase; }
 .editor-preview-page-break::before,
 .editor-preview-page-break::after { height: 1px; flex: 1; background: light-dark(#d9dee5, #333c48); content: ""; }
 
