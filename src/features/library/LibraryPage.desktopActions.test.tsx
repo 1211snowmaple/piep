@@ -28,6 +28,7 @@ vi.mock("@/services/dbApi", async (importOriginal) => ({
   isTauriRuntime: () => true,
 }));
 vi.mock("@/store", () => ({ store: { get: vi.fn().mockResolvedValue(null) } }));
+// 保存元の選択肢は画面の読み込み時に決まるため、検索契約をこのファイルで差し替える。
 vi.mock("@shared/mobileApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@shared/mobileApi")>()),
   SEARCH_SOURCES: ["fanbox"],
@@ -77,7 +78,7 @@ function view() {
   );
 }
 
-describe("棚の一覧の操作", () => {
+describe("デスクトップ版ライブラリの作品操作と絞り込み", () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView = () => {};
   });
