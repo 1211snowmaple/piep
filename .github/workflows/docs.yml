@@ -22,10 +22,10 @@ jobs:
   # 2 と 3 は、手で書いた記述がソースから離れていくのを止めるためにある。
   # 実際、方針書のコマンド数は「140個中6個」のまま実物と離れていた。
   #
-  # Linux で走らせている。ここで使うのは Node と tools/ipc-extract だけで、
-  # 後者は syn と serde しか使わない移植性のあるクレートである。アプリ本体は
-  # ビルドしないので、Windows の重い依存（DirectML、WebView2、画像コーデック）
-  # には触れない。2分弱で終わる検査を全 PR に掛けられる。
+  # Linux で走らせている。ここで使うのは Node と、Rust の tools/ipc-extract・
+  # tools/api-types・crates/piep-mobile-api だけで、どれも Windows の重い依存
+  # （DirectML、WebView2、画像コーデック）を持たない。アプリ本体はビルドしないので、
+  # 短い検査を全 PR に掛けられる。
   contract:
     runs-on: ubuntu-latest
     steps:
