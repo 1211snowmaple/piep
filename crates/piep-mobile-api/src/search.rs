@@ -8,6 +8,12 @@ use serde::{Deserialize, Serialize};
 
 /// 番号のページで飛べる先の上限。デスクトップの画面と同じ。
 pub const MAX_NUMBERED_OFFSET: i64 = 5_000;
+/// 作者・シリーズの識別子の文字数の上限。
+pub const MAX_KEY_CHARS: usize = 200;
+/// 検索条件で指定できる取得元。
+pub const SEARCH_SOURCES: &[&str] = &["pixiv", "fanbox"];
+/// 検索条件で指定できる作品の種類。画面でもこの順に並べる。
+pub const SEARCH_CONTENT_TYPES: &[&str] = &["novel", "article", "text", "image", "file"];
 /// 一ページで取得できる作品の上限。
 pub const MAX_SEARCH_LIMIT: i64 = 50;
 /// 検索の続きの位置の長さの上限。サーバーはこれより長い位置を返さない。
@@ -150,7 +156,17 @@ pub struct MobileSearchRequest {
 
 /// 取得元の名前。
 pub fn valid_source(value: &str) -> bool {
-    matches!(value, "pixiv" | "fanbox")
+    SEARCH_SOURCES.contains(&value)
+}
+
+/// 作者・シリーズの識別子として使える文字数か。
+fn valid_key(value: &str) -> bool {
+    !value.is_empty() && value.chars().count() <= MAX_KEY_CHARS
+}
+
+/// 取得元と識別子の組で作者・シリーズを指せるか。
+pub fn valid_entity_identity(source: &str, key: &str) -> bool {
+    valid_source(source) && valid_key(key)
 }
 
 /// `YYYY-MM-DD` の実在する日付か。
@@ -218,10 +234,7 @@ impl MobileSearchRequest {
             return Err("ページ番号の範囲が正しくありません".into());
         }
         for key in [&self.person_key, &self.series_key] {
-            if key
-                .as_ref()
-                .is_some_and(|value| value.is_empty() || value.chars().count() > 200)
-            {
+            if key.as_ref().is_some_and(|value| !valid_key(value)) {
                 return Err("作者・シリーズの識別子が正しくありません".into());
             }
         }
@@ -261,10 +274,8 @@ impl MobileSearchRequest {
         fn allowed(value: Option<&str>, choices: &[&str]) -> bool {
             value.is_none_or(|value| choices.contains(&value))
         }
-        if !allowed(
-            self.content_type.as_deref(),
-            &["novel", "article", "text", "image", "file"],
-        ) || !allowed(self.tag_filter_mode.as_deref(), &["and", "or"])
+        if !allowed(self.content_type.as_deref(), SEARCH_CONTENT_TYPES)
+            || !allowed(self.tag_filter_mode.as_deref(), &["and", "or"])
             || !allowed(
                 self.revision_filter.as_deref(),
                 &["revised", "first_version"],

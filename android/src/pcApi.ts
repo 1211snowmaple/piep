@@ -1,6 +1,7 @@
 import type {
   MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityPage, MobileEntitySeriesPage,
   MobilePage, MobilePerson, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
+  SEARCH_CONTENT_TYPES, SEARCH_SOURCES,
 } from "@shared/mobileApi";
 import { invoke } from "@tauri-apps/api/core";
 import type { CollectionCoverMode } from "@shared/collectionCover";
@@ -95,8 +96,8 @@ export type PcSearchPage = Omit<MobileWorkPage, "items"> & { items: PcWork[] };
 
 export interface PcSearchCriteria {
   text: string;
-  source: "" | "pixiv" | "fanbox";
-  contentType: "" | "novel" | "article" | "text" | "image" | "file";
+  source: "" | (typeof SEARCH_SOURCES)[number];
+  contentType: "" | (typeof SEARCH_CONTENT_TYPES)[number];
   /** 作者とタグは一件ずつ。札で選んだタグは区切り文字を含んでいてもそのまま一件にする。 */
   author: string[];
   authorExclude: string[];

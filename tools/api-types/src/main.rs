@@ -1,6 +1,6 @@
 //! 携帯へ渡すデータの型から、画面側の TypeScript の型を生成する。
 //!
-//! 入力は `crates/piep-mobile-api/src/lib.rs`、出力は `shared/mobileApi.ts`。
+//! 入力は `crates/piep-mobile-api/src/` の型と検索契約、出力は `shared/mobileApi.ts`。
 //! 型を三か所（サーバー、携帯の Rust、画面）に手で写していたのをやめるためのもの。
 //!
 //! 知らない書き方に出会ったら、黙って `unknown` にせず止まる。生成物が静かに
@@ -14,9 +14,10 @@
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use syn::{Attribute, Fields, GenericArgument, Item, ItemStruct, PathArguments, Type};
+use syn::{Attribute, Expr, Fields, GenericArgument, Item, ItemStruct, Lit, PathArguments, Type};
 
 const SOURCE: &str = "crates/piep-mobile-api/src/lib.rs";
+const SEARCH: &str = "crates/piep-mobile-api/src/search.rs";
 const OUTPUT: &str = "shared/mobileApi.ts";
 
 fn main() -> Result<()> {
@@ -32,13 +33,16 @@ fn main() -> Result<()> {
     }
     let source = std::fs::read_to_string(repo.join(SOURCE))
         .with_context(|| format!("{SOURCE} を読めない"))?;
-    let generated = generate(&source)?;
+    let search = std::fs::read_to_string(repo.join(SEARCH))
+        .with_context(|| format!("{SEARCH} を読めない"))?;
+    let mut generated = generate(&source)?;
+    generated.push_str(&render_search_constants(&search)?);
     let output = repo.join(OUTPUT);
     if check {
         let current = std::fs::read_to_string(&output).unwrap_or_default();
         ensure!(
             current.replace("\r\n", "\n") == generated,
-            "{OUTPUT} が {SOURCE} と食い違っている。\n\
+            "{OUTPUT} が {SOURCE} または {SEARCH} と食い違っている。\n\
              `cargo run --manifest-path tools/api-types/Cargo.toml -- --repo .` で生成し直すこと。"
         );
         eprintln!("{OUTPUT} は最新");
@@ -62,12 +66,66 @@ fn generate(source: &str) -> Result<String> {
     let known: BTreeSet<String> = structs.iter().map(|item| item.ident.to_string()).collect();
     let mut out = String::from(
         "// 生成物。手で直さない。\n\
-         // 元は crates/piep-mobile-api/src/lib.rs。直すときはそちらを直して、\n\
+         // 元は crates/piep-mobile-api/src/ の lib.rs と search.rs。直すときはそちらを直して、\n\
          // `cargo run --manifest-path tools/api-types/Cargo.toml -- --repo .` で生成し直す。\n",
     );
     for item in structs {
         out.push('\n');
         out.push_str(&render_struct(item, &known)?);
+    }
+    Ok(out)
+}
+
+fn render_search_constants(source: &str) -> Result<String> {
+    let file = syn::parse_file(source)?;
+    let mut out = String::new();
+    for name in [
+        "MAX_NUMBERED_OFFSET",
+        "MAX_KEY_CHARS",
+        "SEARCH_SOURCES",
+        "SEARCH_CONTENT_TYPES",
+    ] {
+        let item = file
+            .items
+            .iter()
+            .find_map(|item| match item {
+                Item::Const(item)
+                    if item.ident == name && matches!(item.vis, syn::Visibility::Public(_)) =>
+                {
+                    Some(item)
+                }
+                _ => None,
+            })
+            .with_context(|| format!("{SEARCH}: 公開定数 {name} がない"))?;
+        let value = match item.expr.as_ref() {
+            Expr::Lit(literal) => match &literal.lit {
+                Lit::Int(value) => value.base10_parse::<u32>()?.to_string(),
+                _ => bail!("{name}: 整数のリテラルが要る"),
+            },
+            Expr::Reference(reference) => {
+                let Expr::Array(array) = reference.expr.as_ref() else {
+                    bail!("{name}: 配列のリテラルが要る");
+                };
+                let choices = array
+                    .elems
+                    .iter()
+                    .map(|choice| match choice {
+                        Expr::Lit(literal) => match &literal.lit {
+                            Lit::Str(choice) => Ok(format!("{:?}", choice.value())),
+                            _ => bail!("{name}: 文字列のリテラルが要る"),
+                        },
+                        _ => bail!("{name}: 文字列のリテラルが要る"),
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                format!("[{}] as const", choices.join(", "))
+            }
+            _ => bail!("{name}: 対応していない定数の書き方"),
+        };
+        out.push('\n');
+        for line in doc_lines(&item.attrs) {
+            out.push_str(&format!("/** {line} */\n"));
+        }
+        out.push_str(&format!("export const {name} = {value};\n"));
     }
     Ok(out)
 }
