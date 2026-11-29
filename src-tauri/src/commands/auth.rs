@@ -21,11 +21,14 @@
 //! → [取得の方針](https://1211snowmaple.github.io/piep/policy/07-acquisition)
 
 use crate::auth::fanbox::check_fanbox_session;
-use crate::auth::pixiv::login_with_refresh_token;
+use crate::auth::pixiv::PixivAuthResponse;
 use crate::auth::saved::{
     ConnectionStatus, FanboxAccount, PixivAccount, Vault, WebSession, DEFAULT_USER_AGENT,
 };
 use crate::auth::webview::{open_fanbox_login, open_pixiv_login};
+use crate::downloader::pacing::{self, ApiGate};
+use crate::pixiv_api::error::PixivError;
+use crate::pixiv_api::token_manager::{exchange_refresh_token, oauth_client, AUTH_TOKEN_URL};
 
 /// 今の接続の様子。鍵そのものは返さない。
 ///
@@ -64,13 +67,37 @@ pub async fn login_pixiv_webview(app: tauri::AppHandle) -> Result<ConnectionStat
 /// 経路になる。
 #[tauri::command]
 pub async fn connect_pixiv_token(refresh_token: String) -> Result<ConnectionStatus, String> {
+    let client = oauth_client().map_err(|error| error.to_string())?;
+    register_pixiv_token(
+        &Vault::app(),
+        &client,
+        AUTH_TOKEN_URL,
+        &refresh_token,
+        &pacing::PIXIV,
+    )
+    .await
+}
+
+async fn register_pixiv_token(
+    vault: &Vault,
+    client: &reqwest::Client,
+    endpoint: &str,
+    refresh_token: &str,
+    gate: &ApiGate,
+) -> Result<ConnectionStatus, String> {
     let refresh_token = refresh_token.trim().to_string();
-    let user = login_with_refresh_token(&refresh_token)
-        .await
-        .map_err(|e| e.to_string())?
+    let response =
+        exchange_refresh_token::<PixivAuthResponse>(client, endpoint, &refresh_token, gate)
+            .await
+            .map_err(|error| match error {
+                PixivError::InvalidRefreshToken => {
+                    "トークンが無効か期限切れです。トークンを取り直してください".to_string()
+                }
+                _ => error.to_string(),
+            })?;
+    let user = response
         .user
         .ok_or_else(|| "接続した利用者の情報を取得できません".to_string())?;
-    let vault = Vault::app();
     vault.add_pixiv(
         &user.id,
         &PixivAccount {
@@ -159,4 +186,102 @@ pub fn activate_account(source: String, key: String) -> Result<ConnectionStatus,
     let vault = Vault::app();
     vault.activate(&source, &key)?;
     Ok(vault.status())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn register_with_response(
+        vault: &Vault,
+        status: u16,
+        body: &'static str,
+    ) -> Result<ConnectionStatus, String> {
+        use axum::{http::StatusCode, routing::post, Router};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let status = StatusCode::from_u16(status).unwrap();
+        let router = Router::new().route("/token", post(move || async move { (status, body) }));
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .unwrap();
+        let result = register_pixiv_token(
+            vault,
+            &client,
+            &format!("http://{address}/token"),
+            " test-refresh-token ",
+            &ApiGate::new(),
+        )
+        .await;
+        server.abort();
+        result
+    }
+
+    async fn assert_rate_limit(status: u16, body: &'static str) {
+        let vault = Vault::app();
+        let message = register_with_response(&vault, status, body)
+            .await
+            .unwrap_err();
+        assert!(message.contains("アクセス制限"), "{status}: {message}");
+        assert!(message.contains("時間をおいて"), "{status}: {message}");
+        assert!(!message.contains("取り直して"), "{status}: {message}");
+        assert!(vault.pixiv().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_reports_http_429() {
+        assert_rate_limit(429, "{}").await;
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_reports_a_rate_limit_body_on_http_200() {
+        assert_rate_limit(200, r#"{"error":{"message":"Rate Limit"}}"#).await;
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_reports_a_rate_limit_body_on_http_400() {
+        assert_rate_limit(400, r#"{"error":{"message":"Rate Limit"}}"#).await;
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_asks_for_a_new_token_on_invalid_grant() {
+        let vault = Vault::app();
+        let message = register_with_response(&vault, 400, r#"{"error":"invalid_grant"}"#)
+            .await
+            .unwrap_err();
+        assert!(message.contains("トークンを取り直して"), "{message}");
+        assert!(vault.pixiv().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_recognizes_invalid_grant_in_an_error_message() {
+        let vault = Vault::app();
+        let message = register_with_response(
+            &vault,
+            200,
+            r#"{"error":{"message":"[ERROR] invalid_grant"}}"#,
+        )
+        .await
+        .unwrap_err();
+        assert!(message.contains("トークンを取り直して"), "{message}");
+        assert!(vault.pixiv().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn pixiv_registration_stores_the_verified_token() {
+        let vault = Vault::app();
+        let status = register_with_response(
+            &vault,
+            200,
+            r#"{"response":{"access_token":"test-access-token","refresh_token":"test-returned-token","user":{"id":"123","name":"試験用","profile_image_urls":{}}}}"#,
+        )
+        .await
+        .unwrap();
+        assert_eq!(status.pixiv.unwrap().name, "試験用");
+        assert_eq!(vault.pixiv_token().unwrap(), "test-refresh-token");
+    }
 }

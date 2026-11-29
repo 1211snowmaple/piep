@@ -5,7 +5,7 @@ use tokio::{sync::Mutex, time::Instant};
 
 pub struct ApiGate(Mutex<Instant>);
 impl ApiGate {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(Mutex::new(Instant::now()))
     }
 
