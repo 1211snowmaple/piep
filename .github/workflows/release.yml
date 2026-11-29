@@ -5,13 +5,12 @@ on:
     tags:
       - "v*"
 
-# piep is a Windows application: semantic search runs on DirectML, the embedded
-# browser and the authentication window are WebView2, and every test that drives
-# a real window runs on Windows. Building installers for platforms nothing is
-# verified on would ship binaries no one has ever started.
+# piep は Windows のアプリである。意味検索は DirectML、内蔵ブラウザーと認証の窓は
+# WebView2 で動き、本物の窓を動かす試験もすべて Windows で走る。確かめていない環境
+# 向けに組むと、誰も起動したことのない物を配ることになる。
 #
-# ここでは試験を走らせない。同じコミットの main 上の Quality 成功を
-# 下のゲートでQualityとDocsのcontract成功を確認し、同じ試験を二重に走らせない。
+# ここでは試験を走らせない。下の関門で、同じコミットの main 上の Quality と Docs の
+# contract の成功を確かめ、同じ試験を二重に走らせない。
 #
 # 一つのタグに、デスクトップ版・単独サーバー・Android 版をまとめて載せる。
 #

@@ -4,10 +4,10 @@
 // ように `invoke` を直接呼ぶ場所と、`eventBus.ts` の `subscribeTauriEvent` の
 // ように包んで呼ぶ場所がある。構文木なら包み関数の定義もその JSDoc も一緒に取れる。
 //
-// TypeScript 5.9 を使う。アプリがビルドに使う TypeScript 7（ネイティブ移植版）の
-// npm パッケージには従来の Compiler API が入っておらず、`import ts from
-// "typescript"` で得られるのは `{ version }` だけだからである。7.0 は 5.9 の
-// 移植で新しい構文は無いので、5.9 のパーサで同じソースを読める。
+// docs-tools/ の TypeScript 6 を使う。アプリがビルドに使う TypeScript 7（ネイティブ
+// 移植版）の npm パッケージには従来の Compiler API が入っておらず、`import ts from
+// "typescript"` で得られるのは `{ version }` だけだからである。7 は 6 の
+// 移植で新しい構文は無いので、6 のパーサで同じソースを読める。
 
 import ts from "typescript";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";

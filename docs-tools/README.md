@@ -10,9 +10,9 @@ piep のドキュメントをソースから生成する道具一式。**アプ�
 `{ version: "7.0.2" }` に過ぎない。
 
 フロント側の抽出器（`scan-frontend.mjs`）はその API を必要とするため、ここに
-TypeScript 5.9 を隔離している。7.0 は 5.9 の Go 移植で新しい構文は追加されて
-いないので、5.9 のパーサで同じソースを読める（`tsc --noEmit -p tsconfig.docs.json`
-が型エラーゼロで通ることを確認済み）。
+API の入った TypeScript 6（`package.json` の `typescript`）を隔離している。7 は 6 の
+Go 移植で新しい構文は追加されていないので、6 のパーサで同じソースを読める
+（`npx tsc --noEmit -p tsconfig.docs.json` が型エラーゼロで通る）。
 
 npm workspaces にしていないのは、アプリの `npm ci`（CI の品質ジョブ3本）に
 この依存を持ち込まないためである。docs のジョブでだけ `npm ci` する。
@@ -40,7 +40,7 @@ TypeDoc は外した。読む人がいないうえ、rustdoc と合わせて**�
 ## 構成
 
 ```
-src/scan-frontend.mjs        TypeScript 5.9 の API で src/ を読み、
+src/scan-frontend.mjs        TypeScript 6 の API で src/ を読み、
                              invoke("名") と購読の呼び出し位置＋JSDoc を JSON にする
 src/render-contract.mjs      抽出結果を Markdown へ整形し、両側の食い違いを検査する
 src/sync-stats.mjs           散文の <!--stat:名--> を抽出結果から書き戻す／検査する
@@ -48,7 +48,7 @@ src/check-guide-screens.mjs  使い方の説明と readme-shots.spec.ts の画�
 src/check-japanese-emphasis.mjs  日本語で閉じない強調記法を探す
 src/assemble-site.mjs        docs/ をサイトの組み立て先へ運ぶ
 src/copy-rustdoc.mjs         cargo doc の HTML を public/backend/ へ運ぶ
-tsconfig.docs.json           アプリの tsconfig を 5.9 が解釈できる形へ翻訳する
+tsconfig.docs.json           アプリの tsconfig を docs-tools/ から読める形にする
 coverage-baseline.json       コマンドの説明の付与率。下がったら CI が落ちる（ラチェット）
 ../tools/ipc-extract/        syn で src-tauri/src を読む Rust 側の抽出器
 ```
