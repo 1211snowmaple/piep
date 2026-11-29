@@ -1196,7 +1196,7 @@ mod tests {
                     "urlEmbedMap": { "card": embed }
                 }
             });
-            parse_fanbox_to_html(&json.to_string(), &[])
+            parse_fanbox_value_to_html(&json, &[])
         };
         let valid = render(serde_json::json!({
             "type": "fanbox.post",
