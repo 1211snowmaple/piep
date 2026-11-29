@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetContentLinkResolutions, useLibraryLinkMarks } from "@/lib/contentLinks";
+import { useLibraryLinkMarks } from "@/lib/contentLinks";
 
 const shelfApi = vi.hoisted(() => ({ shelfFindWork: vi.fn(), shelfEntity: vi.fn() }));
 vi.mock("@/services/shelfApi", async (importOriginal) => ({
@@ -22,7 +22,6 @@ function Body({ html }: { html: string }) {
 
 describe("本文のリンクに、手元にあることを示す印", () => {
   beforeEach(() => {
-    forgetContentLinkResolutions();
     shelfApi.shelfFindWork.mockReset();
     shelfApi.shelfEntity.mockReset().mockResolvedValue(null);
   });
@@ -56,7 +55,7 @@ describe("本文のリンクに、手元にあることを示す印", () => {
 
   it("投稿者が書いた題は、手元の題で上書きしない", async () => {
     shelfApi.shelfFindWork.mockResolvedValue({ id: "w-7", title: "棚での題" });
-    const html = `<a href="https://sio.fanbox.cc/posts/8421" class="novel-link-card"><span class="link-card-info"><span class="link-card-title">前編はこちら</span></span></a>`;
+    const html = `<a href="https://sio.fanbox.cc/posts/8422" class="novel-link-card"><span class="link-card-info"><span class="link-card-title">前編はこちら</span></span></a>`;
     const view = render(<Body html={html} />);
 
     await waitFor(() => expect(view.container.querySelector("a")?.dataset.inLibrary).toBe("1"));

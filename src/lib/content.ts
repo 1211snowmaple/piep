@@ -264,34 +264,3 @@ export function summaryText(value: string | null | undefined): string {
     .trim();
   return normalized;
 }
-
-export function splitDocumentPages(html: string, source: string): string[] {
-  if (!html.trim() || typeof DOMParser === "undefined") return html.trim() ? [html] : [];
-
-  // FANBOX posts are continuous articles. Only pixiv's explicit [newpage]
-  // markers represent source pages; viewport height and character count do not.
-  if (source.toLowerCase() !== "pixiv") return [html];
-
-  const document = new DOMParser().parseFromString(html, "text/html");
-  const pages: string[] = [];
-  let pageParts: string[] = [];
-
-  const flush = () => {
-    const page = pageParts.join("").trim();
-    if (page) pages.push(page);
-    pageParts = [];
-  };
-
-  for (const node of [...document.body.childNodes]) {
-    if (node.nodeType === Node.COMMENT_NODE && node.textContent?.toLowerCase().includes("newpage")) {
-      flush();
-      continue;
-    }
-
-    const wrapper = document.createElement("div");
-    wrapper.append(node.cloneNode(true));
-    pageParts.push(wrapper.innerHTML);
-  }
-  flush();
-  return pages.length ? pages : [html];
-}

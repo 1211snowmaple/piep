@@ -67,11 +67,6 @@ function cachedResolve(target: ContentLinkTarget): Promise<ResolvedLink> {
   return value;
 }
 
-/** 棚が変わったら忘れる。保存した直後のリンクが、外部リンクのままにならないように。 */
-export function forgetContentLinkResolutions(): void {
-  resolveCache.clear();
-}
-
 async function resolveInApp(target: ContentLinkTarget, workRoute: (id: number | string) => string): Promise<string | null> {
   const resolved = await cachedResolve(target);
   if (!resolved) return null;
