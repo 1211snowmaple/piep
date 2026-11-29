@@ -7,7 +7,7 @@ export interface SaveJobRun {
   itemIds: ReadonlySet<string>;
 }
 
-export interface SaveDraft extends PageRows<SidebarItem> {
+interface SaveDraft extends PageRows<SidebarItem> {
   downloadType: SidebarDownloadType | null;
   analysisTargetId: string | null;
   lastAnalysisKey: string | null;

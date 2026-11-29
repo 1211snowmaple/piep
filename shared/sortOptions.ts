@@ -1,6 +1,6 @@
 // 並べ替えの名前。デスクトップと携帯で、同じ順を同じ言葉で呼ぶ。
 
-export type SortOrder = "asc" | "desc";
+type SortOrder = "asc" | "desc";
 /** A single select value owns both halves of an ordering. */
 export type SortChoice = `${string}:${SortOrder}`;
 export type SortOption = { value: SortChoice; label: string };

@@ -50,7 +50,7 @@ export function parseViewMode(value: unknown): ViewMode {
   return value === "compact" ? "compact" : "gallery";
 }
 
-export function parseViewPreference(value: unknown): ViewPreference {
+function parseViewPreference(value: unknown): ViewPreference {
   return value === "compact" || value === "gallery" ? value : "inherit";
 }
 

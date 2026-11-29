@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
  * 番号の並びを作る。先頭と末尾は常に出し、離れたところは省略する。
  * 端の近くでは余った枠を隣の番号に回し、いつも同じ数のボタンを並べる。ページを送っても他のボタンが動かないようにするため。
  */
-export function pageButtonItems(current: number, total: number, siblings: number): (number | "gap-start" | "gap-end")[] {
+function pageButtonItems(current: number, total: number, siblings: number): (number | "gap-start" | "gap-end")[] {
   if (total <= siblings * 2 + 5) return Array.from({ length: total }, (_, index) => index + 1);
   const start = Math.max(Math.min(current - siblings, total - 2 - siblings * 2), 3);
   const end = Math.min(Math.max(current + siblings, 3 + siblings * 2), total - 2);

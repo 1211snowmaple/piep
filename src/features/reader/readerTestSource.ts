@@ -5,7 +5,7 @@ import type { ReaderContentPage, ReaderMetadata, ReaderOutlineEntry, ReaderSearc
  * 試験用の読む画面の読み先。見本の作品の形のまま、本文・目次・本文内検索を渡した関数から取る。
  * 位置の戻し方・送り方・検索の印など、読み先によらない画面の振る舞いを確かめる。
  */
-export interface ReaderTestApi {
+interface ReaderTestApi {
   getReaderMetadata: (id: number) => Promise<ReaderMetadata>;
   getReaderContentPage: (id: number, version: number | null, page: number) => Promise<ReaderContentPage>;
   getReaderOutline?: (id: number, version: number | null) => Promise<ReaderOutlineEntry[]>;

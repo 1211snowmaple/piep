@@ -1916,7 +1916,7 @@ function FilterChip({ label, onRemove, color = "piep" }: { label: string; onRemo
   return <FilterToken label={label} tone={color === "red" ? "exclude" : "include"} onRemove={onRemove} />;
 }
 
-export type SearchSuggestionAction =
+type SearchSuggestionAction =
   | { kind: "navigate"; target: string }
   | { kind: "query"; query: string };
 

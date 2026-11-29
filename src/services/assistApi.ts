@@ -28,7 +28,7 @@ export interface AssistInputPolicy {
   maxTagsPerItem?: number;
 }
 
-export interface AssistRequestProfile {
+interface AssistRequestProfile {
   profileId: string;
   featureId: AssistFeatureId;
   additionalInstructions?: string;
@@ -419,7 +419,7 @@ export interface AssistNote {
 }
 
 /** 保存してある覚え書き。どのモデルが書いたかも残る。 */
-export interface StoredNote {
+interface StoredNote {
   text: string;
   sourceTail?: string | null;
   claims?: GroundedClaim[] | null;
@@ -453,7 +453,7 @@ async function invokeGenerated<T>(command: string, args: Record<string, unknown>
   return (await invoke<GeneratedAssist<T>>(command, args)).value;
 }
 
-export type NoteSubject = "work" | "person" | "collection";
+type NoteSubject = "work" | "person" | "collection";
 
 // ---- 校正 -----------------------------------------------------------------
 

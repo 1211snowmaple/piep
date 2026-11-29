@@ -28,7 +28,7 @@ import type { SaveSource } from "./saveDraft";
 /** URL から候補を取る。`id` は作品・シリーズ・作者・クリエイターの ID。 */
 type CandidateFetcher = (id: string, url: string) => Promise<CandidateList<SidebarItem>>;
 
-export interface SaveSourceProfile {
+interface SaveSourceProfile {
   /** 開いている一覧から読み取った候補の種類。 */
   pageType: Extract<SidebarDownloadType, "pixiv_page" | "fanbox_page">;
   /** 候補が無いときの案内に出す、対応しているページ。 */

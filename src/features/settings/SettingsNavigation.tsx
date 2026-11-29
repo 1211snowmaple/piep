@@ -3,7 +3,7 @@ import { Card, Group, NavLink, Text, TextInput } from "@mantine/core";
 import { BetaBadge } from "@/components/BetaBadge";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 
-export interface SettingsItem { id: string; label: string; description: string; icon: LucideIcon; group: string; keywords?: string; beta?: boolean }
+interface SettingsItem { id: string; label: string; description: string; icon: LucideIcon; group: string; keywords?: string; beta?: boolean }
 
 export function SettingsNavigation({ items, active, onSelect }: { items: SettingsItem[]; active: string; onSelect: (id: string) => void }) {
   const [query, setQuery] = useState("");

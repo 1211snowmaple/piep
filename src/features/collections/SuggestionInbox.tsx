@@ -26,7 +26,7 @@ import { DANGER_CONFIRM } from "@/components/DangerButton";
 const EMPTY: CollectionSuggestion[] = [];
 
 /** 本文の HTML を、段落の区切りを残した平文にする（候補の確認の窓は平文で見せる）。 */
-export function htmlText(html: string): string {
+function htmlText(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   doc.querySelectorAll("br").forEach((node) => node.replaceWith("\n"));
   doc.querySelectorAll("p, div, h1, h2, h3, h4, h5, h6, li, blockquote").forEach((node) => node.append("\n"));

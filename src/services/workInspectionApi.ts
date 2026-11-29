@@ -29,14 +29,3 @@ export interface RevisionSnapshot {
   addedImages?: AssetEntry[];
 }
 export interface MissingImageLocation { reference: string; page: number; occurrence: number; excerpt: string }
-export interface WorkAcquisitionDetails {
-  kind: string;
-  status: string;
-  reason: string;
-  recordedAt: string;
-  version: number;
-  missingImages: MissingImageLocation[];
-  /** Pixiv detail fields the source masked when the work was saved. */
-  missingMetadata?: Array<"title" | "caption" | "tags">;
-  locationError?: string | null;
-}

@@ -34,7 +34,7 @@ function isWorkId(id: string | null | undefined): id is string {
   return typeof id === "string" && id.length >= 1 && id.length <= 20 && !/\D/.test(id);
 }
 
-export type WorkUrlTarget =
+type WorkUrlTarget =
   | { source: "pixiv"; kind: "novel"; id: string }
   | { source: "fanbox"; kind: "post"; id: string };
 

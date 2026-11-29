@@ -1,7 +1,7 @@
 import { UnstyledButton } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 
-export interface FilterChoiceOption<T extends string> {
+interface FilterChoiceOption<T extends string> {
   value: T;
   label: string;
   /** ここから別のまとまり。前に細い区切りを置く（「要確認」と、その内訳など）。 */

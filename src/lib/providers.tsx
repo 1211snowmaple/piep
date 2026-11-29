@@ -7,9 +7,9 @@ import type { BrandGlyph } from "@shared/brand/providers";
 export { BRAND_GLYPHS };
 export type { BrandGlyph };
 
-export type ProviderId = "pixiv" | "fanbox" | (string & {});
+type ProviderId = "pixiv" | "fanbox" | (string & {});
 
-export interface ProviderDefinition {
+interface ProviderDefinition {
   id: ProviderId;
   label: string;
   shortLabel: string;
@@ -173,7 +173,7 @@ export function ProviderGlyph({ provider }: { provider: string }) {
   return <span className="provider-mark__icon" aria-hidden>{getProvider(provider).icon}</span>;
 }
 
-export interface BrandMarkDefinition {
+interface BrandMarkDefinition {
   label: string;
   color: string;
   glyph: string;

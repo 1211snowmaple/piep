@@ -3,7 +3,7 @@ import { Icons } from "./icons";
 import type { PcWork } from "./pcApi";
 import { longDate } from "./workText";
 
-export type WorkFact = { key: string; icon: LucideIcon; text: string };
+type WorkFact = { key: string; icon: LucideIcon; text: string };
 
 /**
  * 作品の事実を文の続きのように一列に流す。数字が四つ五つしかないのに升目で区切ると、

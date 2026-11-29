@@ -34,7 +34,7 @@ export interface ShelfDiagnostics {
 }
 
 /** 回収で起きたこと。 */
-export interface ShelfReclaimReport {
+interface ShelfReclaimReport {
   released_files: number;
   quarantined_chunks: number;
   quarantined_bytes: number;

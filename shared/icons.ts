@@ -353,7 +353,6 @@ export const Icons = {
   insertImage: ImagePlus,
 } as const satisfies Record<string, LucideIcon>;
 
-export type IconRole = keyof typeof Icons;
 
 /**
  * The sizes icons are drawn at.
