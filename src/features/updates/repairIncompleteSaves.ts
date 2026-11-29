@@ -12,7 +12,10 @@ type RepairResult = { waiting: boolean; job?: UpdateJobSnapshot };
 let starting: Promise<RepairResult> | null = null;
 
 async function startRepair(shouldContinue: () => boolean): Promise<RepairResult> {
-  if ((await listUpdateJobsCommand()).some((job) => (isUpdateJobActive(job.status) || job.status === "auth_required"))) return { waiting: true };
+  const hasJobBlockingRepair = (await listUpdateJobsCommand()).some(({ status }) =>
+    isUpdateJobActive(status) || status === "auth_required",
+  );
+  if (hasJobBlockingRepair) return { waiting: true };
   // 補完は web のセッションまで揃った pixiv の接続でだけ走らせる。
   if (!(await getConnectionStatus()).pixiv?.webSession) return { waiting: true };
   if (!shouldContinue()) return { waiting: false };
