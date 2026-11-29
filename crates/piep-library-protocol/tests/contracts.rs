@@ -1,5 +1,6 @@
 use piep_library_protocol::{
-    Decimal, Hash, Id, ResourceReference, TransferManifest, ValidatedTransfer, MAX_MANIFEST_BYTES,
+    BundleFile, Decimal, Hash, Id, ReaderBundle, ResourceReference, TransferManifest,
+    ValidatedTransfer, BUNDLE_FORMAT, MAX_MANIFEST_BYTES,
 };
 use piep_storage::Fingerprint;
 use serde_json::{json, Value};
@@ -173,5 +174,92 @@ fn empty_original_file_is_valid_but_resource_identifiers_must_be_nonempty_and_bo
         let mut target = transfer.manifest().target.clone();
         target.resource = ResourceReference::File { slot };
         assert!(TransferManifest::new(target, transfer.file()).is_err());
+    }
+}
+
+fn asset_slot_cases() -> impl Iterator<Item = (&'static str, ResourceReference, bool)> {
+    [
+        ("空文字", String::new(), false),
+        ("4096 バイト", "x".repeat(4096), true),
+        ("4097 バイト", "x".repeat(4097), false),
+        ("多バイト文字で 4095 バイト", "あ".repeat(1365), true),
+        (
+            "多バイト文字を含む 4096 バイト",
+            format!("{}x", "あ".repeat(1365)),
+            true,
+        ),
+        (
+            "多バイト文字を含む 4097 バイト",
+            format!("{}xy", "あ".repeat(1365)),
+            false,
+        ),
+        ("改行", "行\n末".into(), false),
+        ("NUL", "a\0b".into(), false),
+        ("非 ASCII の制御文字", "a\u{0085}b".into(), false),
+        ("空白と区切り記号", " ./画像:表紙 ".into(), true),
+        ("空白だけ", " ".into(), true),
+    ]
+    .into_iter()
+    .flat_map(|(label, slot, valid)| {
+        [
+            (
+                label,
+                ResourceReference::Media { slot: slot.clone() },
+                valid,
+            ),
+            (label, ResourceReference::File { slot }, valid),
+        ]
+    })
+}
+
+#[test]
+fn resource_reference_validates_asset_slots_in_bytes() {
+    for (label, resource, valid) in asset_slot_cases() {
+        assert_eq!(resource.validate().is_ok(), valid, "{label}");
+    }
+    assert!(ResourceReference::Body.validate().is_ok());
+    let observation = ValidatedTransfer::parse(GOLDEN)
+        .unwrap()
+        .manifest()
+        .target
+        .entity_id;
+    assert!(ResourceReference::Original { observation }
+        .validate()
+        .is_ok());
+}
+
+#[test]
+fn transfer_and_bundle_accept_the_same_asset_slots() {
+    let golden = ValidatedTransfer::parse(GOLDEN).unwrap();
+    let mut transfer = golden.manifest().clone();
+    let mut bundle = ReaderBundle {
+        format: BUNDLE_FORMAT.into(),
+        library_id: transfer.target.library_id,
+        entity_id: transfer.target.entity_id,
+        scope: transfer.target.scope.clone(),
+        document: json!({"format": "piep-reader-v1"}),
+        files: vec![BundleFile {
+            scope: transfer.target.scope.clone(),
+            resource: transfer.target.resource.clone(),
+            file: transfer.file.clone(),
+        }],
+    };
+    for (label, resource, valid) in asset_slot_cases() {
+        transfer.target.resource = resource.clone();
+        bundle.files[0].resource = resource;
+        assert_eq!(transfer.encode().is_ok(), valid, "転送の書き出し: {label}");
+        assert_eq!(bundle.encode().is_ok(), valid, "bundle の書き出し: {label}");
+        let transfer_bytes = serde_json::to_vec(&transfer).unwrap();
+        let bundle_bytes = serde_json::to_vec(&bundle).unwrap();
+        assert_eq!(
+            ValidatedTransfer::parse(&transfer_bytes).is_ok(),
+            valid,
+            "転送の読み込み: {label}"
+        );
+        assert_eq!(
+            ReaderBundle::parse(&bundle_bytes).is_ok(),
+            valid,
+            "bundle の読み込み: {label}"
+        );
     }
 }
