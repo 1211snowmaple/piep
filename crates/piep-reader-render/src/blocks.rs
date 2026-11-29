@@ -25,7 +25,7 @@ pub const BLOCK_MISSING_KEY: &str = "missing";
 /// 空行の上限。壊れた値や悪意のある値で本文が縦に伸び続けないようにする。
 pub const MAX_BLOCK_GAP: usize = 64;
 
-pub fn block_attrs(block: &WorkBlock) -> Option<serde_json::Value> {
+fn block_attrs(block: &WorkBlock) -> Option<serde_json::Value> {
     block
         .attrs_json
         .as_deref()
@@ -130,7 +130,7 @@ pub fn block_image_reference(block: &WorkBlock, assets: &[AssetEntry]) -> Option
         .map(str::to_string)
 }
 
-pub fn block_link_label(block: &WorkBlock) -> Option<String> {
+fn block_link_label(block: &WorkBlock) -> Option<String> {
     block_attrs(block)
         .and_then(|attrs| {
             attrs
@@ -223,7 +223,7 @@ pub fn blocks_to_fanbox_blocks(
     out
 }
 
-pub fn block_to_html(block: &WorkBlock, assets: &[AssetEntry]) -> String {
+fn block_to_html(block: &WorkBlock, assets: &[AssetEntry]) -> String {
     match block.block_type.as_str() {
         "heading" => format!(
             "<h2>{}</h2>",

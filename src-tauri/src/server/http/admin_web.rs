@@ -29,7 +29,7 @@ use tokio::sync::{Mutex as AsyncMutex, OwnedSemaphorePermit, Semaphore, TryAcqui
 
 const COOKIE: &str = "__Host-piep_admin";
 const LOGIN_TICKET: Duration = Duration::from_secs(60);
-pub const SETUP_TICKET: Duration = Duration::from_secs(30 * 60);
+const SETUP_TICKET: Duration = Duration::from_secs(30 * 60);
 const AUDIT_PAGE: i64 = 200;
 const MAX_NAME_CHARS: usize = 64;
 const MIN_PASSWORD_CHARS: usize = 15;
@@ -169,7 +169,7 @@ impl AdminWeb {
 /// トンネルの裏では全部が同じ IP に見え、転送のヘッダーも信じないためである。
 /// 券は数えないので、他人が失敗を重ねても持ち主は入れる。
 #[derive(Debug, Default)]
-pub struct LoginThrottle {
+struct LoginThrottle {
     failures: u32,
     until: Option<Instant>,
 }
@@ -197,7 +197,7 @@ impl LoginThrottle {
         }
     }
 
-    pub fn succeed(&mut self) {
+    fn succeed(&mut self) {
         self.failures = 0;
         self.until = None;
     }
@@ -237,7 +237,7 @@ const KEYBOARD_ROWS: &[&str] = &[
 ];
 
 /// パスワードの決まり。文字の種類は問わない。
-pub fn check_password(password: &str) -> Result<(), &'static str> {
+fn check_password(password: &str) -> Result<(), &'static str> {
     let count = password.chars().count();
     if count < MIN_PASSWORD_CHARS {
         return Err("パスワードは 15 文字以上にしてください");
@@ -278,7 +278,7 @@ fn argon2() -> Result<Argon2<'static>, String> {
     Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
 }
 
-pub fn hash_password(password: &str) -> Result<String, String> {
+fn hash_password(password: &str) -> Result<String, String> {
     let mut salt = [0_u8; 16];
     rand::fill(&mut salt);
     let salt = SaltString::encode_b64(&salt).map_err(|error| error.to_string())?;
@@ -288,7 +288,7 @@ pub fn hash_password(password: &str) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
-pub fn verify_password(password: &str, stored: &str) -> bool {
+fn verify_password(password: &str, stored: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(stored) else {
         return false;
     };

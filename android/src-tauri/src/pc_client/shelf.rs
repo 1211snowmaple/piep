@@ -57,7 +57,7 @@ impl ShelfScope {
     }
 
     /// 同じ接続の同じ棚・利用者か。
-    pub(super) fn same_as(&self, other: &Self) -> bool {
+    fn same_as(&self, other: &Self) -> bool {
         self.library_id == other.library_id
             && self.subject_id == other.subject_id
             && self.sync_epoch == other.sync_epoch

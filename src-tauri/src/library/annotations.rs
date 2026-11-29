@@ -38,7 +38,8 @@ pub struct TagUpdate {
 }
 
 impl Library {
-    pub fn source_tags(&self, work: LibraryId, snapshot: LibraryId) -> Result<Vec<String>> {
+    #[cfg(test)]
+    fn source_tags(&self, work: LibraryId, snapshot: LibraryId) -> Result<Vec<String>> {
         let conn = self.reader()?;
         conn.query_row(
             "SELECT id FROM revision_snapshots WHERE entity_id=?1 AND id=?2 AND published=1",

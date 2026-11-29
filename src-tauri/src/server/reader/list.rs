@@ -64,7 +64,7 @@ impl CoverSize {
 }
 
 /// 縮めた表紙。元のファイルと大きさで引く。
-pub(super) struct CoverEntry {
+struct CoverEntry {
     file: Fingerprint,
     size: CoverSize,
     bytes: Bytes,
@@ -102,7 +102,7 @@ impl Covers {
     }
 }
 
-pub(super) fn iso(ms: i64) -> String {
+fn iso(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .unwrap_or_default()
         .to_rfc3339_opts(SecondsFormat::Millis, true)

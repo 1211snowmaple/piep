@@ -127,10 +127,7 @@ fn image_fingerprint_rejects_a_sign_in_a_byte() {
     assert!(file(&format!("+0{}", "00".repeat(31))).is_none());
 }
 
-pub(super) fn mobile_collection(
-    summary: CollectionSummary,
-    position: Option<i64>,
-) -> MobileCollection {
+fn mobile_collection(summary: CollectionSummary, position: Option<i64>) -> MobileCollection {
     MobileCollection {
         id: summary.id.to_string(),
         name: summary.name,

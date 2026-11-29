@@ -110,7 +110,7 @@ pub(super) mod tests {
         INTERRUPT.set(Some(marker));
     }
 
-    pub(in crate::library) fn before_rename(stage: &Path, destination: &Path) -> Result<()> {
+    pub(super) fn before_rename(stage: &Path, destination: &Path) -> Result<()> {
         if let Some(marker) = INTERRUPT.take() {
             assert!(!destination.exists());
             assert!(stage.join(marker).is_file(), "公開前に {marker} が必要です");

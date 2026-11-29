@@ -305,7 +305,8 @@ pub fn mime_to_extension(mime: &str) -> &str {
     }
 }
 
-pub fn extension_to_mime(ext: &str) -> &str {
+#[cfg(test)]
+fn extension_to_mime(ext: &str) -> &str {
     match ext.to_lowercase().as_str() {
         "jpg" | "jpeg" => "image/jpeg",
         "png" => "image/png",

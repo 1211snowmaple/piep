@@ -19,9 +19,9 @@ use std::sync::Arc;
 use tauri::Manager;
 
 const MAX_BACKUP_METADATA_BYTES: u64 = 64 * 1024 * 1024;
-pub(crate) const MAX_REIMPORT_VERSIONS_PER_WORK: usize = 10_000;
+const MAX_REIMPORT_VERSIONS_PER_WORK: usize = 10_000;
 
-pub(crate) fn archive_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
+fn archive_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
     if metadata.file_type().is_symlink() {
         return true;
     }
@@ -36,7 +36,7 @@ pub(crate) fn archive_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
     false
 }
 
-pub(crate) fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<PathBuf, String> {
+fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<PathBuf, String> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Reimport directory metadata failed: {error}"))?;
     if archive_metadata_is_link(&metadata) || !metadata.file_type().is_dir() {
@@ -51,7 +51,7 @@ pub(crate) fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<P
     Ok(canonical)
 }
 
-pub(crate) fn canonical_reimport_json(path: &Path, version_root: &Path) -> Result<PathBuf, String> {
+fn canonical_reimport_json(path: &Path, version_root: &Path) -> Result<PathBuf, String> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Reimport JSON metadata failed: {error}"))?;
     if archive_metadata_is_link(&metadata) || !metadata.file_type().is_file() {
@@ -85,7 +85,7 @@ pub struct ReimportOutcome {
 }
 
 /// 取り込む保存フォルダー。アプリのフォルダーの中の `downloads`（取得元・作品の番号・版で分けた形）。
-pub(crate) const FOLDER: &str = "downloads";
+const FOLDER: &str = "downloads";
 
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path()

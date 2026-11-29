@@ -155,7 +155,7 @@ pub struct MobileSearchRequest {
 }
 
 /// 取得元の名前。
-pub fn valid_source(value: &str) -> bool {
+fn valid_source(value: &str) -> bool {
     SEARCH_SOURCES.contains(&value)
 }
 
@@ -170,7 +170,7 @@ pub fn valid_entity_identity(source: &str, key: &str) -> bool {
 }
 
 /// `YYYY-MM-DD` の実在する日付か。
-pub fn valid_date(value: &str) -> bool {
+fn valid_date(value: &str) -> bool {
     let bytes = value.as_bytes();
     if bytes.len() != 10
         || bytes[4] != b'-'

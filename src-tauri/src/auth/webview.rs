@@ -26,7 +26,7 @@ use crate::work_url::{
 
 // セッションを持つので Debug は付けない（`PixivConnection` と同じ理由）。
 #[derive(serde::Serialize, serde::Deserialize)]
-pub struct FanboxAuthData {
+struct FanboxAuthData {
     pub session: String,
     pub ua: String,
 }

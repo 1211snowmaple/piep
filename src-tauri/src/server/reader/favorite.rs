@@ -21,7 +21,7 @@ use axum::{
 use piep_mobile_api::{MobileFavorite, MutationConflict};
 use std::sync::Arc;
 
-pub(super) fn favorite_state(state: &UserState) -> MobileFavorite {
+fn favorite_state(state: &UserState) -> MobileFavorite {
     MobileFavorite {
         favorite: state.favorite,
         generation: state.generation.to_string(),

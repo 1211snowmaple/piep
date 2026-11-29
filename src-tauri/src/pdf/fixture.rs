@@ -117,7 +117,7 @@ pub(crate) fn page_one_lines() -> Vec<TestLine> {
     ]
 }
 
-pub(crate) fn page_two_lines() -> Vec<TestLine> {
+fn page_two_lines() -> Vec<TestLine> {
     vec![
         TestLine {
             text: "and continues here.",

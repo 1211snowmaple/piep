@@ -3,7 +3,7 @@ const MIB: u64 = 1024 * 1024;
 /// A single application-wide memory envelope shared by SQLite, Tantivy and
 /// in-process caches. `PIEP_MEMORY_BUDGET_MB` is intentionally supported for
 /// constrained machines and deterministic performance tests.
-pub fn application_memory_budget_bytes() -> u64 {
+fn application_memory_budget_bytes() -> u64 {
     if let Some(configured) = std::env::var("PIEP_MEMORY_BUDGET_MB")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())

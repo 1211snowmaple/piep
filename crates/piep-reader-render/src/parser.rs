@@ -43,7 +43,7 @@ pub fn escape_html(text: &str) -> String {
 /// ありうる。
 ///
 /// 通すのは http / https と、アプリが自分で組み立てる `#` だけ。
-pub fn safe_link_href(url: &str) -> Option<String> {
+fn safe_link_href(url: &str) -> Option<String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return None;
@@ -62,7 +62,7 @@ pub fn safe_link_href(url: &str) -> Option<String> {
 ///
 /// 取得元の値をそのまま URL へ差し込むので、経路を書き換えられる文字は
 /// 通さない。空白や `<` が混ざったものは、そもそも埋め込みの id ではない。
-pub fn safe_embed_content_id(value: &str) -> Option<&str> {
+fn safe_embed_content_id(value: &str) -> Option<&str> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.len() > 256 {
         return None;
@@ -126,7 +126,7 @@ const EMBED_RELAY_HOSTS: [&str; 5] = [
 ];
 
 /// その URL が、宛先ではなく埋め込みの中継先か。
-pub fn is_embed_relay(url: &str) -> bool {
+fn is_embed_relay(url: &str) -> bool {
     let lowered = url.to_ascii_lowercase();
     EMBED_RELAY_HOSTS.iter().any(|host| lowered.contains(host))
 }

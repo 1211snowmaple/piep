@@ -49,7 +49,7 @@ static FANBOX_COVER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^fanbox/public/images/post/[0-9]+/cover/[^/]+$").unwrap());
 
 /// FANBOX の表紙の作り直した版から、作者が上げたままの版の URL を作る。
-pub(crate) fn fanbox_original_cover(url: &str) -> Option<String> {
+fn fanbox_original_cover(url: &str) -> Option<String> {
     let url = candidate_source_url(url)?;
     let (cropped, path) = fanbox_cover_path(&url)?;
     (cropped && FANBOX_COVER.is_match(path)).then(|| format!("https://{FANBOX_COVER_HOST}/{path}"))
@@ -64,7 +64,7 @@ fn candidate_source_url(url: &str) -> Option<Url> {
 ///
 /// 原寸の切り抜きは切り抜きの指定を外す。master 版は原寸の拡張子違いを先に置き、
 /// 切り抜き版から探すときだけ、最後に切り抜いていない master 版も置く。
-pub(crate) fn original_candidates(url: &str) -> Vec<String> {
+fn original_candidates(url: &str) -> Vec<String> {
     use PixivImageDirectory::*;
     let Some(url) = candidate_source_url(url) else {
         return Vec::new();
@@ -139,7 +139,7 @@ fn has_preferred_url(url: Option<&Value>) -> bool {
 }
 
 /// 表紙の原寸の候補（良い順）。もう原寸の在り処が書き足されているときと、縮小版でないときは空。
-pub(crate) fn cover_original_candidates(data: &Value, provider: &str) -> Vec<String> {
+fn cover_original_candidates(data: &Value, provider: &str) -> Vec<String> {
     if has_preferred_url(data.get(COVER_ORIGINAL_FIELD)) {
         return Vec::new();
     }

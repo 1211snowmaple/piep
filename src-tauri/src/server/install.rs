@@ -578,7 +578,7 @@ fn prepare_layout(
 }
 
 /// 置き場・設定・プログラムを整える。タスクには触らない。
-pub fn lay_out(
+fn lay_out(
     root: &Path,
     exposure: Option<Exposure>,
     url: Option<&str>,
