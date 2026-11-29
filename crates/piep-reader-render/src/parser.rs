@@ -301,14 +301,6 @@ pub fn expand_pixiv_inline_notation(escaped_html: &str) -> String {
         .to_string()
 }
 
-/// Pixiv小説のプレーンテキストを XHTML/HTML へと動的パースする
-pub fn parse_pixiv_to_html(raw_json: &str, assets: &[AssetEntry]) -> String {
-    match serde_json::from_str::<serde_json::Value>(raw_json) {
-        Ok(value) => parse_pixiv_value_to_html(&value, assets),
-        Err(_) => String::new(),
-    }
-}
-
 /// 読み込み済みの値から組む。呼び出し側が値へ手を入れたあとで使う。
 pub fn parse_pixiv_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) -> String {
     // 本文テキストの抽出 (あらゆるネスト位置から発掘)
@@ -431,14 +423,6 @@ fn file_attachment_html(assets: &[AssetEntry], id: &str, full_name: &str, size: 
             r#"<div class="missing-file-placeholder">ファイル {}(見つかりません)</div>"#,
             escape_html(full_name)
         ),
-    }
-}
-
-/// FANBOXの構造化JSONブロックデータを XHTML/HTML へと動的パースする
-pub fn parse_fanbox_to_html(raw_json: &str, assets: &[AssetEntry]) -> String {
-    match serde_json::from_str::<serde_json::Value>(raw_json) {
-        Ok(value) => parse_fanbox_value_to_html(&value, assets),
-        Err(_) => String::new(),
     }
 }
 
@@ -1058,7 +1042,7 @@ mod tests {
 
     fn fanbox_block(block: serde_json::Value) -> String {
         let json = serde_json::json!({ "body": { "blocks": [block] } });
-        parse_fanbox_to_html(&json.to_string(), &[])
+        parse_fanbox_value_to_html(&json, &[])
     }
 
     /// FANBOX の `offset` / `length` は JS の文字列の添字、つまり UTF-16 の
@@ -1150,7 +1134,7 @@ mod tests {
             mime_type: Some("image/jpeg".to_string()),
             file_size_bytes: 1,
         };
-        let html = parse_fanbox_to_html(&post.to_string(), &[asset]);
+        let html = parse_fanbox_value_to_html(&post, &[asset]);
         assert!(html.contains("missing-image-placeholder"), "{html}");
         assert!(!html.contains("C:/library/other-image.jpg"), "{html}");
     }
@@ -1204,7 +1188,7 @@ mod tests {
                 }
             }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("novel-link-card--fanbox"));
         assert!(html.contains("https://creator.fanbox.cc/posts/123"));
         assert!(html.contains("¥500 · 作者"));
@@ -1225,7 +1209,7 @@ mod tests {
                 }
             }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("https://creator.fanbox.cc/posts/321"));
         assert!(!html.contains("/manage/posts/"));
     }
@@ -1252,7 +1236,7 @@ mod tests {
             }
         });
 
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(
             html.contains("埋め込みより前"),
             "前の本文が消えている: {html}"
@@ -1286,7 +1270,7 @@ mod tests {
             }
         });
 
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("https://example.com/article/1"), "{html}");
         assert!(!html.contains("iframe.ly"), "中継先を指している: {html}");
     }
@@ -1306,7 +1290,7 @@ mod tests {
             }
         });
 
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(
             html.contains("https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
             "{html}"
@@ -1327,7 +1311,7 @@ mod tests {
             }
         });
 
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("novel-link-card"), "{html}");
         assert!(html.contains("unknown service"), "{html}");
         assert!(
@@ -1360,7 +1344,7 @@ mod tests {
                     "<div class=\"iframely-pixiv iframely-embed\"><div class=\"iframely-responsive\"><iframe src=\"https://embed.pixiv.net/oembed_iframe.php?type=novel&amp;id=90000005\" allowfullscreen></iframe></div></div>" } }
             }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(
             html.contains("https://www.pixiv.net/novel/show.php?id=90000005"),
             "作品の住所になっていない: {html}"
@@ -1402,7 +1386,7 @@ mod tests {
                     "<div class=\"iframely-card\"><div><iframe src=\"https://cdn.iframe.ly/wM4miT8A?language=ja-JP&amp;app=1\"></iframe></div></div>" } }
             }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("https://cdn.iframe.ly/wM4miT8A"), "{html}");
         assert!(html.contains("外部サイトの埋め込み"), "{html}");
         // 押せる形であること（宛先を知っているふりはしない）。
@@ -1431,7 +1415,7 @@ mod tests {
             "text": "",
             "body": { "blocks": [{ "type": "p", "text": "本文はこちらにある" }] }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("本文はこちらにある"), "{html}");
     }
 
@@ -1449,7 +1433,7 @@ mod tests {
                 }
             }
         });
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("https://mizu-atelier.fanbox.cc"), "{html}");
     }
 
@@ -1464,7 +1448,7 @@ mod tests {
             }
         });
 
-        let html = parse_fanbox_to_html(&json.to_string(), &[]);
+        let html = parse_fanbox_value_to_html(&json, &[]);
         assert!(html.contains("引用された一文"), "{html}");
         assert!(!html.contains("表示できません"), "{html}");
     }
@@ -1478,7 +1462,7 @@ mod tests {
                 "body": { "text": "包まれた本文" }
             }}
         });
-        assert!(parse_fanbox_to_html(&json.to_string(), &[]).contains("包まれた本文"));
+        assert!(parse_fanbox_value_to_html(&json, &[]).contains("包まれた本文"));
     }
 
     #[test]
@@ -1516,7 +1500,7 @@ mod tests {
                 file_size_bytes: 2048,
             },
         ];
-        let html = parse_fanbox_to_html(&json.to_string(), &assets);
+        let html = parse_fanbox_value_to_html(&json, &assets);
         assert!(html.contains("説明文"));
         assert!(html.contains("C:/library/image-1.jpg"));
         assert!(html.contains("資料.zip"));

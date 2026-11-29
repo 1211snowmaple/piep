@@ -34,21 +34,6 @@ pub struct EntityScope {
     pub concluded: Option<bool>,
 }
 
-/// 一覧の問い合わせ。並べる鍵は作者のシリーズと同じ語彙（[`MobileEntitySort`]）。
-#[derive(Clone, Debug)]
-pub struct EntityListQuery {
-    pub kind: EntityKind,
-    /// 名前か説明に含む語（ASCII だけ大文字と小文字を区別しない）。空なら絞らない。
-    pub query: String,
-    /// 作品の絞り込み。当てはまる作品を持つものだけを出し、作品の数もその作品で数える。
-    pub filter: WorkFilter,
-    pub scope: EntityScope,
-    pub sort: MobileEntitySort,
-    pub ascending: bool,
-    pub offset: usize,
-    pub limit: usize,
-}
-
 /// 一覧の一件（画面の `EntityFacet` の形）。
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct EntityRow {
@@ -160,26 +145,10 @@ impl Library {
         )?)
     }
 
-    /// 作者・シリーズの一覧の一ページ。
-    ///
-    /// 作品の絞り込みに当てはまる作品を作者・シリーズごとに集め、名前か説明の語・監視・完結・
-    /// 作品の数で絞り、選んだ鍵で並べる。同じ値は作品の多い順・名前の順・取得元の ID の順。
-    /// 作者は名前の載った作品だけを数える。
-    pub fn list_entities(&self, request: &EntityListQuery) -> Result<EntityListPage> {
-        let rows =
-            self.entity_rows(request.kind, &request.query, &request.filter, request.scope)?;
-        self.entity_page(
-            &rows,
-            request.kind,
-            request.sort,
-            request.ascending,
-            request.offset,
-            request.limit,
-        )
-    }
-
     /// 一覧の集計（並べる前、画像と見本の題を除く）。並び順とページに依らないので、画面が
     /// ページをめくる・並べ替えるあいだは覚えておいて [`Self::entity_page`] に渡せる。
+    /// 作品の絞り込みに当てはまる作品を作者・シリーズごとに集め、名前か説明の語・監視・完結・
+    /// 作品の数で絞る。作者は名前の載った作品だけを数える。
     pub fn entity_rows(
         &self,
         kind: EntityKind,
@@ -354,6 +323,7 @@ impl Library {
     }
 
     /// 集計を選んだ鍵で並べ、一ページ分に画像と見本の題を足す。
+    /// 同じ値は作品の多い順・名前の順・取得元の ID の順。
     pub fn entity_page(
         &self,
         rows: &[EntityRow],

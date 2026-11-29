@@ -322,7 +322,13 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
     assert!(current.matches.iter().all(|m| m.matched_version.is_none()));
 
     let all = library
-        .search_works(&TextSearch::all_versions("林檎"), &relevance())
+        .search_works(
+            &TextSearch {
+                versions: VersionScope::All,
+                ..TextSearch::current("林檎")
+            },
+            &relevance(),
+        )
         .unwrap();
     assert_eq!(all.page.total, Some(5), "作品ごとに一件");
     assert_eq!(
@@ -367,7 +373,13 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
 
     // 除く語は、それぞれの版の文書で判定する。
     let excluded = library
-        .search_works(&TextSearch::all_versions("林檎 -葡萄"), &relevance())
+        .search_works(
+            &TextSearch {
+                versions: VersionScope::All,
+                ..TextSearch::current("林檎 -葡萄")
+            },
+            &relevance(),
+        )
         .unwrap();
     assert_eq!(
         sorted(ids(&excluded)),
@@ -377,7 +389,10 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
     // ほかの鍵で並べても、過去の改稿の一致は絞り込みとして効く。
     let by_title = library
         .search_works(
-            &TextSearch::all_versions("林檎"),
+            &TextSearch {
+                versions: VersionScope::All,
+                ..TextSearch::current("林檎")
+            },
             &WorkListQuery {
                 sort: WorkSort::Field(MobileWorkSort::Title),
                 descending: false,
@@ -405,7 +420,13 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
     assert_eq!((revised.indexed, revised.history.indexed), (1, 1));
     assert!(!revised.history.reset);
     let after = library
-        .search_works(&TextSearch::all_versions("林檎"), &relevance())
+        .search_works(
+            &TextSearch {
+                versions: VersionScope::All,
+                ..TextSearch::current("林檎")
+            },
+            &relevance(),
+        )
         .unwrap();
     let moved = after.matches.iter().find(|m| m.work == only_now).unwrap();
     assert_eq!(moved.matched_version, Some(1));

@@ -1,6 +1,8 @@
 use super::super::TextSearch;
 use super::*;
-use crate::library::{Capture, EntityKind, TagProvenance, TagUpdate, UserTag, WorkListQuery};
+use crate::library::{
+    Capture, EntityKind, TagProvenance, TagUpdate, UserTag, WorkListQuery, WorkSort,
+};
 use piep_mobile_api::MobileWorkSort;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -42,12 +44,18 @@ fn capture(key: &str, title: &str, body: &str, acquired: i64) -> Capture {
 }
 
 fn found(library: &Library, query: &str) -> Vec<LibraryId> {
-    library
-        .search_text(query)
+    let page = library
+        .search_works(
+            &TextSearch::current(query),
+            &WorkListQuery {
+                sort: WorkSort::Relevance,
+                ..Default::default()
+            },
+        )
         .unwrap()
-        .into_iter()
-        .map(|hit| hit.work)
-        .collect()
+        .page;
+    assert!(page.next.is_none());
+    page.items.into_iter().map(|card| card.id).collect()
 }
 
 #[test]
@@ -236,7 +244,21 @@ fn search_results_page_by_relevance_and_combine_with_filters_and_sorts() {
         .capture(capture("other", "別", "葡萄だけ", 9_000))
         .unwrap();
     library.sync_search_index(&mut |_, _| {}).unwrap();
-    let expected = found(&library, "林檎");
+    let mut ranked = library.matching_documents("林檎").unwrap();
+    ranked.sort_by(|(a_key, a), (b_key, b)| b.total_cmp(a).then(a_key.cmp(b_key)));
+    let expected: Vec<_> = {
+        let conn = library.reader().unwrap();
+        let mut work = conn
+            .prepare("SELECT work_id FROM search_documents WHERE doc_key=?1")
+            .unwrap();
+        ranked
+            .into_iter()
+            .map(|(key, _)| {
+                let id: Vec<u8> = work.query_row([key], |row| row.get(0)).unwrap();
+                library_id(&id).unwrap()
+            })
+            .collect()
+    };
     assert_eq!(expected.len(), 12);
 
     // 関連度の順で 5 件ずつ読み、続きの位置で抜けも重なりもなくつながる。
@@ -359,7 +381,7 @@ fn small_syncs_let_merges_finish_instead_of_piling_up_segments() {
     }
     // 少しずつの同期は使い回す書き手で書いている。
     assert!(crate::search_engine::tantivy_index::ordinary_writer_is_cached(&storage).unwrap());
-    crate::search_engine::tantivy_index::settle_ordinary_writer(&storage).unwrap();
+    crate::search_engine::tantivy_index::release_runtime(&storage);
     let segments = crate::search_engine::tantivy_index::searchable_segment_count(&storage).unwrap();
     assert!(
         segments < SAVES / 2,

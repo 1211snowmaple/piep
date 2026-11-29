@@ -248,7 +248,8 @@ impl Library {
     }
 
     /// 棚の変更の記録の、今の最後の番号。
-    pub fn outbox_sequence(&self) -> Result<i64> {
+    #[cfg(test)]
+    pub(super) fn outbox_sequence(&self) -> Result<i64> {
         Ok(self
             .reader()?
             .query_row("SELECT coalesce(max(sequence),0) FROM outbox", [], |row| {

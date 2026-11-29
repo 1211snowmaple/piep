@@ -832,17 +832,6 @@ pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), St
     })
 }
 
-/// 試験用: 使い回している書き手を、統合を終わらせてから手放す。
-#[cfg(test)]
-pub(crate) fn settle_ordinary_writer(storage_dir: &Path) -> Result<(), String> {
-    let runtime = runtime(storage_dir)?;
-    let ordinary = runtime.writer_state.lock().ordinary.take();
-    if let Some(ordinary) = ordinary {
-        retire_writer(ordinary);
-    }
-    Ok(())
-}
-
 /// Deletes a group of works with one writer commit and one reader reload.
 /// Tantivy commits are intentionally expensive durability boundaries, so they
 /// must not be paid once per item by bulk library operations.

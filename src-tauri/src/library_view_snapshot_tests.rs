@@ -1,3 +1,4 @@
+use super::super::tests::capture_with_reader;
 use super::*;
 use crate::library::{
     Capture, CapturedMedia, EditBlock, EditContent, EditRequest, EntityKind, Fingerprint,
@@ -53,21 +54,15 @@ fn capture(key: &str, title: &str, body: Option<SourceBody>, image: Option<&[u8]
         attachments: vec![],
     }
 }
-fn bindings(library: &Library, work: LibraryId, snapshot: LibraryId, present: bool) {
-    library
-        .publish_reader_bindings(
-            work,
-            snapshot,
-            vec![ReaderBinding {
-                reference: BodyAssetReference::PixivUploaded {
-                    image_id: "123".into(),
-                },
-                resource: present.then(|| ResourceReference::Media {
-                    slot: "picture".into(),
-                }),
-            }],
-        )
-        .unwrap();
+fn image_binding(present: bool) -> Vec<ReaderBinding> {
+    vec![ReaderBinding {
+        reference: BodyAssetReference::PixivUploaded {
+            image_id: "123".into(),
+        },
+        resource: present.then(|| ResourceReference::Media {
+            slot: "picture".into(),
+        }),
+    }]
 }
 
 #[test]
@@ -75,10 +70,11 @@ fn selected_source_metadata_and_bytes_never_follow_current_or_active_edit() {
     let dir = temp();
     let library = Library::create(&dir.0).unwrap();
     let body = Some(SourceBody::PixivText("同じ本文[uploadedimage:123]".into()));
-    let first = library
-        .capture(capture("one", "最初", body.clone(), Some(b"old")))
-        .unwrap();
-    bindings(&library, first.entity_id, first.snapshot_id, true);
+    let first = capture_with_reader(
+        &library,
+        capture("one", "最初", body.clone(), Some(b"old")),
+        image_binding(true),
+    );
     let content = EditContent {
         format: "piep-edit-v1".into(),
         title: Some("編集タイトル".into()),
@@ -107,8 +103,7 @@ fn selected_source_metadata_and_bytes_never_follow_current_or_active_edit() {
         .unwrap();
     let mut next = capture("one", "次", body, Some(b"new"));
     next.metadata.insert("create_date".into(), json!(0));
-    let second = library.capture(next).unwrap();
-    bindings(&library, second.entity_id, second.snapshot_id, true);
+    let second = capture_with_reader(&library, next, image_binding(true));
     let generation = library
         .edit_state(first.entity_id, library.id)
         .unwrap()
@@ -209,14 +204,15 @@ fn missing_body_and_unprepared_bindings_are_unknown_not_empty_or_removed() {
             .as_deref(),
         Some("")
     );
-    let unprepared = library
-        .capture(capture(
+    let image_capture = || {
+        capture(
             "image",
             "画像",
             Some(SourceBody::PixivText("[uploadedimage:123]".into())),
             Some(b"image"),
-        ))
-        .unwrap();
+        )
+    };
+    let unprepared = library.capture(image_capture()).unwrap();
     let before = library
         .work_revision_snapshot(unprepared.entity_id, unprepared.snapshot_id)
         .unwrap();
@@ -231,22 +227,25 @@ fn missing_body_and_unprepared_bindings_are_unknown_not_empty_or_removed() {
             .available,
         None
     );
-    bindings(&library, unprepared.entity_id, unprepared.snapshot_id, true);
+    let saved = capture_with_reader(&library, image_capture(), image_binding(true));
+    assert_eq!(saved.entity_id, unprepared.entity_id);
+    assert_eq!(saved.snapshot_id, unprepared.snapshot_id);
     let prepared = library
         .work_revision_snapshot(unprepared.entity_id, unprepared.snapshot_id)
         .unwrap();
     assert_eq!(prepared.metadata.assets_known, Some(true));
     assert_eq!(prepared.metadata.assets.len(), 1);
     assert_eq!(prepared.metadata.assets[0].available, Some(true));
-    let missing = library
-        .capture(capture(
+    let missing = capture_with_reader(
+        &library,
+        capture(
             "missing",
             "欠け",
             Some(SourceBody::PixivText("[uploadedimage:123]".into())),
             None,
-        ))
-        .unwrap();
-    bindings(&library, missing.entity_id, missing.snapshot_id, false);
+        ),
+        image_binding(false),
+    );
     let view = library
         .work_revision_snapshot(missing.entity_id, missing.snapshot_id)
         .unwrap();
@@ -272,20 +271,16 @@ fn article_structure_and_asset_sources_come_from_each_selected_body() {
     let save = |url: &str| {
         let mut input = capture("article", "記事", Some(article(url)), Some(b"same"));
         input.provider = "fanbox".into();
-        let saved = library.capture(input).unwrap();
-        library
-            .publish_reader_bindings(
-                saved.entity_id,
-                saved.snapshot_id,
-                vec![ReaderBinding {
-                    reference: BodyAssetReference::ArticleImage { key: "img".into() },
-                    resource: Some(ResourceReference::Media {
-                        slot: "picture".into(),
-                    }),
-                }],
-            )
-            .unwrap();
-        saved
+        capture_with_reader(
+            &library,
+            input,
+            vec![ReaderBinding {
+                reference: BodyAssetReference::ArticleImage { key: "img".into() },
+                resource: Some(ResourceReference::Media {
+                    slot: "picture".into(),
+                }),
+            }],
+        )
     };
     let first = save("https://example.com/old");
     let second = save("https://example.com/new");
