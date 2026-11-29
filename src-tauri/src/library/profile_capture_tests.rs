@@ -2,6 +2,82 @@ use super::*;
 use crate::library::{AcquisitionState, ResourceReference, ResourceScope};
 use serde_json::json;
 use std::{fs, path::PathBuf};
+
+#[test]
+fn profile_image_conversion_checks_the_url_and_keeps_missing_references() {
+    enum Expected {
+        File,
+        Missing,
+        Absent,
+        Rejected(&'static str),
+    }
+    use Expected::*;
+
+    const URL: &str = "https://example.invalid/profile.png";
+    let path = PathBuf::from("profile.png");
+    let staged = |url: &str| StagedAsset {
+        role: "cover".into(),
+        name: "profile.png".into(),
+        url: Some(url.into()),
+        path: path.clone(),
+        mime_type: Some("image/png".into()),
+    };
+    let cases = [
+        ("一致", Some(URL), Some(staged(URL)), File),
+        (
+            "不一致",
+            Some(URL),
+            Some(staged("https://example.invalid/other.png")),
+            Rejected("プロフィールの画像の取得元が一致しません"),
+        ),
+        ("実体なし", Some(URL), None, Missing),
+        ("URL なし", None, None, Absent),
+        ("空文字", Some(""), None, Absent),
+        ("空白だけ", Some(" \t"), None, Absent),
+        (
+            "空文字と実体",
+            Some(""),
+            Some(staged("")),
+            Rejected("プロフィールの画像に取得元がありません"),
+        ),
+    ];
+
+    for (label, url, image, expected) in cases {
+        let result = profile_image("pixiv", "cover", "banner", url, image);
+        match expected {
+            Absent => assert!(matches!(result, Ok(None)), "{label}"),
+            Rejected(expected) => assert!(
+                matches!(result, Err(Error::Integrity(message)) if message == expected),
+                "{label}"
+            ),
+            File | Missing => {
+                let media = result.unwrap().expect(label);
+                assert_eq!(media.slot, "cover", "{label}");
+                assert_eq!(media.role, "banner", "{label}");
+                assert_eq!(
+                    media.source_key.as_deref(),
+                    Some("url:v1:pixiv:https://example.invalid/profile.png"),
+                    "{label}"
+                );
+                assert_eq!(media.source_url.as_deref(), Some(URL), "{label}");
+                assert_eq!(media.quality, "unknown", "{label}");
+                if matches!(expected, File) {
+                    assert_eq!(media.original_name, "profile.png", "{label}");
+                    assert_eq!(media.mime_type, "image/png", "{label}");
+                    assert!(
+                        matches!(media.bytes, Some(CaptureSource::File(file)) if file == path),
+                        "{label}"
+                    );
+                } else {
+                    assert_eq!(media.original_name, "cover", "{label}");
+                    assert_eq!(media.mime_type, "application/octet-stream", "{label}");
+                    assert!(media.bytes.is_none(), "{label}");
+                }
+            }
+        }
+    }
+}
+
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
@@ -240,6 +316,48 @@ fn unknown_fields_and_failed_image_downloads_preserve_known_values_but_known_rem
     assert_eq!(old_bytes, b"icon");
     library.verify().unwrap();
 }
+#[test]
+fn whitespace_only_image_url_preserves_the_saved_icon() {
+    let fixture = Fixture::new();
+    let library = Library::create(&fixture.0.join("shelf")).unwrap();
+    let mut value = data("作者");
+    let url = "https://example.invalid/icon.png";
+    value["iconUrl"] = json!(url);
+    let path = fixture.0.join("icon.png");
+    fs::write(&path, b"icon").unwrap();
+    let time = chrono::Utc::now().timestamp_millis();
+    let first = save(
+        &library,
+        begin(&library),
+        &value,
+        time,
+        vec![StagedAsset {
+            role: "icon".into(),
+            name: "icon.png".into(),
+            url: Some(url.into()),
+            path,
+            mime_type: Some("image/png".into()),
+        }],
+        true,
+    )
+    .unwrap();
+
+    value["iconUrl"] = json!(" \t");
+    let refresh = save(&library, begin(&library), &value, time + 1, vec![], true).unwrap();
+    assert_eq!(refresh.snapshot_id, first.snapshot_id);
+    assert!(library
+        .media_file(refresh.entity_id, refresh.snapshot_id, "icon")
+        .is_ok());
+    assert_eq!(
+        library
+            .source_entity_state(refresh.entity_id)
+            .unwrap()
+            .last_checked_at,
+        Some(time + 1)
+    );
+    library.verify().unwrap();
+}
+
 #[test]
 fn success_requires_an_original_response_and_matching_identity() {
     let fixture = Fixture::new();
