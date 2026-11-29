@@ -599,7 +599,11 @@ impl std::ops::DerefMut for ExclusiveWriter {
 impl Drop for ExclusiveWriter {
     fn drop(&mut self) {
         // Drop the Tantivy filesystem lock before waking an ordinary writer.
-        self.writer.take();
+        // 走っている統合があれば終わるのを待つ（`retire_writer`）。tantivy の書き手は
+        // Drop で統合を止めるよう印を立てるだけで、統合のスレッドは待たない。
+        if let Some(writer) = self.writer.take() {
+            retire_writer(writer);
+        }
         let mut state = self.runtime.writer_state.lock();
         state.exclusive = false;
         self.runtime.writer_available.notify_all();
@@ -664,10 +668,16 @@ fn acquire_bulk_writer(
     memory_budget: usize,
 ) -> Result<ExclusiveWriter, String> {
     exclusive_writer(runtime, || {
-        runtime
+        let writer = runtime
             .index
             .writer_with_num_threads(threads, memory_budget)
-            .map_err(|e| format!("Tantivy bulk writer creation failed: {e}"))
+            .map_err(|e| format!("Tantivy bulk writer creation failed: {e}"))?;
+        // まとめて書いたあとは呼び手が `optimize_segments` で一つにする。途中の自動の
+        // 統合はその前の無駄な仕事で、しかも書き手を手放すたびに打ち切られる。打ち切られた
+        // 統合はスレッドの中で書き続けるので、直後に場所を消すと「空でない」（os error 145）
+        // で落ちていた。
+        writer.set_merge_policy(Box::new(tantivy::merge_policy::NoMergePolicy));
+        Ok(writer)
     })
 }
 
@@ -784,8 +794,9 @@ impl BulkWriter {
 
 /// 少しずつの同期の書き込み。使い回す書き手で一度に確定する。
 ///
-/// 排他の書き手（`bulk_writer`）は使い終わると捨てるので、確定と同時に始まった統合が
-/// 毎回打ち切られる。使い回す書き手なら、統合は次の保存をまたいで最後まで走る。
+/// 排他の書き手（`bulk_writer`）は自動の統合をせず、まとめたあとの `optimize_segments`
+/// に任せる。少しずつの保存でそれを使うとセグメントが保存の数だけたまる。使い回す
+/// 書き手なら、統合は次の保存をまたいで最後まで走る。
 pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), String> {
     if docs.is_empty() {
         return Ok(());
@@ -2286,5 +2297,96 @@ mod scan_tolerant_directory_tests {
         let _ = std::fs::remove_dir_all(&root);
         written.expect("掴まれているあいだ待ってから書ける");
         assert_eq!(read.unwrap(), b"second");
+    }
+}
+
+#[cfg(test)]
+mod exclusive_writer_merge_tests {
+    use super::*;
+
+    struct TempRoot(PathBuf);
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let storage = self.0.join("downloads");
+            release_runtime(&storage);
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp_storage() -> (TempRoot, PathBuf) {
+        let root =
+            std::env::temp_dir().join(format!("piep_exclusive_merge_{}", rand::random::<u32>()));
+        let storage = root.join("downloads");
+        std::fs::create_dir_all(&storage).unwrap();
+        (TempRoot(root), storage)
+    }
+
+    fn document(download_id: i64) -> TantivyIndexDocument {
+        TantivyIndexDocument {
+            download_id,
+            source: "pixiv".into(),
+            source_id: download_id.to_string(),
+            source_url: String::new(),
+            title: format!("題名{download_id}"),
+            author_name: "作者".into(),
+            author_id: "1".into(),
+            tags: String::new(),
+            tag_list: Vec::new(),
+            series_title: String::new(),
+            excerpt: String::new(),
+            body: "本文".into(),
+            published_at: String::new(),
+            downloaded_at: String::new(),
+            favorite: false,
+            watch_updates: false,
+            asset_kinds: String::new(),
+            text_length: 2,
+        }
+    }
+
+    const SEGMENTS: usize = 10;
+
+    /// 一括の書き手は自動で統合しない。手放した後に統合のスレッドが残らない。
+    #[test]
+    fn a_bulk_writer_leaves_no_merge_behind() {
+        let (_guard, storage) = temp_storage();
+        let mut writer = bulk_writer(&storage).unwrap();
+        for id in 1..=SEGMENTS as i64 {
+            writer
+                .upsert(prepare_document(&storage, &document(id)).unwrap())
+                .unwrap();
+            writer.commit().unwrap();
+        }
+        drop(writer);
+        assert_eq!(searchable_segment_count(&storage).unwrap(), SEGMENTS);
+        // 統合の書きかけが無いので、すぐに場所ごと消せる。
+        release_runtime(&storage);
+        std::fs::remove_dir_all(storage.join(INDEX_DIR_NAME)).unwrap();
+    }
+
+    /// 排他の書き手は、走っている統合が終わってから手放す。打ち切ると統合の結果を捨て、
+    /// 統合のスレッドは手放した後も書き続ける。手放した後に場所を消しても落ちない。
+    #[test]
+    fn an_exclusive_writer_finishes_its_merges_before_letting_go() {
+        let (_guard, storage) = temp_storage();
+        let runtime = runtime(&storage).unwrap();
+        let mut writer = exclusive_writer(&runtime, || {
+            runtime
+                .index
+                .writer(ORDINARY_WRITER_MEMORY_BUDGET)
+                .map_err(|e| e.to_string())
+        })
+        .unwrap();
+        for id in 1..=SEGMENTS as i64 {
+            let prepared = prepare_document(&storage, &document(id)).unwrap();
+            writer.add_document(prepared.document).unwrap();
+            writer.commit().unwrap();
+        }
+        drop(writer);
+        // 既定の方針は 8 つ以上の小さなセグメントを一つにまとめる。その結果が残っている。
+        assert!(searchable_segment_count(&storage).unwrap() < SEGMENTS);
+        release_runtime(&storage);
+        std::fs::remove_dir_all(storage.join(INDEX_DIR_NAME)).unwrap();
     }
 }
