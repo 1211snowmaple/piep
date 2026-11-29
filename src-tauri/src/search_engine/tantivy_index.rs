@@ -17,8 +17,8 @@ use tantivy::tokenizer::{
     LowerCaser, RemoveLongFilter, TextAnalyzer, Token, TokenStream, Tokenizer,
 };
 use tantivy::{
-    Directory, Index, IndexReader, IndexSettings, IndexWriter, ReloadPolicy, TantivyDocument,
-    TantivyError, Term,
+    Directory, Index, IndexReader, IndexSettings, IndexWriter, ReloadPolicy, Searcher,
+    TantivyDocument, TantivyError, Term,
 };
 
 use url::Url;
@@ -29,6 +29,7 @@ use super::normalization::{
 use super::text::{parse_search_query, ParsedSearchQuery, SearchDocument, SearchTerm};
 
 const INDEX_DIR_NAME: &str = "search-index";
+const META_FILE_NAME: &str = "meta.json";
 const MARKER: &str = "library-generation";
 // v4 drops the body field that duplicated the body n-grams verbatim, stops
 // storing the derived forms that are only ever matched against, and no longer
@@ -47,16 +48,42 @@ const INDEX_VERSION_DIR: &str = "v6";
 const TOKENIZER_NAME: &str = "default";
 
 static RUNTIMES: OnceLock<Mutex<HashMap<PathBuf, Arc<TantivyRuntime>>>> = OnceLock::new();
+#[cfg(test)]
+thread_local! {
+    static WATCH_REGISTRATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 #[cfg(not(test))]
 static WRITER_REAPER_STARTED: OnceLock<()> = OnceLock::new();
 
 struct TantivyRuntime {
     index: Index,
     reader: IndexReader,
+    meta_revision: Arc<AtomicU64>,
+    reader_revision: Mutex<u64>,
     fields: TantivyFields,
     writer_state: Mutex<WriterState>,
     writer_available: Condvar,
     content_generation: AtomicU64,
+}
+
+impl TantivyRuntime {
+    fn refresh_reader(&self) -> tantivy::Result<()> {
+        // 確定後と検索開始時の読み直しを直列化する。再読み込み中にも統合は
+        // 進めるので、読み直す前に見た番号までを反映済みとする。
+        let mut loaded = self.reader_revision.lock();
+        let published = self.meta_revision.load(AtomicOrdering::Acquire);
+        if *loaded != published {
+            self.reader.reload()?;
+            *loaded = published;
+        }
+        Ok(())
+    }
+
+    fn searcher(&self) -> Result<Searcher, String> {
+        self.refresh_reader()
+            .map_err(|error| format!("Tantivy reader reload failed: {error}"))?;
+        Ok(self.reader.searcher())
+    }
 }
 
 struct WriterState {
@@ -197,7 +224,7 @@ pub(crate) fn invalidate_generation(storage_dir: &Path) -> std::io::Result<()> {
     }
 }
 
-fn ensure_index(storage_dir: &Path) -> Result<Index, String> {
+fn ensure_index(storage_dir: &Path) -> Result<(Index, Arc<AtomicU64>), String> {
     let index_root = storage_dir.join(INDEX_DIR_NAME);
     let index_dir = index_root.join(INDEX_VERSION_DIR);
     std::fs::create_dir_all(&index_dir)
@@ -205,24 +232,30 @@ fn ensure_index(storage_dir: &Path) -> Result<Index, String> {
 
     let directory = ScanTolerantDirectory::open(&index_dir)?;
     let schema = build_schema();
-    let index = match Index::open(directory) {
+    let meta_revision = directory.meta_revision.clone();
+    let index = match Index::open(directory.clone()) {
         Ok(index) if index.schema() == schema => index,
         Ok(_) | Err(TantivyError::DataCorruption(_)) => {
-            reset_index_dir(storage_dir, &index_dir, schema)?
+            reset_index_dir(storage_dir, &index_dir, directory, schema)?
         }
         Err(TantivyError::OpenReadError(OpenReadError::FileDoesNotExist(path)))
-            if path == Path::new("meta.json") =>
+            if path == Path::new(META_FILE_NAME) =>
         {
-            reset_index_dir(storage_dir, &index_dir, schema)?
+            reset_index_dir(storage_dir, &index_dir, directory, schema)?
         }
         Err(error) => return Err(format!("全文索引を開けません: {error}")),
     };
     register_tokenizer(&index)?;
     remove_obsolete_index_versions(&index_root);
-    Ok(index)
+    Ok((index, meta_revision))
 }
 
-fn reset_index_dir(storage_dir: &Path, index_dir: &Path, schema: Schema) -> Result<Index, String> {
+fn reset_index_dir(
+    storage_dir: &Path,
+    index_dir: &Path,
+    directory: ScanTolerantDirectory,
+    schema: Schema,
+) -> Result<Index, String> {
     // 削除が途中で失敗しても、次の同期では以前の文書を索引済みとみなさない。
     invalidate_generation(storage_dir)
         .map_err(|error| format!("全文索引の世代を無効にできません: {error}"))?;
@@ -233,7 +266,6 @@ fn reset_index_dir(storage_dir: &Path, index_dir: &Path, schema: Schema) -> Resu
     }
     std::fs::create_dir_all(index_dir)
         .map_err(|error| format!("全文索引のフォルダーを作成できません: {error}"))?;
-    let directory = ScanTolerantDirectory::open(index_dir)?;
     Index::create(directory, schema, IndexSettings::default())
         .map_err(|error| format!("全文索引を作成できません: {error}"))
 }
@@ -280,12 +312,16 @@ const ATOMIC_WRITE_RETRY_BUDGET: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug)]
 struct ScanTolerantDirectory {
     inner: MmapDirectory,
+    meta_revision: Arc<AtomicU64>,
 }
 
 impl ScanTolerantDirectory {
     fn open(index_dir: &Path) -> Result<Self, String> {
         MmapDirectory::open(index_dir)
-            .map(|inner| Self { inner })
+            .map(|inner| Self {
+                inner,
+                meta_revision: Arc::default(),
+            })
             .map_err(|e| format!("Tantivy index directory open failed: {e}"))
     }
 }
@@ -309,6 +345,9 @@ impl Directory for ScanTolerantDirectory {
         let mut backoff = Duration::from_millis(1);
         loop {
             let Err(error) = self.inner.atomic_write(path, data) else {
+                if path == Path::new(META_FILE_NAME) {
+                    self.meta_revision.fetch_add(1, AtomicOrdering::Release);
+                }
                 // 上限まで待てるので黙って通る。長く掴まれたことは記録に残す。
                 let waited = started.elapsed();
                 if waited >= Duration::from_secs(1) {
@@ -356,8 +395,12 @@ impl Directory for ScanTolerantDirectory {
         self.inner.acquire_lock(lock)
     }
 
-    fn watch(&self, callback: WatchCallback) -> tantivy::Result<WatchHandle> {
-        self.inner.watch(callback)
+    fn watch(&self, _callback: WatchCallback) -> tantivy::Result<WatchHandle> {
+        #[cfg(test)]
+        WATCH_REGISTRATIONS.set(WATCH_REGISTRATIONS.get() + 1);
+        Err(TantivyError::InvalidArgument(
+            "全文索引の読み手はファイル監視を使いません".to_string(),
+        ))
     }
 }
 
@@ -376,17 +419,22 @@ fn runtime(storage_dir: &Path) -> Result<Arc<TantivyRuntime>, String> {
         return Ok(runtime);
     }
 
-    let index = ensure_index(storage_dir)?;
+    let (index, meta_revision) = ensure_index(storage_dir)?;
     let schema = index.schema();
     let fields = fields(&schema)?;
+    let reader_revision = meta_revision.load(AtomicOrdering::Acquire);
+    // 監視を止めても既に起動したコールバックは残り、索引を消している途中で
+    // .tantivy-meta.lock を作り直せる。読み直しは呼び出し元の処理中に行う。
     let reader = index
         .reader_builder()
-        .reload_policy(ReloadPolicy::OnCommitWithDelay)
+        .reload_policy(ReloadPolicy::Manual)
         .try_into()
         .map_err(|e| format!("Tantivy reader creation failed: {}", e))?;
     let runtime = Arc::new(TantivyRuntime {
         index,
         reader,
+        meta_revision,
+        reader_revision: Mutex::new(reader_revision),
         fields,
         writer_state: Mutex::new(WriterState {
             ordinary: None,
@@ -417,21 +465,17 @@ fn start_writer_reaper() {
                     .map(|runtimes| runtimes.lock().values().cloned().collect::<Vec<_>>())
                     .unwrap_or_default();
                 for runtime in runtimes {
-                    let removed = {
-                        let mut state = runtime.writer_state.lock();
-                        if state.exclusive
-                            || state.ordinary.is_none()
-                            || state.last_used.elapsed() < ORDINARY_WRITER_IDLE_TIMEOUT
-                        {
-                            None
-                        } else {
-                            state.ordinary.take()
-                        }
-                    };
-                    if let Some(removed) = removed {
-                        // 走っている統合を終わらせてから手放す。WriterState を放してから
-                        // 待つので、そのあいだに来た保存は新しい書き手で進む。
+                    let mut state = runtime.writer_state.lock();
+                    if state.exclusive || state.last_used.elapsed() < ORDINARY_WRITER_IDLE_TIMEOUT {
+                        continue;
+                    }
+                    if let Some(removed) = state.ordinary.take() {
+                        // 書き手を取り出すだけで場所を空けたことにしない。統合中に
+                        // 次の書き手を開いたり、索引を削除したりするのを防ぐ。
                         retire_writer(removed);
+                        if let Err(error) = runtime.refresh_reader() {
+                            log::warn!("全文索引の統合後に読み手を更新できません: {error}");
+                        }
                         log::info!("5分間使われていない全文索引writerを解放しました");
                     }
                 }
@@ -445,22 +489,14 @@ fn start_writer_reaper() {
 #[cfg(test)]
 fn start_writer_reaper() {}
 
-/// Drops the cached runtime for a storage directory.
-///
-/// `RUNTIMES` keeps every runtime it ever built until the process exits, and
-/// each one owns an `IndexWriter` with a 64 MB arena plus its merge threads and
-/// an `IndexReader` whose `meta.json` poller is a thread of its own. That is
-/// one set per storage directory: one in the app, but one per test in the test
-/// binary, which by the end of a run meant dozens of live writers and pollers
-/// with nothing left to index.
+/// 保存場所に対応する全文索引をキャッシュから外す。
 ///
 /// 書き手は統合が終わるのを待ってから手放す（`retire_writer`）。tantivy の書き手は
 /// Drop で統合に「やめろ」の印を立てるだけで、走っている統合は待たない。待たずに
 /// 返すと、統合がまだ新しいセグメントを書いているうちに呼び手が場所を消し、
 /// `remove_dir_all` が「空でない」（os error 145）で落ちた。統合の結果も捨てていた。
 ///
-/// mmap は `remove_dir_all` の妨げにならない。妨げになるのは SQLite なので、試験は
-/// 先に `Database` を閉じる。
+/// 呼び出し元が保持する実行中の読み手や排他の書き手は、呼び出し元で手放す。
 ///
 /// 単独サーバーは本棚の DB を入れ替えるときにも、ここで書き手を手放す。
 pub(crate) fn release_runtime(storage_dir: &Path) {
@@ -519,9 +555,8 @@ fn with_ordinary_writer<T>(
     let result = operation(state.ordinary.as_mut().expect("writer initialized"));
     state.last_used = Instant::now();
     if result.is_err() {
-        // A failed add/commit may leave uncommitted state. Dropping the writer
-        // is the safest rollback boundary; the next operation recreates it.
-        state.ordinary.take();
+        // 未確定の変更を捨てる場合も、進行中の統合が終わるまで次の書き手に渡さない。
+        retire_writer(state.ordinary.take().expect("writer initialized"));
     }
     result
 }
@@ -773,8 +808,7 @@ impl BulkWriter {
             .content_generation
             .fetch_add(1, AtomicOrdering::AcqRel);
         self.runtime
-            .reader
-            .reload()
+            .refresh_reader()
             .map_err(|e| format!("Tantivy reader reload failed: {e}"))?;
         self.uncommitted = 0;
         Ok(())
@@ -825,8 +859,7 @@ pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), St
             .content_generation
             .fetch_add(1, AtomicOrdering::AcqRel);
         runtime
-            .reader
-            .reload()
+            .refresh_reader()
             .map_err(|e| format!("Tantivy reader reload failed: {e}"))?;
         Ok(())
     })
@@ -855,8 +888,7 @@ pub fn delete_documents(storage_dir: &Path, download_ids: &[i64]) -> Result<(), 
             .content_generation
             .fetch_add(1, AtomicOrdering::AcqRel);
         runtime
-            .reader
-            .reload()
+            .refresh_reader()
             .map_err(|e| format!("Tantivy reader reload failed: {e}"))?;
         Ok(())
     })
@@ -930,6 +962,10 @@ fn merge_down(
     let mut writer = Some(writer);
     hold_merges(&mut writer)?;
     if before <= 1 {
+        // 排他を取るまでに自動の統合が終わっていれば、先に古いマップを手放す。
+        runtime
+            .refresh_reader()
+            .map_err(|e| format!("Tantivy reader reload before collection failed: {e}"))?;
         // A prior merge can leave obsolete files temporarily undeletable on
         // Windows while another reader still owns an mmap. Even when no merge
         // is needed, an explicit optimization must retry that safe cleanup.
@@ -1018,8 +1054,7 @@ fn merge_down(
     }
 
     runtime
-        .reader
-        .reload()
+        .refresh_reader()
         .map_err(|e| format!("Tantivy reader reload after merge failed: {e}"))?;
     if let Err(error) = optimizing_writer(&mut writer)?
         .garbage_collect_files()
@@ -1061,7 +1096,7 @@ pub fn prune_missing_documents(
     alive: &std::collections::HashSet<i64>,
 ) -> Result<usize, String> {
     let runtime = runtime(storage_dir)?;
-    let searcher = runtime.reader.searcher();
+    let searcher = runtime.searcher()?;
     let field = runtime.fields.download_id;
     let mut orphans: Vec<i64> = Vec::new();
     for reader in searcher.segment_readers() {
@@ -1102,8 +1137,7 @@ pub fn prune_missing_documents(
             .content_generation
             .fetch_add(1, AtomicOrdering::AcqRel);
         runtime
-            .reader
-            .reload()
+            .refresh_reader()
             .map_err(|e| format!("Tantivy orphan prune reload failed: {e}"))?;
         Ok(())
     })?;
@@ -1128,7 +1162,7 @@ where
         return Ok(0);
     }
     let runtime = runtime(storage_dir)?;
-    let searcher = runtime.reader.searcher();
+    let searcher = runtime.searcher()?;
     let mut parser = QueryParser::for_index(&runtime.index, search_fields(&runtime.fields));
     configure_field_boosts(&mut parser, &runtime.fields);
     let parsed_query = parse_search_query(query);
@@ -1456,7 +1490,7 @@ pub fn load_document(
 ) -> Result<Option<SearchDocument>, String> {
     let runtime = runtime(storage_dir)?;
     let fields = runtime.fields;
-    let searcher = runtime.reader.searcher();
+    let searcher = runtime.searcher()?;
     let term = Term::from_field_u64(fields.download_id, download_id as u64);
     let query = tantivy::query::TermQuery::new(term, tantivy::schema::IndexRecordOption::Basic);
     let top_docs = searcher
@@ -2335,6 +2369,35 @@ mod exclusive_writer_merge_tests {
     }
 
     const SEGMENTS: usize = 10;
+
+    #[test]
+    fn an_index_reader_does_not_register_a_background_reload() {
+        let (_guard, storage) = temp_storage();
+        let registrations = WATCH_REGISTRATIONS.get();
+        ensure_available(&storage).unwrap();
+        // 登録だけを同期的に確かめ、監視スレッドが動く時刻に試験を依存させない。
+        assert_eq!(WATCH_REGISTRATIONS.get(), registrations);
+    }
+
+    #[test]
+    fn a_searcher_refreshes_after_an_automatic_merge() {
+        let (_guard, storage) = temp_storage();
+        let runtime = runtime(&storage).unwrap();
+        let mut writer = exclusive_writer(&runtime, || optimize_writer(&runtime)).unwrap();
+        for id in 1..=SEGMENTS as i64 {
+            let prepared = prepare_document(&storage, &document(id)).unwrap();
+            writer.add_document(prepared.document).unwrap();
+            writer.commit().unwrap();
+        }
+        drop(writer);
+
+        // 確定時の明示的な読み直しを通さず、検索時に統合後のセグメントが見えることを確かめる。
+        let merged_segments = searchable_segment_count(&storage).unwrap();
+        assert!(merged_segments < SEGMENTS);
+        let searcher = runtime.searcher().unwrap();
+        assert_eq!(searcher.segment_readers().len(), merged_segments);
+        assert_eq!(searcher.num_docs(), SEGMENTS as u64);
+    }
 
     /// 一括の書き手は自動で統合しない。手放した後に統合のスレッドが残らない。
     #[test]

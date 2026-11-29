@@ -1,17 +1,15 @@
 // インストーラーに出す絵を、ロゴから起こす。
 //
-// Tauri のひな型のままだと、NSIS も WiX も**汎用の絵**を出す。アイコンは
+// Tauri のひな型のままだと、NSIS は**汎用の絵**を出す。アイコンは
 // 作ってあるのに、入れるときの画面にはどこにも出てこない。ここで作るのは
-// 次の4枚で、寸法は入れ物（NSIS / WiX）が決めている。
+// 次の2枚で、寸法は NSIS が決めている。
 //
 //   nsis-header.bmp    150x57    2ページ目以降の右上に出る帯
 //   nsis-sidebar.bmp   164x314   最初と最後のページの左側
-//   wix-banner.bmp     493x58    2ページ目以降の上の帯
-//   wix-dialog.bmp     493x312   最初と最後のページの背景
 //
 // SVG をそのまま貼って Chromium で撮る。文字を画像に焼くのではなく、
 // **アウトライン化済みのロゴをそのまま拡大縮小する**ので、どの寸法でも
-// 線の太さの比が崩れない。撮ったあと BMP へ変換する（どちらの入れ物も
+// 線の太さの比が崩れない。撮ったあと BMP へ変換する（NSIS は
 // BMP しか受け付けない）。
 //
 // 語標（`piep_lockup.svg`）だけを使う。しるしはその中に入っているので、
@@ -76,34 +74,6 @@ const pages = [
                   display:flex;align-items:center;justify-content:flex-end;padding-right:12px">
         ${inline(lockup, 96)}
       </div>`,
-  },
-  {
-    name: "wix-banner",
-    width: 493,
-    height: 58,
-    body: `
-      <div style="width:493px;height:58px;background:${PAPER};position:relative;
-                  display:flex;align-items:center;padding-left:16px">
-        ${inline(lockup, 104)}
-        <div style="position:absolute;right:0;top:0;bottom:0;width:6px;background:${BLUE}"></div>
-      </div>`,
-  },
-  {
-    name: "wix-dialog",
-    width: 493,
-    height: 312,
-    // 最初と最後の頁の地。**WiX はこの絵の上に文字を重ねる。** 標準の
-    // WixUI では題と説明が x=135 から始まるので、濃い帯はそこへ届かせない。
-    // 届かせると、白い文字ではなく黒い文字が濃い地に乗って読めなくなる。
-    body: `
-      <div style="width:493px;height:312px;background:${PAPER};position:relative;overflow:hidden">
-        <div style="position:absolute;left:0;top:0;bottom:0;width:126px;background:${INK};
-                    overflow:hidden;display:flex;align-items:center;justify-content:center;padding:0 11px">
-          <div style="position:absolute;left:-74px;bottom:-92px;width:220px;height:220px;
-                      border-radius:50%;background:${BLUE};opacity:.12"></div>
-          <div style="position:relative">${inline(lockup, 100)}</div>
-        </div>
-      </div>`, 
   },
 ];
 
