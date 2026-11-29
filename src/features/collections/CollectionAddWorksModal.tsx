@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Badge, Button, Chip, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
@@ -88,13 +88,15 @@ export function CollectionAddWorksModal({
     return null;
   }, [collection.members]);
 
-  useEffect(() => {
-    if (!opened) return;
+  const resetOnOpen = useEffectEvent(() => {
     setSelected(new Map());
     setQuery("");
     // 手がかりの強い順に既定を決める。何も無ければ最近保存した順。
     setScope(authors.length > 0 ? "authors" : sharedTags.length > 0 ? "tags" : "recent");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // 開いたときだけ初期化し、表示中に手がかりが更新されても選択や入力を保つ。
+  useEffect(() => {
+    if (opened) resetOnOpen();
   }, [opened]);
 
   const params = useMemo<SearchParams>(() => {

@@ -973,10 +973,9 @@ mod tests {
         assert!(!request.contains("六。"));
     }
 
-    /// 手元の推論サーバーと実作品で通しを試す。普段は走らない。
-    /// PIEP_LIVE_LLM=http://127.0.0.1:8080/v1 PIEP_LIVE_BODY=本文.txt PIEP_LIVE_OUT=結果.json
+    /// PIEP_LIVE_MODEL・PIEP_LIVE_TITLE・PIEP_LIVE_CONTEXT は必要に応じて指定する。
     #[tokio::test]
-    #[ignore]
+    #[ignore = "ローカル推論の通し確認（PIEP_LIVE_LLM にローカルの API URL、PIEP_LIVE_BODY に本文ファイル、PIEP_LIVE_OUT に出力先を指定）"]
     async fn live_grounded_note_against_a_local_server() {
         let base_url = std::env::var("PIEP_LIVE_LLM").expect("PIEP_LIVE_LLM");
         let body =

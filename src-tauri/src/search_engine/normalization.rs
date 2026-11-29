@@ -599,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "measurement harness, run with --ignored --nocapture"]
+    #[ignore = "合成本文の前処理時間を測る（辞書を組み込んだビルドで --ignored --nocapture を指定）"]
     fn measure_body_preparation() {
         use std::time::Instant;
         // Real prose keeps introducing new vocabulary, so the deduplication set

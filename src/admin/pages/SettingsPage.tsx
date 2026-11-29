@@ -12,8 +12,9 @@ import { Card, PageHead, showFailure, useReauth, useStatus } from "../shared";
 function NameCard() {
   const status = useStatus();
   const client = useQueryClient();
+  const serverName = status.data?.serverName;
   const [name, setName] = useState("");
-  useEffect(() => { if (status.data) setName(status.data.serverName); }, [status.data?.serverName]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (serverName !== undefined) setName(serverName); }, [serverName]);
   const save = async () => {
     try {
       await adminApi.setServerName(name);
@@ -70,7 +71,7 @@ function RestartDialog({ restart, onDone }: { restart: { startedAt: string | nul
     };
     void poll();
     return () => { stopped = true; };
-  }, [restart]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, restart]);
   const waiting = state === "waiting" || state === "slow";
   return (
     <Modal opened={restart !== null} onClose={onDone} withCloseButton={!waiting || Boolean(restart?.moveTo)} closeOnClickOutside={false} closeOnEscape={!waiting} title="サーバーの再起動">
@@ -107,12 +108,13 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
   const status = useStatus();
   const { confirmed } = useReauth();
   const base = state.saved ?? state.running;
-  const [draft, setDraft] = useState<ConnectionDraft>(() => draftConnection(base, state.localAdminAddress));
+  const [draft, setDraft] = useState<ConnectionDraft>(() => draftConnection(base));
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [restart, setRestart] = useState<{ startedAt: string | null; expected: Connection; moveTo: string | null } | null>(null);
-  useEffect(() => { setDraft(draftConnection(base, state.localAdminAddress)); }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setDraft(draftConnection(base)); }, [base]);
   const set = (patch: Partial<ConnectionDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const adminListen = draft.adminListen ?? state.localAdminAddress;
   const next = useMemo(() => toConnection(draft, state.localAdminAddress), [draft, state.localAdminAddress]);
   const place = adminPlace(next);
   // 名前で開いていることもあるので、ブラウザのアドレスではなく今の設定の場所と比べる。
@@ -122,12 +124,12 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
     return target !== runningPlace ? target : null;
   };
   const moves = (place?.url ?? null) !== runningPlace;
-  const dirty = !sameDraft(draft, draftConnection(base, state.localAdminAddress)) || draft.cert.trim() !== "" || draft.key.trim() !== "";
+  const dirty = !sameDraft(draft, draftConnection(base)) || draft.cert.trim() !== "" || draft.key.trim() !== "";
   const waitingRestart = state.saved !== null && !sameConnection(state.saved, state.running);
 
   const change = (): ConnectionChange => ({
     listen: draft.listen.trim(),
-    adminListen: draft.split ? draft.adminListen.trim() : null,
+    adminListen: draft.split ? adminListen.trim() : null,
     publicUrl: draft.publicUrl.trim(),
     tls: draft.tls,
     cert: draft.tls === "files" ? draft.cert.trim() || null : null,
@@ -223,7 +225,7 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
                 placeholder={state.localAdminAddress}
                 maw={360}
                 ml={54}
-                value={draft.adminListen}
+                value={adminListen}
                 onChange={(event) => set({ adminListen: event.currentTarget.value })}
               />
             )}
@@ -252,7 +254,7 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
           {problem && <Alert color="red" variant="light">{problem}</Alert>}
           <Group justify="flex-start" gap="sm">
             <Button type="submit" loading={pending} disabled={!dirty}>{state.restartable ? "保存して再起動" : "保存"}</Button>
-            <Button variant="default" disabled={!dirty || pending} onClick={() => { setDraft(draftConnection(base, state.localAdminAddress)); setProblem(null); }}>元に戻す</Button>
+            <Button variant="default" disabled={!dirty || pending} onClick={() => { setDraft(draftConnection(base)); setProblem(null); }}>元に戻す</Button>
           </Group>
           {!state.restartable && <Text size="sm" c="dimmed">このサーバーは install で置いていないので、画面からは再起動できません。保存したあと、サーバーの PCで動かし直してください。</Text>}
         </Stack>
@@ -264,7 +266,7 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
 
 /** 書きかけの設定。管理画面の場所の決め方はサーバーの `local_admin` と同じ。 */
 function toConnection(draft: ConnectionDraft, localAdminAddress: string): Connection {
-  const adminListen = draft.split && draft.adminListen.trim() ? draft.adminListen.trim() : null;
+  const adminListen = draft.split ? (draft.adminListen ?? localAdminAddress).trim() || null : null;
   const publicUrl = draft.publicUrl.trim() || null;
   const listen = draft.listen.trim();
   const port = (address: string) => address.slice(address.lastIndexOf(":") + 1);
@@ -275,7 +277,7 @@ function toConnection(draft: ConnectionDraft, localAdminAddress: string): Connec
 function sameDraft(a: ConnectionDraft, b: ConnectionDraft): boolean {
   return a.listen.trim() === b.listen.trim()
     && a.split === b.split
-    && (!a.split || a.adminListen.trim() === b.adminListen.trim())
+    && (!a.split || a.adminListen?.trim() === b.adminListen?.trim())
     && a.publicUrl.trim() === b.publicUrl.trim()
     && a.tls === b.tls;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Alert, Button, Loader, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
 import { PiepLockup } from "@/components/PiepLockup";
 import { adminApi, ApiFailure, failureMessage } from "./api";
@@ -203,6 +203,9 @@ export function EntryCard({ onDone, hasAccount, notice }: { onDone: () => void; 
 /** 券が付いて開かれたときの入口。 */
 export function TicketEntry({ ticket, onDone, onInvalid }: { ticket: string; onDone: () => void; onInvalid: (message: string) => void }) {
   const [state, setState] = useState<TicketState | null>(null);
+  const finish = useEffectEvent(() => onDone());
+  const reject = useEffectEvent((message: string) => onInvalid(message));
+  // 券は一度きりなので、通知先が変わっても使い直さない。
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -214,18 +217,16 @@ export function TicketEntry({ ticket, onDone, onInvalid }: { ticket: string; onD
           return;
         }
         await adminApi.useTicket(ticket);
-        if (live) onDone();
+        if (live) finish();
       } catch (error) {
-        if (live) onInvalid(failureMessage(error));
+        if (live) reject(failureMessage(error));
       }
     })();
     return () => { live = false; };
-    // 券は一度きりなので、開いたときに一度だけ読む。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ticket]);
   return (
     <EntryFrame>
-      {state ? <SetupForm ticket={state} onDone={onDone} /> : <Stack align="center" gap="sm" py="xl"><Loader size="sm" /><Text size="sm" c="dimmed">リンクを確かめています</Text></Stack>}
+      {state?.ticket === ticket ? <SetupForm ticket={state} onDone={onDone} /> : <Stack align="center" gap="sm" py="xl"><Loader size="sm" /><Text size="sm" c="dimmed">リンクを確かめています</Text></Stack>}
     </EntryFrame>
   );
 }
