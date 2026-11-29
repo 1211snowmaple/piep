@@ -52,7 +52,7 @@ export interface ReadingPosition {
 /**
  * 読書位置を憶える作品。棚の作品は UUID、ブラウザーのプレビューの見本は "101" のような数字の文字列。
  */
-export type ReadingWorkKey = string;
+type ReadingWorkKey = string;
 
 const PREVIEW_WORK_ID = /^[1-9][0-9]*$/;
 

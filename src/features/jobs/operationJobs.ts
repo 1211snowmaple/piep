@@ -13,9 +13,9 @@ export type OperationStatus =
   | "failed"
   | "paused"
   | "interrupted";
-export type OperationLogLevel = "info" | "success" | "warn" | "error";
+type OperationLogLevel = "info" | "success" | "warn" | "error";
 
-export interface OperationLog {
+interface OperationLog {
   id: string;
   level: OperationLogLevel;
   message: string;
@@ -40,7 +40,7 @@ export interface OperationJob {
   externalJobId?: string | null;
 }
 
-export interface StartOperationOptions {
+interface StartOperationOptions {
   kind: OperationKind;
   label: string;
   detail?: string | null;

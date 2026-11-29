@@ -19,7 +19,7 @@ import type { AssetEntry, EditorDocument, WorkBlock, WorkBlockInput, WorkEditRev
  */
 
 /** 編集画面の画像。棚の画像は `shelfFile`（ファイルの識別子）で引く。 */
-export type EditorAsset = AssetEntry & { shelfFile?: string; imageSelection?: string };
+type EditorAsset = AssetEntry & { shelfFile?: string; imageSelection?: string };
 
 /** 編集画面の画像の URL。棚の画像はファイルの識別子から、見本は埋め込みの URL から。 */
 export function editorAssetUrl(asset: EditorAsset): string | null {
@@ -27,7 +27,7 @@ export function editorAssetUrl(asset: EditorAsset): string | null {
 }
 
 /** 編集画面が使う作品の情報。 */
-export interface EditorWork {
+interface EditorWork {
   /** 読み手に見えている題（反映中の編集の題を含む）。 */
   title: string;
   source: string;
@@ -36,7 +36,7 @@ export interface EditorWork {
   authorName: string;
 }
 
-export type EditorRevisionHead = Pick<WorkEditRevision, "title" | "baseVersion">;
+type EditorRevisionHead = Pick<WorkEditRevision, "title" | "baseVersion">;
 
 export interface EditorDoc {
   work: EditorWork;

@@ -28,7 +28,7 @@ export function useStatusRecovery(error: unknown) {
   }, [client, error]);
 }
 
-export type WorkList = {
+type WorkList = {
   items: PcWork[];
   total: number | null;
   /** まだ何も出せない。 */
@@ -110,7 +110,7 @@ export function useAutoLoad(enabled: boolean, count: number, load: () => void) {
   return set;
 }
 
-export function NumberedPager({ page, pageCount, canGoNext, onPage, limitHint }: { page: number; pageCount: number; canGoNext: boolean; onPage: (page: number) => void; limitHint: boolean }) {
+function NumberedPager({ page, pageCount, canGoNext, onPage, limitHint }: { page: number; pageCount: number; canGoNext: boolean; onPage: (page: number) => void; limitHint: boolean }) {
   return <>
     <nav className="numbered-pager" aria-label="一覧のページ">
       <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>前へ</button>
@@ -125,7 +125,7 @@ export function WorkListSkeleton({ count = 6 }: { count?: number }) {
   return <div className="work-skeleton-grid" role="status" aria-label="読み込んでいます">{Array.from({ length: count }, (_, index) => <WorkCardSkeleton key={index} />)}</div>;
 }
 
-export function useSavedWorks(savedRevision: number) {
+function useSavedWorks(savedRevision: number) {
   return useQuery({ queryKey: ["offline-works", savedRevision], queryFn: listOfflineWorks, placeholderData: keepPreviousData, staleTime: Infinity }).data ?? [];
 }
 

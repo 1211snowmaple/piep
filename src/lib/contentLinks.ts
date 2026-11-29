@@ -40,7 +40,7 @@ async function resolveTarget(target: ContentLinkTarget): Promise<ResolvedLink> {
   }
 }
 
-export function contentLinkKey(target: ContentLinkTarget): string {
+function contentLinkKey(target: ContentLinkTarget): string {
   return target.kind === "work"
     ? `work:${target.source}:${target.sourceId}`
     : `${target.kind}:${target.source}:${target.sourceKey}`;

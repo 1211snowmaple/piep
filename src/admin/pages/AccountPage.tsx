@@ -10,7 +10,7 @@ import { relativeTime } from "../format";
 import { Card, Facts, PageHead, showFailure, useReauth } from "../shared";
 
 /** ブラウザの名前を読める形にする。正確さより見分けやすさを優先する。 */
-export function browserLabel(agent: string | null): string {
+function browserLabel(agent: string | null): string {
   if (!agent) return "不明なブラウザ";
   const browser = /Edg\//.test(agent) ? "Edge" : /Firefox\//.test(agent) ? "Firefox" : /Chrome\//.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "ブラウザ";
   const system = /Android/.test(agent) ? "Android" : /iPhone|iPad/.test(agent) ? "iOS" : /Windows/.test(agent) ? "Windows" : /Mac OS/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : null;

@@ -10,7 +10,7 @@ type OptionalShelf = typeof optionalLibraryShelves[number]["value"];
 type Visibility = Record<OptionalShelf, boolean>;
 const defaults: Visibility = { favorite: true, reading: true, revised: true, attention: true };
 
-export function normalizeLibrarySidebarVisibility(value: unknown): Visibility {
+function normalizeLibrarySidebarVisibility(value: unknown): Visibility {
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
   return Object.fromEntries(optionalLibraryShelves.map(({ value: key }) => [key, typeof input[key] === "boolean" ? input[key] : defaults[key]])) as Visibility;
 }

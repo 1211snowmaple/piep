@@ -10,12 +10,12 @@ export interface ServerDevice {
   readsShelf?: boolean;
 }
 
-export interface RemoteServerInfo {
+interface RemoteServerInfo {
   url: string;
   fingerprint: string | null;
 }
 
-export interface ServerSendProgress {
+interface ServerSendProgress {
   running: boolean;
   phase: string;
   filesTotal: number;
@@ -25,7 +25,7 @@ export interface ServerSendProgress {
   message: string | null;
 }
 
-export interface ServerLastSend {
+interface ServerLastSend {
   finishedAt: string | null;
   works: number | null;
   filesAdded: number | null;
@@ -56,7 +56,7 @@ export interface RemoteServerStatus {
   shelfPending?: boolean;
 }
 
-export interface RemoteServerUpdate {
+interface RemoteServerUpdate {
   auto: boolean;
   phase: { state: "idle" | "checking" | "waiting" | "applying"; version?: string };
   latest: string | null;

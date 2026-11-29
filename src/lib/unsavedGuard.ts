@@ -10,7 +10,7 @@ type Guard = () => boolean;
  * 中止もアクティビティから触れる。移動のたびに「失われるかもしれません」と
  * 訊くのは、事実でないうえ邪魔でしかない。閉じるときだけは本当に消える。
  */
-export type UnsavedGuardScope = "close" | "navigate";
+type UnsavedGuardScope = "close" | "navigate";
 
 const ALL_SCOPES: readonly UnsavedGuardScope[] = ["close", "navigate"];
 

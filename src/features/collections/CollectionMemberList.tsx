@@ -11,7 +11,7 @@ import type { ViewMode } from "@/lib/viewMode";
 import type { WorkCollectionMember } from "@/types/collections";
 
 /** 共通の見方をそのまま使う。束の中だけ別の好みを覚えない。 */
-export type MemberView = ViewMode;
+type MemberView = ViewMode;
 const INITIAL_MEMBER_RENDER = 120;
 
 interface MemberListProps {

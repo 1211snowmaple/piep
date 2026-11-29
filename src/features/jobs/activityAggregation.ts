@@ -21,7 +21,7 @@ export function compareActivityOrder(a: ActivityOrderKey, b: ActivityOrderKey): 
 }
 
 /** Whether a page-local operation is only the UI mirror of a durable save job. */
-export function isMirroredSaveOperation(
+function isMirroredSaveOperation(
   operation: OperationJob,
   updateJobs: UpdateJobSummary[],
 ): boolean {

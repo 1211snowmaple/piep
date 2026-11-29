@@ -2,10 +2,10 @@ import type { RevisionAsset, RevisionMetadata } from "@/services/workInspectionA
 import { parseDate } from "./format";
 
 export interface MetadataChange { label: string; before: string; after: string }
-export interface AssetChange { key: string; kind: string; change: "added" | "removed" | "changed" | "availability"; before?: RevisionAsset; after?: RevisionAsset }
+interface AssetChange { key: string; kind: string; change: "added" | "removed" | "changed" | "availability"; before?: RevisionAsset; after?: RevisionAsset }
 
 /** Preserve link destinations as well as visible prose when comparing captions. */
-export function captionText(html: string): string {
+function captionText(html: string): string {
   if (typeof DOMParser === "undefined") return html;
   const document = new DOMParser().parseFromString(html, "text/html");
   document.querySelectorAll("script,style").forEach((node) => node.remove());

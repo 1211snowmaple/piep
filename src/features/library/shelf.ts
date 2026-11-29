@@ -52,11 +52,6 @@ export function useShelfStatus(enabled: boolean) {
   });
 }
 
-/** 一覧を出せる状態か。語の検索は索引の同期が済むまで使えない（`ready` だけ）。 */
-export function shelfListable(status: ShelfState | undefined): boolean {
-  return status?.state === "ready" || status?.state === "indexing";
-}
-
 /**
  * 棚へ書いたあと、画面が持っている問い合わせを読み直させる。印・件数・絞り込みの結果が
  * どこに出ているかを一つずつ追わず、棚の状態のほかは全部古いことにする（今出ている画面だけが
@@ -116,7 +111,7 @@ function decodeShelfCursor(cursor: string | null | undefined): ShelfCursor | nul
 }
 
 /** 作者・シリーズの画面の一覧。棚の ID で、その作者・シリーズの作品に絞る。 */
-export interface ShelfEntityScope {
+interface ShelfEntityScope {
   person?: string | null;
   series?: string | null;
 }
@@ -235,7 +230,7 @@ export function shelfEntry(card: ShelfCard, match?: ShelfMatch, decoration?: She
   };
 }
 
-export type ShelfSearchResult = SearchResult;
+type ShelfSearchResult = SearchResult;
 
 /**
  * 一覧の一ページを棚から引く。一致した箇所と理由は、語の検索で一致があったときだけ
@@ -408,7 +403,7 @@ export async function searchShelfEntities(
 export type ShelfEntityFacet = EntityFacet & { shelf: true; watch: "watching" | "paused" | null };
 
 /** 一覧の一件を、カードが読む形にする。画像はファイルの識別子（`shelf: true`）。 */
-export function shelfEntityFacet(row: ShelfEntityRow): ShelfEntityFacet {
+function shelfEntityFacet(row: ShelfEntityRow): ShelfEntityFacet {
   return {
     shelf: true,
     source: row.provider,

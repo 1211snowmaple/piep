@@ -1,7 +1,7 @@
 import { ActionIcon, Button, Group, Tooltip } from "@mantine/core";
 import { IconSize, type LucideIcon } from "@/lib/icons";
 
-export interface ActionBarItem {
+interface ActionBarItem {
   key: string;
   label: string;
   icon: LucideIcon;

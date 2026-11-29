@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { demoFacets } from "@/mocks/demoData";
 import { searchShelfEntities } from "./shelf";
 
-export interface SeriesSelection { key: string; source: string | null; label: string }
+interface SeriesSelection { key: string; source: string | null; label: string }
 
 export function SeriesFilterSelect({ value, onChange, runtime }: { value: SeriesSelection | null; onChange: (value: SeriesSelection | null) => void; runtime: boolean }) {
   const [query, setQuery] = useState("");

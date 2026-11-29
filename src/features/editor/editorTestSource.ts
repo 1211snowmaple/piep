@@ -5,7 +5,7 @@ import type { EditorDocument, WorkBlockInput, WorkEditRevision } from "@/types/l
  * 試験用の編集画面の読み書き先。棚の命令の代わりに、渡した関数で開く・保存・反映・下書きを
  * 捨てるを行う。段の編集・取り消し・自動保存などの画面の振る舞いを、棚の形を作らずに確かめる。
  */
-export interface EditorTestApi {
+interface EditorTestApi {
   getEditorDocument: (id: number) => Promise<EditorDocument>;
   saveWorkDraft: (id: number, baseVersion: number, title: string | null, blocks: WorkBlockInput[]) => Promise<WorkEditRevision | null>;
   activateWorkEdit: (revision: number) => Promise<unknown>;

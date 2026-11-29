@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { PageWorkCandidate } from "@/features/browser/downloadCandidates";
 
-export interface EmbeddedBrowserBounds {
+interface EmbeddedBrowserBounds {
   x: number;
   y: number;
   width: number;
@@ -78,7 +78,7 @@ export function reloadEmbeddedBrowser(): Promise<void> {
   return invoke<void>("reload_embedded_browser");
 }
 
-export interface StandaloneBrowserOptions {
+interface StandaloneBrowserOptions {
   source: "pixiv" | "fanbox";
   userAgent?: string;
 }

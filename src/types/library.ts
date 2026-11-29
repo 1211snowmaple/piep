@@ -74,7 +74,7 @@ export interface AssetEntry {
   fileSizeBytes: number;
 }
 
-export interface DownloadVersion {
+interface DownloadVersion {
   id: number;
   workId: number;
   version: number;
@@ -478,7 +478,7 @@ export interface DashboardSummary extends DashboardCounts {
   recentWorks: ShelfEntry[];
 }
 
-export type LibraryViewMode =
+type LibraryViewMode =
   | "gallery"
   | "compact"
   | "epubSelection"
@@ -530,8 +530,8 @@ export interface SavedSearchInput {
   query?: string | null;
   paramsJson: string;
 }
-export type LibraryTagFilterMode = "and" | "or";
-export type LibraryProjection = "libraryGallery" | "libraryCompact" | "bulk" | "entityFacet";
+type LibraryTagFilterMode = "and" | "or";
+type LibraryProjection = "libraryGallery" | "libraryCompact" | "bulk" | "entityFacet";
 export type LibrarySearchMode = "smart" | "exact" | "semantic";
 export type LibraryVersionScope = "current" | "all";
 export type LibraryAssetFilter = "has_assets" | "no_assets" | "has_images" | "has_files" | "has_images_and_files";
@@ -611,16 +611,6 @@ export interface SearchResult {
     semanticModelReady?: boolean | null;
   };
   facetsVersion: number;
-}
-
-export interface BulkMutationResult {
-  matchedCount: number;
-  changedCount: number;
-}
-
-export interface SearchSuggestParams {
-  text?: string | null;
-  limit?: number | null;
 }
 
 export interface SearchSuggestion {

@@ -7,7 +7,7 @@
  * 塞がっていて、いちばん大きくなる本だけが無圧縮で出ていた。
  */
 
-export interface EpubCompressionSettings {
+interface EpubCompressionSettings {
   enabled: boolean;
   maxWidth: number | string;
   maxHeight: number | string;
@@ -50,7 +50,7 @@ export interface EpubCompressionSettings {
  * 何も選ばなければ横書きの本が出る。縦書きは**選んだときだけ**の上書きで、
  * 既定にはしない。
  */
-export type EpubWritingMode = "vertical" | "horizontal" | null;
+type EpubWritingMode = "vertical" | "horizontal" | null;
 
 export interface EpubExportSettings {
   templateName: string;
@@ -62,7 +62,7 @@ export interface EpubExportSettings {
 /** Picks the template that claims each work's source, per work. */
 export const AUTO_TEMPLATE = "__auto__";
 
-export const defaultCompression: EpubCompressionSettings = {
+const defaultCompression: EpubCompressionSettings = {
   enabled: true, maxWidth: 2000, maxHeight: 2000, outputFormat: null,
   jpegQuality: 85, jpegProgressive: true, jpegChromaSubsampling: "4:2:0", jpegAutoOptimize: false, jpegDeringing: true, jpegSeparateChromaTables: true, jpegSharpYuv: false,
   pngCompression: "2", pngInterlace: false, pngStrip: true, pngOptimizeAlpha: false, pngBitDepthReduction: true, pngColorTypeReduction: true, pngPaletteReduction: true, pngGrayscaleReduction: true, pngIdatRecoding: true, pngFastEvaluation: false, pngForce: false, pngFixErrors: true,

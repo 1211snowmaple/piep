@@ -166,7 +166,7 @@ export function mergeVisibleUpdateJobSnapshot(
 }
 
 /** One status vocabulary shared by the update centre and operation history. */
-export const UPDATE_JOB_STATUS_META: Record<
+const UPDATE_JOB_STATUS_META: Record<
   UpdateJobStatus,
   { label: string; color: string }
 > = {
@@ -329,20 +329,20 @@ export function isUpdateJobActive(status: UpdateJobStatus): boolean {
   return status === "queued" || status === "running" || status === "canceling";
 }
 
-export async function startUpdateJob(
+async function startUpdateJob(
   request: StartUpdateJobRequest,
 ): Promise<UpdateJobSnapshot> {
   return startUpdateJobCommand(request);
 }
 
-export async function resumeUpdateJob(
+async function resumeUpdateJob(
   jobId: string,
   retryFailed = false,
 ): Promise<UpdateJobSnapshot> {
   return resumeUpdateJobCommand(jobId, retryFailed);
 }
 
-export async function saveUpdateJobCandidates(
+async function saveUpdateJobCandidates(
   jobId: string,
   candidateIds: number[],
 ): Promise<UpdateJobSnapshot> {

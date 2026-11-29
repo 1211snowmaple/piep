@@ -1,7 +1,7 @@
 /** The shelves of the library, in the order the sidebar lists them. */
 export type LibraryShelf = "all" | "favorite" | "reading" | "revised";
 
-export interface LibraryShelfDefinition {
+interface LibraryShelfDefinition {
   value: LibraryShelf;
   label: string;
   /** The library URL this shelf corresponds to. */

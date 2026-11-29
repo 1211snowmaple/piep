@@ -4,7 +4,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { formatBytes, formatNumber } from "@/lib/format";
 
 /** 作品の画面のタブ。 */
-export type WorkTab = "overview" | "content" | "assets" | "history" | "json";
+type WorkTab = "overview" | "content" | "assets" | "history" | "json";
 
 export function parseWorkTab(value: string | null): WorkTab {
   return value === "content" || value === "assets" || value === "history" || value === "json" ? value : "overview";

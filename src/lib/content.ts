@@ -25,7 +25,7 @@ function isLocalMediaSource(raw: string, tagName: string): boolean {
   }
 }
 
-export interface PrepareDocumentOptions {
+interface PrepareDocumentOptions {
   /**
    * Turn URLs written as plain text into links.
    *

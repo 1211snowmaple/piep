@@ -1,6 +1,6 @@
 export type OverviewKind = "added" | "removed";
 
-export interface OverviewSpan {
+interface OverviewSpan {
   kind: OverviewKind;
   /** スクロールする本文の中での位置。単位はピクセル。 */
   top: number;

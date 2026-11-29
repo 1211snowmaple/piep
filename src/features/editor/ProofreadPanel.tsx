@@ -17,7 +17,7 @@ import {
 /** 校正に回すのは、文字を持つブロックだけ。URL やキャプションは送らない。 */
 const TEXT_BLOCKS = new Set(["paragraph", "heading", "quote"]);
 
-export interface ProofreadSource {
+interface ProofreadSource {
   clientId: string;
   blockType: string;
   text?: string | null;
@@ -82,7 +82,7 @@ export function replaceOnce(text: string, before: string, after: string): string
   return text.slice(0, first) + after + text.slice(first + before.length);
 }
 
-export type ProofreadStatus = "open" | "applied" | "dismissed" | "stale";
+type ProofreadStatus = "open" | "applied" | "dismissed" | "stale";
 export interface ProofreadItem extends ProofreadSuggestion {
   key: string;
   status: ProofreadStatus;

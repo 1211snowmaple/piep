@@ -27,19 +27,19 @@ export type ShelfSort =
   | "saved" | "published" | "updated" | "title" | "author"
   | "length" | "size" | "media" | "version" | "series_order" | "relevance";
 
-export type ShelfSortValue = number | string;
+type ShelfSortValue = number | string;
 
 export interface ShelfCursor {
   value: ShelfSortValue;
   work: string;
 }
 
-export interface ShelfCountRange {
+interface ShelfCountRange {
   min?: number | null;
   max?: number | null;
 }
 
-export interface ShelfDateRange {
+interface ShelfDateRange {
   field: "saved" | "published" | "updated";
   /** ミリ秒。含む。 */
   from: number | null;
@@ -129,7 +129,7 @@ export interface ShelfCard {
   authorIconFile?: string | null;
 }
 
-export interface ShelfSemanticEvidence {
+interface ShelfSemanticEvidence {
   field: string;
   text: string;
   score: number;
@@ -143,11 +143,11 @@ export interface ShelfMatch {
   semantic: ShelfSemanticEvidence | null;
 }
 
-export type ShelfIntent =
+type ShelfIntent =
   | { kind: "author"; label: string }
   | { kind: "series"; label: string; series: string | null };
 
-export interface ShelfSearchView {
+interface ShelfSearchView {
   page: { items: unknown[]; next: ShelfCursor | null; total: number | null };
   intent: ShelfIntent | null;
   matches: ShelfMatch[];
@@ -167,7 +167,7 @@ export function shelfStatus(): Promise<ShelfState> {
 }
 
 /** 作品ごとの利用者の状態。 */
-export interface ShelfUserState {
+interface ShelfUserState {
   favorite: boolean;
   watching: boolean;
   generation: number;
@@ -263,7 +263,7 @@ export function staleEditBaseOf(work: Pick<ShelfWork, "edit_id" | "editBaseVersi
 }
 
 /** 本文の一ページ。画像は `data-local-path` にファイルの識別子（添付は `識別子/印`）を持つ。 */
-export interface ShelfContentPage {
+interface ShelfContentPage {
   page: number;
   pageCount: number;
   html: string;
@@ -343,7 +343,7 @@ export function isShelfPdf(item: ShelfMedia): item is ShelfMedia & { file: strin
   return item.kind === "file" && item.file !== null && /\.pdf$/i.test(item.name ?? "");
 }
 
-export interface ShelfRevisionSnapshot {
+interface ShelfRevisionSnapshot {
   /** null は未取得。空文字は保存した空の本文。 */
   text: string | null;
   metadata: RevisionMetadata;
@@ -422,14 +422,14 @@ export interface ShelfSeriesFacet {
   total_revisions: number;
 }
 
-export interface ShelfSeriesFacetPage {
+interface ShelfSeriesFacetPage {
   items: ShelfSeriesFacet[];
   /** 続きの位置（`offset` に渡す）。 */
   next: number | null;
   total: number;
 }
 
-export type ShelfSeriesSort =
+type ShelfSeriesSort =
   | "work_count" | "saved" | "published" | "updated" | "name"
   | "length" | "size" | "media" | "version";
 
@@ -488,14 +488,14 @@ export interface ShelfEntityRow {
   watch: "watching" | "paused" | null;
 }
 
-export interface ShelfEntityListPage {
+interface ShelfEntityListPage {
   items: ShelfEntityRow[];
   /** 条件に当てはまる数（ページに依らない）。 */
   total: number;
 }
 
 /** 作者・シリーズ自身の性質で絞る条件（`EntityScope`）。 */
-export interface ShelfEntityListScope {
+interface ShelfEntityListScope {
   watch?: "watched" | "paused" | "unwatched" | null;
   min_work_count?: number | null;
   concluded?: boolean | null;
@@ -532,7 +532,7 @@ export function shelfEntities(
 }
 
 /** コレクションの表紙のモザイクの一マス（`CollectionTile`）。 */
-export interface ShelfCollectionTile {
+interface ShelfCollectionTile {
   provider: string;
   external_key: string;
   title: string;
@@ -571,7 +571,7 @@ export function shelfWorkCollections(work: string): Promise<ShelfCollectionSumma
 }
 
 /** コレクションの一回（`WorkCollectionMember`）。 */
-export interface ShelfCollectionMember {
+interface ShelfCollectionMember {
   provider: string;
   external_key: string;
   /** 棚にある作品。棚に無い回（未保存）は null。 */
@@ -637,7 +637,7 @@ export interface ShelfEditorView {
   media: ShelfEditorMedia[];
 }
 
-export interface ShelfEditState {
+interface ShelfEditState {
   active: string | null;
   draft: string | null;
   generation: number;
@@ -660,7 +660,7 @@ export function shelfSaveEditor(work: string, save: {
 }
 
 /** 作品の編集のようす（下書き・反映中の版・以前の編集版を新しい順に）。 */
-export interface ShelfEditHistory {
+interface ShelfEditHistory {
   generation: number;
   active: ShelfEditorRevision | null;
   draft: ShelfEditorRevision | null;
