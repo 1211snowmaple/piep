@@ -121,7 +121,8 @@ impl FanboxTemplates {
     }
 }
 
-const BUILTIN_TEMPLATES: &[&str] = &["default", "pixiv", "fanbox"];
+/// 組み込みテンプレートの名前。
+pub const BUILTIN_TEMPLATES: &[&str] = &["default", "pixiv", "fanbox"];
 
 fn builtin_files(name: &str) -> Option<Vec<(&'static str, &'static str)>> {
     match name {
@@ -158,6 +159,59 @@ pub fn builtin_file_content(template_name: &str, filename: &str) -> Option<&'sta
                 .find(|(name, _)| *name == filename)
                 .map(|(_, content)| *content)
         })
+}
+
+/// ディスクを参照せず、組み込みテンプレートの一式と設定を読む。
+pub fn load_builtin_template(
+    template_name: &str,
+) -> Result<(HashMap<String, String>, TemplateSettings), String> {
+    let raw = builtin_settings(template_name)
+        .ok_or_else(|| format!("組み込みテンプレート '{template_name}' が見つかりません"))?;
+    let settings = serde_json::from_str(raw)
+        .map_err(|error| format!("テンプレート '{template_name}' の設定を読めません: {error}"))?;
+    let contents =
+        load_template_contents(|filename| resolve_builtin_content(template_name, filename))?;
+    Ok((contents, normalize_settings(template_name, settings)))
+}
+
+fn resolve_builtin_content(template_name: &str, filename: &str) -> Result<String, String> {
+    builtin_file_content(template_name, filename)
+        .map(str::to_string)
+        .ok_or_else(|| {
+            format!(
+                "テンプレート '{}' が見つかりません (テンプレート: {})",
+                filename, template_name
+            )
+        })
+}
+
+fn load_template_contents(
+    mut resolve_file: impl FnMut(&str) -> Result<String, String>,
+) -> Result<HashMap<String, String>, String> {
+    let mut contents = HashMap::new();
+    for filename in TEMPLATE_FILES {
+        contents.insert(filename.to_string(), resolve_file(filename)?);
+    }
+
+    // 基本スタイルの include は、レンダラーに渡す前に展開する。
+    if let (Some(base), Some(style)) = (
+        contents.get("_base_style.css.j2").cloned(),
+        contents.get("style.css.j2").cloned(),
+    ) {
+        if style.contains("{% include") {
+            let resolved = style.replace("{% include \"_base_style.css.j2\" %}", &base);
+            contents.insert("style.css.j2".to_string(), resolved);
+        }
+    }
+    Ok(contents)
+}
+
+fn normalize_settings(template_name: &str, settings: TemplateSettings) -> TemplateSettings {
+    let mut settings = settings.normalized();
+    if settings.label.trim().is_empty() {
+        settings.label = template_name.to_string();
+    }
+    settings
 }
 
 // ============================================================
@@ -302,11 +356,7 @@ impl TemplateManager {
             .filter(|path| path.is_file())
             .and_then(|path| std::fs::read_to_string(path).ok())
             .and_then(|raw| serde_json::from_str::<TemplateSettings>(&raw).ok());
-        let mut settings = stored.unwrap_or_default().normalized();
-        if settings.label.trim().is_empty() {
-            settings.label = template_name.to_string();
-        }
-        settings
+        normalize_settings(template_name, stored.unwrap_or_default())
     }
 
     pub fn save_settings(
@@ -421,14 +471,7 @@ impl TemplateManager {
                 .map_err(|e| format!("テンプレート読み込みエラー: {}", e));
         }
         // 利用者がファイルを消していても書き出しは通したい。埋め込みが最後の砦。
-        builtin_file_content(template_name, filename)
-            .map(str::to_string)
-            .ok_or_else(|| {
-                format!(
-                    "テンプレート '{}' が見つかりません (テンプレート: {})",
-                    filename, template_name
-                )
-            })
+        resolve_builtin_content(template_name, filename)
     }
 
     /// テンプレートコンテンツをすべてロード。CSS の include を事前解決する。
@@ -436,26 +479,7 @@ impl TemplateManager {
         &self,
         template_name: &str,
     ) -> Result<HashMap<String, String>, String> {
-        let mut contents = HashMap::new();
-        for filename in TEMPLATE_FILES {
-            let content = self.resolve_template_content(template_name, filename)?;
-            contents.insert(filename.to_string(), content);
-        }
-
-        // CSS の {% include %} を事前解決 (MiniJinja の include 対応)
-        // base_style の内容をすでに別テンプレートとして登録するので MiniJinja が自動解決する
-        // ただし安全のため、include が解決できない場合にフォールバックとして手動解決も行う
-        if let (Some(base), Some(style)) = (
-            contents.get("_base_style.css.j2").cloned(),
-            contents.get("style.css.j2").cloned(),
-        ) {
-            if style.contains("{% include") {
-                let resolved = style.replace("{% include \"_base_style.css.j2\" %}", &base);
-                contents.insert("style.css.j2".to_string(), resolved);
-            }
-        }
-
-        Ok(contents)
+        load_template_contents(|filename| self.resolve_template_content(template_name, filename))
     }
 
     fn existing_template_dir(&self, template_name: &str) -> Result<PathBuf, String> {
@@ -845,6 +869,30 @@ mod tests {
         let manager = TemplateManager::new(templates);
         manager.initialize_defaults().unwrap();
         (root, manager)
+    }
+
+    #[test]
+    fn specimen_templates_match_app_resolution() {
+        let (root, manager) = manager();
+
+        for &name in BUILTIN_TEMPLATES {
+            let (contents, settings) = load_builtin_template(name).unwrap();
+            assert_eq!(
+                contents,
+                manager.load_template_contents(name).unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                serde_json::to_value(settings).unwrap(),
+                serde_json::to_value(manager.read_settings(name)).unwrap(),
+                "{name}"
+            );
+        }
+        let invalid_name = "../default";
+        assert!(manager.load_template_contents(invalid_name).is_err());
+        assert!(load_builtin_template(invalid_name).is_err());
+
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
