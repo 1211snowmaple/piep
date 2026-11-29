@@ -178,13 +178,12 @@ pub fn render_pages(document: &ReaderView, provider: &str) -> (Vec<String>, Vec<
 
 /// 編集の平文。`blocks_to_plain_text` と同じ数え方。
 pub fn edit_text(content: &ViewEdit) -> String {
-    content
-        .blocks
-        .iter()
-        .filter(|block| !matches!(block.kind.as_str(), "image" | "separator" | "page_break"))
-        .filter_map(|block| block.text.as_deref())
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    crate::blocks::plain_text_of(
+        content
+            .blocks
+            .iter()
+            .map(|block| (block.kind.as_str(), block.text.as_deref())),
+    )
 }
 
 fn plain_html(text: &str) -> String {
