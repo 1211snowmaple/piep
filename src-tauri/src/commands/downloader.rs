@@ -13,6 +13,7 @@ use crate::downloader::pixiv::{get_novel_detail, PixivNovelContent};
 use crate::fanbox_api::models::FanboxPost;
 use crate::models::NewAsset;
 use crate::pixiv_api;
+use piep_reader_render::fanbox_id::validate_creator_id;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -147,7 +148,7 @@ pub(crate) async fn fanbox_post(
 pub async fn fetch_fanbox_creator_posts(
     creator_id: String,
 ) -> Result<FanboxCandidates<CandidateList<FanboxPost>>, String> {
-    crate::auth::fanbox::validate_creator_id(&creator_id)?;
+    validate_creator_id(&creator_id)?;
     let (account_key, account) = crate::auth::saved::Vault::app().fanbox_session()?;
     let api = crate::downloader::session::fanbox(account.session_id, account.user_agent)
         .map_err(|error| error.to_string())?;

@@ -1,5 +1,6 @@
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use parking_lot::Mutex;
+use piep_reader_render::fanbox_id::validate_creator_id;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -2026,7 +2027,7 @@ fn page_creator_id(href: &str) -> Option<String> {
         _ => return None,
     }
     .to_ascii_lowercase();
-    (super::fanbox::validate_creator_id(&id).is_ok()
+    (validate_creator_id(&id).is_ok()
         && !["www", "api", "downloads", "help", "official"].contains(&id.as_str()))
     .then_some(id)
 }
