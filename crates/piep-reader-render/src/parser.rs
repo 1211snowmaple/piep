@@ -345,11 +345,7 @@ fn render_pixiv_text(text: &str) -> String {
 
 fn render_pixiv_image(reference: &ImageReference<'_>, assets: &[AssetEntry]) -> String {
     let raw = escape_html(reference.raw);
-    let missing = |reason| {
-        format!(
-            r#"<div class="missing-image-placeholder" role="note" data-image-reference="{raw}" data-image-missing="true">取得できなかった画像 {raw}（{reason}）</div>"#
-        )
-    };
+    let missing = |reason| missing_image_html(reference.raw, Some(reason));
     let Some(target) = reference.target else {
         return missing("参照形式を確認してください");
     };
@@ -397,6 +393,44 @@ pub fn find_file_asset<'a>(
     assets.iter().find(|asset| {
         asset.filename == sanitized || (!id.is_empty() && asset.local_path.contains(id))
     })
+}
+
+/// 取得できなかった画像の札。`reference` はエスケープ前の参照。
+///
+/// `reason` は括弧に入れて後ろに付ける。取り込んだ本文は理由を持ち、
+/// 編集で足した画像の札は参照だけを出す。
+pub(crate) fn missing_image_html(reference: &str, reason: Option<&str>) -> String {
+    let reference = escape_html(reference);
+    let reason = reason
+        .map(|reason| format!("（{reason}）"))
+        .unwrap_or_default();
+    format!(
+        r#"<div class="missing-image-placeholder" role="note" data-image-reference="{reference}" data-image-missing="true">取得できなかった画像 {reference}{reason}</div>"#
+    )
+}
+
+/// FANBOX の添付ファイルの枠。手元に無ければ「見つかりません」の札にする。
+///
+/// 本文ブロックの添付と、添付だけの投稿の `files` が同じ枠を使う。
+fn file_attachment_html(assets: &[AssetEntry], id: &str, full_name: &str, size: i64) -> String {
+    match find_file_asset(assets, id, full_name) {
+        Some(asset) => format!(
+            r##"<div class="novel-file-attachment clickable-file" data-local-path="{}">
+                            <span class="file-icon">📎</span>
+                            <div class="file-info">
+                                <span class="file-name">{}</span>
+                                <span class="file-size">{:.1} KB</span>
+                            </div>
+                        </div>"##,
+            escape_html(&asset.local_path),
+            escape_html(full_name),
+            (size as f64) / 1024.0
+        ),
+        None => format!(
+            r#"<div class="missing-file-placeholder">ファイル {}(見つかりません)</div>"#,
+            escape_html(full_name)
+        ),
+    }
 }
 
 /// FANBOXの構造化JSONブロックデータを XHTML/HTML へと動的パースする
@@ -454,11 +488,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                         escape_html(&asset.local_path),
                         escape_html(image_id)
                     ),
-                    None => format!(
-                        r#"<div class="missing-image-placeholder" role="note" data-image-reference="{}" data-image-missing="true">取得できなかった画像 {}（見つかりません）</div>"#,
-                        escape_html(image_id),
-                        escape_html(image_id)
-                    ),
+                    None => missing_image_html(image_id, Some("見つかりません")),
                 });
             }
         }
@@ -485,25 +515,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     .get("size")
                     .and_then(|value| value.as_i64())
                     .unwrap_or(0);
-                let found = find_file_asset(assets, id, &full_name);
-                parts.push(match found {
-                    Some(asset) => format!(
-                        r##"<div class="novel-file-attachment clickable-file" data-local-path="{}">
-                            <span class="file-icon">📎</span>
-                            <div class="file-info">
-                                <span class="file-name">{}</span>
-                                <span class="file-size">{:.1} KB</span>
-                            </div>
-                        </div>"##,
-                        escape_html(&asset.local_path),
-                        escape_html(&full_name),
-                        (size as f64) / 1024.0
-                    ),
-                    None => format!(
-                        r#"<div class="missing-file-placeholder">ファイル {}(見つかりません)</div>"#,
-                        escape_html(&full_name)
-                    ),
-                });
+                parts.push(file_attachment_html(assets, id, &full_name, size));
             }
         }
         return parts.join("\n");
@@ -544,10 +556,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                         safe_image_id
                     )
                 } else {
-                    format!(
-                        r#"<div class="missing-image-placeholder" role="note" data-image-reference="{}" data-image-missing="true">取得できなかった画像 {}（見つかりません）</div>"#,
-                        safe_image_id, safe_image_id
-                    )
+                    missing_image_html(image_id, Some("見つかりません"))
                 }
             }
             BlockKind::File => {
@@ -571,28 +580,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     ("添付ファイル".to_string(), 0)
                 };
 
-                let found_asset = find_file_asset(assets, file_id, &original_name);
-
-                if let Some(asset) = found_asset {
-                    let size_kb = (file_size as f64) / 1024.0;
-                    format!(
-                        r##"<div class="novel-file-attachment clickable-file" data-local-path="{}">
-                            <span class="file-icon">📎</span>
-                            <div class="file-info">
-                                <span class="file-name">{}</span>
-                                <span class="file-size">{:.1} KB</span>
-                            </div>
-                        </div>"##,
-                        escape_html(&asset.local_path),
-                        escape_html(&original_name),
-                        size_kb
-                    )
-                } else {
-                    format!(
-                        r#"<div class="missing-file-placeholder">ファイル {}(見つかりません)</div>"#,
-                        escape_html(&original_name)
-                    )
-                }
+                file_attachment_html(assets, file_id, &original_name, file_size)
             }
             BlockKind::UrlEmbed => {
                 let embed_id = block
@@ -989,7 +977,45 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_link_href;
+    use super::{file_attachment_html, missing_image_html, safe_link_href};
+    use crate::AssetEntry;
+
+    /// 札と添付の枠は、まとめる前の各経路と一字一句同じ HTML を出す。
+    #[test]
+    fn shared_parts_keep_the_exact_markup() {
+        assert_eq!(
+            missing_image_html("[uploadedimage:<1>]", Some("見つかりません")),
+            r#"<div class="missing-image-placeholder" role="note" data-image-reference="[uploadedimage:&lt;1&gt;]" data-image-missing="true">取得できなかった画像 [uploadedimage:&lt;1&gt;]（見つかりません）</div>"#
+        );
+        assert_eq!(
+            missing_image_html("ref", None),
+            r#"<div class="missing-image-placeholder" role="note" data-image-reference="ref" data-image-missing="true">取得できなかった画像 ref</div>"#
+        );
+        assert_eq!(
+            file_attachment_html(&[], "f1", "a&b.zip", 2048),
+            r#"<div class="missing-file-placeholder">ファイル a&amp;b.zip(見つかりません)</div>"#
+        );
+        let assets = [AssetEntry {
+            local_path: "files/a.zip".into(),
+            filename: "a.zip".into(),
+            id: 1,
+            work_id: 1,
+            asset_type: "file".into(),
+            original_url: None,
+            mime_type: None,
+            file_size_bytes: 2048,
+        }];
+        assert_eq!(
+            file_attachment_html(&assets, "", "a.zip", 2048),
+            r##"<div class="novel-file-attachment clickable-file" data-local-path="files/a.zip">
+                            <span class="file-icon">📎</span>
+                            <div class="file-info">
+                                <span class="file-name">a.zip</span>
+                                <span class="file-size">2.0 KB</span>
+                            </div>
+                        </div>"##
+        );
+    }
 
     /// 本文のリンク先は取得元から来る。書庫を復元した棚では、それを書いたのは
     /// 他人でありうる。`escape_html` は `<` や `"` を潰すだけでスキームを見ない。
