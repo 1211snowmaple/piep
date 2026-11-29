@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Badge, Group, Popover, Text, Tooltip } from "@mantine/core";
 import { useAppNavigate } from "@/app/router";
-import { visibleTagCount } from "@shared/tagRow";
+import { fitTagRow, observeTagRow } from "@shared/tagRow";
 
 const GAP = 5;
 
@@ -24,43 +24,9 @@ export function TagRow({ tags, interactive = true }: { tags: string[]; interacti
   const measure = useCallback(() => {
     const row = rowRef.current;
     if (!row) return;
+    const visible = fitTagRow(row, GAP);
+    if (visible === null) return;
     const items = [...row.querySelectorAll<HTMLElement>("[data-tag]")];
-    const chip = row.querySelector<HTMLElement>("[data-tag-overflow]");
-    if (!items.length) return;
-    // Everything has to be laid out before it can be measured.
-    items.forEach((item) => item.removeAttribute("data-hidden"));
-    chip?.removeAttribute("data-hidden");
-    const available = row.clientWidth;
-    // Before first layout (and in environments without one) every width reads
-    // as 0, which would otherwise collapse the row to a single tag.
-    if (available <= 0) return;
-    const widths = items.map((item) => item.offsetWidth);
-    const chipWidth = chip?.offsetWidth;
-
-    const show = (count: number) => {
-      items.forEach((item, index) => {
-        if (index >= count) item.setAttribute("data-hidden", "");
-        else item.removeAttribute("data-hidden");
-      });
-      if (count >= items.length) chip?.setAttribute("data-hidden", "");
-      else chip?.removeAttribute("data-hidden");
-    };
-
-    let visible = visibleTagCount({
-      widths, available, gap: GAP,
-      overflowWidth: chipWidth === undefined ? undefined : () => chipWidth,
-    });
-    show(visible);
-    // The arithmetic above can drift - most often because the widths were read
-    // with a fallback font that the real one later replaces - so the result is
-    // checked against the laid-out row and tightened until nothing is clipped.
-    let guard = items.length;
-    while (visible > 1 && row.scrollWidth > row.clientWidth + 1 && guard > 0) {
-      visible -= 1;
-      guard -= 1;
-      show(visible);
-    }
-
     const clipped = items.slice(0, visible).flatMap((item, index) => {
       const label = item.querySelector<HTMLElement>(".mantine-Badge-label");
       return label && label.scrollWidth > label.clientWidth + 1 ? [tags[index]] : [];
@@ -75,14 +41,7 @@ export function TagRow({ tags, interactive = true }: { tags: string[]; interacti
   useLayoutEffect(measure, [measure]);
   useEffect(() => {
     const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    // Text metrics change when the real font arrives, which happens after the
-    // first layout pass. 書体が届くころにはカードが捨てられていることもある。
-    let alive = true;
-    document.fonts?.ready.then(() => { if (alive) measure(); }).catch(() => undefined);
-    return () => { alive = false; observer.disconnect(); };
+    return row ? observeTagRow(row, measure) : undefined;
   }, [measure]);
 
   if (!tags.length) return null;
@@ -122,7 +81,7 @@ function TagOverflow({ tags, interactive }: { tags: string[]; interactive: boole
           onClick={(event) => { event.stopPropagation(); setOpened((value) => !value); }}
           onKeyDown={(event) => event.stopPropagation()}
         >
-          +{tags.length}
+          <span data-tag-overflow-count>{`+${tags.length}`}</span>
         </Badge>
       </Popover.Target>
       <Popover.Dropdown className="work-card__tag-popover" onClick={(event) => event.stopPropagation()}>
