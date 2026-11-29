@@ -4,7 +4,8 @@
 //! 読む。数え方・並べ方は、切り替えの前に突き合わせて合わせたもの。
 
 use crate::library::{EntityKind, Library, LibraryId, Result, WorkFilter};
-use crate::library_entity::{contains_nocase, fingerprint, id, nocase, text, SeriesSort};
+use crate::library_entity::{contains_nocase, fingerprint, id, nocase, text};
+use piep_mobile_api::MobileEntitySort;
 use rusqlite::{params, params_from_iter, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
@@ -33,7 +34,7 @@ pub struct EntityScope {
     pub concluded: Option<bool>,
 }
 
-/// 一覧の問い合わせ。並べる鍵は作者のシリーズと同じ語彙（[`SeriesSort`]）。
+/// 一覧の問い合わせ。並べる鍵は作者のシリーズと同じ語彙（[`MobileEntitySort`]）。
 #[derive(Clone, Debug)]
 pub struct EntityListQuery {
     pub kind: EntityKind,
@@ -42,7 +43,7 @@ pub struct EntityListQuery {
     /// 作品の絞り込み。当てはまる作品を持つものだけを出し、作品の数もその作品で数える。
     pub filter: WorkFilter,
     pub scope: EntityScope,
-    pub sort: SeriesSort,
+    pub sort: MobileEntitySort,
     pub ascending: bool,
     pub offset: usize,
     pub limit: usize,
@@ -357,7 +358,7 @@ impl Library {
         &self,
         rows: &[EntityRow],
         kind: EntityKind,
-        sort: SeriesSort,
+        sort: MobileEntitySort,
         ascending: bool,
         offset: usize,
         limit: usize,
@@ -365,15 +366,15 @@ impl Library {
         let series = series_kind(kind)?;
         let key = |row: &EntityRow| -> i64 {
             match sort {
-                SeriesSort::WorkCount => row.work_count as i64,
-                SeriesSort::Saved => row.latest_saved_at,
-                SeriesSort::Published => row.latest_published_at,
-                SeriesSort::Updated => row.latest_updated_at,
-                SeriesSort::Length => row.total_text_length as i64,
-                SeriesSort::Size => row.total_size as i64,
-                SeriesSort::Media => row.total_media as i64,
-                SeriesSort::Version => row.total_revisions as i64,
-                SeriesSort::Name => 0,
+                MobileEntitySort::WorkCount => row.work_count as i64,
+                MobileEntitySort::Saved => row.latest_saved_at,
+                MobileEntitySort::Published => row.latest_published_at,
+                MobileEntitySort::Updated => row.latest_updated_at,
+                MobileEntitySort::Length => row.total_text_length as i64,
+                MobileEntitySort::Size => row.total_size as i64,
+                MobileEntitySort::Media => row.total_media as i64,
+                MobileEntitySort::Version => row.total_revisions as i64,
+                MobileEntitySort::Name => 0,
             }
         };
         let direct = |ordering: Ordering| {
@@ -387,10 +388,10 @@ impl Library {
         order.sort_by(|left, right| {
             let ordering = match sort {
                 // 名前（大文字小文字を区別しない）→ 作品の多い順。
-                SeriesSort::Name => direct(nocase(&left.name, &right.name))
+                MobileEntitySort::Name => direct(nocase(&left.name, &right.name))
                     .then_with(|| right.work_count.cmp(&left.work_count)),
                 // 作品の数 → 名前。
-                SeriesSort::WorkCount => direct(left.work_count.cmp(&right.work_count))
+                MobileEntitySort::WorkCount => direct(left.work_count.cmp(&right.work_count))
                     .then_with(|| left.name.cmp(&right.name)),
                 // 鍵 → 作品の多い順 → 名前。
                 _ => direct(key(left).cmp(&key(right)))

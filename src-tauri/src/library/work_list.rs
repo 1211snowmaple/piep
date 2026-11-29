@@ -2,6 +2,7 @@
 //! 索引で引く。続きのページは位置（鍵と作品）で引くので、何ページ目でも同じ速さで返る。
 
 use super::{Error, Fingerprint, Library, LibraryId, Result};
+use piep_mobile_api::MobileWorkSort;
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -60,55 +61,59 @@ const VALUE_COLUMN: usize = 23;
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum WorkSort {
-    /// 保存日（いまの改稿を初めて保存した日）。
-    Saved,
-    /// 公開日。なければ保存日。
-    Published,
-    /// 取得元の更新日。なければ公開日、保存日。
-    Updated,
-    Title,
-    Author,
-    Length,
-    Size,
-    Media,
-    Version,
-    /// シリーズの中の順（作品が属するシリーズの位置のうち最も小さいもの、位置のない作品は後ろ）、
-    /// 同じ位置は公開日の順。シリーズの画面の既定の並び。
-    SeriesOrder,
     /// 本文の検索の関連度。本文の検索の一覧（`list_works_matching`）でだけ使える。
     /// 続きの位置の値は関連度（非負の f64）のビット列で、非負の f64 はビット列の大小と
     /// 値の大小が一致する。
     Relevance,
+    /// 携帯と共有する鍵。通信では鍵の名前をそのまま使う。
+    #[serde(untagged)]
+    Field(MobileWorkSort),
 }
 
 impl WorkSort {
+    /// 向きを指さないときの向き。関連度は降順。
+    pub fn ascending_by_default(self) -> bool {
+        match self {
+            Self::Relevance => false,
+            Self::Field(sort) => sort.ascending_by_default(),
+        }
+    }
+
     /// 索引の式と一字一句同じにする。違うと索引を使わず全件を並べ替える。
     fn expression(self) -> &'static str {
         match self {
-            Self::Saved => "saved_at",
-            Self::Published => "coalesce(published_at,saved_at)",
-            Self::Updated => "coalesce(updated_at,published_at,saved_at)",
-            Self::Title => "title COLLATE NOCASE",
-            Self::Author => "author_name COLLATE NOCASE",
-            Self::Length => "text_length",
-            Self::Size => "logical_size",
-            Self::Media => "media_count",
-            Self::Version => "version_number",
-            // 位置と日付を桁をそろえた文字列にして、一つの鍵で続きのページを引けるようにする。
-            Self::SeriesOrder => "printf('%020d|%020d',coalesce((SELECT min(position) FROM snapshot_series WHERE snapshot_id=p.snapshot_id),9223372036854775807),coalesce(published_at,saved_at))",
             Self::Relevance => "m.score",
+            Self::Field(sort) => match sort {
+                MobileWorkSort::Saved => "saved_at",
+                MobileWorkSort::Published => "coalesce(published_at,saved_at)",
+                MobileWorkSort::Updated => "coalesce(updated_at,published_at,saved_at)",
+                MobileWorkSort::Title => "title COLLATE NOCASE",
+                MobileWorkSort::Author => "author_name COLLATE NOCASE",
+                MobileWorkSort::Length => "text_length",
+                MobileWorkSort::Size => "logical_size",
+                MobileWorkSort::Media => "media_count",
+                MobileWorkSort::Version => "version_number",
+                // 位置と日付を桁をそろえた文字列にして、一つの鍵で続きのページを引けるようにする。
+                MobileWorkSort::SeriesOrder => "printf('%020d|%020d',coalesce((SELECT min(position) FROM snapshot_series WHERE snapshot_id=p.snapshot_id),9223372036854775807),coalesce(published_at,saved_at))",
+            },
         }
     }
 
     fn is_plain_column(self) -> bool {
-        !matches!(
-            self,
-            Self::Published | Self::Updated | Self::Title | Self::Author | Self::SeriesOrder
-        )
+        !self.is_text()
+            && !matches!(
+                self,
+                Self::Field(MobileWorkSort::Published | MobileWorkSort::Updated)
+            )
     }
 
     fn is_text(self) -> bool {
-        matches!(self, Self::Title | Self::Author | Self::SeriesOrder)
+        matches!(
+            self,
+            Self::Field(
+                MobileWorkSort::Title | MobileWorkSort::Author | MobileWorkSort::SeriesOrder
+            )
+        )
     }
 }
 
@@ -159,9 +164,10 @@ pub struct WorkListQuery {
 
 impl Default for WorkListQuery {
     fn default() -> Self {
+        let sort = WorkSort::Field(MobileWorkSort::Saved);
         Self {
-            sort: WorkSort::Saved,
-            descending: true,
+            sort,
+            descending: !sort.ascending_by_default(),
             limit: 60,
             after: None,
             offset: 0,
@@ -667,11 +673,11 @@ impl WorkFilter {
         c.range("media_count", self.media_count);
         c.range("logical_size", self.logical_size);
         if let Some(date) = self.date {
-            let key = match date.field {
-                DateField::Saved => WorkSort::Saved,
-                DateField::Published => WorkSort::Published,
-                DateField::Updated => WorkSort::Updated,
-            }
+            let key = WorkSort::Field(match date.field {
+                DateField::Saved => MobileWorkSort::Saved,
+                DateField::Published => MobileWorkSort::Published,
+                DateField::Updated => MobileWorkSort::Updated,
+            })
             .expression();
             if let Some(from) = date.from {
                 let value = c.bind(from);

@@ -1,6 +1,7 @@
 use super::*;
 use crate::library::{Capture, EntityKind, WorkFilter};
 use crate::library_search::SearchIndexReport;
+use piep_mobile_api::MobileWorkSort;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -378,7 +379,7 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
         .search_works(
             &TextSearch::all_versions("林檎"),
             &WorkListQuery {
-                sort: WorkSort::Title,
+                sort: WorkSort::Field(MobileWorkSort::Title),
                 descending: false,
                 ..Default::default()
             },
