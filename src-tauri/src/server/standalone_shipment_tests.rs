@@ -1150,11 +1150,12 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
     stop(serving).await;
 }
 
-/// 実データでの確認（手で動かす）。`PIEP_SHIP_PROBE` に、稼働棚の台帳の写しと一人の作者の
-/// 実体だけを写した `shelf/` と、その作品の一覧 `works.txt` を置いたフォルダーを渡す。
-/// 稼働棚には触れない。写しから部分写しを作り、手元のサーバーへ HTTP で二度送って測る。
+/// `shelf/` には台帳と対象作品の実体の写しを置く。`works.txt` は対象作品の ID を
+/// 1 行に 1 件ずつハイフンなしの 32 桁の十六進数で並べる（2 件以上）。
+/// `PIEP_SHIP_SERVER` で試験サーバーの親フォルダーを指定できる。省略すると
+/// `PIEP_SHIP_PROBE` の中に作る。試験は写しを書き換え、その場で起動したサーバーへ二度送る。
 #[tokio::test]
-#[ignore]
+#[ignore = "棚の部分送信を測る（PIEP_SHIP_PROBE に棚の写し shelf/ と works.txt を置いたフォルダーを指定し --ignored --nocapture で実行）"]
 async fn probe_shipping_a_real_partial_shelf() {
     use crate::server::store::Role;
     use crate::server::sync_send::{admin_get, ClientCache, RemoteServer, SendHandle};

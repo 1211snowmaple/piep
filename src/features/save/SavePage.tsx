@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import {
   ActionIcon,
   Badge,
@@ -126,6 +126,7 @@ export default function SavePage() {
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const [searchParams] = useAppSearchParams();
+  const requestedUrl = searchParams.get("url");
   const runtime = isTauriRuntime();
   // Rust jobs keep running after this page unmounts. Read their shared state
   // when the page returns instead of relying only on this mount's saving flag.
@@ -140,7 +141,7 @@ export default function SavePage() {
   const draft = useSyncExternalStore(subscribeSaveDraft, () => readSaveDraft(source));
   const { items, lastAnalysisKey, unconfirmedJob } = draft;
   const initialUrl =
-    searchParams.get("url") ||
+    requestedUrl ||
     draft.browserUrl ||
     getProvider(source).homeUrl ||
     "https://www.pixiv.net/";
@@ -308,9 +309,11 @@ export default function SavePage() {
       });
   }, [readBounds]);
 
+  const readRequestedList = useEffectEvent((url: string) => {
+    void analyze(url, true);
+  });
   useEffect(() => {
     let cancelled = false;
-    const requestedUrl = searchParams.get("url");
     const home = requestedUrl || readSaveDraft(source).browserUrl ||
       getProvider(source).homeUrl || "https://www.pixiv.net/";
     setCurrentUrl(home);
@@ -319,7 +322,6 @@ export default function SavePage() {
       const sourceChanged = initializedSourceRef.current !== source;
       initializedSourceRef.current = source;
       const initialize = async () => {
-        if (cancelled) return;
         // Tear down the previous provider only after guarded navigation has
         // committed. Destroying it in switchSource leaves this page with a
         // dead WebView when the user chooses to keep unsaved work.
@@ -400,7 +402,13 @@ export default function SavePage() {
         // serialized current-provider task proceeds.
         if (cancelled) await destroyEmbeddedBrowser().catch(() => undefined);
       };
-      const queued = browserInitQueueRef.current.then(initialize);
+      const queued = browserInitQueueRef.current.then(async () => {
+        if (cancelled) return;
+        const readAfterOpening = consumeListRead(source);
+        await initialize();
+        // 今回の読み取り依頼は、開く窓が決まってから実行する。
+        if (!cancelled && readAfterOpening) readRequestedList(home);
+      });
       browserInitQueueRef.current = queued.catch(() => undefined);
       queued.catch((error) => {
         if (cancelled) return;
@@ -420,7 +428,7 @@ export default function SavePage() {
       updateSaveDraft(source, (current) => current.browserUrl === browserUrl
         ? current : { ...current, browserUrl });
     };
-  }, [positionBrowser, rememberVisit, runtime, searchParams, source]);
+  }, [positionBrowser, rememberVisit, requestedUrl, runtime, source]);
   useEffect(() => {
     if (!runtime) return;
     const element = browserViewportRef.current;
@@ -606,11 +614,6 @@ export default function SavePage() {
       await positionBrowser(normalized);
     }
   };
-  // 新作・改稿の画面から一覧を頼まれて来たときは、開いた一覧をそのまま読む。
-  useEffect(() => {
-    if (runtime && consumeListRead(source)) void analyze(searchParams.get("url") ?? currentUrl, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source]);
   const addFollowedUsersToWatch = async () => {
     const rows = followedUsers.items.filter((row) => row.selected && !row.watched);
     if (!rows.length || addingToWatch) return;

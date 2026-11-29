@@ -441,10 +441,9 @@ fn a_version_named_by_a_recorded_reading_request_is_not_folded() {
     assert_eq!(revisions(&library, first.entity_id), 2);
 }
 
-/// 実際の棚の写しで畳みを確かめる（手で回す）。`PIEP_FOLD_SHELF` に写しの置き場を渡す。
 /// 写しは移行と畳みで書き換わるので、本物の棚を渡さない。
 #[test]
-#[ignore]
+#[ignore = "移行時の改稿の畳みを確認する（PIEP_FOLD_SHELF に library.db を含む棚の写しを指定）"]
 fn folds_on_a_copy_of_a_real_shelf() {
     let Ok(root) = std::env::var("PIEP_FOLD_SHELF") else {
         return;

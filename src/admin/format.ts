@@ -132,7 +132,8 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
 export interface ConnectionDraft {
   listen: string;
   split: boolean;
-  adminListen: string;
+  /** null の間はサーバーが返す現在の既定値を使う。 */
+  adminListen: string | null;
   publicUrl: string;
   tls: Connection["tls"];
   /** 空なら今のファイルのまま。 */
@@ -140,12 +141,11 @@ export interface ConnectionDraft {
   key: string;
 }
 
-/** `localAdmin` は分けたときの管理の口の初期値（サーバーが答えるこの機械の中の口）。 */
-export function draftConnection(connection: Connection, localAdmin: string): ConnectionDraft {
+export function draftConnection(connection: Connection): ConnectionDraft {
   return {
     listen: connection.listen,
     split: connection.adminListen !== null,
-    adminListen: connection.adminListen ?? localAdmin,
+    adminListen: connection.adminListen,
     publicUrl: connection.publicUrl ?? "",
     tls: connection.tls,
     cert: "",

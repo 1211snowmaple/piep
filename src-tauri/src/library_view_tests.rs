@@ -536,10 +536,8 @@ fn versions_media_text_and_the_source_response_of_a_work() {
     );
 }
 
-/// 実際の棚で、全作品の本文を組んで画像・添付の結び付きを数える。
-/// `PIEP_LIBRARY_VIEW_PROBE=<棚>` で `cargo test --lib library_view::tests::probe -- --ignored --nocapture`。
 #[test]
-#[ignore]
+#[ignore = "全作品の本文を組み画像・添付の結び付きを調べる（PIEP_LIBRARY_VIEW_PROBE に棚の写しを指定し --ignored --nocapture で実行）"]
 fn probe_a_real_shelf() {
     let Some(dir) = std::env::var_os("PIEP_LIBRARY_VIEW_PROBE") else {
         return;
