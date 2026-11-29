@@ -413,6 +413,10 @@ struct Head {
 /// 一覧の題と同じく、前後から落とす空白（Unicode の空白すべて）。
 const SPACES: &str = "char(9,10,11,12,13,32,133,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288)";
 
+fn id(bytes: &[u8]) -> Result<LibraryId> {
+    LibraryId::from_slice(bytes).map_err(|_| Error::Integrity("ID が不正です".into()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -462,8 +466,4 @@ mod tests {
         assert_eq!(contents, ["a", "b"]);
         assert_eq!(ids, [1, 2]);
     }
-}
-
-fn id(bytes: &[u8]) -> Result<LibraryId> {
-    LibraryId::from_slice(bytes).map_err(|_| Error::Integrity("ID が不正です".into()))
 }
