@@ -1,9 +1,9 @@
+use piep_reader_render::fanbox_id::{validate_creator_id, validate_post_id};
 use reqwest::header::{HeaderMap, HeaderValue as HV, ACCEPT, COOKIE, ORIGIN, REFERER, USER_AGENT};
 use reqwest::{Client, StatusCode};
 use serde::de::DeserializeOwned;
 use std::time::Duration;
 
-use crate::auth::fanbox::validate_creator_id;
 use crate::downloader::candidate_list::CandidateList;
 use crate::fanbox_api::error::FanboxError;
 use crate::fanbox_api::models::*;
@@ -210,6 +210,7 @@ impl FanboxAPI {
     /// 投稿APIは追加フィールドや投稿種別ごとの差が大きいため、保存経路では
     /// 構造を失わない生のJSONを利用する。
     pub async fn get_post_value(&self, post_id: &str) -> Result<serde_json::Value, FanboxError> {
+        validate_post_id(post_id)?;
         let url = request_url("post.info", &[("postId", post_id)]);
         let resp: FanboxResponse<serde_json::Value> = self.api_get(url.as_str()).await?;
         crate::fanbox_api::payload::into_post(resp.body).ok_or_else(|| {
@@ -445,6 +446,22 @@ mod tests {
                 "{id:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn post_api_validates_ids_before_building_headers() {
+        // 不正な Cookie で、正常な ID の場合も通信の前に止める。
+        let api = FanboxAPI::new("\n".into(), "test".into()).unwrap();
+        for id in ["1/../../evil", "1?x=y", "１", ""] {
+            let error = api.get_post_value(id).await.unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "投稿IDの形式が正しくありません",
+                "{id:?}"
+            );
+        }
+        let error = api.get_post_value("00123").await.unwrap_err();
+        assert!(error.to_string().starts_with("Invalid Cookie format"));
     }
 
     #[test]

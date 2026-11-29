@@ -1,5 +1,6 @@
 //! Pixivの小説タグ置換およびFANBOXのブロックリッチテキスト構文解析を行う高速オンザフライパーサーエンジン。
 
+use crate::fanbox_id::{validate_creator_id, validate_post_id};
 use crate::image_reference::{image_references, ImageReference, ImageTarget};
 use crate::AssetEntry;
 use regex::Regex;
@@ -582,7 +583,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
 
                 file_attachment_html(assets, file_id, &original_name, file_size)
             }
-            BlockKind::UrlEmbed => {
+            BlockKind::UrlEmbed => 'url_embed: {
                 let embed_id = block
                     .get("urlEmbedId")
                     .and_then(|id| id.as_str())
@@ -595,47 +596,38 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                     .and_then(|m| m.get(embed_id));
 
                 if let Some(info) = embed_info {
-                    let mut url = info
-                        .get("url")
-                        .and_then(|u| u.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    if url.is_empty() {
-                        match info.get("type").and_then(|t| t.as_str()) {
-                            Some("fanbox.post") => {
-                                let post_id = info
-                                    .get("postInfo")
-                                    .and_then(|pi| pi.get("id"))
-                                    .and_then(|id| id.as_str())
-                                    .unwrap_or("");
-                                let creator_id = info
-                                    .get("postInfo")
-                                    .and_then(|pi| pi.get("creatorId"))
-                                    .and_then(|cid| cid.as_str())
-                                    .unwrap_or("");
-                                if !post_id.is_empty() && !creator_id.is_empty() {
-                                    url = format!(
-                                        "https://{}.fanbox.cc/posts/{}",
-                                        creator_id, post_id
-                                    );
-                                }
-                            }
-                            // 作者を指す埋め込み。手元にその作者がいれば、
-                            // アプリの中の作者ページへ入っていける。
-                            Some("fanbox.creator") => {
-                                let creator_id = info
-                                    .get("profile")
-                                    .and_then(|profile| profile.get("creatorId"))
-                                    .or_else(|| info.get("creatorId"))
-                                    .and_then(|value| value.as_str())
-                                    .unwrap_or("");
-                                if !creator_id.is_empty() {
-                                    url = format!("https://{creator_id}.fanbox.cc");
-                                }
-                            }
-                            _ => {}
+                    let embed_type = info.get("type").and_then(|t| t.as_str());
+                    // 投稿・作者の宛先は、検査を通った ID から公開 URL を組み立てる。
+                    let url = match embed_type {
+                        Some("fanbox.post") => {
+                            let post_id = info["postInfo"]["id"].as_str().unwrap_or("");
+                            let creator_id = info["postInfo"]["creatorId"].as_str().unwrap_or("");
+                            (validate_creator_id(creator_id).is_ok()
+                                && validate_post_id(post_id).is_ok())
+                            .then(|| format!("https://{creator_id}.fanbox.cc/posts/{post_id}"))
                         }
-                    }
+                        Some("fanbox.creator") => {
+                            let creator_id = info
+                                .get("profile")
+                                .and_then(|profile| profile.get("creatorId"))
+                                .or_else(|| info.get("creatorId"))
+                                .and_then(|value| value.as_str())
+                                .unwrap_or("");
+                            validate_creator_id(creator_id)
+                                .is_ok()
+                                .then(|| format!("https://{creator_id}.fanbox.cc"))
+                        }
+                        _ => Some(info["url"].as_str().unwrap_or("").to_string()),
+                    };
+                    let Some(mut url) = url else {
+                        break 'url_embed link_card_html(
+                            None,
+                            "web",
+                            "外部リンク",
+                            "リンク先の分からない埋め込み",
+                            "外部リンク",
+                        );
+                    };
 
                     // URL を持たず HTML だけを返す埋め込みがある。その HTML の
                     // 中には元のページの宛先が書いてあるので、そこから拾う。
@@ -696,7 +688,7 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
 
                     let is_fanbox = host == "fanbox.cc"
                         || host.ends_with(".fanbox.cc")
-                        || info.get("type").and_then(|value| value.as_str()) == Some("fanbox.post");
+                        || matches!(embed_type, Some("fanbox.post" | "fanbox.creator"));
                     let creator_name = info
                         .get("postInfo")
                         .and_then(|post| post.get("user"))
@@ -1208,6 +1200,54 @@ mod tests {
         assert!(html.contains("https://creator.fanbox.cc/posts/123"));
         assert!(html.contains("¥500 · 作者"));
         assert!(!html.contains('🔗'));
+    }
+
+    #[test]
+    fn invalid_fanbox_embed_ids_use_the_unknown_embed_card() {
+        let render = |embed: serde_json::Value| {
+            let json = serde_json::json!({
+                "body": {
+                    "blocks": [{ "type": "url_embed", "urlEmbedId": "card" }],
+                    "urlEmbedMap": { "card": embed }
+                }
+            });
+            parse_fanbox_to_html(&json.to_string(), &[])
+        };
+        let valid = render(serde_json::json!({
+            "type": "fanbox.post",
+            "postInfo": { "creatorId": "demo_author-001", "id": "00123" }
+        }));
+        assert!(valid.contains("href=\"https://demo_author-001.fanbox.cc/posts/00123\""));
+
+        let unknown = render(serde_json::json!({ "type": "unknown" }));
+        for (creator_id, post_id) in [
+            ("artist", "1/../../evil"),
+            ("artist", "1?x=y"),
+            ("artist", "１"),
+            ("artist", ""),
+            ("evil.example/", "123"),
+            ("a@b", "123"),
+        ] {
+            let html = render(serde_json::json!({
+                "type": "fanbox.post",
+                "postInfo": { "creatorId": creator_id, "id": post_id, "title": "投稿" }
+            }));
+            assert_eq!(html, unknown, "{creator_id:?}, {post_id:?}");
+        }
+        for creator_id in ["evil.example/", "a@b", "", &"a".repeat(65)] {
+            let html = render(serde_json::json!({
+                "type": "fanbox.creator",
+                "profile": { "creatorId": creator_id }
+            }));
+            assert_eq!(html, unknown, "{creator_id:?}");
+        }
+        let html = render(serde_json::json!({
+            "type": "fanbox.creator",
+            "creatorId": "a@b",
+            "url": "https://example.test/article",
+            "html": "<a href=\"https://example.test/article\">記事</a>"
+        }));
+        assert_eq!(html, unknown);
     }
 
     #[test]
