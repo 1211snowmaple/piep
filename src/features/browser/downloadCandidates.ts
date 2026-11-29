@@ -1,10 +1,5 @@
 import { classifyWorkUrl, isSourceHost, normalizeContentLinkUrl, sourcePath } from "@shared/contentLinkTarget";
 
-export interface SavedSourceTarget {
-  source: "pixiv" | "fanbox";
-  sourceId: string;
-}
-
 export interface PixivUser {
   id: string;
   name: string;
@@ -100,13 +95,6 @@ function sourceUrl(raw: string): URL | null {
 
 function isSourceId(value: string | null | undefined): value is string {
   return Boolean(value && /^\d+$/.test(value));
-}
-
-export function extractSavedSourceTarget(url: string): SavedSourceTarget | null {
-  const target = describeDownloadTarget(url);
-  if (target.kind === "pixiv_single") return { source: "pixiv", sourceId: target.id };
-  if (target.kind === "fanbox_single") return { source: "fanbox", sourceId: target.id };
-  return null;
 }
 
 function fanboxCreatorSegment(parsed: URL): string | undefined {
@@ -309,10 +297,6 @@ export function mergePageWorkItems(
     }
     return row;
   });
-}
-
-export function detectDownloadTarget(url: string): DownloadTargetKind {
-  return describeDownloadTarget(url).kind;
 }
 
 /**
