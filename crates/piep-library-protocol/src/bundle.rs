@@ -58,15 +58,9 @@ impl ReaderBundle {
                 ResourceReference::Body if item.file.length.get() > MAX_BODY_BYTES => {
                     return fail("本文ファイルが転送上限を超えています")
                 }
-                ResourceReference::Media { slot } | ResourceReference::File { slot }
-                    if slot.is_empty()
-                        || slot.len() > 4096
-                        || slot.chars().any(char::is_control) =>
-                {
-                    return fail("資産の識別が不正です")
-                }
                 _ => {}
             }
+            item.resource.validate()?;
             if item.file.length.get() > MAX_FILE_BYTES || item.file.chunks.len() > MAX_FILE_CHUNKS {
                 return fail("ファイルが転送上限を超えています");
             }

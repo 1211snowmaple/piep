@@ -10,6 +10,7 @@ pub const MAX_FILE_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 pub const MAX_FILE_CHUNKS: usize = 128;
 const FORMAT: &str = "piep-resource-transfer-v1";
+const MAX_ASSET_SLOT_BYTES: usize = 4096;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
@@ -30,6 +31,22 @@ pub enum ResourceReference {
     Original { observation: Id },
     Media { slot: String },
     File { slot: String },
+}
+
+impl ResourceReference {
+    /// 資産スロットは空でなく、UTF-8 で上限以内であり、制御文字を含まないこと。
+    pub fn validate(&self) -> Result<()> {
+        match self {
+            Self::Media { slot } | Self::File { slot }
+                if slot.is_empty()
+                    || slot.len() > MAX_ASSET_SLOT_BYTES
+                    || slot.chars().any(char::is_control) =>
+            {
+                Err(Error::Integrity("資産の識別が不正です".into()))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -146,14 +163,7 @@ impl TransferManifest {
                 "本文ファイルが転送上限を超えています".into(),
             ));
         }
-        match &self.target.resource {
-            ResourceReference::Media { slot } | ResourceReference::File { slot }
-                if slot.is_empty() || slot.len() > 4096 || slot.chars().any(char::is_control) =>
-            {
-                return Err(Error::Integrity("資産の識別が不正です".into()))
-            }
-            _ => (),
-        }
+        self.target.resource.validate()?;
         self.file.to_content_file().validate_layout()
     }
     /// 同じ struct のエンコードは一定。受信時の ID は元の JSON バイト列で計算する。
