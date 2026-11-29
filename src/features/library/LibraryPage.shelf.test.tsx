@@ -28,6 +28,10 @@ vi.mock("@/services/dbApi", async (importOriginal) => ({
   isTauriRuntime: () => true,
 }));
 vi.mock("@/store", () => ({ store: { get: vi.fn().mockResolvedValue(null) } }));
+vi.mock("@shared/mobileApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@shared/mobileApi")>()),
+  SEARCH_SOURCES: ["fanbox"],
+}));
 
 function card(index: number): ShelfCard {
   return {
@@ -125,5 +129,16 @@ describe("棚の一覧の操作", () => {
     view();
     fireEvent.click(await screen.findByRole("button", { name: "絞り込み" }));
     await waitFor(() => expect(health.shelfFilterFacets).toHaveBeenCalled());
+  });
+
+  it("保存元の選択肢と URL の絞り込みは生成された検索契約に従う", async () => {
+    window.location.hash = "#/library?source=pixiv";
+    view();
+    expect(await screen.findByRole("button", { name: "絞り込み" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /pixiv.*解除/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "絞り込み" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "基本" }));
+    const sources = within(await screen.findByRole("group", { name: "保存元" }));
+    expect(sources.getAllByRole("button").map((button) => button.textContent)).toEqual(["すべて", "FANBOX"]);
   });
 });

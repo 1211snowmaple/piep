@@ -1,4 +1,6 @@
 import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
+import { providerLabel } from "@shared/brand/providers";
+import { SEARCH_SOURCES } from "@shared/mobileApi";
 import { SeriesFilterSelect } from "./SeriesFilterSelect";
 import { ActionRow } from "@/components/ActionRow";
 import { parseSearchMode, useDefaultSearchMode } from "@/lib/searchPreferences";
@@ -133,6 +135,9 @@ const initialFilters: Filters = {
   revisionFilter: null, acquisitionFilter: null, editFilter: null, coverFilter: null,
   dateField: "saved", dateFrom: "", dateTo: "",
 };
+
+const sourceOptions = SEARCH_SOURCES.map((value) => ({ value, label: providerLabel(value) }));
+const sourceSearchKeywords: Record<string, string> = { pixiv: "ピクシブ", fanbox: "ファンボックス" };
 
 /**
  * 一覧そのものにかける条件。
@@ -309,7 +314,7 @@ function normalizeFilters(value: unknown): Filters {
   const tagsInclude = stringList(candidate.tagsInclude);
   const included = new Set(tagsInclude);
   return {
-    sources: stringList(candidate.sources).filter((source) => source === "pixiv" || source === "fanbox"),
+    sources: stringList(candidate.sources).filter((source) => SEARCH_SOURCES.some((value) => value === source)),
     contentType: typeof candidate.contentType === "string" && candidate.contentType.trim() ? candidate.contentType.trim() : null,
     favorite: candidate.favorite === true,
     readingOnly: candidate.readingOnly === true,
@@ -2452,8 +2457,10 @@ function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, c
   ];
 
   const conditions = useMemo<SpotlightCondition[]>(() => [
-    { id: "source:pixiv", label: "pixiv の作品", detail: "保存元", keywords: "pixiv ピクシブ 保存元 ソース", active: draft.sources.includes("pixiv") },
-    { id: "source:fanbox", label: "FANBOX の作品", detail: "保存元", keywords: "fanbox ファンボックス 保存元 ソース", active: draft.sources.includes("fanbox") },
+    ...sourceOptions.map(({ value, label }) => ({
+      id: `source:${value}`, label: `${label} の作品`, detail: "保存元",
+      keywords: `${value} ${sourceSearchKeywords[value] ?? ""} 保存元 ソース`, active: draft.sources.includes(value),
+    })),
     { id: "reading", label: "読みかけの作品", detail: "保存状態", keywords: "読む 読書 読みかけ 途中", active: draft.readingOnly },
     { id: "favorite:exclude", label: "お気に入り以外", detail: "基本", keywords: "お気に入り以外 除外", active: draft.excludeFavorite },
     { id: "favorite", label: "お気に入りのみ", detail: "基本", keywords: "お気に入り favorite 基本", active: draft.favorite },
@@ -2726,7 +2733,7 @@ function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, c
             // 開いて選ぶ一覧で、同じ択一なのに操作がばらばらだった。
             <Stack gap="sm">
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                <FilterMultiChoiceGroup label="保存元" values={draft.sources} options={[{ value: "pixiv", label: "pixiv" }, { value: "fanbox", label: "FANBOX" }]} onChange={(sources) => setDraft({ ...draft, sources })} />
+                <FilterMultiChoiceGroup label="保存元" values={draft.sources} options={sourceOptions} onChange={(sources) => setDraft({ ...draft, sources })} />
                 <FilterChoiceGroup label="お気に入り" value={draft.favorite ? "only" : draft.excludeFavorite ? "exclude" : null} options={[{ value: "only", label: "お気に入りのみ" }, { value: "exclude", label: "お気に入り以外" }]} onChange={(value) => setDraft({ ...draft, favorite: value === "only", excludeFavorite: value === "exclude" })} />
                 <FilterChoiceGroup label="更新監視" value={draft.watch} options={[{ value: "watched", label: "監視中" }, { value: "unwatched", label: "未監視" }]} onChange={(watch) => setDraft({ ...draft, watch })} />
                 {/* 種別は保存してあるものから作る。数が多いときだけ一覧から選ぶ。 */}
