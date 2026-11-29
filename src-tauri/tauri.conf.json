@@ -78,11 +78,6 @@
         "headerImage": "installer/nsis-header.bmp",
         "sidebarImage": "installer/nsis-sidebar.bmp",
         "installMode": "currentUser"
-      },
-      "wix": {
-        "language": ["ja-JP"],
-        "bannerPath": "installer/wix-banner.bmp",
-        "dialogImagePath": "installer/wix-dialog.bmp"
       }
     }
   }
