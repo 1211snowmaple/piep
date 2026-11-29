@@ -5,6 +5,7 @@ use crate::fanbox_id::{validate_creator_id, validate_post_id};
 use crate::image_reference::{image_references, ImageReference, ImageTarget};
 use crate::AssetEntry;
 use regex::Regex;
+use std::cmp::Reverse;
 use std::sync::LazyLock;
 
 // These patterns are fixed, but they used to be rebuilt on every call, so
@@ -833,16 +834,15 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
     html_parts.join("\n<!-- content-block -->\n")
 }
 
-/// FANBOXの段落ブロック内の装飾テキスト（逆順インデックス挿入アルゴリズム）を解析する
+/// FANBOX の段落本文に太字とリンクを付ける。
 fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
     let raw_text = crate::fanbox_post::text(block).unwrap_or_default();
     if raw_text.is_empty() {
         return "<br />".to_string();
     }
 
-    let text_str = raw_text.to_string();
     let mut result_html = String::new();
-    let chars: Vec<char> = text_str.chars().collect();
+    let chars: Vec<char> = raw_text.chars().collect();
 
     // FANBOX の `offset` / `length` は JS の文字列の添字、つまり **UTF-16 の
     // 単位** である。Rust の `char` はコードポイントなので、絵文字のように
@@ -870,8 +870,26 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
         }
     };
 
-    let mut inserts_map: Vec<Vec<String>> = vec![Vec::new(); chars.len() + 1];
-    let mut all_tags = Vec::new();
+    struct Span {
+        start: usize,
+        end: usize,
+        open: String,
+        close: &'static str,
+    }
+
+    let mut spans = Vec::new();
+    let mut add_span = |offset: usize, length: usize, open: String, close: &'static str| {
+        let start = position_of(offset);
+        let end = position_of(offset.saturating_add(length));
+        if start < end {
+            spans.push(Span {
+                start,
+                end,
+                open,
+                close,
+            });
+        }
+    };
 
     if let Some(styles) = block.get("styles").and_then(|s| s.as_array()) {
         for style in styles {
@@ -880,12 +898,7 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
             let length = style.get("length").and_then(|l| l.as_u64()).unwrap_or(0) as usize;
 
             if style_type == "bold" {
-                all_tags.push((position_of(offset), "<b>".to_string(), true));
-                all_tags.push((
-                    position_of(offset.saturating_add(length)),
-                    "</b>".to_string(),
-                    false,
-                ));
+                add_span(offset, length, "<b>".to_string(), "</b>");
             }
         }
     }
@@ -900,43 +913,48 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
             let Some(safe_url) = safe_link_href(url) else {
                 continue;
             };
-            all_tags.push((
-                position_of(offset),
+            add_span(
+                offset,
+                length,
                 format!(
                     r#"<a href="{}" target="_blank" rel="noopener noreferrer">"#,
                     safe_url
                 ),
-                true,
-            ));
-            all_tags.push((
-                position_of(offset.saturating_add(length)),
-                "</a>".to_string(),
-                false,
-            ));
+                "</a>",
+            );
         }
     }
 
-    all_tags.sort_by(|a, b| {
-        if a.0 != b.0 {
-            a.0.cmp(&b.0)
-        } else {
-            a.2.cmp(&b.2)
+    // 始点が同じなら終点が後の範囲を外側に置く。同じ範囲では太字を先に開く。
+    spans.sort_by_key(|span| (span.start, Reverse(span.end)));
+    let mut end_positions: Vec<_> = spans.iter().map(|span| span.end).collect();
+    end_positions.sort_unstable();
+    end_positions.dedup();
+    let mut endings = end_positions.into_iter().peekable();
+    let mut starting = spans.iter().peekable();
+    let mut opened: Vec<&Span> = Vec::new();
+
+    for (position, character) in chars.into_iter().map(Some).chain([None]).enumerate() {
+        if endings.next_if_eq(&position).is_some() {
+            let first_ending = opened
+                .iter()
+                .position(|span| span.end == position)
+                .expect("終点に達した範囲は開いている");
+            // 終点に達した範囲の内側を逆順に閉じ、続く範囲だけを元の順で開き直す。
+            for span in opened[first_ending..].iter().rev() {
+                result_html.push_str(span.close);
+            }
+            opened.retain(|span| span.end != position);
+            for span in &opened[first_ending..] {
+                result_html.push_str(&span.open);
+            }
         }
-    });
-
-    // `position_of` が必ず `0..=chars.len()` へ収めているので、ここで落とす
-    // ものは無い。範囲外だからと捨てていたのが、閉じないタグの原因だった。
-    for (offset, tag, _) in all_tags {
-        inserts_map[offset].push(tag);
-    }
-
-    for i in 0..=chars.len() {
-        for tag in &inserts_map[i] {
-            result_html.push_str(tag);
+        while let Some(span) = starting.next_if(|span| span.start == position) {
+            result_html.push_str(&span.open);
+            opened.push(span);
         }
 
-        if i < chars.len() {
-            let c = chars[i];
+        if let Some(c) = character {
             match c {
                 '&' => result_html.push_str("&amp;"),
                 '<' => result_html.push_str("&lt;"),
@@ -1035,6 +1053,154 @@ mod tests {
     fn fanbox_block(block: serde_json::Value) -> String {
         let json = serde_json::json!({ "body": { "blocks": [block] } });
         parse_fanbox_value_to_html(&json, &[])
+    }
+
+    const FANBOX_LINK: &str =
+        r#"<a href="https://example.com/" target="_blank" rel="noopener noreferrer">"#;
+    const FANBOX_OTHER_LINK: &str =
+        r#"<a href="https://example.org/" target="_blank" rel="noopener noreferrer">"#;
+
+    fn assert_fanbox_paragraph(
+        text: &str,
+        bolds: &[(usize, usize)],
+        links: &[(usize, usize, &str)],
+        expected: &str,
+    ) {
+        let styles: Vec<_> = bolds
+            .iter()
+            .map(|(offset, length)| {
+                serde_json::json!({
+                    "type": "bold", "offset": offset, "length": length
+                })
+            })
+            .collect();
+        let links: Vec<_> = links
+            .iter()
+            .map(|(offset, length, url)| {
+                serde_json::json!({
+                    "offset": offset, "length": length, "url": url
+                })
+            })
+            .collect();
+        let html = parse_fanbox_paragraph(&serde_json::json!({
+            "text": text, "styles": styles, "links": links
+        }));
+        assert_eq!(html, expected);
+
+        let mut open_tags = Vec::new();
+        for tag in html.split('<').skip(1) {
+            let (tag, _) = tag.split_once('>').expect("タグが閉じていない");
+            match tag {
+                "b" => open_tags.push("b"),
+                anchor if anchor.starts_with("a ") => open_tags.push("a"),
+                "/b" | "/a" => assert_eq!(open_tags.pop(), Some(&tag[1..]), "{html}"),
+                "br /" => {}
+                _ => panic!("予期しないタグ: {tag}"),
+            }
+        }
+        assert!(open_tags.is_empty(), "{html}");
+    }
+
+    #[test]
+    fn fanbox_bold_and_link_with_identical_ranges_are_nested() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 3)],
+            &[(0, 3, "https://example.com/")],
+            &format!("<b>{FANBOX_LINK}abc</a></b>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_bold_and_link_with_shared_start_open_outer_first() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 2)],
+            &[(0, 3, "https://example.com/")],
+            &format!("{FANBOX_LINK}<b>ab</b>c</a>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_bold_and_link_with_shared_end_close_inner_first() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 3)],
+            &[(1, 2, "https://example.com/")],
+            &format!("<b>a{FANBOX_LINK}bc</a></b>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_link_inside_bold_stays_inside() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 3)],
+            &[(1, 1, "https://example.com/")],
+            &format!("<b>a{FANBOX_LINK}b</a>c</b>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_bold_inside_link_stays_inside() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(1, 1)],
+            &[(0, 3, "https://example.com/")],
+            &format!("{FANBOX_LINK}a<b>b</b>c</a>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_crossing_link_is_reopened_after_bold_ends() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 2)],
+            &[(1, 2, "https://example.com/")],
+            &format!("<b>a{FANBOX_LINK}b</a></b>{FANBOX_LINK}c</a>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_multiple_bolds_and_links_reopen_surviving_spans_in_order() {
+        assert_fanbox_paragraph(
+            "abcdefg",
+            &[(2, 5), (0, 5), (5, 2)],
+            &[
+                (1, 4, "https://example.com/"),
+                (5, 2, "https://example.org/"),
+            ],
+            &format!("<b>a{FANBOX_LINK}b<b>cde</b></a></b><b><b>{FANBOX_OTHER_LINK}fg</a></b></b>"),
+        );
+        assert_fanbox_paragraph(
+            "abcd",
+            &[(0, 3), (2, 2)],
+            &[(1, 3, "https://example.com/")],
+            &format!("<b>a{FANBOX_LINK}b<b>c</b></a></b>{FANBOX_LINK}<b>d</b></a>"),
+        );
+    }
+
+    #[test]
+    fn fanbox_rejected_link_inside_bold_leaves_only_bold() {
+        assert_fanbox_paragraph(
+            "abc",
+            &[(0, 3)],
+            &[(1, 1, "javascript:alert(1)")],
+            "<b>abc</b>",
+        );
+    }
+
+    #[test]
+    fn fanbox_empty_spans_are_ignored_after_utf16_mapping() {
+        assert_fanbox_paragraph(
+            "😀<&\n",
+            &[(0, 1), (2, 2), (3, 0), (99, 1)],
+            &[
+                (1, 0, "https://example.com/"),
+                (5, 2, "https://example.org/"),
+            ],
+            "😀<b>&lt;&amp;</b><br />\n",
+        );
     }
 
     /// FANBOX の `offset` / `length` は JS の文字列の添字、つまり UTF-16 の
