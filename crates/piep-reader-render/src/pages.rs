@@ -164,7 +164,8 @@ pub fn fold_char(ch: char) -> char {
             _ => compat,
         }
     };
-    // カタカナはひらがなへ寄せる。ヴ（U+30F4）までを対象にする。
+    // カタカナはひらがなへ寄せる。ァ（U+30A1）からヶ（U+30F6）までで、ヴ・ヵ・ヶも
+    // ゔ・ゕ・ゖになる。
     match lowered {
         'ァ'..='ヶ' => char::from_u32(lowered as u32 - 0x60).unwrap_or(lowered),
         other => other,

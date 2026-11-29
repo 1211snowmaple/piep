@@ -1,4 +1,5 @@
-//! Pixivの小説タグ置換およびFANBOXのブロックリッチテキスト構文解析を行う高速オンザフライパーサーエンジン。
+//! pixiv の小説本文（`[newpage]` などの独自の記法）と FANBOX の投稿（ブロックと装飾の範囲）を、
+//! 読む画面と EPUB で使う HTML に組む。
 
 use crate::image_reference::{image_references, ImageReference, ImageTarget};
 use crate::AssetEntry;
