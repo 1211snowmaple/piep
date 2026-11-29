@@ -748,6 +748,9 @@ pub(crate) fn process_resource_snapshot() -> ProcessResourceSnapshot {
     }
 }
 
+/// 束の提案（指定した作品から作る・あとから足す・棚全体の走査）が読む、作品ひとつぶん。
+/// 三つとも同じ行を読む。どの作品を対象にするか、告知をどの段で外すか、候補の
+/// 採点は各処理が決める。
 #[derive(Debug, Clone)]
 struct SuggestionWork {
     id: i64,
@@ -799,41 +802,80 @@ struct RankedSuggestionMember {
     episode_order: Option<i64>,
 }
 
-fn load_suggestion_works(conn: &Connection, ids: &[i64]) -> Result<Vec<SuggestionWork>, String> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
+impl SuggestionWork {
+    /// 作者の表示名を比べるための形。
+    fn author_name_key(&self) -> String {
+        normalize_search_text(self.author_name.trim())
     }
-    let encoded = serde_json::to_string(ids)
-        .map_err(|e| format!("Failed to encode suggestion work IDs: {e}"))?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
-                    cover_path, text_length,
-                    COALESCE(source_created_at, saved_at, ''), content_type
-             FROM works
-             WHERE id IN (SELECT value FROM json_each(?1))",
-        )
-        .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?;
-    let works = stmt
-        .query_map(params![encoded], |row| {
-            Ok(SuggestionWork {
-                id: row.get(0)?,
-                source: row.get(1)?,
-                source_id: row.get(2)?,
-                title: row.get(3)?,
-                author_name: row.get(4)?,
-                author_id: row.get(5)?,
-                cover_path: row.get(6)?,
-                text_length: row.get(7)?,
-                published_at: row.get(8)?,
-                content_type: row.get(9)?,
-            })
-        })
-        .map_err(|e| format!("Failed to query suggestion works: {e}"))?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Failed to read suggestion works: {e}"))?;
-    Ok(works)
+
+    /// 取得元をまたいで同じ作者を指す鍵。
+    ///
+    /// `author_id` は取得元ごとに違う。同じ人が pixiv では数字の ID、FANBOX では
+    /// 英字の名前を名乗る。ID で束ねると**取得元をまたげない** — pixiv の
+    /// 前編と FANBOX の後編を同じまとまりにする、というコレクションの一番の
+    /// 目的が果たせなくなる。
+    ///
+    /// 表示名は候補検索の鍵であり、本人確認の証拠ではない。呼び出し側は
+    /// 題名も照合し、同じ取得元に異なる作者IDがある組合せは統合しない。
+    fn author_key(&self) -> String {
+        if self.author_name.trim().is_empty() {
+            format!("{}:{}", self.source, self.author_id)
+        } else {
+            self.author_name_key()
+        }
+    }
 }
+
+/// 作業用の表から作品を読む。`ids` が `None` なら全部、`Some` ならその作品だけ。
+fn load_suggestion_works(
+    conn: &Connection,
+    ids: Option<&[i64]>,
+) -> Result<Vec<SuggestionWork>, String> {
+    const COLUMNS: &str =
+        "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
+                cover_path, text_length,
+                COALESCE(source_created_at, saved_at, ''), content_type
+         FROM works";
+    let read = |row: &rusqlite::Row<'_>| {
+        Ok(SuggestionWork {
+            id: row.get(0)?,
+            source: row.get(1)?,
+            source_id: row.get(2)?,
+            title: row.get(3)?,
+            author_name: row.get(4)?,
+            author_id: row.get(5)?,
+            cover_path: row.get(6)?,
+            text_length: row.get(7)?,
+            published_at: row.get(8)?,
+            content_type: row.get(9)?,
+        })
+    };
+    let works = match ids {
+        None => conn
+            .prepare(COLUMNS)
+            .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?
+            .query_map([], read)
+            .map_err(|e| format!("Failed to query suggestion works: {e}"))?
+            .collect::<Result<Vec<_>, _>>(),
+        Some([]) => return Ok(Vec::new()),
+        Some(ids) => {
+            let encoded = serde_json::to_string(ids)
+                .map_err(|e| format!("Failed to encode suggestion work IDs: {e}"))?;
+            conn.prepare(&format!(
+                "{COLUMNS} WHERE id IN (SELECT value FROM json_each(?1))"
+            ))
+            .map_err(|e| format!("Failed to prepare suggestion works: {e}"))?
+            .query_map(params![encoded], read)
+            .map_err(|e| format!("Failed to query suggestion works: {e}"))?
+            .collect::<Result<Vec<_>, _>>()
+        }
+    };
+    works.map_err(|e| format!("Failed to read suggestion works: {e}"))
+}
+
+#[cfg(test)]
+#[path = "suggestion_work_tests.rs"]
+mod suggestion_work_tests;
 
 /// これだけの本数のリンクを持ち、かつ本文が薄い作品は、橋として使わない。
 const LINK_HUB_MIN_DEGREE: i64 = 5;
@@ -1466,7 +1508,7 @@ fn flag_duplicate_content_members(ranked: &mut [RankedSuggestionMember]) {
     for (index, member) in ranked.iter().enumerate() {
         let key = (
             normalize_search_text(&member.work.title),
-            normalize_search_text(&member.work.author_name),
+            member.work.author_name_key(),
         );
         if key.0.is_empty() {
             continue;
@@ -1634,6 +1676,20 @@ fn compare_optional_order<T: Ord>(left: Option<T>, right: Option<T>) -> Ordering
 /// 何行で畳むかは画面が決め、切れた先はホバーで読める。
 const COLLECTION_NAME_MAX_CHARS: usize = collection_rules::NAME_STORAGE_MAX_CHARS;
 
+/// 題名の語幹ごとの組から、名前の案に使う組を選ぶ。メンバーが多い組、次に
+/// 語幹の長い組。それも並んだら語幹の並び順で前の方。`HashMap` の順に任せていた
+/// ころは、同じ棚から開くたびに違う名前が先頭に来た。
+fn largest_title_family<T>(families: &HashMap<String, Vec<T>>) -> Option<&Vec<T>> {
+    families
+        .iter()
+        .max_by(|(a_key, a), (b_key, b)| {
+            (a.len(), a_key.chars().count())
+                .cmp(&(b.len(), b_key.chars().count()))
+                .then_with(|| b_key.cmp(a_key))
+        })
+        .map(|(_, group)| group)
+}
+
 /// 名前の案を、確からしい順に並べて返す。
 ///
 /// 一つに決めて押し付けない。どの案も外れることがあり、外れたときに直せる
@@ -1671,10 +1727,7 @@ fn collection_name_options(
             families.entry(key).or_default().push(member);
         }
     }
-    if let Some((_, group)) = families
-        .iter()
-        .max_by_key(|(key, group)| (group.len(), key.chars().count()))
-    {
+    if let Some(group) = largest_title_family(&families) {
         if group.len() >= 2 {
             if let Some(shortest) = group
                 .iter()
@@ -2405,6 +2458,40 @@ fn decode_editor_entities(value: &str) -> String {
         .replace("&quot;", "\"")
         .replace("&#x27;", "'")
         .replace("&#39;", "'")
+}
+
+#[cfg(test)]
+mod title_family_tests {
+    use super::largest_title_family;
+    use std::collections::HashMap;
+
+    #[test]
+    fn tied_title_families_always_pick_the_same_stem() {
+        for order in [
+            ["かきくけこさ", "あいうえおか"],
+            ["あいうえおか", "かきくけこさ"],
+        ] {
+            let mut families: HashMap<String, Vec<i64>> = HashMap::new();
+            for (index, key) in order.iter().enumerate() {
+                families.insert(key.to_string(), vec![index as i64, 10 + index as i64]);
+            }
+            let chosen = largest_title_family(&families).unwrap();
+            assert_eq!(Some(chosen), families.get("あいうえおか"));
+        }
+        let mut families: HashMap<String, Vec<i64>> = HashMap::new();
+        families.insert("あいうえおか".into(), vec![1, 2]);
+        families.insert("かきくけこさしす".into(), vec![3, 4]);
+        families.insert("さしすせそた".into(), vec![5, 6, 7]);
+        assert_eq!(
+            largest_title_family(&families),
+            families.get("さしすせそた")
+        );
+        families.remove("さしすせそた");
+        assert_eq!(
+            largest_title_family(&families),
+            families.get("かきくけこさしす")
+        );
+    }
 }
 
 #[cfg(test)]

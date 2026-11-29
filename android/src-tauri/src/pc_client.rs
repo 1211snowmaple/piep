@@ -996,8 +996,10 @@ fn search_request(
     Ok(request)
 }
 
-fn valid_entity_identity(source: &str, key: &str) -> bool {
-    matches!(source, "pixiv" | "fanbox") && !key.is_empty() && key.chars().count() <= 200
+fn validate_entity_identity(source: &str, key: &str) -> Result<(), ClientError> {
+    piep_mobile_api::valid_entity_identity(source, key)
+        .then_some(())
+        .ok_or_else(ClientError::remote)
 }
 
 fn valid_entity_sort(sort: Option<&str>, order: Option<&str>) -> bool {
@@ -1479,6 +1481,49 @@ mod tests {
         assert!(request(None, Some(MAX_NUMBERED_OFFSET + 1)).is_err());
         assert!(request(None, Some(-1)).is_err());
         assert!(request(Some("cursor"), Some(20)).is_err());
+    }
+
+    #[test]
+    fn search_and_entity_ipc_follow_the_shared_search_contract() {
+        let criteria = search_criteria(serde_json::json!({}));
+        for (source, key, offset, entity_valid, search_valid) in [
+            ("pixiv", "海".repeat(200), 5_000, true, true),
+            ("fanbox", "🌊".repeat(200), 5_001, true, false),
+            ("fanbox", "海".repeat(201), 0, false, false),
+            ("other", "海".repeat(200), 0, false, false),
+            ("pixiv", String::new(), 0, false, false),
+        ] {
+            let contract = MobileSearchRequest {
+                person_source: Some(source.into()),
+                person_key: Some(key.clone()),
+                offset: Some(offset),
+                ..MobileSearchRequest::default()
+            };
+            assert_eq!(contract.validate().is_ok(), search_valid);
+            let entity_contract = MobileSearchRequest {
+                offset: None,
+                ..contract
+            };
+            assert_eq!(entity_contract.validate().is_ok(), entity_valid);
+            let identity = validate_entity_identity(source, &key);
+            assert_eq!(identity.is_ok(), entity_valid);
+            let search = search_request(
+                &criteria,
+                None,
+                Some(offset),
+                Some(PcWorkScope {
+                    kind: "person".into(),
+                    source: source.into(),
+                    key,
+                }),
+                None,
+            );
+            assert_eq!(search.is_ok(), search_valid);
+            for error in identity.err().into_iter().chain(search.err()) {
+                assert_eq!(error.code, "remote_error");
+                assert_eq!(error.message, "サーバーの作品を読み込めません");
+            }
+        }
     }
 
     #[test]

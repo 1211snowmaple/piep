@@ -1,10 +1,16 @@
-import { CONTENT_TYPE_LABELS } from "@shared/format";
+import { contentTypeLabel } from "@shared/format";
+import { SEARCH_CONTENT_TYPES, SEARCH_SOURCES } from "@shared/mobileApi";
 import { Icons } from "./icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { defaultPcSearch, joinSearchTerms, splitSearchTerms, type PcSearchCriteria } from "./pcApi";
 import { DATE_FIELD_OPTIONS } from "@shared/dateFields";
 import { describeCondition, hasConditionToSave, relevanceLabel, sortGroups, sortLabels } from "./librarySort";
+
+const sourceLabels: Record<(typeof SEARCH_SOURCES)[number], string> = {
+  pixiv: "pixiv",
+  fanbox: "FANBOX",
+};
 
 /** 検索語を除いて、効いている条件を数える。上限と下限は合わせて一つと考える。 */
 export function activeFilterCount(criteria: PcSearchCriteria): number {
@@ -124,8 +130,8 @@ export function FilterSheet({ criteria, onApply, onSaveCondition, onClose, scope
       </header>
       <div className="filter-body">
         <Section title="基本">
-          <Chips label="取得元" value={draft.source} options={[{ id: "", label: "すべて" }, { id: "pixiv", label: "pixiv" }, { id: "fanbox", label: "FANBOX" }]} onChange={(source) => set({ source })} />
-          <Chips label="種類" value={draft.contentType} options={[{ id: "", label: "すべて" }, ...(["novel", "article", "text", "image", "file"] as const).map((id) => ({ id, label: CONTENT_TYPE_LABELS[id] }))]} onChange={(contentType) => set({ contentType })} />
+          <Chips label="取得元" value={draft.source} options={[{ id: "", label: "すべて" }, ...SEARCH_SOURCES.map((id) => ({ id, label: sourceLabels[id] }))]} onChange={(source) => set({ source })} />
+          <Chips label="種類" value={draft.contentType} options={[{ id: "", label: "すべて" }, ...SEARCH_CONTENT_TYPES.map((id) => ({ id, label: contentTypeLabel(id) }))]} onChange={(contentType) => set({ contentType })} />
           <Chips label="お気に入り" value={draft.favorite ? "on" : "off"} options={[{ id: "off", label: "すべて" }, { id: "on", label: "お気に入りのみ" }]} onChange={(value) => set({ favorite: value === "on" })} />
         </Section>
         <Section title={scope === "person" ? "タグ" : "作者とタグ"}>

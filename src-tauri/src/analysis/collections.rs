@@ -82,7 +82,7 @@ pub(crate) fn name_proposals_in(
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let works = load_suggestion_works(conn, ids)?;
+    let works = load_suggestion_works(conn, Some(ids))?;
     let ranked = works
         .into_iter()
         .map(|work| RankedSuggestionMember {
@@ -151,7 +151,7 @@ pub(crate) fn seed_suggestion_plan(
         .map_err(|e| format!("Failed to encode suggestion seeds: {e}"))?;
     let (seed_works, mut candidate_ids) = {
         let conn = src.corpus()?;
-        let seeds = load_suggestion_works(&conn, &seed_ids)?;
+        let seeds = load_suggestion_works(&conn, Some(&seed_ids))?;
         if seeds.len() != seed_ids.len() {
             return Err("One or more seed works no longer exist".to_string());
         }
@@ -223,7 +223,7 @@ pub(crate) fn seed_suggestion_plan(
     candidate_ids.extend(seed_ids.iter().copied());
     let candidate_ids = candidate_ids.into_iter().collect::<Vec<_>>();
     let conn = src.corpus()?;
-    let candidates = load_suggestion_works(&conn, &candidate_ids)?;
+    let candidates = load_suggestion_works(&conn, Some(&candidate_ids))?;
     let seed_id_set = seed_ids.iter().copied().collect::<HashSet<_>>();
     let limit = limit.unwrap_or(60).clamp(2, 200) as usize;
     let mut ranked = Vec::new();

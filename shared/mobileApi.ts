@@ -1,5 +1,5 @@
 // 生成物。手で直さない。
-// 元は crates/piep-mobile-api/src/lib.rs。直すときはそちらを直して、
+// 元は crates/piep-mobile-api/src/ の lib.rs と search.rs。直すときはそちらを直して、
 // `cargo run --manifest-path tools/api-types/Cargo.toml -- --repo .` で生成し直す。
 
 export interface MobileEntity {
@@ -247,3 +247,15 @@ export interface MobileCollectionDetail extends MobileCollection {
   members: MobileCollectionMember[];
   nextCursor: string | null;
 }
+
+/** 番号のページで飛べる先の上限。デスクトップの画面と同じ。 */
+export const MAX_NUMBERED_OFFSET = 5000;
+
+/** 作者・シリーズの識別子の文字数の上限。 */
+export const MAX_KEY_CHARS = 200;
+
+/** 検索条件で指定できる取得元。 */
+export const SEARCH_SOURCES = ["pixiv", "fanbox"] as const;
+
+/** 検索条件で指定できる作品の種類。画面でもこの順に並べる。 */
+export const SEARCH_CONTENT_TYPES = ["novel", "article", "text", "image", "file"] as const;

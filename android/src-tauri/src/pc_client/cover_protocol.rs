@@ -10,6 +10,7 @@ use super::{
     ASSET_TIMEOUT, MAX_ASSET_BYTES, PcClientState, SavedConnection, authenticated_get,
     bounded_response_bytes,
 };
+use piep_mobile_api::valid_entity_identity;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
@@ -289,13 +290,13 @@ fn parse_route(path: &str) -> Option<Route> {
             "shelf-entity",
             library,
             kind @ ("people" | "series"),
-            source @ ("pixiv" | "fanbox"),
+            source,
             key,
             rest @ ..,
         ] if rest.is_empty() || (*kind == "people" && rest == ["banner"]) => {
             let library = uuid::Uuid::parse_str(library).ok()?;
             let key = percent_decode(key)?;
-            if key.is_empty() || key.chars().count() > 200 {
+            if !valid_entity_identity(source, &key) {
                 return None;
             }
             let mut query = url::form_urlencoded::Serializer::new(String::new());
@@ -595,6 +596,28 @@ pub fn handle<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piep_mobile_api::MobileSearchRequest;
+
+    #[test]
+    fn entity_cover_routes_follow_the_shared_search_contract() {
+        let library = uuid::Uuid::new_v4();
+        for (source, key, expected) in [
+            ("pixiv", "海".repeat(200), true),
+            ("fanbox", "🌊".repeat(200), true),
+            ("fanbox", "海".repeat(201), false),
+            ("other", "海".repeat(200), false),
+            ("pixiv", String::new(), false),
+        ] {
+            let contract = MobileSearchRequest {
+                series_source: Some(source.into()),
+                series_key: Some(key.clone()),
+                ..MobileSearchRequest::default()
+            };
+            assert_eq!(contract.validate().is_ok(), expected);
+            let path = format!("/shelf-entity/{library}/series/{source}/{key}");
+            assert_eq!(parse_route(&path).is_some(), expected, "{path}");
+        }
+    }
 
     struct TestCipher;
     impl crate::secret_cipher::SecretCipher for TestCipher {
