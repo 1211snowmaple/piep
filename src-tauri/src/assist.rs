@@ -311,13 +311,7 @@ pub struct NamedBundle {
     pub subtitle: String,
 }
 
-#[derive(Deserialize)]
-struct ChatResponse {
-    choices: Vec<ChatChoice>,
-    #[serde(default)]
-    usage: Option<ChatUsage>,
-}
-
+/// 応答の出力量。思考だけで枠を使い切ったかを見分けるのに使う。
 #[derive(Deserialize)]
 struct ChatUsage {
     #[serde(default)]
@@ -330,18 +324,6 @@ struct ChatUsage {
 struct ChatCompletionTokenDetails {
     #[serde(default)]
     reasoning_tokens: Option<u32>,
-}
-
-#[derive(Deserialize)]
-struct ChatChoice {
-    message: ChatMessage,
-    #[serde(default)]
-    finish_reason: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct ChatMessage {
-    content: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -1097,125 +1079,47 @@ async fn ask_json_once(
     profile: GenerationProfile,
     max_tokens: u32,
 ) -> Result<ChatAnswer, String> {
-    let _request_permit = tokio::time::timeout(
-        Duration::from_secs(30),
-        request_limiter(engine, None).acquire_owned(),
+    let mut options = harness::CallOptions::for_effort(harness::Effort::Off, max_tokens);
+    options.temperature = profile.temperature;
+    options.top_p = profile.top_p;
+    options.timeout = crate::advanced_settings::assist_timeout();
+    options.max_request_bytes = MAX_REQUEST_BYTES;
+    if profile.qwen35_sampling {
+        // Qwen向けの推奨値はOpenAI標準外。断るサーバーには送信処理が項目を
+        // 外して一度だけ送り直す。思考の切り替えはサーバーごとに方法が
+        // 異なるため両方を送る（noneはLM Studio 0.4.23で実測済み）。
+        options.top_k = Some(20);
+        options.presence_penalty = Some(0.0);
+        options.repetition_penalty = Some(1.0);
+        options.thinking_control = profile.disable_thinking;
+    } else {
+        options.top_k = None;
+        options.thinking_control = false;
+    }
+    let answer = harness::complete(
+        engine,
+        &[harness::system(system), harness::user(user)],
+        Some(&schema),
+        None,
+        None,
+        options,
     )
     .await
-    .map_err(|_| "別のAI処理が続いています。完了後にもう一度実行してください".to_string())?
-    .map_err(|_| "推論リクエストの実行枠を確保できません".to_string())?;
-    // 検証した正規化URLをそのまま実行値にする。前後空白や末尾 `/` を含む
-    // 入力が検証だけ通り、raw文字列で接続に失敗してはいけない。
-    let base_url = normalized_base_url(&engine.base_url)?;
-    let mut body = serde_json::json!({
-        "model": engine.model,
-        "temperature": profile.temperature,
-        "top_p": profile.top_p,
-        "max_tokens": max_tokens,
-        "response_format": schema,
-        "messages": [
-            { "role": "system", "content": system },
-            { "role": "user", "content": user },
-        ],
-    });
-    if profile.qwen35_sampling {
-        // サーバーごとに切替方法が異なるため両方を送る。noneはLM Studio
-        // 0.4.23で実測済みだが現行の互換API文書には未掲載。
-        body["top_k"] = serde_json::json!(20);
-        body["presence_penalty"] = serde_json::json!(0.0);
-        body["repetition_penalty"] = serde_json::json!(1.0);
-        if profile.disable_thinking {
-            body["chat_template_kwargs"] = serde_json::json!({ "enable_thinking": false });
-            body["reasoning_effort"] = serde_json::json!("none");
+    .map_err(|error| {
+        // 形の検査をサーバーがする場合の失敗は、会話なら直させるが、一往復では
+        // 呼び出し側の再試行に任せ、サーバーの失敗として伝える。
+        if error == harness::STRUCTURED_OUTPUT_FAILED {
+            describe_http_failure(502, &error)
+        } else {
+            error
         }
-    }
-    let (mut status, mut response_body) = post_chat_request(&base_url, &body).await?;
-    if profile.qwen35_sampling
-        && !status.is_success()
-        && provider_rejected_optional_parameters(status.as_u16(), &response_body)
-    {
-        // Qwen向けの推奨値はOpenAI標準外であり、互換サーバーによっては
-        // unknown fieldとして拒否される。同じ要求を標準payloadで一度だけ
-        // 再送し、モデル選択だけで互換性を失わないようにする。
-        if let Some(object) = body.as_object_mut() {
-            let rejection = String::from_utf8_lossy(&response_body).to_ascii_lowercase();
-            for key in [
-                "top_k",
-                "presence_penalty",
-                "repetition_penalty",
-                "chat_template_kwargs",
-                "reasoning_effort",
-            ] {
-                if rejection.contains(key) {
-                    object.remove(key);
-                }
-            }
-        }
-        (status, response_body) = post_chat_request(&base_url, &body).await?;
-    }
-    if !status.is_success() {
-        // 中身を読む。「HTTP 400」だけでは、文脈に入らなかったのか、モデル名が
-        // 違うのか、`response_format` に対応していないのかが分からない。
-        let detail = String::from_utf8_lossy(&response_body);
-        return Err(describe_http_failure(status.as_u16(), &detail));
-    }
-    let parsed: ChatResponse = serde_json::from_slice(&response_body)
-        .map_err(|error| format!("モデルの応答を読めません: {error}"))?;
-    let choice = parsed
-        .choices
-        .into_iter()
-        .next()
-        .ok_or_else(|| "モデルが何も返しませんでした".to_string())?;
-    let content = choice.message.content.unwrap_or_default();
+    })?;
     Ok(ChatAnswer {
-        content,
-        finish_reason: choice.finish_reason,
-        completion_tokens: parsed
-            .usage
-            .as_ref()
-            .and_then(|usage| usage.completion_tokens),
-        reasoning_tokens: parsed
-            .usage
-            .and_then(|usage| usage.completion_tokens_details)
-            .and_then(|details| details.reasoning_tokens),
+        content: answer.content,
+        finish_reason: answer.finish_reason,
+        completion_tokens: answer.completion_tokens,
+        reasoning_tokens: answer.reasoning_tokens,
     })
-}
-
-async fn post_chat_request(
-    base_url: &str,
-    body: &serde_json::Value,
-) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
-    let request = checked_request_body(body)?;
-    let response = client(base_url)?
-        .post(endpoint(base_url, "chat/completions"))
-        .timeout(crate::advanced_settings::assist_timeout())
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(request)
-        .send()
-        .await
-        .map_err(|error| format!("モデルに接続できません: {error}"))?;
-    let status = response.status();
-    let response_body = read_response_limited(response).await?;
-    Ok((status, response_body))
-}
-
-fn provider_rejected_optional_parameters(status: u16, response_body: &[u8]) -> bool {
-    if !matches!(status, 400 | 422) {
-        return false;
-    }
-    let detail = String::from_utf8_lossy(response_body).to_ascii_lowercase();
-    [
-        "top_k",
-        "presence_penalty",
-        "repetition_penalty",
-        "chat_template_kwargs",
-        "reasoning_effort",
-    ]
-    .iter()
-    .any(|key| detail.contains(key))
-        && ["unknown", "unsupported", "unrecognized", "extra", "invalid"]
-            .iter()
-            .any(|marker| detail.contains(marker))
 }
 
 fn finish_reason_is_length(reason: Option<&str>) -> bool {
@@ -1232,10 +1136,6 @@ fn json_is_complete(content: &str) -> bool {
                 .map_err(|_| "invalid".to_string())
         })
         .is_ok()
-}
-
-fn checked_request_body(body: &serde_json::Value) -> Result<Vec<u8>, String> {
-    checked_request_body_with_limit(body, MAX_REQUEST_BYTES)
 }
 
 fn checked_request_body_with_limit(
@@ -1264,7 +1164,19 @@ fn append_response_chunk(target: &mut Vec<u8>, chunk: &[u8]) -> Result<(), Strin
     Ok(())
 }
 
-async fn read_response_limited(response: reqwest::Response) -> Result<Vec<u8>, String> {
+fn model_timeout_message(timeout: Duration) -> String {
+    format!(
+        "モデルが{}秒たっても答えませんでした。推論サーバーが止まっているか、とても遅くなっています。\
+         GPU のメモリが足りないと大きく遅くなるので、ほかのアプリを閉じるか、推論サーバーを起動し直してから試してください",
+        timeout.as_secs()
+    )
+}
+
+/// 本文の途中で止まった場合も、要求の期限切れとして伝える。
+async fn read_response_limited(
+    response: reqwest::Response,
+    timeout: Duration,
+) -> Result<Vec<u8>, String> {
     if response
         .content_length()
         .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
@@ -1277,7 +1189,13 @@ async fn read_response_limited(response: reqwest::Response) -> Result<Vec<u8>, S
     let mut bytes = Vec::new();
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|error| format!("モデルの応答を読めません: {error}"))?;
+        let chunk = chunk.map_err(|error| {
+            if error.is_timeout() {
+                model_timeout_message(timeout)
+            } else {
+                format!("モデルの応答を読めません: {error}")
+            }
+        })?;
         append_response_chunk(&mut bytes, &chunk)?;
     }
     Ok(bytes)
@@ -3847,6 +3765,9 @@ fn clamp_line(value: &str, max_chars: usize) -> String {
 }
 
 #[cfg(test)]
+mod send_tests;
+
+#[cfg(test)]
 mod tests {
     fn test_units(units: &[String]) -> Vec<SummaryUnit> {
         units
@@ -4849,9 +4770,9 @@ mod tests {
     #[test]
     fn request_and_response_sizes_have_hard_caps() {
         let small = serde_json::json!({ "text": "a".repeat(1024) });
-        assert!(checked_request_body(&small).is_ok());
+        assert!(checked_request_body_with_limit(&small, MAX_REQUEST_BYTES).is_ok());
         let too_large = serde_json::json!({ "text": "a".repeat(MAX_REQUEST_BYTES) });
-        assert!(checked_request_body(&too_large).is_err());
+        assert!(checked_request_body_with_limit(&too_large, MAX_REQUEST_BYTES).is_err());
 
         let mut response = Vec::new();
         append_response_chunk(&mut response, &vec![0; MAX_RESPONSE_BYTES]).unwrap();
@@ -4866,22 +4787,6 @@ mod tests {
         let busy = describe_http_failure(429, "maximum token quota reached");
         assert!(busy.contains("混み合って"));
         assert!(!busy.contains("文脈"));
-    }
-
-    #[test]
-    fn optional_qwen_parameters_are_retried_only_when_named_as_unsupported() {
-        assert!(provider_rejected_optional_parameters(
-            400,
-            br#"{"error":"unknown field chat_template_kwargs"}"#,
-        ));
-        assert!(!provider_rejected_optional_parameters(
-            400,
-            br#"{"error":"context too long"}"#,
-        ));
-        assert!(!provider_rejected_optional_parameters(
-            500,
-            br#"{"error":"unsupported top_k"}"#,
-        ));
     }
 
     #[test]
