@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { visibleTagCount } from "@shared/tagRow";
+import { fitTagRow, observeTagRow } from "@shared/tagRow";
 
 const gap = 4;
 
@@ -11,54 +11,15 @@ export function MobileTagRow({ tags, onTag, onMore }: { tags: string[]; onTag?: 
 
   const measure = useCallback(() => {
     const row = rowRef.current;
-    if (!row || row.clientWidth <= 0) return;
-    const items = [...row.querySelectorAll<HTMLElement>("[data-tag]")];
-    const overflow = row.querySelector<HTMLElement>("[data-tag-overflow]");
-    row.removeAttribute("data-overflow");
-    items.forEach((item) => item.removeAttribute("data-hidden"));
-    overflow?.removeAttribute("data-hidden");
-    const available = row.clientWidth;
-    if (visibleTagCount({ widths: items.map((item) => item.offsetWidth), available, gap }) === items.length) {
-      overflow?.setAttribute("data-hidden", "");
-      setVisibleCount(items.length);
-      return;
-    }
-    // 長い先頭タグは省略時の幅で測る。自然幅だけで判定すると表示可能なタグまで隠れる。
-    row.setAttribute("data-overflow", "");
-    let count = visibleTagCount({
-      widths: items.map((item) => item.offsetWidth),
-      available,
-      gap,
-      limit: items.length - 1,
-      // +9 と +10 では実際の幅が違うため、候補ごとの残件数を表示して測る。
-      overflowWidth: overflow ? (hidden) => {
-        overflow.textContent = `+${hidden}`;
-        return overflow.offsetWidth;
-      } : undefined,
-    });
-    const show = () => {
-      items.forEach((item, index) => item.toggleAttribute("data-hidden", index >= count));
-      if (overflow) overflow.textContent = `+${items.length - count}`;
-      overflow?.toggleAttribute("data-hidden", count >= items.length);
-      row.toggleAttribute("data-overflow", count < items.length);
-    };
-    show();
-    while (count > 1 && row.scrollWidth > row.clientWidth + 1) {
-      count -= 1;
-      show();
-    }
-    setVisibleCount(count);
+    if (!row) return;
+    const count = fitTagRow(row, gap);
+    if (count !== null) setVisibleCount(count);
   }, [tags]);
 
   useLayoutEffect(measure, [measure]);
   useEffect(() => {
     const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(row);
-    let alive = true;
-    document.fonts?.ready.then(() => { if (alive) measure(); }).catch(() => undefined);
-    return () => { alive = false; observer.disconnect(); };
+    return row ? observeTagRow(row, measure) : undefined;
   }, [measure]);
 
   if (!tags.length) return null;
@@ -67,7 +28,7 @@ export function MobileTagRow({ tags, onTag, onMore }: { tags: string[]; onTag?: 
       ? <button type="button" className="work-tag" data-tag data-hidden={index >= visibleCount || undefined} key={`${tag}:${index}`} onClick={() => onTag(tag)}>#{tag}</button>
       : <span className="work-tag" data-tag data-hidden={index >= visibleCount || undefined} key={`${tag}:${index}`}>#{tag}</span>)}
     {tags.length > 1 && (onMore
-      ? <button type="button" className="work-tag-overflow" data-tag-overflow data-hidden={visibleCount >= tags.length || undefined} aria-label={`ほか ${tags.length - visibleCount} 件のタグを作品情報で見る`} onClick={onMore}>+{tags.length - visibleCount}</button>
-      : <span className="work-tag-overflow" data-tag-overflow data-hidden={visibleCount >= tags.length || undefined}>+{tags.length - visibleCount}</span>)}
+      ? <button type="button" className="work-tag-overflow" data-tag-overflow data-hidden={visibleCount >= tags.length || undefined} aria-label={`ほか ${tags.length - visibleCount} 件のタグを作品情報で見る`} onClick={onMore}>{`+${tags.length - visibleCount}`}</button>
+      : <span className="work-tag-overflow" data-tag-overflow data-hidden={visibleCount >= tags.length || undefined}>{`+${tags.length - visibleCount}`}</span>)}
   </span>;
 }

@@ -3,6 +3,7 @@ import { Button, Group, SegmentedControl, Stack, Text, Tooltip } from "@mantine/
 import { useLocalStorage } from "@mantine/hooks";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { formatNumber } from "@/lib/format";
+import { MAX_NUMBERED_OFFSET } from "@shared/mobileApi";
 
 /**
  * How the reader wants long listings to advance.
@@ -66,17 +67,7 @@ const READ_ON_FIRST_RENDER = { getInitialValueInEffect: false } as const;
 const MIN_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 200;
 
-/**
- * Numbered pages are an optional convenience, not the primary traversal path.
- *
- * SQLite still has to walk every skipped row for an OFFSET query. A pasted
- * `?page=50000` therefore used to make opening a library link substantially
- * more expensive than scrolling to the same area with its keyset cursor. Keep
- * direct jumps inside a predictable budget; long listings continue through
- * the default automatic/keyset mode.
- */
-export const MAX_NUMBERED_OFFSET = 5_000;
-
+/** SQLite の OFFSET で読み飛ばす件数を抑える。先の結果は自動読み込みでたどれる。 */
 export function maxDirectNumberedPage(pageSize: number): number {
   const size = Number.isSafeInteger(pageSize)
     ? Math.min(MAX_PAGE_SIZE, Math.max(MIN_PAGE_SIZE, pageSize))

@@ -59,40 +59,6 @@ pub(super) const MIN_STRENGTH: f64 = 0.55;
 /// 保存した検索として勧めるタグの数。多く出しても、どれも保存されない。
 const MAX_SAVED_SEARCH_SUGGESTIONS: usize = 8;
 
-/// 走査に使う、作品ひとつぶんの最小限。
-#[derive(Debug, Clone)]
-struct SweepWork {
-    id: i64,
-    source: String,
-    source_id: String,
-    title: String,
-    author_name: String,
-    author_id: String,
-    cover_path: Option<String>,
-    text_length: i64,
-    published_at: String,
-}
-
-impl SweepWork {
-    /// 取得元をまたいで同じ作者を指す鍵。
-    ///
-    /// `author_id` は取得元ごとに違う。同じ人が pixiv では `8000001`、FANBOX では
-    /// `kimodebu-kun` を名乗る。ID で束ねると**取得元をまたげない** — pixiv の
-    /// 前編と FANBOX の後編を同じまとまりにする、というコレクションの一番の
-    /// 目的が果たせなくなる。
-    ///
-    /// 表示名は候補検索の鍵であり、本人確認の証拠ではない。呼び出し側は
-    /// 題名も照合し、同じ取得元に異なる作者IDがある組合せは統合しない。
-    fn author_key(&self) -> String {
-        let name = self.author_name.trim();
-        if name.is_empty() {
-            format!("{}:{}", self.source, self.author_id)
-        } else {
-            crate::search_engine::text::normalize_search_text(name)
-        }
-    }
-}
-
 /// 束の見つかり方。根拠の文はここから、**最後の顔ぶれに対して**組み立てる。
 ///
 /// 文字列を先に作って持ち回ると、束をまとめたあとも古い件数が残る。実データで
@@ -298,49 +264,19 @@ pub(crate) fn sweep_plan(src: &dyn SuggestionSource) -> Result<SweepPlan, String
 }
 
 /// 走査の対象になる作品。告知・活動報告はここで落とす。
-fn load_sweep_works(src: &dyn SuggestionSource) -> Result<Vec<SweepWork>, String> {
+fn load_sweep_works(src: &dyn SuggestionSource) -> Result<Vec<SuggestionWork>, String> {
     let conn = src.corpus()?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, source, source_id, title, author_name, COALESCE(author_id, ''),
-                        cover_path, text_length, content_type,
-                        COALESCE(source_created_at, saved_at, '')
-                 FROM works",
-        )
-        .map_err(|e| format!("Failed to prepare sweep works: {e}"))?;
-    let rows = stmt
-        .query_map([], |row| {
-            Ok((
-                SweepWork {
-                    id: row.get(0)?,
-                    source: row.get(1)?,
-                    source_id: row.get(2)?,
-                    title: row.get(3)?,
-                    author_name: row.get(4)?,
-                    author_id: row.get(5)?,
-                    cover_path: row.get(6)?,
-                    text_length: row.get(7)?,
-                    published_at: row.get(9)?,
-                },
-                row.get::<_, String>(8)?,
-            ))
-        })
-        .map_err(|e| format!("Failed to query sweep works: {e}"))?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (work, content_type) = row.map_err(|e| format!("Failed to read sweep works: {e}"))?;
-        if collection_rules::is_administrative_post(&work.title, &content_type, work.text_length) {
-            continue;
-        }
-        out.push(work);
-    }
-    Ok(out)
+    let mut works = load_suggestion_works(&conn, None)?;
+    works.retain(|work| {
+        !collection_rules::is_administrative_post(&work.title, &work.content_type, work.text_length)
+    });
+    Ok(works)
 }
 
 /// 本文リンクでつながっている塊。ハブは橋にしない。
 fn sweep_link_components(
     src: &dyn SuggestionSource,
-    by_id: &HashMap<i64, SweepWork>,
+    by_id: &HashMap<i64, SuggestionWork>,
     aliases: &HashMap<i64, i64>,
 ) -> Result<Vec<SweepBundle>, String> {
     let conn = src.corpus()?;
@@ -424,7 +360,7 @@ fn sweep_link_components(
 /// 公式シリーズの、話数が連続している区間。
 fn sweep_series_runs(
     src: &dyn SuggestionSource,
-    by_id: &HashMap<i64, SweepWork>,
+    by_id: &HashMap<i64, SuggestionWork>,
 ) -> Result<Vec<SweepBundle>, String> {
     let conn = src.corpus()?;
     let mut stmt = conn
@@ -499,7 +435,7 @@ fn sweep_series_runs(
 /// **タグで起点を決め、本文の近さで削る**と、説明のつく束だけが残る。
 fn sweep_themes(
     src: &dyn SuggestionSource,
-    by_id: &HashMap<i64, SweepWork>,
+    by_id: &HashMap<i64, SuggestionWork>,
 ) -> Result<ThemeSweep, String> {
     let conn = src.corpus()?;
     let mut stmt = conn
@@ -653,7 +589,7 @@ fn sweep_themes(
 fn prepare_swept_suggestions(
     src: &dyn SuggestionSource,
     bundles: &[SweepBundle],
-    by_id: &HashMap<i64, SweepWork>,
+    by_id: &HashMap<i64, SuggestionWork>,
     context: &discovery::DiscoveryContext,
 ) -> Result<Vec<PreparedSweep>, String> {
     let mut prepared = Vec::new();
@@ -782,7 +718,7 @@ fn load_existing_collection_member_sets(
 
 fn bundle_matches_existing_collection(
     bundle: &SweepBundle,
-    by_id: &HashMap<i64, SweepWork>,
+    by_id: &HashMap<i64, SuggestionWork>,
     existing: &HashSet<Vec<(String, String)>>,
 ) -> bool {
     let members = bundle
@@ -814,7 +750,7 @@ fn canonical_member_set(mut members: Vec<(String, String)>) -> Vec<(String, Stri
 /// まとめた版である。並べたままにすると同じ本文が二度出てくる。分冊が
 /// そろっているときだけ畳む — **合本しか手元に無いなら、それが本体**だからで、
 /// 消してしまえば束から作品そのものが消える。
-fn fold_composite_volumes(members: Vec<&SweepWork>) -> Vec<&SweepWork> {
+fn fold_composite_volumes(members: Vec<&SuggestionWork>) -> Vec<&SuggestionWork> {
     let singles = members
         .iter()
         .filter_map(|work| {
@@ -852,8 +788,10 @@ fn fold_composite_volumes(members: Vec<&SweepWork>) -> Vec<&SweepWork> {
 ///
 /// 代表は本文がいちばん長いもの — サンプルは導入だけのことが多い。
 /// **前編と後編は鍵が違う**ので、ここで畳まれることはない。
-fn keep_edition_representatives(works: Vec<SweepWork>) -> (Vec<SweepWork>, HashMap<i64, i64>) {
-    let mut groups: HashMap<(String, String), Vec<SweepWork>> = HashMap::new();
+fn keep_edition_representatives(
+    works: Vec<SuggestionWork>,
+) -> (Vec<SuggestionWork>, HashMap<i64, i64>) {
+    let mut groups: HashMap<(String, String), Vec<SuggestionWork>> = HashMap::new();
     for work in works {
         let key = collection_rules::edition_match_key(&work.title);
         groups
@@ -894,12 +832,12 @@ fn keep_edition_representatives(works: Vec<SweepWork>) -> (Vec<SweepWork>, HashM
 }
 
 /// 同一作者・共通語幹・どれかに話数の語がある題名の並び。
-fn sweep_title_families(works: &[SweepWork]) -> Vec<SweepBundle> {
+fn sweep_title_families(works: &[SuggestionWork]) -> Vec<SweepBundle> {
     let parsed = works
         .iter()
         .map(|w| (w.id, collection_rules::parse_sequence_title(&w.title)))
         .collect::<HashMap<_, _>>();
-    let mut families: HashMap<(String, String), Vec<&SweepWork>> = HashMap::new();
+    let mut families: HashMap<(String, String), Vec<&SuggestionWork>> = HashMap::new();
     for work in works {
         let title = &parsed[&work.id];
         if title.key.chars().count() < 2 || title.is_composite {
@@ -913,7 +851,7 @@ fn sweep_title_families(works: &[SweepWork]) -> Vec<SweepBundle> {
     let mut result = Vec::new();
     let mut groups = Vec::new();
     for group in families.into_values() {
-        let mut chapters: HashMap<Vec<i64>, Vec<&SweepWork>> = HashMap::new();
+        let mut chapters: HashMap<Vec<i64>, Vec<&SuggestionWork>> = HashMap::new();
         for work in &group {
             let path = &parsed[&work.id].order_path;
             if path.len() > 1 {
@@ -1268,7 +1206,10 @@ fn merge_overlapping(bundles: Vec<SweepBundle>) -> Vec<SweepBundle> {
 }
 
 /// 束の並び。続き物は話数、無ければ投稿日。テーマは投稿日だけ。
-fn order_bundle_members<'a>(members: &[&'a SweepWork], track: &str) -> Vec<&'a SweepWork> {
+fn order_bundle_members<'a>(
+    members: &[&'a SuggestionWork],
+    track: &str,
+) -> Vec<&'a SuggestionWork> {
     let mut ordered = members.to_vec();
     if track == "sequence" {
         ordered.sort_by(|left, right| {
@@ -1320,7 +1261,10 @@ fn load_rejected_pairs(conn: &Connection) -> Result<RejectedPairs, String> {
 }
 
 /// この組合せを、利用者がすでに「二度と出さない」と言っていないか。
-fn bundle_is_rejected(rejected: &RejectedPairs, members: &[&SweepWork]) -> Result<bool, String> {
+fn bundle_is_rejected(
+    rejected: &RejectedPairs,
+    members: &[&SuggestionWork],
+) -> Result<bool, String> {
     if rejected.is_empty() {
         return Ok(false);
     }
@@ -1347,7 +1291,7 @@ fn bundle_is_rejected(rejected: &RejectedPairs, members: &[&SweepWork]) -> Resul
 /// 走査で見つけた束の名前の案。
 fn sweep_name_options(
     conn: &Connection,
-    members: &[&SweepWork],
+    members: &[&SuggestionWork],
     ids_json: &str,
     anchor_tag: Option<&str>,
 ) -> Result<Vec<CollectionNameCandidate>, String> {
@@ -1511,7 +1455,7 @@ mod tests {
 
     #[test]
     fn composite_is_only_folded_into_singles_from_the_same_work_family() {
-        let work = |id: i64, title: &str, author: &str| SweepWork {
+        let work = |id: i64, title: &str, author: &str| SuggestionWork {
             id,
             source: "pixiv".into(),
             source_id: id.to_string(),
@@ -1521,6 +1465,7 @@ mod tests {
             cover_path: None,
             text_length: 3000,
             published_at: String::new(),
+            content_type: "novel".into(),
         };
         let unrelated_first = work(1, "別作品 前編", "同じ作者");
         let unrelated_middle = work(2, "別作品 中編", "同じ作者");
@@ -1543,7 +1488,7 @@ mod tests {
                 let id = index as i64;
                 (
                     id,
-                    SweepWork {
+                    SuggestionWork {
                         id,
                         source: "pixiv".into(),
                         source_id: id.to_string(),
@@ -1553,6 +1498,7 @@ mod tests {
                         cover_path: None,
                         text_length: 3000,
                         published_at: String::new(),
+                        content_type: "novel".into(),
                     },
                 )
             })
