@@ -1610,7 +1610,7 @@ mod tests {
             serde_json::json!({ "dateFrom": "2026-10-15", "dateTo": "2026-10-14" }),
             serde_json::json!({ "sort": "privatePath" }),
             serde_json::json!({ "sort": "saved:sideways" }),
-            serde_json::json!({ "dateField": "downloaded_at", "dateFrom": "2026-10-14" }),
+            serde_json::json!({ "dateField": "privatePath", "dateFrom": "2026-10-14" }),
         ] {
             let criteria = search_criteria(changes.clone());
             assert!(

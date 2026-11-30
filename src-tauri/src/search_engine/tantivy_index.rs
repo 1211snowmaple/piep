@@ -44,7 +44,9 @@ const MARKER: &str = "library-generation";
 // ある」だけの条件に化けていた。索引に書かれている位置が前の意味なので、
 // ここを上げて作り直しへ回す。上げないと、古い作品と新しい作品で位置の
 // 意味が食い違ったまま同じ索引に同居する。
-const INDEX_VERSION_DIR: &str = "v6";
+// v7: 作品の鍵と保存日の欄を、棚の呼び方（`work_id`・`saved_at`）に揃えた。
+// 欄の名前は索引の meta.json に書かれているので、作り直しへ回す。
+const INDEX_VERSION_DIR: &str = "v7";
 const TOKENIZER_NAME: &str = "default";
 
 static RUNTIMES: OnceLock<Mutex<HashMap<PathBuf, Arc<TantivyRuntime>>>> = OnceLock::new();
@@ -100,7 +102,7 @@ struct WriterState {
 
 #[derive(Debug, Clone)]
 pub struct TantivyIndexDocument {
-    pub download_id: i64,
+    pub work_id: i64,
     pub source: String,
     pub source_id: String,
     pub source_url: String,
@@ -116,7 +118,7 @@ pub struct TantivyIndexDocument {
     pub excerpt: String,
     pub body: String,
     pub published_at: String,
-    pub downloaded_at: String,
+    pub saved_at: String,
     pub favorite: bool,
     pub watch_updates: bool,
     pub asset_kinds: String,
@@ -125,7 +127,7 @@ pub struct TantivyIndexDocument {
 
 #[derive(Clone, Copy)]
 struct TantivyFields {
-    download_id: Field,
+    work_id: Field,
     source_exact: Field,
     source_id_exact: Field,
     source_id_lower: Field,
@@ -172,7 +174,7 @@ struct TantivyFields {
     body_reading_kana: Field,
     body_reading_romaji: Field,
     published_at: Field,
-    downloaded_at: Field,
+    saved_at: Field,
     favorite: Field,
     watch_updates: Field,
     asset_kinds: Field,
@@ -656,13 +658,13 @@ pub fn prepare_document(
 ) -> Result<Prepared, String> {
     let runtime = runtime(storage_dir)?;
     Ok(Prepared {
-        download_id: doc.download_id,
+        work_id: doc.work_id,
         document: tantivy_document(&runtime.fields, doc),
     })
 }
 
 pub struct Prepared {
-    download_id: i64,
+    work_id: i64,
     document: TantivyDocument,
 }
 
@@ -780,16 +782,16 @@ impl BulkWriter {
     }
 
     pub fn upsert(&mut self, prepared: Prepared) -> Result<(), String> {
-        if prepared.download_id <= 0 {
+        if prepared.work_id <= 0 {
             return Err(format!(
-                "Invalid download id for indexing: {}",
-                prepared.download_id
+                "Invalid work id for indexing: {}",
+                prepared.work_id
             ));
         }
-        let download_id = prepared.download_id as u64;
-        let field = self.runtime.fields.download_id;
+        let work_id = prepared.work_id as u64;
+        let field = self.runtime.fields.work_id;
         let writer = self.writer()?;
-        writer.delete_term(Term::from_field_u64(field, download_id));
+        writer.delete_term(Term::from_field_u64(field, work_id));
         writer
             .add_document(prepared.document)
             .map_err(|e| format!("Tantivy document insert failed: {e}"))?;
@@ -835,18 +837,15 @@ pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), St
     if docs.is_empty() {
         return Ok(());
     }
-    if let Some(bad) = docs.iter().find(|doc| doc.download_id <= 0) {
-        return Err(format!(
-            "Invalid download id for indexing: {}",
-            bad.download_id
-        ));
+    if let Some(bad) = docs.iter().find(|doc| doc.work_id <= 0) {
+        return Err(format!("Invalid work id for indexing: {}", bad.work_id));
     }
     let runtime = runtime(storage_dir)?;
     with_ordinary_writer(&runtime, |writer| {
         for doc in docs {
             writer.delete_term(Term::from_field_u64(
-                runtime.fields.download_id,
-                doc.download_id as u64,
+                runtime.fields.work_id,
+                doc.work_id as u64,
             ));
             writer
                 .add_document(doc.document)
@@ -868,17 +867,17 @@ pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), St
 /// Deletes a group of works with one writer commit and one reader reload.
 /// Tantivy commits are intentionally expensive durability boundaries, so they
 /// must not be paid once per item by bulk library operations.
-pub fn delete_documents(storage_dir: &Path, download_ids: &[i64]) -> Result<(), String> {
-    if download_ids.is_empty() {
+pub fn delete_documents(storage_dir: &Path, work_ids: &[i64]) -> Result<(), String> {
+    if work_ids.is_empty() {
         return Ok(());
     }
 
     let runtime = runtime(storage_dir)?;
     with_ordinary_writer(&runtime, |writer| {
-        for download_id in download_ids {
+        for work_id in work_ids {
             writer.delete_term(Term::from_field_u64(
-                runtime.fields.download_id,
-                *download_id as u64,
+                runtime.fields.work_id,
+                *work_id as u64,
             ));
         }
         writer
@@ -1097,13 +1096,13 @@ pub fn prune_missing_documents(
 ) -> Result<usize, String> {
     let runtime = runtime(storage_dir)?;
     let searcher = runtime.searcher()?;
-    let field = runtime.fields.download_id;
+    let field = runtime.fields.work_id;
     let mut orphans: Vec<i64> = Vec::new();
     for reader in searcher.segment_readers() {
         let column = reader
             .fast_fields()
-            .u64("download_id")
-            .map_err(|e| format!("Tantivy download_id column missing: {e}"))?;
+            .u64("work_id")
+            .map_err(|e| format!("Tantivy work_id column missing: {e}"))?;
         for doc in 0..reader.max_doc() {
             if reader
                 .alive_bitset()
@@ -1149,8 +1148,8 @@ const MATCH_SCORE_BATCH_SIZE: usize = 256;
 
 /// Streams every lexical match with its BM25 score. Segment collectors emit
 /// bounded, unsorted batches; callers persist them and add the final
-/// `(score DESC, stable download_id ASC)` ordering on disk.
-pub fn visit_matching_download_scores<F>(
+/// `(score DESC, stable work_id ASC)` ordering on disk.
+pub fn visit_matching_work_scores<F>(
     storage_dir: &Path,
     query: &str,
     visitor: F,
@@ -1204,7 +1203,7 @@ where
         segment: &tantivy::SegmentReader,
     ) -> tantivy::Result<Self::Child> {
         Ok(StreamingDownloadScoreSegmentCollector {
-            column: segment.fast_fields().u64("download_id")?,
+            column: segment.fast_fields().u64("work_id")?,
             visitor: self.visitor.clone(),
             cancelled: self.cancelled.clone(),
             scores: Vec::with_capacity(MATCH_SCORE_BATCH_SIZE),
@@ -1279,17 +1278,17 @@ where
         }
         let Some(value) = self.column.first(doc) else {
             self.cancelled.store(true, AtomicOrdering::Release);
-            self.error = Some("Tantivy match was missing its download id".to_string());
+            self.error = Some("Tantivy match was missing its work id".to_string());
             return;
         };
-        let Ok(download_id) = i64::try_from(value) else {
+        let Ok(work_id) = i64::try_from(value) else {
             self.cancelled.store(true, AtomicOrdering::Release);
             self.error = Some(format!(
                 "Tantivy match id {value} exceeds SQLite's integer range"
             ));
             return;
         };
-        self.scores.push((download_id, score));
+        self.scores.push((work_id, score));
         if self.scores.len() == MATCH_SCORE_BATCH_SIZE {
             self.flush();
         }
@@ -1484,14 +1483,11 @@ fn query_literal(value: &str) -> String {
     out
 }
 
-pub fn load_document(
-    storage_dir: &Path,
-    download_id: i64,
-) -> Result<Option<SearchDocument>, String> {
+pub fn load_document(storage_dir: &Path, work_id: i64) -> Result<Option<SearchDocument>, String> {
     let runtime = runtime(storage_dir)?;
     let fields = runtime.fields;
     let searcher = runtime.searcher()?;
-    let term = Term::from_field_u64(fields.download_id, download_id as u64);
+    let term = Term::from_field_u64(fields.work_id, work_id as u64);
     let query = tantivy::query::TermQuery::new(term, tantivy::schema::IndexRecordOption::Basic);
     let top_docs = searcher
         .search(
@@ -1525,7 +1521,7 @@ fn search_document_from_tantivy(
 
 fn tantivy_document(fields: &TantivyFields, doc: &TantivyIndexDocument) -> TantivyDocument {
     let mut tantivy_doc = TantivyDocument::default();
-    tantivy_doc.add_u64(fields.download_id, doc.download_id as u64);
+    tantivy_doc.add_u64(fields.work_id, doc.work_id as u64);
     tantivy_doc.add_text(fields.source_exact, &doc.source);
     add_search_text(
         &mut tantivy_doc,
@@ -1614,7 +1610,7 @@ fn tantivy_document(fields: &TantivyFields, doc: &TantivyIndexDocument) -> Tanti
     tantivy_doc.add_text(fields.body_reading_kana, body.reading_kana);
     tantivy_doc.add_text(fields.body_reading_romaji, body.reading_romaji);
     tantivy_doc.add_text(fields.published_at, &doc.published_at);
-    tantivy_doc.add_text(fields.downloaded_at, &doc.downloaded_at);
+    tantivy_doc.add_text(fields.saved_at, &doc.saved_at);
     tantivy_doc.add_bool(fields.favorite, doc.favorite);
     tantivy_doc.add_bool(fields.watch_updates, doc.watch_updates);
     tantivy_doc.add_text(fields.asset_kinds, &doc.asset_kinds);
@@ -1627,7 +1623,7 @@ fn build_schema() -> Schema {
     // FAST as well as stored: sorting a text search by a library column needs
     // the id of every match, and reading that from a fast field costs a column
     // lookup instead of loading each stored document (body included).
-    builder.add_u64_field("download_id", INDEXED | STORED | FAST);
+    builder.add_u64_field("work_id", INDEXED | STORED | FAST);
     builder.add_text_field("source_exact", STRING);
     add_text_family(&mut builder, "source_id");
     add_text_family(&mut builder, "source_url");
@@ -1644,7 +1640,7 @@ fn build_schema() -> Schema {
     builder.add_text_field("body_reading_kana", TEXT);
     builder.add_text_field("body_reading_romaji", TEXT);
     builder.add_text_field("published_at", STRING);
-    builder.add_text_field("downloaded_at", STRING);
+    builder.add_text_field("saved_at", STRING);
     builder.add_bool_field("favorite", FAST);
     builder.add_bool_field("watch_updates", FAST);
     builder.add_text_field("asset_kinds", TEXT);
@@ -1796,7 +1792,7 @@ fn fields(schema: &Schema) -> Result<TantivyFields, String> {
             .map_err(|_| format!("Tantivy schema missing {}", name))
     };
     Ok(TantivyFields {
-        download_id: get("download_id")?,
+        work_id: get("work_id")?,
         source_exact: get("source_exact")?,
         source_id_exact: get("source_id_exact")?,
         source_id_lower: get("source_id_lower")?,
@@ -1843,7 +1839,7 @@ fn fields(schema: &Schema) -> Result<TantivyFields, String> {
         body_reading_kana: get("body_reading_kana")?,
         body_reading_romaji: get("body_reading_romaji")?,
         published_at: get("published_at")?,
-        downloaded_at: get("downloaded_at")?,
+        saved_at: get("saved_at")?,
         favorite: get("favorite")?,
         watch_updates: get("watch_updates")?,
         asset_kinds: get("asset_kinds")?,
@@ -2345,13 +2341,13 @@ mod exclusive_writer_merge_tests {
         (TempRoot(root), storage)
     }
 
-    fn document(download_id: i64) -> TantivyIndexDocument {
+    fn document(work_id: i64) -> TantivyIndexDocument {
         TantivyIndexDocument {
-            download_id,
+            work_id,
             source: "pixiv".into(),
-            source_id: download_id.to_string(),
+            source_id: work_id.to_string(),
             source_url: String::new(),
-            title: format!("題名{download_id}"),
+            title: format!("題名{work_id}"),
             author_name: "作者".into(),
             author_id: "1".into(),
             tags: String::new(),
@@ -2360,7 +2356,7 @@ mod exclusive_writer_merge_tests {
             excerpt: String::new(),
             body: "本文".into(),
             published_at: String::new(),
-            downloaded_at: String::new(),
+            saved_at: String::new(),
             favorite: false,
             watch_updates: false,
             asset_kinds: String::new(),
