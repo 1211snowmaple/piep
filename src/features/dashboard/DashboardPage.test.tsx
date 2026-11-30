@@ -67,7 +67,7 @@ const summary: DashboardSummary = {
   monthlySaves: [],
 };
 
-describe("棚のホーム", () => {
+describe("DashboardPage", () => {
   beforeEach(() => {
     shelfApi.shelfStatus.mockResolvedValue({ state: "ready", path: "C:/shelf" });
     shelfApi.shelfSearch.mockResolvedValue({ page: { items: [], next: null, total: 1 }, intent: null, matches: [], cards: [card] });
