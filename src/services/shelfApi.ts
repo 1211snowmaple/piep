@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getIpc } from "./ipc";
 import type { ReaderOutlineEntry, ReaderSearchHit, ScoreReason, SearchHighlight, SearchSuggestResult, WorkBlock, WorkBlockInput } from "@/types/library";
 import type { PdfPageImage } from "@/services/dbApi";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
@@ -220,7 +221,7 @@ export interface ShelfEntityKey {
 }
 
 export function shelfSearch(search: ShelfTextSearch, query: ShelfListQuery, person: ShelfEntityKey | null = null): Promise<ShelfSearchView> {
-  return invoke<ShelfSearchView>("shelf_search", { search, query, person });
+  return getIpc().invoke<ShelfSearchView>("shelf_search", { search, query, person });
 }
 
 /** 検索欄の候補（`search_suggest` の形）。題の候補の `sourceKey` は棚の作品の ID。 */

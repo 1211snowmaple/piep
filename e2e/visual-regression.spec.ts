@@ -126,10 +126,33 @@ test("phone collection list keeps metadata and actions inside each row", async (
   expect(geometry.rowsContained).toBe(true);
 });
 
+test("settings-diagnostics shows the shelf diagnostics", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "サイズと配色ごとに撮影し、DPI の違いはライブラリで確認する");
+  await page.goto("/#/settings?section=diagnostics");
+  const heading = page.getByRole("heading", { name: "診断とメンテナンス" });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText("索引と台帳", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "残件を修復" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "原寸に取り直す" })).toBeDisabled();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  const main = page.locator("main");
+  const width = await main.evaluate((element) => element.clientWidth);
+  await page.getByRole("button", { name: "再確認" }).click();
+  await expect(page.getByRole("button", { name: "再確認" })).toBeEnabled();
+  expect(await main.evaluate((element) => element.scrollWidth)).toBe(width);
+  // 狭い画面でも設定の目次に隠れず、診断の中身が写る位置から撮る。
+  await heading.evaluate((element) => {
+    element.style.scrollMarginTop = "calc(var(--app-shell-header-height) + 16px)";
+    element.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  await page.mouse.move(0, 0);
+  await expect(page).toHaveScreenshot("settings-diagnostics.png", { fullPage: true });
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
-    ["settings-diagnostics", "/#/settings?section=diagnostics", "診断とメンテナンス"],
     ["operations", "/#/operations", "操作履歴"],
     ["save", "/#/save/pixiv", "Webから保存"],
     ["reader", "/#/reader/101", "雨上がりの図書室で"],

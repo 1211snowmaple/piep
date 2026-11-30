@@ -9,6 +9,7 @@ import { requestOperationCancel, startOperation, type OperationController } from
 import { errorMessage, formatNumber } from "@/lib/format";
 import { cancelOriginalImageUpgrade, type OriginalImageProgress } from "@/services/dbApi";
 import { onTauriEvent, subscribeTauriEvent } from "@/services/eventBus";
+import { getIpc } from "@/services/ipc";
 import { shelfOriginalImageStatus, shelfUpgradeImagesToOriginal } from "@/services/shelfHealthApi";
 import { invalidateShelf } from "@/features/library/shelf";
 
@@ -19,7 +20,8 @@ import { invalidateShelf } from "@/features/library/shelf";
  * 1200px の版で持っていた。取りに行くのは画像サーバーだけで、
  * アカウントの通信は増えない。
  */
-export function OriginalImagesCard({ runtime, disabled }: { runtime: boolean; disabled: boolean }) {
+export function OriginalImagesCard() {
+  const unavailableReason = getIpc().maintenanceUnavailableReason;
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const operationRef = useRef<OperationController | null>(null);
@@ -28,18 +30,16 @@ export function OriginalImagesCard({ runtime, disabled }: { runtime: boolean; di
   const status = useQuery({
     queryKey: ["original-image-status"],
     queryFn: shelfOriginalImageStatus,
-    enabled: runtime,
     staleTime: 0,
     refetchInterval: (query) => query.state.data?.running ? 2_000 : false,
   });
   const refetchStatus = status.refetch;
   useEffect(() => {
-    if (!runtime) return;
     return subscribeTauriEvent<OriginalImageProgress>("original-image-upgrade-progress", ({ payload }) => {
       setLiveProgress(payload);
       if (payload.phase === "complete" || payload.phase === "canceled" || payload.phase === "paused") void refetchStatus();
     });
-  }, [runtime, refetchStatus]);
+  }, [refetchStatus]);
 
   const cancel = () => {
     const operation = operationRef.current;
@@ -125,7 +125,7 @@ export function OriginalImagesCard({ runtime, disabled }: { runtime: boolean; di
       </Group>
       {remaining > 0 && (running
         ? <DangerButton style={{ flexShrink: 0 }} leftSection={<Icons.stop size={IconSize.menu} />} onClick={cancel}>中止</DangerButton>
-        : <Button style={{ flexShrink: 0 }} leftSection={<Icons.retry size={IconSize.menu} />} disabled={!runtime || disabled} onClick={() => upgrade.mutate()}>原寸に取り直す</Button>)}
+        : <Button style={{ flexShrink: 0 }} leftSection={<Icons.retry size={IconSize.menu} />} disabled={Boolean(unavailableReason)} title={unavailableReason} onClick={() => upgrade.mutate()}>原寸に取り直す</Button>)}
     </Group>
     {progress && <Box mt="md">
       <Group justify="space-between" mb={6} wrap="nowrap">

@@ -3139,14 +3139,8 @@ textarea { scrollbar-gutter: stable; }
   --flag-epub-bg: transparent;
 }
 
-/* Diagnostics reports numbers, and a number cut in half is worse than a number
-   that wraps: "2,23…" reads as a different figure. Values shrink to fit the
-   column instead, and the latency badges keep their own width in the table. */
+/* 診断の数値は省略せず、狭い列では折り返して全桁を表示する。 */
 .metric-card__value { overflow-wrap: anywhere; line-height: 1.25; font-size: clamp(1.05rem, 2.1vw, 1.35rem); }
-.diagnostics-page .mantine-Table-td .mantine-Badge-root { max-width: none; }
-.diagnostics-page .mantine-Table-td .mantine-Badge-label { overflow: visible; }
-.diagnostics-page .mantine-Table-td,
-.diagnostics-page .mantine-Table-th { white-space: nowrap; }
 
 /* An explanation is not a state. These used to be Alerts, and each one picked
    its own colour - the same kind of sentence sat on blue, on green and on grey

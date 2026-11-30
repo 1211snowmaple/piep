@@ -1,7 +1,8 @@
-import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
+import type { EventCallback, UnlistenFn } from "@tauri-apps/api/event";
+import { getIpc } from "./ipc";
 
 export function onTauriEvent<T>(event: string, handler: EventCallback<T>): Promise<UnlistenFn> {
-  return listen<T>(event, handler);
+  return getIpc().listen<T>(event, handler);
 }
 
 /**

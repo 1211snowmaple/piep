@@ -7,13 +7,14 @@ import { AppRouter } from "@/app/router";
 import type { SearchIndexStatus } from "@/types/library";
 import DiagnosticsPage from "./DiagnosticsPage";
 
-const status = vi.hoisted(() => ({ shelfStatus: vi.fn(), shelfSearch: vi.fn() }));
+const status = vi.hoisted(() => ({ shelfSearch: vi.fn() }));
 vi.mock("@/services/shelfApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/shelfApi")>()),
   ...status,
 }));
 const health = vi.hoisted(() => ({
   shelfDiagnostics: vi.fn(),
+  shelfOriginalImageStatus: vi.fn(),
   shelfMaintain: vi.fn(),
   shelfOptimizeSearchIndex: vi.fn(),
   shelfReclaim: vi.fn(),
@@ -25,13 +26,12 @@ vi.mock("@/services/shelfHealthApi", async (importOriginal) => ({
 }));
 const db = vi.hoisted(() => ({
   getEntityProfileRepairStatus: vi.fn(),
-  getOriginalImageStatus: vi.fn(),
 }));
 vi.mock("@/services/dbApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/dbApi")>()),
-  isTauriRuntime: () => true,
   ...db,
 }));
+vi.mock("@/services/eventBus", () => ({ subscribeTauriEvent: () => () => undefined }));
 
 const index: SearchIndexStatus = {
   totalWorks: 3,
@@ -63,9 +63,8 @@ function view() {
 
 describe("棚の診断", () => {
   beforeEach(() => {
-    status.shelfStatus.mockResolvedValue({ state: "ready", path: "C:/shelf" });
     status.shelfSearch.mockResolvedValue({ page: { items: [], next: null, total: 2 }, intent: null, matches: [], cards: [] });
-    db.getOriginalImageStatus.mockResolvedValue({ covers: 0, illustrations: 0, running: false, progress: null });
+    health.shelfOriginalImageStatus.mockResolvedValue({ covers: 0, illustrations: 0, running: false, progress: null });
     db.getEntityProfileRepairStatus.mockResolvedValue({ personCount: 0, seriesCount: 0, totalCount: 0, running: false, progress: null });
     health.shelfDiagnostics.mockResolvedValue({
       measuredAt: "2026-11-20T00:00:00Z", works: 3, versions: 4, textLength: 120, media: 2, files: 9,
@@ -89,6 +88,8 @@ describe("棚の診断", () => {
     // 一部しか保存できていない作品は、一覧の絞り込みへ案内する。
     expect(await screen.findByText("2作品")).toBeTruthy();
     expect(screen.queryByText("保存フォルダーから再取り込み")).toBeNull();
+    expect(health.shelfVerify).not.toHaveBeenCalled();
+    expect(health.shelfOptimizeSearchIndex).not.toHaveBeenCalled();
   });
 
   it("照合と索引の統合を棚に頼む", async () => {

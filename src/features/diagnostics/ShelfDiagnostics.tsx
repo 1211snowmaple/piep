@@ -4,10 +4,12 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppNavigate } from "@/app/router";
 import { ErrorState } from "@/components/AsyncState";
+import { DangerButton } from "@/components/DangerButton";
 import { startOperation } from "@/features/jobs/operationJobs";
 import { searchShelf } from "@/features/library/shelf";
 import { Icons, IconSize } from "@/lib/icons";
 import { errorMessage, formatBytes, formatNumber } from "@/lib/format";
+import { getIpc } from "@/services/ipc";
 import {
   shelfDiagnostics,
   shelfMaintain,
@@ -24,20 +26,19 @@ import { MaintenanceTaskCard, MetricCard } from "./diagnosticsParts";
  * 「台帳と全ファイルの照合」に、「未登録ファイル」は「参照されない実体の回収」に置き換わる。
  * 数えるのは台帳と索引の大きさだけで、ファイルの中身は読まない（開いたときに測る）。
  */
-export function ShelfDiagnosticsSection({ runtime, busy }: { runtime: boolean; busy: boolean }) {
+export function ShelfDiagnosticsSection({ busy }: { busy: boolean }) {
+  const unavailableReason = getIpc().maintenanceUnavailableReason;
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const diagnostics = useQuery({
     queryKey: ["shelf-diagnostics"],
     queryFn: shelfDiagnostics,
-    enabled: runtime,
     staleTime: 30_000,
   });
   // 一部しか保存できていない作品。更新確認で取り直せるので、一覧のその絞り込みへ案内する。
   const partial = useQuery({
     queryKey: ["shelf-partial-count"],
     queryFn: () => searchShelf({ acquisitionFilter: "incomplete", limit: 1 }).then((page) => page.totalEstimate ?? 0),
-    enabled: runtime,
     staleTime: 60_000,
   });
   const refresh = () => {
@@ -88,7 +89,7 @@ export function ShelfDiagnosticsSection({ runtime, busy }: { runtime: boolean; b
     onError: failed("索引を最適化できません"),
   });
   const running = busy || verify.isPending || reclaim.isPending || maintain.isPending || optimize.isPending;
-  const lock = !runtime || running;
+  const lock = Boolean(unavailableReason) || running;
 
   const confirmCompact = () => modals.openConfirmModal({
     title: "データベースの空き領域を回収しますか？",
@@ -121,7 +122,7 @@ export function ShelfDiagnosticsSection({ runtime, busy }: { runtime: boolean; b
 
     {diagnostics.error ? <Box mt="lg"><ErrorState error={diagnostics.error} retry={() => void diagnostics.refetch()} /></Box> : data && <Stack gap="lg" mt="xl">
       {data.fragmentationPercent >= 20 && <Alert color={data.fragmentationPercent >= 70 ? "red" : "yellow"} icon={<Icons.warning size={IconSize.nav} />} title={`DBの${data.fragmentationPercent.toFixed(2)}%が使われていない領域です`}>
-        <Group justify="space-between" align="flex-end"><Text size="sm" maw={720}>中身は約{formatBytes(data.liveDatabaseBytes)}ですが、ファイルは{formatBytes(data.databaseBytes)}あります。検索結果には影響しませんが、バックアップの容量と読み書きが増えます。</Text><Button color="yellow" loading={maintain.isPending} disabled={lock} onClick={confirmCompact}>空き容量を検査して圧縮</Button></Group>
+        <Group justify="space-between" align="flex-end"><Text size="sm" maw={720}>中身は約{formatBytes(data.liveDatabaseBytes)}ですが、ファイルは{formatBytes(data.databaseBytes)}あります。検索結果には影響しませんが、バックアップの容量と読み書きが増えます。</Text><Button color="yellow" loading={maintain.isPending} disabled={lock} title={unavailableReason} onClick={confirmCompact}>空き容量を検査して圧縮</Button></Group>
       </Alert>}
       <SimpleGrid cols={{ base: 1, sm: 2, xl: 4 }}>
         <MetricCard label="作品" value={`${formatNumber(data.works)}件`} detail={`${formatNumber(data.textLength)}文字 · ${formatNumber(data.versions)}版`} icon={Icons.database} />
@@ -143,28 +144,28 @@ export function ShelfDiagnosticsSection({ runtime, busy }: { runtime: boolean; b
         title="台帳とファイルの照合"
         description="保存した全ファイルの中身を読み、台帳の記録と一致するか確かめます。何も書き換えません。"
         status={<Badge color="blue" variant="light">読み取りだけ</Badge>}
-        action={<Button variant="light" leftSection={<Icons.success size={IconSize.menu} />} loading={verify.isPending} disabled={lock} onClick={() => verify.mutate()}>照合する</Button>}
+        action={<Button variant="light" leftSection={<Icons.success size={IconSize.menu} />} loading={verify.isPending} disabled={lock} title={unavailableReason} onClick={() => verify.mutate()}>照合する</Button>}
       />
       <MaintenanceTaskCard
         icon={Icons.storage}
         title="使われていない実体"
         description="どこからも参照されないファイルを隔離し、7日たっても使われなければ消します。"
         status={<Badge color="blue" variant="light">日常的な保守</Badge>}
-        action={<Button variant="light" leftSection={<Icons.storage size={IconSize.menu} />} loading={reclaim.isPending} disabled={lock} onClick={() => reclaim.mutate()}>片付ける</Button>}
+        action={<DangerButton leftSection={<Icons.storage size={IconSize.menu} />} loading={reclaim.isPending} disabled={lock} title={unavailableReason} onClick={() => reclaim.mutate()}>片付ける</DangerButton>}
       />
       <MaintenanceTaskCard
         icon={Icons.database}
         title="データベース"
         description="検索統計を軽く整理します。"
         status={<Badge color="blue" variant="light">日常的な保守</Badge>}
-        action={<Button variant="light" leftSection={<Icons.optimize size={IconSize.menu} />} loading={maintain.isPending} disabled={lock} onClick={() => maintain.mutate(false)}>DBを最適化</Button>}
+        action={<Button variant="light" leftSection={<Icons.optimize size={IconSize.menu} />} loading={maintain.isPending} disabled={lock} title={unavailableReason} onClick={() => maintain.mutate(false)}>DBを最適化</Button>}
       />
       <MaintenanceTaskCard
         icon={Icons.search}
         title="全文検索索引"
         description="分割された索引を統合し、検索時の負担を減らします。"
         status={!data ? <Badge color="gray" variant="light">状態不明</Badge> : data.lexicalIndexSegments <= 1 ? <Badge color="green" variant="light">最適です</Badge> : <Badge color={data.lexicalIndexSegments >= 16 ? "yellow" : "blue"} variant="light">{formatNumber(data.lexicalIndexSegments)}セグメント</Badge>}
-        action={<Button variant="light" leftSection={<Icons.search size={IconSize.menu} />} loading={optimize.isPending} disabled={lock || !data || data.lexicalIndexSegments <= 1} onClick={() => optimize.mutate()}>検索索引を最適化</Button>}
+        action={<Button variant="light" leftSection={<Icons.search size={IconSize.menu} />} loading={optimize.isPending} disabled={lock || !data || data.lexicalIndexSegments <= 1} title={unavailableReason} onClick={() => optimize.mutate()}>検索索引を最適化</Button>}
       />
     </SimpleGrid>
   </>;
