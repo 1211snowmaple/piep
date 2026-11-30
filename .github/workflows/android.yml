@@ -12,6 +12,8 @@ on:
       - ".github/workflows/android.yml"
       - ".github/workflows/android-apk.yml"
       - "crates/**"
+      - "tools/check.ps1"
+      - "tools/android-release-plan.ps1"
   push:
     branches: [main]
     paths:
@@ -20,6 +22,8 @@ on:
       - ".github/workflows/android.yml"
       - ".github/workflows/android-apk.yml"
       - "crates/**"
+      - "tools/check.ps1"
+      - "tools/android-release-plan.ps1"
 
 jobs:
   android:
