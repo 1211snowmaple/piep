@@ -150,12 +150,22 @@ test("settings-diagnostics shows the shelf diagnostics", async ({ page }, testIn
   await expect(page).toHaveScreenshot("settings-diagnostics.png", { fullPage: true });
 });
 
+test("reader keeps a stable layout", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "読み手の基準は各幅と明暗の 100dpi で確認する");
+  // 見本の公開日は今日を基準に決まるため、同じ日付で画面を比べる。
+  await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
+  await page.goto("/#/reader/101");
+  await expect(page.locator("main").getByText("雨上がりの図書室で", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("雨音が止んだのは、図書室の時計が午後五時を指す少し前だった。", { exact: true })).toBeVisible();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("reader.png", { fullPage: true });
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
     ["operations", "/#/operations", "操作履歴"],
     ["save", "/#/save/pixiv", "Webから保存"],
-    ["reader", "/#/reader/101", "雨上がりの図書室で"],
     ["library-collections", "/#/library?tab=collections", "新しいコレクション"],
     ["collection", "/#/collections/demo-long", "星の航路と秘密の図書室をめぐる長い連載の関連作品"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
