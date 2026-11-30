@@ -83,22 +83,21 @@ describe("LibraryPage search", () => {
   });
 
   it("stages detailed acquisition and revision conditions and exposes their removal before Apply", async () => {
-    const user = userEvent.setup();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
-    await user.click(await screen.findByRole("button", { name: "絞り込み" }));
+    fireEvent.click(await screen.findByRole("button", { name: "絞り込み" }));
     const dialog = await screen.findByRole("dialog", { name: "詳細フィルター" });
     expect(within(dialog).getByRole("tab", { name: /^保存状態/ })).toHaveAttribute("aria-selected", "true");
-    await user.click(within(within(dialog).getByRole("group", { name: "取得状態" })).getByRole("button", { name: "一部保存" }));
-    await user.click(within(within(dialog).getByRole("group", { name: "改稿状態" })).getByRole("button", { name: "未保存の改稿あり" }));
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "取得状態" })).getByRole("button", { name: "一部保存" }));
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "改稿状態" })).getByRole("button", { name: "未保存の改稿あり" }));
     expect(window.location.hash).not.toContain("acquisition=");
     const summary = within(dialog).getByLabelText("適用する条件");
     expect(within(summary).getByRole("button", { name: "一部保存の作品を解除" })).toBeVisible();
-    await user.click(within(summary).getByRole("button", { name: "一部保存の作品を解除" }));
+    fireEvent.click(within(summary).getByRole("button", { name: "一部保存の作品を解除" }));
     expect(within(within(dialog).getByRole("group", { name: "取得状態" })).getByRole("button",{name:"すべて"})).toHaveAttribute("aria-pressed","true");
-    await user.click(within(dialog).getByRole("tab", { name: /^基本/ }));
-    await user.click(within(within(dialog).getByRole("group", { name: "お気に入り" })).getByRole("button", { name: "お気に入り以外" }));
-    await user.click(within(dialog).getByRole("button", { name: "適用" }));
+    fireEvent.click(within(dialog).getByRole("tab", { name: /^基本/ }));
+    fireEvent.click(within(within(dialog).getByRole("group", { name: "お気に入り" })).getByRole("button", { name: "お気に入り以外" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "適用" }));
     expect(window.location.hash).toContain("revision=pending_revision");
     expect(window.location.hash).toContain("favorite=0");
     expect(client.getQueryCache().findAll({ queryKey: ["shelf"] }).some((entry) => (entry.queryKey[1] as SearchParams).favorite === false)).toBe(true);

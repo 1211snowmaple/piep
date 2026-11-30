@@ -330,16 +330,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       ? defaultSortOrderFor(seriesSortBy)
       : parseSortOrder(storedSeriesSortOrder, defaultSortOrderFor(seriesSortBy)),
   );
-  const setSeriesSort = (nextSort: EntitySortBy, nextOrder: LibrarySortOrder) => {
-    setStoredSeriesSort(nextSort);
-    setStoredSeriesSortOrder(nextOrder);
-    const next = new URLSearchParams(urlParams);
-    if (nextSort === "work_count" && nextOrder === defaultSortOrderFor(nextSort)) next.delete("series_sort");
-    else next.set("series_sort", nextSort);
-    if (nextOrder === defaultSortOrderFor(nextSort)) next.delete("series_order");
-    else next.set("series_order", nextOrder);
-    setUrlParams(next, { replace: true });
-  };
   const [seriesInput, setSeriesInput] = useState(seriesQuery);
   const latestParams = useRef(urlParams);
   latestParams.current = urlParams;
@@ -378,10 +368,14 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     window.clearTimeout(seriesWriteTimer.current);
     seriesWriteTimer.current = null;
   };
-  const writeSeriesQuery = (value: string) => {
+  const paramsWithSeriesQuery = (value: string) => {
     const bounded = value.trim().slice(0, 200);
     const next = new URLSearchParams(latestParams.current);
     if (bounded) next.set("series_q", bounded); else next.delete("series_q");
+    return next;
+  };
+  const writeSeriesQuery = (value: string) => {
+    const next = paramsWithSeriesQuery(value);
     if (next.toString() !== latestParams.current.toString()) setUrlParams(next, { replace: true });
   };
   const onSeriesQueryChange = (value: string) => {
@@ -396,6 +390,18 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     cancelSeriesWrite();
     setSeriesInput("");
     writeSeriesQuery("");
+  };
+  const setSeriesSort = (nextSort: EntitySortBy, nextOrder: LibrarySortOrder) => {
+    // 検索語の確定を待たずに並べ替えても、二つを一回の URL 更新で反映する。
+    cancelSeriesWrite();
+    setStoredSeriesSort(nextSort);
+    setStoredSeriesSortOrder(nextOrder);
+    const next = paramsWithSeriesQuery(seriesInput);
+    if (nextSort === "work_count" && nextOrder === defaultSortOrderFor(nextSort)) next.delete("series_sort");
+    else next.set("series_sort", nextSort);
+    if (nextOrder === defaultSortOrderFor(nextSort)) next.delete("series_order");
+    else next.set("series_order", nextOrder);
+    setUrlParams(next, { replace: true });
   };
   useEffect(() => {
     cancelSeriesWrite();
