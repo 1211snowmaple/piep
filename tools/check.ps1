@@ -13,7 +13,7 @@ piep の検査の入口。手元でも CI でも、これ一つを呼ぶ。
   apk       携帯の APK を鍵なしで組めること（重い）
 
 CI の各ジョブは同じ段をこのスクリプトで呼ぶ。手順を workflow に直接書かない。
-依存のインストール（npm ci など）はしない。手元では入っている前提、CI は前の手順で入れる。
+画面と文書の依存は検査の前に用意する。足りなければ入れ方を表示して止まる。APK の段は配布物を組む道具が依存を入れる。
 
 .EXAMPLE
 pwsh tools/check.ps1                 # push の前
@@ -34,6 +34,23 @@ if ($unknown.Count -gt 0) { throw "知らない段です: $($unknown -join ', ')
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+
+function Assert-NodeDependencies([string]$directory, [string]$installCommand) {
+    $dependencies = Join-Path $directory 'node_modules'
+    if (-not (Test-Path -LiteralPath $dependencies -PathType Container)) {
+        throw "$dependencies がありません。$installCommand で依存を入れてください"
+    }
+}
+
+if ('frontend' -in $Stage -or 'visual' -in $Stage) {
+    Assert-NodeDependencies '.' 'npm ci'
+}
+if ('docs' -in $Stage) {
+    Assert-NodeDependencies 'docs-tools' 'npm --prefix docs-tools ci'
+}
+if ('android' -in $Stage) {
+    Assert-NodeDependencies 'android' 'npm --prefix android ci'
+}
 
 function Step([string]$name, [scriptblock]$body) {
     Write-Host "::group::$name"
@@ -123,9 +140,6 @@ if ('docs' -in $Stage) {
     }
     Step '携帯向け API の試験' { Invoke-Native cargo @('test', '--manifest-path', 'crates/piep-mobile-api/Cargo.toml') }
     Step 'API の型の突き合わせ' { Invoke-Native cargo @('run', '--manifest-path', 'tools/api-types/Cargo.toml', '--', '--repo', '.', '--check') }
-    if (-not (Test-Path -LiteralPath 'docs-tools/node_modules')) {
-        throw 'docs-tools の依存がありません。npm --prefix docs-tools ci で入れてください'
-    }
     Push-Location docs-tools
     try {
         # docs/reference/ の生成物は追跡していない。手元に前回の写しが残っていると
