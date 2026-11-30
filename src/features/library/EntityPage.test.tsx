@@ -379,14 +379,16 @@ describe("author page", () => {
   it("keeps pending series search text when its sort changes before the debounce", async () => {
     renderAuthor("#/people/pixiv/aoba?tab=series");
     const search = await screen.findByRole("textbox", { name: "この作者のシリーズを検索" });
-    fireEvent.change(search, { target: { value: "目当て" } });
     const sort = screen.getByRole("combobox", { name: "作者のシリーズの並び順" });
     fireEvent.click(sort);
-    fireEvent.click(await screen.findByRole("option", { name: "合計容量：小さい順", hidden: true }));
+    const option = await screen.findByRole("option", { name: "合計容量：小さい順", hidden: true });
+    fireEvent.change(search, { target: { value: "目当て" } });
+    fireEvent.click(option);
 
     expect(search).toHaveValue("目当て");
-    await waitFor(() => expect(window.location.hash).toContain("series_q=%E7%9B%AE%E5%BD%93%E3%81%A6"));
-    expect(window.location.hash).toContain("series_sort=size");
+    const params = new URLSearchParams(window.location.hash.split("?")[1]);
+    expect(params.get("series_q")).toBe("目当て");
+    expect(params.get("series_sort")).toBe("size");
   });
 
   it("reports when the archive folder dialog fails", async () => {
