@@ -48,14 +48,31 @@ try {
     # 登録文字列を画面に出さない。
     & $program init --data $data | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'init に失敗しました' }
+    # 並行した組み立てが同じ口を使わないよう、試運転の設定だけに空いたポートを割り当てる。
+    $reservation = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $reservation.Start()
+    try {
+        $port = $reservation.LocalEndpoint.Port
+        $config = Join-Path $data 'server.toml'
+        $text = Get-Content -LiteralPath $config -Raw
+        $listen = '(?m)^listen\s*=\s*"127\.0\.0\.1:[0-9]+"'
+        if ($text -notmatch $listen) { throw '試運転用の待ち受け設定が見つかりません' }
+        $text -replace $listen, ('listen = "127.0.0.1:{0}"' -f $port) | Set-Content -LiteralPath $config -NoNewline
+    } finally {
+        $reservation.Stop()
+    }
     $server = Start-Process -FilePath $program -ArgumentList 'serve', '--data', "`"$data`"" -PassThru -WindowStyle Hidden
     try {
         $hello = $null
         for ($attempt = 0; $attempt -lt 60 -and -not $hello; $attempt++) {
             Start-Sleep -Milliseconds 500
-            try { $hello = Invoke-RestMethod -Uri 'http://127.0.0.1:38777/api/hello' -TimeoutSec 2 } catch { }
+            if ($server.HasExited) { throw "試運転用のサーバーが終了しました（終了コード $($server.ExitCode)）" }
+            # 予約を手放してから立ち上がるまでに、別の処理がポートを使ったら応答を採用しない。
+            if (Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort $port -State Listen -OwningProcess $server.Id -ErrorAction SilentlyContinue) {
+                try { $hello = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/hello" -NoProxy -TimeoutSec 2 } catch { }
+            }
         }
-        if (-not $hello -or -not $hello.apiVersion) { throw 'hello に答えません' }
+        if ($server.HasExited -or -not $hello -or -not $hello.apiVersion) { throw '試運転用のサーバーが hello に答えません' }
     } finally {
         Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
         $server.WaitForExit()
