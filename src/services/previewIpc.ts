@@ -1,6 +1,8 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import { demoSuggestions, getDemoReader } from "@/mocks/demoData";
+import type { CollectionSweepResult } from "@/types/collections";
 import type { getEntityProfileRepairStatus } from "./dbApi";
-import type { shelfSearch, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
+import type { shelfContent, shelfSearch, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
 import type { shelfDiagnostics, shelfOriginalImageStatus } from "./shelfHealthApi";
 
 const maintenanceUnavailableReason = "プレビューでは棚の照合・保守や、公開元からの取り直しはできません。";
@@ -54,6 +56,10 @@ function isIncompleteCountRequest(args: InvokeArgs | undefined): boolean {
     && query.limit === 1 && query.count && "person" in args && args.person === null;
 }
 
+const collectionSweep = {
+  bundles: demoSuggestions, savedSearchSuggestions: [], semanticUsed: true, note: null,
+} satisfies CollectionSweepResult;
+
 export const previewIpc = {
   async invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
     // 見本の型は各ラッパーの応答に合わせ、型の橋渡しはコマンドの振り分けに閉じる。
@@ -61,6 +67,23 @@ export const previewIpc = {
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
       case "shelf_original_image_status": return structuredClone(originalImages) as T;
+      case "list_collection_suggestions":
+        if (args && "stateFilter" in args) {
+          const state = args.stateFilter;
+          if (state === "all" || state === "pending") return structuredClone(demoSuggestions) as T;
+          if (state === "accepted" || state === "rejected") return [] as T;
+        }
+        break;
+      case "sweep_collection_candidates": return structuredClone(collectionSweep) as T;
+      case "shelf_content":
+        if (args && "work" in args && typeof args.work === "string" && args.snapshot === null && args.page === 0) {
+          const demo = getDemoReader(args.work);
+          const content = {
+            page: 0, pageCount: 1, html: demo.html, totalPlainTextChars: demo.plainText.length, sourcePageStarts: [0],
+          } satisfies Awaited<ReturnType<typeof shelfContent>>;
+          return content as T;
+        }
+        break;
       case "shelf_search":
         if (isIncompleteCountRequest(args)) return structuredClone(incompleteWorks) as T;
         break;

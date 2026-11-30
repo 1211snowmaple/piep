@@ -5,7 +5,6 @@ import { errorMessage } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { dismissSweptSuggestions, listCollectionSuggestions, sweepCollectionCandidates } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
-import { demoSuggestions } from "@/mocks/demoData";
 import type { SavedSearchSuggestion } from "@/types/collections";
 import { SuggestionInbox } from "./SuggestionInbox";
 import "./discovery.css";
@@ -22,9 +21,9 @@ export function CollectionSweepModal({ opened, onClose }: { opened: boolean; onC
   const [savedSearchIdeas, setSavedSearchIdeas] = useState<SavedSearchSuggestion[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
-  const pending = useQuery({ queryKey: ["collection-suggestions", "pending"], queryFn: () => runtime ? listCollectionSuggestions("pending") : Promise.resolve(demoSuggestions) });
+  const pending = useQuery({ queryKey: ["collection-suggestions", "pending"], queryFn: () => listCollectionSuggestions("pending") });
   const sweep = useMutation({
-    mutationFn: () => runtime ? sweepCollectionCandidates() : Promise.resolve({ bundles: demoSuggestions, savedSearchSuggestions: [], semanticUsed: true, note: null }),
+    mutationFn: sweepCollectionCandidates,
     onSuccess: (result) => { queryClient.invalidateQueries({ queryKey: ["collection-suggestions"] }); setSavedSearchIdeas(result.savedSearchSuggestions); setNote(result.note); },
   });
 

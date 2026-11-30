@@ -25,6 +25,11 @@ test("discovery review keeps names, controls and both scroll panes inside the wi
 
 test("review edits survive reading a work and closing the discovery window", async ({ page }, info) => {
   test.skip(!info.project.name.endsWith("100dpi"));
+  const sweep = page.getByRole("button", { name: "棚を探し直す" });
+  await sweep.click();
+  await expect(sweep).not.toHaveAttribute("data-loading");
+  await expect(page.getByText("棚を調べられません")).toHaveCount(0);
+
   const checks = page.getByRole("checkbox");
   const firstTitle = await checks.first().getAttribute("aria-label");
   await page.locator(".discovery-member__order").nth(1).getByRole("button").first().click();

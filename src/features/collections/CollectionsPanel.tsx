@@ -20,7 +20,6 @@ import { Icons, IconSize } from "@/lib/icons";
 import { generateCollectionSuggestion, listCollectionSuggestions } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
 import { SHELF_WORK_ID as SHELF_WORK } from "@/services/shelfApi";
-import { demoSuggestions } from "@/mocks/demoData";
 import type { CollectionSortBy, WorkCollectionInput, WorkCollectionSummary } from "@/types/collections";
 import { workCollectionsQueryOptions } from "./collectionQueries";
 import { CollectionCard } from "./CollectionCard";
@@ -130,7 +129,7 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
   const [sweepOpened, sweepModal] = useDisclosure(false);
   const pendingSuggestions = useQuery({
     queryKey: ["collection-suggestions", "pending"],
-    queryFn: () => (runtime ? listCollectionSuggestions("pending") : Promise.resolve(demoSuggestions)),
+    queryFn: () => listCollectionSuggestions("pending"),
   });
   const pendingCount = pendingSuggestions.data?.length ?? 0;
   return (
