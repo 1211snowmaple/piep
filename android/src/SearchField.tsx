@@ -22,15 +22,16 @@ export function SearchField({ value, placeholder, label, onChange, onSubmit, onS
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(-1);
   const [result, setResult] = useState<{ query: string; items: SearchSuggestion[] } | null>(null);
+  const suggests = Boolean(onSuggestion);
   useEffect(() => {
     let alive = true;
     setActive(-1);
-    if (!onSuggestion || !focused || !value.trim() || value.length > 200) return;
+    if (!suggests || !focused || !value.trim() || value.length > 200) return;
     const timer = window.setTimeout(() => {
       void searchPcSuggestions(value).then((items) => { if (alive) setResult({ query: value, items }); }).catch(() => { if (alive) setResult(null); });
     }, 220);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [value, focused, Boolean(onSuggestion)]);
+  }, [value, focused, suggests]);
   const items = result?.query === value ? result.items : [];
   const expanded = Boolean(onSuggestion && focused && !dismissed && items.length);
   useEffect(() => {

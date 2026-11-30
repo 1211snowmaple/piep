@@ -217,8 +217,11 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, saved
       applyQuery(next);
     });
   };
-  // 保存し直した・消した作品があれば、同じ語で本文を探し直す。
+  // 保存し直した・消した作品があれば、同じ語で本文を探し直す。語が変わったときは submitSearch が探す。
+  const currentSearch = useRef({ query, searchesText });
+  currentSearch.current = { query, searchesText };
   useEffect(() => {
+    const { query, searchesText } = currentSearch.current;
     if (!searchesText || !query.trim()) return;
     const request = ++textRequest.current;
     void findInText(query).then((found) => { if (request === textRequest.current) setTextSearch(found); });

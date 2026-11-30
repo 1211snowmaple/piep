@@ -14,9 +14,10 @@ export function MobileTagRow({ tags, onTag, onMore }: { tags: string[]; onTag?: 
     if (!row) return;
     const count = fitTagRow(row, gap);
     if (count !== null) setVisibleCount(count);
-  }, [tags]);
+  }, []);
 
-  useLayoutEffect(measure, [measure]);
+  // 札が変わったら測り直す。測る関数そのものは札を読まない。
+  useLayoutEffect(() => measure(), [measure, tags]);
   useEffect(() => {
     const row = rowRef.current;
     return row ? observeTagRow(row, measure) : undefined;

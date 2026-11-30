@@ -38,7 +38,7 @@ function useShelfCount(shelf: Exclude<Shelf, "reading" | "finished">, enabled: b
   }).data ?? null;
 }
 
-/** サイドバーの下の一行。デスクトップ版の「● デスクトップ　v0.35.0」と同じ形で、つながり方と版を出す。 */
+/** サイドバーの下の一行。デスクトップ版の「● デスクトップ v0.35.0」と同じ形で、つながり方と版を出す。 */
 function connectionLabel(status: PcConnectionStatus | null): string {
   if (!status?.paired) return "サーバー未登録";
   if (status.reachable) return "オンライン";
