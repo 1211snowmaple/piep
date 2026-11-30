@@ -392,7 +392,7 @@ impl Library {
             |candidates| {
                 let by_key: HashMap<i64, f32> = candidates
                     .iter()
-                    .map(|candidate| (candidate.download_id, candidate.score as f32))
+                    .map(|candidate| (candidate.work_id, candidate.score as f32))
                     .collect();
                 let mut found = Vec::with_capacity(by_key.len());
                 let mut works = HashMap::with_capacity(by_key.len());
@@ -421,7 +421,7 @@ impl Library {
                     .iter()
                     .filter_map(|card| works.get(&card.id).map(|&key| (key, card.id)))
                     .collect();
-                candidates.retain(|candidate| selected.contains_key(&candidate.download_id));
+                candidates.retain(|candidate| selected.contains_key(&candidate.work_id));
                 Ok((page, selected))
             },
             Error::Integrity,
@@ -430,7 +430,7 @@ impl Library {
             .into_iter()
             .map(|hit| {
                 (
-                    selected[&hit.download_id],
+                    selected[&hit.work_id],
                     SemanticEvidence {
                         field: hit.field,
                         text: hit.text,
@@ -465,7 +465,7 @@ struct Built {
 /// ここで決まり、前と同じなら前のベクトルを写せる。
 fn semantic_document(key: i64, doc: SearchDocument) -> SemanticIndexDocument {
     SemanticIndexDocument {
-        download_id: key,
+        work_id: key,
         title: doc.title,
         author_name: doc.author_name,
         tags: doc.tags.join(" "),

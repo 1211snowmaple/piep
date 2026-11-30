@@ -18,7 +18,7 @@ use super::normalization::{query_variants, search_index_text};
 const INDEX_DIR_NAME: &str = "search";
 const INDEX_VERSION_DIR: &str = "semantic-v2";
 const INDEX_FILE_NAME: &str = "index.sqlite";
-const INDEX_SCHEMA_VERSION: i64 = 1;
+const INDEX_SCHEMA_VERSION: i64 = 2;
 const MODEL_ID: &str = "intfloat/multilingual-e5-small";
 const VECTOR_DIMENSION: usize = 384;
 // 本文の分割規則を変えるときに上げる。既存行に付ける初期値とは独立させる。
@@ -74,7 +74,7 @@ fn model_cache_dir() -> PathBuf {
 
 #[derive(Debug, Clone)]
 pub struct SemanticIndexDocument {
-    pub download_id: i64,
+    pub work_id: i64,
     pub title: String,
     pub author_name: String,
     pub tags: String,
@@ -85,7 +85,7 @@ pub struct SemanticIndexDocument {
 
 #[derive(Debug, Clone)]
 pub struct SemanticSearchHit {
-    pub download_id: i64,
+    pub work_id: i64,
     pub field: String,
     pub text: String,
     pub score: f64,
@@ -230,8 +230,8 @@ pub fn upsert_documents_reusing(
         .map_err(|e| format!("Semantic transaction failed: {}", e))?;
     for doc in docs {
         tx.execute(
-            "DELETE FROM semantic_works WHERE download_id = ?1",
-            params![doc.download_id],
+            "DELETE FROM semantic_works WHERE work_id = ?1",
+            params![doc.work_id],
         )
         .map_err(|e| format!("Semantic clear failed: {}", e))?;
     }
@@ -281,7 +281,7 @@ pub fn upsert_documents_reusing(
                 let Some(vector) = unit_vector(vector) else {
                     log::warn!(
                         "Semantic metadata vector for {} had no direction; skipping",
-                        doc.download_id
+                        doc.work_id
                     );
                     continue;
                 };
@@ -301,12 +301,12 @@ pub fn upsert_documents_reusing(
 
         tx.execute(
             "INSERT OR REPLACE INTO semantic_works (
-                download_id, metadata_text, metadata_hash, content_hash,
+                work_id, metadata_text, metadata_hash, content_hash,
                 model_id, dimension, metadata_vector, content_vector, content_chunk_count,
                 chunking_version, updated_at
              ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
-                doc.download_id,
+                doc.work_id,
                 metadata_text,
                 hash_text(metadata_text),
                 hash_text(&doc.body),
@@ -320,7 +320,7 @@ pub fn upsert_documents_reusing(
             ],
         )
         .map_err(|e| format!("Semantic work insert failed: {e}"))?;
-        indexed.push(doc.download_id);
+        indexed.push(doc.work_id);
     }
     tx.commit()
         .map_err(|e| format!("Semantic transaction commit failed: {}", e))?;
@@ -343,12 +343,12 @@ fn previous_vectors(
         .prepare_cached(
             "SELECT metadata_hash,content_hash,metadata_vector,content_vector,content_chunk_count,
                     chunking_version
-               FROM semantic_works WHERE download_id=?1 AND model_id=?2 AND dimension=?3",
+               FROM semantic_works WHERE work_id=?1 AND model_id=?2 AND dimension=?3",
         )
         .map_err(|e| format!("Semantic reuse prepare failed: {e}"))?;
     let mut previous = Vec::with_capacity(docs.len());
     for (doc, chunks) in docs.iter().zip(chunks_by_doc) {
-        let Some(old_id) = reuse.previous_ids.get(&doc.download_id) else {
+        let Some(old_id) = reuse.previous_ids.get(&doc.work_id) else {
             previous.push(None);
             continue;
         };
@@ -405,15 +405,14 @@ fn previous_vectors(
 
 #[derive(Debug)]
 pub(crate) struct RankedSemanticCandidate {
-    pub download_id: i64,
+    pub work_id: i64,
     pub score: f64,
     content: bool,
 }
 
 impl PartialEq for RankedSemanticCandidate {
     fn eq(&self, other: &Self) -> bool {
-        self.score.total_cmp(&other.score) == Ordering::Equal
-            && self.download_id == other.download_id
+        self.score.total_cmp(&other.score) == Ordering::Equal && self.work_id == other.work_id
     }
 }
 
@@ -430,7 +429,7 @@ impl Ord for RankedSemanticCandidate {
         self.score
             .total_cmp(&other.score)
             // At an equal score the smaller id is the stable better result.
-            .then_with(|| other.download_id.cmp(&self.download_id))
+            .then_with(|| other.work_id.cmp(&self.work_id))
     }
 }
 
@@ -440,8 +439,8 @@ pub fn index_exists(storage_dir: &Path) -> bool {
 }
 
 /// 複数の作品を一つのトランザクションで削除する。
-pub fn clear_documents(storage_dir: &Path, download_ids: &[i64]) -> Result<(), String> {
-    if download_ids.is_empty() {
+pub fn clear_documents(storage_dir: &Path, work_ids: &[i64]) -> Result<(), String> {
+    if work_ids.is_empty() {
         return Ok(());
     }
 
@@ -451,12 +450,12 @@ pub fn clear_documents(storage_dir: &Path, download_ids: &[i64]) -> Result<(), S
         .map_err(|e| format!("Semantic clear transaction failed: {e}"))?;
     {
         let mut statement = tx
-            .prepare("DELETE FROM semantic_works WHERE download_id = ?1")
+            .prepare("DELETE FROM semantic_works WHERE work_id = ?1")
             .map_err(|e| format!("Semantic clear prepare failed: {e}"))?;
-        for download_id in download_ids {
+        for work_id in work_ids {
             statement
-                .execute(params![download_id])
-                .map_err(|e| format!("Semantic clear failed for {download_id}: {e}"))?;
+                .execute(params![work_id])
+                .map_err(|e| format!("Semantic clear failed for {work_id}: {e}"))?;
         }
     }
     tx.commit()
@@ -524,7 +523,7 @@ fn search_by_vector(
     hits.sort_by(|a, b| {
         b.score
             .total_cmp(&a.score)
-            .then_with(|| a.download_id.cmp(&b.download_id))
+            .then_with(|| a.work_id.cmp(&b.work_id))
     });
     Ok(hits)
 }
@@ -536,7 +535,7 @@ fn score_search_candidates(
 ) -> Result<Vec<RankedSemanticCandidate>, String> {
     let mut statement = tx
         .prepare(
-            "SELECT download_id, metadata_vector, content_vector
+            "SELECT work_id, metadata_vector, content_vector
                FROM semantic_works
               WHERE model_id = ?1 AND dimension = ?2",
         )
@@ -553,7 +552,7 @@ fn score_search_candidates(
     // 点数を付けながら、返す件数分の上位候補だけを保持する。
     let mut candidates = BinaryHeap::<Reverse<RankedSemanticCandidate>>::new();
     for row in rows {
-        let (download_id, metadata_blob, content_blob) =
+        let (work_id, metadata_blob, content_blob) =
             row.map_err(|e| format!("Semantic work search read failed: {e}"))?;
         let Some(metadata) = decode_vector(&metadata_blob) else {
             continue;
@@ -576,7 +575,7 @@ fn score_search_candidates(
         };
         if score >= 0.18 {
             let candidate = RankedSemanticCandidate {
-                download_id,
+                work_id,
                 score,
                 content,
             };
@@ -600,7 +599,7 @@ fn read_search_hits(
     let ids: Vec<_> = candidates
         .iter()
         .filter(|candidate| !candidate.content)
-        .map(|candidate| candidate.download_id)
+        .map(|candidate| candidate.work_id)
         .collect();
     let mut texts = HashMap::<i64, String>::new();
     if !ids.is_empty() {
@@ -608,8 +607,8 @@ fn read_search_hits(
             serde_json::to_string(&ids).map_err(|e| format!("Semantic result keys failed: {e}"))?;
         let mut statement = tx
             .prepare(
-                "SELECT w.download_id, w.metadata_text
-                   FROM json_each(?1) j JOIN semantic_works w ON w.download_id = j.value",
+                "SELECT w.work_id, w.metadata_text
+                   FROM json_each(?1) j JOIN semantic_works w ON w.work_id = j.value",
             )
             .map_err(|e| format!("Semantic result text prepare failed: {e}"))?;
         texts = statement
@@ -627,13 +626,13 @@ fn read_search_hits(
                     "本文全体の傾向が近い候補です。個別の一致箇所は特定していません。".to_string(),
                 )
             } else {
-                let text = texts.remove(&candidate.download_id).ok_or_else(|| {
-                    format!("Semantic result text missing for {}", candidate.download_id)
+                let text = texts.remove(&candidate.work_id).ok_or_else(|| {
+                    format!("Semantic result text missing for {}", candidate.work_id)
                 })?;
                 ("metadata", text)
             };
             Ok(SemanticSearchHit {
-                download_id: candidate.download_id,
+                work_id: candidate.work_id,
                 field: field.to_string(),
                 text,
                 score: candidate.score,
@@ -656,7 +655,7 @@ pub fn work_centroids(
     let conn = open_index(storage_dir)?;
     let mut stmt = conn
         .prepare(
-            "SELECT download_id, content_vector FROM semantic_works
+            "SELECT work_id, content_vector FROM semantic_works
               WHERE content_vector IS NOT NULL AND model_id = ?1 AND dimension = ?2",
         )
         .map_err(|e| format!("Semantic centroid prepare failed: {e}"))?;
@@ -668,12 +667,12 @@ pub fn work_centroids(
 
     let mut out = HashMap::new();
     for row in rows {
-        let (download_id, blob) = row.map_err(|e| format!("Semantic centroid read failed: {e}"))?;
-        if !wanted.contains(&download_id) {
+        let (work_id, blob) = row.map_err(|e| format!("Semantic centroid read failed: {e}"))?;
+        if !wanted.contains(&work_id) {
             continue;
         }
         if let Some(vector) = decode_vector(&blob) {
-            out.insert(download_id, vector.to_vec());
+            out.insert(work_id, vector.to_vec());
         }
     }
     Ok(out)
@@ -697,7 +696,7 @@ pub fn similar_works(
         .prepare(
             "SELECT metadata_vector, content_vector
                FROM semantic_works
-              WHERE download_id = ?1 AND model_id = ?2 AND dimension = ?3",
+              WHERE work_id = ?1 AND model_id = ?2 AND dimension = ?3",
         )
         .map_err(|e| format!("Semantic seed prepare failed: {e}"))?;
     let mut seeds = Vec::with_capacity(seed_set.len());
@@ -730,7 +729,7 @@ pub fn similar_works(
 
     let mut statement = tx
         .prepare(
-            "SELECT download_id, metadata_vector, content_vector
+            "SELECT work_id, metadata_vector, content_vector
                FROM semantic_works
               WHERE model_id = ?1 AND dimension = ?2",
         )
@@ -772,7 +771,7 @@ pub fn similar_works(
             continue;
         }
         let candidate = RankedSemanticCandidate {
-            download_id: id,
+            work_id: id,
             score,
             content: false,
         };
@@ -787,7 +786,7 @@ pub fn similar_works(
     drop(tx);
     let mut scored = candidates
         .into_iter()
-        .map(|entry| (entry.0.download_id, entry.0.score))
+        .map(|entry| (entry.0.work_id, entry.0.score))
         .collect::<Vec<_>>();
     scored.sort_by(|left, right| {
         right
@@ -933,16 +932,24 @@ fn init_index_schema(conn: &mut Connection) -> Result<(), Box<dyn std::error::Er
         |conn: &Connection| conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0));
     match version(conn)? {
         INDEX_SCHEMA_VERSION => return Ok(()),
-        0 => {}
+        0 | 1 => {}
         other => return Err(format!("Unsupported semantic index schema version: {other}").into()),
     }
 
     conn.execute_batch("PRAGMA journal_mode = WAL;")?;
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    match version(&tx)? {
+    let current = version(&tx)?;
+    match current {
         INDEX_SCHEMA_VERSION => return Ok(()),
-        0 => {}
+        0 | 1 => {}
         other => return Err(format!("Unsupported semantic index schema version: {other}").into()),
+    }
+    if current == 1 {
+        // 版2: 作品の鍵の列を、棚の呼び方（work_id）に揃えた。埋め込みは作り直さない。
+        tx.execute_batch("ALTER TABLE semantic_works RENAME COLUMN download_id TO work_id;")?;
+        tx.pragma_update(None, "user_version", INDEX_SCHEMA_VERSION)?;
+        tx.commit()?;
+        return Ok(());
     }
     let has_works = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='semantic_works')",
@@ -953,12 +960,13 @@ fn init_index_schema(conn: &mut Connection) -> Result<(), Box<dyn std::error::Er
         // 既存索引の分割規則は版1。行やベクトルを作り直さずに列だけ移行する。
         tx.execute_batch(
             "ALTER TABLE semantic_works ADD COLUMN chunking_version INTEGER NOT NULL DEFAULT 1;
-             ALTER TABLE semantic_works DROP COLUMN content_preview;",
+             ALTER TABLE semantic_works DROP COLUMN content_preview;
+             ALTER TABLE semantic_works RENAME COLUMN download_id TO work_id;",
         )?;
     } else {
         tx.execute_batch(
             "CREATE TABLE semantic_works (
-            download_id INTEGER PRIMARY KEY,
+            work_id INTEGER PRIMARY KEY,
             metadata_text TEXT NOT NULL,
             metadata_hash TEXT NOT NULL,
             content_hash TEXT NOT NULL,
@@ -1329,6 +1337,54 @@ mod tests {
     }
 
     #[test]
+    fn a_version_one_index_keeps_its_vectors_when_the_key_column_is_renamed() {
+        let temp = TempIndex::new();
+        let path = index_path(temp.path());
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let vector = vector_to_blob(&first_axis());
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "PRAGMA journal_mode = WAL;
+                 CREATE TABLE semantic_works (
+                    download_id INTEGER PRIMARY KEY,
+                    metadata_text TEXT NOT NULL,
+                    metadata_hash TEXT NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    dimension INTEGER NOT NULL,
+                    metadata_vector BLOB NOT NULL,
+                    content_vector BLOB,
+                    content_chunk_count INTEGER NOT NULL,
+                    chunking_version INTEGER NOT NULL DEFAULT 1,
+                    updated_at TEXT NOT NULL
+                 );
+                 CREATE INDEX idx_semantic_works_model ON semantic_works(model_id, dimension);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+            old.execute(
+                "INSERT INTO semantic_works VALUES (7, '題', 'm', 'c', ?1, ?2, ?3, ?3, 1, 1, '')",
+                params![MODEL_ID, VECTOR_DIMENSION as i64, vector],
+            )
+            .unwrap();
+        }
+        let conn = open_index(temp.path()).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, INDEX_SCHEMA_VERSION);
+        let kept: (i64, Vec<u8>) = conn
+            .query_row(
+                "SELECT work_id, content_vector FROM semantic_works",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, (7, vector));
+    }
+
+    #[test]
     fn malformed_centroids_are_never_returned() {
         let temp = TempIndex::new();
         let conn = open_index(temp.path()).unwrap();
@@ -1353,7 +1409,7 @@ mod tests {
         for (id, content) in cases {
             conn.execute(
                 "INSERT INTO semantic_works (
-                    download_id, metadata_text, metadata_hash, content_hash,
+                    work_id, metadata_text, metadata_hash, content_hash,
                     model_id, dimension, metadata_vector, content_vector, content_chunk_count,
                     updated_at
                  ) VALUES (?1, '', '', '', ?2, ?3, ?4, ?5, 1, '')",
@@ -1377,7 +1433,7 @@ mod tests {
     fn centroid_reuse_requires_the_same_chunking_rule() {
         let temp = TempIndex::new();
         let doc = SemanticIndexDocument {
-            download_id: 1,
+            work_id: 1,
             title: "題".into(),
             author_name: String::new(),
             tags: String::new(),
@@ -1432,7 +1488,7 @@ mod tests {
         };
         let conn = open_index(temp.path()).unwrap();
         let migrated: (i64, Vec<u8>, Vec<u8>) = conn.query_row(
-            "SELECT chunking_version, metadata_vector, content_vector FROM semantic_works WHERE download_id=1",
+            "SELECT chunking_version, metadata_vector, content_vector FROM semantic_works WHERE work_id=1",
             [],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).unwrap();
@@ -1471,7 +1527,7 @@ mod tests {
         writer
             .execute(
                 "INSERT INTO semantic_works (
-                download_id, metadata_text, metadata_hash, content_hash,
+                work_id, metadata_text, metadata_hash, content_hash,
                 model_id, dimension, metadata_vector, content_chunk_count, updated_at
              ) VALUES (1, '採点時の説明', '', '', ?1, ?2, ?3, 0, ''),
                       (2, X'FF', '', '', ?1, ?2, ?3, 0, '')",
@@ -1486,9 +1542,9 @@ mod tests {
             |candidates| {
                 assert_eq!(candidates.len(), 2);
                 // 表示しない作品の説明を読めば、型の違う値で検索が失敗する。
-                candidates.retain(|candidate| candidate.download_id == 1);
+                candidates.retain(|candidate| candidate.work_id == 1);
                 writer
-                    .execute("DELETE FROM semantic_works WHERE download_id=1", [])
+                    .execute("DELETE FROM semantic_works WHERE work_id=1", [])
                     .unwrap();
                 Ok(())
             },
@@ -1496,11 +1552,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(hits.len(), 1);
-        assert_eq!(hits[0].download_id, 1);
+        assert_eq!(hits[0].work_id, 1);
         assert_eq!(hits[0].text, "採点時の説明");
         assert_eq!(hits[0].score, 1.0);
         writer
-            .execute("DELETE FROM semantic_works WHERE download_id=2", [])
+            .execute("DELETE FROM semantic_works WHERE work_id=2", [])
             .unwrap();
         assert!(search_by_vector(&mut reader, &query, 1).unwrap().is_empty());
     }
@@ -1549,7 +1605,7 @@ mod tests {
             let vector = normalize_query_embedding(vectors).unwrap();
             println!("検索語 {query}");
             for hit in search_by_vector(&mut conn, &vector, 10).unwrap() {
-                println!("{}\t{:.17}", hit.download_id, hit.score);
+                println!("{}\t{:.17}", hit.work_id, hit.score);
             }
         }
     }

@@ -85,7 +85,7 @@ fn arguments_carry_the_name_the_front_end_must_send() {
 pub async fn db_get_thing(
     app: tauri::AppHandle,
     state: State<'_, Arc<AppState>>,
-    download_id: i64,
+    work_id: i64,
     source_key: String,
 ) -> Result<Vec<Thing>, String> {
     Ok(Vec::new())
@@ -103,7 +103,7 @@ pub async fn db_get_thing(
         .filter(|arg| !arg.injected)
         .map(|arg| arg.js_name.as_str())
         .collect();
-    assert_eq!(sent, vec!["downloadId", "sourceKey"]);
+    assert_eq!(sent, vec!["workId", "sourceKey"]);
     assert!(command
         .args
         .iter()

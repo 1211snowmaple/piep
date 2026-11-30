@@ -552,7 +552,7 @@ impl Library {
         let storage = self.space_storage(space);
         let found: std::sync::Arc<Mutex<Vec<(i64, f32)>>> = Default::default();
         let sink = found.clone();
-        tantivy_index::visit_matching_download_scores(&storage, query, move |batch| {
+        tantivy_index::visit_matching_work_scores(&storage, query, move |batch| {
             sink.lock()
                 .map_err(|_| "検索の結果を集められません".to_string())?
                 .extend_from_slice(batch);
@@ -580,7 +580,7 @@ fn index_document(key: i64, doc: &SearchDocument) -> TantivyIndexDocument {
             .unwrap_or_default()
     };
     TantivyIndexDocument {
-        download_id: key,
+        work_id: key,
         source: doc.provider.clone(),
         source_id: doc.external_key.clone(),
         source_url: source_url(&doc.provider, &doc.external_key, &doc.author_key),
@@ -593,7 +593,7 @@ fn index_document(key: i64, doc: &SearchDocument) -> TantivyIndexDocument {
         excerpt: doc.excerpt.clone(),
         body: doc.body.clone(),
         published_at: doc.published_at.map(date).unwrap_or_default(),
-        downloaded_at: date(doc.saved_at),
+        saved_at: date(doc.saved_at),
         // お気に入りと更新の監視は一覧の絞り込みが持つ。索引に写すと、押すたびに作り直しになる。
         favorite: false,
         watch_updates: false,

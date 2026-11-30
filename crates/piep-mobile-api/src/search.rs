@@ -461,7 +461,6 @@ mod tests {
         // 語彙の外の並べ方・日付の欄は、形の段階で断る。
         for request in [
             serde_json::json!({ "sortBy": "json_path" }),
-            serde_json::json!({ "sortBy": "downloaded_at" }),
             serde_json::json!({ "dateField": "private_path" }),
         ] {
             assert!(serde_json::from_value::<MobileSearchRequest>(request).is_err());
