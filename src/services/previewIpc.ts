@@ -1,5 +1,7 @@
+import { demoEpubPreview, demoExportEpub, demoFileContent, demoFileKinds, demoFiles, demoTemplates } from "@/mocks/demoEpub";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { demoLibraryFileUrl, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
+import { searchDemoWorks } from "@/mocks/demoData";
+import { demoLibraryFileUrl, demoShelfCard, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
 import { demoShelfDocument, demoShelfEditor, demoShelfMedia, demoShelfRevision, demoShelfWork } from "@/mocks/demoShelfWorks";
 import type { CollectionSweepResult } from "@/types/collections";
 import type { ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
@@ -158,6 +160,37 @@ export const previewIpc = {
         break;
       case "shelf_search":
         if (isIncompleteCountRequest(args)) return structuredClone(incompleteWorks) as T;
+        if (args && "query" in args && "search" in args) {
+          const query = args.query as ShelfListQuery;
+          const search = args.search as ShelfTextSearch;
+          const { items } = searchDemoWorks(search.text, query.filter.provider);
+          const workIds = query.filter.works;
+          const matching = workIds ? items.filter((item) => workIds.includes(item.id)) : items;
+          const result = {
+            page: { items: [], next: null, total: query.count ? matching.length : null },
+            intent: null, matches: [], cards: matching.slice(0, query.limit).map(demoShelfCard),
+          } satisfies Awaited<ReturnType<typeof shelfSearch>>;
+          return result as T;
+        }
+        break;
+      case "list_epub_templates":
+        return structuredClone(demoTemplates) as T;
+      case "get_template_files":
+        return structuredClone(demoFiles) as T;
+      case "list_template_file_kinds":
+        return structuredClone(demoFileKinds) as T;
+      case "read_template_file":
+        if (args && "filename" in args && typeof args.filename === "string") return demoFileContent(args.filename) as T;
+        break;
+      case "preview_epub_template":
+        if (args && "workId" in args && (args.workId === null || typeof args.workId === "string")) return demoEpubPreview(args.workId) as T;
+        break;
+      case "export_epub_batch":
+        if (args && "workIds" in args && Array.isArray(args.workIds) && args.workIds.every((id) => typeof id === "string")
+            && "outputDir" in args && typeof args.outputDir === "string") {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          return demoExportEpub(args.workIds, args.outputDir) as T;
+        }
         break;
     }
     throw new Error(`プレビューではこの操作を実行できません（${command}）。`);
