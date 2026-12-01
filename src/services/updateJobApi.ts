@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type { WatchId, WorkId } from "@/types/library";
 
@@ -261,7 +262,7 @@ export interface PendingRevisionPreview {
 export async function listPendingRevisionsCommand(): Promise<
   PendingRevision[]
 > {
-  return invoke<PendingRevision[]>("list_pending_revisions");
+  return getIpc().invoke<PendingRevision[]>("list_pending_revisions");
 }
 
 /** Fetch the pending provider body without creating a saved version. */

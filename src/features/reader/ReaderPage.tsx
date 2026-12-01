@@ -43,9 +43,10 @@ import { ProviderMark, sourceUrl } from "@/lib/providers";
 import { formatDate, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
-import { isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
+import { shelfRouteWorkId } from "@/services/shelfApi";
 import { openExternalUrl } from "@/services/openerApi";
-import { previewReaderSource, shelfReaderSource, SHELF_WORK_ID, type ReaderSource } from "@/features/reader/readerSource";
+import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSource";
 import { RecapPanel } from "@/features/assist/RecapPanel";
 import { NeighborPlaceholder, NeighborTile, formatReadingTime } from "@/features/reader/ReaderNextUp";
 import type { ShelfEntry } from "@/types/library";
@@ -270,8 +271,8 @@ const EDITED_VERSION = "edit";
 export default function ReaderPage() {
   const { workId } = useRouteParams("/reader/:workId");
   // 棚の作品は UUID で来る。それ以外はプレビューの見本。
-  const shelfId = SHELF_WORK_ID.test(workId ?? "") ? workId!.toLowerCase() : null;
-  const source = useMemo(() => shelfId ? shelfReaderSource(shelfId) : previewReaderSource(workId ?? ""), [shelfId, workId]);
+  const id = shelfRouteWorkId(workId);
+  const source = useMemo(() => shelfReaderSource(id), [id]);
   return <Reader source={source} />;
 }
 
@@ -287,8 +288,8 @@ function Reader({ source }: { source: ReaderSource }) {
   const returnTo = useReturnTo();
   const [searchParams] = useAppSearchParams();
   const id = source.key;
-  const validId = typeof id === "string" || Number.isFinite(id);
-  const runtime = isTauriRuntime();
+  const validId = id !== "";
+  const nativeReading = !getIpc().isPreview;
   const queryClient = useQueryClient();
   const requestedVersion = Number(searchParams.get("version"));
   const normalizedRequestedVersion = Number.isFinite(requestedVersion) && requestedVersion > 0 ? requestedVersion : null;
@@ -333,7 +334,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const readingId = metadataQuery.data?.head.id ?? null;
   // 読書位置を棚にも書く（携帯と同じ形：ページとその中の割合）。端末の記録（何行目か）は
   // この端末で開き直すための控えとして残す。
-  const shelfReading = runtime && source.shelf ? source.shelfReading ?? null : null;
+  const shelfReading = nativeReading ? source.shelfReading ?? null : null;
   const shelfReadingQuery = useQuery({
     queryKey: ["shelf-reading", id, version],
     queryFn: () => shelfReading!.read(version),
@@ -384,7 +385,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const shelfNeighborsQuery = useQuery({
     queryKey: ["shelf-neighbors", id],
     queryFn: () => shelfNeighbors(String(id)),
-    enabled: runtime && source.shelf && validId,
+    enabled: validId && Boolean(source.shelfReading),
     staleTime: 60_000,
   });
   const shelfContexts = useMemo(
@@ -494,7 +495,7 @@ function Reader({ source }: { source: ReaderSource }) {
   // 以前は現在ページ以外を**すべて**捨てていたので、前のページへ戻るたびに
   // IPC を往復して待たされた。本を読むのに、めくるたび待つ道理はない。
   useEffect(() => {
-    if (!runtime || contentQuery.data?.page !== sourcePage - 1) return;
+    if (contentQuery.data?.page !== sourcePage - 1) return;
     const neighbours = [sourcePage - 2, sourcePage].filter((page) => page >= 0 && page < pageCount);
     for (const page of neighbours) {
       void queryClient.prefetchQuery({
@@ -509,7 +510,7 @@ function Reader({ source }: { source: ReaderSource }) {
       type: "inactive",
       predicate: (query) => !keep.has(query.queryKey[3] as number),
     });
-  }, [contentQuery.data?.page, id, pageCount, queryClient, runtime, source, sourcePage, version]);
+  }, [contentQuery.data?.page, id, pageCount, queryClient, source, sourcePage, version]);
 
   useEffect(() => {
     const update = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -848,7 +849,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const openSource = async () => {
     const url = sourceUrl(work.source, work.sourceId, work.contentType, work.authorKey);
     if (!url) return;
-    if (runtime) await openExternalUrl(url); else window.open(url, "_blank", "noopener,noreferrer");
+    await openExternalUrl(url);
   };
   /** pixiv の原稿ページ番号を、実際に運ばれてくるページ番号へ直す。
    *

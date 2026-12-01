@@ -1,6 +1,4 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { getDemoEditor } from "@/mocks/demoData";
-import { getAssetUrl } from "@/services/dbApi";
 import {
   shelfEditPointer,
   shelfEditor,
@@ -11,19 +9,14 @@ import {
   type ShelfEditorMedia,
 } from "@/services/shelfApi";
 import { invalidateShelf } from "@/features/library/shelf";
-import type { AssetEntry, EditorDocument, WorkBlock, WorkBlockInput, WorkEditRevision } from "@/types/library";
-
-/**
- * 編集画面が読み書きする先。棚とプレビューの見本で、開く・下書きの保存・反映・下書きを捨てる・
- * 画像の取り込みの口だけを差し替える。段の編集・取り消し・プレビュー・校正は同じ画面のまま。
- */
+import type { AssetEntry, WorkBlock, WorkBlockInput, WorkEditRevision } from "@/types/library";
 
 /** 編集画面の画像。棚の画像は `shelfFile`（ファイルの識別子）で引く。 */
 type EditorAsset = AssetEntry & { shelfFile?: string; imageSelection?: string };
 
-/** 編集画面の画像の URL。棚の画像はファイルの識別子から、見本は埋め込みの URL から。 */
+/** 編集画面の画像の URL。ファイルの識別子から引く。 */
 export function editorAssetUrl(asset: EditorAsset): string | null {
-  return asset.shelfFile ? shelfFileUrl(asset.shelfFile) : getAssetUrl(asset.localPath);
+  return shelfFileUrl(asset.shelfFile);
 }
 
 /** 編集画面が使う作品の情報。 */
@@ -50,7 +43,6 @@ export interface EditorDoc {
 export interface EditorSource {
   /** 問い合わせの鍵。棚は UUID、プレビューの見本は短い文字列。 */
   key: string;
-  shelf: boolean;
   ready: boolean;
   /** 作品の画面への道。 */
   workPath: string;
@@ -64,34 +56,6 @@ export interface EditorSource {
   /** 保存・反映の後に古くする問い合わせ。 */
   afterSave: (queryClient: QueryClient) => void;
   afterPublish: (queryClient: QueryClient) => void;
-}
-
-function fromDemo(document: EditorDocument): EditorDoc {
-  return {
-    work: document.download,
-    assets: document.assets,
-    activeRevision: document.activeRevision,
-    draftRevision: document.draftRevision,
-    baseVersion: document.baseVersion,
-    blocks: document.blocks,
-  };
-}
-
-/** プレビューの見本の作品。保存しない（画面の上で編集を試せるだけ）。 */
-export function previewEditorSource(id: string): EditorSource {
-  return {
-    key: id,
-    shelf: false,
-    ready: id !== "",
-    workPath: `/works/${id}`,
-    load: async () => fromDemo(getDemoEditor(id)),
-    saveDraft: async () => undefined,
-    publish: async () => undefined,
-    discard: async () => fromDemo(getDemoEditor(id)),
-    importImage: () => Promise.reject(new Error("プレビューでは画像を取り込めません")),
-    afterSave: () => undefined,
-    afterPublish: () => undefined,
-  };
 }
 
 function shelfAsset(media: ShelfEditorMedia): EditorAsset {
@@ -163,8 +127,7 @@ export function shelfEditorSource(work: string): EditorSource {
   };
   return {
     key: work,
-    shelf: true,
-    ready: true,
+    ready: work !== "",
     workPath: `/works/${work}`,
     load,
     saveDraft: (doc, title, blocks) => save(doc, title, blocks, false),

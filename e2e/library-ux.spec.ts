@@ -2,15 +2,15 @@ import { expect, test } from "@playwright/test";
 
 const once = (name: string) => name === "1200x800-light-100dpi";
 
-test("image preview keeps its readable action visible inside all four rounded corners",async({page},info)=>{
+test("image preview keeps its controls and metadata inside all four rounded corners",async({page},info)=>{
   test.skip(!info.project.name.endsWith("100dpi"),"The viewport and theme matrix covers this dialog");
   await page.goto("/#/works/108?tab=assets");
   await page.getByAltText("preview-sample.svg").click();
   const dialog=page.getByRole("dialog",{name:"preview-sample.svg"});
-  const open=dialog.getByRole("button",{name:"画像を開く",exact:true});
-  await expect(open).toBeVisible();
+  const close=dialog.getByRole("button",{name:"閉じる",exact:true});
+  await expect(close).toBeVisible();
   await expect(dialog).toHaveCSS("opacity","1");
-  const geometry=await open.evaluate(n=>({height:n.getBoundingClientRect().height,bottom:n.getBoundingClientRect().bottom,font:parseFloat(getComputedStyle(n).fontSize),viewport:innerHeight}));
+  const geometry=await dialog.locator(".asset-preview__footer").evaluate(n=>({height:n.getBoundingClientRect().height,bottom:n.getBoundingClientRect().bottom,font:parseFloat(getComputedStyle(n.querySelector("p")!).fontSize),viewport:innerHeight}));
   expect(geometry.height).toBeGreaterThanOrEqual(36);
   expect(geometry.font).toBeGreaterThanOrEqual(12);
   expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewport-10);
@@ -18,9 +18,9 @@ test("image preview keeps its readable action visible inside all four rounded co
     const box=n.getBoundingClientRect();
     const close=n.querySelector(".mantine-Modal-close")!.getBoundingClientRect();
     const title=n.querySelector(".mantine-Modal-title")!.getBoundingClientRect();
-    const action=n.querySelector(".asset-preview__footer button")!.getBoundingClientRect();
+    const footer=n.querySelector(".asset-preview__footer")!.getBoundingClientRect();
     const metadata=n.querySelector(".asset-preview__footer p")!.getBoundingClientRect();
-    return{top:close.top-box.top,bottom:box.bottom-action.bottom,right:close.right-action.right,left:title.left-metadata.left};
+    return{top:close.top-box.top,bottom:box.bottom-footer.bottom,right:close.right-footer.right,left:title.left-metadata.left};
   });
   expect(spacing.top).toBe(24);
   expect(spacing.bottom).toBe(24);
@@ -28,6 +28,8 @@ test("image preview keeps its readable action visible inside all four rounded co
   expect(Math.abs(spacing.left)).toBeLessThan(1);
   await expect(dialog).toHaveCSS("overflow","hidden");
   await expect(dialog).toHaveCSS("border-top-right-radius",await dialog.evaluate(n=>getComputedStyle(n).borderTopLeftRadius));
+  await close.click();
+  await expect(dialog).toBeHidden();
 });
 
 test("search methods remain clickable above global search and preserve keyboard operation",async({page},info)=>{

@@ -1,13 +1,5 @@
-import { getAssetUrl } from "@/services/dbApi";
 import { shelfContent, shelfOutline, shelfReadingPosition, shelfSearchContent, shelfSetReadingPosition, shelfClearReadingPositions, shelfWork, shelfBodyUrl, staleEditBaseOf, type ShelfReading, type ShelfWork } from "@/services/shelfApi";
-export { SHELF_WORK_ID } from "@/services/shelfApi";
-import { getDemoReader } from "@/mocks/demoData";
-import type { ReaderContentPage, ReaderMetadata, ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
-
-/**
- * 読む画面が読む先。棚とプレビューの見本で、本文・目次・本文内検索・作品の頭を取ってくる口だけを
- * 差し替える。読書位置・しおり・組み方・鍵盤の操作は同じ画面のまま。
- */
+import type { ReaderContentPage, ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
 
 /** 読む画面の頭に出す作品の情報。 */
 interface ReaderHead {
@@ -33,14 +25,13 @@ interface ReaderHead {
   hasDraft: boolean;
 }
 
-/** 作品の頭。見本なら見本の読む画面の情報も持つ（前後の作品）。 */
+/** 作品の頭。 */
 interface ReaderHeadData {
   head: ReaderHead;
 }
 
 /**
- * 作品の頭の問い合わせ。取ってきたものは作品の画面と同じ鍵・同じ形で持ち（棚は
- * `shelf-work`、見本は `reader-metadata`）、読む画面は `select` で読み替える。
+ * 作品の頭の問い合わせ。作品の画面と同じ鍵・同じ形で持ち、読む画面は `select` で読み替える。
  */
 interface ReaderHeadQuery {
   queryKey: readonly unknown[];
@@ -51,8 +42,6 @@ interface ReaderHeadQuery {
 export interface ReaderSource {
   /** 問い合わせの鍵。棚は UUID、見本は短い文字列。読書位置・しおりは頭の `id` で引く。 */
   key: string;
-  /** 棚の作品（見本でない）。 */
-  shelf: boolean;
   head: ReaderHeadQuery;
   /** 本文の一ページ。`version` が null なら今読む本文、`page` は 0 から。 */
   page(version: number | null, page: number): Promise<ReaderContentPage>;
@@ -69,45 +58,6 @@ export interface ReaderSource {
     write(version: number | null, page: number, ratio: number, finished: boolean): Promise<void>;
     /** 読書位置を消す（先頭で閉じたとき。読みかけにしない）。 */
     clear(): Promise<void>;
-  };
-}
-
-function demoHead(doc: ReaderMetadata): ReaderHead {
-  const work = doc.download;
-  const edit = doc.activeEditRevision;
-  return {
-    id: work.id,
-    title: work.title,
-    authorName: work.authorName,
-    source: work.source,
-    sourceId: work.sourceId,
-    contentType: work.contentType,
-    authorKey: work.personId || work.authorId,
-    sourceCreatedAt: work.sourceCreatedAt,
-    textLength: work.textLength,
-    currentVersion: work.currentVersion,
-    versions: doc.versions.map((item) => item.version),
-    isEdited: doc.isEdited,
-    staleEditBase: edit && edit.baseVersion < work.currentVersion ? edit.baseVersion : null,
-    hasDraft: Boolean(doc.draftEditRevision),
-  };
-}
-
-/** ブラウザのプレビューの見本の作品。 */
-export function previewReaderSource(id: string): ReaderSource {
-  const demo = () => getDemoReader(id);
-  return {
-    key: id,
-    shelf: false,
-    head: {
-      queryKey: ["reader-metadata", id],
-      queryFn: (): Promise<ReaderMetadata> => Promise.resolve((() => { const sample = demo(); return { download: sample.download, versions: sample.versions, assetCount: sample.assets.length, isEdited: sample.isEdited, activeEditRevision: sample.activeEditRevision, draftEditRevision: null }; })()),
-      select: (data) => ({ head: demoHead(data as ReaderMetadata) }),
-    },
-    page: () => Promise.resolve((() => { const sample = demo(); return { page: 0, pageCount: 1, html: sample.html, plainText: sample.plainText, totalPlainTextChars: sample.plainText.length, sourcePageStarts: [0] }; })()),
-    outline: () => Promise.resolve([]),
-    search: () => Promise.resolve([]),
-    assetUrl: getAssetUrl,
   };
 }
 
@@ -150,7 +100,6 @@ export function shelfReaderSource(id: string): ReaderSource {
   };
   return {
     key: id,
-    shelf: true,
     head: {
       queryKey: ["shelf-work", id],
       queryFn: load,

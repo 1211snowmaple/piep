@@ -5,7 +5,7 @@ import type { ShelfEntry } from "@/types/library";
 const covers = new Map<string, string>();
 const coverIds = new Map<string, string>();
 
-function coverId(url: string | null | undefined): string | null {
+export function demoFileId(url: string | null | undefined): string | null {
   if (!url) return null;
   const previous = coverIds.get(url);
   if (previous) return previous;
@@ -20,11 +20,11 @@ export function demoLibraryFileUrl(fingerprint: string): string | null {
   return covers.get(fingerprint) ?? null;
 }
 
-function demoShelfCard(work: ShelfEntry): ShelfCard {
-  const cover = coverId(work.coverUrl);
+export function demoShelfCard(work: ShelfEntry): ShelfCard {
+  const cover = demoFileId(work.coverUrl);
   return {
     id: work.id,
-    snapshot_id: `demo-snapshot-${work.id}`,
+    snapshot_id: demoSnapshotId(work.id, work.currentVersion),
     edit_id: null,
     provider: work.source,
     external_key: work.sourceId,
@@ -53,19 +53,23 @@ function demoShelfCard(work: ShelfEntry): ShelfCard {
   };
 }
 
+export function demoSnapshotId(work: string, version: number): string {
+  return `demo-snapshot-${work}-${version}`;
+}
+
 export const demoShelfCollections: ShelfCollection[] = demoCollections.map((collection) => ({
   id: collection.id,
   name: collection.name,
   description: collection.description,
   ordered: collection.collectionKind === "ordered",
-  cover: coverId(collection.coverPath),
-  cover_image: coverId(collection.coverImagePath),
+  cover: demoFileId(collection.coverPath),
+  cover_image: demoFileId(collection.coverImagePath),
   cover_mode: collection.coverMode,
   name_source: collection.nameSource,
   track: "manual",
   tiles: collection.coverTiles.map((tile) => ({
     provider: tile.source, external_key: tile.sourceId, title: tile.title,
-    author_name: tile.authorName, cover: coverId(tile.coverPath),
+    author_name: tile.authorName, cover: demoFileId(tile.coverPath),
   })),
   revision: collection.revision,
   member_count: collection.memberCount,
@@ -76,7 +80,7 @@ export const demoShelfCollections: ShelfCollection[] = demoCollections.map((coll
   members: collection.members.map((member) => ({
     provider: member.source, external_key: member.sourceId,
     work: member.work ? demoShelfCard(member.work) : null,
-    title: member.title, author_name: member.authorName, cover: coverId(member.coverPath),
+    title: member.title, author_name: member.authorName, cover: demoFileId(member.coverPath),
     text_length: member.textLength, position: member.position, role: member.memberRole,
     added_by: member.addedBy, pinned: member.pinned, note: member.note, missing: member.missing,
     created_at: Date.parse(member.createdAt), updated_at: Date.parse(member.updatedAt),
@@ -86,5 +90,5 @@ export const demoShelfCollections: ShelfCollection[] = demoCollections.map((coll
 
 export const demoShelfSuggestions = demoSuggestions.map((suggestion) => ({
   ...suggestion,
-  members: suggestion.members.map((member) => ({ ...member, coverPath: coverId(member.coverPath) })),
+  members: suggestion.members.map((member) => ({ ...member, coverPath: demoFileId(member.coverPath) })),
 }));

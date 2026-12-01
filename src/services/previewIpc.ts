@@ -1,7 +1,8 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { getDemoReader } from "@/mocks/demoData";
 import { demoLibraryFileUrl, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
+import { demoShelfDocument, demoShelfEditor, demoShelfMedia, demoShelfRevision, demoShelfWork } from "@/mocks/demoShelfWorks";
 import type { CollectionSweepResult } from "@/types/collections";
+import type { ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
 import type { getEntityProfileRepairStatus } from "./dbApi";
 import type { shelfContent, shelfSearch, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
 import type { shelfDiagnostics, shelfOriginalImageStatus } from "./shelfHealthApi";
@@ -64,8 +65,14 @@ const collectionSweep = {
 const collectionSummaries = demoShelfCollections.map(({ members: _members, ...summary }) => summary);
 
 export const previewIpc = {
+  isPreview: true,
+  async openExternalUrl(url: string) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  },
   async invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
     // 見本の型は各ラッパーの応答に合わせ、型の橋渡しはコマンドの振り分けに閉じる。
+    const work = args && "work" in args && typeof args.work === "string" ? args.work : null;
+    const snapshot = args && "snapshot" in args ? args.snapshot : null;
     switch (command) {
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
@@ -85,13 +92,68 @@ export const previewIpc = {
         }
         break;
       case "sweep_collection_candidates": return structuredClone(collectionSweep) as T;
+      case "shelf_work":
+        if (work !== null) return structuredClone(demoShelfWork(work)) as T;
+        break;
+      case "shelf_work_collections":
+        return structuredClone(demoShelfCollections
+          .filter((item) => item.members.some((member) => member.work?.id === work))
+          .map(({ members: _members, ...summary }) => summary)) as T;
+      case "list_pending_revisions":
+        return [] as T;
       case "shelf_content":
-        if (args && "work" in args && typeof args.work === "string" && args.snapshot === null && args.page === 0) {
-          const demo = getDemoReader(args.work);
+        if (work !== null && args && "page" in args && args.page === 0) {
+          const demo = demoShelfDocument(work, snapshot);
           const content = {
             page: 0, pageCount: 1, html: demo.html, totalPlainTextChars: demo.plainText.length, sourcePageStarts: [0],
           } satisfies Awaited<ReturnType<typeof shelfContent>>;
           return content as T;
+        }
+        break;
+      case "shelf_outline":
+        if (work !== null) {
+          const { html } = demoShelfDocument(work, snapshot);
+          return Array.from(html.matchAll(/<h[1-6]>([^<]+)<\/h[1-6]>/g), ([, title], index): ReaderOutlineEntry => ({ page: 0, index, title })) as T;
+        }
+        break;
+      case "shelf_search_content":
+        if (work !== null && args && "query" in args && typeof args.query === "string") {
+          const { plainText } = demoShelfDocument(work, snapshot);
+          const query = args.query.trim().toLocaleLowerCase();
+          if (!query) return [] as T;
+          const text = plainText.toLocaleLowerCase();
+          const first = text.indexOf(query);
+          const hits: ReaderSearchHit[] = first < 0 ? [] : [{
+            page: 0, snippet: plainText.slice(Math.max(0, first - 20), first + query.length + 30), count: text.split(query).length - 1,
+          }];
+          return hits as T;
+        }
+        break;
+      case "shelf_neighbors":
+        return [] as T;
+      case "shelf_media":
+        if (work !== null) return demoShelfMedia(demoShelfDocument(work, snapshot)) as T;
+        break;
+      case "shelf_revision_snapshot":
+        if (work !== null) return demoShelfRevision(demoShelfDocument(work, snapshot)) as T;
+        break;
+      case "shelf_original":
+        if (work !== null) {
+          const { download } = demoShelfDocument(work, snapshot);
+          return JSON.stringify({ title: download.title, author: download.authorName, tags: download.tags }, null, 2) as T;
+        }
+        break;
+      case "shelf_editor":
+        if (work !== null) return demoShelfEditor(work) as T;
+        break;
+      case "shelf_edit_history":
+        return { generation: 0, active: null, draft: null, archived: [] } as T;
+      case "shelf_save_editor":
+      case "shelf_edit_pointer":
+        // 編集画面で入力と反映の操作を試せる。見本の内容は開き直すと元に戻る。
+        if (work !== null) {
+          demoShelfWork(work);
+          return { generation: 0, active: null, draft: null } as T;
         }
         break;
       case "shelf_search":

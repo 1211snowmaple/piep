@@ -27,7 +27,6 @@ export function editorTestSource(id: number, api: EditorTestApi): EditorSource {
   const save = (doc: EditorDoc, title: string | null, blocks: WorkBlockInput[]) => api.saveWorkDraft(id, doc.baseVersion, title, blocks);
   return {
     key: String(id),
-    shelf: true,
     ready: Number.isFinite(id),
     workPath: `/works/${id}`,
     load: async () => toDoc(await api.getEditorDocument(id)),

@@ -18,6 +18,10 @@ vi.mock("@/services/dbApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/dbApi")>()),
   isTauriRuntime: () => true,
 }));
+vi.mock("@/services/shelfApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/shelfApi")>()),
+  shelfRouteWorkId: (id: string) => id,
+}));
 vi.mock("@/features/editor/editorSource", async (importOriginal) => {
   const { editorTestSource } = await import("@/features/editor/editorTestSource");
   return {
