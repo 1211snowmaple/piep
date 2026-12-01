@@ -25,12 +25,12 @@ function candidateReason(row: DeferredUpdateCandidate): { reason: string; catego
   return { reason, category };
 }
 
-export function DeferredCandidatesPanel({ runtime, onRechecked }: { runtime: boolean; onRechecked: (jobId: string) => void }) {
+export function DeferredCandidatesPanel({ onRechecked }: { onRechecked: (jobId: string) => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | null>("all");
   const [page, setPage] = useState(1);
-  const query = useQuery({ queryKey: ["deferred-candidates"], queryFn: () => runtime ? listDeferredUpdateCandidatesCommand() : Promise.resolve([]) });
+  const query = useQuery({ queryKey: ["deferred-candidates"], queryFn: listDeferredUpdateCandidatesCommand });
   const mutation = useMutation({
     mutationFn: ({ keys, refreshPostAccess }: { keys: string[]; refreshPostAccess: boolean }) => recheckDeferredUpdateCandidatesCommand(keys, refreshPostAccess),
     onSuccess: (job) => { setSelected(new Set()); onRechecked(job.jobId); },

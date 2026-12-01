@@ -21,7 +21,6 @@ import {
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
-import { isTauriRuntime } from "@/services/dbApi";
 import { errorMessage } from "@/lib/format";
 import { notifications } from "@mantine/notifications";
 import {
@@ -215,9 +214,8 @@ function OperationCard({ job }: { job: OperationJob }) {
 }
 
 export default function OperationsPage() {
-  const runtime = isTauriRuntime();
   const localJobs = useOperationJobs();
-  const updateJobs = useUpdateJobs(undefined, runtime);
+  const updateJobs = useUpdateJobs();
   const [filter, setFilter] = useState<Filter>("all");
   const [clearing, setClearing] = useState(false);
   const [expandedUpdateJob, setExpandedUpdateJob] = useState<string | null>(
@@ -254,14 +252,10 @@ export default function OperationsPage() {
     setClearing(true);
     let deleted = false;
     try {
-      if (runtime) {
-        await clearFinishedUpdateJobsCommand();
-      }
+      await clearFinishedUpdateJobsCommand();
       clearCompletedOperations();
       deleted = true;
-      if (runtime) {
-        await updateJobs.loadJobs();
-      }
+      await updateJobs.loadJobs();
     } catch (error) {
       notifications.show({
         color: "red",

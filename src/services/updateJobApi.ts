@@ -1,5 +1,4 @@
 import { getIpc } from "./ipc";
-import { invoke } from "@tauri-apps/api/core";
 import type { WatchId, WorkId } from "@/types/library";
 
 export type UpdateJobStatus =
@@ -116,7 +115,7 @@ export interface UpdateJobSnapshot extends UpdateJobSummary {
  * 鍵は渡さない。バックエンドが保存してある接続から自分で読む。
  */
 export function startUpdateJobCommand(request: StartUpdateJobRequest): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("start_update_job", { request });
+  return getIpc().invoke<UpdateJobSnapshot>("start_update_job", { request });
 }
 
 /** まとめ保存に渡す1件。取得元とIDが分かれば、本文は向こうが取りに行く。 */
@@ -138,20 +137,20 @@ export interface DeferredUpdateCandidate {
 }
 
 export function listDeferredUpdateCandidatesCommand(): Promise<DeferredUpdateCandidate[]> {
-  return invoke("list_deferred_update_candidates");
+  return getIpc().invoke("list_deferred_update_candidates");
 }
 
 export function countSavedDeferredUpdateCandidatesCommand(): Promise<number> {
-  return invoke("count_saved_deferred_update_candidates");
+  return getIpc().invoke("count_saved_deferred_update_candidates");
 }
 
 /** 一部保存の補完を始める。対象がなければジョブは作られない。 */
 export function startIncompleteSaveRepairCommand(limit: number): Promise<UpdateJobSnapshot | null> {
-  return invoke("start_incomplete_save_repair", { limit });
+  return getIpc().invoke("start_incomplete_save_repair", { limit });
 }
 
 export function recheckDeferredUpdateCandidatesCommand(keys: string[], refreshPostAccess = false): Promise<UpdateJobSnapshot> {
-  return invoke("recheck_deferred_update_candidates", { keys, refreshPostAccess });
+  return getIpc().invoke("recheck_deferred_update_candidates", { keys, refreshPostAccess });
 }
 
 /**
@@ -164,7 +163,7 @@ export function startSaveJobCommand(
   works: SaveJobWork[],
   watchSaved: boolean,
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("start_save_job", { works, watchSaved });
+  return getIpc().invoke<UpdateJobSnapshot>("start_save_job", { works, watchSaved });
 }
 
 /** ジョブの項目ひとつひとつの、いまの状態。行に印を付けるために使う。 */
@@ -190,21 +189,21 @@ export interface UpdateJobProgressDelta {
 export async function listUpdateJobItemStatesCommand(
   jobId: string,
 ): Promise<UpdateJobItemState[]> {
-  return invoke<UpdateJobItemState[]>("list_update_job_item_states", { jobId });
+  return getIpc().invoke<UpdateJobItemState[]>("list_update_job_item_states", { jobId });
 }
 
 /** Only held rows, for the live results panel of a large running job. */
 export async function listUpdateJobHeldItemStatesCommand(
   jobId: string,
 ): Promise<UpdateJobItemState[]> {
-  return invoke<UpdateJobItemState[]>("list_update_job_held_item_states", { jobId });
+  return getIpc().invoke<UpdateJobItemState[]>("list_update_job_held_item_states", { jobId });
 }
 
 export async function resumeUpdateJobCommand(
   jobId: string,
   retryFailed = false,
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("resume_update_job", {
+  return getIpc().invoke<UpdateJobSnapshot>("resume_update_job", {
     jobId,
     retryFailed,
   });
@@ -213,7 +212,7 @@ export async function resumeUpdateJobCommand(
 /** Stops a work from being offered again, or takes that decision back. */
 /** Removes every finished update job from the history. Running ones stay. */
 export async function clearFinishedUpdateJobsCommand(): Promise<number> {
-  return invoke<number>("clear_finished_update_jobs");
+  return getIpc().invoke<number>("clear_finished_update_jobs");
 }
 
 export async function dismissUpdateCandidateCommand(
@@ -221,7 +220,7 @@ export async function dismissUpdateCandidateCommand(
   sourceId: string,
   dismissed: boolean,
 ): Promise<void> {
-  return invoke<void>("dismiss_update_candidate", {
+  return getIpc().invoke<void>("dismiss_update_candidate", {
     source,
     sourceId,
     dismissed,
@@ -229,11 +228,11 @@ export async function dismissUpdateCandidateCommand(
 }
 
 export async function countDismissedUpdateCandidatesCommand(): Promise<number> {
-  return invoke<number>("count_dismissed_update_candidates");
+  return getIpc().invoke<number>("count_dismissed_update_candidates");
 }
 
 export async function restoreDismissedUpdateCandidatesCommand(): Promise<number> {
-  return invoke<number>("restore_dismissed_update_candidates");
+  return getIpc().invoke<number>("restore_dismissed_update_candidates");
 }
 
 /** まだ取り込んでいない改稿。 */
@@ -269,14 +268,14 @@ export async function listPendingRevisionsCommand(): Promise<
 export async function previewPendingRevisionCommand(
   work: string,
 ): Promise<PendingRevisionPreview> {
-  return invoke<PendingRevisionPreview>("preview_pending_revision", { work });
+  return getIpc().invoke<PendingRevisionPreview>("preview_pending_revision", { work });
 }
 
 export async function saveUpdateJobCandidatesCommand(
   jobId: string,
   candidateIds: number[],
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("save_update_job_candidates", {
+  return getIpc().invoke<UpdateJobSnapshot>("save_update_job_candidates", {
     jobId,
     candidateIds,
   });
@@ -287,7 +286,7 @@ export function getUpdateJobCommand(
   candidateAfterId?: number | null,
   logBeforeId?: number | null,
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("get_update_job", {
+  return getIpc().invoke<UpdateJobSnapshot>("get_update_job", {
     jobId,
     candidateAfterId,
     logBeforeId,
@@ -295,21 +294,21 @@ export function getUpdateJobCommand(
 }
 
 export function listUpdateJobsCommand(): Promise<UpdateJobSummary[]> {
-  return invoke<UpdateJobSummary[]>("list_update_jobs");
+  return getIpc().invoke<UpdateJobSummary[]>("list_update_jobs");
 }
 
 export function pauseUpdateJobCommand(
   jobId: string,
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("pause_update_job", { jobId });
+  return getIpc().invoke<UpdateJobSnapshot>("pause_update_job", { jobId });
 }
 
 export function cancelUpdateJobCommand(
   jobId: string,
 ): Promise<UpdateJobSnapshot> {
-  return invoke<UpdateJobSnapshot>("cancel_update_job", { jobId });
+  return getIpc().invoke<UpdateJobSnapshot>("cancel_update_job", { jobId });
 }
 
 export function clearUpdateJobCommand(jobId: string): Promise<void> {
-  return invoke<void>("clear_update_job", { jobId });
+  return getIpc().invoke<void>("clear_update_job", { jobId });
 }

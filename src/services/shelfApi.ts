@@ -170,7 +170,7 @@ export interface ShelfDecoration {
 }
 
 export function shelfStatus(): Promise<ShelfState> {
-  return invoke<ShelfState>("shelf_status");
+  return getIpc().invoke<ShelfState>("shelf_status");
 }
 
 /** 作品ごとの利用者の状態。 */
