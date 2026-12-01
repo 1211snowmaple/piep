@@ -229,6 +229,28 @@ test("update checks and operation history keep a stable layout", async ({ page }
   }
 });
 
+test("reading typography follows the same preference in all body views", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "900x600-light-100dpi", "共通の書体設定は一つの画面幅で確認する");
+  await page.evaluate(() => localStorage.setItem("piep.reader-settings", JSON.stringify({ font: "ud-serif" })));
+  await page.goto("/#/reader/101");
+  // スクリーンショット用に注入した書体の固定を外し、通常の設定でページを描く。
+  await page.reload();
+  await expect(page.locator(".reader-content")).toHaveCSS("font-family", /BIZ UDMincho/);
+  await page.goto("/#/works/101?tab=content");
+  await expect(page.locator(".content-preview")).toHaveCSS("font-family", /BIZ UDMincho/);
+  await page.goto("/#/editor/101");
+  await expect(page.locator(".editor-preview-document")).toHaveCSS("font-family", /BIZ UDMincho/);
+});
+
+test("server settings show the common registration screen", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "サーバー設定の基準は各幅と明暗の 100dpi で確認する");
+  await page.goto("/#/settings?section=server");
+  await expect(page.getByRole("region", { name: "サーバーに接続" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "管理者用の登録文字列" })).toBeDisabled();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("settings-server.png", { fullPage: true });
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [

@@ -44,7 +44,8 @@ import { errorMessage, formatBytes, formatNumber } from "@/lib/format";
 import { getProvider, providers } from "@/lib/providers";
 import { activateAccount, clearUnreadableAccounts, connectFanboxSession, connectPixivToken, disconnectAccount, getConnectionStatus, loginFanboxWebview, loginPixivWebview } from "@/services/authApi";
 import type { ConnectedAccount, ConnectionStatus } from "@/services/authApi";
-import { getSearchIndexStatus, isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
+import { getSearchIndexStatus } from "@/services/dbApi";
 import { shelfDashboard } from "@/services/shelfHealthApi";
 import { shelfReimportFolders } from "@/services/shelfBackupApi";
 import { useShelfStatus } from "@/features/library/shelf";
@@ -93,23 +94,6 @@ function isSection(value: string | null): value is Section {
 type ConnectionState = ConnectionStatus;
 const CONNECTION_MUTATION_KEY = ["change-connection"];
 
-/** ブラウザプレビュー用の索引の様子。追いついた棚を見せる。 */
-const PREVIEW_INDEX_STATUS: SearchIndexStatus = {
-  totalWorks: 1284,
-  indexedWorks: 1284,
-  pendingWorks: 0,
-  isComplete: true,
-  phase: "ready",
-  semanticIndexedChunks: 4192,
-  semanticIndexedWorks: 1284,
-  semanticPendingWorks: 0,
-  semanticEnabled: true,
-  semanticModelReady: true,
-  embeddingProvider: "DirectML (preview)",
-  gpuEnabled: true,
-  throughputPerSec: null,
-};
-
 /**
  * 手で始めた作り直しが終わったときの始末。**画面の外に置く。**
  *
@@ -132,7 +116,7 @@ function settleManualRebuild(progress: SearchRebuildProgress) {
 }
 
 export default function SettingsPage() {
-  const runtime = isTauriRuntime();
+  const nativeActions = !getIpc().isPreview;
   const [searchParams] = useAppSearchParams();
   const navigate = useAppNavigate();
   const requestedSection = searchParams.get("section");
@@ -162,24 +146,20 @@ export default function SettingsPage() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const auth = useQuery({
     queryKey: ["settings-auth"],
-    queryFn: async (): Promise<ConnectionState> => {
-      if (!runtime) return { pixiv: null, fanbox: null };
-      return getConnectionStatus();
-    },
+    queryFn: getConnectionStatus,
   });
   // 数と保存先は棚のもの。
-  const shelfStatus = useShelfStatus(runtime);
-  const stats = useQuery({ queryKey: ["stats"], queryFn: () => runtime ? shelfDashboard().then((summary) => summary.stats) : Promise.resolve({ totalWorks: 1284, pixivCount: 936, fanboxCount: 348, totalAssets: 8241, totalSizeBytes: 14_680_000_000 }) });
+  const shelfStatus = useShelfStatus(true);
+  const stats = useQuery({ queryKey: ["stats"], queryFn: () => shelfDashboard().then((summary) => summary.stats) });
   const shelfPath = shelfStatus.data && "path" in shelfStatus.data ? shelfStatus.data.path : null;
-  const storagePath = useQuery({ queryKey: ["storage-path", shelfPath], enabled: !runtime || shelfPath !== null, queryFn: () => Promise.resolve(runtime ? shelfPath! : "C:\\Users\\preview\\AppData\\Roaming\\io.github.u1211snowmaple.piep\\library") });
-  const index = useQuery({ queryKey: ["search-index-status"], queryFn: () => runtime ? getSearchIndexStatus() : Promise.resolve(PREVIEW_INDEX_STATUS) });
+  const index = useQuery({ queryKey: ["search-index-status"], queryFn: getSearchIndexStatus });
   const pixivForm = useForm({ initialValues: { token: "" }, validate: { token: isNotEmpty("リフレッシュトークンを入力してください") } });
   const fanboxForm = useForm({ initialValues: { session: "", userAgent: "Mozilla/5.0" }, validate: { session: isNotEmpty("FANBOXSESSIDを入力してください") } });
   const connectionPending = useIsMutating({ mutationKey: CONNECTION_MUTATION_KEY }) > 0;
   const connectionMutation = useMutation({
     mutationKey: CONNECTION_MUTATION_KEY,
     mutationFn: async (input: ConnectionInput) => {
-      if (!runtime) throw new Error("接続はデスクトップアプリで利用できます");
+      if (!nativeActions) throw new Error("接続はデスクトップアプリで利用できます");
       switch (input.mode) {
         case "clear": return clearUnreadableAccounts(input.source);
         case "disconnect": return disconnectAccount(input.source, input.key);
@@ -229,7 +209,7 @@ export default function SettingsPage() {
   });
   const maintenanceMutation = useMutation({
     mutationFn: async () => {
-      if (!runtime) throw new Error("デスクトップアプリで利用できます");
+      if (!nativeActions) throw new Error("デスクトップアプリで利用できます");
       const operation = startOperation({
         kind: "maintenance",
         label: "保存フォルダーの再取り込み",
@@ -288,7 +268,7 @@ export default function SettingsPage() {
 
   const rebuildMutation = useMutation({
     mutationFn: async (includeSemantic: boolean) => {
-      if (!runtime) throw new Error("デスクトップアプリで利用できます");
+      if (!nativeActions) throw new Error("デスクトップアプリで利用できます");
       const pending = index.data?.pendingWorks ?? index.data?.totalWorks ?? 0;
       const jobId = await startSearchRebuildIndex({ includeSemantic });
       const operation = startOperation({
@@ -339,15 +319,15 @@ export default function SettingsPage() {
       <Grid gap="xl" mt="lg" align="flex-start">
         <Grid.Col span={{ base: 12, md: 4, lg: 3 }} className="settings-nav-column"><div className="settings-nav-scroller"><SettingsNavigation items={nav} active={section} onSelect={(next) => { if (isSection(next)) setSection(next); }} /></div></Grid.Col>
         <Grid.Col span={{ base: 12, md: 8, lg: 9 }} className="settings-content">
-          {section === "connections" && (auth.isLoading ? <LoadingState label="接続状態を確認しています" /> : auth.error ? <ErrorState error={auth.error} retry={() => auth.refetch()} /> : <ConnectionsSection auth={auth.data ?? { pixiv: null, fanbox: null }} disabled={!runtime || connectionPending} opening={connectionPending && connectionMutation.variables?.mode === "web" ? connectionMutation.variables.source : undefined} pixivForm={pixivForm} fanboxForm={fanboxForm} change={changeConnection} disconnect={disconnect} clear={clear} />)}
-          {section === "library" && (stats.isLoading || storagePath.isLoading ? <LoadingState label="ライブラリ情報を読み込んでいます" /> : stats.error || storagePath.error ? <ErrorState error={stats.error ?? storagePath.error} retry={() => { stats.refetch(); storagePath.refetch(); }} /> : <LibrarySection stats={stats.data} path={storagePath.data} runtime={runtime} pending={maintenanceMutation.isPending} busy={libraryOperationRunning} reimport={() => maintenanceMutation.mutate()} />)}
-          {section === "server" && <ServerSection runtime={runtime} />}
-          {section === "search" && (index.isLoading ? <LoadingState label="検索インデックスを確認しています" /> : index.error ? <ErrorState error={index.error} retry={() => index.refetch()} /> : <SearchSection status={index.data} rebuild={rebuild} runtime={runtime} rebuilding={rebuildMutation.isPending || rebuild?.status === "running"} start={(includeSemantic) => startRebuild(includeSemantic)} cancel={() => { if (rebuildOperationRef.current) { void requestOperationCancel(rebuildOperationRef.current.id); return; } if (rebuild) reportJobAction(cancelSearchRebuildIndex(rebuild.jobId), "索引の作り直しを中止できません"); }} />)}
+          {section === "connections" && (auth.isLoading ? <LoadingState label="接続状態を確認しています" /> : auth.error ? <ErrorState error={auth.error} retry={() => auth.refetch()} /> : <ConnectionsSection auth={auth.data ?? { pixiv: null, fanbox: null }} disabled={!nativeActions || connectionPending} opening={connectionPending && connectionMutation.variables?.mode === "web" ? connectionMutation.variables.source : undefined} pixivForm={pixivForm} fanboxForm={fanboxForm} change={changeConnection} disconnect={disconnect} clear={clear} />)}
+          {section === "library" && (stats.isLoading || shelfStatus.isLoading ? <LoadingState label="ライブラリ情報を読み込んでいます" /> : stats.error || shelfStatus.error ? <ErrorState error={stats.error ?? shelfStatus.error} retry={() => { stats.refetch(); shelfStatus.refetch(); }} /> : <LibrarySection stats={stats.data} path={shelfPath ?? undefined} runtime={nativeActions} pending={maintenanceMutation.isPending} busy={libraryOperationRunning} reimport={() => maintenanceMutation.mutate()} />)}
+          {section === "server" && <ServerSection runtime={nativeActions} />}
+          {section === "search" && (index.isLoading ? <LoadingState label="検索インデックスを確認しています" /> : index.error ? <ErrorState error={index.error} retry={() => index.refetch()} /> : <SearchSection status={index.data} rebuild={rebuild} runtime={nativeActions} rebuilding={rebuildMutation.isPending || rebuild?.status === "running"} start={(includeSemantic) => startRebuild(includeSemantic)} cancel={() => { if (rebuildOperationRef.current) { void requestOperationCancel(rebuildOperationRef.current.id); return; } if (rebuild) reportJobAction(cancelSearchRebuildIndex(rebuild.jobId), "索引の作り直しを中止できません"); }} />)}
           {section === "assist" && <AssistSection />}
           {section === "diagnostics" && <DiagnosticsPage />}
           {section === "advanced" && <AdvancedSection />}
           {section === "appearance" && <AppearanceSection colorScheme={colorScheme} setColorScheme={setColorScheme} />}
-          {section === "about" && <AboutSection runtime={runtime} />}
+          {section === "about" && <AboutSection runtime={nativeActions} />}
         </Grid.Col>
       </Grid>
     </div>

@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { getIpc } from "./ipc";
 import type { OriginalImageResult, OriginalImageStatus } from "@/services/dbApi";
 import type { DashboardCounts, FacetCount, FilterFacets, LibraryMaintenanceResult, LibraryShelfCounts, SearchIndexOptimizationResult, SearchIndexStatus } from "@/types/library";
@@ -48,17 +47,17 @@ interface ShelfReclaimReport {
 }
 
 export function shelfSearchIndexStatus(): Promise<SearchIndexStatus> {
-  return invoke<SearchIndexStatus>("shelf_search_index_status");
+  return getIpc().invoke<SearchIndexStatus>("shelf_search_index_status");
 }
 
 /** ホームの集計。最近の保存は棚の一覧で引く。 */
 export function shelfDashboard(): Promise<DashboardCounts> {
-  return invoke<DashboardCounts>("shelf_dashboard");
+  return getIpc().invoke<DashboardCounts>("shelf_dashboard");
 }
 
 /** 横の欄の件数。 */
 export function shelfCounts(): Promise<LibraryShelfCounts> {
-  return invoke<LibraryShelfCounts>("shelf_counts");
+  return getIpc().invoke<LibraryShelfCounts>("shelf_counts");
 }
 
 export function shelfDiagnostics(): Promise<ShelfDiagnostics> {

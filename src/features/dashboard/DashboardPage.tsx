@@ -21,10 +21,8 @@ import { useAppNavigate } from "@/app/router";
 import { WorkCard } from "@/components/WorkCard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
-import { demoDashboard } from "@/mocks/demoData";
 import { formatBytes, formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
-import { isTauriRuntime } from "@/services/dbApi";
 import { shelfDashboard, shelfSearchIndexStatus } from "@/services/shelfHealthApi";
 import { searchShelf } from "@/features/library/shelf";
 import { getConnectionStatus } from "@/services/authApi";
@@ -82,12 +80,10 @@ const TOP_TAG_COUNT = 24;
 
 export default function DashboardPage() {
   const navigate = useAppNavigate();
-  const runtime = isTauriRuntime();
   // 数も最近の保存も棚から出す（一覧と同じ棚）。
   const summary = useQuery({
     queryKey: ["dashboard"],
     queryFn: async () => {
-      if (!runtime) return demoDashboard;
       const [counts, recent] = await Promise.all([
         shelfDashboard(),
         searchShelf({ sortBy: "saved", sortOrder: "desc", limit: 4 }),
@@ -97,24 +93,11 @@ export default function DashboardPage() {
   });
   const index = useQuery({
     queryKey: ["search-index-status"],
-    queryFn: () => runtime ? shelfSearchIndexStatus() : Promise.resolve({
-      totalWorks: demoDashboard.stats.totalWorks,
-      indexedWorks: demoDashboard.stats.totalWorks,
-      pendingWorks: 0,
-      isComplete: true,
-      phase: "ready",
-      semanticIndexedChunks: 4192,
-      semanticIndexedWorks: demoDashboard.stats.totalWorks,
-      semanticPendingWorks: 0,
-      semanticModelReady: true,
-      embeddingProvider: "preview",
-      gpuEnabled: true,
-    }),
+    queryFn: shelfSearchIndexStatus,
   });
   const auth = useQuery({
     queryKey: ["auth-status"],
     queryFn: async () => {
-      if (!runtime) return { pixiv: true, fanbox: true };
       const status = await getConnectionStatus();
       return { pixiv: Boolean(status.pixiv), fanbox: Boolean(status.fanbox) };
     },

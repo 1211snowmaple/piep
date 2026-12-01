@@ -261,7 +261,7 @@ export const WorkCard = memo(function WorkCard({
   // するため。同じキーの問い合わせは共有されるので、何枚並んでも通信は1回。
   const pendingRevisions = useQuery({
     queryKey: ["pending-revisions"],
-    queryFn: () => isTauriRuntime() ? listPendingRevisionsCommand() : Promise.resolve([]),
+    queryFn: listPendingRevisionsCommand,
     // 無効化は更新確認の側から届く（invalidateAfterUpdateJob）。
     // 隣の棚件数と同じ間隔にして、画面ごとに作法を変えない。
     staleTime: 30_000,

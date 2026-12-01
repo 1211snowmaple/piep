@@ -77,10 +77,14 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue({ version: "0.31.0", apiVersion: 2, shelf: { libraryId: "0190", syncEpoch: "0191", works: "12" }, publicUrl: null, update: null });
   });
 
-  it("does not call the server outside the desktop app", () => {
+  it("reads the disconnected status and disables registration in the preview", async () => {
+    api.serverStatus.mockResolvedValue(status());
     renderSection(false);
     expect(screen.getByText("サーバーの操作はデスクトップアプリで利用できます。")).toBeTruthy();
-    expect(api.serverStatus).not.toHaveBeenCalled();
+    expect(await screen.findByLabelText("管理者用の登録文字列")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^接続$/ })).toBeDisabled();
+    expect(api.serverStatus).toHaveBeenCalledOnce();
+    expect(api.serverConnectRemote).not.toHaveBeenCalled();
   });
 
   it("asks for registration again when the saved connection could not be read", async () => {

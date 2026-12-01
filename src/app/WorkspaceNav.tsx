@@ -14,10 +14,8 @@ import { parseAcquisitionFilter } from "@/lib/acquisition";
 import { subscribeReadingPositions } from "@/features/library/readingShelf";
 import { shelfCounts } from "@/services/shelfHealthApi";
 import { formatCompactCount, formatNumber } from "@/lib/format";
-import { isTauriRuntime } from "@/services/dbApi";
 import { listSavedSearches } from "@/services/savedSearchApi";
 import { activeShelf, LIBRARY_SHELVES, type LibraryShelf } from "@/app/libraryShelves";
-import type { LibraryShelfCounts, SavedSearchRecord } from "@/types/library";
 import { useLibrarySidebarVisibility } from "./librarySidebarPreferences";
 
 const SHELF_ICON: Record<LibraryShelf, LucideIcon> = {
@@ -29,7 +27,6 @@ const SHELF_ICON: Record<LibraryShelf, LucideIcon> = {
   revised: Icons.updates,
 };
 
-const PREVIEW_COUNTS: LibraryShelfCounts = { total: 1284, favorite: 84, watched: 7, reading: 12, revised: 3 };
 
 /** Which groups are unfolded. Kept per install so the sidebar reopens as it was. */
 type GroupId = "library" | "saved" | "collect" | "export";
@@ -108,7 +105,6 @@ function NavGroup({
 export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNavigate?: () => void }) {
   const navigate = useAppNavigate();
   const location = useAppRouter();
-  const runtime = isTauriRuntime();
   const [visibleShelves] = useLibrarySidebarVisibility();
   const { epubQueue } = useWorkspace();
   const [openGroups, setOpenGroups] = useLocalStorage<Record<GroupId, boolean>>({
@@ -123,18 +119,18 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
   }), [queryClient]);
   const counts = useQuery({
     queryKey: ["library-shelf-counts"],
-    queryFn: () => runtime ? shelfCounts() : Promise.resolve(PREVIEW_COUNTS),
+    queryFn: shelfCounts,
     staleTime: 30_000,
   });
   const attentionCount = useQuery({
     queryKey: ["deferred-candidate-count"],
-    queryFn: () => runtime ? countSavedDeferredUpdateCandidatesCommand() : Promise.resolve(0),
+    queryFn: countSavedDeferredUpdateCandidatesCommand,
     staleTime: 30_000,
     enabled: visibleShelves.attention,
   });
   const savedSearches = useQuery({
     queryKey: ["saved-searches"],
-    queryFn: () => runtime ? listSavedSearches() : Promise.resolve([] as SavedSearchRecord[]),
+    queryFn: listSavedSearches,
     staleTime: 60_000,
   });
 
@@ -252,7 +248,7 @@ export function WorkspaceNavFooter({ railed, onNavigate }: { railed: boolean; on
   const navigate = useAppNavigate();
   const location = useAppRouter();
   const operationJobs = useOperationJobs();
-  const updateJobs = useUpdateJobSummaries(isTauriRuntime());
+  const updateJobs = useUpdateJobSummaries();
   const active = countActiveActivities(operationJobs, updateJobs);
   const go = (path: string) => {
     navigate(path);

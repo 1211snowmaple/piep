@@ -24,7 +24,7 @@ import { PiepLockup } from "@/components/PiepLockup";
 import { useAppNavigate, useAppRouter, type NavigationScrollPolicy, type NavigationType } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { WorkspaceNav, WorkspaceNavFooter } from "@/app/WorkspaceNav";
-import { isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 import { isRebuildRunning, rebuildPercent, useSearchIndexProgress } from "@/features/search/searchIndexProgress";
 import { useAppUpdateNotice } from "@/app/useAppUpdateNotice";
 import { useUpdateScheduler } from "@/features/updates/useUpdateScheduler";
@@ -212,10 +212,10 @@ function Navigation({ railed, onNavigate }: { railed: boolean; onNavigate?: () =
       {!railed && (
         <Group px="sm" py={6} justify="space-between" wrap="nowrap">
           <Group gap={8} wrap="nowrap">
-            <Indicator color={isTauriRuntime() ? "green" : "gray"} size={7} processing={isTauriRuntime()}>
+            <Indicator color={!getIpc().isPreview ? "green" : "gray"} size={7} processing={!getIpc().isPreview}>
               <Box w={9} h={9} />
             </Indicator>
-            <Text size="xs" c="dimmed">{isTauriRuntime() ? "デスクトップ" : "プレビュー"}</Text>
+            <Text size="xs" c="dimmed">{!getIpc().isPreview ? "デスクトップ" : "プレビュー"}</Text>
           </Group>
           <Text size="xs" c="dimmed">v{APP_VERSION}</Text>
         </Group>

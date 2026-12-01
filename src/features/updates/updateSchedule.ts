@@ -1,5 +1,4 @@
 import { store } from "@/store";
-import { isTauriRuntime } from "@/services/dbApi";
 import type { WatchId } from "@/types/library";
 
 /**
@@ -74,8 +73,6 @@ export async function loadSchedule(): Promise<UpdateScheduleSettings> {
 }
 
 export async function saveSchedule(settings: UpdateScheduleSettings): Promise<void> {
-  // ブラウザで開いたプレビューには保存先が無い。触っても何も起きないのが正しい。
-  if (!isTauriRuntime()) return;
   const previous = await store.get<unknown>(SETTINGS_KEY);
   await store.set(SETTINGS_KEY, normalizeSchedule(settings));
   try {

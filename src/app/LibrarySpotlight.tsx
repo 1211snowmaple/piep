@@ -5,9 +5,7 @@ import { Spotlight, type SpotlightActionData } from "@mantine/spotlight";
 import { useQuery } from "@tanstack/react-query";
 import { useAppNavigate } from "@/app/router";
 import { Icons, IconSize } from "@/lib/icons";
-import { isTauriRuntime } from "@/services/dbApi";
 import { searchShelf } from "@/features/library/shelf";
-import { searchDemoWorks } from "@/mocks/demoData";
 import { useDefaultSearchMode } from "@/lib/searchPreferences";
 import { SearchMethodMenu } from "@/components/SearchMethodMenu";
 import { ProviderMark } from "@/lib/providers";
@@ -30,7 +28,7 @@ export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }
   const current = query.trim().slice(0, 500) === debounced;
   const results = useQuery({
     queryKey: ["launcher-library", debounced, searchMode, includeHistory],
-    queryFn: (): Promise<{ items: ShelfEntry[] }> => isTauriRuntime() ? searchShelf({ text: debounced, limit: 6, searchMode, versionScope: includeHistory ? "all" : "current" }) : Promise.resolve(searchDemoWorks(debounced)),
+    queryFn: (): Promise<{ items: ShelfEntry[] }> => searchShelf({ text: debounced, limit: 6, searchMode, versionScope: includeHistory ? "all" : "current" }),
     enabled: opened && mode === "library" && Boolean(debounced) && !composing,
     staleTime: 30_000, gcTime: 60_000,
   });
