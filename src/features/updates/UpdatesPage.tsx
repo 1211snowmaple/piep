@@ -1,3 +1,4 @@
+import { getIpc } from "@/services/ipc";
 import { UpdateWorkMetadata } from "./UpdateWorkMetadata";
 import { useEffect, useRef, useState } from "react";
 import { parseUpdateCheckChoices, useUpdateCheckChoices } from "./updateCheckChoices";
@@ -44,7 +45,7 @@ import { heldAcquisitionKind, heldReason, summarizeUpdateJobItems, updateJobSubj
 import { acquisitionStatusMeta } from "@/lib/acquisition";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
 import { ProviderMark } from "@/lib/providers";
-import { createWatchGroup, deleteUpdateTarget, deleteWatchGroup, isTauriRuntime, listUpdateTargets, listWatchGroups, renameWatchGroup, setUpdateTargetEnabled, setWatchGroupMembers, upsertUpdateTarget } from "@/services/dbApi";
+import { createWatchGroup, deleteUpdateTarget, deleteWatchGroup, listUpdateTargets, listWatchGroups, renameWatchGroup, setUpdateTargetEnabled, setWatchGroupMembers, upsertUpdateTarget } from "@/services/dbApi";
 import { clearFinishedUpdateJobsCommand, countDismissedUpdateCandidatesCommand, dismissUpdateCandidateCommand, listUpdateJobHeldItemStatesCommand, listUpdateJobItemStatesCommand, restoreDismissedUpdateCandidatesCommand, type UpdateJobItemState, type UpdateJobScope } from "@/services/updateJobApi";
 import { loadSchedule, saveSchedule, type UpdateScheduleSettings } from "@/features/updates/updateSchedule";
 import { UpdateScheduleCard } from "@/features/updates/UpdateScheduleCard";
@@ -55,22 +56,6 @@ import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { SHELF_WORK_ID } from "@/services/shelfApi";
 
 export { TargetHealthBadge } from "./WatchTargetsPanel";
-
-const demoSnapshot: UpdateJobSnapshot = {
-  jobId: "preview-20260802", status: "completed", scope: "all", mode: "check_only", totals: 43, processed: 43, checkTotal: 43, checkProcessed: 43, saveTotal: 0, saveProcessed: 0, candidateCount: 3, savedCount: 0, errorCount: 0, activeLabel: null,
-  startedAt: new Date(Date.now() - 90_000).toISOString(), updatedAt: new Date().toISOString(), finishedAt: new Date().toISOString(),
-  logs: [
-    { id: 1, logType: "info", message: "43件の更新対象を確認しました", createdAt: new Date(Date.now() - 80_000).toISOString() },
-    { id: 2, logType: "success", message: "3件の新しい候補が見つかりました", createdAt: new Date().toISOString() },
-  ],
-  candidates: [
-    { id: 1, key: "pixiv:12001", source: "pixiv", sourceId: "12001", title: "星を編む人 第十三話", subtitle: "青葉しおり ・ 2026-08-14", targetLabel: "星を編む人", targetType: "series", selected: true, status: "candidate", kind: "sequel" },
-    { id: 2, key: "fanbox:10920", source: "fanbox", sourceId: "10920", title: "制作ノート #25", subtitle: "2026-08-12", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "new" },
-    { id: 3, key: "fanbox:10880", source: "fanbox", sourceId: "10880", title: "4月のまとめ（加筆）", subtitle: "手元は v1", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "revision" },
-  ],
-  nextCandidateCursor: null,
-  previousLogCursor: null,
-};
 
 // The update screen unmounts on navigation. Remember manual checks for each
 // job so a return visit does not silently select everything again.
@@ -99,22 +84,20 @@ export function parseWorkId(value: string | null): string | null {
 }
 
 export default function UpdatesPage() {
-  const runtime = isTauriRuntime();
+  const nativeNotifications = !getIpc().isPreview;
   const [searchParams, setSearchParams] = useAppSearchParams();
   const workId = parseWorkId(searchParams.get("work"));
   const queryClient = useQueryClient();
-  const updateJobs = useUpdateJobs(undefined, runtime);
-  const shelf = useShelfStatus(runtime);
-  const shelfReady = runtime && shelf.data?.state === "ready";
+  const updateJobs = useUpdateJobs();
+  const shelf = useShelfStatus(true);
+  const shelfReady = shelf.data?.state === "ready";
   const { loadJobs } = updateJobs;
   useEffect(() => {
     if (shelfReady) void loadJobs().catch((error) => console.error("現在の実行記録を読み直せません", error));
   }, [shelfReady, loadJobs]);
   // 確認が終わったら OS の通知で知らせる。画面を見ていないときのための足。
-  useUpdateJobNotifications(runtime ? updateJobs.activeSnapshot : null, runtime);
-  const [previewSnapshot, setPreviewSnapshot] = useState<UpdateJobSnapshot>(demoSnapshot);
-  const activeSnapshot = runtime ? updateJobs.activeSnapshot : previewSnapshot;
-  const jobs = runtime ? updateJobs.jobs : [demoSnapshot as UpdateJobSummary];
+  const { activeSnapshot, jobs } = updateJobs;
+  useUpdateJobNotifications(activeSnapshot, nativeNotifications);
   const urlTab = searchParams.get("tab");
   const [tab, setTab] = useState<string | null>(urlTab ?? "candidates");
   useEffect(() => setTab(urlTab ?? "candidates"), [urlTab]);
@@ -133,13 +116,13 @@ export default function UpdatesPage() {
   const jobItems = useQuery({
     queryKey: ["update-job-items", activeSnapshot?.jobId, activeSnapshot?.finishedAt],
     queryFn: () => listUpdateJobItemStatesCommand(activeSnapshot!.jobId),
-    enabled: runtime && resultIsTerminal,
+    enabled: resultIsTerminal,
     staleTime: Infinity,
   });
   const heldItems = useQuery({
     queryKey: ["update-job-held-items", activeSnapshot?.jobId, activeSnapshot?.heldCount],
     queryFn: () => listUpdateJobHeldItemStatesCommand(activeSnapshot!.jobId),
-    enabled: runtime && tab === "results" && !resultIsTerminal && (activeSnapshot?.heldCount ?? 0) > 0,
+    enabled: tab === "results" && !resultIsTerminal && (activeSnapshot?.heldCount ?? 0) > 0,
     staleTime: 0,
   });
   const resultItems = resultIsTerminal
@@ -161,15 +144,12 @@ export default function UpdatesPage() {
   });
   // 一覧に出すのは「自分で選んだ作者・シリーズ」だけ。作品の監視は
   // 作品カードのトグルが持っていて、ここに混ぜると名前が並んで分かりにくい。
-  const targets = useQuery({ queryKey: ["update-targets"], queryFn: async () => runtime ? (await listUpdateTargets<UpdateTarget>(null, false)).filter((target) => target.targetType === "author" || target.targetType === "series") : ([
-    { id: "demo-target-1", targetType: "author", source: "pixiv", sourceKey: "8001234", displayName: "青葉しおり", enabled: true, lastCheckedAt: new Date().toISOString(), lastSeenSourceId: "12002", lastSeenSourceUpdatedAt: null, metadataJson: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), watchGroups: ["毎日見る"] },
-    { id: "demo-target-2", targetType: "series", source: "pixiv", sourceKey: "778120", displayName: "星を編む人", enabled: true, lastCheckedAt: new Date().toISOString(), lastSeenSourceId: "12001", lastSeenSourceUpdatedAt: null, metadataJson: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), watchGroups: ["毎日見る"] },
-    { id: "demo-target-3", targetType: "author", source: "fanbox", sourceKey: "mizu-atelier", displayName: "mizu atelier", enabled: false, lastCheckedAt: new Date(Date.now() - 86_400_000).toISOString(), lastSeenSourceId: null, lastSeenSourceUpdatedAt: null, metadataJson: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
-  ] as UpdateTarget[]) });
-  // 利用者が作った監視グループ。確認する範囲にも、自動確認の範囲にも出る。
-  const groups = useQuery({ queryKey: ["watch-groups"], queryFn: async (): Promise<WatchGroup[]> => runtime ? listWatchGroups() : [
-    { id: "demo-group-1", name: "毎日見る", sortOrder: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), targetIds: ["demo-target-1", "demo-target-2"] },
-  ] });
+  const targets = useQuery({
+    queryKey: ["update-targets"],
+    queryFn: async () => (await listUpdateTargets<UpdateTarget>()).filter((target) => target.targetType === "author" || target.targetType === "series"),
+  });
+  // 自動確認と手動確認は同じ監視グループを使う。
+  const groups = useQuery({ queryKey: ["watch-groups"], queryFn: listWatchGroups });
   const groupList = groups.data ?? [];
   // 覚えていたグループが消えていたら、すべてへ戻す。選べない値を出したままにしない。
   const scopeValue = form.values.scope;
@@ -220,7 +200,6 @@ export default function UpdatesPage() {
   const startMutation = useMutation({
     // `targetIds` は監視対象の一覧やグループから来た確認。その作者・シリーズだけを見る。
     mutationFn: async (values: { scope: string; mode: string; depth: string; targetIds?: WatchId[] }) => {
-      if (!runtime) { await new Promise((resolve) => setTimeout(resolve, 400)); setPreviewSnapshot({ ...demoSnapshot, jobId: `preview-${Date.now()}`, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString() }); return; }
       const group = values.scope.startsWith("group:") ? groupList.find((item) => `group:${item.id}` === values.scope) : null;
       if (values.scope.startsWith("group:") && !group) throw new Error("選んだ監視グループが見つかりません");
       const targetIds = values.targetIds ?? (group ? enabledMembers(group) : null);
@@ -243,7 +222,7 @@ export default function UpdatesPage() {
   // チェックを外すのは「今は選ばない」。二度と出したくない、は別の操作にする。
   const dismissMutation = useMutation({
     mutationFn: async (candidate: UpdateJobSnapshot["candidates"][number]) => {
-      if (runtime) await dismissUpdateCandidateCommand(candidate.source, candidate.sourceId, true);
+      await dismissUpdateCandidateCommand(candidate.source, candidate.sourceId, true);
       return candidate;
     },
     onSuccess: (candidate) => {
@@ -267,7 +246,7 @@ export default function UpdatesPage() {
   });
   const undismissMutation = useMutation({
     mutationFn: async (candidate: UpdateJobSnapshot["candidates"][number]) => {
-      if (runtime) await dismissUpdateCandidateCommand(candidate.source, candidate.sourceId, false);
+      await dismissUpdateCandidateCommand(candidate.source, candidate.sourceId, false);
       return candidate;
     },
     onSuccess: (candidate) => {
@@ -278,10 +257,10 @@ export default function UpdatesPage() {
   });
   const dismissedCount = useQuery({
     queryKey: ["dismissed-candidates"],
-    queryFn: () => (runtime ? countDismissedUpdateCandidatesCommand() : Promise.resolve(0)),
+    queryFn: countDismissedUpdateCandidatesCommand,
   });
   const restoreDismissedMutation = useMutation({
-    mutationFn: () => (runtime ? restoreDismissedUpdateCandidatesCommand() : Promise.resolve(0)),
+    mutationFn: restoreDismissedUpdateCandidatesCommand,
     onSuccess: (restored) => {
       setDismissedIds([]);
       queryClient.invalidateQueries({ queryKey: ["dismissed-candidates"] });
@@ -297,7 +276,6 @@ export default function UpdatesPage() {
    */
   const clearJobMutation = useMutation({
     mutationFn: async (jobId: string) => {
-      if (!runtime) return;
       await updateJobs.clear(jobId);
       await updateJobs.loadJobs();
     },
@@ -305,7 +283,6 @@ export default function UpdatesPage() {
   });
   const clearFinishedJobsMutation = useMutation({
     mutationFn: async () => {
-      if (!runtime) return 0;
       const removed = await clearFinishedUpdateJobsCommand();
       await updateJobs.loadJobs();
       return removed;
@@ -322,13 +299,15 @@ export default function UpdatesPage() {
   });
 
   const saveCandidatesMutation = useMutation({
-    mutationFn: async (candidateIds: number[]) => { if (runtime && activeSnapshot) await updateJobs.saveCandidates(activeSnapshot.jobId, candidateIds); },
+    mutationFn: async (candidateIds: number[]) => {
+      if (!activeSnapshot) return;
+      await updateJobs.saveCandidates(activeSnapshot.jobId, candidateIds);
+    },
     onSuccess: (_result, candidateIds) => notifications.show({ color: "green", title: "保存を開始しました", message: `${candidateIds.length}件を処理します` }),
     onError: (error) => notifications.show({ color: "red", title: "候補を保存できません", message: errorMessage(error) }),
   });
   const targetMutation = useMutation({
     mutationFn: async (input: TargetAction) => {
-      if (!runtime) return;
       if (input.action === "add" && input.values) {
         await upsertUpdateTarget({ ...input.values, enabled: true, metadataJson: null });
         // グループを開いたまま足したなら、そのグループにも入れる。
@@ -350,7 +329,6 @@ export default function UpdatesPage() {
   });
   const bulkEnableMutation = useMutation({
     mutationFn: async ({ targets: chosen, enabled }: { targets: UpdateTarget[]; enabled: boolean }) => {
-      if (!runtime) return chosen.length;
       for (const target of chosen) await setUpdateTargetEnabled(target.targetType, target.source, target.sourceKey, enabled);
       return chosen.length;
     },
@@ -361,7 +339,6 @@ export default function UpdatesPage() {
   const groupMutation = useMutation({
     // 作ったグループの ID か、入れた・外した件数。
     mutationFn: async (input: GroupAction): Promise<WatchId | number | null> => {
-      if (!runtime) return null;
       if (input.action === "create") {
         const id = await createWatchGroup(input.name);
         if (input.addTargetIds?.length) await setWatchGroupMembers(id, input.addTargetIds, true);
@@ -444,7 +421,7 @@ export default function UpdatesPage() {
   return (
     <div className="page page--contained updates-page">
       <PageHeader title="新作・改稿" description="作者の新作、シリーズの続編、作品の改稿を確認して保存します。" />
-      {runtime && <BrowserListShortcuts />}
+      <BrowserListShortcuts />
 
       {/* 毎回触るものだけを一列に置く。自動確認は数か月に一度しか触らない
           設定なので、いまどうなっているかだけ名乗って、変更は開いたときに。
@@ -515,7 +492,7 @@ export default function UpdatesPage() {
             <Text size="xs" c="dimmed" className="line-clamp-1" style={{ flex: 1, minWidth: 0 }}>
               {formatDate(activeSnapshot.finishedAt ?? activeSnapshot.updatedAt, true)} · 候補 {formatNumber(activeSnapshot.candidateCount)} · 保存済み {formatNumber(activeSnapshot.savedCount)} · エラー {formatNumber(activeSnapshot.errorCount)} · 保留 {formatNumber(activeSnapshot.heldCount ?? 0)}
             </Text>
-            {(activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button size="xs" leftSection={<Icons.undo size={IconSize.inline} />} onClick={() => runtime && reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
+            {(activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button size="xs" leftSection={<Icons.undo size={IconSize.inline} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
             <Button size="xs" variant="subtle" color="gray" rightSection={<Icons.expand size={IconSize.inline} />} aria-expanded={false} onClick={() => setProgressOpen(true)}>詳しく</Button>
           </Group>
         </Card>
@@ -527,10 +504,10 @@ export default function UpdatesPage() {
             <Group gap="xs"><StatusBadge job={activeSnapshot} /><Text size="sm" fw={600} title={activeSnapshot.jobId}>{updateJobSubject(jobs.find((job) => job.jobId === activeSnapshot.jobId) ?? activeSnapshot)}</Text></Group>
             <Group gap="xs">
               {resultIsTerminal && <Button variant="subtle" color="gray" rightSection={<Icons.expand size={IconSize.inline} style={{ transform: "rotate(180deg)" }} />} aria-expanded onClick={() => setProgressOpen(false)}>畳む</Button>}
-              {running && <Button variant="default" leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => runtime && reportJobAction(updateJobs.pause(activeSnapshot.jobId), "一時停止できません")}>一時停止</Button>}
-              {stalled && <Button leftSection={<Icons.resume size={IconSize.menu} />} onClick={() => runtime && reportJobAction(updateJobs.resume(activeSnapshot.jobId), "再開できません")}>再開</Button>}
-              {(running || stalled) && <DangerButton leftSection={<Icons.cancel size={IconSize.menu} />} onClick={() => runtime && reportJobAction(updateJobs.cancel(activeSnapshot.jobId), "中止できません")}>中止</DangerButton>}
-              {((stalled && activeSnapshot.errorCount > 0) || activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => runtime && reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
+              {running && <Button variant="default" leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.pause(activeSnapshot.jobId), "一時停止できません")}>一時停止</Button>}
+              {stalled && <Button leftSection={<Icons.resume size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId), "再開できません")}>再開</Button>}
+              {(running || stalled) && <DangerButton leftSection={<Icons.cancel size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.cancel(activeSnapshot.jobId), "中止できません")}>中止</DangerButton>}
+              {((stalled && activeSnapshot.errorCount > 0) || activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
             </Group>
           </Group>
           <JobActivityTitle label={throttledMessage ? statusTitle(activeSnapshot.status, activeSnapshot.newWorksOnly) : activeSnapshot.activeLabel || statusTitle(activeSnapshot.status, activeSnapshot.newWorksOnly)} reserveLines={running} />
@@ -594,7 +571,7 @@ export default function UpdatesPage() {
               onSelectMany={(ids) => changeCandidateSelection((current) => [...new Set([...current, ...ids])])}
               onClearSelection={() => changeCandidateSelection(() => [])}
               onSave={() => saveCandidatesMutation.mutate(selectedSavableIds)}
-              onLoadMore={() => runtime && updateJobs.loadMoreCandidates()}
+              onLoadMore={() => updateJobs.loadMoreCandidates()}
               onDismiss={(candidate) => dismissMutation.mutate(candidate)}
             />
           ) : (
@@ -609,7 +586,7 @@ export default function UpdatesPage() {
               job={activeSnapshot}
               subject={updateJobSubject(jobs.find((job) => job.jobId === activeSnapshot.jobId) ?? activeSnapshot)}
               items={resultItems}
-              loading={runtime && (resultIsTerminal ? jobItems.isLoading : heldItems.isLoading)}
+              loading={resultIsTerminal ? jobItems.isLoading : heldItems.isLoading}
               error={resultIsTerminal ? jobItems.error : heldItems.error}
               onRetry={() => void (resultIsTerminal ? jobItems.refetch() : heldItems.refetch())}
               onShowLogs={() => selectTab("logs")}
@@ -619,13 +596,13 @@ export default function UpdatesPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="deferred" pt="lg">
-          <DeferredCandidatesPanel runtime={runtime} onRechecked={(jobId) => { void updateJobs.selectJob(jobId); selectTab("candidates"); }} />
+          <DeferredCandidatesPanel onRechecked={(jobId) => { void updateJobs.selectJob(jobId); selectTab("candidates"); }} />
         </Tabs.Panel>
 
         <Tabs.Panel value="logs" pt="lg">
           {activeSnapshot ? (
             <Card p="lg">
-              {activeSnapshot.previousLogCursor && <Button mb="md" variant="default" onClick={() => runtime && updateJobs.loadOlderLogs()}>以前のログを読み込む</Button>}
+              {activeSnapshot.previousLogCursor && <Button mb="md" variant="default" onClick={() => updateJobs.loadOlderLogs()}>以前のログを読み込む</Button>}
               <Timeline active={activeSnapshot.logs.length}>{activeSnapshot.logs.map((log) => <Timeline.Item key={log.id} color={log.logType === "error" ? "red" : log.logType === "success" ? "green" : log.logType === "warn" ? "yellow" : "piep"} title={log.logType === "error" ? errorMessage(log.message) : log.message}><Text size="xs" c="dimmed">{formatDate(log.createdAt, true)}</Text></Timeline.Item>)}</Timeline>
             </Card>
           ) : (
@@ -668,7 +645,6 @@ export default function UpdatesPage() {
             clearingAll={clearFinishedJobsMutation.isPending}
             clearingJobId={clearJobMutation.isPending ? (clearJobMutation.variables ?? null) : null}
             onSelect={(jobId) => {
-              if (!runtime) return;
               void updateJobs.selectJob(jobId)
                 .then(() => selectTab("results"))
                 .catch((error) => notifications.show({ color: "red", title: "履歴を開けません", message: errorMessage(error) }));

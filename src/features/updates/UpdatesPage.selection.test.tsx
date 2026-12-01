@@ -1,9 +1,13 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { it, expect, vi } from "vitest";
+import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { AppRouter } from "@/app/router";
+import { initializeIpc } from "@/services/ipc";
 import UpdatesPage, { CandidatesPanel } from "./UpdatesPage";
+
+beforeEach(() => initializeIpc(false));
+afterEach(() => initializeIpc(true));
 
 vi.mock("@/lib/providers", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/providers")>();

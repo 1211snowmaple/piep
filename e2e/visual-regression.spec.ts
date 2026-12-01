@@ -208,15 +208,31 @@ test("web save keeps a stable layout and reads sample candidates", async ({ page
   }
 });
 
+test("update checks and operation history keep a stable layout", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "更新と履歴の基準は各幅と明暗の 100dpi で確認する");
+  await page.clock.setFixedTime(new Date("2026-08-02T03:05:00Z"));
+  await page.goto("/#/updates");
+  await expect(page.getByText("星を編む人 第十三話", { exact: true })).toBeVisible();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("updates.png", { fullPage: true });
+  await page.goto("/#/operations");
+  await expect(page.getByRole("heading", { name: "操作履歴" })).toBeVisible();
+  const logs = page.getByRole("button", { name: /^ログ/ });
+  await expect(logs).toBeVisible();
+  await expect(page).toHaveScreenshot("operations.png", { fullPage: true });
+  if (testInfo.project.name === "900x600-light-100dpi") {
+    await logs.click();
+    await expect(page.getByText("43件の更新対象を確認しました", { exact: true })).toBeVisible();
+  }
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
-    ["operations", "/#/operations", "操作履歴"],
     ["library-collections", "/#/library?tab=collections", "新しいコレクション"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
-    ["updates", "/#/updates", "新作・改稿"],
     ["epub", "/#/epub", "EPUB書き出し"],
   ] as const;
   for (const [name, route, visibleText] of routes) {

@@ -1,3 +1,5 @@
+import { previewUpdateCommands } from "./previewUpdateIpc";
+import { listenInPreview } from "./previewEvents";
 import { demoBrowserUrl, demoBrowserUsers, demoBrowserWorks, demoFanboxCandidates, demoPixivCandidates, setDemoBrowserUrl } from "@/mocks/demoSavePreview";
 import { describeDownloadTarget } from "@/features/browser/downloadCandidates";
 import { demoEpubPreview, demoExportEpub, demoFileContent, demoFileKinds, demoFiles, demoTemplates } from "@/mocks/demoEpub";
@@ -77,7 +79,10 @@ export const previewIpc = {
     // 見本の型は各ラッパーの応答に合わせ、型の橋渡しはコマンドの振り分けに閉じる。
     const work = args && "work" in args && typeof args.work === "string" ? args.work : null;
     const snapshot = args && "snapshot" in args ? args.snapshot : null;
+    const update = previewUpdateCommands.get(command);
+    if (update) return update((args ?? {}) as Record<string, unknown>) as T;
     switch (command) {
+      case "shelf_status": return { state: "ready", path: "C:\\Users\\preview\\AppData\\Roaming\\io.github.u1211snowmaple.piep\\library" } as T;
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
       case "shelf_original_image_status": return structuredClone(originalImages) as T;
@@ -244,10 +249,7 @@ export const previewIpc = {
     }
     throw new Error(`プレビューではこの操作を実行できません（${command}）。`);
   },
-  async listen() {
-    // プレビューの診断は読み取り専用なので、進捗イベントは発生しない。
-    return () => undefined;
-  },
+  listen: listenInPreview,
   libraryFileUrl: demoLibraryFileUrl,
   maintenanceUnavailableReason,
 };
