@@ -3,12 +3,16 @@ import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
 import { theme } from "@/theme";
+import { initializeIpc } from "@/services/ipc";
 import type { SearchParams } from "@/types/library";
 import LibraryPage, { parseSavedParams, resolveSortBy, searchSuggestionAction } from "./LibraryPage";
+
+beforeEach(() => initializeIpc(false));
+afterEach(() => initializeIpc(true));
 
 describe("LibraryPage search", () => {
   beforeAll(() => {
@@ -782,14 +786,15 @@ describe("library entity paging", () => {
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
     expect(await screen.findByLabelText("青葉しおりを開く")).toBeInTheDocument();
-    expect(screen.queryByLabelText("七瀬あかりを開く")).not.toBeInTheDocument();
+    const loadedAuthors = () => screen.getAllByRole("link", { name: /を開く$/ }).map((card) => card.getAttribute("aria-label"));
+    const firstPage = loadedAuthors();
+    expect(firstPage).toHaveLength(5);
 
     fireEvent.click(screen.getByRole("button", { name: /さらに読み込む/ }));
-    expect(await screen.findByLabelText("七瀬あかりを開く")).toBeInTheDocument();
+    await waitFor(() => expect(loadedAuthors()).toHaveLength(6));
 
     fireEvent.click(screen.getByRole("radio", { name: "ページ番号" }));
-    await waitFor(() => expect(screen.queryByLabelText("七瀬あかりを開く")).not.toBeInTheDocument());
-    expect(screen.getByLabelText("青葉しおりを開く")).toBeInTheDocument();
+    await waitFor(() => expect(loadedAuthors()).toEqual(firstPage));
   });
 });
 

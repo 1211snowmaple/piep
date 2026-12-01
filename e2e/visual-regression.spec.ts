@@ -18,6 +18,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("library shell remains stable without clipped horizontal content", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-02T03:00:00Z"));
+  await page.reload();
+  await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   const geometry = await page.evaluate(() => ({
     documentWidth: document.documentElement.scrollWidth,
     viewportWidth: document.documentElement.clientWidth,
@@ -587,6 +590,8 @@ test("detail headers keep long names and many marks clear of their actions", asy
   for (const route of ["/#/series/pixiv/220041", "/#/people/pixiv/8001234"]) {
     await page.goto(route);
     await expect(page.locator(".entity-hero__title")).toBeVisible();
+    await expect(page.getByRole("link", { name: "雨上がりの図書室でを開く" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "灯台守の休日を開く" })).toHaveCount(0);
     const entity = await page.evaluate((title) => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       document.querySelector(".entity-hero__title")!.textContent = title;

@@ -144,6 +144,7 @@ test("settings sections can be found by purpose and revisited with Back", async 
 
 test("settings, filter states and global search have readable layouts", async ({ page }, info) => {
   test.skip(!info.project.name.endsWith("100dpi"), "DPI scaling is covered by identity and library matrices");
+  await page.clock.setFixedTime(new Date("2026-12-02T03:00:00Z"));
   await page.goto("/#/settings?section=appearance");
   await expect(page.getByRole("heading", { name: "表示と操作", exact: true })).toBeVisible();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });

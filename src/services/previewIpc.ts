@@ -1,16 +1,19 @@
+import { demoShelfSearch } from "@/mocks/demoShelfSearch";
+import { demoEntities, demoEntityCollections, demoEntityHead, demoEntityTags, demoPersonSeries } from "@/mocks/demoShelfEntities";
+import type { SearchSuggestion } from "@/types/library";
 import { previewUpdateCommands } from "./previewUpdateIpc";
 import { listenInPreview } from "./previewEvents";
 import { demoBrowserUrl, demoBrowserUsers, demoBrowserWorks, demoFanboxCandidates, demoPixivCandidates, setDemoBrowserUrl } from "@/mocks/demoSavePreview";
 import { describeDownloadTarget } from "@/features/browser/downloadCandidates";
 import { demoEpubPreview, demoExportEpub, demoFileContent, demoFileKinds, demoFiles, demoTemplates } from "@/mocks/demoEpub";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { searchDemoWorks } from "@/mocks/demoData";
-import { demoLibraryFileUrl, demoShelfCard, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
+import { demoFacets, demoWorks } from "@/mocks/demoData";
+import { demoLibraryFileUrl, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
 import { demoShelfDocument, demoShelfEditor, demoShelfMedia, demoShelfRevision, demoShelfWork } from "@/mocks/demoShelfWorks";
 import type { CollectionSweepResult } from "@/types/collections";
 import type { ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
 import type { getEntityProfileRepairStatus } from "./dbApi";
-import type { shelfContent, shelfSearch, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
+import type { shelfContent, shelfEntities, shelfPersonSeries, ShelfEntityKey, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
 import type { shelfDiagnostics, shelfOriginalImageStatus } from "./shelfHealthApi";
 
 const maintenanceUnavailableReason = "プレビューでは棚の照合・保守や、公開元からの取り直しはできません。";
@@ -51,19 +54,6 @@ const originalImages = {
   covers: 12, illustrations: 4, running: false, progress: null,
 } satisfies Awaited<ReturnType<typeof shelfOriginalImageStatus>>;
 
-// 診断は検索の総件数だけを使う。作品一覧の見本は一覧を移すときに追加する。
-const incompleteWorks = {
-  page: { items: [], next: null, total: 2 }, intent: null, matches: [], cards: [],
-} satisfies Awaited<ReturnType<typeof shelfSearch>>;
-
-function isIncompleteCountRequest(args: InvokeArgs | undefined): boolean {
-  if (!args || !("query" in args) || !("search" in args)) return false;
-  const query = args.query as ShelfListQuery | undefined;
-  const search = args.search as ShelfTextSearch | undefined;
-  return search?.text === "" && query?.filter?.acquisition === "incomplete"
-    && query.limit === 1 && query.count && "person" in args && args.person === null;
-}
-
 const collectionSweep = {
   bundles: demoShelfSuggestions, savedSearchSuggestions: [], semanticUsed: true, note: null,
 } satisfies CollectionSweepResult;
@@ -83,6 +73,73 @@ export const previewIpc = {
     if (update) return update((args ?? {}) as Record<string, unknown>) as T;
     switch (command) {
       case "shelf_status": return { state: "ready", path: "C:\\Users\\preview\\AppData\\Roaming\\io.github.u1211snowmaple.piep\\library" } as T;
+      case "list_saved_searches": return [] as T;
+      case "get_search_index_status":
+        return structuredClone(diagnostics.searchIndex) as T;
+      case "shelf_filter_facets":
+        return structuredClone(demoFacets) as T;
+      case "shelf_search_filter_facets":
+        if (args && "kind" in args && "limit" in args && typeof args.limit === "number") {
+          const query = "query" in args && typeof args.query === "string" ? args.query.toLocaleLowerCase("ja-JP") : "";
+          return structuredClone((args.kind === "authors" ? demoFacets.authors : demoFacets.tags)
+            .filter((row) => row.name.toLocaleLowerCase("ja-JP").includes(query)).slice(0, args.limit)) as T;
+        }
+        break;
+      case "shelf_search_suggest":
+        if (args && "text" in args && typeof args.text === "string" && "limit" in args && typeof args.limit === "number") {
+          const query = args.text.toLocaleLowerCase("ja-JP");
+          const items: SearchSuggestion[] = [
+            ...demoFacets.tags.map((tag): SearchSuggestion => ({ kind: "tag", label: tag.name, value: tag.name, count: tag.count })),
+            ...demoFacets.authorEntities.map((author): SearchSuggestion => ({
+              kind: "author", label: author.displayName, value: author.displayName, count: author.count,
+              exactMatch: author.displayName.toLocaleLowerCase("ja-JP") === query, source: author.source, sourceKey: author.sourceKey,
+            })),
+            ...demoFacets.series.map((series): SearchSuggestion => ({
+              kind: "series", label: series.displayName, value: `${series.source}:${series.sourceKey}`, count: series.count,
+              exactMatch: series.displayName.toLocaleLowerCase("ja-JP") === query, source: series.source, sourceKey: series.sourceKey,
+            })),
+          ];
+          return { items: items.filter((item) => item.label.toLocaleLowerCase("ja-JP").includes(query)).slice(0, args.limit) } as T;
+        }
+        break;
+      case "shelf_find_work":
+        if (args && "provider" in args && "key" in args) {
+          const { provider, key } = args;
+          const item = demoWorks.find((work) => work.source === provider && work.sourceId === key);
+          return (item ? { id: item.id, title: item.title } : null) as T;
+        }
+        break;
+      case "shelf_entity":
+        if (args && "kind" in args && (args.kind === "person" || args.kind === "series")
+            && "provider" in args && typeof args.provider === "string" && "key" in args && typeof args.key === "string") {
+          return demoEntityHead(args.kind, args.provider, args.key) as T;
+        }
+        break;
+      case "shelf_entities":
+        if (args && "kind" in args && (args.kind === "person" || args.kind === "series")) {
+          return demoEntities(args.kind, args as unknown as Parameters<typeof shelfEntities>[1]) as T;
+        }
+        break;
+      case "shelf_person_series":
+        if (args && "person" in args && typeof args.person === "string") {
+          return demoPersonSeries(args.person, args as unknown as Parameters<typeof shelfPersonSeries>[1]) as T;
+        }
+        break;
+      case "shelf_entity_tags":
+      case "shelf_entity_collections":
+        if (args && "entity" in args && typeof args.entity === "string" && "kind" in args && (args.kind === "person" || args.kind === "series")) {
+          return (command === "shelf_entity_tags"
+            ? demoEntityTags(args.kind, args.entity, "limit" in args && typeof args.limit === "number" ? args.limit : 200)
+            : demoEntityCollections(args.kind, args.entity)) as T;
+        }
+        break;
+      case "shelf_entity_original":
+        if (args && "entity" in args && typeof args.entity === "string") {
+          const [kind, provider, key] = args.entity.split(":");
+          const profile = kind === "demo-person" || kind === "demo-series" ? demoEntityHead(kind === "demo-person" ? "person" : "series", provider, key) : null;
+          return (profile ? JSON.stringify(profile, null, 2) : null) as T;
+        }
+        break;
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
       case "shelf_original_image_status": return structuredClone(originalImages) as T;
@@ -213,18 +270,8 @@ export const previewIpc = {
         }
         break;
       case "shelf_search":
-        if (isIncompleteCountRequest(args)) return structuredClone(incompleteWorks) as T;
-        if (args && "query" in args && "search" in args) {
-          const query = args.query as ShelfListQuery;
-          const search = args.search as ShelfTextSearch;
-          const { items } = searchDemoWorks(search.text, query.filter.provider);
-          const workIds = query.filter.works;
-          const matching = workIds ? items.filter((item) => workIds.includes(item.id)) : items;
-          const result = {
-            page: { items: [], next: null, total: query.count ? matching.length : null },
-            intent: null, matches: [], cards: matching.slice(0, query.limit).map(demoShelfCard),
-          } satisfies Awaited<ReturnType<typeof shelfSearch>>;
-          return result as T;
+        if (args && "search" in args && "query" in args) {
+          return demoShelfSearch(args.search as ShelfTextSearch, args.query as ShelfListQuery, "person" in args ? args.person as ShelfEntityKey | null : null) as T;
         }
         break;
       case "list_epub_templates":

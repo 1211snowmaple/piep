@@ -15,7 +15,7 @@ it("searches series independently and retains provider identity for matching num
   ] as ShelfEntityFacet[] });
   const onChange = vi.fn();
   const user = userEvent.setup();
-  render(<MantineProvider env="test"><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SeriesFilterSelect runtime value={null} onChange={onChange} /></QueryClientProvider></MantineProvider>);
+  render(<MantineProvider env="test"><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SeriesFilterSelect value={null} onChange={onChange} /></QueryClientProvider></MantineProvider>);
   expect(searchShelfEntities).not.toHaveBeenCalled();
   const input = screen.getByRole("combobox", { name: "シリーズを指定" });
   await user.click(input);
