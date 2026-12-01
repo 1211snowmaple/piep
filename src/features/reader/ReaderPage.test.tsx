@@ -358,6 +358,21 @@ describe("ReaderPage library works", () => {
     expect(api.shelfRenderPdfPage).toHaveBeenCalledWith(WORK, pdf, 0, expect.any(Number));
   });
 
+  it("端末内に位置がなければ同じ端末が棚に書いたページから開く", async () => {
+    api.shelfReadingPosition.mockResolvedValue({ page: 2, ratio: 0.3, finished: false, mine: true, updatedAt: 1 });
+    api.shelfContent.mockImplementation(async (_work: string, _snapshot: string | null, page: number) => ({
+      page,
+      pageCount: 2,
+      html: page === 0 ? "<p>最初のページ</p>" : "<p>読みかけのページ</p>",
+      totalPlainTextChars: 13,
+      sourcePageStarts: [0, 1],
+    }));
+    expect(readReadingPosition(WORK, null)).toBeNull();
+    renderReader(`#/reader/${WORK}`);
+    expect(await screen.findByText("読みかけのページ")).toBeInTheDocument();
+    expect(api.shelfContent).toHaveBeenCalledWith(WORK, null, 1);
+  });
+
   it("labels an edit based on an older version", async () => {
     api.shelfWork.mockResolvedValue({ ...work, edit_id: FIRST, editBaseVersion: 1 });
     renderReader(`#/reader/${WORK}`);

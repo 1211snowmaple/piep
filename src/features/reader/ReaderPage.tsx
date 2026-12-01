@@ -577,14 +577,14 @@ function Reader({ source }: { source: ReaderSource }) {
     if (restoredKeyRef.current === positionKey) return;
     if (shelfReadingPending) return;
     const local = readReadingPosition(readingId, version);
-    // ほかの端末（携帯）で、この端末より後に読み進めた位置なら、そちらから開く。時刻を持たない
-    // 古い端末の記録は、今までどおり端末の記録を使う。
-    const remote = remoteReading && !remoteReading.mine && !remoteReading.finished
-      && (!local || (local.at !== undefined && remoteReading.updatedAt > local.at))
+    // 端末内に細かな位置がなければ、棚の読みかけから開く。端末内にも位置があれば、
+    // ほかの端末でさらに読み進めたときだけ棚を優先する。
+    const shelfPosition = remoteReading && !remoteReading.finished
+      && (!local || (!remoteReading.mine && local.at !== undefined && remoteReading.updatedAt > local.at))
       ? remoteReading
       : null;
-    const saved = remote ? { page: remote.page, top: 0, mode: undefined, anchor: undefined } : local;
-    const savedRatio = remote ? remote.ratio : null;
+    const saved = shelfPosition ? { page: shelfPosition.page, top: 0, mode: undefined, anchor: undefined } : local;
+    const savedRatio = shelfPosition?.ratio ?? null;
     const savedPage = Math.min(Math.max(1, saved?.page ?? 1), Math.max(1, pageCount));
     const savedTop = Math.max(0, saved?.top ?? 0);
     if (sourcePage !== savedPage) {
