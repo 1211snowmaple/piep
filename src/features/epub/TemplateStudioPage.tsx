@@ -39,7 +39,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ProviderMark } from "@/lib/providers";
 import { errorMessage } from "@/lib/format";
 import { registerUnsavedGuard } from "@/lib/unsavedGuard";
-import { isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 import {
   createEpubTemplate,
   deleteEpubTemplate,
@@ -55,7 +55,7 @@ import {
 } from "@/services/epubApi";
 import type { ShelfEntry } from "@/types/library";
 import { searchShelf, shelfEntriesByIds } from "@/features/library/shelf";
-import { SHELF_WORK_ID } from "@/services/shelfApi";
+import { shelfRouteWorkId } from "@/services/shelfApi";
 import type {
   DataField,
   InfoField,
@@ -71,7 +71,6 @@ import {
   writeVisualSettings,
   type VisualTemplateValues,
 } from "./visualTemplate";
-import { demoFileContent, demoFileKinds, demoFiles, demoPreview, demoTemplates } from "./templateStudioDemo";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 
 const STYLE_FILE = "style.css.j2";
@@ -93,7 +92,7 @@ const PREVIEW_TARGETS: { value: PreviewTarget; label: string }[] = [
 ];
 
 export default function TemplateStudioPage() {
-  const runtime = isTauriRuntime();
+  const nativeActions = !getIpc().isPreview;
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const [params, setParams] = useAppSearchParams();
@@ -101,7 +100,7 @@ export default function TemplateStudioPage() {
 
   const templates = useQuery({
     queryKey: ["epub-templates"],
-    queryFn: () => (runtime ? listEpubTemplates() : Promise.resolve(demoTemplates)),
+    queryFn: listEpubTemplates,
   });
   const list = useMemo(() => templates.data ?? [], [templates.data]);
   const selectedName = params.get("template") ?? list[0]?.name ?? "";
@@ -124,7 +123,7 @@ export default function TemplateStudioPage() {
 
   const createMutation = useMutation({
     mutationFn: ({ name, base }: { name: string; base: string }) =>
-      runtime ? createEpubTemplate(name, base) : Promise.resolve(),
+      createEpubTemplate(name, base),
     onSuccess: (_, { name }) => {
       queryClient.invalidateQueries({ queryKey: ["epub-templates"] });
       select(name);
@@ -144,7 +143,7 @@ export default function TemplateStudioPage() {
             <Button variant="default" leftSection={<Icons.epub size={IconSize.menu} />} onClick={() => navigate("/epub")}>
               書き出しへ
             </Button>
-            <Button leftSection={<Icons.add size={IconSize.menu} />} onClick={newModal.open}>
+            <Button leftSection={<Icons.add size={IconSize.menu} />} disabled={!nativeActions} onClick={newModal.open}>
               テンプレートを作る
             </Button>
           </Group>
@@ -156,18 +155,18 @@ export default function TemplateStudioPage() {
       ) : templates.error ? (
         <ErrorState error={templates.error} retry={() => templates.refetch()} />
       ) : !selected ? (
-        <EmptyState icon={Icons.epubTemplate} title="テンプレートがありません" description="標準テンプレートを複製して作りはじめられます。" action={<Button onClick={newModal.open}>テンプレートを作る</Button>} />
+        <EmptyState icon={Icons.epubTemplate} title="テンプレートがありません" description="標準テンプレートを複製して作りはじめられます。" action={<Button disabled={!nativeActions} onClick={newModal.open}>テンプレートを作る</Button>} />
       ) : (
         <Grid gap="lg" align="flex-start">
           <Grid.Col span={{ base: 12, lg: 3 }}>
-            <TemplateList templates={list} selected={selected.name} onSelect={select} runtime={runtime} onChanged={() => queryClient.invalidateQueries({ queryKey: ["epub-templates"] })} onRenamed={select} />
+            <TemplateList templates={list} selected={selected.name} onSelect={select} nativeActions={nativeActions} onChanged={() => queryClient.invalidateQueries({ queryKey: ["epub-templates"] })} onRenamed={select} />
           </Grid.Col>
           <Grid.Col span={{ base: 12, lg: 9 }}>
             <TemplateWorkspace
               key={selected.name}
               template={selected}
-              runtime={runtime}
-              sampleId={sampleId}
+              nativeActions={nativeActions}
+                  sampleId={sampleId}
               onSampleChange={setSample}
               onChanged={() => queryClient.invalidateQueries({ queryKey: ["epub-templates"] })}
             />
@@ -190,11 +189,11 @@ export default function TemplateStudioPage() {
 // テンプレート一覧
 // ============================================================
 
-function TemplateList({ templates, selected, onSelect, runtime, onChanged, onRenamed }: {
+function TemplateList({ templates, selected, onSelect, nativeActions, onChanged, onRenamed }: {
   templates: TemplateInfo[];
   selected: string;
   onSelect: (name: string) => void;
-  runtime: boolean;
+  nativeActions: boolean;
   onChanged: () => void;
   onRenamed: (name: string) => void;
 }) {
@@ -246,7 +245,7 @@ function TemplateList({ templates, selected, onSelect, runtime, onChanged, onRen
                   <Text size="xs" c="dimmed">{template.fileCount}ファイル</Text>
                 </Group>
               </Box>
-              {!template.isBuiltin && runtime && (
+              {!template.isBuiltin && nativeActions && (
                 <Group gap={2} wrap="nowrap">
                   <Tooltip label="名前を変更"><ActionIcon size="sm" variant="subtle" color="gray" aria-label={`${template.name}の名前を変更`} onClick={(event) => { event.stopPropagation(); rename(template); }}><Icons.edit size={IconSize.menu} /></ActionIcon></Tooltip>
                   <Tooltip label="削除"><ActionIcon size="sm" variant="subtle" color="red" aria-label={`${template.name}を削除`} onClick={(event) => { event.stopPropagation(); remove(template); }}><Icons.delete size={IconSize.menu} /></ActionIcon></Tooltip>
@@ -302,23 +301,23 @@ type SampleId = string;
 
 function parseSample(value: string | null): SampleId | null {
   const text = value?.trim() ?? "";
-  return SHELF_WORK_ID.test(text) ? text : null;
+  return shelfRouteWorkId(text) || null;
 }
 
-function TemplateWorkspace({ template, runtime, sampleId, onSampleChange, onChanged }: {
+function TemplateWorkspace({ template, nativeActions, sampleId, onSampleChange, onChanged }: {
   template: TemplateInfo;
-  runtime: boolean;
+  nativeActions: boolean;
   sampleId: SampleId | null;
   onSampleChange: (id: SampleId | null) => void;
   onChanged: () => void;
 }) {
   const [tab, setTab] = useState<string | null>("structure");
   const [previewTarget, setPreviewTarget] = useState<PreviewTarget>("info");
-  const readOnly = template.isBuiltin || !runtime;
+  const readOnly = template.isBuiltin || !nativeActions;
 
   const preview = useQuery({
     queryKey: ["epub-template-preview", template.name, sampleId],
-    queryFn: () => (runtime ? previewEpubTemplate(template.name, sampleId) : Promise.resolve(demoPreview)),
+    queryFn: () => previewEpubTemplate(template.name, sampleId),
     // Rendering a book is cheap but not free; do not refetch on every focus.
     staleTime: 5_000,
   });
@@ -357,7 +356,6 @@ function TemplateWorkspace({ template, runtime, sampleId, onSampleChange, onChan
           onTarget={setPreviewTarget}
           sampleId={sampleId}
           onSampleChange={onSampleChange}
-          runtime={runtime}
           onRefresh={() => preview.refetch()}
         />
       </Grid.Col>
@@ -475,10 +473,9 @@ function VisualEditor({ template, readOnly, onSaved }: { template: TemplateInfo;
   const [values, setValues] = useState<VisualTemplateValues>(visualTemplateDefaults);
   const [source, setSource] = useState("");
   const [dirty, setDirty] = useState(false);
-  const runtime = isTauriRuntime();
   const style = useQuery({
     queryKey: ["template-file", template.name, STYLE_FILE],
-    queryFn: () => (runtime ? readTemplateFile(template.name, STYLE_FILE) : Promise.resolve(demoFileContent(STYLE_FILE))),
+    queryFn: () => readTemplateFile(template.name, STYLE_FILE),
   });
   useEffect(() => {
     if (style.data === undefined) return;
@@ -603,13 +600,12 @@ function CodeEditor({ template, readOnly, onSaved }: { template: TemplateInfo; r
   const [filename, setFilename] = useState<string | null>(null);
   const [content, setContent] = useState("");
   const [dirty, setDirty] = useState(false);
-  const runtime = isTauriRuntime();
-  const files = useQuery({ queryKey: ["template-files", template.name], queryFn: () => (runtime ? getTemplateFiles(template.name) : Promise.resolve(demoFiles)) });
-  const kinds = useQuery({ queryKey: ["template-file-kinds"], queryFn: () => (runtime ? listTemplateFileKinds() : Promise.resolve(demoFileKinds)), staleTime: Infinity });
+  const files = useQuery({ queryKey: ["template-files", template.name], queryFn: () => getTemplateFiles(template.name) });
+  const kinds = useQuery({ queryKey: ["template-file-kinds"], queryFn: listTemplateFileKinds, staleTime: Infinity });
   const active = filename ?? files.data?.[0]?.filename ?? null;
   const file = useQuery({
     queryKey: ["template-file", template.name, active],
-    queryFn: () => (runtime ? readTemplateFile(template.name, active as string) : Promise.resolve(demoFileContent(active as string))),
+    queryFn: () => readTemplateFile(template.name, active as string),
     enabled: Boolean(active),
   });
   useEffect(() => { if (file.data !== undefined) { setContent(file.data); setDirty(false); } }, [file.data]);
@@ -743,7 +739,7 @@ function DataDictionary({ fields, loading }: { fields: DataField[]; loading: boo
 // プレビュー
 // ============================================================
 
-function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onSampleChange, runtime, onRefresh }: {
+function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onSampleChange, onRefresh }: {
   preview: TemplatePreview | undefined;
   loading: boolean;
   error: unknown;
@@ -751,7 +747,6 @@ function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onS
   onTarget: (target: PreviewTarget) => void;
   sampleId: SampleId | null;
   onSampleChange: (id: SampleId | null) => void;
-  runtime: boolean;
   onRefresh: () => void;
 }) {
   const document = useMemo(() => {
@@ -775,7 +770,7 @@ function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onS
           <Tooltip label="プレビューを更新"><ActionIcon variant="subtle" color="gray" aria-label="プレビューを更新" loading={loading} onClick={onRefresh}><Icons.retry size={IconSize.action} /></ActionIcon></Tooltip>
         </Group>
 
-        <SamplePicker sampleId={sampleId} onChange={onSampleChange} runtime={runtime} />
+        <SamplePicker sampleId={sampleId} onChange={onSampleChange} />
 
         <SegmentedControl fullWidth size="xs" aria-label="プレビューする部分" value={target} onChange={(value) => onTarget(value as PreviewTarget)} data={PREVIEW_TARGETS.filter((item) => item.value !== "ncx" || preview?.ncx)} />
 
@@ -816,25 +811,23 @@ function PreviewFrame({ html, css, label }: { html: string; css: string; label: 
   return <iframe ref={frame} className="template-studio__frame" title={`${label}のプレビュー`} sandbox="" srcDoc={source} />;
 }
 
-function SamplePicker({ sampleId, onChange, runtime }: { sampleId: SampleId | null; onChange: (id: SampleId | null) => void; runtime: boolean }) {
+function SamplePicker({ sampleId, onChange }: { sampleId: SampleId | null; onChange: (id: SampleId | null) => void }) {
   const [query, setQuery] = useState("");
   // 見本は棚から選ぶ。
   const recent = useQuery({
     queryKey: ["template-preview-works", query],
     queryFn: (): Promise<{ items: ShelfEntry[] }> => {
-      if (!runtime) return Promise.resolve({ items: [] });
       return searchShelf({ text: query || null, limit: 20, sortBy: "saved", sortOrder: "desc" });
     },
-    enabled: runtime,
     staleTime: 30_000,
   });
   const current = useQuery({
     queryKey: ["template-preview-work", sampleId],
     queryFn: (): Promise<ShelfEntry[]> => {
-      if (!runtime || sampleId === null) return Promise.resolve([]);
+      if (sampleId === null) return Promise.resolve([]);
       return shelfEntriesByIds([sampleId]);
     },
-    enabled: Boolean(runtime && sampleId !== null),
+    enabled: sampleId !== null,
   });
   const options = useMemo(() => {
     const items = [...(current.data ?? []), ...(recent.data?.items ?? [])];
@@ -855,7 +848,6 @@ function SamplePicker({ sampleId, onChange, runtime }: { sampleId: SampleId | nu
       searchValue={query}
       onSearchChange={setQuery}
       onChange={(value) => onChange(parseSample(value))}
-      disabled={!runtime}
     />
   );
 }

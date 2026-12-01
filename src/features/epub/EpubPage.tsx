@@ -34,18 +34,15 @@ import { useWorkspace } from "@/app/WorkspaceContext";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { PageHeader } from "@/components/PageHeader";
 import { errorMessage, formatBytes, formatNumber } from "@/lib/format";
-import { demoWorks } from "@/mocks/demoData";
-import { isTauriRuntime } from "@/services/dbApi";
-import { openSingleDialog } from "@/services/dialogApi";
-import { cancelEpubExport, exportEpubBatch, listEpubTemplates } from "@/services/epubApi";
+import { getIpc } from "@/services/ipc";
+import { cancelEpubExport, chooseEpubOutputDirectory, exportEpubBatch, listEpubTemplates } from "@/services/epubApi";
 import { onTauriEvent, subscribeTauriEvent } from "@/services/eventBus";
 import { openFilesystemPath } from "@/services/openerApi";
 import type { ShelfEntry } from "@/types/library";
 import { shelfEntriesByIds } from "@/features/library/shelf";
 import type { EpubQueueId } from "@/app/WorkspaceContext";
-import type { ExportBatchResult, ExportProgress, TemplateInfo } from "@/types/epub";
+import type { ExportBatchResult, ExportProgress } from "@/types/epub";
 import { getOperationJobs, startOperation, type OperationController } from "@/features/jobs/operationJobs";
-import { demoTemplates } from "./templateStudioDemo";
 import { AUTO_TEMPLATE, readExportSettings, toCompressOptions, writeExportSettings, type EpubExportSettings } from "./exportSettings";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 
@@ -66,7 +63,7 @@ type EpubExportRequest = EpubValues & { works: { id: EpubQueueId; title: string 
 
 export default function EpubPage() {
   const navigate = useAppNavigate();
-  const runtime = isTauriRuntime();
+  const nativeActions = !getIpc().isPreview;
   const { epubQueue, removeFromEpubQueue, clearEpubQueue } = useWorkspace();
   const [progress, setProgress] = useState<ExportProgress | null>(null);
   const [result, setResult] = useState<ExportBatchResult | null>(null);
@@ -80,22 +77,19 @@ export default function EpubPage() {
   // hundred books fired that many IPC round trips on every visit.
   const queueQuery = useQuery({
     queryKey: ["epub-queue-works", epubQueue],
-    queryFn: (): Promise<ShelfEntry[]> => runtime
-      ? queuedWorks(epubQueue)
-      : Promise.resolve(epubQueue.map((id) => demoWorks.find((work) => work.id === id)).filter((work): work is ShelfEntry => Boolean(work))),
+    queryFn: () => queuedWorks(epubQueue),
     enabled: epubQueue.length > 0,
   });
   const works = useMemo(() => queueQuery.data ?? [], [queueQuery.data]);
   const templates = useQuery({
     queryKey: ["epub-templates"],
-    queryFn: () => runtime ? listEpubTemplates() : Promise.resolve<TemplateInfo[]>(demoTemplates),
+    queryFn: listEpubTemplates,
   });
   useEffect(() => {
-    if (!runtime) return undefined;
     return subscribeTauriEvent<ExportProgress>("epub-export-progress", (event) => {
       setProgress(event.payload);
     });
-  }, [runtime]);
+  }, []);
   // Works deleted from the library after being queued simply do not come back
   // from the bulk fetch, so drop them from the queue instead of showing gaps.
   useEffect(() => {
@@ -124,14 +118,10 @@ export default function EpubPage() {
         },
         // 数百冊を並べて実行したら、終わるまで止められなかった。作りかけの
         // 1 冊は書き切ってから止まるので、半端な EPUB は残らない。
-        onCancel: runtime ? async () => { await cancelEpubExport(operation.id); } : undefined,
+        onCancel: nativeActions ? async () => { await cancelEpubExport(operation.id); } : undefined,
       });
       exportOperationRef.current = operation;
       setResult(null); setProgress({ phase: "started", currentTitle: "", currentIndex: 0, totalCount: works.length, message: "書き出しを準備しています" });
-      if (!runtime) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500));
-        return { successCount: works.length, failedCount: 0, failedIds: [], invalidIds: [], outputFiles: works.map((work) => `${values.outputDir}/${work.title}.epub`), invalidCount: 0, issues: [], canceled: false, skippedIds: [] };
-      }
       // The page can unmount while a retry runs from Operation History. Keep
       // the job's listener attached for its own lifetime so progress is not lost.
       let unlisten: (() => void) | undefined;
@@ -176,7 +166,7 @@ export default function EpubPage() {
       const needsReview = data.failedCount > 0 || data.invalidCount > 0 || data.issues.length > 0;
       notifications.show({
         color: data.canceled ? "yellow" : failed ? "red" : needsReview ? "yellow" : "green",
-        title: data.canceled ? "EPUB書き出しを中止しました" : failed ? "EPUBを書き出せない作品がありました" : "EPUB書き出しが完了しました",
+        title: data.canceled ? "EPUB書き出しを中止しました" : failed ? "EPUBを書き出せない作品がありました" : nativeActions ? "EPUB書き出しが完了しました" : "書き出しの見本を表示しました",
         message: data.canceled
           ? `成功 ${data.successCount} · 残り${data.skippedIds.length}件はキューに残しました`
           : `成功 ${data.successCount} · 失敗 ${data.failedCount}${data.invalidCount ? ` · 検査で不合格 ${data.invalidCount}` : ""}`,
@@ -186,9 +176,8 @@ export default function EpubPage() {
   });
   retryExportRef.current = (values) => exportMutation.mutate(values);
   const selectOutput = async () => {
-    if (!runtime) return form.setFieldValue("outputDir", "C:/Users/preview/Documents/piep exports");
     try {
-      const path = await openSingleDialog({ directory: true, title: "EPUBの出力先" });
+      const path = await chooseEpubOutputDirectory();
       if (!path) return;
       form.setFieldValue("outputDir", path);
       // 選んだ先はその場で憶える。書き出す前に画面を離れても、次は選び直さずに済む。
@@ -207,7 +196,7 @@ export default function EpubPage() {
     <div className="page page--contained epub-page">
       <PageHeader title="EPUB書き出し" description="選んだ作品を、端末に合わせた高品質な電子書籍へ書き出します。" actions={<Button variant="default" leftSection={<Icons.epubTemplate size={IconSize.menu} />} onClick={() => navigate("/epub/templates")}>テンプレートスタジオ</Button>} />
       {!epubQueue.length ? <Stack gap="lg">
-        {result && <ExportResult result={result} outputDir={form.values.outputDir} runtime={runtime} />}
+        {result && <ExportResult result={result} outputDir={form.values.outputDir} nativeActions={nativeActions} />}
         <EmptyState icon={Icons.epub} title="EPUBキューは空です" description="ライブラリや作品詳細から、書き出したい作品をキューに追加してください。" action={<Button onClick={() => navigate("/library")}>ライブラリを開く</Button>} />
       </Stack> : (
         <form onSubmit={form.onSubmit((values) => { writeExportSettings(values); exportMutation.mutate({ ...values, works: works.map(({ id, title }) => ({ id, title })) }); })}>
@@ -246,7 +235,7 @@ export default function EpubPage() {
                   </Box>
                   <Alert color="piep" icon={<Icons.epubImages size={IconSize.action} />}>{form.values.compression.enabled ? `画像を最大 ${form.values.compression.maxWidth} × ${form.values.compression.maxHeight}px に最適化します。` : "画像は元の品質のまま収録します。"}</Alert>
                   {progress && <Stack gap={6} role="status" aria-live="polite"><Group justify="space-between"><Text size="sm" className="line-clamp-1">{progress.currentTitle || progress.message}</Text><Text size="xs" c="dimmed">{progress.currentIndex}/{progress.totalCount}</Text></Group><Progress value={progress.totalCount ? progress.currentIndex / progress.totalCount * 100 : 5} animated aria-label={`EPUB書き出し ${progress.currentIndex}/${progress.totalCount}`} /><Text size="xs" c="dimmed">{progress.message}</Text></Stack>}
-                  {result && <ExportResult result={result} outputDir={form.values.outputDir} runtime={runtime} />}
+                  {result && <ExportResult result={result} outputDir={form.values.outputDir} nativeActions={nativeActions} />}
                   <Button type="submit" size="lg" leftSection={<Icons.epub size={IconSize.action} />} loading={exportMutation.isPending} disabled={!works.length}>{works.length}冊を書き出す</Button>
                 </Stack>
               </Card>
@@ -264,7 +253,7 @@ export default function EpubPage() {
  * Every exported book is opened again and checked, because a file that a reader
  * or Send to Kindle silently refuses looks exactly like a successful export.
  */
-function ExportResult({ result, outputDir, runtime }: { result: ExportBatchResult; outputDir: string; runtime: boolean }) {
+function ExportResult({ result, outputDir, nativeActions }: { result: ExportBatchResult; outputDir: string; nativeActions: boolean }) {
   const failed = result.failedCount > 0 || result.invalidCount > 0;
   const clean = !result.canceled && !failed && !result.issues.length;
   const openOutput = async () => {
@@ -289,7 +278,7 @@ function ExportResult({ result, outputDir, runtime }: { result: ExportBatchResul
             </ScrollArea.Autosize>
           </Box>
         )}
-        {outputDir && result.successCount > 0 && <Button size="xs" variant="light" w="fit-content" leftSection={<Icons.openFolder size={IconSize.inline} />} disabled={!runtime} onClick={() => { void openOutput(); }}>出力先を開く</Button>}
+        {outputDir && result.successCount > 0 && <Button size="xs" variant="light" w="fit-content" leftSection={<Icons.openFolder size={IconSize.inline} />} disabled={!nativeActions} onClick={() => { void openOutput(); }}>出力先を開く</Button>}
       </Stack>
     </Alert>
   );

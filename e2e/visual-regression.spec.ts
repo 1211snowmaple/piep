@@ -176,6 +176,22 @@ test("work detail keeps a stable layout", async ({ page }, testInfo) => {
   await expect(page).toHaveScreenshot("work.png", { fullPage: true });
 });
 
+test("EPUB template studio keeps a stable layout", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "テンプレートの基準は各幅と明暗の 100dpi で確認する");
+  await page.goto("/#/epub/templates");
+  await expect(page.getByRole("heading", { name: "テンプレートスタジオ" })).toBeVisible();
+  const picker = page.getByRole("combobox", { name: "プレビューに使う作品" });
+  await expect(picker).toBeEnabled();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("epub-templates.png", { fullPage: true });
+  if (testInfo.project.name === "900x600-light-100dpi") {
+    await picker.click();
+    await picker.fill("雨上がり");
+    await page.getByRole("option", { name: "雨上がりの図書室で" }).click();
+    await expect(page.frameLocator('iframe[title="作品情報のプレビュー"]').getByText("雨上がりの図書室で", { exact: true })).toBeVisible();
+  }
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
@@ -187,7 +203,6 @@ test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
     ["updates", "/#/updates", "新作・改稿"],
     ["epub", "/#/epub", "EPUB書き出し"],
-    ["epub-templates", "/#/epub/templates", "テンプレートスタジオ"],
   ] as const;
   for (const [name, route, visibleText] of routes) {
     await page.goto(route);
