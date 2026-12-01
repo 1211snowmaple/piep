@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type { PageWorkCandidate } from "@/features/browser/downloadCandidates";
 
@@ -10,7 +11,7 @@ interface EmbeddedBrowserBounds {
 }
 
 export function openEmbeddedBrowser(url: string, bounds: EmbeddedBrowserBounds): Promise<void> {
-  return invoke<void>("open_embedded_browser", { url, ...bounds, userAgent: bounds.userAgent });
+  return getIpc().invoke<void>("open_embedded_browser", { url, ...bounds, userAgent: bounds.userAgent });
 }
 
 /** Moves/resizes the child WebView without touching the page it is showing. */
@@ -27,11 +28,11 @@ export function setEmbeddedBrowserVisible(visible: boolean): Promise<boolean> {
 }
 
 export function navigateEmbeddedBrowser(url: string): Promise<void> {
-  return invoke<void>("navigate_embedded_browser", { url });
+  return getIpc().invoke<void>("navigate_embedded_browser", { url });
 }
 
 export function getEmbeddedBrowserUrl(): Promise<string> {
-  return invoke<string>("get_embedded_browser_url");
+  return getIpc().invoke<string>("get_embedded_browser_url");
 }
 
 export interface BrowserPageWorks {
@@ -42,7 +43,7 @@ export interface BrowserPageWorks {
 
 /** 表示中のページから、読み込まれている分の作品を読み取る。通信は増えない。 */
 export function readBrowserPageWorkCandidates(browser: "embedded" | "standalone", source: "pixiv" | "fanbox"): Promise<BrowserPageWorks> {
-  return invoke<BrowserPageWorks>("read_browser_page_work_candidates", { browser, source });
+  return getIpc().invoke<BrowserPageWorks>("read_browser_page_work_candidates", { browser, source });
 }
 
 export interface PageUserCandidate {
@@ -59,11 +60,11 @@ export interface BrowserPageUsers {
 
 /** 表示中のフォロー一覧から、読み込まれている分の作者を読み取る。通信は増えない。 */
 export function readBrowserPageUserCandidates(browser: "embedded" | "standalone", source: "pixiv" | "fanbox"): Promise<BrowserPageUsers> {
-  return invoke<BrowserPageUsers>("read_browser_page_user_candidates", { browser, source });
+  return getIpc().invoke<BrowserPageUsers>("read_browser_page_user_candidates", { browser, source });
 }
 
 export function destroyEmbeddedBrowser(): Promise<void> {
-  return invoke<void>("destroy_embedded_browser");
+  return getIpc().invoke<void>("destroy_embedded_browser");
 }
 
 export function goBackEmbeddedBrowser(): Promise<void> {
@@ -105,7 +106,7 @@ export function closeStandaloneBrowser(source: StandaloneBrowserOptions["source"
  * save workspace pick the handover back up after being remounted.
  */
 export function getStandaloneBrowserUrl(source: StandaloneBrowserOptions["source"]): Promise<string | null> {
-  return invoke<string | null>("get_standalone_browser_url", { source });
+  return getIpc().invoke<string | null>("get_standalone_browser_url", { source });
 }
 
 export interface StandaloneBrowserUrlEvent {

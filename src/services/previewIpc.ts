@@ -1,3 +1,5 @@
+import { demoBrowserUrl, demoBrowserUsers, demoBrowserWorks, demoFanboxCandidates, demoPixivCandidates, setDemoBrowserUrl } from "@/mocks/demoSavePreview";
+import { describeDownloadTarget } from "@/features/browser/downloadCandidates";
 import { demoEpubPreview, demoExportEpub, demoFileContent, demoFileKinds, demoFiles, demoTemplates } from "@/mocks/demoEpub";
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { searchDemoWorks } from "@/mocks/demoData";
@@ -94,6 +96,53 @@ export const previewIpc = {
         }
         break;
       case "sweep_collection_candidates": return structuredClone(collectionSweep) as T;
+      case "connection_status":
+        return { pixiv: { name: "見本の接続", webSession: true }, fanbox: { name: "見本の接続" } } as T;
+      case "destroy_embedded_browser":
+        setDemoBrowserUrl("");
+        return undefined as T;
+      case "open_embedded_browser":
+      case "navigate_embedded_browser":
+        if (args && "url" in args && typeof args.url === "string") {
+          setDemoBrowserUrl(args.url);
+          return undefined as T;
+        }
+        break;
+      case "get_embedded_browser_url":
+        return demoBrowserUrl() as T;
+      case "get_standalone_browser_url":
+        return null as T;
+      case "read_browser_page_work_candidates":
+      case "read_browser_page_user_candidates":
+        if (args && "source" in args && (args.source === "pixiv" || args.source === "fanbox")) {
+          return (command === "read_browser_page_work_candidates" ? demoBrowserWorks(args.source) : demoBrowserUsers(args.source)) as T;
+        }
+        break;
+      case "fetch_pixiv_novel_by_url":
+        if (args && "url" in args && typeof args.url === "string") {
+          const [work] = demoPixivCandidates("work", describeDownloadTarget(args.url).id);
+          if (!work) throw new Error("見本の作品が見つかりません");
+          return work as T;
+        }
+        break;
+      case "fetch_pixiv_series_novels":
+        if (args && "seriesId" in args && typeof args.seriesId === "string") return { items: demoPixivCandidates("series", args.seriesId), truncated: false } as T;
+        break;
+      case "fetch_pixiv_user_novels":
+        if (args && "userId" in args && typeof args.userId === "string") return { items: demoPixivCandidates("author", args.userId), truncated: false } as T;
+        break;
+      case "fetch_fanbox_post":
+        if (args && "postId" in args && typeof args.postId === "string") {
+          const [post] = demoFanboxCandidates("work", args.postId);
+          if (!post) throw new Error("見本の作品が見つかりません");
+          return { data: post, accountKey: "demo" } as T;
+        }
+        break;
+      case "fetch_fanbox_creator_posts":
+        if (args && "creatorId" in args && typeof args.creatorId === "string") {
+          return { data: { items: demoFanboxCandidates("author", args.creatorId), truncated: false }, accountKey: "demo" } as T;
+        }
+        break;
       case "shelf_work":
         if (work !== null) return structuredClone(demoShelfWork(work)) as T;
         break;

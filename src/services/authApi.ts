@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 
 /**
@@ -25,7 +26,7 @@ export interface ConnectionStatus {
 }
 
 export function getConnectionStatus(): Promise<ConnectionStatus> {
-  return invoke<ConnectionStatus>("connection_status");
+  return getIpc().invoke<ConnectionStatus>("connection_status");
 }
 
 export function loginPixivWebview(): Promise<ConnectionStatus> {

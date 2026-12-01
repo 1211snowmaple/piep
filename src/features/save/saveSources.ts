@@ -29,6 +29,7 @@ import type { SaveSource } from "./saveDraft";
 type CandidateFetcher = (id: string, url: string) => Promise<CandidateList<SidebarItem>>;
 
 interface SaveSourceProfile {
+  previewExampleUrl: string;
   /** 開いている一覧から読み取った候補の種類。 */
   pageType: Extract<SidebarDownloadType, "pixiv_page" | "fanbox_page">;
   /** 候補が無いときの案内に出す、対応しているページ。 */
@@ -53,6 +54,7 @@ const postRow = (post: FanboxPost) => row(post.id, post.title, post.user?.name, 
 
 export const SAVE_SOURCES: Record<SaveSource, SaveSourceProfile> = {
   pixiv: {
+    previewExampleUrl: "https://www.pixiv.net/novel/show.php?id=116041921",
     pageType: "pixiv_page",
     supportedPages: "小説、シリーズ、作者、一覧のページ",
     person: "作者",
@@ -87,6 +89,7 @@ export const SAVE_SOURCES: Record<SaveSource, SaveSourceProfile> = {
     },
   },
   fanbox: {
+    previewExampleUrl: "https://www.fanbox.cc/@mizu_atelier/posts/10483920",
     pageType: "fanbox_page",
     supportedPages: "投稿、クリエイター、一覧のページ",
     person: "クリエイター",

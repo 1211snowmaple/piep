@@ -71,7 +71,8 @@ import {
   type StandaloneBrowserClosedEvent,
   type StandaloneBrowserUrlEvent,
 } from "@/services/browserApi";
-import { isTauriRuntime, upsertUpdateTarget } from "@/services/dbApi";
+import { upsertUpdateTarget } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 import { loadSchedule } from "@/features/updates/updateSchedule";
 import { invalidateWorkSetViews } from "@/features/library/workSetInvalidation";
 import { subscribeTauriEvent } from "@/services/eventBus";
@@ -127,11 +128,11 @@ export default function SavePage() {
   const queryClient = useQueryClient();
   const [searchParams] = useAppSearchParams();
   const requestedUrl = searchParams.get("url");
-  const runtime = isTauriRuntime();
+  const nativeBrowser = !getIpc().isPreview;
   // Rust jobs keep running after this page unmounts. Read their shared state
   // when the page returns instead of relying only on this mount's saving flag.
   const operationJobs = useOperationJobs();
-  const updateJobs = useUpdateJobSummaries(runtime);
+  const updateJobs = useUpdateJobSummaries(nativeBrowser);
   const activeLocalSave = operationJobs.some(
     (job) => job.kind === "save" && ["queued", "running", "canceling"].includes(job.status),
   );
@@ -216,7 +217,7 @@ export default function SavePage() {
   }, [source]);
   const executeRef = useRef<() => void>(() => undefined);
 
-  useEmbeddedBrowserOverlay(browserViewportRef, runtime && !detached);
+  useEmbeddedBrowserOverlay(browserViewportRef, nativeBrowser && !detached);
 
   // 一行ごとの押し先。**毎回作り直さない。**
   //
@@ -247,7 +248,7 @@ export default function SavePage() {
 
   const readBounds = useCallback(() => {
     const element = browserViewportRef.current;
-    if (!runtime || !element) return null;
+    if (!element) return null;
     const rect = element.getBoundingClientRect();
     if (rect.width < 100 || rect.height < 100) return null;
     return {
@@ -256,7 +257,7 @@ export default function SavePage() {
       width: Math.round(rect.width),
       height: Math.round(rect.height),
     };
-  }, [runtime]);
+  }, []);
 
   const positionBrowser = useCallback(
     async (url: string) => {
@@ -318,119 +319,115 @@ export default function SavePage() {
       getProvider(source).homeUrl || "https://www.pixiv.net/";
     setCurrentUrl(home);
     setAddress(home);
-    if (runtime) {
-      const sourceChanged = initializedSourceRef.current !== source;
-      initializedSourceRef.current = source;
-      const initialize = async () => {
-        // Tear down the previous provider only after guarded navigation has
-        // committed. Destroying it in switchSource leaves this page with a
-        // dead WebView when the user chooses to keep unsaved work.
-        if (sourceChanged)
-          await destroyEmbeddedBrowser().catch(() => undefined);
+    const sourceChanged = initializedSourceRef.current !== source;
+    initializedSourceRef.current = source;
+    const initialize = async () => {
+      // Tear down the previous provider only after guarded navigation has
+      // committed. Destroying it in switchSource leaves this page with a
+      // dead WebView when the user chooses to keep unsaved work.
+      if (sourceChanged)
+        await destroyEmbeddedBrowser().catch(() => undefined);
+      if (cancelled) return;
+      const connection = await getConnectionStatus();
+      if (cancelled) return;
+      setAuthConnected(Boolean(connection[source]));
+      // **大きいウィンドウは、この画面より長生きする。**
+      // 切り離したまま別の画面へ行くと、片付けで閉じるのは埋め込みだけで、
+      // 大きいウィンドウはそのまま残る。切り離していたという記憶は
+      // 画面と一緒に消えるので、戻ってきたときに埋め込みも開き、**同じ
+      // サイトが二つの窓に出ていた**。残っているなら、その状態を引き継ぐ。
+      const otherSource: SaveSource = source === "pixiv" ? "fanbox" : "pixiv";
+      const [standing, otherStanding] = await Promise.all([
+        getStandaloneBrowserUrl(source).catch(() => null),
+        getStandaloneBrowserUrl(otherSource).catch(() => null),
+      ]);
+      if (cancelled) return;
+      if (standing) {
+        // 「アプリ内で開く」はこの query に行き先を載せて Save 画面へ来る。
+        // 大きいウィンドウを引き継ぐだけでは、その行き先を捨てて以前のページを
+        // 表示し続けてしまう。いま表示を担っている大きいウィンドウへ渡す。
+        let adoptedUrl = standing;
+        if (requestedUrl && requestedUrl !== standing) {
+          await openStandaloneBrowser(requestedUrl, { source });
+          adoptedUrl = requestedUrl;
+        }
         if (cancelled) return;
-        const connection = await getConnectionStatus();
-        if (cancelled) return;
-        setAuthConnected(Boolean(connection[source]));
-        // **大きいウィンドウは、この画面より長生きする。**
-        // 切り離したまま別の画面へ行くと、片付けで閉じるのは埋め込みだけで、
-        // 大きいウィンドウはそのまま残る。切り離していたという記憶は
-        // 画面と一緒に消えるので、戻ってきたときに埋め込みも開き、**同じ
-        // サイトが二つの窓に出ていた**。残っているなら、その状態を引き継ぐ。
-        const otherSource: SaveSource = source === "pixiv" ? "fanbox" : "pixiv";
-        const [standing, otherStanding] = await Promise.all([
-          getStandaloneBrowserUrl(source).catch(() => null),
-          getStandaloneBrowserUrl(otherSource).catch(() => null),
-        ]);
-        if (cancelled) return;
-        if (standing) {
-          // 「アプリ内で開く」はこの query に行き先を載せて Save 画面へ来る。
-          // 大きいウィンドウを引き継ぐだけでは、その行き先を捨てて以前のページを
-          // 表示し続けてしまう。いま表示を担っている大きいウィンドウへ渡す。
-          let adoptedUrl = standing;
-          if (requestedUrl && requestedUrl !== standing) {
-            await openStandaloneBrowser(requestedUrl, { source });
-            adoptedUrl = requestedUrl;
-          }
-          if (cancelled) return;
-          detachedRef.current = true;
-          detachedSourceRef.current = source;
-          setDetached(true);
-          setCurrentUrl(adoptedUrl);
-          setAddress(adoptedUrl);
-          rememberVisit(adoptedUrl);
-          // A detached page must have a single renderer. This also clears an
-          // embedded view left behind by an interrupted previous mount.
-          await destroyEmbeddedBrowser().catch(() => undefined);
-          // Older builds allowed one large window per provider to remain on
-          // screen. Collapse that stale state back to the single workspace.
-          if (otherStanding)
-            await closeStandaloneBrowser(otherSource).catch(() => undefined);
+        detachedRef.current = true;
+        detachedSourceRef.current = source;
+        setDetached(true);
+        setCurrentUrl(adoptedUrl);
+        setAddress(adoptedUrl);
+        rememberVisit(adoptedUrl);
+        // A detached page must have a single renderer. This also clears an
+        // embedded view left behind by an interrupted previous mount.
+        await destroyEmbeddedBrowser().catch(() => undefined);
+        // Older builds allowed one large window per provider to remain on
+        // screen. Collapse that stale state back to the single workspace.
+        if (otherStanding)
+          await closeStandaloneBrowser(otherSource).catch(() => undefined);
+        return;
+      }
+      const previousDetachedSource =
+        detachedSourceRef.current && detachedSourceRef.current !== source
+          ? detachedSourceRef.current
+          : otherStanding
+            ? otherSource
+            : null;
+      if (previousDetachedSource) {
+        await openStandaloneBrowser(home, { source });
+        // Opening a native WebView cannot be cancelled. If another switch
+        // overtook this one, remove the stale window before its successor.
+        if (cancelled) {
+          await closeStandaloneBrowser(source).catch(() => undefined);
           return;
         }
-        const previousDetachedSource =
-          detachedSourceRef.current && detachedSourceRef.current !== source
-            ? detachedSourceRef.current
-            : otherStanding
-              ? otherSource
-              : null;
-        if (previousDetachedSource) {
-          await openStandaloneBrowser(home, { source });
-          // Opening a native WebView cannot be cancelled. If another switch
-          // overtook this one, remove the stale window before its successor.
-          if (cancelled) {
-            await closeStandaloneBrowser(source).catch(() => undefined);
-            return;
-          }
-          detachedRef.current = true;
-          detachedSourceRef.current = source;
-          setDetached(true);
-          setCurrentUrl(home);
-          setAddress(home);
-          rememberVisit(home);
-          await destroyEmbeddedBrowser().catch(() => undefined);
-          await closeStandaloneBrowser(previousDetachedSource).catch(
-            () => undefined,
-          );
-          return;
-        }
-        detachedRef.current = false;
-        detachedSourceRef.current = null;
-        setDetached(false);
-        await positionBrowser(home);
-        // `openEmbeddedBrowser` itself cannot be cancelled. If this task became
-        // stale while IPC was in flight, tear down its late result before the
-        // serialized current-provider task proceeds.
-        if (cancelled) await destroyEmbeddedBrowser().catch(() => undefined);
-      };
-      const queued = browserInitQueueRef.current.then(async () => {
-        if (cancelled) return;
-        const readAfterOpening = consumeListRead(source);
-        await initialize();
-        // 今回の読み取り依頼は、開く窓が決まってから実行する。
-        if (!cancelled && readAfterOpening) readRequestedList(home);
-      });
-      browserInitQueueRef.current = queued.catch(() => undefined);
-      queued.catch((error) => {
-        if (cancelled) return;
-        setAuthConnected(false);
-        notifications.show({
-          color: "red",
-          title: "内蔵ブラウザを開けません",
-          message: errorMessage(error),
-        });
-      });
-    } else {
+        detachedRef.current = true;
+        detachedSourceRef.current = source;
+        setDetached(true);
+        setCurrentUrl(home);
+        setAddress(home);
+        rememberVisit(home);
+        await destroyEmbeddedBrowser().catch(() => undefined);
+        await closeStandaloneBrowser(previousDetachedSource).catch(
+          () => undefined,
+        );
+        return;
+      }
+      detachedRef.current = false;
+      detachedSourceRef.current = null;
+      setDetached(false);
+      await positionBrowser(home);
+      // `openEmbeddedBrowser` itself cannot be cancelled. If this task became
+      // stale while IPC was in flight, tear down its late result before the
+      // serialized current-provider task proceeds.
+      if (cancelled) await destroyEmbeddedBrowser().catch(() => undefined);
+    };
+    const queued = browserInitQueueRef.current.then(async () => {
+      if (cancelled) return;
+      const readAfterOpening = consumeListRead(source);
+      await initialize();
+      // 今回の読み取り依頼は、開く窓が決まってから実行する。
+      if (!cancelled && readAfterOpening) readRequestedList(home);
+    });
+    browserInitQueueRef.current = queued.catch(() => undefined);
+    queued.catch((error) => {
+      if (cancelled) return;
       setAuthConnected(false);
-    }
+      notifications.show({
+        color: "red",
+        title: "内蔵ブラウザを開けません",
+        message: errorMessage(error),
+      });
+    });
     return () => {
       cancelled = true;
       const browserUrl = currentUrlRef.current;
       updateSaveDraft(source, (current) => current.browserUrl === browserUrl
         ? current : { ...current, browserUrl });
     };
-  }, [positionBrowser, rememberVisit, requestedUrl, runtime, source]);
+  }, [positionBrowser, rememberVisit, requestedUrl, source]);
   useEffect(() => {
-    if (!runtime) return;
+    if (!nativeBrowser) return;
     const element = browserViewportRef.current;
     if (!element) return;
     // Bounds updates are coalesced to one per frame; a drag-resize otherwise
@@ -517,7 +514,7 @@ export default function SavePage() {
       // Leaving the workspace is a durable boundary; recreate it on return.
       destroyEmbeddedBrowser().catch(() => undefined);
     };
-  }, [rememberVisit, runtime, source, syncBrowserBounds]);
+  }, [rememberVisit, nativeBrowser, source, syncBrowserBounds]);
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
       if (saving) {
@@ -556,7 +553,7 @@ export default function SavePage() {
   const retryCount = items.filter(
     (item) => isPendingSave(item) && item.status === "failed",
   ).length;
-  const saveActionDisabled = !runtime || (!pendingCount && !unconfirmedJob) || activeJob || analyzing || checkingSaveResult;
+  const saveActionDisabled = !nativeBrowser || (!pendingCount && !unconfirmedJob) || activeJob || analyzing || checkingSaveResult;
   const saveActionLabel = activeJob && !saving
     ? "保存・更新の処理中です"
     : checkingSaveResult
@@ -594,7 +591,6 @@ export default function SavePage() {
     const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     setCurrentUrl(normalized);
     setAddress(normalized);
-    if (!runtime) return;
     // The address bar always drives whichever browser currently holds the
     // session, so it keeps working after the handover.
     if (detachedRef.current) {
@@ -639,7 +635,7 @@ export default function SavePage() {
   };
   const openSourceInWindow = async () => {
     try {
-      if (!runtime) {
+      if (!nativeBrowser) {
         window.open(currentUrl, "_blank", "noopener,noreferrer");
         return;
       }
@@ -677,7 +673,7 @@ export default function SavePage() {
       detachedRef.current = false;
       detachedSourceRef.current = null;
       setDetached(false);
-      if (!runtime) return;
+      if (!nativeBrowser) return;
       appliedBoundsRef.current = "";
       // Detaching deliberately destroys the child renderer, so attempting a
       // navigate first is a guaranteed failed IPC round-trip. Recreate it
@@ -686,7 +682,7 @@ export default function SavePage() {
       await setEmbeddedBrowserVisible(true).catch(() => undefined);
       syncBrowserBounds();
     },
-    [positionBrowser, runtime, syncBrowserBounds],
+    [positionBrowser, nativeBrowser, syncBrowserBounds],
   );
 
   const returnToApp = async () => {
@@ -765,11 +761,6 @@ export default function SavePage() {
     setCandidateWidth(Math.round(Math.max(260, Math.min(maxWidth, next))));
   };
   const analyze = async (analysisUrl = currentUrl, opened = false) => {
-    if (!runtime)
-      return notifications.show({
-        color: "piep",
-        message: "候補の取得はデスクトップアプリで使えます",
-      });
     const described = describeDownloadTarget(analysisUrl);
     const fetcher = profile.targets[described.kind];
     const target = fetcher ? described.kind : "unsupported";
@@ -997,7 +988,7 @@ export default function SavePage() {
     // 保存できたものを取り直しに行くことではない - 監視中の作品は
     // 保存済みでも取り直す作りなので、素通しにすると本当に再取得される。
     const previousJob = readSaveDraft(source).unconfirmedJob;
-    if ((!pendingCount && !previousJob) || !runtime || savingRef.current || activeJob || analyzingRef.current)
+    if ((!pendingCount && !previousJob) || !nativeBrowser || savingRef.current || activeJob || analyzingRef.current)
       return;
     if (!authConnected)
       return notifications.show({
@@ -1221,7 +1212,7 @@ export default function SavePage() {
                   variant="subtle"
                   color="gray"
                   aria-label="ブラウザで戻る"
-                  disabled={!runtime || detached}
+                  disabled={!nativeBrowser || detached}
                   onClick={() => goBackEmbeddedBrowser()}
                 >
                   <Icons.back size={IconSize.action} />
@@ -1232,7 +1223,7 @@ export default function SavePage() {
                   variant="subtle"
                   color="gray"
                   aria-label="ブラウザで進む"
-                  disabled={!runtime || detached}
+                  disabled={!nativeBrowser || detached}
                   onClick={() => goForwardEmbeddedBrowser()}
                 >
                   <Icons.forward size={IconSize.action} />
@@ -1243,7 +1234,7 @@ export default function SavePage() {
                   variant="subtle"
                   color="gray"
                   aria-label="ページを再読み込み"
-                  disabled={!runtime || detached}
+                  disabled={!nativeBrowser || detached}
                   onClick={() => reloadEmbeddedBrowser()}
                 >
                   <Icons.retry size={IconSize.action} />
@@ -1361,7 +1352,7 @@ export default function SavePage() {
             className="browser-viewport"
             data-detached={detached || undefined}
           >
-            {runtime && detached && (
+            {nativeBrowser && detached && (
               <Stack
                 align="center"
                 justify="center"
@@ -1401,7 +1392,7 @@ export default function SavePage() {
                 </Group>
               </Stack>
             )}
-            {!runtime && (
+            {!nativeBrowser && (
               <Stack
                 align="center"
                 justify="center"
@@ -1414,9 +1405,11 @@ export default function SavePage() {
                 </ThemeIcon>
                 <Title order={3}>内蔵ブラウザ</Title>
                 <Text size="sm" c="dimmed" maw={430}>
-                  Tauriアプリでは、この領域に{getProvider(source).label}
-                  が表示されます。ページを移動して右側の「候補を取得」を押します。
+                  見本のページで保存候補の表示を試せます。取得元の閲覧と作品の保存はデスクトップアプリで利用できます。
                 </Text>
+                <Button variant="light" onClick={() => void navigateBrowser(SAVE_SOURCES[source].previewExampleUrl)}>
+                  見本のページを開く
+                </Button>
                 <Button
                   component="a"
                   href={getProvider(source).homeUrl!}
@@ -1476,7 +1469,7 @@ export default function SavePage() {
                 color={analysisStale ? "yellow" : "piep"}
                 size="lg"
                 loading={analyzing}
-                disabled={!runtime || saving || !canAnalyze}
+                disabled={saving || !canAnalyze}
                 aria-label={analyzeLabel}
                 onClick={() => analyze()}
               >
@@ -1630,7 +1623,7 @@ export default function SavePage() {
                     )
                   }
                   loading={analyzing}
-                  disabled={!runtime || saving || !canAnalyze}
+                  disabled={saving || !canAnalyze}
                   onClick={() => analyze()}
                 >
                   {analyzeLabel}
