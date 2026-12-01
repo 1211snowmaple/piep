@@ -57,7 +57,7 @@ function join(directory: string, name: string): string {
 export function ShelfBackupCard({ runtime, busy }: { runtime: boolean; busy: boolean }) {
   const queryClient = useQueryClient();
   const [review, setReview] = useState<ShelfBackupInspection | null>(null);
-  const state = useQuery({ queryKey: ["shelf-restore-state"], queryFn: shelfRestoreState, enabled: runtime });
+  const state = useQuery({ queryKey: ["shelf-restore-state"], queryFn: shelfRestoreState });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["shelf-restore-state"] });
 
   const backup = useMutation({

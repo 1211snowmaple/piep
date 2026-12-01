@@ -1,9 +1,9 @@
 import { Alert, Button, Group, Text } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
-import { isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 
 export function RuntimeNotice() {
-  if (isTauriRuntime()) return null;
+  if (!getIpc().isPreview) return null;
   return (
     <Alert color="piep" variant="light" icon={<Icons.desktopApp size={IconSize.nav} />} title="ブラウザプレビュー">
       <Group justify="space-between" align="center" wrap="wrap">

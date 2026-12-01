@@ -173,13 +173,13 @@ export interface PdfPageImage {
 
 export function getAssetUrl(path: string | null | undefined): string | null {
   if (!path) return null;
+  if (/^shelf:[0-9a-f]{64}$/.test(path)) return getIpc().libraryFileUrl(path.slice(6));
   if (!isTauriRuntime()) {
     // ブラウザプレビューのデモデータだけは埋め込み画像や公開ダミー画像を使う。
     return path.startsWith("data:") || path.startsWith("http://") || path.startsWith("https://")
       ? path
       : null;
   }
-  if (/^shelf:[0-9a-f]{64}$/.test(path)) return convertFileSrc(path.slice(6), "piep-library");
   // native の値はローカル管理ファイルだけ。DBやimportにURLが紛れ込んでも、棚を
   // 開いただけで外部へ画像requestを送らない。
   if (/^(?:data|https?|asset):/i.test(path)) return null;

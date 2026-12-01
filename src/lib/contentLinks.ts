@@ -3,7 +3,6 @@ import type { MouseEvent } from "react";
 import { useAppNavigate } from "@/app/router";
 import { contentLinkTarget, normalizeContentLinkUrl } from "@shared/contentLinkTarget";
 import type { ContentLinkTarget } from "@shared/contentLinkTarget";
-import { isTauriRuntime } from "@/services/dbApi";
 import { shelfEntity, shelfFindWork } from "@/services/shelfApi";
 import { openExternalUrl } from "@/services/openerApi";
 
@@ -101,9 +100,8 @@ export function useContentLinkNavigation(options: {
     const raw = anchor.dataset.contentHref ?? anchor.href;
     if (!raw) return;
     event.preventDefault();
-    const runtime = isTauriRuntime();
     const target = contentLinkTarget(raw);
-    if (target && runtime) {
+    if (target) {
       const workRoute = workRouteRef.current ?? ((id: number | string) => `/works/${id}`);
       const path = await resolveInApp(target, workRoute);
       if (path) {
@@ -113,7 +111,7 @@ export function useContentLinkNavigation(options: {
     }
     const external = normalizeContentLinkUrl(raw);
     if (!/^https?:/i.test(external)) return;
-    if (runtime) await openExternalUrl(external); else window.open(external, "_blank", "noopener,noreferrer");
+    await openExternalUrl(external);
   }, [navigate]);
 }
 
@@ -133,7 +131,7 @@ export function useLibraryLinkMarks(
 ): void {
   useEffect(() => {
     const root = container.current;
-    if (!root || !isTauriRuntime()) return;
+    if (!root) return;
     let cancelled = false;
     const anchors = [...root.querySelectorAll<HTMLAnchorElement>("a[href], a[data-content-href]")];
     const pending = new Map<string, HTMLAnchorElement[]>();

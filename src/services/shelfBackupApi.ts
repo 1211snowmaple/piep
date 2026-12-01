@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type { ReimportOutcome } from "@/services/dbApi";
 
@@ -86,7 +87,7 @@ export function shelfReimportFolders(): Promise<ReimportOutcome> {
 
 /** 予約した復元と、前回の入れ替えの結果。 */
 export function shelfRestoreState(): Promise<ShelfRestoreState> {
-  return invoke<ShelfRestoreState>("shelf_restore_state");
+  return getIpc().invoke<ShelfRestoreState>("shelf_restore_state");
 }
 
 /** 予約した復元を取り消す。取り消すものが無ければ偽。 */

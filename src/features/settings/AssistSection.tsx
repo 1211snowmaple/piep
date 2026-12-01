@@ -43,7 +43,8 @@ import {
   type DiscoveredEngine,
   type TrialResult,
 } from "@/services/assistApi";
-import { getSearchIndexStatus, isTauriRuntime } from "@/services/dbApi";
+import { getSearchIndexStatus } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 import { setSemanticSearchEnabled, startSearchRebuildIndex } from "@/services/searchApi";
 
 /**
@@ -74,7 +75,7 @@ const FEATURE_SENDS: Record<AssistFeatureId, { summary: string; title: boolean; 
  * 保存する前に**実際に何が返るのか**を見せる。
  */
 export function AssistSection() {
-  const runtime = isTauriRuntime();
+  const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<AssistSettings>(DEFAULT_ASSIST_SETTINGS);
   const [semanticEnabled, setSemanticEnabled] = useState(false);
@@ -87,7 +88,6 @@ export function AssistSection() {
   const semanticStatusQuery = useQuery({
     queryKey: ["search-index-status"],
     queryFn: getSearchIndexStatus,
-    enabled: runtime,
   });
   useEffect(() => {
     if (settingsQuery.data) setDraft(settingsQuery.data);

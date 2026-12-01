@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 
 export interface ServerDevice {
@@ -73,7 +74,7 @@ export interface ServerPairing {
   expiresInSeconds: number;
 }
 
-export const serverStatus = () => invoke<DesktopServerStatus>("server_status");
+export const serverStatus = () => getIpc().invoke<DesktopServerStatus>("server_status");
 export const serverCreateReaderPairing = () => invoke<ServerPairing>("server_create_reader_pairing");
 export const serverRemoteDevices = () => invoke<ServerDevice[]>("server_list_remote_devices");
 /** 単独サーバーの携帯に、棚を読む許可を付け外しする。 */

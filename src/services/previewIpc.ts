@@ -1,3 +1,4 @@
+import { demoAdvancedSettings, demoIndexStatus, demoServerStatus, updateDemoAdvancedSettings } from "@/mocks/demoSettings";
 import { demoShelfSearch } from "@/mocks/demoShelfSearch";
 import { demoEntities, demoEntityCollections, demoEntityHead, demoEntityTags, demoPersonSeries } from "@/mocks/demoShelfEntities";
 import type { SearchSuggestion } from "@/types/library";
@@ -7,7 +8,7 @@ import { demoBrowserUrl, demoBrowserUsers, demoBrowserWorks, demoFanboxCandidate
 import { describeDownloadTarget } from "@/features/browser/downloadCandidates";
 import { demoEpubPreview, demoExportEpub, demoFileContent, demoFileKinds, demoFiles, demoTemplates } from "@/mocks/demoEpub";
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { demoFacets, demoWorks } from "@/mocks/demoData";
+import { demoDashboard, demoFacets, demoWorks } from "@/mocks/demoData";
 import { demoLibraryFileUrl, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
 import { demoShelfDocument, demoShelfEditor, demoShelfMedia, demoShelfRevision, demoShelfWork } from "@/mocks/demoShelfWorks";
 import type { CollectionSweepResult } from "@/types/collections";
@@ -60,6 +61,8 @@ const collectionSweep = {
 
 const collectionSummaries = demoShelfCollections.map(({ members: _members, ...summary }) => summary);
 
+const { recentWorks: _recentWorks, ...dashboard } = demoDashboard;
+
 export const previewIpc = {
   isPreview: true,
   async openExternalUrl(url: string) {
@@ -74,8 +77,22 @@ export const previewIpc = {
     switch (command) {
       case "shelf_status": return { state: "ready", path: "C:\\Users\\preview\\AppData\\Roaming\\io.github.u1211snowmaple.piep\\library" } as T;
       case "list_saved_searches": return [] as T;
+      case "shelf_dashboard":
+        return structuredClone(dashboard) as T;
+      case "shelf_search_index_status":
       case "get_search_index_status":
-        return structuredClone(diagnostics.searchIndex) as T;
+        return structuredClone(demoIndexStatus) as T;
+      case "shelf_counts":
+        return { total: 1284, favorite: 84, watched: 7, reading: 12, revised: 3 } as T;
+      case "shelf_restore_state":
+        return { pending: null, last: null } as T;
+      case "server_status":
+        return structuredClone(demoServerStatus) as T;
+      case "settings_advanced_get":
+        return demoAdvancedSettings() as T;
+      case "settings_advanced_save":
+        if (args && "values" in args) return updateDemoAdvancedSettings(args.values as Record<string, number>) as T;
+        break;
       case "shelf_filter_facets":
         return structuredClone(demoFacets) as T;
       case "shelf_search_filter_facets":

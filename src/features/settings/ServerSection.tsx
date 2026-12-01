@@ -66,7 +66,6 @@ export function ServerSection({ runtime }: { runtime: boolean }) {
   const status = useQuery({
     queryKey: STATUS_KEY,
     queryFn: serverStatus,
-    enabled: runtime,
     refetchInterval: (query) => (query.state.data?.send.running ? 1_000 : 5_000),
   });
   const [problem, setProblem] = useState<string | null>(null);
@@ -103,9 +102,9 @@ export function ServerSection({ runtime }: { runtime: boolean }) {
         {!runtime && <Alert color="blue">サーバーの操作はデスクトップアプリで利用できます。</Alert>}
         {problem && <Alert color="red" title="操作できませんでした" withCloseButton onClose={() => setProblem(null)}>{problem}</Alert>}
         {status.error && <Alert color="red" title="サーバーの状態を確認できません">{errorMessage(status.error)}</Alert>}
-        {runtime && cardProps && (cardProps.status.remote
+        {cardProps && (cardProps.status.remote
           ? <ConnectedRemote {...cardProps} />
-          : <ConnectRemoteCard {...cardProps} />)}
+          : <ConnectRemoteCard {...cardProps} readOnly={!runtime} />)}
       </div>
     </div>
   );
@@ -441,7 +440,7 @@ function ExternalLink({ url, children }: { url: string; children: ReactNode }) {
   return <Anchor size="sm" component="button" type="button" onClick={() => void openExternalUrl(url)}>{children}</Anchor>;
 }
 
-function ConnectRemoteCard({ status, pending, active, perform }: CardProps) {
+function ConnectRemoteCard({ status, pending, active, perform, readOnly }: CardProps & { readOnly: boolean }) {
   const [text, setText] = useState("");
   const settingsUnreadable = status.connectionIssue === "settingsUnreadable";
   return (
@@ -467,9 +466,9 @@ function ConnectRemoteCard({ status, pending, active, perform }: CardProps) {
                 ? "保存した接続設定を読み込めませんでした。サーバーを登録し直してください。"
                 : "導入の最後に表示されます。一度だけ使えます。"}
             </Text>
-            <Textarea aria-label="管理者用の登録文字列" placeholder="登録文字列を貼り付け" autosize minRows={2} maxRows={5} value={text} onChange={(event) => setText(event.currentTarget.value)} />
+            <Textarea disabled={readOnly} aria-label="管理者用の登録文字列" placeholder="登録文字列を貼り付け" autosize minRows={2} maxRows={5} value={text} onChange={(event) => setText(event.currentTarget.value)} />
             <Group justify="flex-end" mt="sm">
-              <Button disabled={!text.trim() || pending} loading={active === "connect"} onClick={() => void perform(async () => { const next = await serverConnectRemote(text); setText(""); return next; }, "connect")}>接続</Button>
+              <Button disabled={readOnly || !text.trim() || pending} loading={active === "connect"} onClick={() => void perform(async () => { const next = await serverConnectRemote(text); setText(""); return next; }, "connect")}>接続</Button>
             </Group>
           </div>
         </div>
