@@ -234,7 +234,7 @@ export function shelfSearch(search: ShelfTextSearch, query: ShelfListQuery, pers
 export function shelfSearchSuggest(text: string, limit = 8): Promise<SearchSuggestResult> {
   const trimmed = text.trim();
   if (!trimmed) return Promise.resolve({ items: [] });
-  return invoke<SearchSuggestResult>("shelf_search_suggest", { text: trimmed, limit });
+  return getIpc().invoke<SearchSuggestResult>("shelf_search_suggest", { text: trimmed, limit });
 }
 
 export function shelfDecorations(text: string, matches: ShelfMatch[]): Promise<ShelfDecoration[]> {
@@ -442,17 +442,17 @@ type ShelfSeriesSort =
 
 /** 取得元の ID から作者・シリーズの頭を引く。棚に無ければ null。 */
 export function shelfEntity(kind: "person" | "series", provider: string, key: string): Promise<ShelfEntityHead | null> {
-  return invoke<ShelfEntityHead | null>("shelf_entity", { kind, provider, key });
+  return getIpc().invoke<ShelfEntityHead | null>("shelf_entity", { kind, provider, key });
 }
 
 /** 取得元と作品の番号から、棚に載っている作品を引く（本文のリンクの宛先）。無ければ null。 */
 export function shelfFindWork(provider: string, key: string): Promise<{ id: string; title: string } | null> {
-  return invoke<{ id: string; title: string } | null>("shelf_find_work", { provider, key });
+  return getIpc().invoke<{ id: string; title: string } | null>("shelf_find_work", { provider, key });
 }
 
 /** 作者・シリーズの作品に付いたタグ。多い順。 */
 export function shelfEntityTags(kind: "person" | "series", entity: string, limit = 200): Promise<ShelfTagCount[]> {
-  return invoke<ShelfTagCount[]>("shelf_entity_tags", { kind, entity, limit });
+  return getIpc().invoke<ShelfTagCount[]>("shelf_entity_tags", { kind, entity, limit });
 }
 
 /** 作者の作品が属するシリーズの一ページ。`order` を省くと鍵ごとの既定の向き。 */
@@ -460,7 +460,7 @@ export function shelfPersonSeries(
   person: string,
   options: { query?: string | null; sort?: ShelfSeriesSort | null; order?: "asc" | "desc" | null; offset?: number | null; limit: number },
 ): Promise<ShelfSeriesFacetPage> {
-  return invoke<ShelfSeriesFacetPage>("shelf_person_series", {
+  return getIpc().invoke<ShelfSeriesFacetPage>("shelf_person_series", {
     person,
     query: options.query ?? null,
     sort: options.sort ?? null,
@@ -525,7 +525,7 @@ export function shelfEntities(
     limit: number;
   },
 ): Promise<ShelfEntityListPage> {
-  return invoke<ShelfEntityListPage>("shelf_entities", {
+  return getIpc().invoke<ShelfEntityListPage>("shelf_entities", {
     kind,
     query: options.query ?? null,
     filter: options.filter,
@@ -569,7 +569,7 @@ export interface ShelfCollectionSummary {
 
 /** 作者・シリーズの作品を一つでも含むコレクション。最後に変えた順。 */
 export function shelfEntityCollections(kind: "person" | "series", entity: string): Promise<ShelfCollectionSummary[]> {
-  return invoke<ShelfCollectionSummary[]>("shelf_entity_collections", { kind, entity });
+  return getIpc().invoke<ShelfCollectionSummary[]>("shelf_entity_collections", { kind, entity });
 }
 
 /** 作品の入ったコレクション（作品の画面の「コレクションに追加」）。 */
@@ -723,5 +723,5 @@ export function shelfEditCollection(id: string, change: ShelfCollectionChange): 
 
 /** 作者・シリーズの今の版を作った取得元の応答（画面の「保存データ」）。 */
 export function shelfEntityOriginal(entity: string, snapshot: string): Promise<string | null> {
-  return invoke<string | null>("shelf_entity_original", { entity, snapshot });
+  return getIpc().invoke<string | null>("shelf_entity_original", { entity, snapshot });
 }

@@ -1,3 +1,4 @@
+import { getIpc } from "@/services/ipc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import {
@@ -47,19 +48,15 @@ import { VirtualizedEntityGrid } from "@/features/library/VirtualizedEntityGrid"
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
 import { externalBrand, ExternalServiceMark, getProvider, ProviderMark, sourceUrl } from "@/lib/providers";
-import { errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
+import { errorMessage, formatDate, formatFreshness, formatNumber } from "@/lib/format";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
-import { demoFacets, searchDemoWorks } from "@/mocks/demoData";
 import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
 import { openSingleDialog } from "@/services/dialogApi";
 import { AuthorAssist } from "@/features/assist/AuthorAssist";
 import { CollectionCard } from "@/features/collections/CollectionCard";
 import { sortCollections } from "@/features/collections/CollectionsPanel";
-import type { WorkCollectionSummary } from "@/types/collections";
 import {
-  getAssetUrl,
   getUpdateTarget,
-  isTauriRuntime,
   refreshEntityProfile,
   upsertUpdateTarget,
 } from "@/services/dbApi";
@@ -90,7 +87,7 @@ import {
   type SortOption,
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
-import type { EntityFacet, EntitySortBy, EntityVersion, FacetCount, LibrarySortBy, LibrarySortOrder, ShelfEntry, PersonEntry, SeriesEntry, UpdateTarget } from "@/types/library";
+import type { EntityFacet, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, ShelfEntry, PersonEntry, SeriesEntry, UpdateTarget } from "@/types/library";
 
 /**
  * Every option says both what it sorts by and which way round.
@@ -116,10 +113,9 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const key = sourceKey;
   const navigate = useAppNavigate();
   const returnTo = useReturnTo();
-  const runtime = isTauriRuntime();
+  const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
   // アプリでは棚から、ブラウザのプレビューでは見本から出す。
-  const previewMode = !runtime;
   const [urlParams, setUrlParams] = useAppSearchParams();
   const tab = parseEntityTab(urlParams.get("tab"), kind);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -215,7 +211,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   // only offered once an ordering has been chosen.
   const searchingByRelevance = Boolean(workQuery) && sortBy === "relevance";
   // 棚の一覧は続きの位置で読み進めるだけで、ページ番号は持たない（ライブラリの一覧と同じ）。
-  const numberedPages = pagingMode === "pages" && !searchingByRelevance && !runtime;
+  const numberedPages = pagingMode === "pages" && !searchingByRelevance;
   const {
     page: pageParam,
     maxPage: maxDirectPage,
@@ -250,51 +246,28 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       if (!head) throw new Error(kind === "person" ? "棚にこの作者はいません" : "棚にこのシリーズはありません");
       return head;
     },
-    enabled: runtime,
   });
-  const shelfId = runtime ? shelfHead.data?.id ?? null : null;
+  const shelfId = shelfHead.data?.id ?? null;
   const shelfEntityEntry = useMemo(
     () => shelfHead.data ? (kind === "person" ? shelfPersonEntry(shelfHead.data) : shelfSeriesEntry(shelfHead.data)) : undefined,
     [kind, shelfHead.data],
   );
-  const previewEntity = useQuery({
-    queryKey: ["entity", kind, source, key],
-    enabled: previewMode,
-    queryFn: async (): Promise<PersonEntry | SeriesEntry> => {
-      const facet = (kind === "person" ? demoFacets.authorEntities : demoFacets.series).find((item) => item.source === source && item.sourceKey === key) ?? (kind === "person" ? demoFacets.authorEntities[0] : demoFacets.series[0]);
-      const common = { id: 1, source: facet.source, sourceKey: facet.sourceKey, coverPath: null, description: facet.description ?? null, contentHash: null, currentVersion: 2, lastCheckedAt: new Date().toISOString(), lastFetchedAt: new Date().toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), workCount: facet.count };
-      // 外部サービスの印が並ぶ帯は、プレビューでも空だった。印の描き方が
-      // 崩れても画面で気づけないので、代表的な行き先を持たせておく。
-      const demoLinks = JSON.stringify([
-        "https://www.pixiv.net/users/8001234",
-        "https://aoba-shiori.fanbox.cc/",
-        "https://x.com/aoba_shiori",
-        "https://skeb.jp/@aoba_shiori",
-        "https://ci-en.dlsite.com/creator/8001",
-      ]);
-      return kind === "person" ? { ...common, displayName: facet.displayName, iconPath: null, linksJson: demoLinks } : { ...common, title: facet.displayName, isConcluded: false, publishedContentCount: facet.count + 2 };
-    },
-  });
-  const entity = runtime
-    ? { data: shelfEntityEntry, isLoading: shelfHead.isLoading, error: shelfHead.error, refetch: shelfHead.refetch }
-    : previewEntity;
-  // 棚の画像はファイルの識別子。見本の画像はパスから URL に直す。
-  const assetUrl = (path: string | null | undefined) => runtime ? shelfFileUrl(path) : getAssetUrl(path);
+  const entity = { data: shelfEntityEntry, isLoading: shelfHead.isLoading, error: shelfHead.error, refetch: shelfHead.refetch };
+  const assetUrl = shelfFileUrl;
   // Prolific authors have more works than any single request should return, so
   // this pages through them instead of silently stopping at a fixed slab.
   const works = useInfiniteQuery({
     ...boundedInfiniteListOptions,
-    queryKey: ["entity-works", kind, source, key, workQuery, activeTags, sortBy, sortOrder, pageSize, numberedPages ? pageParam : 0, shelfId ?? "preview"],
-    queryFn: ({ pageParam: cursor }): Promise<{ items: ShelfEntry[]; nextCursor: string | null; totalEstimate: number | null }> => shelfId
-      ? searchShelf({
+    queryKey: ["entity-works", kind, source, key, workQuery, activeTags, sortBy, sortOrder, pageSize, numberedPages ? pageParam : 0, shelfId],
+    queryFn: ({ pageParam: cursor }): Promise<{ items: ShelfEntry[]; nextCursor: string | null; totalEstimate: number | null }> => searchShelf({
         text: workQuery || null,
         tagsInclude: activeTags.length ? activeTags : null,
         limit: pageSize,
         cursor,
+        offset: numberedPages ? (pageParam - 1) * pageSize : null,
         sortBy,
         sortOrder,
-      }, kind === "person" ? { person: shelfId } : { series: shelfId })
-      : Promise.resolve(searchDemoWorks(workQuery, source)),
+      }, kind === "person" ? { person: shelfId } : { series: shelfId }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage, allPages) => {
       const cursor = lastPage.items.length ? lastPage.nextCursor : null;
@@ -305,7 +278,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     // which is what dropped the reader at the top of the profile on every page
     // change. Holding the previous page keeps the geometry still.
     placeholderData: keepPreviousData,
-    enabled: tab === "works" && (previewMode || Boolean(shelfId)),
+    enabled: tab === "works" && Boolean(shelfId),
   });
   // Series search has its own URL key: `q` already belongs to the works tab.
   // Keeping the two separate means following a filtered-series link does not
@@ -426,7 +399,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   // the same explicit in-memory safety stop used by other infinite listings.
   const authorSeries = useInfiniteQuery({
     ...boundedInfiniteListOptions,
-    queryKey: ["entity-series", source, key, serverSeriesQuery, seriesSortBy, seriesSortOrder, shelfId ?? "preview"],
+    queryKey: ["entity-series", source, key, serverSeriesQuery, seriesSortBy, seriesSortOrder, shelfId],
     queryFn: async ({ pageParam: cursor }): Promise<{ items: EntityFacet[]; nextCursor: string | null; total: number }> => {
       if (shelfId) {
         const page = await shelfPersonSeries(shelfId, {
@@ -453,18 +426,16 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     // 出しているので、開いてから取りに行くと数字が遅れて現れる。1ページ分
     // （60件）は開いたときに要るものでもあるので、先に取っておけば
     // タブの中身も待たされない。
-    enabled: kind === "person" && (previewMode || Boolean(shelfId)),
+    enabled: kind === "person" && Boolean(shelfId),
     staleTime: 5 * 60_000,
   });
   // この作者・このシリーズの作品を 1 件でも含むコレクション。詳細から、
   // それが関わっているまとまりへ直接辿れるようにする。**作者にしか無いと、
   // 同じ画面で作りが割れる。**
   const entityCollections = useQuery({
-    queryKey: ["collections-for-entity", kind, source, key, shelfId ?? "preview"],
-    queryFn: () => shelfId
-      ? shelfEntityCollections(kind, shelfId)
-      : Promise.resolve([] as WorkCollectionSummary[]),
-    enabled: previewMode || Boolean(shelfId),
+    queryKey: ["collections-for-entity", kind, source, key, shelfId],
+    queryFn: () => shelfEntityCollections(kind, shelfId!),
+    enabled: Boolean(shelfId),
     staleTime: 60_000,
   });
   const [storedCollectionSort, setStoredCollectionSort] = useLocalStorage<unknown>({
@@ -499,27 +470,22 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     setUrlParams(next, { replace: true });
   };
   const entityTags = useQuery({
-    queryKey: ["entity-tags", kind, source, key, shelfId ?? "preview"],
-    queryFn: async (): Promise<FacetCount[]> => shelfId
-      ? shelfEntityTags(kind, shelfId)
-      : [],
-    enabled: previewMode || Boolean(shelfId),
+    queryKey: ["entity-tags", kind, source, key, shelfId],
+    queryFn: () => shelfEntityTags(kind, shelfId!),
+    enabled: Boolean(shelfId),
     staleTime: 5 * 60_000,
   });
   const versions = useQuery({
-    queryKey: ["entity-versions", kind, source, key, shelfId ?? "preview"],
-    queryFn: () => runtime ? Promise.resolve(shelfHead.data ? shelfEntityVersions(shelfHead.data) : []) : Promise.resolve<EntityVersion[]>([{ id: 1, entityType: kind, source, sourceKey: key, version: 2, contentHash: null, jsonPath: "preview.json", assetCount: 1, fileSizeBytes: 24000, createdAt: new Date().toISOString(), changeSummary: "プロフィール更新" }]),
-    enabled: tab === "history" && (previewMode || Boolean(shelfId)),
+    queryKey: ["entity-versions", kind, source, key, shelfId],
+    queryFn: () => Promise.resolve(shelfHead.data ? shelfEntityVersions(shelfHead.data) : []),
+    enabled: tab === "history" && Boolean(shelfId),
   });
   const profileJson = useQuery({
-    queryKey: ["entity-json", kind, source, key, shelfId ?? "preview"],
+    queryKey: ["entity-json", kind, source, key, shelfId],
     queryFn: async () => {
-      if (runtime) {
-        const head = shelfHead.data;
-        const raw = head?.snapshot ? await shelfEntityOriginal(head.id, head.snapshot) : null;
-        return raw ? JSON.parse(raw) as Record<string, unknown> : null;
-      }
-      return entity.data ?? {};
+      const head = shelfHead.data;
+      const raw = head?.snapshot ? await shelfEntityOriginal(head.id, head.snapshot) : null;
+      return raw ? JSON.parse(raw) as Record<string, unknown> : null;
     },
     enabled: Boolean(entity.data),
   });
@@ -527,9 +493,9 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     // Same namespace as the shelf and the update centre. A singular key looked
     // tidier but shares no prefix with ["update-targets"], so turning watching
     // on here left those screens showing the old state, and vice versa.
-    queryKey: ["update-targets", kind, source, key, runtime ? shelfId : "preview"],
-    queryFn: () => runtime ? getUpdateTarget<UpdateTarget>(kind === "person" ? "author" : "series", source, key) : Promise.resolve(null),
-    enabled: previewMode || Boolean(shelfId),
+    queryKey: ["update-targets", kind, source, key, shelfId],
+    queryFn: () => getUpdateTarget<UpdateTarget>(kind === "person" ? "author" : "series", source, key),
+    enabled: Boolean(shelfId),
   });
   const displayName = useMemo(() => entity.data ? (kind === "person" ? (entity.data as PersonEntry).displayName : (entity.data as SeriesEntry).title) : "", [entity.data, kind]);
   const refreshMutation = useMutation({
@@ -644,7 +610,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const openSourceExternally = async () => {
     const url = sourceProfileUrl;
     if (!url) return;
-    if (runtime) await openExternalUrl(url); else window.open(url, "_blank", "noopener,noreferrer");
+    await openExternalUrl(url);
   };
   const openSourceInApp = () => {
     const url = sourceProfileUrl;
@@ -665,8 +631,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const entityActions = [
     { key: "in-app", label: "アプリ内で開く", icon: Icons.inAppBrowser, onClick: openSourceInApp },
     { key: "browser", label: "ブラウザで開く", icon: Icons.externalLink, onClick: openSourceExternally },
-    { key: "archive", label: "アーカイブ", icon: Icons.archive, onClick: exportZip },
-    { key: "refresh", label: "情報を更新", icon: Icons.watch, primary: true, loading: refreshMutation.isPending, onClick: () => refreshMutation.mutate() },
+    { key: "archive", label: "アーカイブ", icon: Icons.archive, disabled: !runtime, onClick: exportZip },
+    { key: "refresh", label: "情報を更新", icon: Icons.watch, primary: true, disabled: !runtime, loading: refreshMutation.isPending, onClick: () => refreshMutation.mutate() },
   ];
 
   return (
@@ -704,7 +670,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                 and shop links; unfolded, the long ones pushed the works this
                 page exists for off the bottom of the window. */}
             {entry.description && <ExpandableText className="entity-description" maw={860} lines={4} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
-            {profileLinks.length > 0 && <Group gap="xs" className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => runtime ? openExternalUrl(url) : window.open(url, "_blank", "noopener,noreferrer")}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text><Icons.externalLink size={IconSize.inline} className="profile-link__out" aria-hidden /></Button>; })}</Group>}
+            {profileLinks.length > 0 && <Group gap="xs" className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => openExternalUrl(url)}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text><Icons.externalLink size={IconSize.inline} className="profile-link__out" aria-hidden /></Button>; })}</Group>}
           </Stack>
         </Box>
       </Card>
@@ -885,7 +851,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                             <Text size="sm">ライブラリが更新され、続きの位置が分からなくなったようです。表示中のシリーズはそのまま残しています。</Text>
                             <Group gap="xs">
                               <Button size="xs" variant="default" onClick={() => authorSeries.fetchNextPage()}>もう一度試す</Button>
-                              <Button size="xs" variant="default" onClick={() => queryClient.resetQueries({ queryKey: ["entity-series", source, key, serverSeriesQuery, seriesSortBy, seriesSortOrder, shelfId ?? "preview"], exact: true })}>先頭から読み直す</Button>
+                              <Button size="xs" variant="default" onClick={() => queryClient.resetQueries({ queryKey: ["entity-series", source, key, serverSeriesQuery, seriesSortBy, seriesSortOrder, shelfId], exact: true })}>先頭から読み直す</Button>
                             </Group>
                           </Stack>
                         </Alert>
@@ -946,13 +912,13 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     ))}</SimpleGrid>}
               </Stack>
             </Tabs.Panel>
-            <Tabs.Panel value="history" pt="lg"><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`バージョン ${version.version}`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{runtime ? formatDate(version.createdAt, true) : `${formatDate(version.createdAt, true)} · ${formatBytes(version.fileSizeBytes)}`}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
+            <Tabs.Panel value="history" pt="lg"><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`バージョン ${version.version}`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{formatDate(version.createdAt, true)}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
             <Tabs.Panel value="json" pt="lg">{tab !== "json" ? null : profileJson.isLoading ? <LoadingState /> : profileJson.error ? <ErrorState error={profileJson.error} retry={() => profileJson.refetch()} /> : <BoundedJsonView value={profileJson.data ?? {}} />}</Tabs.Panel>
           </Tabs>
         </Grid.Col>
         <Grid.Col span={{ base: 12, lg: 3 }}>
           <Stack gap="lg">
-            <Card p="lg"><Stack gap="md"><Group justify="space-between"><Box><Text fw={700}>新作・改稿を監視</Text><Text size="xs" c="dimmed" mt={4}>{kind === "person" ? "新しい作品を検出" : "シリーズの続編を検出"}</Text></Box><Switch checked={targetMutation.isPending ? targetMutation.variables : target.data?.enabled ?? false} disabled={targetMutation.isPending || target.isLoading} onChange={(event) => targetMutation.mutate(event.currentTarget.checked)} aria-label="新作と改稿の監視" /></Group>{/* 監視に入れなくても、その場で一度だけ見に行ける。 */}<Button variant="light" loading={checkingSource} leftSection={<Icons.updates size={IconSize.menu} />} onClick={() => { void checkSource(); }}>{kind === "person" ? "いま新作・改稿を確認" : "いま新作を確認"}</Button></Stack></Card>
+            <Card p="lg"><Stack gap="md"><Group justify="space-between"><Box><Text fw={700}>新作・改稿を監視</Text><Text size="xs" c="dimmed" mt={4}>{kind === "person" ? "新しい作品を検出" : "シリーズの続編を検出"}</Text></Box><Switch checked={targetMutation.isPending ? targetMutation.variables : target.data?.enabled ?? false} disabled={!runtime || targetMutation.isPending || target.isLoading} onChange={(event) => targetMutation.mutate(event.currentTarget.checked)} aria-label="新作と改稿の監視" /></Group>{/* 監視に入れなくても、その場で一度だけ見に行ける。 */}<Button variant="light" disabled={!runtime} loading={checkingSource} leftSection={<Icons.updates size={IconSize.menu} />} onClick={() => { void checkSource(); }}>{kind === "person" ? "いま新作・改稿を確認" : "いま新作を確認"}</Button></Stack></Card>
             <Card p="lg"><Text fw={700} mb="md">プロフィール情報</Text><Stack gap="sm">{profileData.account && <Meta label="アカウント" value={`@${profileData.account}`} />}{profileStats && <><Meta label="小説" value={typeof profileStats.totalNovels === "number" ? `${formatNumber(profileStats.totalNovels)}作品` : "未確認"} /><Meta label="小説シリーズ" value={typeof profileStats.totalNovelSeries === "number" ? `${formatNumber(profileStats.totalNovelSeries)}件` : "未確認"} /></>}{typeof profileData.sampleNovelCount === "number" && <Meta label="取得済み構成作品" value={`${formatNumber(profileData.sampleNovelCount)}件`} />}<Meta label="現在のバージョン" value={entry.currentVersion > 0 ? `v${entry.currentVersion}` : "なし"} /><Meta label="最終取得" value={formatDate(entry.lastFetchedAt, true)} /><Meta label="最終確認" value={formatDate(entry.lastCheckedAt, true)} /></Stack></Card>
 
             {!runtime && <Note>プレビューではデモプロフィールを表示しています。</Note>}

@@ -1,3 +1,4 @@
+import { getIpc } from "@/services/ipc";
 import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
 import { providerLabel } from "@shared/brand/providers";
 import { SEARCH_SOURCES } from "@shared/mobileApi";
@@ -46,7 +47,6 @@ import { useWorkspace } from "@/app/WorkspaceContext";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
 import { ScrollToTop } from "@/components/ScrollToTop";
-import { demoFacets, searchDemoWorks } from "@/mocks/demoData";
 import { contentTypeLabel, errorMessage, formatNumber } from "@/lib/format";
 import { ProviderMark } from "@/lib/providers";
 import { scrollViewportToTop } from "@/lib/scroll";
@@ -68,7 +68,6 @@ import { CollectionsPanel } from "@/features/collections/CollectionsPanel";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
 import {
   getSearchIndexStatus,
-  isTauriRuntime,
   upsertUpdateTarget,
 } from "@/services/dbApi";
 import { shelfClearReadingPositions, shelfRemoveWork, shelfSearchSuggest, shelfSetUserState, SHELF_WORK_ID } from "@/services/shelfApi";
@@ -576,7 +575,7 @@ function uniqueWorks(pages: SearchResult[] | undefined) {
 }
 
 export default function LibraryPage() {
-  const runtime = isTauriRuntime();
+  const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
   const [urlParams, setUrlParams] = useAppSearchParams();
   // Query, tab and the favourite flag live in the URL so history navigation and
@@ -879,7 +878,7 @@ export default function LibraryPage() {
   // so the sidebar can list them and they survive a reinstall.
   const savedSearchesQuery = useQuery({
     queryKey: ["saved-searches"],
-    queryFn: () => runtime ? listSavedSearches() : Promise.resolve([] as SavedSearchRecord[]),
+    queryFn: listSavedSearches,
     staleTime: 60_000,
   });
   // `?? []` を直に書くと、読み込み中は毎レンダー新しい配列になり、これを
@@ -892,7 +891,6 @@ export default function LibraryPage() {
   const semanticCapability = useQuery({
     queryKey: ["search-index-status"],
     queryFn: getSearchIndexStatus,
-    enabled: runtime,
     staleTime: 15_000,
   });
   // 選んだ作品。一覧から外れても操作できるよう作品ごと憶える。
@@ -934,7 +932,7 @@ export default function LibraryPage() {
   // 取り込んでいない改稿の印は、作品列とは別にカードへ表示するため取得する。
   const pendingRevisions = useQuery({
     queryKey: ["pending-revisions"],
-    queryFn: () => runtime ? listPendingRevisionsCommand() : Promise.resolve([]),
+    queryFn: listPendingRevisionsCommand,
     // 無効化は更新確認の側から届く（invalidateAfterUpdateJob）。
     // 隣の棚件数と同じ間隔にして、画面ごとに作法を変えない。
     staleTime: 30_000,
@@ -1001,9 +999,7 @@ export default function LibraryPage() {
   const listing = useInfiniteQuery({
     ...boundedInfiniteListOptions,
     queryKey: ["shelf", params],
-    queryFn: ({ pageParam }) => runtime
-      ? searchShelf({ ...params, cursor: pageParam })
-      : Promise.resolve(searchDemoWorks(searchText, filters.sources.length === 1 ? filters.sources[0] : null)),
+    queryFn: ({ pageParam }) => searchShelf({ ...params, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage, allPages) => {
       const cursor = lastPage.items.length ? lastPage.nextCursor : null;
@@ -1020,7 +1016,7 @@ export default function LibraryPage() {
   });
   const facets = useQuery({
     queryKey: ["library-facets"],
-    queryFn: () => runtime ? shelfFilterFacets() : Promise.resolve(demoFacets),
+    queryFn: shelfFilterFacets,
     enabled: filterOpened,
   });
   // 画面に並べる作品。
@@ -1365,14 +1361,6 @@ export default function LibraryPage() {
     };
     return Object.values(narrowed).some((value) => value !== null && value !== undefined) ? narrowed : null;
   }, [params]);
-  // The preview's stand-in for the grouped query, so it pages and counts the
-  // same way rather than handing back everything and never running out.
-  // Only the provider is honoured here: the demo entities are a handful of
-  // rows with no works behind them, so nothing else has anything to filter.
-  const demoEntityMatches = useCallback(() => (entityKind === "person" ? demoFacets.authorEntities : demoFacets.series)
-    .filter((entity) => !searchText || `${entity.displayName} ${entity.description ?? ""}`.toLocaleLowerCase("ja-JP").includes(searchText.toLocaleLowerCase("ja-JP")))
-    .filter((entity) => !entityFilters?.source || entity.source === entityFilters.source),
-  [entityKind, searchText, entityFilters]);
   // 集計は棚の側が条件ごとに覚えているので、ページをめくる・件数を聞くたびに集め直さない。
   // The mode belongs in the key, not just the offset it produces. Scrolling
   // and page one both start at offset zero, so the two modes shared one cache
@@ -1381,10 +1369,8 @@ export default function LibraryPage() {
   const entities = useInfiniteQuery({
     ...boundedInfiniteListOptions,
     queryKey: ["library-entities", entityKind, searchText, pageSize, entityOffset, numberedPageEnabled, entityFilters, entitySortBy, entitySortOrder, entityScopeParam],
-    queryFn: ({ pageParam }): Promise<EntityFacet[]> => runtime
-      ? searchShelfEntities(entityKind, searchText || null, pageSize, pageParam, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
-        .then((page) => page.items)
-      : Promise.resolve(demoEntityMatches().slice(pageParam, pageParam + pageSize)),
+    queryFn: ({ pageParam }) => searchShelfEntities(entityKind, searchText || null, pageSize, pageParam, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
+      .then((page) => page.items),
     initialPageParam: entityOffset,
     getNextPageParam: (lastPage, _allPages, lastPageParam) => lastPage.length < pageSize
       ? undefined
@@ -1398,10 +1384,8 @@ export default function LibraryPage() {
   // the tabs had to hedge with "以上".
   const entityTotal = useQuery({
     queryKey: ["library-entity-count", entityKind, searchText, entityFilters, entityScopeParam],
-    queryFn: () => runtime
-      ? searchShelfEntities(entityKind, searchText || null, 1, 0, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
-        .then((page) => page.total)
-      : Promise.resolve(demoEntityMatches().length),
+    queryFn: () => searchShelfEntities(entityKind, searchText || null, 1, 0, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
+      .then((page) => page.total),
     enabled: tab === "people" || tab === "series",
     staleTime: 60_000,
     retry: (failures, error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
@@ -1507,7 +1491,7 @@ export default function LibraryPage() {
               pixels high against it. */}
           <Group wrap="nowrap" align="center" gap="sm" className="library-toolbar__row">
             <LibraryShelfMenu />
-            <Box className="library-toolbar__search"><LibrarySearch value={query} onChange={onQueryChange} runtime={runtime} versionScope={versionScope} method={tab === "works" ? resolvedSearchMode : undefined} onMethodChange={(mode) => writeUrl({ searchMode: mode })} /></Box><Group wrap="nowrap" align="center" gap="xs" className="library-toolbar__options">
+            <Box className="library-toolbar__search"><LibrarySearch value={query} onChange={onQueryChange} versionScope={versionScope} method={tab === "works" ? resolvedSearchMode : undefined} onMethodChange={(mode) => writeUrl({ searchMode: mode })} /></Box><Group wrap="nowrap" align="center" gap="xs" className="library-toolbar__options">
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
               <Tooltip label="詳細フィルター">
                 <Indicator label={activeFilterCount} size={16} disabled={!activeFilterCount}>
@@ -1755,7 +1739,6 @@ export default function LibraryPage() {
           scope={entityScope}
           versionScope={versionScope}
           tab={tab}
-          runtime={runtime}
           authors={facets.data?.authors ?? []}
           tags={facets.data?.tags ?? []}
           contentTypes={facets.data?.contentTypes.map((item) => ({ value: item.name, label: `${contentTypeLabel(item.name)} (${formatNumber(item.count)})` })) ?? []}
@@ -1957,7 +1940,7 @@ const SUGGESTION_KIND_LABEL: Record<string, string> = {
   tag: "タグで絞る",
 };
 
-function LibrarySearch({ value, onChange, runtime, versionScope, method, onMethodChange }: { value: string; onChange: (value: string) => void; runtime: boolean; versionScope: LibraryVersionScope; method?: import("@/types/library").LibrarySearchMode; onMethodChange: (mode: import("@/types/library").LibrarySearchMode) => void }) {
+function LibrarySearch({ value, onChange, versionScope, method, onMethodChange }: { value: string; onChange: (value: string) => void; versionScope: LibraryVersionScope; method?: import("@/types/library").LibrarySearchMode; onMethodChange: (mode: import("@/types/library").LibrarySearchMode) => void }) {
   const navigate = useAppNavigate();
   const [composing, setComposing] = useState(false);
   const [debounced] = useDebouncedValue(value, 180);
@@ -1968,16 +1951,7 @@ function LibrarySearch({ value, onChange, runtime, versionScope, method, onMetho
   const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption(), onDropdownOpen: () => combobox.resetSelectedOption() });
   const suggestions = useQuery({
     queryKey: ["search-suggest", suggestionText],
-    queryFn: async (): Promise<SearchSuggestion[]> => {
-      if (runtime) return (await shelfSearchSuggest(suggestionText, 8)).items;
-      const demoSuggestions: SearchSuggestion[] = [
-        { kind: "tag", label: "創作", value: "創作", count: 2 },
-        { kind: "tag", label: "ファンタジー", value: "ファンタジー", count: 1 },
-        { kind: "author", label: "青葉しおり", value: "青葉しおり", count: 1, exactMatch: suggestionText === "青葉しおり", source: "pixiv", sourceKey: "aoba-shiori" },
-        { kind: "series", label: "季節の栞", value: "pixiv:12552619", count: 1, exactMatch: suggestionText === "季節の栞", source: "pixiv", sourceKey: "12552619" },
-      ];
-      return demoSuggestions.filter((item) => item.label.includes(suggestionText));
-    },
+    queryFn: async () => (await shelfSearchSuggest(suggestionText, 8)).items,
     enabled: !composing && Boolean(suggestionText),
     staleTime: 5 * 60_000,
     gcTime: 60_000,
@@ -2361,12 +2335,11 @@ function recentDatePreset(dateFrom: string, dateTo: string): RecentDatePreset | 
   return RECENT_DATE_PRESETS.find((preset) => recentDateFrom(preset.value) === dateFrom)?.value ?? null;
 }
 
-function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, contentTypes, onApply }: {
+function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTypes, onApply }: {
   value: Filters;
   scope: EntityScopeFilters;
   versionScope: LibraryVersionScope;
   tab: LibraryTab;
-  runtime: boolean;
   /** 棚を見ているか。選択肢を名前で探す先が変わる。 */
   authors: FacetCount[];
   tags: FacetCount[];
@@ -2408,24 +2381,24 @@ function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, c
   const remoteAuthors = useQuery({
     queryKey: ["filter-facet-search", "authors", normalizedSearch],
     queryFn: () => shelfSearchFilterFacets("authors", normalizedSearch, 12),
-    enabled: runtime && Boolean(normalizedSearch),
+    enabled: Boolean(normalizedSearch),
     staleTime: 5 * 60_000,
     gcTime: 60_000,
   });
   const remoteTags = useQuery({
     queryKey: ["filter-facet-search", "tags", normalizedSearch],
     queryFn: () => shelfSearchFilterFacets("tags", normalizedSearch, 12),
-    enabled: runtime && Boolean(normalizedSearch),
+    enabled: Boolean(normalizedSearch),
     staleTime: 5 * 60_000,
     gcTime: 60_000,
   });
   const authorResults = useMemo(
-    () => facetMatches(runtime && remoteAuthors.data ? remoteAuthors.data : authors, normalizedSearch, 8),
-    [authors, normalizedSearch, remoteAuthors.data, runtime],
+    () => facetMatches(remoteAuthors.data ?? authors, normalizedSearch, 8),
+    [authors, normalizedSearch, remoteAuthors.data],
   );
   const tagResults = useMemo(
-    () => facetMatches(runtime && remoteTags.data ? remoteTags.data : tags, normalizedSearch, 8),
-    [normalizedSearch, remoteTags.data, runtime, tags],
+    () => facetMatches(remoteTags.data ?? tags, normalizedSearch, 8),
+    [normalizedSearch, remoteTags.data, tags],
   );
 
   const basicCount = draft.sources.length
@@ -2811,7 +2784,7 @@ function FilterForm({ value, scope, versionScope, tab, runtime, authors, tags, c
 
           {activeSection === "content" && (
             <Stack gap="md">
-              <SeriesFilterSelect runtime={runtime} value={draft.seriesKey ? { key: draft.seriesKey, source: draft.seriesSource, label: draft.seriesLabel || draft.seriesKey } : null} onChange={(series) => setDraft({ ...draft, seriesKey: series?.key ?? null, seriesSource: series?.source ?? null, seriesLabel: series?.label ?? "" })} />
+              <SeriesFilterSelect value={draft.seriesKey ? { key: draft.seriesKey, source: draft.seriesSource, label: draft.seriesLabel || draft.seriesKey } : null} onChange={(series) => setDraft({ ...draft, seriesKey: series?.key ?? null, seriesSource: series?.source ?? null, seriesLabel: series?.label ?? "" })} />
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
                 <Select
                   size="sm"

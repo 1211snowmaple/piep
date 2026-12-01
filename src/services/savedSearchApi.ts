@@ -1,3 +1,4 @@
+import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   SavedSearchRecord,
@@ -5,7 +6,7 @@ import type {
 } from "@/types/library";
 
 export async function listSavedSearches(): Promise<SavedSearchRecord[]> {
-  return invoke<SavedSearchRecord[]>("list_saved_searches");
+  return getIpc().invoke<SavedSearchRecord[]>("list_saved_searches");
 }
 
 export async function upsertSavedSearch(input: SavedSearchInput): Promise<SavedSearchRecord> {

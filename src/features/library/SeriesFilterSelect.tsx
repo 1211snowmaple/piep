@@ -2,12 +2,11 @@ import { useState } from "react";
 import { Select } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
-import { demoFacets } from "@/mocks/demoData";
 import { searchShelfEntities } from "./shelf";
 
 interface SeriesSelection { key: string; source: string | null; label: string }
 
-export function SeriesFilterSelect({ value, onChange, runtime }: { value: SeriesSelection | null; onChange: (value: SeriesSelection | null) => void; runtime: boolean }) {
+export function SeriesFilterSelect({ value, onChange }: { value: SeriesSelection | null; onChange: (value: SeriesSelection | null) => void }) {
   const [query, setQuery] = useState("");
   const [opened, setOpened] = useState(false);
   const [debounced] = useDebouncedValue(query.trim(), 180);
@@ -16,8 +15,7 @@ export function SeriesFilterSelect({ value, onChange, runtime }: { value: Series
     queryFn: async () => {
       // A mixed suggestion budget can be filled by tags/authors before any
       // series survives. Query the same series listing as the library instead.
-      const result = runtime ? (await searchShelfEntities("series", debounced, 30, 0, null, "work_count", null, null)).items : null;
-      const listed = result ?? demoFacets.series.filter((item) => item.displayName.toLocaleLowerCase("ja-JP").includes(debounced.toLocaleLowerCase("ja-JP")));
+      const { items: listed } = await searchShelfEntities("series", debounced, 30, 0, null, "work_count", null, null);
       return listed.map((item) => ({ key: item.sourceKey, source: item.source, label: item.displayName }));
     },
     enabled: opened && Boolean(debounced), staleTime: 60_000,

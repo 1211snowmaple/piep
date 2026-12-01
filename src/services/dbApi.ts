@@ -105,7 +105,7 @@ export interface ReimportOutcome {
 }
 
 export async function getSearchIndexStatus(): Promise<SearchIndexStatus> {
-  return invoke<SearchIndexStatus>("get_search_index_status");
+  return getIpc().invoke<SearchIndexStatus>("get_search_index_status");
 }
 
 export async function refreshEntityProfile<T>(params: Record<string, unknown>): Promise<T> {

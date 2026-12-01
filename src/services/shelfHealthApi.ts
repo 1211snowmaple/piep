@@ -84,12 +84,12 @@ export function shelfReclaim(): Promise<ShelfReclaimReport> {
 
 /** 一覧の絞り込みの選択肢（タグ・作者・種別・添付）。作者・シリーズの束ねは含めない。 */
 export function shelfFilterFacets(): Promise<FilterFacets> {
-  return invoke<FilterFacets>("shelf_filter_facets");
+  return getIpc().invoke<FilterFacets>("shelf_filter_facets");
 }
 
 /** 絞り込みの選択肢を名前で探す。 */
 export function shelfSearchFilterFacets(kind: "tags" | "authors", query: string | null, limit = 30): Promise<FacetCount[]> {
-  return invoke<FacetCount[]>("shelf_search_filter_facets", { kind, query: query?.trim() || null, limit });
+  return getIpc().invoke<FacetCount[]>("shelf_search_filter_facets", { kind, query: query?.trim() || null, limit });
 }
 
 /** 棚の、縮小版のまま残る表紙・挿絵（pixiv と FANBOX の表紙）の数と、走っている取り直しの進み具合。 */
