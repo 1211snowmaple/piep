@@ -435,11 +435,10 @@ export async function shelfWorkCollections(work: string): Promise<WorkCollection
 }
 
 /**
- * 棚のコレクションの要約を、画面の要約の形にする。ID は棚のコレクションの ID。表紙はファイルの識別子で、`shelf: true` で読み分ける。
+ * 棚のコレクションの要約を、画面の要約の形にする。表紙はファイルの識別子。
  */
 export function shelfCollectionSummary(item: ShelfCollectionSummary): WorkCollectionSummary {
   return {
-    shelf: true,
     id: item.id,
     name: item.name,
     description: item.description,

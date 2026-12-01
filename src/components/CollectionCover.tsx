@@ -3,14 +3,13 @@ import { Box } from "@mantine/core";
 import { WorkCover } from "@/components/WorkCover";
 import { selectCollectionCover } from "@shared/collectionCover";
 import { authorHue, sigilCells } from "@shared/coverSigil";
-import { getAssetUrl } from "@/services/dbApi";
 import { shelfFileUrl } from "@/services/shelfApi";
 import type { WorkCollectionSummary } from "@/types/collections";
 
 type CollectionCoverData = Pick<
   WorkCollectionSummary,
   "id" | "name" | "coverMode" | "coverPath" | "coverImagePath" | "coverTiles" | "memberCount"
-> & Partial<Pick<WorkCollectionSummary, "shelf">>;
+>;
 
 /**
  * 束の表紙。
@@ -32,14 +31,12 @@ export function CollectionCover({
   variant?: "card" | "detail";
   className?: string;
 }) {
-  // 棚の表紙はパスでなくファイルの識別子。
-  const asset = collection.shelf === true ? shelfFileUrl : getAssetUrl;
   const requestedMode = collection.coverMode;
   const [failedImage, setFailedImage] = useState<string | null>(null);
   const imageSrc = requestedMode === "file"
-    ? asset(collection.coverImagePath)
+    ? shelfFileUrl(collection.coverImagePath)
     : requestedMode === "single"
-      ? asset(collection.coverPath)
+      ? shelfFileUrl(collection.coverPath)
       : null;
   const { mode, tiles } = selectCollectionCover(requestedMode, collection.coverTiles ?? [], Boolean(imageSrc && failedImage !== imageSrc));
   const classes = ["collection-cover", `collection-cover--${variant}`, `collection-cover--${mode}`, className]
@@ -77,7 +74,7 @@ export function CollectionCover({
   return (
     <Box className={classes} data-tiles={tiles.length} role="img" aria-label={`${collection.name}の複合表紙`}>
       {tiles.map((tile, index) => {
-        const backdrop = asset(tile.coverPath);
+        const backdrop = shelfFileUrl(tile.coverPath);
         return (
           // 背表紙は奥へ向かってずれる。手前が並び順の先頭。ずらす量は外の枠に
           // 持たせて、`WorkCover` 自身は棚と同じものをそのまま使う。

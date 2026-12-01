@@ -15,7 +15,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { nameCollectionSuggestion } from "@/services/assistApi";
 import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollectionSuggestion, suggestionNameOverride } from "@/services/collectionApi";
-import { getAssetUrl, isTauriRuntime } from "@/services/dbApi";
+import { isTauriRuntime } from "@/services/dbApi";
 import { shelfContent, shelfFileUrl } from "@/services/shelfApi";
 import { invalidateShelf } from "@/features/library/shelf";
 import type { CollectionSuggestion, CollectionSuggestionMember, SavedSearchSuggestion, WorkKey } from "@/types/collections";
@@ -308,7 +308,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
             const evidence = [...new Set(member.evidence.filter((item) => !["series_subset", "edition_overlap", "order_conflict", "sequence_gap", "body_unconfirmed", "cross_source", "title_similarity", "content_link", "unregistered"].includes(item.kind)).map((item) => item.label).filter(Boolean))];
             return <li key={key} className="discovery-member" data-excluded={!included || undefined}>
               <div className="discovery-member__selection"><Checkbox checked={included} disabled={busy} aria-label={`${member.title}を含める`} onChange={() => onDraft((current) => ({ ...current, excluded: included ? [...current.excluded, key] : current.excluded.filter((value) => value !== key) }))} />{ordered && <span className="discovery-member__position" aria-label={`${index + 1}番目`}>{index + 1}</span>}</div>
-              <div className="discovery-member__cover"><WorkCover work={{ ...member, coverUrl: runtime ? shelfFileUrl(member.coverPath) : getAssetUrl(member.coverPath) }} variant="compact" /></div>
+              <div className="discovery-member__cover"><WorkCover work={{ ...member, coverUrl: shelfFileUrl(member.coverPath) }} variant="compact" /></div>
               <div className="discovery-member__body"><Text size="sm" fw={650} className="discovery-member__title">{member.title}</Text><div className="discovery-member__meta"><span>{getProvider(member.source).label}</span><span>{member.authorName}</span><span>{member.textLength > 0 ? `${formatNumber(member.textLength)}字` : "本文未取得"}</span></div>
                 {evidence.length > 0 && <ul className="discovery-member__evidence">{evidence.slice(0, 2).map((label) => <li key={label}>{label}</li>)}</ul>}
                 {evidence.length > 2 && <details className="discovery-member__more"><summary>ほかの根拠 {evidence.length - 2}件</summary><ul>{evidence.slice(2).map((label) => <li key={label}>{label}</li>)}</ul></details>}

@@ -249,7 +249,6 @@ describe("shelfCollectionSummary", () => {
     };
     const summary = shelfCollectionSummary(item);
     expect(summary).toMatchObject({
-      shelf: true,
       id: item.id,
       collectionKind: "unordered",
       coverMode: "file",

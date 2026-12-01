@@ -1,8 +1,15 @@
 import { MantineProvider } from "@mantine/core";
 import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CollectionCover } from "@/components/CollectionCover";
 import type { CollectionCoverTile, WorkCollectionSummary } from "@/types/collections";
+
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tauri-apps/api/core")>()),
+  convertFileSrc: (fingerprint: string) => `http://piep-library.localhost/${fingerprint}`,
+}));
+
+const BROKEN_COVER = "a".repeat(64);
 
 function tile(index: number, coverPath: string | null): CollectionCoverTile {
   return {
@@ -70,7 +77,7 @@ describe("CollectionCover", () => {
   });
 
   it("falls back rather than showing an empty frame when a chosen image is missing", () => {
-    const { container } = renderCover(summary({ coverMode: "file", coverImagePath: null, coverTiles: [tile(1, "a.jpg")] }));
+    const { container } = renderCover(summary({ coverMode: "file", coverImagePath: null, coverTiles: [tile(1, null)] }));
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector(".collection-cover--mosaic")).not.toBeNull();
 
@@ -80,7 +87,7 @@ describe("CollectionCover", () => {
 
   it("falls back to the collection mark when a managed image cannot be loaded", () => {
     const { container, getByRole } = renderCover(
-      summary({ coverMode: "file", coverImagePath: "data:image/png;base64,broken", coverTiles: [] }),
+      summary({ coverMode: "file", coverImagePath: BROKEN_COVER, coverTiles: [] }),
     );
     fireEvent.error(getByRole("img", { name: "雨の記憶の表紙" }));
     expect(container.querySelector(".collection-cover--sigil")).not.toBeNull();

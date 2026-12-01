@@ -47,6 +47,7 @@ export interface WorkCollectionSummary {
   name: string;
   description: string | null;
   collectionKind: CollectionKind;
+  /** 棚の表紙はファイルの識別子。`shelfFileUrl` で URL にする。 */
   coverPath: string | null;
   coverMode: CollectionCoverMode;
   coverImagePath: string | null;
@@ -59,11 +60,6 @@ export interface WorkCollectionSummary {
   totalTextLength: number;
   createdAt: string;
   updatedAt: string;
-  /**
-   * 棚から読んだもの。表紙（`coverPath`・`coverImagePath`・各マスの `coverPath`）は
-   * パスでなくファイルの識別子で、`shelfFileUrl` で URL にする。
-   */
-  shelf?: true;
 }
 
 export interface WorkCollectionMember {

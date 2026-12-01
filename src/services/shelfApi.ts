@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { getIpc } from "./ipc";
 import type { ReaderOutlineEntry, ReaderSearchHit, ScoreReason, SearchHighlight, SearchSuggestResult, WorkBlock, WorkBlockInput } from "@/types/library";
 import type { PdfPageImage } from "@/services/dbApi";
@@ -360,7 +360,7 @@ export function shelfOriginal(work: string, snapshot: string | null): Promise<st
 
 /** 棚のファイルの識別子を、画面が読める URL にする。 */
 export function shelfFileUrl(fingerprint: string | null | undefined): string | null {
-  return fingerprint ? convertFileSrc(fingerprint, "piep-library") : null;
+  return fingerprint ? getIpc().libraryFileUrl(fingerprint) : null;
 }
 
 /**
@@ -600,12 +600,12 @@ export interface ShelfCollection extends ShelfCollectionSummary {
 
 /** ライブラリの「コレクション」タブの一覧（更新の新しい順）。 */
 export function shelfCollections(): Promise<ShelfCollectionSummary[]> {
-  return invoke<ShelfCollectionSummary[]>("shelf_collections");
+  return getIpc().invoke<ShelfCollectionSummary[]>("shelf_collections");
 }
 
 /** コレクションの画面。`id` は棚のコレクションの ID。 */
 export function shelfCollection(id: string): Promise<ShelfCollection> {
-  return invoke<ShelfCollection>("shelf_collection", { id });
+  return getIpc().invoke<ShelfCollection>("shelf_collection", { id });
 }
 
 /** 編集画面の画像。`id` は画面の中だけの番号、`file` はファイルの識別子。 */

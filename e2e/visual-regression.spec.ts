@@ -167,7 +167,6 @@ test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
     ["operations", "/#/operations", "操作履歴"],
     ["save", "/#/save/pixiv", "Webから保存"],
     ["library-collections", "/#/library?tab=collections", "新しいコレクション"],
-    ["collection", "/#/collections/demo-long", "星の航路と秘密の図書室をめぐる長い連載の関連作品"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
@@ -345,14 +344,27 @@ test("link cards in the body keep their service marks inside the frame", async (
   await expect(page.locator(".reader-content")).toHaveScreenshot("reader-link-cards.png");
 });
 
+test("collection detail keeps a stable layout", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "コレクションの基準は各幅と明暗の 100dpi で確認する");
+  // 見本の日付は初回読み込みで決まるので、時計を固定した環境で読み直す。
+  await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
+  await page.goto("/#/collections/demo-long");
+  await page.reload();
+  await expect(page.locator("main").getByText("星の航路と秘密の図書室をめぐる長い連載の関連作品", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".collection-member").first()).toBeVisible();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("collection.png", { fullPage: true });
+});
+
 test("collection list view keeps covers, order controls, and actions aligned", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "List layout runs once per size/theme; DPI scaling is covered by the library shell matrix");
-  // 見方は束だけの好みではなくなったので、beforeEach と同じ鍵を上書きする。
-  // addInitScript では効かない — 下の goto は断片だけの遷移で同じ文書のままなので、
-  // 初期スクリプトが一度も走らず、黙ってギャラリーの画を撮ることになっていた。
+  await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
+  await page.reload();
+  // 再読み込みの初期スクリプトが設定した見方を、同じ文書内で上書きする。
   await page.evaluate(() => localStorage.setItem("piep.library-view", "compact"));
   await page.goto("/#/collections/demo-long");
   await expect(page.locator("main").getByText("星の航路と秘密の図書室をめぐる長い連載の関連作品", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".collection-member").first()).toBeVisible();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await expect(page).toHaveScreenshot("collection-list.png", { fullPage: true });
 });
