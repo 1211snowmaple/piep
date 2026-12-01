@@ -291,7 +291,7 @@ export function shelfWork(work: string): Promise<ShelfWork> {
 
 /** `snapshot` を省くと今読む本文（有効な編集があればそれ）。`page` は 0 から。 */
 export function shelfContent(work: string, snapshot: string | null, page: number): Promise<ShelfContentPage> {
-  return invoke<ShelfContentPage>("shelf_content", { work, snapshot, page });
+  return getIpc().invoke<ShelfContentPage>("shelf_content", { work, snapshot, page });
 }
 
 /** 本文全体の見出し（読む画面の目次）。 */

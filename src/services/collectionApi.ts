@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getIpc } from "./ipc";
 import type {
   CollectionAdditionResult,
   CollectionKind,
@@ -32,7 +33,7 @@ export function proposeCollectionNames(collectionId: string): Promise<Collection
  * 利用者が「探す」と言ったときだけ動かす。
  */
 export function sweepCollectionCandidates(): Promise<CollectionSweepResult> {
-  return invoke<CollectionSweepResult>("sweep_collection_candidates");
+  return getIpc().invoke<CollectionSweepResult>("sweep_collection_candidates");
 }
 
 /**
@@ -58,7 +59,7 @@ export function dismissSweptSuggestions(): Promise<number> {
 }
 
 export function listCollectionSuggestions(stateFilter: "pending" | "accepted" | "rejected" | "all" = "pending"): Promise<CollectionSuggestion[]> {
-  return invoke<CollectionSuggestion[]>("list_collection_suggestions", { stateFilter });
+  return getIpc().invoke<CollectionSuggestion[]>("list_collection_suggestions", { stateFilter });
 }
 
 export function acceptCollectionSuggestion(input: {

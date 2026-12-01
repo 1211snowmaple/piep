@@ -13,7 +13,6 @@ import { useAssist } from "@/features/assist/useAssist";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
-import { demoSuggestions, getDemoReader } from "@/mocks/demoData";
 import { nameCollectionSuggestion } from "@/services/assistApi";
 import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollectionSuggestion, suggestionNameOverride } from "@/services/collectionApi";
 import { getAssetUrl, isTauriRuntime } from "@/services/dbApi";
@@ -131,7 +130,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
 
   const suggestionsQuery = useQuery({
     queryKey: ["collection-suggestions", "pending"],
-    queryFn: () => runtime ? listCollectionSuggestions("pending") : Promise.resolve(demoSuggestions),
+    queryFn: () => listCollectionSuggestions("pending"),
   });
   const suggestions = (suggestionsQuery.data ?? EMPTY).filter((suggestion) => !resolved.has(suggestion.id)).sort((a, b) =>
     Number(b.members.some((m) => m.evidence.some((e) => e.kind === "unregistered"))) - Number(a.members.some((m) => m.evidence.some((e) => e.kind === "unregistered"))));
@@ -291,7 +290,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
   };
   const otherNames = suggestion.nameOptions.filter((option) => option.name !== draft.name);
   const reviewNotes = [...new Set(members.flatMap((member) => member.evidence.filter((item) => ["series_subset", "edition_overlap", "order_conflict", "sequence_gap", "body_unconfirmed"].includes(item.kind)).map((item) => item.label)))];
-  if (preview) return <ReaderPreview member={preview} runtime={runtime} onBack={() => { setPreview(null); window.requestAnimationFrame(() => headingRef.current?.focus()); }} />;
+  if (preview) return <ReaderPreview member={preview} onBack={() => { setPreview(null); window.requestAnimationFrame(() => headingRef.current?.focus()); }} />;
 
   return <>
     <div className="discovery-review__scroll">
@@ -331,20 +330,16 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
   </>;
 }
 
-function ReaderPreview({ member, runtime, onBack }: { member: CollectionSuggestionMember; runtime: boolean; onBack: () => void }) {
+function ReaderPreview({ member, onBack }: { member: CollectionSuggestionMember; onBack: () => void }) {
   const [page, setPage] = useState(0);
   const [knownPageCount, setKnownPageCount] = useState(1);
   const contentRef = useRef<HTMLDivElement>(null);
   const content = useQuery({
     queryKey: ["collection-preview", member.work, page],
     queryFn: async () => {
-      // 棚の候補は作品の UUID で読む。読む画面と同じ HTML を平文にして見せる。
-      if (runtime && member.work) {
-        const shelfPage = await shelfContent(member.work, null, page);
-        return { ...shelfPage, plainText: htmlText(shelfPage.html) };
-      }
-      const demo = getDemoReader(member.work ?? "");
-      return Promise.resolve({ page: 0, pageCount: 1, plainText: demo.plainText, html: demo.html, totalPlainTextChars: demo.plainText.length, sourcePageStarts: [0] });
+      // 読む画面と同じ HTML を平文にして見せる。
+      const shelfPage = await shelfContent(member.work!, null, page);
+      return { ...shelfPage, plainText: htmlText(shelfPage.html) };
     },
     enabled: Boolean(member.work),
     staleTime: 60_000,
