@@ -192,11 +192,26 @@ test("EPUB template studio keeps a stable layout", async ({ page }, testInfo) =>
   }
 });
 
+test("web save keeps a stable layout and reads sample candidates", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "保存画面の基準は各幅と明暗の 100dpi で確認する");
+  await page.goto("/#/save/pixiv");
+  await expect(page.getByRole("heading", { name: "Webから保存" })).toBeVisible();
+  const sample = page.getByRole("button", { name: "見本のページを開く" });
+  await expect(sample).toBeVisible();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("save.png", { fullPage: true });
+  if (testInfo.project.name === "900x600-light-100dpi") {
+    await sample.click();
+    await page.getByRole("button", { name: "候補を取得", exact: true }).click();
+    await expect(page.getByText("雨上がりの図書室で", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "1件をライブラリに保存" })).toBeDisabled();
+  }
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
     ["operations", "/#/operations", "操作履歴"],
-    ["save", "/#/save/pixiv", "Webから保存"],
     ["library-collections", "/#/library?tab=collections", "新しいコレクション"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],

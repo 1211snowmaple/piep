@@ -1,8 +1,9 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
+import { initializeIpc } from "@/services/ipc";
 import SavePage from "./SavePage";
 import { resetSaveDraftsForTest } from "./saveDraft";
 
@@ -11,9 +12,11 @@ import { resetSaveDraftsForTest } from "./saveDraft";
 // mode test exercises. It lives in SavePage.handover.test.tsx instead.
 describe("SavePage browser window affordance", () => {
   beforeEach(() => {
+    initializeIpc(false);
     resetSaveDraftsForTest();
     window.location.hash = "#/save/pixiv";
   });
+  afterEach(() => initializeIpc(true));
 
   it("offers a large app-window action instead of an external-browser action", async () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
