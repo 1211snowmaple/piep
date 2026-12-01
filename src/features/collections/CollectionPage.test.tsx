@@ -2,10 +2,11 @@ import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
 import type { ShelfCard, ShelfCollection, ShelfCollectionSummary } from "@/services/shelfApi";
+import { initializeIpc } from "@/services/ipc";
 import { getDemoCollection } from "@/mocks/demoData";
 import CollectionPage, { optimisticCollectionOrder } from "./CollectionPage";
 import { CollectionsPanel } from "./CollectionsPanel";
@@ -247,10 +248,16 @@ describe("CollectionPage library collections", () => {
 });
 
 describe("CollectionPage browser preview", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     isTauriRuntime.mockReturnValue(false);
+    initializeIpc(false);
+    const shelfApi = await vi.importActual<typeof import("@/services/shelfApi")>("@/services/shelfApi");
+    api.shelfCollection.mockImplementation(shelfApi.shelfCollection);
+    api.shelfCollections.mockImplementation(shelfApi.shelfCollections);
+    suggest.listCollectionSuggestions.mockResolvedValue([]);
     window.localStorage.removeItem("piep.library-view");
   });
+  afterEach(() => initializeIpc(true));
 
   it("updates mosaic tiles together with an optimistic member reorder", () => {
     const collection = getDemoCollection("demo-series");
@@ -270,6 +277,15 @@ describe("CollectionPage browser preview", () => {
     expect(screen.getByRole("button", { name: "名前を付け直す" })).toBeDisabled();
     expect(screen.queryByText("コレクションに作品を追加")).toBeNull();
     expect(document.querySelector(".collection-members--gallery")).toBeInTheDocument();
+    expect(document.querySelector('.collection-cover img[src^="data:"]')).toBeInTheDocument();
+  });
+
+  it("一覧の見本を棚と同じ応答から表示する", async () => {
+    renderWith(<CollectionsPanel />, "#/library?tab=collections");
+
+    expect(await screen.findByText("星を編む人 第十一話・第十二話")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新しいコレクション" })).toBeDisabled();
+    expect(api.shelfCollections).toHaveBeenCalled();
   });
 
   it("shows not-found for an unknown demo collection id", async () => {

@@ -1,5 +1,6 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
-import { demoSuggestions, getDemoReader } from "@/mocks/demoData";
+import { getDemoReader } from "@/mocks/demoData";
+import { demoLibraryFileUrl, demoShelfCollections, demoShelfSuggestions } from "@/mocks/demoShelfCollections";
 import type { CollectionSweepResult } from "@/types/collections";
 import type { getEntityProfileRepairStatus } from "./dbApi";
 import type { shelfContent, shelfSearch, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
@@ -57,8 +58,10 @@ function isIncompleteCountRequest(args: InvokeArgs | undefined): boolean {
 }
 
 const collectionSweep = {
-  bundles: demoSuggestions, savedSearchSuggestions: [], semanticUsed: true, note: null,
+  bundles: demoShelfSuggestions, savedSearchSuggestions: [], semanticUsed: true, note: null,
 } satisfies CollectionSweepResult;
+
+const collectionSummaries = demoShelfCollections.map(({ members: _members, ...summary }) => summary);
 
 export const previewIpc = {
   async invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
@@ -67,10 +70,17 @@ export const previewIpc = {
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
       case "shelf_original_image_status": return structuredClone(originalImages) as T;
+      case "shelf_collections": return structuredClone(collectionSummaries) as T;
+      case "shelf_collection": {
+        const id = args && "id" in args ? args.id : undefined;
+        const collection = demoShelfCollections.find((item) => item.id === id);
+        if (!collection) throw new Error("コレクションが見つかりません");
+        return structuredClone(collection) as T;
+      }
       case "list_collection_suggestions":
         if (args && "stateFilter" in args) {
           const state = args.stateFilter;
-          if (state === "all" || state === "pending") return structuredClone(demoSuggestions) as T;
+          if (state === "all" || state === "pending") return structuredClone(demoShelfSuggestions) as T;
           if (state === "accepted" || state === "rejected") return [] as T;
         }
         break;
@@ -94,5 +104,6 @@ export const previewIpc = {
     // プレビューの診断は読み取り専用なので、進捗イベントは発生しない。
     return () => undefined;
   },
+  libraryFileUrl: demoLibraryFileUrl,
   maintenanceUnavailableReason,
 };

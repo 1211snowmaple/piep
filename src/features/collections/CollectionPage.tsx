@@ -29,7 +29,6 @@ import { AssistLauncher } from "@/features/assist/AssistLauncher";
 import { useAssist } from "@/features/assist/useAssist";
 import { usePageAssist } from "@/app/PageAssistContext";
 import { isTauriRuntime } from "@/services/dbApi";
-import { getDemoCollection } from "@/mocks/demoData";
 import { openSingleDialog } from "@/services/dialogApi";
 import { exportCollectionEpub } from "@/services/epubApi";
 import { readExportSettings, toCompressOptions } from "@/features/epub/exportSettings";
@@ -87,11 +86,10 @@ export default function CollectionPage() {
   const queryClient = useQueryClient();
   const [formOpened, form] = useDisclosure(false);
   const [renameAssist, setRenameAssist] = useState(false);
-  // 棚から出す（プレビューは見本）。
   const queryKey = ["shelf-collection", collectionId];
   const collectionQuery = useQuery({
     queryKey,
-    queryFn: () => runtime ? shelfCollection(collectionId!) : Promise.resolve(getDemoCollection(collectionId!)),
+    queryFn: () => shelfCollection(collectionId!),
     enabled: Boolean(collectionId),
   });
   const saveMutation = useMutation({
