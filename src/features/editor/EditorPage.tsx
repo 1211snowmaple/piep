@@ -36,8 +36,9 @@ import { AssistLauncher, type AssistLauncherItem } from "@/features/assist/Assis
 import { useAssist } from "@/features/assist/useAssist";
 import { usePageAssist } from "@/app/PageAssistContext";
 import { PROOFREAD_BATCH_CHARS } from "@/services/assistApi";
-import { isTauriRuntime } from "@/services/dbApi";
-import { editorAssetUrl, previewEditorSource, shelfEditorSource } from "@/features/editor/editorSource";
+import { getIpc } from "@/services/ipc";
+import { shelfRouteWorkId } from "@/services/shelfApi";
+import { editorAssetUrl, shelfEditorSource } from "@/features/editor/editorSource";
 import { openSingleDialog } from "@/services/dialogApi";
 import type { AssetEntry, WorkBlockInput } from "@/types/library";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
@@ -161,12 +162,9 @@ function createEditorSaveSnapshot(values: EditorValues): EditorSaveSnapshot {
 export default function EditorPage() {
   const returnTo = useReturnTo();
   const { workId } = useRouteParams("/editor/:workId");
-  const runtime = isTauriRuntime();
-  // 棚の作品（UUID）は棚で開いて書く。プレビューは番号で見本を開く。
-  const source = useMemo(
-    () => (runtime ? shelfEditorSource(workId ?? "") : previewEditorSource(workId ?? "")),
-    [runtime, workId],
-  );
+  const nativeActions = !getIpc().isPreview;
+  const idFromRoute = shelfRouteWorkId(workId);
+  const source = useMemo(() => shelfEditorSource(idFromRoute), [idFromRoute]);
   const id = source.key;
   const queryClient = useQueryClient();
   // 段は最初に届いた中身から作るので、前に開いたときの覚えを使わない（画面を離れたら捨てる）。
@@ -630,7 +628,7 @@ export default function EditorPage() {
     ...(proofreadItems.length || proofreadRunning ? [{ id: "proofread-show", label: "校正の結果を開く", description: proofreadRunning ? "読んでいる途中の結果も見られます" : "直していない候補が残っています", enabled: true, badge: `${openProofreadItems}件`, onSelect: proofreadPanel.open }] : []),
   ];
   // 画面に一つの作品なので、入口はアプリのヘッダーの星に束ねる（AI 補助の方針）。
-  const assistInHeader = usePageAssist(`editor-assist-${id}`, "編集で使えるAIの手伝い", assistItems, runtime);
+  const assistInHeader = usePageAssist(`editor-assist-${id}`, "編集で使えるAIの手伝い", assistItems, nativeActions);
 
   const insertBlock = useCallback((blockType: EditorBlockType, index = blocks.length) => {
     const nextBlocks = [...form.getValues().blocks];
@@ -659,7 +657,7 @@ export default function EditorPage() {
   }, [form, replaceBlocks]);
   const updateBlock = useCallback((index: number, patch: Partial<EditorBlockValue>) => previewRef.current?.updateBlock(index, patch), []);
   const addAsset = useCallback(async (index = blocks.length) => {
-    if (!runtime) return notifications.show({ color: "piep", message: "画像の追加はデスクトップアプリで利用できます" });
+    if (!nativeActions) return notifications.show({ color: "piep", message: "画像の追加はデスクトップアプリで利用できます" });
     const doc = query.data;
     if (!doc) return;
     try {
@@ -675,7 +673,7 @@ export default function EditorPage() {
       nextBlocks.splice(index, 0, { ...makeBlock("image"), assetId: asset.id });
       replaceBlocks(nextBlocks);
     } catch (error) { notifications.show({ color: "red", title: "画像を追加できません", message: errorMessage(error) }); }
-  }, [blocks.length, form, id, query.data, queryClient, replaceBlocks, runtime, source]);
+  }, [blocks.length, form, id, query.data, queryClient, replaceBlocks, nativeActions, source]);
   if (query.isLoading) return <div className="page"><LoadingState label="エディタを準備しています" /></div>;
   if (query.error || !query.data) return <div className="page"><ErrorState error={query.error ?? "作品がありません"} retry={() => query.refetch()} /></div>;
   const doc = query.data;

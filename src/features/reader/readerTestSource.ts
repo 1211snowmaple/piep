@@ -1,3 +1,4 @@
+import { demoShelfWorkHead } from "@/mocks/demoShelfWorks";
 import type { ReaderSource } from "@/features/reader/readerSource";
 import type { ReaderContentPage, ReaderMetadata, ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
 
@@ -12,12 +13,13 @@ interface ReaderTestApi {
   searchReaderContent?: (id: number, term: string, version: number | null) => Promise<ReaderSearchHit[]>;
 }
 
-/** `base` は見本の読み先（試験が差し替える前の `previewReaderSource` の返すもの）。 */
+/** ページ送りと位置の試験で使う本文・目次・検索を差し替える。 */
 export function readerTestSource(base: ReaderSource, api: ReaderTestApi): ReaderSource {
   const id = Number(base.key);
   return {
     ...base,
-    head: { ...base.head, queryFn: () => api.getReaderMetadata(id) },
+    head: { ...base.head, queryFn: async () => demoShelfWorkHead(await api.getReaderMetadata(id)) },
+    shelfReading: undefined,
     page: (version, page) => api.getReaderContentPage(id, version, page),
     outline: (version) => api.getReaderOutline?.(id, version) ?? Promise.resolve([]),
     search: (term, version) => api.searchReaderContent?.(id, term, version) ?? Promise.resolve([]),

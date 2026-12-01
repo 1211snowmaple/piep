@@ -27,10 +27,10 @@ const api = vi.hoisted(() => ({
   shelfSetReadingPosition: vi.fn(),
   shelfClearReadingPositions: vi.fn(),
 }));
-vi.mock("@/services/shelfApi", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/services/shelfApi")>()),
-  ...api,
-}));
+vi.mock("@/services/shelfApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/services/shelfApi")>();
+  return { ...actual, ...api, shelfRouteWorkId: (id: string) => id === "101" ? id : actual.shelfRouteWorkId(id) };
+});
 
 const dbApi = vi.hoisted(() => ({
   getReaderMetadata: vi.fn(),
@@ -45,7 +45,13 @@ vi.mock("@/services/dbApi", async (importOriginal) => ({
 vi.mock("@/features/reader/readerSource", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/reader/readerSource")>();
   const { readerTestSource } = await import("@/features/reader/readerTestSource");
-  return { ...actual, previewReaderSource: (id: string) => readerTestSource(actual.previewReaderSource(id), dbApi) };
+  return {
+    ...actual,
+    shelfReaderSource: (id: string) => {
+      const source = actual.shelfReaderSource(id);
+      return id === "101" ? readerTestSource(source, dbApi) : source;
+    },
+  };
 });
 
 const WORK = "0195f1c2-0000-7000-8000-000000000001";

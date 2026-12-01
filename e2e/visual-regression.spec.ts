@@ -155,10 +155,25 @@ test("reader keeps a stable layout", async ({ page }, testInfo) => {
   // 見本の公開日は今日を基準に決まるため、同じ日付で画面を比べる。
   await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
   await page.goto("/#/reader/101");
+  await page.reload();
   await expect(page.locator("main").getByText("雨上がりの図書室で", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("雨音が止んだのは、図書室の時計が午後五時を指す少し前だった。", { exact: true })).toBeVisible();
-  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await page.addStyleTag({ content: `
+    *,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
+    .reader-paper{--piep-reading-font:"Yu Gothic UI",sans-serif!important}
+  ` });
   await expect(page).toHaveScreenshot("reader.png", { fullPage: true });
+});
+
+test("work detail keeps a stable layout", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("100dpi"), "作品詳細の基準は各幅と明暗の 100dpi で確認する");
+  await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
+  await page.goto("/#/works/101");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "雨上がりの図書室で" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "保存データ" })).toBeVisible();
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
+  await expect(page).toHaveScreenshot("work.png", { fullPage: true });
 });
 
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
@@ -173,7 +188,6 @@ test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
     ["updates", "/#/updates", "新作・改稿"],
     ["epub", "/#/epub", "EPUB書き出し"],
     ["epub-templates", "/#/epub/templates", "テンプレートスタジオ"],
-    ["work", "/#/works/101", "雨上がりの図書室で"],
   ] as const;
   for (const [name, route, visibleText] of routes) {
     await page.goto(route);

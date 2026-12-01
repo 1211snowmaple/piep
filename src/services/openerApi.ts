@@ -1,8 +1,8 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
+import { getIpc } from "./ipc";
 
 export function openExternalUrl(url: string): Promise<void> {
-  return openUrl(url);
+  return getIpc().openExternalUrl(url);
 }
 
 /**

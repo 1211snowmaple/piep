@@ -18,10 +18,20 @@ vi.mock("@/services/dbApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/dbApi")>()),
   isTauriRuntime: () => true,
 }));
+vi.mock("@/services/shelfApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/services/shelfApi")>()),
+  shelfRouteWorkId: (id: string) => id,
+}));
 vi.mock("@/features/reader/readerSource", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/reader/readerSource")>();
   const { readerTestSource } = await import("@/features/reader/readerTestSource");
-  return { ...actual, previewReaderSource: (id: string) => readerTestSource(actual.previewReaderSource(id), dbApi) };
+  return {
+    ...actual,
+    shelfReaderSource: (id: string) => {
+      const source = actual.shelfReaderSource(id);
+      return id === "101" ? readerTestSource(source, dbApi) : source;
+    },
+  };
 });
 
 const PAGE_COUNT = 6;

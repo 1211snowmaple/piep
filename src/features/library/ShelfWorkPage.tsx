@@ -1,6 +1,6 @@
 import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkAssist } from "@/features/assist/WorkAssist";
 import {
   ActionIcon,
@@ -32,7 +32,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { ActionBar } from "@/components/ActionBar";
-import { AppLink, useAppNavigate, useAppSearchParams, useReturnTo } from "@/app/router";
+import { AppLink, useAppNavigate, useAppRouter, useAppSearchParams, useReturnTo } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ExpandableText } from "@/components/ExpandableText";
 import { WorkCover } from "@/components/WorkCover";
@@ -46,7 +46,7 @@ import { ProviderMark, sourceUrl } from "@/lib/providers";
 import { contentTypeLabel, errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
-import { isTauriRuntime } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
 import { openExternalUrl } from "@/services/openerApi";
 import {
   isShelfPdf,
@@ -78,6 +78,17 @@ import type { WorkEditRevision } from "@/types/library";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
 import { listPendingRevisionsCommand, previewPendingRevisionCommand } from "@/services/updateJobApi";
 
+type ContentLocation = { workId: string; snapshot: string | null; page: number; top: number };
+const contentLocations = new WeakMap<object, Map<number, ContentLocation>>();
+
+function locationsFor(client: object) {
+  let locations = contentLocations.get(client);
+  if (!locations) {
+    locations = new Map();
+    contentLocations.set(client, locations);
+  }
+  return locations;
+}
 
 function versionDate(version: ShelfVersion): string {
   return formatDate(new Date(version.saved_at).toISOString(), true);
@@ -104,7 +115,12 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const navigate = useAppNavigate();
   const returnTo = useReturnTo();
   const openContentLink = useContentLinkNavigation();
-  const runtime = isTauriRuntime();
+  const readOnly = getIpc().isPreview;
+  const queryClient = useQueryClient();
+  const { historyIndex, navigationType } = useAppRouter();
+  const locations = locationsFor(queryClient);
+  const remembered = navigationType === "pop" ? locations.get(historyIndex) : undefined;
+  const initialLocation = remembered?.workId === workId ? remembered : undefined;
   const [searchParams, setSearchParams] = useAppSearchParams();
   const tab = parseWorkTab(searchParams.get("tab"));
   const setTab = (next: string | null) => {
@@ -113,9 +129,9 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     if (normalized === "overview") params.delete("tab"); else params.set("tab", normalized);
     setSearchParams(params, { replace: true });
   };
-  const [contentPage, setContentPage] = useState(1);
+  const [contentPage, setContentPage] = useState(initialLocation?.page ?? 1);
   // 履歴から「この版の本文を見る」で選んだ版。null は今読む本文。
-  const [contentSnapshot, setContentSnapshot] = useState<string | null>(null);
+  const [contentSnapshot, setContentSnapshot] = useState<string | null>(initialLocation?.snapshot ?? null);
   const [assetSnapshot, setAssetSnapshot] = useState<string | null>(null);
   const [selectedSnapshot, setSelectedSnapshot] = useState<string | null>(null);
   const [originalSnapshot, setOriginalSnapshot] = useState<string | null>(null);
@@ -127,10 +143,8 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const workQuery = useQuery({
     queryKey: ["shelf-work", workId],
     queryFn: () => shelfWork(workId),
-    enabled: runtime,
   });
   const work = workQuery.data;
-  const queryClient = useQueryClient();
   const { addToEpubQueue, removeFromEpubQueue, isQueuedForEpub } = useWorkspace();
   const queued = isQueuedForEpub(workId);
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
@@ -138,11 +152,10 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const editLabel = "編集";
   const checkLabel = "更新を確認";
   // コレクションに入れる・関連作品からひな型を作る。
-  const allCollectionsQuery = useQuery({ ...workCollectionsQueryOptions(), enabled: runtime });
+  const allCollectionsQuery = useQuery(workCollectionsQueryOptions());
   const workCollectionsQuery = useQuery({
     queryKey: ["shelf-work-collections", workId],
     queryFn: () => shelfWorkCollections(workId),
-    enabled: runtime,
   });
   const collectionCount = workCollectionsQuery.data?.length ?? 0;
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
@@ -179,7 +192,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const historyQuery = useQuery({
     queryKey: ["shelf-edit-history", workId],
     queryFn: () => shelfEditHistory(workId),
-    enabled: runtime,
   });
   const editHistory = historyQuery.data;
   const archived = editHistory?.archived ?? [];
@@ -230,24 +242,24 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const contentQuery = useQuery({
     queryKey: ["shelf-content", workId, contentSnapshot, contentPage - 1],
     queryFn: () => shelfContent(workId, contentSnapshot, contentPage - 1),
-    enabled: runtime && tab === "content",
+    enabled: tab === "content",
     placeholderData: (previous) => previous,
   });
   const mediaQuery = useQuery({
     queryKey: ["shelf-media", workId, assetSnapshot],
     queryFn: () => shelfMedia(workId, assetSnapshot),
-    enabled: runtime && tab === "assets",
+    enabled: tab === "assets",
   });
   const originalQuery = useQuery({
     queryKey: ["shelf-original", workId, originalSnapshot],
     queryFn: () => shelfOriginal(workId, originalSnapshot),
-    enabled: runtime && tab === "json",
+    enabled: tab === "json",
   });
   // 取り込んでいない改稿は作品の属性ではなく、更新確認が見つけた事実なので
   // 作品の行には入っていない。画面側で一度だけ引いて突き合わせる。
   const pendingRevisions = useQuery({
     queryKey: ["pending-revisions"],
-    queryFn: () => runtime ? listPendingRevisionsCommand() : Promise.resolve([]),
+    queryFn: listPendingRevisionsCommand,
     // 無効化は更新確認の側から届く（invalidateAfterUpdateJob）。
     staleTime: 30_000,
   });
@@ -258,7 +270,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const pendingPreview = useQuery({
     queryKey: ["pending-revision-preview", workId],
     queryFn: () => previewPendingRevisionCommand(workId),
-    enabled: runtime && tab === "history" && showPending,
+    enabled: tab === "history" && showPending,
     staleTime: 0,
   });
   const chooseVersion = (snapshot: string) => {
@@ -274,12 +286,12 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const selectedText = useQuery({
     queryKey: ["shelf-revision-snapshot", workId, selected?.snapshot],
     queryFn: () => shelfRevisionSnapshot(workId, selected!.snapshot),
-    enabled: runtime && tab === "history" && Boolean(selected),
+    enabled: tab === "history" && Boolean(selected),
   });
   const previousText = useQuery({
     queryKey: ["shelf-revision-snapshot", workId, previous?.snapshot],
     queryFn: () => shelfRevisionSnapshot(workId, previous!.snapshot),
-    enabled: runtime && tab === "history" && Boolean(previous),
+    enabled: tab === "history" && Boolean(previous),
   });
 
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === contentPage - 1;
@@ -288,16 +300,37 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     [contentQuery.data?.html, contentReady, tab],
   );
   const preparedMarkup = useMemo(() => ({ __html: preparedHtml }), [preparedHtml]);
+  const initializedHistory = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (initializedHistory.current === historyIndex) return;
+    initializedHistory.current = historyIndex;
+    if (!initialLocation) {
+      locations.set(historyIndex, { workId, snapshot: null, page: 1, top: 0 });
+      setContentSnapshot(null);
+      setContentPage(1);
+    } else {
+      setContentSnapshot(initialLocation.snapshot);
+      setContentPage(initialLocation.page);
+    }
+  }, [historyIndex, initialLocation, locations, workId]);
+  useLayoutEffect(() => {
+    if (tab !== "content" || !contentReady || !contentFrameRef.current) return;
+    const saved = locations.get(historyIndex);
+    if (saved?.workId === workId && saved.snapshot === contentSnapshot && saved.page === contentPage) {
+      contentFrameRef.current.scrollTop = saved.top;
+    }
+  }, [contentPage, contentReady, contentSnapshot, historyIndex, locations, preparedHtml, tab, workId]);
   useLibraryLinkMarks(contentBodyRef, preparedHtml);
   const captionHtml = useMemo(() => prepareDocumentHtml(work?.caption ?? "", shelfBodyUrl, { inlineLinks: true }), [work?.caption]);
 
-  const goToContentPage = (page: number) => {
+  const goToContentPage = (page: number, snapshot = contentSnapshot) => {
+    locations.set(historyIndex, { workId, snapshot, page, top: 0 });
     setContentPage(page);
     if (contentFrameRef.current) contentFrameRef.current.scrollTop = 0;
   };
   const showVersionContent = (snapshot: string | null) => {
     setContentSnapshot(snapshot);
-    goToContentPage(1);
+    goToContentPage(1, snapshot);
     setTab("content");
   };
   const showVersionOriginal = (snapshot: string | null) => {
@@ -320,7 +353,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     void openContentLink(event);
   };
 
-  if (!runtime) return <div className="page"><Alert color="gray">棚の作品は、デスクトップアプリで開けます。</Alert></div>;
   if (workQuery.isLoading) return <div className="page"><LoadingState label="作品を開いています" /></div>;
   if (workQuery.error || !work) return <div className="page"><ErrorState error={workQuery.error ?? "作品が見つかりません"} retry={() => workQuery.refetch()} /></div>;
 
@@ -344,6 +376,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
       size: "min(92vw, 1100px)",
       yOffset: 24,
       radius: "lg",
+      closeButtonProps: { "aria-label": "閉じる" },
       classNames: { content: "asset-preview-modal" },
       children: <div className="asset-preview"><div className="asset-preview__canvas"><Image src={src} alt={name} fit="contain" /></div><Group className="asset-preview__footer" justify="space-between"><Text size="sm" c="dimmed">{formatBytes(item.length)}{item.mime_type ? ` · ${item.mime_type.replace("image/", "").toUpperCase()}` : ""}</Text></Group></div>,
     });
@@ -408,13 +441,13 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
                     <Tooltip label={editLabel}><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={editLabel} onClick={() => navigate(`/editor/${workId}`)}><Icons.edit size={IconSize.action} /></ActionIcon></Tooltip>
                   </Group>
                   <Group gap={6} wrap="nowrap" role="group" aria-label="取得元を確認">
-                    <Tooltip label={checkLabel}><ActionIcon className="work-hero__action" size={38} variant="default" aria-label={checkLabel} loading={checking} onClick={() => { void checkWork(); }}><Icons.watch size={IconSize.action} /></ActionIcon></Tooltip>
+                    <Tooltip label={checkLabel}><ActionIcon className="work-hero__action" size={38} variant="default" aria-label={checkLabel} disabled={readOnly} loading={checking} onClick={() => { void checkWork(); }}><Icons.watch size={IconSize.action} /></ActionIcon></Tooltip>
                   </Group>
                   <Group gap={6} wrap="nowrap" role="group" aria-label="手元の印">
-                    <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} onClick={toggleFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
+                    <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} disabled={readOnly} onClick={toggleFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
                     <Tooltip label={queueLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={queued ? { "--ai-color": "var(--flag-epub)", "--ai-bg": "var(--flag-epub-bg)" } : undefined} aria-label={queueLabel} aria-pressed={queued} onClick={() => queued ? removeFromEpubQueue(workId) : addToEpubQueue(workId)}><EpubQueueGlyph queued={queued} /></ActionIcon></Tooltip>
                     <Menu position="bottom-end" width={280}>
-                      <Menu.Target><Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip></Menu.Target>
+                      <Menu.Target><Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} disabled={readOnly}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip></Menu.Target>
                       <Menu.Dropdown>
                         <Menu.Label>コレクションに追加</Menu.Label>
                         {(allCollectionsQuery.data ?? []).length === 0 ? <Menu.Item disabled>コレクションがありません</Menu.Item> : (allCollectionsQuery.data ?? []).map((collection) => {
@@ -451,7 +484,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
             </Grid.Col>
             <Grid.Col span={{ base: 12, md: 4 }}>
               <Stack gap="lg">
-                <Card p="lg"><Group justify="space-between"><Box><Text fw={700}>更新監視</Text><Text size="xs" c="dimmed" mt={3}>保存元の変更をチェック</Text></Box><Switch checked={watchingChange ?? work.watching} disabled={watchingChange !== null} onChange={(event) => { void changeWatching(event.currentTarget.checked); }} aria-label="更新監視" /></Group></Card>
+                <Card p="lg"><Group justify="space-between"><Box><Text fw={700}>更新監視</Text><Text size="xs" c="dimmed" mt={3}>保存元の変更をチェック</Text></Box><Switch checked={watchingChange ?? work.watching} disabled={readOnly || watchingChange !== null} onChange={(event) => { void changeWatching(event.currentTarget.checked); }} aria-label="更新監視" /></Group></Card>
                 {edited ? <Card p="lg"><Group justify="space-between" wrap="nowrap" mb="xs"><Box><Text fw={700}>ローカル編集</Text><Text size="xs" c="dimmed" mt={3}>いま読める本文は編集版です</Text></Box><Badge color="gray" variant="light">反映中</Badge></Group><Text size="xs" c="dimmed" mb="sm">取り込んだ本文はそのまま残っています。戻しても、編集した版は履歴から選び直せます。</Text>{editHistory?.draft && <Text size="xs" c="yellow.8" mb="sm">このほかに、反映していない下書きがあります（{revisionDate(editHistory.draft)}保存）。</Text>}<ActionRow><Button variant="default" size="xs" leftSection={<Icons.undo size={IconSize.menu} />} loading={changing === "revert"} onClick={() => modals.openConfirmModal({ title: "取り込んだ本文に戻しますか？", children: <Text size="sm">リーダーとEPUBは取り込んだままの本文を使うようになります。編集した版は履歴に残ります。</Text>, labels: { confirm: "元に戻す", cancel: "キャンセル" }, onConfirm: () => { void revertEdit(); } })}>取り込んだ本文に戻す</Button></ActionRow></Card>
                   : editHistory?.draft ? <Card p="lg"><Group justify="space-between" wrap="nowrap" mb="xs"><Box><Text fw={700}>ローカル編集</Text><Text size="xs" c="dimmed" mt={3}>いま読める本文は取り込んだままです</Text></Box><Badge color="yellow" variant="light">下書きのみ</Badge></Group><Text size="xs" c="dimmed" mb="sm">{revisionDate(editHistory.draft)}に保存した下書きは、編集画面で「反映」を押すまで読書画面とEPUBに使われません。</Text><ActionRow><Button variant="default" size="xs" leftSection={<Icons.edit size={IconSize.menu} />} onClick={() => navigate(`/editor/${workId}`)}>編集画面で開く</Button></ActionRow></Card>
                   : null}
@@ -466,7 +499,9 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
             {contentSnapshot === null && editHistory?.draft && <EditStatusStrip activeRevision={null} draftRevision={stripRevision(editHistory.draft, "draft")} onEdit={() => navigate(`/editor/${workId}`)} />}
             {contentSnapshot === null && edited && <Text size="xs" c="dimmed">{work.editBaseVersion === null ? "編集版の本文です。" : `v${work.editBaseVersion} をもとに編集した本文です。`}{staleBase !== null && `取り込み済みの v${work.version_number} は表示されていません。`}</Text>}
             {/* 取得元の応答に本文が無い作品（公開範囲の外の投稿など）。空の枠だけを出さない。 */}
-            {contentQuery.data?.html.trim() ? <Paper className="content-frame" withBorder ref={contentFrameRef}>
+            {contentQuery.data?.html.trim() ? <Paper className="content-frame" withBorder ref={contentFrameRef} onScroll={(event) => {
+              locations.set(historyIndex, { workId, snapshot: contentSnapshot, page: contentPage, top: event.currentTarget.scrollTop });
+            }}>
               <div ref={contentBodyRef} className="content-preview content-preview--paged" onClick={handleContentClick} dangerouslySetInnerHTML={preparedMarkup} />
             </Paper> : <Alert color="gray">この版には本文がありません。</Alert>}
             <ContentPagination current={contentPage} total={contentQuery.data?.pageCount ?? 1} onChange={goToContentPage} />

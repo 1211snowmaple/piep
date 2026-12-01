@@ -14,6 +14,12 @@ import type { RevisionMetadata } from "@/services/workInspectionApi";
 /** 棚の作品の ID（UUID）。プレビューの見本は番号なので、ID の形で見分ける。 */
 export const SHELF_WORK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** 棚の ID を URL から取り出す。プレビューでは見本の ID も開ける。 */
+export function shelfRouteWorkId(id: string | undefined): string {
+  if (id && SHELF_WORK_ID.test(id)) return id.toLowerCase();
+  return getIpc().isPreview ? id ?? "" : "";
+}
+
 /** 作者のシリーズの一覧の一ページの件数。 */
 export const ENTITY_SERIES_PAGE_SIZE = 60;
 
@@ -286,7 +292,7 @@ export interface ShelfMedia {
 }
 
 export function shelfWork(work: string): Promise<ShelfWork> {
-  return invoke<ShelfWork>("shelf_work", { work });
+  return getIpc().invoke<ShelfWork>("shelf_work", { work });
 }
 
 /** `snapshot` を省くと今読む本文（有効な編集があればそれ）。`page` は 0 から。 */
@@ -296,12 +302,12 @@ export function shelfContent(work: string, snapshot: string | null, page: number
 
 /** 本文全体の見出し（読む画面の目次）。 */
 export function shelfOutline(work: string, snapshot: string | null): Promise<ReaderOutlineEntry[]> {
-  return invoke<ReaderOutlineEntry[]>("shelf_outline", { work, snapshot });
+  return getIpc().invoke<ReaderOutlineEntry[]>("shelf_outline", { work, snapshot });
 }
 
 /** 本文内検索（読む画面）。 */
 export function shelfSearchContent(work: string, snapshot: string | null, query: string, limit = 50): Promise<ReaderSearchHit[]> {
-  return invoke<ReaderSearchHit[]>("shelf_search_content", { work, snapshot, query, limit });
+  return getIpc().invoke<ReaderSearchHit[]>("shelf_search_content", { work, snapshot, query, limit });
 }
 
 /** 作品が入っている一つの並び（コレクション・シリーズ・作者）での、位置と両隣。 */
@@ -324,11 +330,11 @@ export interface ShelfNeighbors {
 
 /** 読む画面の前後の作品。前も後もない並びは含まない。 */
 export function shelfNeighbors(work: string): Promise<ShelfNeighbors[]> {
-  return invoke<ShelfNeighbors[]>("shelf_neighbors", { work });
+  return getIpc().invoke<ShelfNeighbors[]>("shelf_neighbors", { work });
 }
 
 export function shelfMedia(work: string, snapshot: string | null): Promise<ShelfMedia[]> {
-  return invoke<ShelfMedia[]>("shelf_media", { work, snapshot });
+  return getIpc().invoke<ShelfMedia[]>("shelf_media", { work, snapshot });
 }
 
 /**
@@ -351,11 +357,11 @@ interface ShelfRevisionSnapshot {
 }
 
 export function shelfRevisionSnapshot(work: string, snapshot: string): Promise<ShelfRevisionSnapshot> {
-  return invoke<ShelfRevisionSnapshot>("shelf_revision_snapshot", { work, snapshot });
+  return getIpc().invoke<ShelfRevisionSnapshot>("shelf_revision_snapshot", { work, snapshot });
 }
 
 export function shelfOriginal(work: string, snapshot: string | null): Promise<string | null> {
-  return invoke<string | null>("shelf_original", { work, snapshot });
+  return getIpc().invoke<string | null>("shelf_original", { work, snapshot });
 }
 
 /** 棚のファイルの識別子を、画面が読める URL にする。 */
@@ -568,7 +574,7 @@ export function shelfEntityCollections(kind: "person" | "series", entity: string
 
 /** 作品の入ったコレクション（作品の画面の「コレクションに追加」）。 */
 export function shelfWorkCollections(work: string): Promise<ShelfCollectionSummary[]> {
-  return invoke<ShelfCollectionSummary[]>("shelf_work_collections", { work });
+  return getIpc().invoke<ShelfCollectionSummary[]>("shelf_work_collections", { work });
 }
 
 /** コレクションの一回（`WorkCollectionMember`）。 */
@@ -645,7 +651,7 @@ interface ShelfEditState {
 }
 
 export function shelfEditor(work: string): Promise<ShelfEditorView> {
-  return invoke<ShelfEditorView>("shelf_editor", { work });
+  return getIpc().invoke<ShelfEditorView>("shelf_editor", { work });
 }
 
 /** 段を下書きに保存する（`publish` なら続けて反映する）。 */
@@ -657,7 +663,7 @@ export function shelfSaveEditor(work: string, save: {
   media: ShelfEditorMedia[];
   publish: boolean;
 }): Promise<ShelfEditState> {
-  return invoke<ShelfEditState>("shelf_save_editor", { request: crypto.randomUUID(), work, save });
+  return getIpc().invoke<ShelfEditState>("shelf_save_editor", { request: crypto.randomUUID(), work, save });
 }
 
 /** 作品の編集のようす（下書き・反映中の版・以前の編集版を新しい順に）。 */
@@ -669,7 +675,7 @@ interface ShelfEditHistory {
 }
 
 export function shelfEditHistory(work: string): Promise<ShelfEditHistory> {
-  return invoke<ShelfEditHistory>("shelf_edit_history", { work });
+  return getIpc().invoke<ShelfEditHistory>("shelf_edit_history", { work });
 }
 
 /**
@@ -682,7 +688,7 @@ export type ShelfEditChange =
 
 /** 編集の指し先を変える。 */
 export function shelfEditPointer(work: string, expected: number, change: ShelfEditChange): Promise<ShelfEditState> {
-  return invoke<ShelfEditState>("shelf_edit_pointer", { request: crypto.randomUUID(), work, expected, change });
+  return getIpc().invoke<ShelfEditState>("shelf_edit_pointer", { request: crypto.randomUUID(), work, expected, change });
 }
 
 /** 編集に使う画像を棚へ取り込む。`id` は 0 で返る（画面が番号を付ける）。 */

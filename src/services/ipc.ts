@@ -1,17 +1,22 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { previewIpc } from "./previewIpc";
 
 interface Ipc {
+  isPreview: boolean;
   invoke: typeof invoke;
   listen: typeof listen;
+  openExternalUrl: (url: string) => Promise<void>;
   libraryFileUrl: (fingerprint: string) => string | null;
   maintenanceUnavailableReason: string | undefined;
 }
 
 const desktopIpc: Ipc = {
+  isPreview: false,
   invoke,
   listen,
+  openExternalUrl: openUrl,
   libraryFileUrl: (fingerprint) => convertFileSrc(fingerprint, "piep-library"),
   maintenanceUnavailableReason: undefined,
 };
