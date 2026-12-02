@@ -871,7 +871,6 @@ fn collection_parts_on_shelf(
 /// コレクションの順序をそのまま一冊の reading order / 目次へ変換する。
 /// 作品ごとの出所と作者は各作品の先頭にも残し、混在取得元でも追跡できる。
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn export_collection_epub(
     app: tauri::AppHandle,
     collection_id: String,
@@ -1082,23 +1081,25 @@ fn aggregate_batch_results(mut completed: Vec<BatchItemResult>) -> ExportBatchRe
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-fn export_batch_item(
-    app: tauri::AppHandle,
-    _state: Arc<AppState>,
-    shelf: Arc<crate::commands::shelf::Shelf>,
+struct BatchExportOptions {
     templates_dir: PathBuf,
-    work_id: EpubWork,
-    index: u32,
-    total: u32,
     template_name: String,
     output_base: PathBuf,
     compress: ImageCompressOptions,
     writing_mode: Option<String>,
+}
+
+fn export_batch_item(
+    app: &tauri::AppHandle,
+    shelf: &crate::commands::shelf::Shelf,
+    work_id: EpubWork,
+    index: u32,
+    total: u32,
+    options: &BatchExportOptions,
 ) -> BatchItemResult {
-    let title = work_title(&shelf, work_id);
+    let title = work_title(shelf, work_id);
     emit_progress(
-        &app,
+        app,
         &ExportProgress {
             phase: "converting".into(),
             current_title: title.clone(),
@@ -1115,15 +1116,15 @@ fn export_batch_item(
             source,
             title: loaded_title,
             _staging,
-        } = load_work_manifest(&shelf, work_id)?;
-        let manager = TemplateManager::new(templates_dir);
-        let resolved = resolve_template(&manager, &template_name, &source);
+        } = load_work_manifest(shelf, work_id)?;
+        let manager = TemplateManager::new(options.templates_dir.clone());
+        let resolved = resolve_template(&manager, &options.template_name, &source);
         let contents = manager.load_template_contents(&resolved)?;
         let settings = manager.read_settings(&resolved);
         let filename = batch_output_filename(&loaded_title, &source, &manifest, work_id);
-        let destination = output_base.join(filename);
-        let builder = EpubBuilder::new(manifest, contents, settings, compress)
-            .with_writing_mode(writing_mode.as_deref());
+        let destination = options.output_base.join(filename);
+        let builder = EpubBuilder::new(manifest, contents, settings, options.compress.clone())
+            .with_writing_mode(options.writing_mode.as_deref());
         let valid = build_validate_and_publish(
             &destination,
             |staged_path| builder.build(staged_path),
@@ -1138,7 +1139,7 @@ fn export_batch_item(
     let status = match result {
         Ok((destination, true)) => {
             emit_progress(
-                &app,
+                app,
                 &ExportProgress {
                     phase: "completed".into(),
                     current_title: title.clone(),
@@ -1151,7 +1152,7 @@ fn export_batch_item(
         }
         Ok((_destination, false)) => {
             emit_progress(
-                &app,
+                app,
                 &ExportProgress {
                     phase: "failed".into(),
                     current_title: title.clone(),
@@ -1165,7 +1166,7 @@ fn export_batch_item(
         Err(error) => {
             log::error!("EPUB export error (ID {}): {}", work_id, error);
             emit_progress(
-                &app,
+                app,
                 &ExportProgress {
                     phase: "failed".into(),
                     current_title: title.clone(),
@@ -1220,6 +1221,13 @@ pub async fn export_epub_batch(
     let output_base = PathBuf::from(&output_dir);
     std::fs::create_dir_all(&output_base).map_err(|e| e.to_string())?;
 
+    let options = Arc::new(BatchExportOptions {
+        templates_dir,
+        template_name,
+        output_base,
+        compress,
+        writing_mode,
+    });
     let work_ids = deduplicate_work_ids(work_ids);
     let total = work_ids.len() as u32;
 
@@ -1248,27 +1256,10 @@ pub async fn export_epub_batch(
                 break;
             };
             let app = app.clone();
-            let state = state.clone();
             let shelf = shelf.clone();
-            let templates_dir = templates_dir.clone();
-            let template_name = template_name.clone();
-            let output_base = output_base.clone();
-            let compress = compress.clone();
-            let writing_mode = writing_mode.clone();
+            let options = options.clone();
             tasks.spawn_blocking(move || {
-                export_batch_item(
-                    app,
-                    state,
-                    shelf,
-                    templates_dir,
-                    work_id,
-                    (index + 1) as u32,
-                    total,
-                    template_name,
-                    output_base,
-                    compress,
-                    writing_mode,
-                )
+                export_batch_item(&app, &shelf, work_id, (index + 1) as u32, total, &options)
             });
         }
         if tasks.is_empty() {

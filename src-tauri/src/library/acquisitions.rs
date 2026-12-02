@@ -250,7 +250,6 @@ impl Library {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn begin_acquisition_inner(
         &self,
         id: LibraryId,

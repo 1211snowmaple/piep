@@ -1,5 +1,6 @@
 //! Pixiv App API (6.x app-api.pixiv.net) - pixivpy3.aapi.AppPixivAPI の移植版。
 //! 認証、HTTPクライアント、ダウンロード（BasePixivAPI由来）の基本ロジックを含みます。
+// 元の API と引数の並びを照合しながら保守できるよう、移植元の形を保つ。
 #![allow(clippy::needless_lifetimes, clippy::too_many_arguments)]
 
 use std::{sync::LazyLock, time::Duration};

@@ -681,7 +681,6 @@ impl EpubRenderer {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn render_content_opf(
         &self,
         manifest: &EpubManifest,

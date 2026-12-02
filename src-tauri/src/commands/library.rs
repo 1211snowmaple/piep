@@ -289,16 +289,36 @@ fn spawn_shelf_index_job(
             .search_index_status(super::library_health::semantic_enabled())
             .map_err(|e| e.to_string());
         match (outcome, status) {
-            (Ok((processed, canceled)), Ok(status)) => emit_search_index_progress(
-                &app,
-                &job,
-                origin,
-                if canceled { "canceled" } else { "completed" },
-                status,
-                processed,
-                0,
-                started.elapsed().as_secs_f64(),
-            ),
+            (Ok((processed, canceled)), Ok(index)) => {
+                let status = if canceled { "canceled" } else { "completed" };
+                let elapsed_secs = started.elapsed().as_secs_f64();
+                let _ = app.emit(
+                    "search-index-progress",
+                    SearchRebuildProgress {
+                        job_id: job.clone(),
+                        origin: origin.to_string(),
+                        status: status.to_string(),
+                        total_works: index.total_works,
+                        indexed_works: index.indexed_works,
+                        pending_works: index.pending_works,
+                        is_complete: index.is_complete,
+                        phase: if status == "completed" {
+                            "ready".to_string()
+                        } else {
+                            index.phase
+                        },
+                        processed,
+                        processed_total: processed,
+                        failed: 0,
+                        embedding_provider: index.embedding_provider,
+                        gpu_enabled: index.gpu_enabled,
+                        throughput_per_sec: (elapsed_secs > 0.0)
+                            .then(|| processed as f64 / elapsed_secs),
+                        eta_seconds: Some(0.0),
+                        error: None,
+                    },
+                );
+            }
             (Err(error), _) | (_, Err(error)) => {
                 let _ = app.emit(
                     "search-index-progress",
@@ -325,44 +345,6 @@ pub async fn search_cancel_rebuild_index(job_id: String) -> Result<(), String> {
     };
     cancel.store(true, Ordering::Relaxed);
     Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_search_index_progress(
-    app: &tauri::AppHandle,
-    job_id: &str,
-    origin: &str,
-    status: &str,
-    index: SearchIndexStatus,
-    processed: i64,
-    failed: i64,
-    elapsed_secs: f64,
-) {
-    let _ = app.emit(
-        "search-index-progress",
-        SearchRebuildProgress {
-            job_id: job_id.to_string(),
-            origin: origin.to_string(),
-            status: status.to_string(),
-            total_works: index.total_works,
-            indexed_works: index.indexed_works,
-            pending_works: index.pending_works,
-            is_complete: index.is_complete,
-            phase: if status == "completed" {
-                "ready".to_string()
-            } else {
-                index.phase
-            },
-            processed,
-            processed_total: processed,
-            failed,
-            embedding_provider: index.embedding_provider,
-            gpu_enabled: index.gpu_enabled,
-            throughput_per_sec: (elapsed_secs > 0.0).then(|| processed as f64 / elapsed_secs),
-            eta_seconds: Some(0.0),
-            error: None,
-        },
-    );
 }
 
 /// 保存した検索の一覧を返す。ID は検索の UUID の文字列。
