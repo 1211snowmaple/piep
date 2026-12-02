@@ -11,7 +11,7 @@ use super::standalone::shipment::{
 use super::sync_send::{
     check_status, net_error, normalized_base, ClientCache, RemoteServer, SendHandle, CANCELED,
 };
-use crate::library::{protocol::Id, FileChunk, Library, ObjectStore};
+use crate::library::{protocol::Id, ContentFile, FileChunk, Library, ObjectStore};
 use futures_util::{stream, TryStreamExt};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -358,43 +358,59 @@ async fn ship_shelf(
         })
         .await?;
 
+    drop(snapshot);
+    let published = commit_and_wait(shipper, &shipment, &database).await?;
+    Ok(ShelfSent {
+        works: published.works,
+        sync_epoch: published.sync_epoch,
+        sent: needed.len() as u64,
+        shipped_sequence,
+    })
+}
+
+async fn commit_and_wait(
+    shipper: &Shipper,
+    shipment: &str,
+    database: &ContentFile,
+) -> Result<PublishedShelf, String> {
     shipper
         .handle
         .update(|progress| progress.phase = "commit".into());
-    check_status(
-        shipper
-            .client
-            .post(shipper.url(&format!("/{shipment}/commit")))
-            .bearer_auth(&shipper.token)
-            .json(&serde_json::json!({ "database": database }))
-            .send()
-            .await
-            .map_err(net_error)?,
-    )
-    .await?;
-    drop(snapshot);
+    let response = shipper
+        .client
+        .post(shipper.url(&format!("/{shipment}/commit")))
+        .bearer_auth(&shipper.token)
+        .json(&serde_json::json!({ "database": database }))
+        .send()
+        .await;
+    // 応答を受け取れない間にも、サーバーは確定を済ませていることがある。
+    let acknowledged = match response {
+        Ok(response) if !response.status().is_server_error() => {
+            check_status(response).await?;
+            true
+        }
+        _ => false,
+    };
 
     // 公開を待つ。中止しても、サーバーは組み続けて次の起動で配る。
     shipper
         .handle
         .update(|progress| progress.phase = "assemble".into());
-    let sent = needed.len() as u64;
     let mut waiting_since = tokio::time::Instant::now();
     loop {
         tokio::time::sleep(STATUS_POLL).await;
-        match shipper.result(&shipment).await {
+        match shipper.result(shipment).await {
+            Ok(Some(status))
+                if !acknowledged
+                    && status.shipment_id == shipment
+                    && matches!(status.state, PublicationState::Receiving) => {}
             Ok(Some(status)) => {
                 let pending = match status.state {
                     PublicationState::Pending { restarting } => Some(restarting),
                     _ => None,
                 };
-                if let Some(published) = publication_result(status, &shipment)? {
-                    return Ok(ShelfSent {
-                        works: published.works,
-                        sync_epoch: published.sync_epoch,
-                        sent,
-                        shipped_sequence,
-                    });
+                if let Some(published) = publication_result(status, shipment)? {
+                    return Ok(published);
                 }
                 if let Some(restarting) = pending {
                     shipper.handle.update(|progress| {
@@ -410,9 +426,9 @@ async fn ship_shelf(
                     continue;
                 }
             }
-            Ok(None) => return Err(PUBLICATION_UNCONFIRMED.into()),
+            Ok(None) if acknowledged => return Err(PUBLICATION_UNCONFIRMED.into()),
             // サーバーが再起動している間は応答が途切れる。
-            Err(_) => {}
+            Ok(None) | Err(_) => {}
         }
         if waiting_since.elapsed() >= PUBLICATION_WAIT {
             return Err(PUBLICATION_UNCONFIRMED.into());
@@ -449,6 +465,59 @@ fn publication_result(
 #[cfg(test)]
 mod schema_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn ambiguous_commit_response_is_resolved_by_the_shipment_id() {
+        use axum::http::StatusCode;
+        use axum::routing::{get, post};
+        use axum::{Json, Router};
+
+        let published = PublishedShelf {
+            sync_epoch: Id::new(uuid::Uuid::now_v7()).unwrap(),
+            works: 7,
+        };
+        let result = serde_json::to_value(ShipmentResult {
+            shipment_id: "current".into(),
+            state: PublicationState::Published(published.clone()),
+        })
+        .unwrap();
+        let app = Router::new()
+            .route(
+                "/api/admin/shelf/shipments/current/commit",
+                post(|| async { StatusCode::BAD_GATEWAY }),
+            )
+            .route(
+                "/api/admin/shelf/shipments/current",
+                get(move || async move { Json(result) }),
+            )
+            .route(
+                "/api/admin/shelf/shipments/rejected/commit",
+                post(|| async { StatusCode::BAD_REQUEST }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let shipper = Shipper {
+            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            base,
+            token: String::new(),
+            handle: SendHandle::new(),
+        };
+        let database = ObjectStore::plan(std::io::Cursor::new(b"test")).unwrap();
+        assert_eq!(
+            commit_and_wait(&shipper, "current", &database).await,
+            Ok(published),
+        );
+        assert!(tokio::time::timeout(
+            Duration::from_secs(5),
+            commit_and_wait(&shipper, "rejected", &database),
+        )
+        .await
+        .unwrap()
+        .unwrap_err()
+        .contains("400"));
+        server.abort();
+    }
 
     #[test]
     fn another_shipment_publication_is_not_success() {
