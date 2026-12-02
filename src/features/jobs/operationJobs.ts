@@ -36,7 +36,7 @@ export interface OperationJob {
   canCancel: boolean;
   canRetry: boolean;
   logs: OperationLog[];
-  /** Corresponding persistent/backend job, when this UI operation mirrors one. */
+  /** 棚のジョブと同じ操作を一覧で二重に表示しないための識別子。 */
   externalJobId?: string | null;
 }
 
@@ -146,7 +146,7 @@ function loadJobs(): OperationJob[] {
         status: "interrupted" as const,
         canCancel: false,
         canRetry: false,
-        // Losing the page does not prove the native worker stopped.
+        // 画面を読み直した後も裏側の処理が続く場合がある。
         finishedAt: null,
         updatedAt: loadedAt,
         logs: [
@@ -178,7 +178,7 @@ function writePersistedJobs() {
     }));
     storage()?.setItem(STORAGE_KEY, JSON.stringify(persisted));
   } catch {
-    /* History is a convenience; an unavailable/quota-full store must not break work. */
+    // 保存領域が使えなくても、操作と画面内の履歴は使えるようにする。
   }
 }
 
