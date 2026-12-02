@@ -27,20 +27,18 @@ function readQueue(): EpubQueueId[] {
   }
 }
 
-// Storage is unavailable in tests and can throw on quota in a real webview;
-// losing the persisted queue must never take the whole screen down with it.
+// 保存領域が使えなくても、その画面では選んだ作品から書き出せるようにする。
 function writeQueue(queue: EpubQueueId[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
   } catch {
-    /* Keep the in-memory queue authoritative for this session. */
+    // この画面を開いている間は、メモリ上のキューを使う。
   }
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [epubQueue, setEpubQueue] = useState<EpubQueueId[]>(readQueue);
-  // Writing to storage inside the state updater runs twice under StrictMode and
-  // makes the reducer impure, so persistence is a plain effect on the result.
+  // StrictMode は状態の更新関数を繰り返し呼ぶため、保存は表示に使う状態が決まってから行う。
   useEffect(() => { writeQueue(epubQueue); }, [epubQueue]);
   const addToEpubQueue = useCallback((input: EpubQueueId | EpubQueueId[]) => {
     const ids = Array.isArray(input) ? input : [input];
@@ -57,8 +55,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   const clearEpubQueue = useCallback(() => setEpubQueue((current) => (current.length ? [] : current)), []);
-  // A Set keeps the per-card lookup O(1); `Array.includes` on every rendered
-  // card turned a long queue into quadratic work across a full library page.
+  // 作品カードを描くたびにキュー全体を走査すると、キューが長いほど一覧の表示が重くなる。
   const queuedIds = useMemo(() => new Set(epubQueue), [epubQueue]);
   const value = useMemo<WorkspaceContextValue>(() => ({
     epubQueue,

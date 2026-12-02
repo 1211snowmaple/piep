@@ -104,11 +104,13 @@ fn convert_pixiv(data: &Value, assets_dir: &Path) -> EpubManifest {
             series_id,
             post_type: None,
         },
-        pages,
-        cover_image,
-        illustrations,
-        Vec::new(),
-        text_length,
+        EpubContent {
+            pages,
+            cover_image,
+            illustrations,
+            attachments: Vec::new(),
+            text_length,
+        },
         PartialStats {
             like_count: detail.get("total_bookmarks").and_then(|v| v.as_u64()),
             comment_count: detail.get("total_comments").and_then(|v| v.as_u64()),
@@ -202,11 +204,13 @@ fn convert_fanbox(data: &Value, assets_dir: &Path) -> EpubManifest {
             series_id: None,
             post_type,
         },
-        pages,
-        cover_image,
-        illustrations,
-        attachments,
-        text_length,
+        EpubContent {
+            pages,
+            cover_image,
+            illustrations,
+            attachments,
+            text_length,
+        },
         PartialStats {
             like_count: data.get("likeCount").and_then(|v| v.as_u64()),
             comment_count: data.get("commentCount").and_then(|v| v.as_u64()),
@@ -297,23 +301,22 @@ fn split_html_at_block_boundaries(html: &str, limit: usize) -> Vec<String> {
     pieces
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_manifest(
     core: EpubCore,
     provider: ProviderData,
-    pages: Vec<EpubPage>,
-    cover_image: Option<EpubImage>,
-    illustrations: Vec<EpubImage>,
-    attachments: Vec<EpubAttachment>,
-    text_length: u64,
+    mut content: EpubContent,
     partial: PartialStats,
 ) -> EpubManifest {
     let stats = EpubStats {
-        text_length,
-        page_count: pages.len() as u32,
-        chapter_count: pages.iter().map(|page| page.chapters.len() as u32).sum(),
-        image_count: illustrations.len() as u32 + u32::from(cover_image.is_some()),
-        attachment_count: attachments.len() as u32,
+        text_length: content.text_length,
+        page_count: content.pages.len() as u32,
+        chapter_count: content
+            .pages
+            .iter()
+            .map(|page| page.chapters.len() as u32)
+            .sum(),
+        image_count: content.illustrations.len() as u32 + u32::from(content.cover_image.is_some()),
+        attachment_count: content.attachments.len() as u32,
         like_count: partial.like_count,
         comment_count: partial.comment_count,
         fee_required: partial.fee_required,
@@ -321,17 +324,11 @@ fn build_manifest(
     };
     // 数え上げたあとで割る。「ページ数」は取得元の改ページの数であって、
     // 転送や描画の都合で割った枚数ではない。
-    let pages = split_long_pages(pages);
+    content.pages = split_long_pages(content.pages);
     EpubManifest {
         core,
         provider,
-        content: EpubContent {
-            pages,
-            cover_image,
-            illustrations,
-            attachments,
-            text_length,
-        },
+        content,
         stats,
     }
 }

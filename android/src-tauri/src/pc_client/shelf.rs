@@ -672,6 +672,7 @@ pub async fn pc_entity_detail(
 
 /// 作者の作品が属するシリーズの一ページを棚から引く。
 #[tauri::command]
+// 棚・作者の識別子と検索条件の IPC キーを保つ。
 #[allow(clippy::too_many_arguments)]
 pub async fn pc_entity_series(
     state: State<'_, PcClientState>,

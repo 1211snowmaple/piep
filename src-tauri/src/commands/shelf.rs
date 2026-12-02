@@ -449,7 +449,6 @@ pub async fn shelf_reading_position(
 /// 読書位置を書く。ページは 1 から、割合は 0〜1。`snapshot` を省くと
 /// 今読む本文。読み終えたら `finished`（読みかけの棚から降りる）。
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn shelf_set_reading_position(
     state: State<'_, Arc<Shelf>>,
     request: LibraryId,
@@ -1072,6 +1071,7 @@ pub struct SeriesKey {
 /// 作品の一覧と同じ絞り込みで、当てはまる作品を持つものだけを、その作品の数で出す。`order` は
 /// `asc`・`desc`（省くと鍵ごとの既定）、`sort` を省くと作品の多い順。
 #[tauri::command]
+// IPC の絞り込みとページ指定は、呼び出し側が送る既存のキーを保つ。
 #[allow(clippy::too_many_arguments)]
 pub async fn shelf_entities(
     state: State<'_, Arc<Shelf>>,

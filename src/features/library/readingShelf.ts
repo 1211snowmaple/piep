@@ -15,14 +15,6 @@ function storage(): Storage | null {
   }
 }
 
-function legacySessionStorage(): Storage | null {
-  try {
-    return typeof window === "undefined" ? null : window.sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
 export interface ReadingPosition {
   page: number;
   /**
@@ -76,7 +68,7 @@ function normalizePosition(page: unknown, top: unknown, anchor?: unknown, mode?:
   return position;
 }
 
-/** Reads both the current object schema and scroll-offset values from older builds. */
+/** 保存済みの端末内の位置は、数値だけの記録もページ1の距離として読む。 */
 function parsePosition(raw: string | null): ReadingPosition | null {
   if (raw === null) return null;
   try {
@@ -87,7 +79,6 @@ function parsePosition(raw: string | null): ReadingPosition | null {
       return normalizePosition(value.page, value.top, value.anchor, value.mode, value.at);
     }
   } catch {
-    // The oldest build stored an unquoted numeric offset.
     return normalizePosition(1, raw);
   }
   return null;
@@ -101,22 +92,11 @@ function announcePositionChange(): void {
   try { window.dispatchEvent(new Event(POSITION_CHANGE_EVENT)); } catch { /* No browser event target. */ }
 }
 
-/**
- * Loads a reader position. A session-only value from the previous schema is
- * migrated once so an in-progress read is not lost during the upgrade.
- */
 export function readReadingPosition(workId: ReadingWorkKey, version: number | null): ReadingPosition | null {
   if (!validKey(workId)) return null;
   const key = keyFor(workId, version);
-  const store = storage();
   try {
-    const current = parsePosition(store?.getItem(key) ?? null);
-    if (current) return current;
-    const legacy = parsePosition(legacySessionStorage()?.getItem(key) ?? null);
-    if (!legacy || !store) return legacy;
-    store.setItem(key, JSON.stringify(legacy));
-    if (isPartRead(legacy)) announcePositionChange();
-    return legacy;
+    return parsePosition(storage()?.getItem(key) ?? null);
   } catch {
     return null;
   }

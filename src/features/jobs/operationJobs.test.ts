@@ -2,11 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 describe("operation history", () => {
   beforeEach(() => {
+    vi.useFakeTimers();
     window.localStorage.clear();
     vi.resetModules();
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    // モジュールを読み直しても、前の操作の遅延保存は残る。次の試験に持ち越さない。
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
 
   it("保存元の URL を含む履歴は読み込み時に詳細を消す", async () => {
     const key = "piep.operation-history";
@@ -144,7 +149,6 @@ describe("operation history", () => {
   });
 
   it("batches high-frequency progress persistence while keeping in-memory state immediate", async () => {
-    vi.useFakeTimers();
     const writes = vi.spyOn(window.localStorage, "setItem");
     const api = await import("./operationJobs");
     const operation = api.startOperation({
@@ -165,7 +169,6 @@ describe("operation history", () => {
   });
 
   it("flushes a terminal state and cancels a pending progress write", async () => {
-    vi.useFakeTimers();
     const writes = vi.spyOn(window.localStorage, "setItem");
     const api = await import("./operationJobs");
     const operation = api.startOperation({

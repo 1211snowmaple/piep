@@ -826,13 +826,11 @@ export default function LibraryPage() {
   // 作者とシリーズも、互いに別に覚える。一つの鍵を分け合っていたので、
   // 作者を「名前順」にするとシリーズまで名前順になっていた。並びを選ぶのは
   // 「何を探しているか」であって、二つのタブで同じとは限らない。
-  // 古い鍵は初期値として読む - すでに選んである並びを黙って捨てない。
-  const [legacyEntitySort] = useLocalStorage<unknown>({ key: "piep.library-entity-sort", defaultValue: null, getInitialValueInEffect: false });
   const [storedPersonSort, setStoredPersonSort] = useLocalStorage<unknown>({ key: "piep.library-entity-sort.person", defaultValue: null, getInitialValueInEffect: false });
   const [storedSeriesSort, setStoredSeriesSort] = useLocalStorage<unknown>({ key: "piep.library-entity-sort.series", defaultValue: null, getInitialValueInEffect: false });
   const [storedPersonSortOrder, setStoredPersonSortOrder] = useLocalStorage<unknown>({ key: "piep.library-entity-sort-order.person", defaultValue: null, getInitialValueInEffect: false });
   const [storedSeriesSortOrder, setStoredSeriesSortOrder] = useLocalStorage<unknown>({ key: "piep.library-entity-sort-order.series", defaultValue: null, getInitialValueInEffect: false });
-  const storedEntitySort = (tab === "series" ? storedSeriesSort : storedPersonSort) ?? legacyEntitySort;
+  const storedEntitySort = tab === "series" ? storedSeriesSort : storedPersonSort;
   const setStoredEntitySort = tab === "series" ? setStoredSeriesSort : setStoredPersonSort;
   const storedEntitySortOrder = tab === "series" ? storedSeriesSortOrder : storedPersonSortOrder;
   const setStoredEntitySortOrder = tab === "series" ? setStoredSeriesSortOrder : setStoredPersonSortOrder;
