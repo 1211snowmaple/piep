@@ -37,7 +37,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main の分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: src-tauri
       - if: runner.environment == 'github-hosted'
         uses: taiki-e/install-action@3a3daafd3b7f23b8f65d9f5ba2db203fb59b79e2 # v2.90.2
         with:
@@ -78,13 +77,14 @@ jobs:
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: src-tauri
       - run: npm ci
       # npm 12 treats dashed arguments after `npm run ... --` as npm config
       # flags on Windows. Invoke the already-installed local binary directly.
       - run: npx --no-install tauri build --debug --no-bundle
       - shell: powershell
-        run: ./e2e/native-window-smoke.ps1 -Executable ./src-tauri/target/debug/piep.exe
+        run: |
+          $target = (cargo metadata --manifest-path src-tauri/Cargo.toml --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+          ./e2e/native-window-smoke.ps1 -Executable (Join-Path $target 'debug/piep.exe')
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:

@@ -107,6 +107,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
+name = "api-types"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3087,6 +3095,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipc-extract"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "syn 2.0.119",
+ "walkdir",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4829,6 +4852,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "piep-android"
+version = "0.43.0"
+dependencies = [
+ "base64 0.23.1",
+ "image",
+ "piep-library-protocol",
+ "piep-mobile-api",
+ "piep-reader-render",
+ "piep-storage",
+ "regex",
+ "reqwest 0.13.5",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-barcode-scanner",
+ "tauri-plugin-opener",
+ "tokio",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "piep-library-protocol"
 version = "0.1.0"
 dependencies = [
@@ -4843,6 +4892,7 @@ name = "piep-mobile-api"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4862,7 +4912,9 @@ name = "piep-storage"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "rand 0.10.3",
  "serde",
+ "serde_json",
  "sha2 0.11.1",
  "thiserror 2.0.21",
  "uuid",
@@ -6912,6 +6964,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-barcode-scanner"
+version = "2.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b57ad7e6ed3e8927205dade785400d9829b8208f59cfe24324fcb324f61482b2"
+dependencies = [
+ "log",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "tauri-plugin-dialog"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7530,6 +7596,7 @@ dependencies = [
  "futures-util",
  "http",
  "http-body",
+ "http-body-util",
  "pin-project-lite",
  "tokio",
  "tokio-util",

@@ -12,6 +12,8 @@ on:
       - ".github/workflows/android.yml"
       - ".github/workflows/android-apk.yml"
       - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - "tools/check.ps1"
       - "tools/android-release-plan.ps1"
   push:
@@ -22,6 +24,8 @@ on:
       - ".github/workflows/android.yml"
       - ".github/workflows/android-apk.yml"
       - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - "tools/check.ps1"
       - "tools/android-release-plan.ps1"
 
@@ -43,7 +47,6 @@ jobs:
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: android/src-tauri
       - run: npm ci
         working-directory: android
       - run: ./tools/check.ps1 -Stage android

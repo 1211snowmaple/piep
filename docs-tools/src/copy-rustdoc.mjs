@@ -10,7 +10,7 @@ import { resolve, dirname } from "node:path";
 
 const here = import.meta.dirname;
 // 組み立ての置き場は cargo に聞く。自前の実行役は CARGO_TARGET_DIR で外に置くので、
-// src-tauri/target と決めつけると無い所を探す。
+// workspace の既定と実行役のどちらにも同じ方法で対応する。
 const manifest = resolve(here, "..", "..", "src-tauri", "Cargo.toml");
 const metadata = JSON.parse(
   execFileSync("cargo", ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest], {

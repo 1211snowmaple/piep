@@ -63,6 +63,8 @@ EPUBCheck）、`docs`（画面と Rust の境界の突き合わせ・方針書�
 | 携帯の画面・携帯の Rust | `android`（画面の組み立てと試験、携帯の Rust の試験・clippy・rustfmt） |
 | 携帯の Rust・署名・Gradle | `apk` も（重い。鍵なしで組めることだけを見る） |
 
+Rust の8パッケージはルートの `Cargo.lock` を共有する。組み立て先は `cargo metadata` の `target_directory` で確かめる。
+
 版は `rust-toolchain.toml`（Rust。携帯は `android/rust-toolchain.toml`）と Node.js 24.x にそろえる。`cargo-nextest` と、`docs-tools` の
 依存（`npm --prefix docs-tools ci`）が要る。
 
@@ -123,7 +125,7 @@ self-hosted runner（ラベル `snow`、2台）で動く。組み立ての途中
   `src-tauri/tauri.conf.json` / `src/lib/version.ts`（`cargo check` で `Cargo.lock` も追随させる）
 - 携帯は、**携帯に関わる物（`android/`・`shared/`・`crates/`。説明の `.md` は除く）が前に APK を出した版
   から変わったときだけ**、同じ版にする：`android/package.json` / `android/package-lock.json` /
-  `android/src-tauri/Cargo.toml` / `android/src-tauri/Cargo.lock` / `android/src-tauri/tauri.conf.json`。
+  `android/src-tauri/Cargo.toml` / `Cargo.lock` / `android/src-tauri/tauri.conf.json`。
   変わっていない回に上げると、中身が同じでも携帯に更新の通知が出る。判断は Release が
   `tools/android-release-plan.ps1` で確かめ、上げ忘れていれば止まる
 - 版を上げるコミットには、`npx playwright test readme-shots` で撮り直した `docs/screenshots/*` も入れる

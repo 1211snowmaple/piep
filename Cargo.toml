@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "src-tauri",
+    "android/src-tauri",
+    "crates/piep-library-protocol",
+    "crates/piep-mobile-api",
+    "crates/piep-reader-render",
+    "crates/piep-storage",
+    "tools/api-types",
+    "tools/ipc-extract",
+]
+default-members = ["src-tauri"]
+
+# デスクトップの配布物は起動速度を重視し、thin LTO で組み立て時間も抑える。
+# 携帯の寸法向けの上書きは android/.cargo/config.toml に置く。
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 8
+panic = "abort"
+strip = true

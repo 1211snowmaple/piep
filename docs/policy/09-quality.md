@@ -52,7 +52,7 @@ Tantivy は一つのディレクトリに `IndexWriter` を一つしか許さな
 
 以前は `--test-threads=1` で直列にしていた。今は `cargo nextest` でテストごとに
 別のプロセスを立てる。**1プロセスに1つの棚という実際の使われ方のまま並べられる。**
-一時フォルダーは試験ごとに一意の名前にしてある。設定は `src-tauri/.config/nextest.toml`。
+一時フォルダーは試験ごとに一意の名前にしてある。設定は `.config/nextest.toml`。
 
 ### 手動の確認と測定
 

@@ -40,9 +40,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            tools/ipc-extract
-            tools/api-types
       - run: npm ci
         working-directory: docs-tools
       # 検査の中身は tools/check.ps1 にある。手元と同じ段を呼ぶ。
@@ -88,9 +85,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            src-tauri
-            tools/ipc-extract
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       # アプリの依存は要らない。ここで動かすのは抽出器（構文を読むだけ）、
       # cargo doc、VitePress の三つで、どれも src/ の型解決を必要としない。

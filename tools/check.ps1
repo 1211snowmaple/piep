@@ -136,7 +136,7 @@ if ('docs' -in $Stage) {
     foreach ($tool in 'tools/ipc-extract/Cargo.toml', 'tools/api-types/Cargo.toml') {
         Step "試験 $tool" { Invoke-Native cargo @('test', '--manifest-path', $tool) }
         Step "clippy $tool" { Invoke-Native cargo @('clippy', '--manifest-path', $tool, '--all-targets', '--', '-D', 'warnings') }
-        Step "rustfmt $tool" { Invoke-Native cargo @('fmt', '--manifest-path', $tool, '--all', '--', '--check') }
+        Step "rustfmt $tool" { Invoke-Native cargo @('fmt', '--manifest-path', $tool, '--', '--check') }
     }
     Step '携帯向け API の試験' { Invoke-Native cargo @('test', '--manifest-path', 'crates/piep-mobile-api/Cargo.toml') }
     Step 'API の型の突き合わせ' { Invoke-Native cargo @('run', '--manifest-path', 'tools/api-types/Cargo.toml', '--', '--repo', '.', '--check') }
@@ -166,7 +166,7 @@ if ('android' -in $Stage) {
         $mobile = 'src-tauri/Cargo.toml'
         Step '携帯の Rust の試験' { Invoke-Native cargo @('test', '--manifest-path', $mobile) }
         Step '携帯の clippy' { Invoke-Native cargo @('clippy', '--manifest-path', $mobile, '--all-targets', '--', '-D', 'warnings') }
-        Step '携帯の rustfmt' { Invoke-Native cargo @('fmt', '--manifest-path', $mobile, '--all', '--', '--check') }
+        Step '携帯の rustfmt' { Invoke-Native cargo @('fmt', '--manifest-path', $mobile, '--', '--check') }
     } finally { Pop-Location }
 }
 

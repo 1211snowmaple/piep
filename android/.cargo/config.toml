@@ -1,0 +1,4 @@
+# 携帯の配布物はバイナリの寸法を優先する。
+[profile.release]
+codegen-units = 1
+lto = true

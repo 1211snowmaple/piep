@@ -15,7 +15,7 @@ Codex の全プロジェクト設定に `mantine`、`playwright`、`openaiDevelo
 - [Android Developers](https://developer.android.com/docs)
 - [OpenAI Docs MCP の設定](https://developers.openai.com/learn/docs-mcp)
 
-実装時は `package-lock.json`、`src-tauri/Cargo.lock` と公式資料を照合する。Tauri 向けコミュニティ MCP はアプリ側のデバッグ用プラグインが必要なため、現在は導入していない。
+実装時は `package-lock.json`、ルートの `Cargo.lock` と公式資料を照合する。Tauri 向けコミュニティ MCP はアプリ側のデバッグ用プラグインが必要なため、現在は導入していない。
 
 Android WebView の結合確認には `adb forward` で DevTools を開き、`tools/devtools-eval.mjs` から画面の状態を読み取れる。これは開発用で、製品の機能には含めない。本文 HTML の許可リストを変える際は [DOMPurify の公式 README](https://github.com/cure53/DOMPurify) を確認する。
 

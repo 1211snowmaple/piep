@@ -19,7 +19,9 @@ if (-not $create -or -not $automatic) { throw 'Could not extract the production 
 $create = $create.Replace('$DESKTOP', '$FixtureDesktop')
 $automatic = $automatic.Replace('$DESKTOP', '$FixtureDesktop')
 $makensis = Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe'
-$utils = Join-Path $workspace 'src-tauri/target/debug/nsis/x64/utils.nsh'
+$manifest = Join-Path $workspace 'src-tauri/Cargo.toml'
+$target = (cargo metadata --manifest-path $manifest --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+$utils = Join-Path $target 'debug/nsis/x64/utils.nsh'
 if (-not (Test-Path -LiteralPath $utils)) { throw 'Build the debug NSIS installer once before this test' }
 $harness = @'
 Unicode true
