@@ -12,7 +12,7 @@ const ACTIVE_LOCAL_STATUSES = new Set(["queued", "running", "canceling"]);
 
 type ActivityOrderKey = { status: string; updatedAt: string };
 
-/** Running work stays visible; within the same state the newest change wins. */
+/** 進行中の操作を先頭に置き、何が動いているかを見つけやすくする。 */
 export function compareActivityOrder(a: ActivityOrderKey, b: ActivityOrderKey): number {
   const aActive = ACTIVE_LOCAL_STATUSES.has(a.status);
   const bActive = ACTIVE_LOCAL_STATUSES.has(b.status);
@@ -20,7 +20,6 @@ export function compareActivityOrder(a: ActivityOrderKey, b: ActivityOrderKey): 
   return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
 }
 
-/** Whether a page-local operation is only the UI mirror of a durable save job. */
 function isMirroredSaveOperation(
   operation: OperationJob,
   updateJobs: UpdateJobSummary[],
@@ -37,7 +36,6 @@ function isMirroredSaveOperation(
   );
 }
 
-/** Remove only UI mirrors; unrelated local work remains independently visible. */
 export function dedupeActivityOperations(
   operations: OperationJob[],
   updateJobs: UpdateJobSummary[],
@@ -47,7 +45,7 @@ export function dedupeActivityOperations(
   );
 }
 
-/** One count for the sidebar and the operation-history summary. */
+/** サイドバーと履歴で同じ処理を数える。 */
 export function countActiveActivities(
   operations: OperationJob[],
   updateJobs: UpdateJobSummary[],
