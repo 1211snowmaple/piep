@@ -3,10 +3,15 @@
 # release.yml が使う。手元でも同じ確認ができる（要: Visual Studio の dumpbin）。
 param(
     [Parameter(Mandatory)][string]$Version,
-    [string]$Executable = 'src-tauri/target/release/examples/piep-server.exe',
+    [string]$Executable,
     [string]$OutputDir = 'target-server'
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Executable) {
+    $manifest = Join-Path $PSScriptRoot '../src-tauri/Cargo.toml'
+    $target = (cargo metadata --manifest-path $manifest --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+    $Executable = Join-Path $target 'release/examples/piep-server.exe'
+}
 
 # 読み込む DLL の一覧。Windows に含まれないものが増えていたら、ここで止める。
 # VC++ ランタイムは同梱する。

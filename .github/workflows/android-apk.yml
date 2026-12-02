@@ -58,7 +58,6 @@ jobs:
       - if: runner.environment == 'github-hosted'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
-          workspaces: android/src-tauri
           shared-key: android-apk
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Write the signing settings

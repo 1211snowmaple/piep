@@ -129,10 +129,3 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[profile.release]
-opt-level = 3     # Optimize preview builds for UX speed over binary size
-lto = "thin"      # Keep cross-crate wins without the long full-LTO wall time
-codegen-units = 8 # Parallelize release compilation while preserving good runtime codegen
-panic = "abort"   # Reduce binary size by avoiding stack unwinding
-strip = true      # Strip all debug symbols to further reduce file size

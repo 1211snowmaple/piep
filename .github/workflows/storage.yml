@@ -20,10 +20,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            crates/piep-storage
-            crates/piep-library-protocol
-            crates/piep-reader-render
       - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked
       - run: cargo +1.98.1 clippy --manifest-path crates/piep-storage/Cargo.toml --locked --all-targets -- -D warnings
       - run: cargo +1.98.1 fmt --manifest-path crates/piep-storage/Cargo.toml -- --check
@@ -55,10 +51,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          workspaces: |
-            crates/piep-storage
-            crates/piep-library-protocol
-            crates/piep-reader-render
       - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked --target aarch64-linux-android --no-run
       - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked --target x86_64-linux-android --no-run
       - run: cargo +1.98.1 test --manifest-path crates/piep-library-protocol/Cargo.toml --locked --target aarch64-linux-android --no-run
