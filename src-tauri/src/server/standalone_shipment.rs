@@ -16,7 +16,7 @@ use crate::library::{
     protocol::Id, ContentFile, FileChunk, Fingerprint, Library, LibraryId, ObjectStore,
 };
 use crate::server::durable::write_atomic;
-use piep_storage::StoredEntry;
+use piep_storage::{ChunkState, StoredEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -425,7 +425,7 @@ impl ShelfShipments {
         })
     }
 
-    /// 送ってほしい実体（受け取り済みでも、配っている棚にも無いもの）。
+    /// 使い回せる実体を検査し、無いものと壊れていたものを送り手に頼む。
     pub fn needed(&self, id: &str, chunks: &[WireChunk]) -> Result<Vec<String>, ShipError> {
         self.require(id)?;
         if chunks.len() > MAX_QUERY_CHUNKS {
@@ -433,14 +433,23 @@ impl ShelfShipments {
         }
         let received = self.received(id)?;
         let parts = database_parts(&self.paths)?;
+        let stores = [
+            Some(&received),
+            Some(&parts),
+            self.served.as_ref().map(|shelf| &shelf.objects),
+        ];
         let mut needed = Vec::new();
         for wire in chunks {
             let chunk = wire.parse()?;
-            let served = match &self.served {
-                Some(library) => library.objects.has_object(chunk.id)?,
-                None => false,
-            };
-            if !served && !received.has_object(chunk.id)? && !parts.has_object(chunk.id)? {
+            let mut state = ChunkState::Missing;
+            // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
+            for store in stores.iter().flatten() {
+                state = store.chunk_state(&chunk)?;
+                if !matches!(state, ChunkState::Missing) {
+                    break;
+                }
+            }
+            if !matches!(state, ChunkState::Verified) {
                 needed.push(wire.id.clone());
             }
         }
@@ -486,10 +495,10 @@ impl ShelfShipments {
         let parts = database_parts(&self.paths)?;
         let received = self.received(id)?;
         for chunk in &database.chunks {
-            if !parts
-                .has_object(chunk.id)
-                .map_err(context("台帳の部分を探せません"))?
-            {
+            let cached = parts
+                .chunk_state(chunk)
+                .map_err(context("台帳の部分を確かめられません"))?;
+            if !matches!(cached, ChunkState::Verified) {
                 let source = if received
                     .has_object(chunk.id)
                     .map_err(context("受け取った部分を探せません"))?
@@ -507,9 +516,19 @@ impl ShelfShipments {
                 } else {
                     return Err(ShipError::Invalid("台帳の部分が届いていません"));
                 };
-                parts
-                    .adopt_chunk(source, chunk)
-                    .map_err(context("台帳の部分を移せません"))?;
+                if matches!(cached, ChunkState::Damaged) {
+                    let mut encoded = Vec::new();
+                    source
+                        .export_chunk(chunk, &mut encoded)
+                        .map_err(context("台帳の部分を読み直せません"))?;
+                    parts
+                        .import_chunk(chunk, std::io::Cursor::new(encoded))
+                        .map_err(context("台帳の部分を修復できません"))?;
+                } else {
+                    parts
+                        .adopt_chunk(source, chunk)
+                        .map_err(context("台帳の部分を移せません"))?;
+                }
             }
         }
         let database_path = self.dir(id).join(DATABASE);
