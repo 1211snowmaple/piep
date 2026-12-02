@@ -16,8 +16,6 @@ export interface Bookmark {
 }
 
 const STORAGE_KEY = "piep.bookmarks";
-/** 0.41 までの名前。しおりは利用者が挟んだものなので、捨てずに一度だけ移す。 */
-const PREVIOUS_KEY = "piep.bookmarks.v1";
 const CHANGED_EVENT = "piep:bookmarks-changed";
 
 type Store = Record<string, Bookmark[]>;
@@ -37,19 +35,7 @@ function isBookmark(value: unknown): value is Bookmark {
     && typeof bookmark.createdAt === "string";
 }
 
-function moveFromPreviousKey() {
-  try {
-    const previous = localStorage.getItem(PREVIOUS_KEY);
-    if (previous === null) return;
-    if (localStorage.getItem(STORAGE_KEY) === null) localStorage.setItem(STORAGE_KEY, previous);
-    localStorage.removeItem(PREVIOUS_KEY);
-  } catch {
-    /* 移せなければ次の起動でもう一度試す。 */
-  }
-}
-
 function readStore(): Store {
-  moveFromPreviousKey();
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -67,7 +53,7 @@ function writeStore(store: Store) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch {
-    /* Bookmarks are a convenience; a full quota must not break reading. */
+    // 保存領域が満杯でも読書を続けられるようにする。
   }
   window.dispatchEvent(new CustomEvent(CHANGED_EVENT));
 }
@@ -84,9 +70,7 @@ function bucketKey(workId: number | string, version: number | null): string {
 }
 
 /**
- * Bookmarks live in local storage rather than the library database: they are a
- * per-device reading aid, and keeping them here means adding one costs nothing
- * and works the same in the browser preview.
+ * しおりは端末ごとに挟む。端末内に保存し、ブラウザプレビューでも同じように扱う。
  */
 export function useBookmarks(workId: number | string, version: number | null = null) {
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
