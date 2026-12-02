@@ -490,14 +490,25 @@ impl ShelfShipments {
                 .has_object(chunk.id)
                 .map_err(context("台帳の部分を探せません"))?
             {
-                if !received
+                let source = if received
                     .has_object(chunk.id)
                     .map_err(context("受け取った部分を探せません"))?
                 {
+                    &received
+                } else if let Some(served) = &self.served {
+                    if !served
+                        .objects
+                        .has_object(chunk.id)
+                        .map_err(context("配信中の棚から台帳の部分を探せません"))?
+                    {
+                        return Err(ShipError::Invalid("台帳の部分が届いていません"));
+                    }
+                    &served.objects
+                } else {
                     return Err(ShipError::Invalid("台帳の部分が届いていません"));
-                }
+                };
                 parts
-                    .adopt_chunk(&received, chunk)
+                    .adopt_chunk(source, chunk)
                     .map_err(context("台帳の部分を移せません"))?;
             }
         }
@@ -543,7 +554,7 @@ impl ShelfShipments {
             let works = Library::assemble_shipment(
                 &destination,
                 &database,
-                &received,
+                &[&received, &parts],
                 served.as_deref(),
                 current.library_id,
             )
