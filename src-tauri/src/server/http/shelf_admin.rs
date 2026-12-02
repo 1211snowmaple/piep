@@ -187,12 +187,10 @@ pub(super) async fn forget_reader(ctx: &Ctx, device: String) {
     else {
         return;
     };
-    if !shelf.reads(&device) {
-        return;
-    }
     let forgotten = tokio::task::spawn_blocking(move || {
-        shipment::set_reader(&paths, &device, false)?;
-        shelf.allow_reader(&device, None)
+        shipment::set_reader(&paths, &device, false, |subject| {
+            shelf.allow_reader(&device, subject)
+        })
     })
     .await;
     if !matches!(forgotten, Ok(Ok(()))) {
@@ -226,16 +224,13 @@ pub(super) async fn set_reader(
         if reader.role != crate::server::store::Role::Reader {
             return Err(ApiError::invalid("携帯の登録だけに許可を付けられます"));
         }
-        let owner = shipment::set_reader(&paths, &device, request.read).map_err(|error| {
-            log::error!("棚を読む許可を書けません: {error}");
+        shipment::set_reader(&paths, &device, request.read, |subject| {
+            shelf.allow_reader(&device, subject)
+        })
+        .map_err(|error| {
+            log::error!("棚を読む許可を保存または反映できません: {error}");
             ApiError::internal()
         })?;
-        shelf
-            .allow_reader(&device, request.read.then_some(owner))
-            .map_err(|error| {
-                log::error!("棚を読む許可を当てられません: {error}");
-                ApiError::internal()
-            })?;
         let state = if request.read { "入" } else { "切" };
         store.audit(
             "library",
