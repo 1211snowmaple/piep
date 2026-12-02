@@ -184,6 +184,21 @@ pub struct Library {
     _process_lock: File,
 }
 
+/// 検査・復元・取り込み用に開いた写し。台帳の接続を閉じてから一時フォルダーを消す。
+pub struct Archive {
+    library: Library,
+    _scratch: tempfile::TempDir,
+    _source_lock: Option<File>,
+}
+
+impl std::ops::Deref for Archive {
+    type Target = Library;
+
+    fn deref(&self) -> &Self::Target {
+        &self.library
+    }
+}
+
 /// 読み取り専用の接続。借りているあいだは同じ時点の状態を読み、手放すと戻る。
 /// WAL なので、保存の確定や長い検証と互いに待たない。
 pub(crate) struct Reader<'a> {
@@ -246,6 +261,7 @@ fn uuid(bytes: Vec<u8>) -> Result<LibraryId> {
 
 pub(super) const LIBRARY_MARKER: &str = "library.json";
 pub(super) const CREATION_MARKER: &str = ".creation.json";
+const LOCK_FILE: &str = ".library.lock";
 
 impl Library {
     pub fn create(root: &Path) -> Result<Self> {
@@ -350,52 +366,89 @@ impl Library {
             fs::rename(pending, root.join(LIBRARY_MARKER))?;
             super::store::sync_directory(root)?;
         }
-        let conn = Arc::new(Mutex::new(conn));
-        let library = Self {
-            root: canonical,
-            id,
-            objects,
-            loans: super::reader_loans::Loans::new(&conn),
-            conn,
-            readers: Mutex::new(Vec::new()),
-            storage_gate: Mutex::new(()),
-            object_writes: parking_lot::RwLock::new(()),
-            shipments: Mutex::new(Vec::new()),
-            _process_lock: lock,
-        };
+        let library = Self::from_connection(canonical, id, objects, conn, lock);
         library.ensure_work_list()?;
         library.run_library_tasks()?;
         Ok(library)
     }
 
     pub fn open(root: &Path) -> Result<Self> {
-        Self::open_inner(root, None, LIBRARY_MARKER)
+        Self::open_inner(root, None)
     }
 
     /// 設定で指定した棚かを、DB の更新を始める前に照合する。
     pub fn open_matching(root: &Path, expected: LibraryId) -> Result<Self> {
-        Self::open_inner(root, Some(expected), LIBRARY_MARKER)
+        Self::open_inner(root, Some(expected))
     }
 
     /// 棚の部分写し（作者・シリーズのアーカイブ）を開く。形式の記録の名前が棚と違うので、
     /// 部分写しは棚として開けず（復元の候補にもならず）、棚も部分写しとしては開けない。
-    pub fn open_part(root: &Path) -> Result<Self> {
-        Self::open_inner(root, None, super::partial::PART_MARKER)
+    pub fn open_part(root: &Path) -> Result<Archive> {
+        Self::open_archive(root, super::partial::PART_MARKER)
     }
 
-    fn open_inner(root: &Path, expected: Option<LibraryId>, marker_name: &str) -> Result<Self> {
+    pub(crate) fn open_backup(root: &Path) -> Result<Archive> {
+        Self::open_archive(root, LIBRARY_MARKER)
+    }
+
+    fn open_archive(root: &Path, marker_name: &str) -> Result<Archive> {
+        let source = Self::published_root(root)?;
+        let lock_path = source.join(LOCK_FILE);
+        let source_lock = if lock_path.try_exists()? {
+            super::store::regular_file(&lock_path)?;
+            let file = File::open(&lock_path)?;
+            match file.try_lock_shared() {
+                Ok(()) => Some(file),
+                Err(std::fs::TryLockError::WouldBlock) => return Err(Error::Busy),
+                Err(std::fs::TryLockError::Error(error)) => return Err(error.into()),
+            }
+        } else {
+            // 台帳・名札・実体だけを手で移した写しでは、錠のファイルがない。
+            None
+        };
+        let id = Self::read_marker(&source.join(marker_name))?;
+        // 元の台帳は SQLite で開かず、補助ファイルの作成や書き戻しも一時側で行う。
+        let scratch = tempfile::Builder::new().prefix("piep-archive-").tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        for name in ["library.db", "library.db-wal"] {
+            let file = source.join(name);
+            if name == "library.db" || file.try_exists()? {
+                super::store::regular_file(&file)?;
+                std::io::copy(
+                    &mut File::open(file)?,
+                    &mut File::create_new(root.join(name))?,
+                )?;
+            }
+        }
+        let conn = Connection::open_with_flags(
+            root.join("library.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+        )?;
+        schema::open(&conn, id)?;
+        let objects = Self::existing_objects(&source)?;
+        let lock = Self::lock(&root)?;
+        let library = Self::from_connection(root, id, objects, conn, lock);
+        library.ensure_work_list()?;
+        Ok(Archive {
+            library,
+            _scratch: scratch,
+            _source_lock: source_lock,
+        })
+    }
+
+    fn published_root(root: &Path) -> Result<PathBuf> {
         regular_directory(root)?;
         let canonical = root.canonicalize()?;
         if super::publish::is_staged_copy(&canonical) {
             return Err(Error::UnsafePath(root.into()));
         }
-        let root = canonical.as_path();
-        let lock = Self::lock(root)?;
-        super::store::regular_file(&root.join(marker_name))?;
+        Ok(canonical)
+    }
+
+    fn read_marker(path: &Path) -> Result<LibraryId> {
+        super::store::regular_file(path)?;
         let mut input = Vec::new();
-        File::open(root.join(marker_name))?
-            .take(65537)
-            .read_to_end(&mut input)?;
+        File::open(path)?.take(65537).read_to_end(&mut input)?;
         if input.len() > 65536 {
             return Err(Error::Unsupported("形式の記録が大きすぎます".into()));
         }
@@ -405,7 +458,14 @@ impl Library {
                 "保存形式または最低対応版が異なります".into(),
             ));
         }
-        if expected.is_some_and(|id| id != marker.library_id) {
+        Ok(marker.library_id)
+    }
+
+    fn open_inner(root: &Path, expected: Option<LibraryId>) -> Result<Self> {
+        let root = Self::published_root(root)?;
+        let lock = Self::lock(&root)?;
+        let id = Self::read_marker(&root.join(LIBRARY_MARKER))?;
+        if expected.is_some_and(|expected| expected != id) {
             return Err(Error::Integrity(
                 "指定した棚 ID が保存済みの棚と一致しません".into(),
             ));
@@ -415,14 +475,31 @@ impl Library {
             root.join("library.db"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
         )?;
-        schema::open(&conn, marker.library_id)?;
+        schema::open(&conn, id)?;
+        let objects = Self::existing_objects(&root)?;
+        let library = Self::from_connection(root, id, objects, conn, lock);
+        library.ensure_work_list()?;
+        library.run_library_tasks()?;
+        Ok(library)
+    }
+
+    fn existing_objects(root: &Path) -> Result<ObjectStore> {
         regular_directory(&root.join("objects"))?;
         regular_directory(&root.join("objects").join("v1"))?;
-        let objects = Self::open_objects(root)?;
+        ObjectStore::open(&root.join("objects").join("v1")).map_err(Into::into)
+    }
+
+    fn from_connection(
+        root: PathBuf,
+        id: LibraryId,
+        objects: ObjectStore,
+        conn: Connection,
+        lock: File,
+    ) -> Self {
         let conn = Arc::new(Mutex::new(conn));
-        let library = Self {
-            root: canonical,
-            id: marker.library_id,
+        Self {
+            root,
+            id,
             objects,
             loans: super::reader_loans::Loans::new(&conn),
             conn,
@@ -431,10 +508,7 @@ impl Library {
             object_writes: parking_lot::RwLock::new(()),
             shipments: Mutex::new(Vec::new()),
             _process_lock: lock,
-        };
-        library.ensure_work_list()?;
-        library.run_library_tasks()?;
-        Ok(library)
+        }
     }
 
     fn open_objects(root: &Path) -> Result<ObjectStore> {
@@ -454,7 +528,7 @@ impl Library {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(root.join(".library.lock"))?;
+            .open(root.join(LOCK_FILE))?;
         match file.try_lock() {
             Ok(()) => Ok(file),
             Err(std::fs::TryLockError::WouldBlock) => Err(Error::Busy),

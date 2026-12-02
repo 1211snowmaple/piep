@@ -88,6 +88,45 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn inspecting_a_backup_keeps_its_database_and_pending_migration_task() {
+        let root = tempfile::tempdir().unwrap();
+        let source = Library::create(&root.path().join("source")).unwrap();
+        let path = root.path().join("backup");
+        source
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "INSERT INTO library_tasks(name, created_at) VALUES('fold_volatile_revisions', 0)",
+                [],
+            )
+            .unwrap();
+        source.backup(&path).unwrap();
+        let database_files = || {
+            ["library.db", "library.db-wal", "library.db-shm"].map(|name| {
+                match fs::read(path.join(name)) {
+                    Ok(bytes) => Some(bytes),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                    Err(error) => panic!("写しの台帳を読めません: {error}"),
+                }
+            })
+        };
+        let before = database_files();
+        {
+            let copy = Library::open_backup(&path).unwrap();
+            copy.verify().unwrap();
+            let pending: i64 = copy
+                .reader()
+                .unwrap()
+                .query_row("SELECT count(*) FROM library_tasks", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(pending, 1);
+            assert_eq!(database_files(), before);
+        }
+        assert_eq!(database_files(), before);
+    }
+
+    #[test]
     fn interrupted_publish_of_backup_can_be_retried() {
         let root = std::env::temp_dir().join(format!("piep-backup-test-{}", LibraryId::now_v7()));
         fs::create_dir(&root).unwrap();
