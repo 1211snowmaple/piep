@@ -432,18 +432,22 @@ async fn validated_image_response(
     Ok(image)
 }
 
+struct EntityCoverTarget<'a> {
+    source: &'a str,
+    kind: &'a str,
+    key: &'a str,
+}
+
 /// 作者・シリーズの画像を棚から取って残す。取れなければ残さない。
-#[allow(clippy::too_many_arguments)]
 async fn save_entity_cover(
     client: &reqwest::Client,
     saved: &SavedConnection,
     library: Id,
-    source: &str,
-    kind: &str,
-    key: &str,
+    target: EntityCoverTarget<'_>,
     staging: &Path,
     total_bytes: &mut usize,
 ) -> Result<Option<CoverRecord>, ClientError> {
+    let EntityCoverTarget { source, kind, key } = target;
     if key.is_empty() {
         return Ok(None);
     }
@@ -836,9 +840,11 @@ async fn save_shelf_into(
         client,
         saved,
         shelf,
-        &work.source,
-        "people",
-        &work.author_id,
+        EntityCoverTarget {
+            source: &work.source,
+            kind: "people",
+            key: &work.author_id,
+        },
         staging,
         &mut total_bytes,
     )
@@ -849,9 +855,11 @@ async fn save_shelf_into(
                 client,
                 saved,
                 shelf,
-                &work.source,
-                "series",
-                series_id,
+                EntityCoverTarget {
+                    source: &work.source,
+                    kind: "series",
+                    key: series_id,
+                },
                 staging,
                 &mut total_bytes,
             )
@@ -1139,9 +1147,11 @@ pub(super) mod tests {
                     &client,
                     &saved,
                     library,
-                    "pixiv",
-                    "people",
-                    "author",
+                    EntityCoverTarget {
+                        source: "pixiv",
+                        kind: "people",
+                        key: "author",
+                    },
                     &staging,
                     &mut total_bytes,
                 )
@@ -1163,9 +1173,11 @@ pub(super) mod tests {
                 &client,
                 &saved,
                 library,
-                "pixiv",
-                "people",
-                "author",
+                EntityCoverTarget {
+                    source: "pixiv",
+                    kind: "people",
+                    key: "author",
+                },
                 &staging,
                 &mut total_bytes,
             )

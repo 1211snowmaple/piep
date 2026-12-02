@@ -502,7 +502,19 @@ pub(super) async fn grounded_note(
     if fits_whole(&units, context_tokens) {
         let prefix = document_prefix(work, &units, None);
         let drafting = Step::new(progress, AssistStage::Drafting, None);
-        return write_and_check(engine, work, &prefix, &units, None, task, memory, drafting).await;
+        return write_and_check(
+            engine,
+            work,
+            DraftSources {
+                prefix: &prefix,
+                units: &units,
+                allowed: None,
+            },
+            task,
+            memory,
+            drafting,
+        )
+        .await;
     }
     let sections = sections_for(&units, context_tokens)?;
     let section_count = sections.len();
@@ -537,9 +549,11 @@ pub(super) async fn grounded_note(
     write_and_check(
         engine,
         work,
-        &prefix,
-        &units,
-        Some(&pool),
+        DraftSources {
+            prefix: &prefix,
+            units: &units,
+            allowed: Some(&pool),
+        },
         task,
         memory,
         combining,
@@ -586,21 +600,29 @@ impl<'a> Step<'a> {
     }
 }
 
+struct DraftSources<'a> {
+    prefix: &'a [serde_json::Value],
+    units: &'a [SummaryUnit],
+    allowed: Option<&'a BTreeSet<usize>>,
+}
+
 /// 下書き → 照合 →（必要なら）直し → 照合。
 ///
 /// 下書きと直しは本文を先頭に固定した同じ会話で行い、二度目は本文を読み
 /// 直さない。照合は本文を見せない別の会話で行う（`VERIFY_SYSTEM`）。
-#[allow(clippy::too_many_arguments)]
 async fn write_and_check(
     engine: &AssistEngine,
     work: &WorkFacts,
-    prefix: &[serde_json::Value],
-    units: &[SummaryUnit],
-    allowed: Option<&BTreeSet<usize>>,
+    sources: DraftSources<'_>,
     task: &GroundedTask,
     memory: Option<&str>,
     step: Step<'_>,
 ) -> Result<AssistNote, String> {
+    let DraftSources {
+        prefix,
+        units,
+        allowed,
+    } = sources;
     let draft_options = drafting_options().sharing_first(prefix.len());
     let schema = draft_schema(task);
 

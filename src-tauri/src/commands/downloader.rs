@@ -600,13 +600,14 @@ pub(super) async fn download_and_save(
         &state.fetch_work_root,
         shelf,
         library,
-        data,
-        source,
-        source_id,
+        shelf::FetchedWork {
+            data,
+            source,
+            source_id,
+        },
         cookie,
         user_agent,
-        None,
-        Some((state, item)),
+        shelf::SaveAttempt::Job(state, item),
     )
     .await
     .map_err(shelf::ShelfSaveError::into_message)
@@ -664,141 +665,130 @@ fn collect_assets_recursive_with_limits(
     let root = dir
         .canonicalize()
         .map_err(|error| format!("Failed to resolve asset root: {error}"))?;
-    let mut visited = std::collections::HashSet::new();
-    let mut scanned_files = 0usize;
-    collect_assets_recursive_inner(
-        dir,
-        &root,
+    AssetScan {
+        root: &root,
         assets,
         total_size,
         cover_path,
-        depth,
         limits,
-        &mut scanned_files,
-        &mut visited,
-    )
+        scanned_files: 0,
+        visited: std::collections::HashSet::new(),
+    }
+    .visit(dir, depth)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn collect_assets_recursive_inner(
-    dir: &Path,
-    root: &Path,
-    assets: &mut Vec<NewAsset>,
-    total_size: &mut i64,
-    cover_path: &mut Option<String>,
-    depth: u32,
+struct AssetScan<'a> {
+    root: &'a Path,
+    assets: &'a mut Vec<NewAsset>,
+    total_size: &'a mut i64,
+    cover_path: &'a mut Option<String>,
     limits: AssetScanLimits,
-    scanned_files: &mut usize,
-    visited: &mut std::collections::HashSet<PathBuf>,
-) -> Result<(), String> {
-    if depth > limits.max_depth {
-        return Err(format!(
-            "Asset directory nesting exceeds {} levels",
-            limits.max_depth
-        ));
-    }
-    let metadata = std::fs::symlink_metadata(dir)
-        .map_err(|error| format!("Failed to inspect asset directory: {error}"))?;
-    if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
-        return Err("Asset directory is a link or not a directory".to_string());
-    }
-    let canonical_dir = dir
-        .canonicalize()
-        .map_err(|error| format!("Failed to resolve asset directory: {error}"))?;
-    if !canonical_dir.starts_with(root) {
-        return Err("Asset directory escapes its version root".to_string());
-    }
-    if !visited.insert(canonical_dir) {
-        return Err("Asset directory contains a filesystem cycle".to_string());
-    }
+    scanned_files: usize,
+    visited: std::collections::HashSet<PathBuf>,
+}
 
-    let entries = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
-    for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        let metadata = std::fs::symlink_metadata(&path)
-            .map_err(|error| format!("Failed to inspect asset entry: {error}"))?;
-        if metadata.file_type().is_symlink() {
+impl AssetScan<'_> {
+    fn visit(&mut self, dir: &Path, depth: u32) -> Result<(), String> {
+        if depth > self.limits.max_depth {
             return Err(format!(
-                "Asset scan refuses filesystem links: {}",
-                path.display()
+                "Asset directory nesting exceeds {} levels",
+                self.limits.max_depth
             ));
         }
-        if metadata.file_type().is_dir() {
-            collect_assets_recursive_inner(
-                &path,
-                root,
-                assets,
-                total_size,
-                cover_path,
-                depth + 1,
-                limits,
-                scanned_files,
-                visited,
-            )?;
-        } else if metadata.file_type().is_file() {
-            let filename = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .to_string();
-            if is_unpublished_part_file(&path) {
-                continue;
-            }
-            *scanned_files += 1;
-            if *scanned_files > limits.max_files {
+        let metadata = std::fs::symlink_metadata(dir)
+            .map_err(|error| format!("Failed to inspect asset directory: {error}"))?;
+        if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+            return Err("Asset directory is a link or not a directory".to_string());
+        }
+        let canonical_dir = dir
+            .canonicalize()
+            .map_err(|error| format!("Failed to resolve asset directory: {error}"))?;
+        if !canonical_dir.starts_with(self.root) {
+            return Err("Asset directory escapes its version root".to_string());
+        }
+        if !self.visited.insert(canonical_dir) {
+            return Err("Asset directory contains a filesystem cycle".to_string());
+        }
+
+        let entries = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = entry.path();
+            let metadata = std::fs::symlink_metadata(&path)
+                .map_err(|error| format!("Failed to inspect asset entry: {error}"))?;
+            if metadata.file_type().is_symlink() {
                 return Err(format!(
-                    "Asset file count exceeds the {} file limit",
-                    limits.max_files
+                    "Asset scan refuses filesystem links: {}",
+                    path.display()
                 ));
             }
-            let size = i64::try_from(metadata.len())
-                .map_err(|_| "Asset file is too large to index".to_string())?;
-            *total_size = total_size
-                .checked_add(size)
-                .ok_or_else(|| "Total asset size overflow".to_string())?;
-
-            let parent_name = path
-                .parent()
-                .and_then(|p| p.file_name())
-                .and_then(|n| n.to_str())
-                .unwrap_or("");
-
-            let asset_type = if parent_name == "cover" {
-                if cover_path.is_none() {
-                    *cover_path = Some(path.to_string_lossy().to_string());
+            if metadata.file_type().is_dir() {
+                self.visit(&path, depth + 1)?;
+            } else if metadata.file_type().is_file() {
+                let filename = path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string();
+                if is_unpublished_part_file(&path) {
+                    continue;
                 }
-                "cover"
-            } else if parent_name == "illustrations" {
-                "illustration"
+                self.scanned_files += 1;
+                if self.scanned_files > self.limits.max_files {
+                    return Err(format!(
+                        "Asset file count exceeds the {} file limit",
+                        self.limits.max_files
+                    ));
+                }
+                let size = i64::try_from(metadata.len())
+                    .map_err(|_| "Asset file is too large to index".to_string())?;
+                *self.total_size = self
+                    .total_size
+                    .checked_add(size)
+                    .ok_or_else(|| "Total asset size overflow".to_string())?;
+
+                let parent_name = path
+                    .parent()
+                    .and_then(|p| p.file_name())
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("");
+
+                let asset_type = if parent_name == "cover" {
+                    if self.cover_path.is_none() {
+                        *self.cover_path = Some(path.to_string_lossy().to_string());
+                    }
+                    "cover"
+                } else if parent_name == "illustrations" {
+                    "illustration"
+                } else {
+                    "file"
+                };
+
+                let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+                let mime = match ext {
+                    "jpg" | "jpeg" => Some("image/jpeg".to_string()),
+                    "png" => Some("image/png".to_string()),
+                    "gif" => Some("image/gif".to_string()),
+                    "webp" => Some("image/webp".to_string()),
+                    "pdf" => Some("application/pdf".to_string()),
+                    _ => None,
+                };
+
+                self.assets.push(NewAsset {
+                    asset_type: asset_type.to_string(),
+                    filename,
+                    local_path: path.to_string_lossy().to_string(),
+                    mime_type: mime,
+                });
             } else {
-                "file"
-            };
-
-            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-            let mime = match ext {
-                "jpg" | "jpeg" => Some("image/jpeg".to_string()),
-                "png" => Some("image/png".to_string()),
-                "gif" => Some("image/gif".to_string()),
-                "webp" => Some("image/webp".to_string()),
-                "pdf" => Some("application/pdf".to_string()),
-                _ => None,
-            };
-
-            assets.push(NewAsset {
-                asset_type: asset_type.to_string(),
-                filename,
-                local_path: path.to_string_lossy().to_string(),
-                mime_type: mime,
-            });
-        } else {
-            return Err(format!(
-                "Asset scan refuses special filesystem entries: {}",
-                path.display()
-            ));
+                return Err(format!(
+                    "Asset scan refuses special filesystem entries: {}",
+                    path.display()
+                ));
+            }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 #[cfg(test)]

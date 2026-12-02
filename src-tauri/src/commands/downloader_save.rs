@@ -416,7 +416,17 @@ pub(super) async fn save_to_shelf(
 ) -> Result<ShelfSaved, String> {
     let work_root = library.root().with_file_name("fetch-workdirs");
     save_to_shelf_as(
-        &work_root, shelf, library, data, source, source_id, cookie, user_agent, None, None,
+        &work_root,
+        shelf,
+        library,
+        FetchedWork {
+            data,
+            source,
+            source_id,
+        },
+        cookie,
+        user_agent,
+        SaveAttempt::Direct,
     )
     .await
     .map_err(ShelfSaveError::into_message)
@@ -441,13 +451,14 @@ pub(crate) async fn save_originals_to_shelf(
         work_root,
         shelf,
         library,
-        data,
-        source,
-        source_id,
+        FetchedWork {
+            data,
+            source,
+            source_id,
+        },
         None,
         None,
-        Some(base_snapshot),
-        None,
+        SaveAttempt::UpgradeImages(base_snapshot),
     )
     .await
     {
@@ -457,20 +468,39 @@ pub(crate) async fn save_originals_to_shelf(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct FetchedWork {
+    pub(super) data: Value,
+    pub(super) source: String,
+    pub(super) source_id: String,
+}
+
+pub(super) enum SaveAttempt<'a> {
+    #[cfg(test)]
+    Direct,
+    Job(&'a crate::AppState, &'a crate::models::UpdateJobItem),
+    UpgradeImages(LibraryId),
+}
+
 pub(super) async fn save_to_shelf_as(
     work_root: &Path,
     shelf: Arc<Shelf>,
     library: Arc<Library>,
-    data: Value,
-    source: String,
-    source_id: String,
+    work: FetchedWork,
     cookie: Option<String>,
     user_agent: Option<String>,
-    base_snapshot: Option<LibraryId>,
-    job: Option<(&crate::AppState, &crate::models::UpdateJobItem)>,
+    attempt: SaveAttempt<'_>,
 ) -> Result<ShelfSaved, ShelfSaveError> {
-    let mut data = data;
+    let FetchedWork {
+        mut data,
+        source,
+        source_id,
+    } = work;
+    let (base_snapshot, job) = match attempt {
+        #[cfg(test)]
+        SaveAttempt::Direct => (None, None),
+        SaveAttempt::Job(state, item) => (None, Some((state, item))),
+        SaveAttempt::UpgradeImages(snapshot) => (Some(snapshot), None),
+    };
     let upgrade_images = base_snapshot.is_some();
     let work_lock = work_save_mutex(&source, &source_id);
     let _work_guard = work_lock.lock().await;
