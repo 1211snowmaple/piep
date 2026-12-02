@@ -953,6 +953,8 @@ impl Library {
                         .base_snapshot
                         .as_ref()
                         .map(|id| id.as_bytes().as_slice())
+                || (context.ticket.route == super::ORIGINAL_IMAGE_ROUTE
+                    && !super::acquisitions::work_is_on_shelf(&tx, context.ticket.entity)?)
             {
                 tx.execute("UPDATE acquisition_attempts SET state='superseded',input_manifest_file_id=?2,finished_at=?3 WHERE id=?1",params![context.ticket.id.as_bytes().as_slice(),request_hash.0.as_slice(),now])?;
                 tx.execute(

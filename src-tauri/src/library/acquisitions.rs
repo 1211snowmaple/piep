@@ -7,6 +7,15 @@ use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 
 const MAX_ACQUISITION_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
+pub(crate) const ORIGINAL_IMAGE_ROUTE: &str = "original-image";
+
+pub(super) fn work_is_on_shelf(conn: &Connection, work: LibraryId) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM library_items WHERE work_id=?1)",
+        [work.as_bytes().as_slice()],
+        |r| r.get(0),
+    )?)
+}
 
 /// 取得前の状態。ID はアクセス権ではなく、書き手の処理を結び付ける識別子。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -193,7 +202,7 @@ pub(super) fn raw_parts(conn: &Connection, id: LibraryId) -> Result<Vec<RawPart>
 enum AcquisitionBase {
     Current,
     EmptyProfile,
-    Snapshot(LibraryId),
+    SavedWork(LibraryId),
 }
 
 impl Library {
@@ -209,13 +218,12 @@ impl Library {
         self.begin_acquisition_inner(id, provider, kind, key, route, AcquisitionBase::Current)
     }
 
-    /// 保存済みの応答から始める取得は、その応答の版を基準として確定まで引き継ぐ。
-    pub fn begin_work_acquisition_from_snapshot(
+    /// 原寸は、棚にある作品の保存版を基準に取り直す。
+    pub(crate) fn begin_original_image_acquisition(
         &self,
         id: LibraryId,
         provider: &str,
         key: &str,
-        route: &str,
         snapshot: LibraryId,
     ) -> Result<AcquisitionInfo> {
         self.begin_acquisition_inner(
@@ -223,8 +231,8 @@ impl Library {
             provider,
             EntityKind::Work,
             key,
-            route,
-            AcquisitionBase::Snapshot(snapshot),
+            ORIGINAL_IMAGE_ROUTE,
+            AcquisitionBase::SavedWork(snapshot),
         )
     }
 
@@ -282,7 +290,7 @@ impl Library {
                 || info.ticket.kind != kind
                 || info.ticket.external_key != key
                 || info.ticket.route != route
-                || matches!(required_base, AcquisitionBase::Snapshot(snapshot)
+                || matches!(required_base, AcquisitionBase::SavedWork(snapshot)
                     if info.ticket.base_snapshot != Some(snapshot))
             {
                 return Err(Error::Integrity(
@@ -312,8 +320,9 @@ impl Library {
             .optional()?;
         let (base, generation) = current.map(|(s, g)| (Some(s), g)).unwrap_or((None, 0));
         match required_base {
-            AcquisitionBase::Snapshot(snapshot)
-                if base.as_deref() != Some(snapshot.as_bytes().as_slice()) =>
+            AcquisitionBase::SavedWork(snapshot)
+                if base.as_deref() != Some(snapshot.as_bytes().as_slice())
+                    || !work_is_on_shelf(&tx, entity)? =>
             {
                 return Err(Error::Superseded);
             }
