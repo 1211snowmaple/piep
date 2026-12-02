@@ -188,7 +188,7 @@ pub struct PairingDetails {
     pub expires_in_seconds: u64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PairingText {
     version: u32,
