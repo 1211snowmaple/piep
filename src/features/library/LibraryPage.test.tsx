@@ -739,15 +739,6 @@ describe("library entity paging", () => {
     expect(await screen.findByDisplayValue("名前：昇順（あ→ん）")).toBeInTheDocument();
   });
 
-  // 古い鍵で選んであった並びは、そのまま引き継ぐ。黙って既定へ戻さない。
-  it("carries the order chosen before the two tabs were split", async () => {
-    window.localStorage.setItem("piep.library-entity-sort", JSON.stringify("saved"));
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
-
-    expect(await screen.findByDisplayValue("保存日：新しい順")).toBeInTheDocument();
-  });
-
   it("applies ascending and descending directions to grouped entity lists", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);

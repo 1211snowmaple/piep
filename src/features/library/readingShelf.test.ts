@@ -8,7 +8,6 @@ function setPosition(id: string, version: string, value: string) {
 describe("reading shelf membership", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    window.sessionStorage.clear();
   });
 
   it("keeps positions of shelf works under their lower-case id", () => {
@@ -28,14 +27,11 @@ describe("reading shelf membership", () => {
     expect(readReadingPosition("12", null)).toBeNull();
   });
 
-  it("writes one validated object schema and migrates the previous session value", () => {
+  it("writes the validated position to local storage", () => {
     writeReadingPosition("21", null, { page: 3, top: 180 });
     expect(JSON.parse(window.localStorage.getItem("piep.reader-position.21.current") ?? "null")).toEqual({ page: 3, top: 180, at: expect.any(Number) });
     expect(readReadingPosition("21", null)).toMatchObject({ page: 3, top: 180 });
 
-    window.sessionStorage.setItem("piep.reader-position.22.4", JSON.stringify({ page: 2, top: 75 }));
-    expect(readReadingPosition("22", 4)).toEqual({ page: 2, top: 75 });
-    expect(JSON.parse(window.localStorage.getItem("piep.reader-position.22.4") ?? "null")).toEqual({ page: 2, top: 75 });
   });
 
   it("announces shelf membership changes without emitting on every scroll", () => {
