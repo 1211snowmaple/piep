@@ -158,6 +158,8 @@ export const previewIpc = {
         }
         break;
       case "shelf_diagnostics": return structuredClone(diagnostics) as T;
+      case "shelf_assist_load_note": return null as T;
+      case "shelf_assist_work_tags": return [] as T;
       case "get_entity_profile_repair_status": return structuredClone(profileStatus) as T;
       case "shelf_original_image_status": return structuredClone(originalImages) as T;
       case "shelf_collections": return structuredClone(collectionSummaries) as T;
