@@ -14,8 +14,8 @@ use crate::downloader::asset_downloader::{
 };
 use crate::fetch_workdirs::WorkDir;
 use crate::library::{
-    asset_reference, EntityKind, Library, LibraryId, ResourceReference, ResourceScope, StagedAsset,
-    WorkSave,
+    asset_reference, CaptureResult, EntityKind, Library, LibraryId, ReimportBase,
+    ResourceReference, ResourceScope, StagedAsset, WorkSave,
 };
 use serde_json::value::{to_raw_value, RawValue};
 use serde_json::Value;
@@ -338,7 +338,9 @@ pub(crate) async fn save_folder_to_shelf(
     source: String,
     key: String,
     assets: PathBuf,
-) -> Result<LibraryId, String> {
+    request: LibraryId,
+    base: Option<ReimportBase>,
+) -> Result<CaptureResult, String> {
     let work_lock = work_save_mutex(&source, &key);
     let _work_guard = work_lock.lock().await;
     if classify_fetched_response(&data, &source) != FetchOutcome::Material {
@@ -346,9 +348,8 @@ pub(crate) async fn save_folder_to_shelf(
     }
     blocking(move || {
         let targets = extract_download_targets(&data, source == "fanbox")?;
-        let request = LibraryId::now_v7();
         library
-            .begin_acquisition(request, &source, EntityKind::Work, &key, "reimport")
+            .begin_folder_reimport(request, &source, &key, base)
             .map_err(|e| e.to_string())?;
         let saved = (|| {
             let input = folder_input(&data)?;
@@ -374,7 +375,7 @@ pub(crate) async fn save_folder_to_shelf(
                 .map_err(|e| e.to_string())
         })();
         match saved {
-            Ok(saved) => Ok(saved.entity_id),
+            Ok(saved) => Ok(saved),
             Err(error) => {
                 // 棚へ渡す前に止まった取得を閉じる（渡した後なら棚が閉じていて、これは何もしない）。
                 let _ = library.cancel_acquisition(request);
