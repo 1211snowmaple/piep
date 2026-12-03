@@ -770,16 +770,24 @@ fn manifest_files(
 }
 
 impl Library {
-    pub(super) fn verify_acquisitions(&self, conn: &Connection) -> Result<()> {
-        let invalid_heads: bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_heads h WHERE h.epoch IS NOT (SELECT max(a.epoch) FROM acquisition_attempts a WHERE a.entity_id=h.entity_id)) OR EXISTS(SELECT 1 FROM acquisition_attempts a LEFT JOIN acquisition_heads h ON h.entity_id=a.entity_id WHERE h.entity_id IS NULL) OR EXISTS(SELECT 1 FROM acquisition_attempts a WHERE NOT EXISTS(SELECT 1 FROM external_identities e WHERE e.entity_id=a.entity_id AND e.provider=a.provider AND e.kind=a.kind AND e.external_key=a.external_key))",[],|r|r.get(0))?;
-        if invalid_heads {
-            return Err(Error::Integrity(
-                "取得の世代または対象が一致しません".into(),
-            ));
-        }
-        let mut stmt = conn.prepare("SELECT id FROM acquisition_attempts ORDER BY id")?;
-        for id in stmt.query_map([], |r| sql_id(r, 0))? {
-            let id = id?;
+    pub(super) fn verify_acquisitions(&self) -> Result<()> {
+        let ids = {
+            let conn = self.reader()?;
+            let invalid_heads: bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_heads h WHERE h.epoch IS NOT (SELECT max(a.epoch) FROM acquisition_attempts a WHERE a.entity_id=h.entity_id)) OR EXISTS(SELECT 1 FROM acquisition_attempts a LEFT JOIN acquisition_heads h ON h.entity_id=a.entity_id WHERE h.entity_id IS NULL) OR EXISTS(SELECT 1 FROM acquisition_attempts a WHERE NOT EXISTS(SELECT 1 FROM external_identities e WHERE e.entity_id=a.entity_id AND e.provider=a.provider AND e.kind=a.kind AND e.external_key=a.external_key))",[],|r|r.get(0))?;
+            if invalid_heads {
+                return Err(Error::Integrity(
+                    "取得の世代または対象が一致しません".into(),
+                ));
+            }
+            let mut stmt = conn.prepare("SELECT id FROM acquisition_attempts ORDER BY id")?;
+            let rows = stmt.query_map([], |r| sql_id(r, 0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        // 一つの取得の入力と出力を同じ時点で読み、取得ごとに読み取りを手放す。
+        // 全取得の実体を展開する間、書き手の WAL を書き戻せない状態にしない。
+        for id in ids {
+            let loan = self.reader()?;
+            let conn = &*loan;
             let info = load_info(conn, id)?;
             let stored = inputs(conn, id)?;
             let mut reader_bindings = None;
