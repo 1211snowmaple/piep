@@ -11,7 +11,7 @@
 //! ときは、その作品の残りの版を止める（後ろの版を先に積むと、版の順が入れ替わる）。
 //! 保存フォルダーを手で組んで戻す使い方（削除された作品を EPUB から戻すなど）も同じ道を通る。
 
-use crate::commands::shelf::Shelf;
+use crate::commands::{downloader::asset_path_is_link, shelf::Shelf};
 use crate::library::{Fingerprint, Library, ReimportState};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -21,32 +21,17 @@ use tauri::Manager;
 const MAX_BACKUP_METADATA_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_REIMPORT_VERSIONS_PER_WORK: usize = 10_000;
 
-fn archive_metadata_is_link(metadata: &std::fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
-}
-
 fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<PathBuf, String> {
     let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("Reimport directory metadata failed: {error}"))?;
-    if archive_metadata_is_link(&metadata) || !metadata.file_type().is_dir() {
-        return Err("Reimport directory must be a real directory, not a link".to_string());
+        .map_err(|error| format!("取り込み先のフォルダーを調べられません: {error}"))?;
+    if asset_path_is_link(&metadata) || !metadata.file_type().is_dir() {
+        return Err("取り込む版の場所は通常のフォルダーである必要があります".into());
     }
     let canonical = path
         .canonicalize()
-        .map_err(|error| format!("Reimport directory resolution failed: {error}"))?;
+        .map_err(|error| format!("取り込むフォルダーの場所を確認できません: {error}"))?;
     if !canonical.starts_with(root) {
-        return Err("Reimport directory escapes the library storage".to_string());
+        return Err("取り込むフォルダーが保存先の外にあります".into());
     }
     Ok(canonical)
 }
@@ -54,7 +39,7 @@ fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<PathBuf, Str
 fn canonical_reimport_json(path: &Path, version_root: &Path) -> Result<PathBuf, String> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Reimport JSON metadata failed: {error}"))?;
-    if archive_metadata_is_link(&metadata) || !metadata.file_type().is_file() {
+    if asset_path_is_link(&metadata) || !metadata.file_type().is_file() {
         return Err("Reimport JSON must be a real regular file, not a link".to_string());
     }
     if metadata.len() > MAX_BACKUP_METADATA_BYTES {
@@ -116,7 +101,7 @@ pub(crate) fn folder_works(storage: &Path) -> Result<Vec<FolderWork>, String> {
         return Ok(Vec::new());
     }
     let metadata = std::fs::symlink_metadata(storage).map_err(|e| e.to_string())?;
-    if archive_metadata_is_link(&metadata) || !metadata.file_type().is_dir() {
+    if asset_path_is_link(&metadata) || !metadata.file_type().is_dir() {
         return Err("保存先がフォルダーではありません".into());
     }
     let storage = storage.canonicalize().map_err(|e| e.to_string())?;
@@ -151,8 +136,8 @@ pub(crate) fn folder_works(storage: &Path) -> Result<Vec<FolderWork>, String> {
                 else {
                     continue;
                 };
-                let path = canonical_reimport_directory(&version.path(), &work_root)?;
-                versions.push((number, path));
+                // 不正な版も順序に残し、その作品でそこまで進んだ時に理由を返す。
+                versions.push((number, version.path()));
                 if versions.len() > MAX_REIMPORT_VERSIONS_PER_WORK {
                     return Err(format!("{source}/{key} の版が多すぎます"));
                 }
@@ -173,15 +158,25 @@ pub(crate) fn folder_works(storage: &Path) -> Result<Vec<FolderWork>, String> {
 
 /// 版のフォルダーの応答（`original.json`、無ければ `data.json`）。FANBOX は投稿の形に戻す。
 pub(crate) fn version_data(source: &str, version: &Path) -> Result<serde_json::Value, String> {
+    let work = version
+        .parent()
+        .ok_or_else(|| "作品のフォルダーが見つかりません".to_string())?;
+    let source_root = work
+        .parent()
+        .ok_or_else(|| "取得元のフォルダーが見つかりません".to_string())?
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+    let work_root = canonical_reimport_directory(work, &source_root)?;
+    let version = canonical_reimport_directory(version, &work_root)?;
     let original = version.join("original.json");
     let json = if original.try_exists().map_err(|e| e.to_string())? {
-        canonical_reimport_json(&original, version)?
+        canonical_reimport_json(&original, &version)?
     } else {
         let data = version.join("data.json");
         if !data.try_exists().map_err(|e| e.to_string())? {
             return Err("original.json も data.json もありません".into());
         }
-        canonical_reimport_json(&data, version)?
+        canonical_reimport_json(&data, &version)?
     };
     let text = std::fs::read_to_string(&json).map_err(|e| e.to_string())?;
     let data: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
