@@ -5,7 +5,7 @@ import type {
   WorkCollectionMember,
   WorkCollectionSummary,
 } from "@/types/collections";
-import type { DashboardSummary, EditorDocument, FilterFacets, ReaderDocument, SearchResult, ShelfEntry } from "@/types/library";
+import type { DashboardSummary, EditorDocument, FilterFacets, ReaderDocument, ShelfEntry } from "@/types/library";
 
 const now = new Date();
 const isoDaysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -146,22 +146,6 @@ export const demoFacets: FilterFacets = {
   contentTypes: [{ name: "novel", count: 936 }, { name: "article", count: 276 }, { name: "image", count: 72 }],
   assetTypes: [{ name: "image", count: 7102 }, { name: "file", count: 1139 }],
 };
-
-export function searchDemoWorks(text = "", source?: string | null): SearchResult {
-  const q = text.toLocaleLowerCase("ja-JP").trim();
-  const items = demoWorks.filter((work) => {
-    if (source && work.source !== source) return false;
-    if (!q) return true;
-    return [work.title, work.authorName, work.excerpt ?? "", ...work.tags].join(" ").toLocaleLowerCase("ja-JP").includes(q);
-  });
-  return {
-    items,
-    nextCursor: null,
-    totalEstimate: items.length,
-    searchMeta: { engine: "preview", query: q || null, totalEstimate: items.length, indexComplete: true, semanticIndexComplete: true, semanticModelReady: true },
-    facetsVersion: 1,
-  };
-}
 
 export function getDemoWork(id: string): ShelfEntry {
   const work = demoWorks.find((item) => item.id === id);
