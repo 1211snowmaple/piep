@@ -656,12 +656,18 @@ impl ObjectStore {
     /// 保存済みの実体を検証して状態を返す。壊れた実体は `put`・`import_chunk` で
     /// 正しい中身を渡すと置き換わるので、受信し直す対象として扱える。
     pub fn chunk_state(&self, expected: &FileChunk) -> Result<ChunkState> {
+        let state = self.inspect_chunk(expected)?;
+        if matches!(state, ChunkState::Verified) {
+            // 受信し直さずに使い回す判断に使われる。回収の猶予を今から数え直す。
+            freshen(&self.chunk_path(expected.id, false)?);
+        }
+        Ok(state)
+    }
+
+    /// 回収の猶予を更新せず、参照中の実体の中身を検査する。
+    pub fn inspect_chunk(&self, expected: &FileChunk) -> Result<ChunkState> {
         match self.read_chunk(expected) {
-            Ok(_) => {
-                // 受信し直さずに使い回す判断に使われる。回収の猶予を今から数え直す。
-                freshen(&self.chunk_path(expected.id, false)?);
-                Ok(ChunkState::Verified)
-            }
+            Ok(_) => Ok(ChunkState::Verified),
             Err(error) if missing(&error) => Ok(ChunkState::Missing),
             Err(error) if damaged(&error) => Ok(ChunkState::Damaged),
             Err(error) => Err(error),

@@ -444,7 +444,7 @@ impl ShelfShipments {
             let mut state = ChunkState::Missing;
             // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
             for store in stores.iter().flatten() {
-                state = store.chunk_state(&chunk)?;
+                state = store.inspect_chunk(&chunk)?;
                 if !matches!(state, ChunkState::Missing) {
                     break;
                 }
@@ -496,7 +496,7 @@ impl ShelfShipments {
         let received = self.received(id)?;
         for chunk in &database.chunks {
             let cached = parts
-                .chunk_state(chunk)
+                .inspect_chunk(chunk)
                 .map_err(context("台帳の部分を確かめられません"))?;
             if !matches!(cached, ChunkState::Verified) {
                 let source = if received
