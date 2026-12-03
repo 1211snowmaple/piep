@@ -123,39 +123,21 @@ import {
 } from "lucide-react";
 
 /**
- * Every icon the app uses, named for what it means rather than what it draws.
- *
- * The point is that one role has one icon. Adding a work to the EPUB queue was
- * drawn four different ways - a book, a book with text, an open book and a
- * download arrow - depending on which screen you were looking at, because each
- * screen picked its own from the icon set. Importing a role from here instead
- * of a shape from `lucide-react` makes that impossible: to change how something
- * looks you change it once, and everywhere that means the same thing follows.
- *
- * Adding an icon means adding a role here first. A `lucide-react` import
- * anywhere else in `src` is a bug.
- *
+ * 同じ操作の絵が画面によって変わらないよう、役割から絵を選ぶ。
+ * 新しい役割はここに足し、画面からは `lucide-react` の絵を直接選ばない。
  * デスクトップと携帯で同じ表を使う。携帯だけにある役割もここへ足す。
  */
 export const Icons = {
-  // ---- Works ------------------------------------------------------------
-  /** Open a work in the reader. */
+  // 作品
   read: BookOpen,
-  /** Mark, or already marked, as a favourite. */
   favorite: Heart,
-  /** Watch a work for updates at its source. */
   watch: RefreshCw,
-  /** Open a work's detail page. */
   workDetail: Library,
-  /** Edit a work's text. */
   edit: Edit3,
-  /** Character count of a work. */
   textLength: FileText,
-  /** Images attached to a work. */
   assets: Images,
-  /** The date a work was published at its source. */
+  /** 取得元での公開日。 */
   publishedDate: CalendarDays,
-  /** A work matched the current search. */
   searchMatch: SearchCheck,
   /** 本棚の「作品」のタブ。 */
   works: BookPlus,
@@ -166,75 +148,61 @@ export const Icons = {
    */
   workInfo: BookText,
 
-  // ---- EPUB -------------------------------------------------------------
-  /** The EPUB queue as a destination. */
+  // EPUB
+  /** 書き出し待ちのキューへの入口。 */
   epub: BookText,
-  /** Add a work to the EPUB queue. */
   epubAdd: BookPlus,
-  /** Already in the EPUB queue. */
   epubQueued: BookCheck,
-  /** EPUB templates. */
   epubTemplate: FileCode2,
-  /** Image handling inside an EPUB export. */
+  /** 書き出す EPUB での画像の扱い。 */
   epubImages: ImageDown,
-  /** Seeing a template rendered before exporting with it. */
   epubPreview: Eye,
-  /** Duplicating a template into a new one. */
   epubDuplicate: CopyIcon,
-  /** What a template can place: the fields a work provides. */
+  /** ひな形のページに配置できる作品の項目。 */
   epubDataField: Braces,
-  /** The structure of a book: which pages it has and in what order. */
+  /** 本に入れるページとその順番。 */
   epubStructure: LayoutTemplate,
 
-  // ---- People, series and tags -------------------------------------------
-  /** One author or creator. */
+  // 作者・シリーズ・タグ
   person: UserRound,
-  /** The authors listing. */
   people: Users,
-  /** One series, and the series listing. */
+  /** 個別のシリーズとシリーズ一覧で同じ絵を使う。 */
   series: Library,
-  /** The whole library. */
   library: LibraryBig,
-  /** A user-defined group of works across providers and official series. */
+  /** 取得元や公式シリーズをまたいで利用者がまとめた作品。 */
   collection: GalleryHorizontalEnd,
-  /** Build or review an automatically suggested collection. */
   collectionSuggest: Sparkles,
-  /** A tag. */
   tag: Tag,
-  /** One saved search in a list of them. */
   savedSearchItem: BookMarked,
 
-  // ---- Navigation --------------------------------------------------------
+  // 画面の移動
   home: Home,
   send: Send,
   copy: CopyIcon,
   phone: Smartphone,
   logout: LogOut,
   search: Search,
-  /** Saved search conditions. */
   savedSearch: Bookmark,
-  /** Save the current conditions as a named search. */
   saveSearch: BookmarkPlus,
-  /** Acquire works from a service. */
+  /** 取得元から作品を棚に保存する入口。 */
   collect: Download,
-  /** Check sources for new or changed works. */
+  /** 取得元で作品の新着と改稿を確かめる。 */
   updates: RefreshCw,
-  /** A new version of piep itself. Not the works: this one replaces the app. */
+  /** piep 本体の更新。 */
   appUpdate: CloudDownload,
   server: Server,
-  /** Running and finished background work. */
+  /** 進行中の処理とその結果を知らせる。 */
   activity: Activity,
-  /** The operation history listing. */
   history: ListRestart,
   settings: Settings,
-  /** Measurement and maintenance of the library. */
+  /** 棚の検査と手入れ。 */
   diagnostics: Gauge,
-  /** Fine-grained values: request spacing, retries, how much history to keep. */
+  /** 通信の間隔・再試行や、履歴の保存期間を設定する。 */
   advancedSettings: SlidersHorizontal,
   help: CircleHelp,
   appMenu: Menu,
 
-  // ---- Directions and disclosure -----------------------------------------
+  // 移動・開閉
   back: ArrowLeft,
   forward: ArrowRight,
   up: ArrowUp,
@@ -246,15 +214,15 @@ export const Icons = {
   sidebarOpen: PanelLeftOpen,
   panelClose: PanelRightClose,
   panelOpen: PanelRightOpen,
-  /** Give a panel the whole window. */
+  /** パネルを窓全体に広げる。 */
   maximize: Maximize2,
-  /** Return a panel to its place in the app. */
+  /** 広げたパネルを元の場所に戻す。 */
   minimize: Minimize2,
   fullscreenEnter: Expand,
   fullscreenExit: Shrink,
   drag: GripVertical,
 
-  // ---- Actions -----------------------------------------------------------
+  // 操作
   add: Plus,
   remove: Minus,
   confirm: Check,
@@ -274,9 +242,9 @@ export const Icons = {
   filter: Filter,
   viewGrid: Grid2X2,
   viewList: List,
-  /** Loading a listing on and on as it is scrolled. */
+  /** スクロールに合わせて続きを読み込む。 */
   pagingContinuous: Infinity,
-  /** Stepping through a listing one numbered page at a time. */
+  /** 番号の付いたページを一つずつ送る。 */
   pagingNumbered: GalleryHorizontalEnd,
   select: ListChecks,
   paste: ClipboardPaste,
@@ -284,19 +252,19 @@ export const Icons = {
   link: Link2,
   openFolder: FolderOpen,
 
-  // ---- Status ------------------------------------------------------------
+  // 状態
   success: CheckCircle2,
   failure: XCircle,
   warning: TriangleAlert,
-  /** A problem that stopped a screen from rendering. */
+  /** 画面を表示できないときに使う。 */
   error: AlertTriangle,
-  /** A caution inside otherwise working content. */
+  /** 表示できた画面の中に添える注意。 */
   notice: CircleAlert,
   info: Info,
   pending: Clock3,
   empty: Inbox,
 
-  // ---- Storage and data ---------------------------------------------------
+  // 保管とデータ
   database: Database,
   storage: HardDrive,
   archive: Archive,
@@ -308,7 +276,7 @@ export const Icons = {
   versionHistory: History,
   optimize: Sparkles,
 
-  // ---- Appearance and settings -------------------------------------------
+  // 表示と設定
   themeLight: Sun,
   themeDark: Moon,
   appearance: Palette,
@@ -345,7 +313,7 @@ export const Icons = {
   skipBack: ChevronsLeft,
   skipForward: ChevronsRight,
 
-  // ---- Editor blocks -------------------------------------------------------
+  // 編集のブロック
   paragraph: Pilcrow,
   heading: Heading2,
   quote: Quote,
@@ -354,26 +322,21 @@ export const Icons = {
 } as const satisfies Record<string, LucideIcon>;
 
 
-/**
- * The sizes icons are drawn at.
- *
- * Picking a number per call site is how a row ends up with a 12px icon beside a
- * 15px one. These are the only sizes the app uses.
- */
+/** 同じ役割の絵が隣り合う項目で違う大きさにならないよう、用途ごとにそろえる。 */
 export const IconSize = {
-  /** Beside small print: metadata rows, badges. */
+  /** メタデータや札の小さな文字の横。 */
   inline: 13,
-  /** Inside menu items and compact buttons. */
+  /** メニュー項目と小さなボタン。 */
   menu: 15,
-  /** Standalone controls and card actions. */
+  /** 単独の操作ボタンとカード上の操作。 */
   action: 17,
-  /** Sidebar rows and header controls. */
+  /** サイドバーと上部の操作。 */
   nav: 18,
-  /** Section headings and empty states. */
+  /** 節の見出しや、内容が空のときの案内。 */
   feature: 22,
-  /** The glyph inside a large placeholder tile. */
+  /** 大きな代替画像の中央に置く印。 */
   hero: 30,
-  /** The stand-in inside an avatar, where no picture was saved. */
+  /** プロフィール画像が無いときの印。 */
   avatar: 42,
 } as const;
 
