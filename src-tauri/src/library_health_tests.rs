@@ -151,6 +151,18 @@ fn diagnostics_measure_the_ledger_and_maintenance_keeps_it_readable() {
     assert!(report.files > 0 && report.logical_bytes > 0 && report.stored_bytes > 0);
     assert!(report.database_bytes > 0);
     assert!(report.lexical_index_bytes > 0);
+    assert_eq!(report.pending_library_tasks, 0);
+
+    let database = rusqlite::Connection::open(library.root().join("library.db")).unwrap();
+    database
+        .execute(
+            "INSERT INTO library_tasks(name, created_at) VALUES('fold_volatile_revisions', 0)",
+            [],
+        )
+        .unwrap();
+    drop(database);
+    let index = library.search_index_status(false).unwrap();
+    assert_eq!(library.diagnostics(index).unwrap().pending_library_tasks, 1);
 
     let result = library.maintain_database(true).unwrap();
     assert!(result.compacted);

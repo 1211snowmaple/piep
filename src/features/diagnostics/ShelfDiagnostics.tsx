@@ -121,6 +121,9 @@ export function ShelfDiagnosticsSection({ busy }: { busy: boolean }) {
     /></Box>}
 
     {diagnostics.error ? <Box mt="lg"><ErrorState error={diagnostics.error} retry={() => void diagnostics.refetch()} /></Box> : data && <Stack gap="lg" mt="xl">
+      {data.pendingLibraryTasks > 0 && <Alert color="yellow" icon={<Icons.warning size={IconSize.nav} />} title="移行後の手入れが残っています">
+        <Text size="sm">次にこの棚を開いたときにやり直します。</Text>
+      </Alert>}
       {data.fragmentationPercent >= 20 && <Alert color={data.fragmentationPercent >= 70 ? "red" : "yellow"} icon={<Icons.warning size={IconSize.nav} />} title={`DBの${data.fragmentationPercent.toFixed(2)}%が使われていない領域です`}>
         <Group justify="space-between" align="flex-end"><Text size="sm" maw={720}>中身は約{formatBytes(data.liveDatabaseBytes)}ですが、ファイルは{formatBytes(data.databaseBytes)}あります。検索結果には影響しませんが、バックアップの容量と読み書きが増えます。</Text><Button color="yellow" loading={maintain.isPending} disabled={lock} title={unavailableReason} onClick={confirmCompact}>空き容量を検査して圧縮</Button></Group>
       </Alert>}
