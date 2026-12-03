@@ -3,7 +3,7 @@ use crate::downloader::asset_downloader::{asset_source_identity, extract_downloa
 use crate::models::AssetEntry;
 use piep_reader_render::image_reference::image_references;
 use regex::Regex;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, io::Read, path::Path, sync::LazyLock};
@@ -14,10 +14,20 @@ pub struct RevisionAsset {
     pub(crate) key: String,
     pub(crate) kind: String,
     pub(crate) label: String,
+    #[serde(serialize_with = "serialize_asset_source")]
     pub(crate) source: String,
     pub(crate) local_path: Option<String>,
     pub(crate) available: Option<bool>,
     pub(crate) content_hash: Option<String>,
+}
+
+/// 画面は同じ取得元かを比べるだけなので、署名付きの URL を画面へ渡さない。
+fn serialize_asset_source<S: Serializer>(source: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    if source.is_empty() {
+        return serializer.serialize_str("");
+    }
+    let fingerprint = crate::library::Fingerprint::of(source.as_bytes());
+    serializer.serialize_str(&format!("sha256:{fingerprint}"))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -325,6 +335,16 @@ mod tests {
             .unwrap();
         assert!(!cover.source.contains("token="));
         assert!(cover.source.contains("width=100"));
+        let serialized_source =
+            |item: &RevisionAsset| serde_json::to_value(item).unwrap()["source"].clone();
+        let identifier = serialized_source(cover);
+        assert!(identifier.as_str().unwrap().starts_with("sha256:"));
+        let mut other = cover.clone();
+        assert_eq!(serialized_source(&other), identifier);
+        other.source = other.source.replace("width=100", "width=200");
+        assert_ne!(serialized_source(&other), identifier);
+        other.source.clear();
+        assert_eq!(serialized_source(&other), "");
         assert!(revision_metadata(&json!({"text":"本文"}), "pixiv", None)
             .title
             .is_none());
