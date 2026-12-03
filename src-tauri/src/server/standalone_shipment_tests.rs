@@ -484,10 +484,30 @@ fn a_shipment_from_another_shelf_is_refused_and_an_interrupted_one_resumes() {
     ));
     // 途中で切れた受け取りは、同じ棚なら続きから（受け取った実体は残る）。
     let opened = shipments.open(desktop.id).unwrap();
+    assert!(shipments.busy());
+    let (chunk, body) = piep_storage::encode_chunk(b"received before disconnect").unwrap();
+    let wire = WireChunk {
+        id: chunk.id.to_string(),
+        length: chunk.length,
+    };
+    shipments
+        .put_chunk(&opened.shipment_id, &wire, &body)
+        .unwrap();
+    assert_eq!(
+        shipments.status_at(Instant::now() + RECEIVING_IDLE).state,
+        "paused"
+    );
     let again = ShelfShipments::new(paths.clone(), None);
+    assert!(!again.busy());
+    assert_eq!(again.status().state, "paused");
     let resumed = again.open(desktop.id).unwrap();
     assert!(resumed.resumed);
     assert_eq!(resumed.shipment_id, opened.shipment_id);
+    assert!(again.busy());
+    assert!(again
+        .needed(&resumed.shipment_id, &[wire])
+        .unwrap()
+        .is_empty());
     // 知らない受け取り・崩れた識別子は断る。
     assert!(matches!(
         again.needed("nope", &[]),
