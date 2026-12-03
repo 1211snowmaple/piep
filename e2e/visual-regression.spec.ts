@@ -246,7 +246,12 @@ test("server settings show the common registration screen", async ({ page }, tes
   test.skip(!testInfo.project.name.endsWith("100dpi"), "サーバー設定の基準は各幅と明暗の 100dpi で確認する");
   await page.goto("/#/settings?section=server");
   await expect(page.getByRole("region", { name: "サーバーに接続" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "管理者用の登録文字列" })).toBeDisabled();
+  const registration = page.getByRole("textbox", { name: "管理者用の登録文字列" });
+  await expect(registration).toBeDisabled();
+  // 狭い画面では設定の目次より下にある。利用者と同じキー操作で起動時の位置復元を止める。
+  if (testInfo.project.name.startsWith("900x600-")) await page.keyboard.press("PageDown");
+  await registration.scrollIntoViewIfNeeded();
+  await expect(registration).toBeInViewport();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await expect(page).toHaveScreenshot("settings-server.png", { fullPage: true });
 });
