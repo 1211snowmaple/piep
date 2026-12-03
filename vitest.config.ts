@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 
 export default defineConfig({
@@ -26,11 +27,8 @@ export default defineConfig({
     // 見逃されはしない。個々の `findBy*`・`waitFor` の待ちは `src/test/setup.ts` で決める。
     testTimeout: 20_000,
     hookTimeout: 20_000,
-    // 子プロセスは論理 CPU の半分まで。既定は「CPU 数 − 1」で、16 の PC だと 15 本になる。
-    // 実行役は同じ PC で visual-regression などのジョブも同時に回すので、15 本が一度に
-    // jsdom を立ち上げると、vitest が子の起動を待つ固定の 60 秒（設定では変えられない）を
-    // 超え、試験は全部通っても「Failed to start forks worker」で落ちた（2026-11-25、
-    // main と PR #153 の Quality）。
-    maxWorkers: "50%",
+    // 同じ PC に別の CI ジョブも載る。論理 CPU が 16 の PC では半分の 8 子プロセスでも、
+    // jsdom を同時に起動すると Vitest の子プロセス起動待ちに収まらなかった（#295）。
+    maxWorkers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
   },
 });
