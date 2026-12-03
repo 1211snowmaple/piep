@@ -78,8 +78,7 @@ impl Shipper {
                 .send()
                 .await
                 .map_err(net_error)?,
-        )
-        .await?
+        )?
         .json()
         .await
         .map_err(net_error)
@@ -97,8 +96,7 @@ impl Shipper {
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }
-        check_status(response)
-            .await?
+        check_status(response)?
             .json()
             .await
             .map(Some)
@@ -130,7 +128,7 @@ impl Shipper {
                     last_error = format!("サーバーが処理できませんでした（{}）", response.status());
                 }
                 Ok(response) => {
-                    check_status(response).await?;
+                    check_status(response)?;
                     return Ok(());
                 }
                 Err(error) => last_error = net_error(error),
@@ -265,8 +263,7 @@ async fn ship_shelf(
             .send()
             .await
             .map_err(net_error)?,
-    )
-    .await?
+    )?
     .json()
     .await
     .map_err(net_error)?;
@@ -294,8 +291,7 @@ async fn ship_shelf(
                 .send()
                 .await
                 .map_err(net_error)?,
-        )
-        .await?
+        )?
         .json()
         .await
         .map_err(net_error)?;
@@ -370,8 +366,7 @@ async fn ship_shelf(
             .send()
             .await
             .map_err(net_error)?,
-    )
-    .await?;
+    )?;
     drop(snapshot);
 
     // 公開を待つ。中止しても、サーバーは組み続けて次の起動で配る。
