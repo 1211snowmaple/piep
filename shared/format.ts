@@ -14,14 +14,7 @@ export function formatNumber(value: number | null | undefined): string {
   return value.toLocaleString("ja-JP");
 }
 
-/**
- * A count for somewhere narrow, where the exact figure matters less than its
- * size.
- *
- * The sidebar is a fixed 194px and cannot grow, so a library that keeps growing
- * would eventually push its own labels onto a second line. Up to five digits
- * the real number still fits and is more useful; past that it becomes 万.
- */
+/** 固定幅のサイドバーで項目名が折り返さないよう、6 桁以上を万単位にする。 */
 export function formatCompactCount(value: number | null | undefined): string {
   const count = value ?? 0;
   if (!Number.isFinite(count)) return "0";
@@ -31,7 +24,7 @@ export function formatCompactCount(value: number | null | undefined): string {
 }
 
 export function parseDate(value: string): Date {
-  // Date-only values represent a calendar date, not midnight UTC.
+  // 日付だけの値は、その端末の表示でも同じ暦日になるように読む。
   const calendarDate = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (calendarDate) {
     const [, year, month, day] = calendarDate;
@@ -41,7 +34,7 @@ export function parseDate(value: string): Date {
     }
     return date;
   }
-  // SQLite CURRENT_TIMESTAMP is UTC even though it has no timezone suffix.
+  // SQLite の CURRENT_TIMESTAMP は時差の表記がなくても UTC。
   const timestamp = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value)
     ? `${value.replace(" ", "T")}Z`
     : value;
@@ -85,7 +78,7 @@ export function formatFreshness(value: string | null | undefined, now: Date = ne
   return formatDate(value);
 }
 
-/** Compact numeric date (2026/08/05) for dense rows where a label would not fit. */
+/** 幅の狭い行に収まる数字だけの日付。 */
 export function formatDateNumeric(value: string | null | undefined): string {
   if (!value) return "—";
   const date = parseDate(value);
@@ -94,10 +87,7 @@ export function formatDateNumeric(value: string | null | undefined): string {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
 }
 
-/**
- * Human-scale duration for progress readouts. Anything under a minute is read
- * in seconds, because "0分52秒" reads as slower than "約52秒".
- */
+/** 1 分未満は、進捗の欄で読みやすい秒だけの表記にする。 */
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return "—";
   const rounded = Math.round(seconds);
@@ -112,7 +102,7 @@ export function formatDuration(seconds: number | null | undefined): string {
   return restMinutes ? `${hours}時間${restMinutes}分` : `${hours}時間`;
 }
 
-/** Throughput label that stays readable when the rate drops below one per second. */
+/** 毎秒 1 件未満の処理速度は、読みやすいように分単位で示す。 */
 export function formatRate(perSecond: number | null | undefined, unit = "件"): string {
   if (perSecond === null || perSecond === undefined || !Number.isFinite(perSecond) || perSecond <= 0) return "—";
   if (perSecond >= 10) return `${Math.round(perSecond).toLocaleString("ja-JP")} ${unit}/秒`;
