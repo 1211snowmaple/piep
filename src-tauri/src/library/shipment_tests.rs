@@ -70,7 +70,7 @@ fn interrupted_publish_of_shipment_can_be_retried() {
     receive(&source, &chunks, &[], &received);
     let destination = temp.0.join("shipment");
     let assemble =
-        || Library::assemble_shipment(&destination, &database, &received, None, source.id);
+        || Library::assemble_shipment(&destination, &database, &[&received], None, source.id);
 
     crate::library::publish::tests::interrupt_next_publish(LIBRARY_MARKER);
     assert!(matches!(assemble(), Err(Error::Canceled)));
@@ -97,7 +97,7 @@ fn assembly_rejects_a_locked_received_database_while_it_is_still_locked() {
     let outcome = std::thread::scope(|scope| {
         scope.spawn(|| {
             let result =
-                Library::assemble_shipment(&destination, &database, &received, None, source.id);
+                Library::assemble_shipment(&destination, &database, &[&received], None, source.id);
             send.send(result).unwrap();
         });
         let outcome = done.recv_timeout(std::time::Duration::from_secs(15));
@@ -152,7 +152,7 @@ fn a_shipment_becomes_a_verified_shelf_and_the_next_one_only_carries_new_objects
     assert_eq!(receive(&source, &chunks, &[], &received), chunks.len());
     let served = temp.0.join("gen-1");
     let first_made =
-        Library::assemble_shipment(&served, &first_db, &received, None, source.id).unwrap();
+        Library::assemble_shipment(&served, &first_db, &[&received], None, source.id).unwrap();
     assert_eq!(first_made.works, 2);
     // 初回は前に検査した棚が無いので、全部のファイルを読み直す。
     assert_eq!(first_made.read, first_made.files);
@@ -168,7 +168,8 @@ fn a_shipment_becomes_a_verified_shelf_and_the_next_one_only_carries_new_objects
     assert!(sent > 0 && sent < chunks.len(), "{sent} / {}", chunks.len());
     let next = temp.0.join("gen-2");
     let second_made =
-        Library::assemble_shipment(&next, &second_db, &received, Some(&first), source.id).unwrap();
+        Library::assemble_shipment(&next, &second_db, &[&received], Some(&first), source.id)
+            .unwrap();
     assert_eq!(second_made.works, 3);
     // 二回目は、新しく受け取った実体を含むファイルだけを読み直す。
     assert!(
@@ -193,7 +194,7 @@ fn a_shipment_missing_an_object_or_from_another_shelf_is_not_published() {
     receive(&source, &chunks[1..], &[], &received);
     let destination = temp.0.join("gen");
     assert!(
-        Library::assemble_shipment(&destination, &database, &received, None, source.id).is_err()
+        Library::assemble_shipment(&destination, &database, &[&received], None, source.id).is_err()
     );
     assert!(!destination.exists());
     receive(&source, &chunks[..1], &[], &received);
@@ -201,7 +202,7 @@ fn a_shipment_missing_an_object_or_from_another_shelf_is_not_published() {
     assert!(Library::assemble_shipment(
         &destination,
         &database,
-        &received,
+        &[&received],
         None,
         LibraryId::now_v7()
     )
@@ -214,7 +215,7 @@ fn a_shipment_missing_an_object_or_from_another_shelf_is_not_published() {
         .filter(|name| name.starts_with(".piep-shipment-"))
         .collect();
     assert!(leftovers.is_empty(), "{leftovers:?}");
-    Library::assemble_shipment(&destination, &database, &received, None, source.id).unwrap();
+    Library::assemble_shipment(&destination, &database, &[&received], None, source.id).unwrap();
 }
 
 #[test]
@@ -234,7 +235,7 @@ fn positions_written_on_the_old_copy_after_shipping_move_to_the_new_copy() {
             &received,
         );
         let destination = temp.0.join(name);
-        Library::assemble_shipment(&destination, &database, &received, previous, source.id)
+        Library::assemble_shipment(&destination, &database, &[&received], previous, source.id)
             .unwrap();
         Library::open_matching(&destination, source.id).unwrap()
     };
@@ -298,7 +299,7 @@ fn ship(temp: &Temp, source: &Library, name: &str, previous: Option<&Library>) -
         &received,
     );
     let destination = temp.0.join(name);
-    Library::assemble_shipment(&destination, &database, &received, previous, source.id).unwrap();
+    Library::assemble_shipment(&destination, &database, &[&received], previous, source.id).unwrap();
     Library::open_matching(&destination, source.id).unwrap()
 }
 
