@@ -187,8 +187,15 @@ pub struct Library {
 /// 検査・復元・取り込み用に開いた写し。台帳の接続を閉じてから一時フォルダーを消す。
 pub struct Archive {
     library: Library,
+    source_root: PathBuf,
     _scratch: tempfile::TempDir,
     _source_lock: Option<File>,
+}
+
+impl Archive {
+    pub(crate) fn source_root(&self) -> &Path {
+        &self.source_root
+    }
 }
 
 impl std::ops::Deref for Archive {
@@ -373,12 +380,14 @@ impl Library {
     }
 
     pub fn open(root: &Path) -> Result<Self> {
-        Self::open_inner(root, None)
+        let library = Self::open_for_serving(root, None)?;
+        library.run_library_tasks()?;
+        Ok(library)
     }
 
     /// 設定で指定した棚かを、DB の更新を始める前に照合する。
     pub fn open_matching(root: &Path, expected: LibraryId) -> Result<Self> {
-        Self::open_inner(root, Some(expected))
+        Self::open_for_serving(root, Some(expected))
     }
 
     /// 棚の部分写し（作者・シリーズのアーカイブ）を開く。形式の記録の名前が棚と違うので、
@@ -431,6 +440,7 @@ impl Library {
         library.ensure_work_list()?;
         Ok(Archive {
             library,
+            source_root: source,
             _scratch: scratch,
             _source_lock: source_lock,
         })
@@ -461,7 +471,8 @@ impl Library {
         Ok(marker.library_id)
     }
 
-    fn open_inner(root: &Path, expected: Option<LibraryId>) -> Result<Self> {
+    /// 配信用の写しの形式をそろえ、送り手が決めた保存版とその識別子を保つ。
+    pub(crate) fn open_for_serving(root: &Path, expected: Option<LibraryId>) -> Result<Self> {
         let root = Self::published_root(root)?;
         let lock = Self::lock(&root)?;
         let id = Self::read_marker(&root.join(LIBRARY_MARKER))?;
@@ -479,7 +490,6 @@ impl Library {
         let objects = Self::existing_objects(&root)?;
         let library = Self::from_connection(root, id, objects, conn, lock);
         library.ensure_work_list()?;
-        library.run_library_tasks()?;
         Ok(library)
     }
 

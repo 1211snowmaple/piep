@@ -114,6 +114,7 @@ mod tests {
         let before = database_files();
         {
             let copy = Library::open_backup(&path).unwrap();
+            assert_eq!(copy.source_root(), path.canonicalize().unwrap());
             copy.verify().unwrap();
             let pending: i64 = copy
                 .reader()
@@ -124,6 +125,22 @@ mod tests {
             assert_eq!(database_files(), before);
         }
         assert_eq!(database_files(), before);
+        {
+            let served = Library::open_matching(&path, source.id).unwrap();
+            let pending: i64 = served
+                .reader()
+                .unwrap()
+                .query_row("SELECT count(*) FROM library_tasks", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(pending, 1);
+        }
+        let desktop = Library::open(&path).unwrap();
+        let pending: i64 = desktop
+            .reader()
+            .unwrap()
+            .query_row("SELECT count(*) FROM library_tasks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(pending, 0);
     }
 
     #[test]
