@@ -75,16 +75,79 @@ fn ship(shipments: &ShelfShipments, desktop: &Library, scratch: &Path) -> usize 
         shipments.commit(&opened.shipment_id, &file).unwrap().state,
         "assembling"
     );
+    wait_until_ready(shipments);
+    sent.len()
+}
+
+fn wait_until_ready(shipments: &ShelfShipments) {
     for _ in 0..600 {
         let status = shipments.status();
         if status.state != "assembling" {
             assert_eq!(status.state, "ready", "{status:?}");
             assert_eq!(status.restarting, Some(false));
-            return sent.len();
+            return;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     panic!("棚を組み終えません");
+}
+
+#[test]
+fn reuses_every_store_reported_by_needed_for_assets_and_database() {
+    let temp = TestRoot::created("shipment-shared-chunks");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&desktop, "1", "初めの本文");
+    ship(&ShelfShipments::new(paths.clone(), None), &desktop, &temp.0);
+    apply_pending(&paths);
+    let config = load_config(&paths).unwrap().shelf.unwrap();
+    let served = Arc::new(Library::open(&config.root(&paths).unwrap()).unwrap());
+
+    save(&desktop, "2", "次の本文");
+    let database_path = temp.0.join("next.db");
+    let assets = desktop.ship_snapshot(&database_path).unwrap();
+    let outgoing = ObjectStore::open(&temp.0.join("outgoing")).unwrap();
+    let database = outgoing.put_path(&database_path).unwrap();
+    let parts = database_parts(&paths).unwrap();
+
+    // 台帳と作品の実体は保存場所が違っても、識別子が同じなら中身も同じ。
+    for chunk in &database.chunks {
+        served.objects.adopt_chunk(&outgoing, chunk).unwrap();
+    }
+    let asset = assets
+        .iter()
+        .find(|chunk| {
+            !served.objects.has_object(chunk.id).unwrap() && !parts.has_object(chunk.id).unwrap()
+        })
+        .unwrap();
+    parts.adopt_chunk(&desktop.objects, asset).unwrap();
+
+    let receiver = ShelfShipments::new(paths, Some(served));
+    let id = receiver.open(desktop.id).unwrap().shipment_id;
+    let wires: Vec<WireChunk> = assets
+        .iter()
+        .chain(&database.chunks)
+        .map(|chunk| WireChunk {
+            id: chunk.id.to_string(),
+            length: chunk.length,
+        })
+        .collect();
+    let needed = receiver.needed(&id, &wires).unwrap();
+    assert!(!needed.contains(&asset.id.to_string()));
+    assert!(database
+        .chunks
+        .iter()
+        .all(|chunk| !needed.contains(&chunk.id.to_string())));
+    for wire in wires.iter().filter(|wire| needed.contains(&wire.id)) {
+        let mut encoded = Vec::new();
+        desktop
+            .objects
+            .export_chunk(&wire.parse().unwrap(), &mut encoded)
+            .unwrap();
+        receiver.put_chunk(&id, wire, &encoded).unwrap();
+    }
+    receiver.commit(&id, &database).unwrap();
+    wait_until_ready(&receiver);
 }
 
 fn paths_with_config(root: &Path) -> ServerPaths {

@@ -73,7 +73,7 @@ impl Library {
     pub fn assemble_shipment(
         destination: &Path,
         database: &Path,
-        received: &ObjectStore,
+        received_stores: &[&ObjectStore],
         previous: Option<&Library>,
         expected: LibraryId,
     ) -> Result<Assembled> {
@@ -101,11 +101,15 @@ impl Library {
                 chunks_of(&conn)?
             };
             let mut fresh = HashSet::new();
-            for chunk in &chunks {
-                if received.has_object(chunk.id)? {
-                    assembled.objects.adopt_chunk(received, chunk)?;
-                    fresh.insert(chunk.id);
-                } else if let Some(previous) =
+            'chunks: for chunk in &chunks {
+                for store in received_stores {
+                    if store.has_object(chunk.id)? {
+                        assembled.objects.adopt_chunk(store, chunk)?;
+                        fresh.insert(chunk.id);
+                        continue 'chunks;
+                    }
+                }
+                if let Some(previous) =
                     previous.filter(|p| p.objects.has_object(chunk.id).unwrap_or(false))
                 {
                     assembled.objects.adopt_chunk(&previous.objects, chunk)?;
