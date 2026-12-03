@@ -1,16 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Where each screen starts after a navigation.
- *
- * These run in a real browser because the behaviour is layout: a page that is
- * briefly too short to hold an offset has it clamped away, and neither jsdom
- * nor a browser that is not painting frames reproduces that.
+ * 画面を移ったときのスクロール位置を確認する。
+ * 読み込み途中で画面が短いと、ブラウザーは元の位置を表示できる範囲に丸める。
+ * この動きを調べるには、実際に描画するブラウザーが要る。
  */
 
 const MAIN = "#main-content";
 
-/** Only one project needs to run these; the behaviour has no size, theme or DPI axis. */
+/** 位置の復元は幅・明暗・DPI に依らないので、一つの組み合わせで確かめる。 */
 function onlyOnce(name: string) {
   test.skip(name !== "1200x800-light-100dpi", "Position behaviour has no size, theme or DPI axis");
 }
@@ -18,14 +16,10 @@ function onlyOnce(name: string) {
 async function scrollMain(page: Page, top: number) {
   await page.evaluate(async ([selector, value]) => {
     const main = document.querySelector(selector as string)!;
-    // Programmatic restoration deliberately ignores programmatic scroll events.
-    // Signal the same intent as grabbing a scrollbar before moving it, so this
-    // helper tests a reader's movement rather than fighting an active restore.
+    // スクロールバーに触ったことを先に伝える。利用者が移動すると、復元中でも操作が優先される。
     main.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     main.scrollTop = value as number;
-    // The app records the position from a scroll event, and the browser only
-    // dispatches those while producing frames. Waiting a fixed few milliseconds
-    // is not the same thing on a loaded machine.
+    // 描画時に起きるスクロールの通知で位置が記録される。描画が進むのを待つ。
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
     await frame();
     await frame();
@@ -35,10 +29,7 @@ async function scrollMain(page: Page, top: number) {
 const mainScrollTop = (page: Page) => page.evaluate((selector) => document.querySelector(selector)!.scrollTop, MAIN);
 
 /**
- * The furthest down the current screen can be scrolled.
- *
- * A shorter panel cannot hold the offset a taller one was at, and the browser
- * clamps it - that is the page ending, not the app deciding to move anybody.
+ * 短い表示に切り替えると、以前の位置はブラウザーが収まる範囲に丸める。その上限を返す。
  */
 const maxScrollTop = (page: Page) => page.evaluate((selector) => {
   const main = document.querySelector(selector)!;
@@ -61,8 +52,7 @@ test("going back returns to the row the work was opened from", async ({ page }, 
   await scrollMain(page, 500);
   expect(await mainScrollTop(page)).toBe(500);
 
-  // Dispatched rather than clicked: a real click first scrolls its target into
-  // view, which would undo the position this test is about before opening it.
+  // 操作の自動スクロールで出発位置が変わらないよう、クリックの通知だけを送る。
   await page.getByRole("link", { name: /を開く$/ }).first().dispatchEvent("click");
   await expect(page).toHaveURL(/#\/works\//);
   // 住所が変わった瞬間ではなく、行き先が出てから測る。分割読み込みのあいだは
@@ -70,14 +60,12 @@ test("going back returns to the row the work was opened from", async ({ page }, 
   // 画面の入れ替わりは同じ瞬間ではない。**利用者が見るのも入れ替わった後**で、
   // その時点で上から始まっていることがこの試験の言いたいことである。
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeHidden();
-  // A new destination opens at its own top.
   await expect.poll(() => mainScrollTop(page), { timeout: 4000 }).toBe(0);
 
   await page.getByLabel("前の画面へ戻る").click();
   await expect(page).toHaveURL(/#\/library/);
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
-  // The restore keeps reapplying while the list is still measuring itself, and
-  // on a loaded machine that takes a while.
+  // 一覧が高さを確定するまで復元をやり直すので、元の位置に戻るのを待つ。
   await expect.poll(() => mainScrollTop(page), { timeout: 8000 }).toBe(500);
 });
 
@@ -86,8 +74,7 @@ test("the history controls say whether they lead anywhere", async ({ page }, tes
   await page.goto("/#/library");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
 
-  // Nothing has been visited yet. A desktop window has no browser chrome, so a
-  // lit control that does nothing is indistinguishable from a hung app.
+  // 開いた直後には履歴が無い。押しても反応しない操作に見えないよう、ボタンを無効にする。
   await expect(page.getByLabel("前の画面へ戻る")).toBeDisabled();
   await expect(page.getByLabel("次の画面へ進む")).toBeDisabled();
 
@@ -111,9 +98,7 @@ test("choosing a tab does not move the page", async ({ page }, testInfo) => {
   const before = await mainScrollTop(page);
   expect(before).toBeGreaterThan(0);
 
-  // A tab changes what is listed, not where the reader is standing. Ground that
-  // moves under a press meant only to change the contents is worse than any
-  // position the move could have picked.
+  // タブを変えた後も、切り替え先に収まる範囲で前の位置を保つ。
   await page.getByRole("tab", { name: "概要" }).click();
   await page.waitForTimeout(600);
   expect(await mainScrollTop(page)).toBe(Math.min(before, await maxScrollTop(page)));
@@ -128,9 +113,9 @@ test("the reader returns to the detail screen instead of opening a second one", 
   await expect(page).toHaveURL(/#\/reader\/101/);
 
   await page.getByLabel("作品詳細へ戻る").click();
-  // The tab it was opened from is still selected, which a pushed copy loses.
+  // 履歴を戻ると、読書を始めたときのタブも復元される。
   await expect(page).toHaveURL(/#\/works\/101\?tab=assets/);
-  // And the reader is now ahead rather than behind, so back does not lead into it.
+  // 読書画面は進む側の履歴にある。
   await expect(page.getByLabel("次の画面へ進む")).toBeEnabled();
 });
 
@@ -143,8 +128,7 @@ test("choosing a library tab does not move the page either", async ({ page }, te
   await scrollMain(page, 400);
   const before = await mainScrollTop(page);
   expect(before).toBeGreaterThan(0);
-  // A normal automation click scrolls this offscreen tab into view first,
-  // changing the very offset we mean to test before the app sees the press.
+  // 画面外のタブを表示するための自動スクロールを避け、切り替え前の位置を保つ。
   await page.getByRole("tab", { name: "作者・クリエイター" }).dispatchEvent("click");
   await page.waitForTimeout(600);
   expect(await mainScrollTop(page)).toBe(Math.min(before, await maxScrollTop(page)));
@@ -159,9 +143,7 @@ test("opening another library shelf starts that listing at the top", async ({ pa
   await scrollMain(page, 500);
   expect(await mainScrollTop(page)).toBe(500);
 
-  // This is a same-path push, but it is not a continuation of the current
-  // listing. Keeping 500px would either skip the first favourites or clamp the
-  // reader to the bottom when the shelf is shorter than the full library.
+  // 同じパスでも、別の棚を開くときは一覧の先頭から見る。前の位置を引き継ぐと先頭を見落とす。
   await page.getByRole("button", { name: /^お気に入り 84$/ }).click();
   await expect(page).toHaveURL(/#\/library\?favorite=1/);
   await expect.poll(() => mainScrollTop(page), { timeout: 8000 }).toBe(0);
@@ -187,15 +169,13 @@ test("an author screen opens at its profile, not at its works", async ({ page },
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   await page.waitForTimeout(300);
 
-  // A detail route is a new place. It starts at its own top even when the
-  // virtualised list we left was scrolled, rather than inheriting that offset.
+  // 作者の詳細は、仮想化した一覧のスクロール位置にかかわらず、プロフィールから始める。
   await scrollMain(page, 180);
   expect(await mainScrollTop(page)).toBeGreaterThan(0);
 
   await page.getByRole("link", { name: /を開く$/ }).first().dispatchEvent("click");
   await expect(page).toHaveURL(/#\/people\//);
-  // A stored preference settling a tick after mount used to count as a page
-  // change here, which scrolled straight past the profile.
+  // 保存した設定が初回描画の後に届くと、以前はページ変更と判断してプロフィールを通り過ぎた。
   await page.waitForTimeout(900);
   expect(await mainScrollTop(page)).toBe(0);
 });
@@ -219,15 +199,13 @@ test("an author cannot leak its scroll position into the library history entry",
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   await expect.poll(() => mainScrollTop(page), { timeout: 8000 }).toBe(0);
 
-  // The two offsets remain independent in both directions. Going forward is
-  // allowed to restore the author's bottom, but must not make it the library's.
+  // 戻ると進むの両方で、ライブラリと作者詳細の位置を別々に復元する。
   await page.getByLabel("次の画面へ進む").click();
   await expect(page).toHaveURL(/#\/people\//);
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeHidden();
   await expect.poll(() => mainScrollTop(page), { timeout: 8000 }).toBe(authorBottom);
 
-  // Back and a new push reuse the discarded forward entry's numeric index.
-  // That slot must belong to the new author, not retain the old author's bottom.
+  // 戻って別の作者を開くと履歴の番号は再利用される。古い作者の位置が残らないことを確かめる。
   const firstAuthorUrl = page.url();
   await page.getByLabel("前の画面へ戻る").click();
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
@@ -253,8 +231,7 @@ test("the filter spotlight switches sections without default scrolling", async (
   const apply = spotlight.getByRole("button", { name: "適用" });
   await expect(apply).toBeVisible();
 
-  // The modal keeps one stable editing area. Changing the subject replaces
-  // that area instead of growing one long, pre-scrolled form.
+  // 絞り込み条件を切り替えても枠の位置と高さを保ち、各条件を先頭から表示する。
   await page.setViewportSize({ width: 900, height: 600 });
   await page.waitForTimeout(300);
   const stableFrame = await spotlight.evaluate((dialog) => ({
@@ -277,8 +254,7 @@ test("the filter spotlight switches sections without default scrolling", async (
     })).toEqual({ ...stableFrame, dialogOverflows: false, panelStartsAtTop: true, applyOnScreen: true });
   }
 
-  // A busy selection must not push the actions away or make the dialog itself
-  // wider. The two summary lanes scroll their own tokens when necessary.
+  // 選んだ条件が多いときは要約行の中だけをスクロールし、操作列とダイアログの幅を保つ。
   await spotlight.getByRole("tab", { name: /^作者/ }).click();
   for (const author of ["青葉しおり", "遠野つむぎ", "架空の創作者＠制作中", "mizu atelier"]) {
     await spotlight.getByRole("button", { name: `${author}を含める作者へ追加` }).click();
@@ -328,7 +304,7 @@ test("the filter spotlight switches sections without default scrolling", async (
 
 test("the page you were on survives opening something from it", async ({ page }, testInfo) => {
   onlyOnce(testInfo.project.name);
-  // Five to a page so the demo library has more than one of them.
+  // 見本に複数ページができるよう、1 ページを 5 件にする。
   await page.addInitScript(() => {
     localStorage.setItem("piep.paging-mode", JSON.stringify("pages"));
     localStorage.setItem("piep.page-size", JSON.stringify(5));
@@ -336,8 +312,7 @@ test("the page you were on survives opening something from it", async ({ page },
   await page.goto("/#/library?tab=people");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
 
-  // Authors and series are counted, so the pager can name the last page rather
-  // than growing one number at a time.
+  // 作者・シリーズは全件数を数えるので、最終ページが分かる。
   await expect(page.locator(".list-pager")).toContainText("6件中 1 / 2ページ");
 
   await page.getByRole("button", { name: "2ページ目" }).click();
@@ -346,9 +321,7 @@ test("the page you were on survives opening something from it", async ({ page },
   await page.getByRole("link", { name: /を開く$/ }).first().click();
   await expect(page).toHaveURL(/#\/people\//);
 
-  // The preference is read a render late by default, and for that one render
-  // the app believed it was on scrolling mode - which deleted the page number
-  // from the address on the way back in.
+  // 設定の読み込みが一度の描画に間に合わず、スクロール方式とみなして URL のページ番号を消すことがあった。
   await page.getByLabel("前の画面へ戻る").click();
   await expect(page).toHaveURL(/page=2/);
 });
@@ -358,8 +331,7 @@ test("search options sit on one line beneath the search field", async ({ page },
   await page.goto("/#/library");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
 
-  // The search field is taller than every control beside it, so aligning tops
-  // left the whole row after it sitting a few pixels high against it.
+  // 検索欄は隣の操作より高いため、上端を揃えると下の操作列が数画素上へずれる。
   const centres = await page.evaluate(() => {
     const row = document.querySelector(".library-toolbar__options") as HTMLElement;
     // タブごとに意味を持たない道具は、消さずに `display: contents` の包みへ入れて
