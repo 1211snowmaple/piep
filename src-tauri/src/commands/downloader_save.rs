@@ -298,8 +298,13 @@ fn assets_complete(
 
 /// 落とした画像・添付を、保存の入力へ。取得元の URL は応答の指定から引く。
 fn staged_from(dir: &Path, targets: &DownloadTargets) -> Result<Vec<StagedAsset>, String> {
-    if !dir.exists() {
-        return Ok(Vec::new());
+    match std::fs::symlink_metadata(dir) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.to_string()),
+        Ok(metadata) if super::asset_path_is_link(&metadata) || !metadata.is_dir() => {
+            return Err("画像と添付の場所は通常のフォルダーである必要があります".into());
+        }
+        Ok(_) => {}
     }
     let origins: HashMap<_, _> = targets
         .downloads()
