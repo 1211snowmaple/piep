@@ -52,6 +52,7 @@ pub(crate) mod work_profiles;
 pub use piep_library_protocol as protocol;
 
 pub(crate) use crate::source_assets::is_pixiv_placeholder_image;
+pub(crate) use acquisitions::ORIGINAL_IMAGE_ROUTE;
 pub use acquisitions::{
     AcquisitionInfo, AcquisitionPayload, AcquisitionReaderOutput, AcquisitionState,
     AcquisitionTicket,

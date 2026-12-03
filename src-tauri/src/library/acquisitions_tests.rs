@@ -62,6 +62,44 @@ fn restore(library: &Library, file: Fingerprint) -> Vec<u8> {
 }
 
 #[test]
+fn original_images_cannot_restore_a_work_removed_before_or_during_acquisition() {
+    let temp = Temp::new();
+    let library = Library::create(&temp.0).unwrap();
+    let first = finish(&library, &begin(&library, "5"), "元の本文");
+    let lookup = library
+        .begin_original_image_acquisition(LibraryId::now_v7(), "pixiv", "5", first.snapshot_id)
+        .unwrap()
+        .ticket;
+    library
+        .remove_work(LibraryId::now_v7(), first.entity_id, 1)
+        .unwrap();
+
+    assert!(matches!(
+        library.begin_original_image_acquisition(
+            LibraryId::now_v7(),
+            "pixiv",
+            "5",
+            first.snapshot_id,
+        ),
+        Err(Error::Superseded)
+    ));
+    assert!(matches!(
+        library.complete_acquisition(lookup.id, capture(&lookup, "元の本文")),
+        Err(Error::Superseded)
+    ));
+    assert_eq!(
+        library.acquisition_status(lookup.id).unwrap().state,
+        AcquisitionState::Superseded,
+    );
+    assert!(!work_is_on_shelf(&library.reader().unwrap(), first.entity_id).unwrap());
+    assert_eq!(
+        library.current_snapshot(first.entity_id).unwrap(),
+        first.snapshot_id
+    );
+    library.verify().unwrap();
+}
+
+#[test]
 fn latest_begin_wins_in_both_completion_orders_and_stale_inputs_are_retained() {
     for new_finishes_first in [false, true] {
         let temp = Temp::new();

@@ -15,7 +15,7 @@ use crate::downloader::asset_downloader::{
 use crate::fetch_workdirs::WorkDir;
 use crate::library::{
     asset_reference, EntityKind, Library, LibraryId, ResourceReference, ResourceScope, StagedAsset,
-    WorkSave,
+    WorkSave, ORIGINAL_IMAGE_ROUTE,
 };
 use serde_json::value::{to_raw_value, RawValue};
 use serde_json::Value;
@@ -645,7 +645,7 @@ pub(super) async fn save_to_shelf_as(
     let route = if reader_only {
         "prepare-reader"
     } else if upgrade_images {
-        "original-image"
+        ORIGINAL_IMAGE_ROUTE
     } else {
         "save"
     };
@@ -654,9 +654,7 @@ pub(super) async fn save_to_shelf_as(
         let input = serde_json::to_vec_pretty(&data).map_err(|e| e.to_string())?;
         tauri::async_runtime::spawn_blocking(move || {
             if let Some(snapshot) = base_snapshot {
-                library.begin_work_acquisition_from_snapshot(
-                    request, &source, &key, route, snapshot,
-                )?;
+                library.begin_original_image_acquisition(request, &source, &key, snapshot)?;
             } else {
                 library.begin_acquisition(request, &source, EntityKind::Work, &key, route)?;
             }
