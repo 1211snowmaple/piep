@@ -310,6 +310,11 @@ export function shelfSearchContent(work: string, snapshot: string | null, query:
   return getIpc().invoke<ReaderSearchHit[]>("shelf_search_content", { work, snapshot, query, limit });
 }
 
+export interface ShelfNeighbor extends ShelfCard {
+  /** 今読む本文の途中に、棚に保存された読書位置がある。 */
+  reading: boolean;
+}
+
 /** 作品が入っている一つの並び（コレクション・シリーズ・作者）での、位置と両隣。 */
 export interface ShelfNeighbors {
   kind: "collection" | "series" | "person";
@@ -324,8 +329,8 @@ export interface ShelfNeighbors {
   total: number;
   /** 棚にない所属作品の数（コレクションだけ）。 */
   missing: number;
-  previous: ShelfCard | null;
-  next: ShelfCard | null;
+  previous: ShelfNeighbor | null;
+  next: ShelfNeighbor | null;
 }
 
 /** 読む画面の前後の作品。前も後もない並びは含まない。 */

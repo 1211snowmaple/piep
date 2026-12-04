@@ -797,7 +797,33 @@ pub async fn shelf_search_content(
     .map_err(|e| e.to_string())?
 }
 
-/// 読む画面の前後の作品の、一つの並び。前後の作品は一覧の一件と同じ形（表紙の識別子つき）。
+#[derive(Serialize)]
+pub struct NeighborCardView {
+    #[serde(flatten)]
+    pub card: CardView,
+    pub reading: bool,
+}
+
+fn neighbor_card(library: &Library, card: &WorkCard) -> Result<NeighborCardView, String> {
+    let position = library
+        .reading_position(card.id, library.id)
+        .map_err(|error| error.to_string())?;
+    let reading = !position.finished
+        && position.location.as_ref().is_some_and(|location| {
+            let anchor = match location {
+                crate::library::ReadingLocation::Source { anchor, .. }
+                | crate::library::ReadingLocation::Edit { anchor, .. } => anchor,
+            };
+            location_scope(location) == scope_of(card, None)
+                && matches!(anchor, crate::library::ReadingAnchor::Page { .. })
+        });
+    Ok(NeighborCardView {
+        card: CardView::of(card),
+        reading,
+    })
+}
+
+/// 読む画面の前後の作品の、一つの並び。両隣には今読む本文の読書状態も入れる。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NeighborsView {
@@ -808,8 +834,8 @@ pub struct NeighborsView {
     pub position: usize,
     pub total: usize,
     pub missing: usize,
-    pub previous: Option<CardView>,
-    pub next: Option<CardView>,
+    pub previous: Option<NeighborCardView>,
+    pub next: Option<NeighborCardView>,
 }
 
 /// 作品が入っているコレクション・シリーズ・作者ごとの、前後の作品。並びを丸ごと返さず、
@@ -823,21 +849,27 @@ pub async fn shelf_neighbors(
     tauri::async_runtime::spawn_blocking(move || {
         let library = state.library()?;
         let found = library.work_neighbors(work).map_err(|e| e.to_string())?;
-        let view = |card: &Option<WorkCard>| card.as_ref().map(CardView::of);
-        Ok(found
+        let view = |card: &Option<WorkCard>| {
+            card.as_ref()
+                .map(|card| neighbor_card(&library, card))
+                .transpose()
+        };
+        found
             .iter()
-            .map(|row| NeighborsView {
-                kind: row.kind,
-                id: row.id,
-                title: row.title.clone(),
-                ordered: row.ordered,
-                position: row.position,
-                total: row.total,
-                missing: row.missing,
-                previous: view(&row.previous),
-                next: view(&row.next),
+            .map(|row| {
+                Ok(NeighborsView {
+                    kind: row.kind,
+                    id: row.id,
+                    title: row.title.clone(),
+                    ordered: row.ordered,
+                    position: row.position,
+                    total: row.total,
+                    missing: row.missing,
+                    previous: view(&row.previous)?,
+                    next: view(&row.next)?,
+                })
             })
-            .collect())
+            .collect()
     })
     .await
     .map_err(|e| e.to_string())?
