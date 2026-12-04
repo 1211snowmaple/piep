@@ -989,15 +989,15 @@ fn retryable_asset_error(error: &str) -> bool {
 }
 
 /// 取得先は署名付きの URL のことがあるので、通信エラーの文字列は種類だけに絞る。
-fn asset_network_reason(error: &reqwest::Error) -> &'static str {
+pub(crate) fn asset_network_reason(error: &reqwest::Error) -> &'static str {
     if error.is_timeout() {
-        "operation timed out"
+        "時間内に応答がありません"
     } else if error.is_connect() {
-        "connection failed"
+        "接続できません"
     } else if error.is_body() {
-        "reading response failed"
+        "応答を読み取れません"
     } else {
-        "request failed"
+        "要求に失敗しました"
     }
 }
 
