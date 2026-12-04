@@ -75,7 +75,7 @@ export interface Device {
 
 /** 棚の受け取りの進み具合。 */
 export interface ShipmentStatus {
-  state: "idle" | "receiving" | "assembling" | "ready" | "failed";
+  state: "idle" | "receiving" | "paused" | "assembling" | "ready" | "failed";
   shipmentId: string | null;
   generation: string | null;
   works: number | null;
