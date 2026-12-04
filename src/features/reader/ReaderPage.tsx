@@ -316,7 +316,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const progressRef = useRef<HTMLDivElement>(null);
   const progressTextRef = useRef<HTMLSpanElement>(null);
   const toTopRef = useRef<HTMLButtonElement>(null);
-  const restoredKeyRef = useRef<string | null>(null);
+  const restoredPositionRef = useRef<{ key: string; offset: number | null } | null>(null);
   const pendingBookmarkRef = useRef<{ page: number; top: number; anchor?: number } | null>(null);
   // ページを跨いで検索結果へ飛ぶとき、そのページが届くまで持っておく。
   const pendingHitRef = useRef<number | null>(null);
@@ -532,7 +532,7 @@ function Reader({ source }: { source: ReaderSource }) {
   // 縦書きに切り替えた直後も、また本の先頭が右端になる。読んでいた行へ
   // 戻し直す。
   useEffect(() => {
-    restoredKeyRef.current = null;
+    restoredPositionRef.current = null;
   }, [vertical]);
 
   // 探した語のところへ送る。縦書きでも効くように、向きの取り決めに依らない
@@ -575,7 +575,7 @@ function Reader({ source }: { source: ReaderSource }) {
   useEffect(() => {
     const viewport = scrollRef.current;
     if (!viewport || readingId === null || !contentQuery.data) return;
-    if (restoredKeyRef.current === positionKey) return;
+    if (restoredPositionRef.current?.key === positionKey) return;
     if (shelfReadingPending) return;
     const local = readReadingPosition(readingId, version);
     // 端末内に細かな位置がなければ、棚の読みかけから開く。端末内にも位置があれば、
@@ -607,6 +607,9 @@ function Reader({ source }: { source: ReaderSource }) {
     // 組み方を変えたあとの px は当てにしない。縦書きの「読み進んだ量」は
     // 横書きのそれと別の軸で測ったもので、そのまま使うと見当違いの場所へ着く。
     const sameMode = (saved?.mode ?? "horizontal") === (vertical ? "vertical" : "horizontal");
+    const markRestored = () => {
+      restoredPositionRef.current = { key: positionKey, offset: flowOffset(viewport, vertical) };
+    };
     const attempt = () => {
       if (cancelled) return;
       // ほかの端末の位置はページの中の割合。組み上がって長さが落ち着くまで寄せ直す。
@@ -615,7 +618,7 @@ function Reader({ source }: { source: ReaderSource }) {
         scrollToFlowOffset(viewport, vertical, savedRatio * length);
         const settled = length === lastLength && Math.abs(flowOffset(viewport, vertical) - savedRatio * Math.max(0, length)) < 2;
         if (settled || performance.now() >= deadline) {
-          restoredKeyRef.current = positionKey;
+          markRestored();
           return;
         }
         lastLength = length;
@@ -626,7 +629,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // px しか憶えていなかったころは、読書設定を触った瞬間に迷子になった。
       const article = articleRef.current;
       if (saved?.anchor !== undefined && article && scrollToAnchor(viewport, article, saved.anchor)) {
-        restoredKeyRef.current = positionKey;
+        markRestored();
         return;
       }
       if (vertical) {
@@ -640,7 +643,7 @@ function Reader({ source }: { source: ReaderSource }) {
         const settled = length === lastLength
           && Math.abs(flowOffset(viewport, true) - (sameMode ? Math.min(savedTop, length) : 0)) < 2;
         if (settled || performance.now() >= deadline) {
-          restoredKeyRef.current = positionKey;
+          markRestored();
           return;
         }
         lastLength = length;
@@ -649,7 +652,7 @@ function Reader({ source }: { source: ReaderSource }) {
       }
       viewport.scrollTop = sameMode ? savedTop : 0;
       if (Math.abs(viewport.scrollTop - (sameMode ? savedTop : 0)) < 2 || performance.now() >= deadline) {
-        restoredKeyRef.current = positionKey;
+        markRestored();
         return;
       }
       frame = requestAnimationFrame(attempt);
@@ -730,7 +733,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // A background window can throttle animation frames while timers still
       // run. Do not lose the last genuine scroll merely because its paint did
       // not receive a frame.
-      if (pendingTop === null && pendingPersist && restoredKeyRef.current === positionKey) {
+      if (pendingTop === null && pendingPersist && restoredPositionRef.current?.key === positionKey) {
         pendingTop = flowOffset(viewport, vertical);
       }
       if (pendingTop === null) return;
@@ -799,7 +802,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // Only a genuine scroll writes the position. The priming call below runs
       // before the saved offset has been applied, so persisting there would
       // overwrite the stored place with 0 each time the reader opens.
-      if (!persist || restoredKeyRef.current !== positionKey) return;
+      if (!persist || restoredPositionRef.current?.key !== positionKey) return;
       // 縦書きの `scrollTop` は常に 0 なので、そのまま憶えると「先頭」しか
       // 記録されない。読み始めからの距離で憶える。
       pendingTop = offset;
@@ -807,7 +810,11 @@ function Reader({ source }: { source: ReaderSource }) {
       pendingPersist = false;
     };
     const update = (event?: Event) => {
-      if (event && restoredKeyRef.current === positionKey) {
+      const restored = restoredPositionRef.current;
+      // 位置を戻したときの scroll 通知は、復元が済んでから届くことがある。
+      // 実際にそこから動くまでは、進み具合の表示だけを更新する。
+      if (event && restored?.key === positionKey && restored.offset !== flowOffset(viewport, vertical)) {
+        restored.offset = null;
         pendingPersist = true;
         if (saveTimer === null) saveTimer = window.setTimeout(flush, 400);
       }
@@ -827,7 +834,7 @@ function Reader({ source }: { source: ReaderSource }) {
       viewport.removeEventListener("scroll", update);
       if (progressFrame !== null) {
         window.cancelAnimationFrame(progressFrame);
-        if (pendingPersist && restoredKeyRef.current === positionKey) {
+        if (pendingPersist && restoredPositionRef.current?.key === positionKey) {
           pendingTop = flowOffset(viewport, vertical);
         }
       }
