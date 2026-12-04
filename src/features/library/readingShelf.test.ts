@@ -48,7 +48,7 @@ describe("reading shelf membership", () => {
     unsubscribe();
   });
 
-  it("forgets a work's positions across every version when it is deleted", () => {
+  it("読みかけから外した作品の位置をこの端末の全版から消す", () => {
     setPosition("4", "current", "10");
     setPosition("4", "2", "20");
     setPosition("5", "current", "30");

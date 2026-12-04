@@ -1398,9 +1398,35 @@ fn neighbors_follow_each_collection_series_and_author_in_reading_order() {
 #[test]
 fn a_removed_work_leaves_the_list_and_counts_but_keeps_its_history_and_comes_back_when_saved_again()
 {
+    use crate::library::{ReadingAnchor, ReadingLocation, ReadingUpdate};
+
     let temp = Temp::new();
     let library = Library::create(&temp.0).unwrap();
     let ids = shelf(&library);
+    let work = ids[2];
+    let snapshot = library.work_card(work).unwrap().snapshot_id;
+    library
+        .set_favorite(LibraryId::now_v7(), work, library.id, 0, true)
+        .unwrap();
+    let position = ReadingLocation::Source {
+        snapshot,
+        anchor: ReadingAnchor::Page {
+            page: 0,
+            ratio_ppm: 500_000,
+        },
+    };
+    library
+        .set_reading_position(ReadingUpdate {
+            request: LibraryId::now_v7(),
+            work,
+            user: library.id,
+            device: LibraryId::now_v7(),
+            expected: 0,
+            location: Some(position.clone()),
+            finished: false,
+            reader_pages: Some(1),
+        })
+        .unwrap();
     let before = library.list_works(&WorkListQuery::default()).unwrap();
     let generation = library.library_item_generation(ids[2]).unwrap().unwrap();
     // 古い世代は競合として断る。
@@ -1440,6 +1466,11 @@ fn a_removed_work_leaves_the_list_and_counts_but_keeps_its_history_and_comes_bac
         .unwrap();
     assert_eq!(again.entity_id, ids[2]);
     assert!(library.library_item_generation(ids[2]).unwrap().is_some());
+    assert!(library.work_card(work).unwrap().favorite);
+    assert_eq!(
+        library.reading_position(work, library.id).unwrap().location,
+        Some(position)
+    );
     assert_eq!(
         library.list_works(&WorkListQuery::default()).unwrap().total,
         before.total
