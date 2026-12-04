@@ -3,7 +3,6 @@ import { WorkCover } from "@/components/WorkCover";
 import { Icons, IconSize } from "@/lib/icons";
 import { formatNumber } from "@/lib/format";
 import { summaryText } from "@/lib/content";
-import { readReadingPosition } from "@/features/library/readingShelf";
 import type { ShelfEntry } from "@/types/library";
 import { readingCharsPerMinute } from "@/lib/advancedSettings";
 
@@ -34,7 +33,7 @@ export function formatReadingTime(chars: number, charsPerMinute = readingCharsPe
  * 読みかけたものか、が押してみるまで分からなかった。表紙と作者と分量を
  * 並べ、読みかけなら「続きから」と名乗る。
  */
-export function NeighborTile({ role, ordered, label, title, work, emphasized, onOpen }: {
+export function NeighborTile({ role, ordered, label, title, work, reading, emphasized, onOpen }: {
   role: "previous" | "next";
   /** 読む順のある並びか。無ければ矢印を付けない（続きのように見せない）。 */
   ordered: boolean;
@@ -42,11 +41,11 @@ export function NeighborTile({ role, ordered, label, title, work, emphasized, on
   title: string;
   /** 詳しい情報。まだ届いていなければ題だけで描く。 */
   work?: ShelfEntry;
+  reading?: boolean;
   /** 読む順のある並びの「次」。いちばん押されるので目立たせる。 */
   emphasized: boolean;
   onOpen: () => void;
 }) {
-  const reading = work ? readReadingPosition(work.id, null) !== null : false;
   // 取得元の説明は HTML のことがある。一覧のカードと同じく地の文にして見せる。
   const excerpt = work?.excerpt ? summaryText(work.excerpt) : "";
   return (

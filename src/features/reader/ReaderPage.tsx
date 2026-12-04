@@ -50,7 +50,7 @@ import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSo
 import { RecapPanel } from "@/features/assist/RecapPanel";
 import { NeighborPlaceholder, NeighborTile, formatReadingTime } from "@/features/reader/ReaderNextUp";
 import type { ShelfEntry } from "@/types/library";
-import { shelfNeighbors, type ShelfCard, type ShelfNeighbors } from "@/services/shelfApi";
+import { shelfNeighbors, type ShelfNeighbor, type ShelfNeighbors } from "@/services/shelfApi";
 import { shelfEntry } from "@/features/library/shelf";
 
 interface ReadingContextRow {
@@ -72,15 +72,16 @@ interface ReadingContextRow {
 /** 前後の作品は棚の作品だけ（UUID）。 */
 type ReaderWorkKey = string;
 interface NeighborRef { id: ReaderWorkKey; title: string }
+type NeighborDetails = { work: ShelfEntry; reading: boolean };
 
 /**
  * 棚の前後の作品を、札の行にする。 * 隣の作品の詳しい情報（表紙・作者・字数）は、引いた並びにもう入っている。
  */
 function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorName: string) {
-  const neighbors = new Map<ReaderWorkKey, ShelfEntry>();
-  const ref = (card: ShelfCard | null): NeighborRef | null => {
+  const neighbors = new Map<ReaderWorkKey, NeighborDetails>();
+  const ref = (card: ShelfNeighbor | null): NeighborRef | null => {
     if (!card) return null;
-    neighbors.set(card.id, shelfEntry(card));
+    neighbors.set(card.id, { work: shelfEntry(card), reading: card.reading });
     return { id: card.id, title: card.title };
   };
   const contexts = rows.map((row): ReadingContextRow => {
@@ -112,7 +113,7 @@ function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorN
 function ReadingContextCard({ context, neighbors, onOpen }: {
   context: ReadingContextRow;
   /** 隣の作品の詳しい情報。届くまでは題だけで描く。 */
-  neighbors: ReadonlyMap<ReaderWorkKey, ShelfEntry>;
+  neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails>;
   onOpen: (path: string) => void;
 }) {
   const href = (id: ReaderWorkKey) => `/reader/${id}${context.collectionId ? `?collection=${encodeURIComponent(context.collectionId)}` : ""}`;
@@ -142,10 +143,10 @@ function ReadingContextCard({ context, neighbors, onOpen }: {
             読みかけたものかが、押してみるまで分からなかった。 */}
         <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
           {context.previous
-            ? <NeighborTile role="previous" ordered={context.sequential} label={previousName} title={context.previous.title} work={neighbors.get(context.previous.id)} emphasized={false} onOpen={() => onOpen(href(context.previous!.id))} />
+            ? <NeighborTile role="previous" ordered={context.sequential} label={previousName} title={context.previous.title} {...neighbors.get(context.previous.id)} emphasized={false} onOpen={() => onOpen(href(context.previous!.id))} />
             : <NeighborPlaceholder label={previousLabel} />}
           {context.next
-            ? <NeighborTile role="next" ordered={context.sequential} label={nextName} title={context.next.title} work={neighbors.get(context.next.id)} emphasized={context.sequential} onOpen={() => onOpen(href(context.next!.id))} />
+            ? <NeighborTile role="next" ordered={context.sequential} label={nextName} title={context.next.title} {...neighbors.get(context.next.id)} emphasized={context.sequential} onOpen={() => onOpen(href(context.next!.id))} />
             : <NeighborPlaceholder label={nextLabel} />}
         </SimpleGrid>
       </Stack>
@@ -393,7 +394,7 @@ function Reader({ source }: { source: ReaderSource }) {
     [id, metadataQuery.data?.head.authorName, shelfNeighborsQuery.data],
   );
   const readingContexts = shelfContexts?.contexts ?? [];
-  const neighbors: ReadonlyMap<ReaderWorkKey, ShelfEntry> = shelfContexts?.neighbors ?? new Map();
+  const neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails> = shelfContexts?.neighbors ?? new Map();
   // Only while reading: an address you cannot follow is noise here, whereas the
   // detail screen deliberately shows the work as its author wrote it.
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === sourcePage - 1;
