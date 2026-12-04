@@ -73,8 +73,8 @@ export default function EpubPage() {
   // 前に書き出したときの決めごとから始める。開くたびに初期値へ戻り、出力先
   // フォルダーまで毎回選び直しだった。
   const form = useForm<EpubValues>({ initialValues: readExportSettings(), validate: { templateName: isNotEmpty("テンプレートを選択してください"), outputDir: isNotEmpty("出力先を選択してください") }, validateInputOnBlur: true });
-  // One request for the whole queue: a per-work query meant a queue of a few
-  // hundred books fired that many IPC round trips on every visit.
+  // 作品ごとに問い合わせると、数百冊のキューを開くたびに
+  // 同じ数だけ IPC を往復するため、一度に取得する。
   const queueQuery = useQuery({
     queryKey: ["epub-queue-works", epubQueue],
     queryFn: () => queuedWorks(epubQueue),
@@ -90,8 +90,8 @@ export default function EpubPage() {
       setProgress(event.payload);
     });
   }, []);
-  // Works deleted from the library after being queued simply do not come back
-  // from the bulk fetch, so drop them from the queue instead of showing gaps.
+  // キューに入れた後で棚から外した作品は一覧に戻らないので、
+  // 空の行を表示せずキューからも外す。
   useEffect(() => {
     if (!queueQuery.isSuccess || !epubQueue.length) return;
     const found = new Set(works.map((work) => work.id));
@@ -122,8 +122,8 @@ export default function EpubPage() {
       });
       exportOperationRef.current = operation;
       setResult(null); setProgress({ phase: "started", currentTitle: "", currentIndex: 0, totalCount: works.length, message: "書き出しを準備しています" });
-      // The page can unmount while a retry runs from Operation History. Keep
-      // the job's listener attached for its own lifetime so progress is not lost.
+      // 操作履歴からの再試行中に画面を離れても進捗を失わないよう、
+      // ジョブが終わるまで通知を受け取る。
       let unlisten: (() => void) | undefined;
       try {
         unlisten = await onTauriEvent<ExportProgress>("epub-export-progress", (event) => {
@@ -160,8 +160,8 @@ export default function EpubPage() {
       exportOperationRef.current = null;
       setResult(data);
       setProgress(null);
-      // The queue can grow while this batch runs. Only its original works
-      // were attempted; additions belong to the next export.
+      // 今回書き出した作品だけを除き、実行中に追加した作品は
+      // 次の書き出しに残す。
       removeFromEpubQueue(request.works.filter((work) => !keep.has(work.id)).map((work) => work.id));
       const needsReview = data.failedCount > 0 || data.invalidCount > 0 || data.issues.length > 0;
       notifications.show({
@@ -215,8 +215,8 @@ export default function EpubPage() {
                 <Stack gap="lg">
                   <Box><Title order={3}>出力設定</Title><Text size="sm" c="dimmed">EPUB 3形式で作品ごとに出力します。</Text></Box>
                   <Select label="テンプレート" description="組版と構成はテンプレートスタジオで編集できます" data={templateOptions} disabled={templates.isLoading} {...form.getInputProps("templateName")} error={form.errors.templateName || (templates.error ? "テンプレートを読み込めません" : undefined)} rightSection={<Icons.next size={IconSize.menu} />} />
-                  {/* The icon sits inside the input, so its click also bubbles
-                      to the field handler and opened two pickers in a row. */}
+                  {/* ボタンから入力欄までクリックが伝わると、
+                      フォルダーの選択が二度開く。 */}
                   <TextInput label="出力先フォルダー" placeholder="フォルダーを選択" readOnly {...form.getInputProps("outputDir")} rightSection={<ActionIcon variant="subtle" aria-label="出力先を選択" onClick={(event) => { event.stopPropagation(); selectOutput(); }}><Icons.openFolder size={IconSize.action} /></ActionIcon>} onClick={selectOutput} />
                   {/* 読む画面には縦書きがあるのに、書き出す本は必ず横書きだった。
                       テンプレートを自分で作らないかぎり縦組みにできない、という
@@ -248,10 +248,10 @@ export default function EpubPage() {
 }
 
 /**
- * What came out, including what the validator found.
+ * 書き出した本と適合検査の結果を表示する。
  *
- * Every exported book is opened again and checked, because a file that a reader
- * or Send to Kindle silently refuses looks exactly like a successful export.
+ * 読書アプリや転送先が理由を出さず本を拒むことがあるため、
+ * 書き出した本は一冊ずつ開き直して検査する。
  */
 function ExportResult({ result, outputDir, nativeActions }: { result: ExportBatchResult; outputDir: string; nativeActions: boolean }) {
   const failed = result.failedCount > 0 || result.invalidCount > 0;
