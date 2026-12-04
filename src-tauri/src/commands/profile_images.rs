@@ -33,9 +33,16 @@ pub(crate) async fn download(
         )
         .send()
         .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| {
+            let reason = crate::downloader::asset_downloader::asset_network_reason(&error);
+            format!("プロフィール画像を取得できません（{reason}）")
+        })?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "プロフィール画像を取得できません（HTTP {}）",
+            response.status().as_u16()
+        ));
+    }
     crate::downloader::asset_downloader::save_response_atomically(
         response,
         &path,

@@ -4294,11 +4294,11 @@ mod tests {
     #[test]
     fn asset_failures_are_classified_by_the_reason_they_carry() {
         assert_eq!(
-            classify_failure("1 asset downloads failed (3 succeeded): HTTP 404 Not Found for https://i.pximg.net/a.jpg"),
+            classify_failure("1 asset downloads failed (3 succeeded): HTTP 404 Not Found"),
             FailureKind::Missing,
         );
         assert_eq!(
-            classify_failure("2 asset downloads failed (0 succeeded): HTTP 429 Too Many Requests for https://i.pximg.net/a.jpg"),
+            classify_failure("2 asset downloads failed (0 succeeded): HTTP 429 Too Many Requests"),
             FailureKind::RateLimited,
         );
         assert_eq!(
@@ -4314,7 +4314,7 @@ mod tests {
     #[test]
     fn an_assets_own_forbidden_response_does_not_demand_reconnection() {
         assert_eq!(
-            classify_failure("1 asset downloads failed (5 succeeded): HTTP 403 Forbidden for https://i.pximg.net/a.jpg"),
+            classify_failure("1 asset downloads failed (5 succeeded): HTTP 403 Forbidden"),
             FailureKind::Other,
         );
         // 作品APIの 403 はこれまでどおり再接続を求める。
