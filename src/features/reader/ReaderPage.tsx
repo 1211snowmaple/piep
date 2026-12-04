@@ -335,8 +335,9 @@ function Reader({ source }: { source: ReaderSource }) {
   // 読書位置を棚にも書く（携帯と同じ形：ページとその中の割合）。端末の記録（何行目か）は
   // この端末で開き直すための控えとして残す。
   const shelfReading = nativeReading ? source.shelfReading ?? null : null;
+  const shelfWrite = useMemo(() => ({ workId: id, generation: undefined as string | null | undefined }), [id]);
   const shelfReadingQuery = useQuery({
-    queryKey: ["shelf-reading", id, version],
+    queryKey: ["shelf-reading", shelfWrite.workId, version],
     queryFn: () => shelfReading!.read(version),
     enabled: Boolean(shelfReading),
     staleTime: Infinity,
@@ -344,7 +345,11 @@ function Reader({ source }: { source: ReaderSource }) {
   });
   // 棚の位置が届くまでは位置を戻さない。ほかの端末で読み進めた位置を飛ばさない。
   const shelfReadingPending = Boolean(shelfReading) && shelfReadingQuery.isPending;
-  const remoteReading = shelfReadingQuery.data ?? null;
+  const remoteReading = shelfReadingQuery.data?.position ?? null;
+  const observedGeneration = shelfReadingQuery.data?.generation;
+  useEffect(() => {
+    if (shelfWrite.generation === undefined) shelfWrite.generation = observedGeneration;
+  }, [observedGeneration, shelfWrite]);
   const shelfQueueRef = useRef<Promise<void>>(Promise.resolve());
   const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(readingId ?? id, version);
   const contentQuery = useQuery({
@@ -715,13 +720,25 @@ function Reader({ source }: { source: ReaderSource }) {
       shelfPage = sourcePage;
       shelfDirty = false;
       shelfInProgress = !finished;
-      queueShelf(() => shelfReading.write(version, sourcePage, finished ? 1 : lastRatio, finished));
+      const ratio = finished ? 1 : lastRatio;
+      queueShelf((expected) => shelfReading.write(version, sourcePage, ratio, finished, expected));
     };
     // 棚へ書くのと消すのは、出した順に届ける。間引いた書き込みが、あとの消去を追い越さない。
-    const queueShelf = (operation: () => Promise<void>) => {
-      shelfQueueRef.current = shelfQueueRef.current
-        .then(operation)
-        .catch((error: unknown) => console.warn("読書位置を棚へ書けません", error));
+    const queueShelf = (operation: (expected: string) => Promise<string>) => {
+      shelfQueueRef.current = shelfQueueRef.current.then(async () => {
+        if (typeof shelfWrite.generation !== "string") return;
+        try {
+          shelfWrite.generation = await operation(shelfWrite.generation);
+        } catch {
+          // 途中でほかの端末が書いた位置を、あとから並んだ要求で上書きしない。
+          shelfWrite.generation = null;
+          notifications.show({
+            color: "red",
+            title: "読書位置を棚に保存できません",
+            message: "棚の位置を確認するには、読む画面を開き直してください。",
+          });
+        }
+      });
     };
     let saveTimer: number | null = null;
     let progressFrame: number | null = null;
@@ -753,8 +770,8 @@ function Reader({ source }: { source: ReaderSource }) {
         if (shelfReading && shelfInProgress) {
           shelfInProgress = false;
           queueShelf(openedFinished
-            ? () => shelfReading.write(version, pageCount, 1, true)
-            : () => shelfReading.clear());
+            ? (expected) => shelfReading.write(version, pageCount, 1, true, expected)
+            : (expected) => shelfReading.write(version, null, 0, false, expected));
         }
         shelfDirty = false;
         pendingTop = null;
@@ -835,7 +852,7 @@ function Reader({ source }: { source: ReaderSource }) {
       flush();
       if (shelfDirty) toShelf(false, true);
     };
-  }, [contentReady, hasSourcePages, positionKey, readingId, remoteReading, shelfReading, sourcePage, pageCount, totalChars, version, vertical]);
+  }, [contentReady, hasSourcePages, positionKey, readingId, remoteReading, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
   // 手元にある作品・作者を指すリンクに印を付ける。押す前に、それがこの道具の
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);
