@@ -91,7 +91,9 @@ async fn the_refresh_coordinator_saves_to_the_shelf_and_uses_its_freshness_cache
         .unwrap();
     let png = png.into_inner();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/icon.png", listener.local_addr().unwrap());
+    let address = listener.local_addr().unwrap();
+    let url = format!("http://{address}/icon.png");
+    let _destination = crate::source_assets::AssetOriginFixture::allow("pixiv", address.port());
     let expected = png.clone();
     let server = tokio::spawn(async move {
         let (mut socket, _) =

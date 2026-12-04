@@ -9,6 +9,59 @@ pub(crate) const PIXIV_IMAGE_HOST: &str = "i.pximg.net";
 pub(crate) const FANBOX_COVER_HOST: &str = "pixiv.pximg.net";
 pub(crate) const FANBOX_DOWNLOAD_HOST: &str = "downloads.fanbox.cc";
 
+/// 画像と添付の HTTP 要求を送る取得元の配信ホスト。
+pub(crate) fn allows_asset_download(provider: &str, url: &Url) -> bool {
+    #[cfg(test)]
+    if url.scheme() == "http"
+        && url.host_str() == Some("127.0.0.1")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_some_and(|port| {
+            TEST_ASSET_ORIGINS
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|&(source, allowed)| source == provider && allowed == port)
+        })
+    {
+        return true;
+    }
+    match provider {
+        "pixiv" => matches!(image_cdn_host(url), Some(PIXIV_IMAGE_HOST | "s.pximg.net")),
+        "fanbox" => matches!(
+            image_cdn_host(url),
+            Some(FANBOX_COVER_HOST | FANBOX_DOWNLOAD_HOST)
+        ),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+static TEST_ASSET_ORIGINS: std::sync::Mutex<Vec<(&'static str, u16)>> =
+    std::sync::Mutex::new(Vec::new());
+
+#[cfg(test)]
+pub(crate) struct AssetOriginFixture((&'static str, u16));
+
+#[cfg(test)]
+impl AssetOriginFixture {
+    pub(crate) fn allow(provider: &'static str, port: u16) -> Self {
+        let origin = (provider, port);
+        TEST_ASSET_ORIGINS.lock().unwrap().push(origin);
+        Self(origin)
+    }
+}
+
+#[cfg(test)]
+impl Drop for AssetOriginFixture {
+    fn drop(&mut self) {
+        TEST_ASSET_ORIGINS
+            .lock()
+            .unwrap()
+            .retain(|&origin| origin != self.0);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ImageQuality {
     Original,
@@ -138,6 +191,34 @@ pub(crate) fn image_quality(url: &str) -> ImageQuality {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn asset_requests_only_use_the_providers_image_and_download_hosts() {
+        use super::*;
+        let allowed =
+            |provider, location| allows_asset_download(provider, &Url::parse(location).unwrap());
+        assert!(allowed("pixiv", "https://i.pximg.net/cover.png"));
+        assert!(allowed("pixiv", "https://s.pximg.net/profile.png"));
+        assert!(allowed("fanbox", "https://pixiv.pximg.net/cover.png"));
+        assert!(allowed(
+            "fanbox",
+            "https://downloads.fanbox.cc/attachment.zip"
+        ));
+        assert!(!allowed("fanbox", "https://i.pximg.net/cover.png"));
+        assert!(!allowed("pixiv", "https://downloads.fanbox.cc/cover.png"));
+        assert!(!allowed("pixiv", "http://i.pximg.net/cover.png"));
+        assert!(!allowed("pixiv", "https://i.pximg.net:444/cover.png"));
+        assert!(!allowed("pixiv", "https://example.invalid/cover.png"));
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let fixture = &format!("http://{address}/item");
+        {
+            let _destination = AssetOriginFixture::allow("fanbox", address.port());
+            assert!(allowed("fanbox", fixture));
+            assert!(!allowed("pixiv", fixture));
+        }
+        assert!(!allowed("fanbox", fixture));
+    }
+
     // URL、棚での画質、原寸候補の先頭。
     pub(crate) const PIXIV_IMAGE_CASES: &[(&str, &str, Option<&str>)] = &[
         (
