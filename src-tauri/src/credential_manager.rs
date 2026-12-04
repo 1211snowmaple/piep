@@ -120,26 +120,43 @@ pub fn delete(name: &str) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    struct TestCredential(String);
+
+    impl TestCredential {
+        fn new() -> Self {
+            Self(format!("piep-credential-test/{}", uuid::Uuid::now_v7()))
+        }
+    }
+
+    impl Drop for TestCredential {
+        fn drop(&mut self) {
+            // 検査に失敗して巻き戻るときも、自分の試験項目だけを片付ける。
+            let _ = delete(&self.0);
+        }
+    }
+
     #[test]
     fn a_value_round_trips_and_can_be_removed() {
-        let name = format!("{PREFIX}/test/{}", uuid::Uuid::now_v7());
-        assert_eq!(read(&name).unwrap(), None);
-        assert!(names_with_prefix(&name).unwrap().is_empty());
-        write(&name, b"value").unwrap();
-        assert_eq!(names_with_prefix(&name).unwrap(), vec![name.clone()]);
-        assert_eq!(read(&name).unwrap().as_deref(), Some(&b"value"[..]));
-        write(&name, b"other").unwrap();
-        assert_eq!(read(&name).unwrap().as_deref(), Some(&b"other"[..]));
-        delete(&name).unwrap();
-        assert_eq!(read(&name).unwrap(), None);
-        assert!(names_with_prefix(&name).unwrap().is_empty());
-        delete(&name).unwrap();
+        let fixture = TestCredential::new();
+        let name = &fixture.0;
+        assert_eq!(read(name).unwrap(), None);
+        assert!(names_with_prefix(name).unwrap().is_empty());
+        write(name, b"value").unwrap();
+        assert_eq!(names_with_prefix(name).unwrap(), vec![name.clone()]);
+        assert_eq!(read(name).unwrap().as_deref(), Some(&b"value"[..]));
+        write(name, b"other").unwrap();
+        assert_eq!(read(name).unwrap().as_deref(), Some(&b"other"[..]));
+        delete(name).unwrap();
+        assert_eq!(read(name).unwrap(), None);
+        assert!(names_with_prefix(name).unwrap().is_empty());
+        delete(name).unwrap();
     }
 
     #[test]
     fn too_large_a_value_is_refused_before_writing() {
-        let name = format!("{PREFIX}/test/{}", uuid::Uuid::now_v7());
-        assert!(write(&name, &vec![b'a'; MAX_BLOB + 1]).is_err());
-        assert_eq!(read(&name).unwrap(), None);
+        let fixture = TestCredential::new();
+        let name = &fixture.0;
+        assert!(write(name, &vec![b'a'; MAX_BLOB + 1]).is_err());
+        assert_eq!(read(name).unwrap(), None);
     }
 }
