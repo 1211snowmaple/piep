@@ -226,6 +226,7 @@ mod tests {
                     &temp.0.join("staging"),
                     "pixiv",
                     &extract_download_targets(&original, false).unwrap(),
+                    false,
                 )
                 .is_err(),
                 "{case}"

@@ -182,7 +182,7 @@ fn skip_save_on_shelf(
     data: &Value,
     source: &str,
     targets: &DownloadTargets,
-    respect_repair_limit: bool,
+    for_save: bool,
 ) -> Result<bool, String> {
     let fail = |e: crate::library::Error| e.to_string();
     let Some(snapshot) = active_snapshot(library, work)? else {
@@ -201,15 +201,7 @@ fn skip_save_on_shelf(
     {
         return Ok(false);
     }
-    assets_complete(
-        library,
-        work,
-        snapshot,
-        data,
-        source,
-        targets,
-        respect_repair_limit,
-    )
+    assets_complete(library, work, snapshot, data, source, targets, for_save)
 }
 
 fn assets_complete(
@@ -219,7 +211,7 @@ fn assets_complete(
     data: &Value,
     source: &str,
     targets: &DownloadTargets,
-    respect_repair_limit: bool,
+    for_save: bool,
 ) -> Result<bool, String> {
     let fail = |error: crate::library::Error| error.to_string();
     let resources = library
@@ -232,7 +224,20 @@ fn assets_complete(
             continue;
         }
         if let Some(file) = &info.file {
-            for chunk in library.file(file.id).map_err(fail)?.chunks {
+            let file = library.file(file.id).map_err(fail)?;
+            if for_save
+                && matches!(
+                    info.reference,
+                    ResourceReference::Media { .. } | ResourceReference::File { .. }
+                )
+            {
+                // 一覧の確認では存在を見て、保存を省くときは復元できることまで確かめる。
+                if !library.verify_reusable_asset(&file).map_err(fail)? {
+                    return Ok(false);
+                }
+                continue;
+            }
+            for chunk in file.chunks {
                 if !library
                     .objects
                     .has_object(chunk.id)
@@ -274,7 +279,7 @@ fn assets_complete(
     if complete {
         return Ok(true);
     }
-    if source == "fanbox" && respect_repair_limit {
+    if source == "fanbox" && for_save {
         let urls = targets.iter().map(|t| t.url.clone()).collect::<Vec<_>>();
         let exhausted = library
             .asset_repair_plan(work, snapshot, &urls)
@@ -283,6 +288,12 @@ fn assets_complete(
             >= crate::advanced_settings::repair_attempts();
         if exhausted {
             for info in &resources {
+                if matches!(
+                    info.reference,
+                    ResourceReference::Media { .. } | ResourceReference::File { .. }
+                ) {
+                    continue;
+                }
                 if let Some(file) = &info.file {
                     library
                         .objects
@@ -685,8 +696,15 @@ pub(super) async fn save_to_shelf_as(
             let targets = Arc::clone(&targets);
             blocking(move || {
                 let dir = staging.path().join("data_assets");
-                let aliases =
-                    repairs::restore_held(&library, existing, &data, &dir, &provider, &targets)?;
+                let aliases = repairs::restore_held(
+                    &library,
+                    existing,
+                    &data,
+                    &dir,
+                    &provider,
+                    &targets,
+                    !reader_only,
+                )?;
                 // ほかの作品が持つ同じ原寸の表紙も使い、取りに行かない（シリーズの表紙）。
                 repairs::restore_shared_originals(&library, &targets, &dir)?;
                 Ok::<_, String>(aliases)

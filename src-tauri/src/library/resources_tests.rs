@@ -446,8 +446,9 @@ fn attachment_ranges_cross_chunks_without_holding_the_database_and_cannot_escape
         ),
         Err(Error::ResourceUnavailable)
     ));
+    let file = info.file.unwrap();
     let guessed_hash = ResourceReference::File {
-        slot: info.file.unwrap().id.to_string(),
+        slot: file.id.to_string(),
     };
     assert!(matches!(
         library.resource_info(saved.entity_id, scope, &guessed_hash),
@@ -461,6 +462,14 @@ fn attachment_ranges_cross_chunks_without_holding_the_database_and_cannot_escape
     assert!(library
         .export_resource(saved.entity_id, scope, &reference, &output)
         .is_err());
+    assert!(library
+        .verify_reusable_asset(&library.file(file.id).unwrap())
+        .unwrap());
+    let reusable = temp.0.join("reuse.bin");
+    assert!(library
+        .export_reusable_asset(saved.entity_id, scope, &reference, &reusable)
+        .unwrap());
+    assert_eq!(std::fs::read(reusable).unwrap(), payload);
     library.verify().unwrap();
 }
 
