@@ -50,6 +50,19 @@ pub enum ReadingLocation {
     },
 }
 
+fn is_start(location: &ReadingLocation) -> bool {
+    let anchor = match location {
+        ReadingLocation::Source { anchor, .. } | ReadingLocation::Edit { anchor, .. } => anchor,
+    };
+    matches!(
+        anchor,
+        ReadingAnchor::Page {
+            page: 0,
+            ratio_ppm: 0
+        }
+    )
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReadingPosition {
     pub location: Option<ReadingLocation>,
@@ -348,7 +361,7 @@ fn position_from_row(raw: PositionRow) -> Result<ReadingPosition> {
         _ => return Err(invalid_anchor()),
     };
     Ok(ReadingPosition {
-        location,
+        location: location.filter(|location| finished || !is_start(location)),
         finished,
         device: Some(id(device)?),
         updated_at: Some(updated_at),
@@ -399,6 +412,8 @@ impl Library {
             self.check_reading_location(&*self.reader()?, work, location, reader_pages)?;
         }
         let payload = serde_json::json!({"work":work,"user":user,"device":device,"expected":expected,"location":location,"finished":finished});
+        // ページと割合が両方 0 なら、読みかけの位置を消す。要求の記録には受け取った位置を残す。
+        let location = location.filter(|location| finished || !is_start(location));
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
         let tx = conn.transaction()?;
         let receipt: Option<(String, String)> = tx
@@ -415,7 +430,11 @@ impl Library {
                     "同じ要求 ID が異なる更新に使われました".into(),
                 ));
             }
-            return Ok(serde_json::from_value(stored["result"].clone())?);
+            let mut result: ReadingPosition = serde_json::from_value(stored["result"].clone())?;
+            result.location = result
+                .location
+                .filter(|location| result.finished || !is_start(location));
+            return Ok(result);
         }
         let generation: i64 = tx
             .query_row(

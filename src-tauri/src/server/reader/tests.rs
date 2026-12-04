@@ -2375,6 +2375,28 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{cursor}");
     }
 
+    // 先頭に戻すと読みかけが消え、応答を失って再送しても消去は一度だけ。
+    let reset = json!({"requestId": fresh(), "expected": "1",
+        "location": at(north.snapshot_id, 0, 0), "finished": false});
+    for _ in 0..2 {
+        let stored: piep_mobile_api::MobileReading = server
+            .reading_as(north.entity_id, reset.clone(), "fixture")
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(stored.generation, "2");
+        assert!(stored.location.is_none() && !stored.finished && stored.mine);
+    }
+    let cleared = server.reading_page(&changes.cursor, 200, "fixture").await;
+    assert_eq!(cleared.items.len(), 1);
+    assert_eq!(cleared.items[0].work, north.entity_id.to_string());
+    assert!(cleared.items[0].location.is_none() && !cleared.items[0].finished);
+
     // 棚から外した作品には書けない。
     server
         .library
