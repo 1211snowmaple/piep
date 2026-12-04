@@ -199,37 +199,26 @@ async fn the_client_refuses_whitespace_before_building() {
 
 /// 応答の状態コードを誤りに直す。
 ///
-/// 誤りの文は送信の記録と履歴、ログに残る。piep のサーバーは `{code, message}` の形で、
-/// 決まった短い文だけを返すので、その形のときだけ `message` を使う。ほかの形（間に入った
-/// ものの誤りのページ、長い本文、改行や制御文字を含むもの）は中身を写さず、状態コードから
-/// 文を作る（受け取った本文が鍵や要求の中身を写し返していても、記録に残さない）。
-pub(super) async fn check_status(response: reqwest::Response) -> Result<reqwest::Response, String> {
-    let status = response.status();
-    if status.is_success() {
-        return Ok(response);
-    }
-    if status == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("サーバーに登録が残っていません。登録し直してください".into());
-    }
-    let body = response.json::<serde_json::Value>().await.ok();
-    Err(body
-        .as_ref()
-        .and_then(server_message)
-        .unwrap_or_else(|| format!("サーバーが要求を断りました（{status}）")))
-}
+/// 誤りの文は送信の記録と履歴、ログに残る。中継やサーバーの返す本文を読まず、既知の
+/// HTTP 状態コードから案内を作る。要求の断片が本文に返っても記録へ入らない。
+pub(super) fn check_status(response: reqwest::Response) -> Result<reqwest::Response, String> {
+    use reqwest::StatusCode;
 
-/// piep のサーバーの誤りの形（短い `code` と、短い一行の `message`）なら、その文。
-fn server_message(body: &serde_json::Value) -> Option<String> {
-    const LONGEST: usize = 120;
-    let code = body.get("code")?.as_str()?;
-    let message = body.get("message")?.as_str()?;
-    let code_ok = !code.is_empty()
-        && code.len() <= 40
-        && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
-    let message_ok = !message.trim().is_empty()
-        && message.chars().count() <= LONGEST
-        && !message.chars().any(char::is_control);
-    (code_ok && message_ok).then(|| message.to_owned())
+    let status = response.status();
+    let note = match status {
+        status if status.is_success() => return Ok(response),
+        StatusCode::UNAUTHORIZED => {
+            return Err("サーバーに登録が残っていません。登録し直してください".into())
+        }
+        StatusCode::FORBIDDEN => "この登録ではサーバーの操作を行えません",
+        StatusCode::NOT_FOUND => "サーバーに指定された機能や記録が見つかりません",
+        StatusCode::CONFLICT => "操作が競合しました。サーバーの状態を確認してください",
+        StatusCode::PAYLOAD_TOO_LARGE => "要求が大きすぎます",
+        StatusCode::TOO_MANY_REQUESTS => "要求が多すぎます。少し待ってからやり直してください",
+        status if status.is_server_error() => "サーバーで処理できませんでした",
+        _ => "サーバーが要求を断りました",
+    };
+    Err(format!("{note}（{}）", status.as_u16()))
 }
 
 /// 管理者として登録する。一回限りの鍵を、端末の鍵に換える。
@@ -246,7 +235,7 @@ pub(super) async fn pair_admin(
         .send()
         .await
         .map_err(net_error)?;
-    let response = check_status(response).await?;
+    let response = check_status(response)?;
     let reply: PairReply = response
         .json()
         .await
@@ -271,11 +260,7 @@ pub(super) async fn admin_get(
         .send()
         .await
         .map_err(net_error)?;
-    check_status(response)
-        .await?
-        .json()
-        .await
-        .map_err(net_error)
+    check_status(response)?.json().await.map_err(net_error)
 }
 
 /// `admin_get` と同じだが、その口が無い（古いサーバーの）ときは `None` を返す。
@@ -295,8 +280,7 @@ pub(super) async fn admin_get_if_present(
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None);
     }
-    check_status(response)
-        .await?
+    check_status(response)?
         .json()
         .await
         .map(Some)
@@ -318,11 +302,7 @@ pub(super) async fn admin_post(
         .send()
         .await
         .map_err(net_error)?;
-    check_status(response)
-        .await?
-        .json()
-        .await
-        .map_err(net_error)
+    check_status(response)?.json().await.map_err(net_error)
 }
 
 /// 本文の要らない応答（204）を返す口へ JSON を置く。
@@ -341,39 +321,25 @@ pub(super) async fn admin_put(
         .send()
         .await
         .map_err(net_error)?;
-    check_status(response).await?;
+    check_status(response)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod error_text_tests {
-    use super::server_message;
-    use serde_json::json;
+    use super::check_status;
+    use axum::http::{Response, StatusCode};
 
     #[test]
-    fn only_the_servers_own_short_sentences_are_shown() {
+    fn errors_use_the_http_status_and_do_not_copy_the_response_body() {
+        let response = Response::builder()
+            .status(StatusCode::PAYLOAD_TOO_LARGE)
+            .header("content-type", "application/json")
+            .body(r#"{"code":"too_large","message":"応答本文の試験用の文字"}"#)
+            .unwrap();
         assert_eq!(
-            server_message(&json!({"code":"too_large","message":"要求が大きすぎます"})).as_deref(),
-            Some("要求が大きすぎます")
+            check_status(response.into()).unwrap_err(),
+            "要求が大きすぎます（413）",
         );
-        // 写し返された長い本文や、形の違うものは使わない。
-        let long = "鍵".repeat(121);
-        assert_eq!(
-            server_message(&json!({"code":"invalid_request","message":long})),
-            None
-        );
-        assert_eq!(
-            server_message(&json!({"code":"invalid_request","message":"一行目\ntoken=abc"})),
-            None
-        );
-        assert_eq!(
-            server_message(&json!({"message":"要求が大きすぎます"})),
-            None
-        );
-        assert_eq!(
-            server_message(&json!({"code":"Bearer abc","message":"要求が大きすぎます"})),
-            None
-        );
-        assert_eq!(server_message(&json!({"error":"x"})), None);
     }
 }
