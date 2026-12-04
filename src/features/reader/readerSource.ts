@@ -1,4 +1,4 @@
-import { shelfContent, shelfOutline, shelfReadingPosition, shelfSearchContent, shelfSetReadingPosition, shelfClearReadingPositions, shelfWork, shelfBodyUrl, staleEditBaseOf, type ShelfReading, type ShelfWork } from "@/services/shelfApi";
+import { shelfContent, shelfOutline, shelfReadingPosition, shelfSearchContent, shelfSetReadingPosition, shelfWork, shelfBodyUrl, staleEditBaseOf, type ShelfReadingState, type ShelfWork } from "@/services/shelfApi";
 import type { ReaderContentPage, ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
 
 /** 読む画面の頭に出す作品の情報。 */
@@ -54,10 +54,9 @@ export interface ReaderSource {
    * `ratio` はそのページの中の割合。端末の細かい位置（何行目か）は端末の記録に残す。
    */
   shelfReading?: {
-    read(version: number | null): Promise<ShelfReading | null>;
-    write(version: number | null, page: number, ratio: number, finished: boolean): Promise<void>;
-    /** 読書位置を消す（先頭で閉じたとき。読みかけにしない）。 */
-    clear(): Promise<void>;
+    read(version: number | null): Promise<ShelfReadingState>;
+    /** ページが null なら、読みかけの位置を消す。 */
+    write(version: number | null, page: number | null, ratio: number, finished: boolean, expected: string): Promise<string>;
   };
 }
 
@@ -114,8 +113,7 @@ export function shelfReaderSource(id: string): ReaderSource {
     assetUrl: shelfBodyUrl,
     shelfReading: {
       read: async (version) => shelfReadingPosition(id, await snapshotOf(version)),
-      write: async (version, page, ratio, finished) => shelfSetReadingPosition(id, await snapshotOf(version), page, ratio, finished),
-      clear: async () => { await shelfClearReadingPositions([id]); },
+      write: async (version, page, ratio, finished, expected) => shelfSetReadingPosition(id, await snapshotOf(version), page, ratio, finished, expected),
     },
   };
 }
