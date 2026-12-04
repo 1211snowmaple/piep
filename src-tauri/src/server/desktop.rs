@@ -276,23 +276,34 @@ fn save_settings(path: &Path, settings: &DesktopServerSettings) -> Result<(), St
 mod credential {
     //! 管理者の鍵は Windows の資格情報マネージャーに、サーバーの URL ごとに置く。
     use crate::credential_manager;
+    use crate::library::Fingerprint;
+    use crate::server::endpoint::{server_url, ServerUrlScheme};
 
-    /// サーバーの URL ごとの名前（大文字・小文字と末尾の `/` は区別しない）。
-    pub(super) fn name(url: &str) -> String {
-        format!(
-            "{}/server-admin-token/{}",
-            credential_manager::PREFIX,
-            url.trim().trim_end_matches('/').to_ascii_lowercase()
-        )
+    /// URL のホストと末尾の区切りはそろえ、前置きのパスの大文字・小文字は区別する。
+    pub(super) fn name(url: &str) -> Result<String, String> {
+        let raw = url.trim();
+        let url = server_url(raw, ServerUrlScheme::HttpsOrLocalHttp)?;
+        let prefix = credential_manager::PREFIX;
+        if url.path() == "/" {
+            // 前置きがなければ、今までの名前で接続を続けられる。
+            let legacy_address = raw.trim_end_matches('/').to_ascii_lowercase();
+            return Ok(format!("{prefix}/server-admin-token/{legacy_address}"));
+        }
+        // Windows は資格情報の名前の大小文字を区別しない。前置きは指紋で表す。
+        let address = url.as_str().trim_end_matches('/');
+        Ok(format!(
+            "{prefix}/server-admin-endpoint/{}",
+            Fingerprint::of(address.as_bytes())
+        ))
     }
 
     pub fn store(url: &str, token: &str) -> Result<(), String> {
-        credential_manager::write(&name(url), token.as_bytes())
+        credential_manager::write(&name(url)?, token.as_bytes())
             .map_err(|_| "サーバーの鍵を資格情報マネージャーに保存できません".to_string())
     }
 
     pub fn load(url: &str) -> Result<Option<String>, String> {
-        let Some(bytes) = credential_manager::read(&name(url))
+        let Some(bytes) = credential_manager::read(&name(url)?)
             .map_err(|_| "サーバーの鍵を資格情報マネージャーから読めません".to_string())?
         else {
             return Ok(None);
@@ -303,7 +314,11 @@ mod credential {
     }
 
     pub fn delete(url: &str) -> Result<(), String> {
-        credential_manager::delete(&name(url))
+        let Ok(name) = name(url) else {
+            // 接続に使えない URL でも、設定から取り除けるようにする。
+            return Ok(());
+        };
+        credential_manager::delete(&name)
             .map_err(|_| "サーバーの鍵を資格情報マネージャーから消せません".to_string())
     }
 }
@@ -555,10 +570,12 @@ impl DesktopServer {
         // 前の送信が終わるまでは、新しい接続先の送信記録を書き始めない。
         self.send.cancel();
         let _running = self.send_lock.lock().await;
+        let next_name = credential::name(&remote.url)?;
         let previous = self.settings().remote;
-        let different = previous
+        let previous_name = previous
             .as_ref()
-            .filter(|old| credential::name(&old.url) != credential::name(&remote.url));
+            .and_then(|old| credential::name(&old.url).ok());
+        let reused_name = previous_name.as_deref() == Some(next_name.as_str());
 
         // 退避できることを確かめてから、一度きりの登録文字列を使う。
         {
@@ -578,16 +595,14 @@ impl DesktopServer {
         });
         if result.is_err() {
             // 別の接続先の鍵は、設定の保存に失敗したときには使われない。
-            if (previous.is_none() || different.is_some())
-                && credential::delete(&remote.url).is_err()
-            {
+            if !reused_name && credential::delete(&remote.url).is_err() {
                 log::warn!("登録に失敗したサーバーの鍵を資格情報マネージャーから消せません");
             }
             return result;
         }
 
         self.clients.clear();
-        if let Some(old) = different {
+        if let Some(old) = previous.filter(|_| previous_name.is_some() && !reused_name) {
             // 古い接続先の鍵は、新しい接続先が保存されてから消す。
             if credential::delete(&old.url).is_err() {
                 log::warn!("前のサーバーの鍵を資格情報マネージャーから消せません");
@@ -1042,7 +1057,22 @@ mod tests {
             credential::name("https://127.0.0.1:8443")
         );
         assert!(credential::name("https://a")
+            .unwrap()
             .starts_with("io.github.u1211snowmaple.piep/server-admin-token/"));
+        assert!(credential::name("https://Maple.example:443/")
+            .unwrap()
+            .ends_with("/https://maple.example:443"));
+        let uppercase = credential::name("https://Maple.example/Shelf/").unwrap();
+        let lowercase = credential::name("https://maple.example/shelf").unwrap();
+        assert_ne!(
+            uppercase.to_ascii_lowercase(),
+            lowercase.to_ascii_lowercase()
+        );
+        assert_eq!(
+            uppercase,
+            credential::name("https://maple.example/Shelf").unwrap()
+        );
+        assert!(credential::name("https://maple.example/Shelf?query").is_err());
     }
 
     #[test]
