@@ -74,9 +74,21 @@ async fn material_from_pem(
     })
 }
 
+// 古い形式は登録時の指紋を保つため、そろっていれば読み続ける。
+const COMBINED_IDENTITY: &str = "self-signed.pem";
+const COMBINED_RECOVERY: &str =
+    "自己署名の証明書を作り直して起動してください。登録済みの端末は再登録してください";
+
 /// 置き場の自己署名証明書を読む。無ければ作る。
 pub async fn self_signed(dir: &Path) -> Result<TlsMaterial, String> {
     install_crypto_provider();
+    let combined = dir.join(COMBINED_IDENTITY);
+    match fs::read(&combined) {
+        Ok(pem) => return combined_material(pem).await,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("自己署名の証明書を読めません: {error}")),
+    }
+
     let cert_path = dir.join("certificate.pem");
     let key_path = dir.join("private-key.pem");
     let has_cert = cert_path
@@ -85,37 +97,41 @@ pub async fn self_signed(dir: &Path) -> Result<TlsMaterial, String> {
     let has_key = key_path
         .try_exists()
         .map_err(|error| format!("秘密鍵の有無を確かめられません: {error}"))?;
-    if has_cert != has_key {
-        return Err(format!(
+    match (has_cert, has_key) {
+        (true, true) => {
+            let certificate =
+                fs::read(cert_path).map_err(|error| format!("証明書を読めません: {error}"))?;
+            let private_key =
+                fs::read(key_path).map_err(|error| format!("秘密鍵を読めません: {error}"))?;
+            material_from_pem(certificate, private_key, CertificateSource::SelfSigned)
+                .await
+                .map_err(|error| format!("{error}。{SELF_SIGNED_RECOVERY}"))
+        }
+        (false, false) => {
+            let CertifiedKey { cert, signing_key } =
+                generate_simple_self_signed(vec!["piep.local".into()])
+                    .map_err(|error| format!("サーバーの証明書を作れません: {error}"))?;
+            let mut pem = cert.pem().into_bytes();
+            pem.extend_from_slice(signing_key.serialize_pem().as_bytes());
+            let material = combined_material(pem.clone()).await?;
+            fs::create_dir_all(dir)
+                .map_err(|error| format!("証明書の置き場を作れません: {error}"))?;
+            // 一度の改名で組を確定し、片方だけが見える状態を作らない。
+            StagedWrite::new_private(&combined, &pem)?.commit()?;
+            Ok(material)
+        }
+        _ => Err(format!(
             "サーバーの証明書か秘密鍵が欠けています。{SELF_SIGNED_RECOVERY}"
-        ));
+        )),
     }
-    let (certificate, private_key) = if has_cert {
-        (
-            fs::read(&cert_path).map_err(|error| format!("証明書を読めません: {error}"))?,
-            fs::read(&key_path).map_err(|error| format!("秘密鍵を読めません: {error}"))?,
-        )
-    } else {
-        let CertifiedKey { cert, signing_key } =
-            generate_simple_self_signed(vec!["piep.local".into()])
-                .map_err(|error| format!("サーバーの証明書を作れません: {error}"))?;
-        let pair = (
-            cert.pem().into_bytes(),
-            signing_key.serialize_pem().into_bytes(),
-        );
-        fs::create_dir_all(dir).map_err(|error| format!("証明書の置き場を作れません: {error}"))?;
-        let key = StagedWrite::new(&key_path, &pair.1)?;
-        let cert = StagedWrite::new(&cert_path, &pair.0)?;
-        // 両方を同期してから、証明書だけが残らない順で確定する。
-        key.commit()?;
-        cert.commit()?;
-        pair
-    };
-    material_from_pem(certificate, private_key, CertificateSource::SelfSigned)
-        .await
-        .map_err(|error| format!("{error}。{SELF_SIGNED_RECOVERY}"))
 }
 
+async fn combined_material(pem: Vec<u8>) -> Result<TlsMaterial, String> {
+    // 証明書と秘密鍵の読み手は、それぞれ自分が扱う PEM ブロックだけを読む。
+    material_from_pem(pem.clone(), pem, CertificateSource::SelfSigned)
+        .await
+        .map_err(|error| format!("{error}。{COMBINED_RECOVERY}"))
+}
 /// 利用者が用意した証明書ファイルを読む。
 pub async fn from_files(cert: &Path, key: &Path) -> Result<TlsMaterial, String> {
     install_crypto_provider();
@@ -132,6 +148,32 @@ pub async fn from_files(cert: &Path, key: &Path) -> Result<TlsMaterial, String> 
 mod tests {
     use super::*;
     use crate::server::tests::TestRoot;
+
+    #[tokio::test]
+    async fn the_combined_identity_recovers_before_commit_and_keeps_its_fingerprint() {
+        let root = TestRoot::created("combined-tls");
+        let identity = root.0.join(COMBINED_IDENTITY);
+        let staged = StagedWrite::new_private(&identity, b"incomplete").unwrap();
+        assert!(!identity.exists());
+        drop(staged);
+
+        let first = self_signed(&root.0).await.unwrap().fingerprint.unwrap();
+        assert_eq!(self_signed(&root.0).await.unwrap().fingerprint, Some(first));
+        assert_eq!(fs::read_dir(&root.0).unwrap().count(), 1);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&identity).unwrap().permissions().mode() & 0o077,
+                0
+            );
+        }
+
+        fs::write(&identity, b"incomplete").unwrap();
+        let error = self_signed(&root.0).await.err().unwrap();
+        assert!(error.contains(COMBINED_RECOVERY));
+        assert_eq!(fs::read(&identity).unwrap(), b"incomplete");
+    }
 
     #[tokio::test]
     async fn incomplete_self_signed_files_give_recovery_instructions() {
