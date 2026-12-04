@@ -254,7 +254,10 @@ impl FanboxAPI {
                 if index > 0 {
                     tokio::time::sleep(FANBOX_PAGE_DELAY).await;
                 }
-                log::info!("Fetching page: {}", page_url);
+                log::info!(
+                    "FANBOX の投稿一覧を取得しています（{} ページ目）",
+                    index + 1
+                );
                 let page: FanboxResponse<serde_json::Value> = self.api_get_paged(page_url).await?;
                 let (posts, _) = decode_post_list(page.body)?;
                 if append_fanbox_posts(&mut candidates, &mut seen_ids, posts, stop_source_id) {
