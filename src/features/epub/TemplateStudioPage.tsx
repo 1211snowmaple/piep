@@ -111,8 +111,8 @@ export default function TemplateStudioPage() {
     setParams(next, { replace: true });
   }, [params, setParams]);
 
-  // The work the preview renders. Kept in the address so a reload comes back to
-  // the same comparison rather than to an arbitrary book.
+  // 読み直しても同じ作品で比較できるよう、
+  // プレビューに使う作品をアドレスに残す。
   const sampleId = parseSample(params.get("sample"));
   const setSample = (id: SampleId | null) => {
     const next = new URLSearchParams(params);
@@ -318,7 +318,7 @@ function TemplateWorkspace({ template, nativeActions, sampleId, onSampleChange, 
   const preview = useQuery({
     queryKey: ["epub-template-preview", template.name, sampleId],
     queryFn: () => previewEpubTemplate(template.name, sampleId),
-    // Rendering a book is cheap but not free; do not refetch on every focus.
+    // 窓を切り替えるたびに本を描き直さなくてよいよう、結果を使い回す。
     staleTime: 5_000,
   });
 
@@ -797,10 +797,10 @@ function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onS
 }
 
 /**
- * The rendered document, in the isolated frame it will live in on a device.
+ * 組み立てた本文を、画面から分けたフレームに表示する。
  *
- * The stylesheet is inlined rather than linked because the document refers to
- * it by a path that only exists inside the finished book.
+ * スタイルシートへのパスは完成した本の中でだけ使えるため、
+ * プレビューではスタイルを本文に埋め込む。
  */
 function PreviewFrame({ html, css, label }: { html: string; css: string; label: string }) {
   const frame = useRef<HTMLIFrameElement | null>(null);
