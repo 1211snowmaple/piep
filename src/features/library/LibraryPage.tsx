@@ -1437,6 +1437,9 @@ export default function LibraryPage() {
     })) ?? [];
   }, [entities.data?.pages]);
   entityItemsRef.current = entityItems;
+  const hasResultCount = tab === "works"
+    ? !listing.isLoading && !listing.error
+    : !entities.isLoading && !entities.error;
   // `entityItems` を直接見る。ref はレンダー中に代入してもレンダーを起こさない
   // ので、この判定を ref の代入より前に書いていたときは常に前回の一覧を指して
   // いた。「さらに読み込む」で行が増えても、ボタンは「表示中を解除」のまま
@@ -1611,11 +1614,11 @@ export default function LibraryPage() {
             // 幅の変わらないものを先に置けば、動くのは右側の文字だけになる。
             // コレクションの中身では既にそうしてある。 */}
             <PagingModeToggle scope={pagingScope} />
-            <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>{tab === "works"
+            {hasResultCount && <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>{tab === "works"
               ? `${formatNumber(totalCount ?? listedItems.length)}件${totalCount !== null && listedItems.length < totalCount ? `（${formatNumber(listedItems.length)}件を表示中）` : ""}`
               : entityTotal.data !== undefined
                 ? `${formatNumber(entityTotal.data)}件`
-                : `${formatNumber(entityItems.length)}件${entities.hasNextPage ? "以上" : ""}`}</Text>
+                : `${formatNumber(entityItems.length)}件${entities.hasNextPage ? "以上" : ""}`}</Text>}
             {tab === "works" && searchText && searchMeta?.explanations?.length
               ? <SearchInterpretation meta={searchMeta} />
               : null}
