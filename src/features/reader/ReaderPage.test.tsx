@@ -509,6 +509,19 @@ describe("ReaderPage library works", () => {
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
 
+    it("does not overwrite a finished position when the browser reports restoration", async () => {
+      api.shelfReadingPosition.mockResolvedValue({ page: 1, ratio: 1, finished: true, mine: false, updatedAt: 1 });
+      writeReadingPosition(WORK, null, { page: 1, top: 350 });
+      const { view, viewport } = await openViewport();
+      await waitFor(() => expect(viewport.scrollTop).toBe(350));
+      fireEvent.scroll(viewport);
+      view.unmount();
+      // アンマウントで保留中の位置を書き切る。復元から出た通知では書き込みが生じない。
+      await act(async () => {});
+      expect(api.shelfSetReadingPosition).not.toHaveBeenCalled();
+      expect(api.shelfClearReadingPositions).not.toHaveBeenCalled();
+    });
+
     it("forgets the place when the reader scrolled a little and came back to the start", async () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
