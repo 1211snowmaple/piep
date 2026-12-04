@@ -1,25 +1,18 @@
 import { test, type Page } from "@playwright/test";
 
 /**
- * Regenerates the screenshots the README embeds.
- *
- * They are shot against the browser preview, so every work, creator and job on
- * them comes from `src/mocks/demoData.ts` and nothing from a real library is
- * ever published. Two projects carry the README: one light, one dark.
+ * README 用の画像を撮る。作品・作者・仕事はすべてブラウザー用の見本を使う。
  *
  *   npx playwright test readme-shots --project=1440x900-light-200dpi --project=1440x900-dark-200dpi
  */
 const projects = ["1440x900-light-200dpi", "1440x900-dark-200dpi"];
 
-// One light run captures ten routes. A cold Vite start can compile enough
-// route chunks to exceed Playwright's 30-second local default even though no
-// individual screen is slow, so keep the documented regeneration command
-// usable outside CI as well.
+// 最初の Vite の起動では画面ごとの組み立てもあり、明色の 10 画面を撮ると既定の 30 秒を超えることがある。
 test.describe.configure({ timeout: 90_000 });
 
 type ShotTheme = "light" | "dark";
 
-/** Screen, route, a text that proves it rendered, and the themes it is shot in. */
+/** 画面名、URL、描画を確かめる文言、撮影するテーマ。 */
 const shots: ReadonlyArray<
   readonly [name: string, route: string, visibleText: string, themes: readonly ShotTheme[]]
 > = [
@@ -42,8 +35,7 @@ test("capture readme screenshots", async ({ page }, testInfo) => {
     localStorage.setItem("piep.nav-railed", "false");
     localStorage.setItem("piep.library-view", "gallery");
     localStorage.setItem("piep.epub-queue", JSON.stringify(["101", "103", "108"]));
-    // The browser-preview banner is about the harness, not the product, and it
-    // comes back on every re-render, so it stays hidden for as long as we shoot.
+    // 製品の画面を撮る間、再描画で戻ってくるプレビュー用の帯を隠す。
     const hideBanner = () => {
       for (const alert of document.querySelectorAll<HTMLElement>("[class*='mantine-Alert-root']")) {
         if (alert.textContent?.includes("ブラウザプレビュー")) alert.style.display = "none";
@@ -66,13 +58,7 @@ test("capture readme screenshots", async ({ page }, testInfo) => {
 });
 
 /**
- * Writes one screenshot, retrying a locked file once.
- *
- * The two themes shoot into the same tracked folder while the rest of the
- * suite runs, and on Windows a virus scanner or the search indexer can still
- * hold a file that was written moments ago - which surfaces as an `UNKNOWN`
- * open error and fails a run that had nothing wrong with it. A second attempt
- * settles it; a second failure is still a failure.
+ * Windows のウイルス検査や索引が撮影先を一時的に開いている場合だけ、一度やり直す。
  */
 async function writeShot(page: Page, path: string) {
   try {

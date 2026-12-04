@@ -20,37 +20,26 @@ export default defineConfig({
   outputDir: "./test-results/playwright",
   snapshotPathTemplate: "{testDir}/__screenshots__/{projectName}/{arg}{ext}",
   fullyParallel: true,
-  // Four browsers at 200dpi on a two-core runner exhausted it: sessions were
-  // closed mid-test and pages that render instantly here never appeared.
+  // 2 コアの実行役で 200dpi のブラウザーを 4 つ起動すると、途中で閉じたり描画できなかったりした。
   workers: process.env.CI ? 2 : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
-  // Each test opens the library, waits up to 15s for it to render, then compares
-  // a full-page screenshot - at 200dpi on a two-core runner that does not fit in
-  // the default 30s, and the ones that overran were failing on the timeout
-  // rather than on anything they measured.
+  // 棚を開いてから画面全体を比較する。2 コアの実行役の 200dpi では既定の 30 秒を超えることがあった。
   timeout: process.env.CI ? 90_000 : 30_000,
   reporter: process.env.CI ? [["github"], ["html", { outputFolder: "playwright-report", open: "never" }]] : "list",
   expect: {
-    // The app splits its routes, so opening one waits on a chunk. On the CI
-    // runner the static server shares two cores with the browsers rendering at
-    // 200dpi, and that request has been seen to take longer than the fifteen
-    // seconds a developer machine never needs.
+    // 画面ごとの部品を配るサーバーも同じ実行役で動く。200dpi の描画と重なると 15 秒を超えることがあった。
     timeout: process.env.CI ? 45_000 : 15_000,
     toHaveScreenshot: {
       animations: "disabled",
       caret: "hide",
-      // A 2.5% allowance let an entire light-background detail panel vanish:
-      // its borders and text occupied fewer pixels than the threshold. Keep a
-      // small anti-aliasing allowance, but make structural omissions fail.
+      // 許容差を 2.5% にすると、明るい詳細欄が消えても枠と文字の画素だけでは検出できなかった。
       maxDiffPixelRatio: 0.005,
     },
   },
   use: {
     ...devices["Desktop Chrome"],
-    // Match Vite/Tauri's default localhost binding. On Windows it commonly
-    // listens on ::1; reusing that healthy server through 127.0.0.1 made the
-    // visual suite fail intermittently with connection-refused chunk loads.
+    // Windows では Vite/Tauri が ::1 で待つことがあり、127.0.0.1 を指定すると画面の部品を読めない場合があった。
     baseURL: origin,
     locale: "ja-JP",
     timezoneId: "Asia/Tokyo",
@@ -65,11 +54,8 @@ export default defineConfig({
     use: { viewport: { width: size.width, height: size.height }, colorScheme, deviceScaleFactor },
   })))),
   webServer: {
-    // A built bundle in CI rather than the dev server. The dev server compiles
-    // each module on request, and with several browsers pulling at once on a
-    // small runner those requests stalled long enough for pages to come up
-    // empty. Serving static files removes that; locally the dev server stays,
-    // so a run still picks up edits without a build.
+    // CI で開発サーバーを使うと、複数のブラウザーから同時に来る要求ごとに組み立てが走り、描画が間に合わなかった。
+    // 手元では編集後の組み立てを省けるよう開発サーバーを使う。
     command: process.env.CI
       ? `npm run preview -- --host localhost --port ${port} --strictPort`
       : "npm run dev -- --host localhost",
