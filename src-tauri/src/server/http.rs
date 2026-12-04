@@ -468,7 +468,7 @@ async fn hello() -> Json<serde_json::Value> {
     }))
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PairRequest {
     secret: String,
@@ -477,11 +477,22 @@ struct PairRequest {
 
 async fn pair(
     State(ctx): State<Ctx>,
+    headers: HeaderMap,
     ApiJson(request): ApiJson<PairRequest>,
 ) -> Result<Json<piep_library_protocol::PairReply>, ApiError> {
     if request.secret.len() > 128 || request.device_name.chars().count() > 64 {
         return Err(ApiError::invalid("登録情報が長すぎます"));
     }
+    let recoverable_admin_token = headers
+        .get(super::store::PAIR_NONCE_HEADER)
+        .map(|value| {
+            value
+                .to_str()
+                .ok()
+                .and_then(|nonce| super::store::admin_registration_token(&request.secret, nonce))
+                .ok_or_else(|| ApiError::invalid("登録の確認情報が不正です"))
+        })
+        .transpose()?;
     let result = {
         // 上限の検査から失敗の記録までをまとめ、同時に届いた要求にも同じ上限を適用する。
         let mut failures = ctx.pair_failures.lock().await;
@@ -501,9 +512,11 @@ async fn pair(
             )
             .retry_after(wait));
         }
-        let result = ctx
-            .store
-            .consume_pairing(&request.secret, &request.device_name);
+        let result = ctx.store.register_device(
+            &request.secret,
+            &request.device_name,
+            recoverable_admin_token,
+        );
         if matches!(result, Err(PairError::Rejected | PairError::TooManyDevices)) {
             failures.push_back(Instant::now());
         }

@@ -3,8 +3,9 @@
 //! 棚の送信そのものは `shelf_send`。取得元の認証情報はこの経路を通らない。
 
 use super::endpoint::{server_url, ServerUrlScheme};
+use super::store::{admin_registration_token, random_token, PAIR_NONCE_HEADER};
 use super::tls::certificate_fingerprint;
-use piep_library_protocol::{PairReply, PairReplyError, Role};
+use piep_library_protocol::{PairReply, PairReplyError, Role, API_VERSION};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -240,17 +241,35 @@ pub(super) async fn pair_admin(
     device_name: &str,
 ) -> Result<String, String> {
     let client = clients.client(remote).await?;
-    let response = client
-        .post(format!("{}/api/pair", normalized_base(&remote.url)))
-        .json(&serde_json::json!({ "secret": secret, "deviceName": device_name }))
-        .send()
-        .await
-        .map_err(net_error)?;
-    let response = check_status(response).await?;
-    let reply: PairReply = response
-        .json()
-        .await
-        .map_err(|_| "サーバーの登録応答を読み取れません")?;
+    let base = normalized_base(&remote.url);
+    let nonce = random_token(32);
+    let result = async {
+        let response = client
+            .post(format!("{base}/api/pair"))
+            .header(PAIR_NONCE_HEADER, nonce.as_str())
+            .json(&serde_json::json!({ "secret": secret, "deviceName": device_name }))
+            .send()
+            .await
+            .map_err(|error| (net_error(error), true))?;
+        let may_be_registered = response.status().is_server_error();
+        let response = check_status(response)
+            .await
+            .map_err(|error| (error, may_be_registered))?;
+        response
+            .json::<PairReply>()
+            .await
+            .map_err(|_| ("サーバーの登録応答を読み取れません".to_string(), true))
+    }
+    .await;
+    let reply = match result {
+        Ok(reply) => reply,
+        Err((error, false)) => return Err(error),
+        Err((error, true)) => {
+            return recover_admin_registration(&client, &base, secret, &nonce)
+                .await
+                .ok_or(error);
+        }
+    };
     reply.validate(Role::Admin).map_err(|error| match error {
         PairReplyError::Role => "この登録文字列は携帯用です",
         PairReplyError::Version => "サーバーの API の版が一致しません",
@@ -258,6 +277,27 @@ pub(super) async fn pair_admin(
     Ok(reply.token)
 }
 
+// 版と役割は、新しい鍵で管理者の状態を読めることと、応答の API 版で照合する。
+async fn recover_admin_registration(
+    client: &reqwest::Client,
+    base: &str,
+    secret: &str,
+    nonce: &str,
+) -> Option<String> {
+    let token = admin_registration_token(secret, nonce)?;
+    let response = client
+        .get(format!("{base}/api/admin/status"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .ok()?;
+    if response.status() != reqwest::StatusCode::OK {
+        return None;
+    }
+    let status = response.json::<serde_json::Value>().await.ok()?;
+    (status.get("apiVersion").and_then(serde_json::Value::as_u64) == Some(u64::from(API_VERSION)))
+        .then_some(token)
+}
 pub(super) async fn admin_get(
     clients: &ClientCache,
     remote: &RemoteServer,

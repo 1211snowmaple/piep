@@ -82,6 +82,59 @@ async fn admin_pairing_checks_the_reply_version_and_role() {
 }
 
 #[tokio::test]
+async fn admin_pairing_confirms_registration_after_the_reply_is_lost() {
+    use axum::response::IntoResponse;
+
+    let root = TestRoot::created("pairing-recovery");
+    let (parts, paths) = standalone(&root.0);
+    let secret = admin_secret(&paths);
+    let app = combined_router(parts.context).layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            let is_pairing = request.uri().path() == "/api/pair";
+            let result = next.run(request).await;
+            if is_pairing && result.status() == StatusCode::OK {
+                return StatusCode::BAD_GATEWAY.into_response();
+            }
+            result
+        },
+    ));
+    let url = spawn_plain(app);
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let bad_nonce = client
+        .post(format!("{url}/api/pair"))
+        .header(super::store::PAIR_NONCE_HEADER, "invalid")
+        .json(&serde_json::json!({ "secret": secret, "deviceName": "試験端末" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad_nonce.status(), StatusCode::BAD_REQUEST);
+
+    let token = pair_admin(
+        &ClientCache::default(),
+        &RemoteServer {
+            url: url.clone(),
+            fingerprint: None,
+        },
+        &secret,
+        "試験端末",
+    )
+    .await
+    .expect("確定した登録を確かめる");
+    let store = ServerStore::open(&paths.store()).unwrap();
+    assert_eq!(store.authorize(&token).unwrap().role, Role::Admin);
+    assert_eq!(store.list_devices().unwrap().len(), 1);
+
+    let repeated = client
+        .post(format!("{url}/api/pair"))
+        .json(&serde_json::json!({ "secret": secret, "deviceName": "試験端末" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(repeated.status(), StatusCode::UNAUTHORIZED);
+    assert!(store.authorize(&token).is_some());
+}
+
+#[tokio::test]
 async fn self_signed_https_requires_pairing_and_revocation_takes_effect() {
     let root = TestRoot::created("self_signed");
     let (parts, _paths) = standalone(&root.0);
