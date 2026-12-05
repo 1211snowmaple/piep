@@ -12,7 +12,7 @@ use rusqlite::{Connection, Transaction};
 use std::path::Path;
 
 const DB_FILE: &str = "piep.sqlite3";
-const SCHEMA_VERSION: i64 = 9;
+const SCHEMA_VERSION: i64 = 10;
 
 /// 端末内の読書位置と「続きを読む」、保存した作品の本文の索引。
 ///

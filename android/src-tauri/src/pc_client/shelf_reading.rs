@@ -34,10 +34,7 @@ pub(super) const SHELF_READING_SCHEMA: &str = "CREATE TABLE shelf_reading_cursor
     CREATE TABLE shelf_positions (
         scope TEXT NOT NULL, work TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(scope, work));
     CREATE TABLE shelf_pending (
-        scope TEXT NOT NULL, work TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(scope, work));
-    CREATE TABLE shelf_reading_rejections (
-        scope TEXT NOT NULL, work TEXT NOT NULL, epoch TEXT NOT NULL,
-        request TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(scope, work));";
+        scope TEXT NOT NULL, work TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(scope, work));";
 
 const PULL_LIMIT: usize = 200;
 // 1 回の同期で読むページ数の上限。残りは次の同期で続きから読む。
@@ -160,29 +157,12 @@ fn known_generation(tx: &Transaction<'_>, key: &str, work: &str) -> Result<Strin
     Ok(known.map_or_else(|| "0".to_string(), |known| known.generation))
 }
 
-fn record_rejection(
-    tx: &Transaction<'_>,
-    key: &str,
-    work: &str,
-    write: &PendingWrite,
-    reason: &str,
-) -> Result<(), ClientError> {
-    tx.execute(
-        "INSERT INTO shelf_reading_rejections(scope, work, epoch, request, reason)
-         VALUES(?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(scope, work) DO UPDATE SET epoch=excluded.epoch, request=excluded.request, reason=excluded.reason",
-        rusqlite::params![key, work, write.epoch.get().to_string(), write.request, reason],
-    )
-    .map_err(records_error)?;
-    Ok(())
-}
-
 /// 一件を送った結果。
 enum Sent {
     Stored(MobileReading),
     Conflict(MobileReading),
     /// 棚が受け取らない書き込み（外した作品・本文に無い位置）。持ち続けると後ろが詰まる。
-    Refused(&'static str),
+    Refused,
 }
 
 impl ShelfReadingState {
@@ -243,6 +223,7 @@ impl ShelfReadingState {
     async fn sync(&self, pc: &PcClientState, scope: ShelfScope) -> Result<(), ClientError> {
         let _running = self.sync_lock.lock().await;
         let keys = ReadingKeys::new(scope);
+        self.forget_previous_cache(pc, scope, &keys)?;
         let mut pending = self.pending(pc, scope, &keys.owner)?;
         // 写しをまたぐ要求には、新しい写しから読み直した更新世代を使う。
         if pending
@@ -259,6 +240,26 @@ impl ShelfReadingState {
         }
         self.pull(pc, scope, &keys.epoch).await?;
         Ok(())
+    }
+
+    fn forget_previous_cache(
+        &self,
+        pc: &PcClientState,
+        scope: ShelfScope,
+        keys: &ReadingKeys,
+    ) -> Result<(), ClientError> {
+        // 棚と利用者は UUID なので、この並びに GLOB の特殊文字は入らない。
+        let owner = format!("{}/*", keys.owner);
+        self.with_current_scope(pc, scope, |tx| {
+            for table in ["shelf_positions", "shelf_reading_cursors"] {
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE scope GLOB ?1 AND scope <> ?2"),
+                    [&owner, &keys.epoch],
+                )
+                .map_err(records_error)?;
+            }
+            Ok(())
+        })
     }
 
     fn pending(
@@ -358,7 +359,6 @@ impl ShelfReadingState {
                     return Ok(false);
                 }
                 if !current.mine {
-                    record_rejection(tx, &keys.owner, work, write, "reading_conflict")?;
                     return Ok(false);
                 }
                 // 先に届いていたのはこの端末の前の書き込み。今の世代で書き直す。
@@ -375,10 +375,8 @@ impl ShelfReadingState {
                 )?;
                 Ok(true)
             }
-            Sent::Refused(reason) => {
-                if forget_sent(tx, &keys.owner, work, write)? {
-                    record_rejection(tx, &keys.owner, work, write, reason)?;
-                }
+            Sent::Refused => {
+                forget_sent(tx, &keys.owner, work, write)?;
                 Ok(false)
             }
         })
@@ -491,12 +489,8 @@ async fn send(
             if scope.matches(response.headers()) =>
         {
             match (status, response_code(response).await) {
-                (StatusCode::BAD_REQUEST, Some(ErrorCode::InvalidReadingLocation)) => {
-                    Sent::Refused("invalid_reading_location")
-                }
-                (StatusCode::NOT_FOUND, Some(ErrorCode::ResourceUnavailable)) => {
-                    Sent::Refused("resource_unavailable")
-                }
+                (StatusCode::BAD_REQUEST, Some(ErrorCode::InvalidReadingLocation))
+                | (StatusCode::NOT_FOUND, Some(ErrorCode::ResourceUnavailable)) => Sent::Refused,
                 _ => return Err(ClientError::remote()),
             }
         }
@@ -722,6 +716,52 @@ mod tests {
 
     #[cfg(not(target_os = "android"))]
     #[test]
+    fn a_new_epoch_removes_only_the_same_owners_old_cache() {
+        let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
+        let (library, subject) = (id(), id());
+        let old = ShelfScope::for_tests(library, subject, id(), 1);
+        let current = ShelfScope::for_tests(library, subject, id(), 2);
+        let another_owner = ShelfScope::for_tests(library, id(), old.sync_epoch(), 3);
+        let work = id();
+        for scope in [old, current, another_owner] {
+            cache(&state, scope, &reading(work, "4", false));
+            state
+                .db
+                .transaction(|tx| {
+                    tx.execute(
+                        "INSERT INTO shelf_reading_cursors VALUES (?1, 'cursor')",
+                        [&ReadingKeys::new(scope).epoch],
+                    )
+                    .map_err(records_error)
+                })
+                .unwrap();
+        }
+        state.record(&old, work, location(1), false).unwrap();
+        let pending_write = pending(&state, &old, work).unwrap();
+        let pc = client(current, 2);
+        state
+            .forget_previous_cache(&pc, current, &ReadingKeys::new(current))
+            .unwrap();
+        assert_eq!(pending(&state, &current, work), Some(pending_write));
+        for (scope, kept) in [(old, false), (current, true), (another_owner, true)] {
+            assert_eq!(state.get(&scope, work).unwrap().is_some(), kept);
+            let has_cursor: bool = state
+                .db
+                .transaction(|tx| {
+                    tx.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM shelf_reading_cursors WHERE scope=?1)",
+                        [&ReadingKeys::new(scope).epoch],
+                        |row| row.get(0),
+                    )
+                    .map_err(records_error)
+                })
+                .unwrap();
+            assert_eq!(has_cursor, kept);
+        }
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
     fn a_delayed_sync_cannot_discard_the_current_connections_reading() {
         let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
         let (library, subject) = (id(), id());
@@ -763,7 +803,7 @@ mod tests {
 
     #[cfg(not(target_os = "android"))]
     #[test]
-    fn replay_uses_the_new_epochs_generation_and_preserves_the_refusal_reason() {
+    fn replay_uses_the_new_epochs_generation_and_forgets_only_the_refused_write() {
         let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
         let (library, subject) = (id(), id());
         let old = ShelfScope::for_tests(library, subject, id(), 1);
@@ -792,24 +832,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(retry, replay);
-        let refusal = || Sent::Refused("invalid_reading_location");
         state
-            .apply_sent(&pc, current, &keys, &work_key, &replay, refusal())
+            .apply_sent(&pc, current, &keys, &work_key, &replay, Sent::Refused)
             .unwrap();
         assert!(pending(&state, &current, work).is_none());
         assert!(pending(&state, &current, another).is_some());
-        let (request, reason): (String, String) = state
-            .db
-            .transaction(|tx| {
-                tx.query_row(
-                "SELECT request, reason FROM shelf_reading_rejections WHERE scope=?1 AND work=?2",
-                [&keys.owner, &work_key],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            ).map_err(records_error)
-            })
-            .unwrap();
-        assert_eq!(request, replay.request);
-        assert_eq!(reason, "invalid_reading_location");
     }
 
     #[test]
