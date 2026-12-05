@@ -922,9 +922,7 @@ export default function LibraryPage() {
   const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
   useEffect(() => { setSelectedWorks([]); setSelectedEntities([]); }, [searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
 
-  // The "読みかけ" shelf is a membership list rather than a filter: reading
-  // positions are kept per device, so the library is told which works to show.
-  // Read once per visit to the shelf; it must not change under an open page.
+  // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
 
   // 取り込んでいない改稿の印は、作品列とは別にカードへ表示するため取得する。

@@ -141,9 +141,9 @@ export interface MobileFavorite {
   generation: string;
 }
 
-/** 棚の読書位置の場所。`view_kind` は `snapshot`（版の写し）か `edit`（編集）で、 */
-/** `view_id` はその UUID。ページは本文の区切り（pixiv の `[newpage]`、編集の改ページ）で数えた */
-/** 0 からの番号、`ratio_ppm` はそのページの中のスクロールの割合（百万分率）。 */
+/** 棚の読書位置の場所。`viewKind` は `snapshot`（版の写し）か `edit`（編集）で、 */
+/** `viewId` はその UUID。`page` は携帯に渡す本文と同じ区切りで数えた 0 からの番号、 */
+/** `ratioPpm` はそのページ内のスクロールの割合（百万分率）。 */
 export interface MobileReadingLocation {
   viewKind: string;
   viewId: string;
@@ -152,7 +152,7 @@ export interface MobileReadingLocation {
 }
 
 /** 棚の作品の読書位置（認証した利用者のもの）。`location` が空なのは、消した位置か、 */
-/** ページで表せない位置。`mine` はこの端末が書いた位置か。`updated_at` は棚が受けた時刻 */
+/** ページで表せない位置。`mine` はこの端末が書いた位置か。`updatedAt` は棚が受けた時刻 */
 /** （ミリ秒）。`generation` は更新世代（十進の文字列。まだ位置が無ければ "0"）。 */
 export interface MobileReading {
   work: string;
