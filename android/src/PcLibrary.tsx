@@ -23,14 +23,14 @@ const tabs: [LibraryTab, string, ReactNode][] = [
   ["collections", "コレクション", <Icons.collection key="collections" aria-hidden="true" />],
 ];
 
-/** 読みかけの棚。サーバーへは問い合わせず、この端末で読んだ記録から並べる。 */
+/** 端末の読書記録に、同期で受け取った読了と消去を反映した一覧。 */
 function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetail, onSaved }: { finished?: boolean; savedRevision: number; onOpenWork: (work: PcWork) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
   const items = useReadingShelf(finished);
   const savedState = useSavedStates(savedRevision);
   return <>
-    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>この端末で読んだ {items.length} 作品</span></div>
+    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length} 作品</span></div>
     {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} prefix={finished ? "読了" : `${readingPercent(item.progress)}%`} savedState={savedState(item.work)} onSaved={onSaved} onRead={() => onOpenWork(item.work)} onDetail={() => onOpenDetail(item.work)} />} />
-      : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "この端末で最後まで読んだ作品がここに並びます。" : "この端末で読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
+      : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;
 }
 

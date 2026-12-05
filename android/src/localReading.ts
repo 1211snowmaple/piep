@@ -2,6 +2,8 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { sameReadingScope, type PcWork, type ReadingScope } from "./pcApi";
 import type { ReaderFont, ReaderLayout } from "./readerPrefs";
 import { minimumReadProgress } from "./workText";
+import { readingSyncEnabled } from "./readingSync";
+import { connectedShelf } from "./shelf";
 
 /**
  * 端末での読書の記録。Rust 側の SQLite（`reading_local_*`）に置く。
@@ -236,10 +238,13 @@ export async function loadShelf(finished = false): Promise<RecentWork[]> {
   if (!scope || !isTauri()) return [];
   await flushLocalReading();
   if (scope !== currentScope) return [];
+  const connected = connectedShelf();
+  const syncedScope = readingSyncEnabled() && connected && sameReadingScope(scope, connected) ? connected : null;
   try {
-    const rows = await invoke<LocalReading[]>("reading_local_shelf", { scope, limit: finished ? 200 : shelfLimit, finished });
-    if (scope !== currentScope) return [];
-    for (const row of rows) if (!cache.has(workKey(row))) cache.set(workKey(row), row);
+    const rows = await invoke<LocalReading[]>("reading_local_shelf", { scope, limit: finished ? 200 : shelfLimit, finished, syncedScope });
+    if (scope !== currentScope || (syncedScope && (connectedShelf() !== syncedScope || !readingSyncEnabled()))) return [];
+    // 棚の一覧用に写した読了は、端末内の本文を開くための位置に混ぜない。
+    if (!syncedScope) for (const row of rows) if (!cache.has(workKey(row))) cache.set(workKey(row), row);
     const items = rows.filter((row) => row.work && row.finished === finished && (finished || partRead(row.progress))).map((row) => ({ work: row.work!, at: row.readAt, progress: row.progress, finished: row.finished }));
     lastShelves.set(finished, items);
     return items;

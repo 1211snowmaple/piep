@@ -60,13 +60,13 @@ struct PendingWrite {
     finished: bool,
 }
 
-struct ReadingKeys {
-    owner: String,
-    epoch: String,
+pub(super) struct ReadingKeys {
+    pub(super) owner: String,
+    pub(super) epoch: String,
 }
 
 impl ReadingKeys {
-    fn new(scope: ShelfScope) -> Self {
+    pub(super) fn new(scope: ShelfScope) -> Self {
         let owner = format!("{}/{}", scope.library_id().get(), scope.subject_id().get());
         let epoch = format!("{owner}/{}", scope.sync_epoch().get());
         Self { owner, epoch }
