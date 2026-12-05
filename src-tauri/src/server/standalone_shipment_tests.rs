@@ -150,6 +150,64 @@ fn reuses_every_store_reported_by_needed_for_assets_and_database() {
     wait_until_ready(&receiver);
 }
 
+#[test]
+fn requests_and_replaces_damaged_chunks_during_a_second_send() {
+    fn damage(store: &Path, chunk: &FileChunk) {
+        let name = chunk.id.to_string();
+        fs::write(store.join(&name[..2]).join(format!("{name}.obj")), b"bad").unwrap();
+    }
+
+    let temp = TestRoot::created("shipment-corruption");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&desktop, "1", "再送する本文");
+    ship(&ShelfShipments::new(paths.clone(), None), &desktop, &temp.0);
+    apply_pending(&paths);
+    let config = load_config(&paths).unwrap().shelf.unwrap();
+    let served_root = config.root(&paths).unwrap();
+    let served = Arc::new(Library::open(&served_root).unwrap());
+
+    let database_path = temp.0.join("retry.db");
+    let objects = desktop.ship_snapshot(&database_path).unwrap();
+    let outgoing = ObjectStore::open(&temp.0.join("outgoing")).unwrap();
+    let database = outgoing.put_path(&database_path).unwrap();
+    let parts = database_parts(&paths).unwrap();
+    let database_chunk = &database.chunks[0];
+    parts.adopt_chunk(&outgoing, database_chunk).unwrap();
+    damage(&paths.root.join(DATABASE_PARTS), database_chunk);
+    damage(&served_root.join("objects/v1"), &objects[0]);
+
+    let receiver = ShelfShipments::new(paths, Some(served));
+    let id = receiver.open(desktop.id).unwrap().shipment_id;
+    let wires: Vec<WireChunk> = objects
+        .iter()
+        .chain(&database.chunks)
+        .map(|chunk| WireChunk {
+            id: chunk.id.to_string(),
+            length: chunk.length,
+        })
+        .collect();
+    let needed = receiver.needed(&id, &wires).unwrap();
+    assert!(needed.contains(&objects[0].id.to_string()));
+    assert!(needed.contains(&database_chunk.id.to_string()));
+    for wire in wires.iter().filter(|wire| needed.contains(&wire.id)) {
+        let chunk = wire.parse().unwrap();
+        let mut encoded = Vec::new();
+        if outgoing.has_object(chunk.id).unwrap() {
+            outgoing.export_chunk(&chunk, &mut encoded).unwrap();
+        } else {
+            desktop.objects.export_chunk(&chunk, &mut encoded).unwrap();
+        }
+        receiver.put_chunk(&id, wire, &encoded).unwrap();
+    }
+    receiver.commit(&id, &database).unwrap();
+    wait_until_ready(&receiver);
+    assert!(matches!(
+        parts.chunk_state(database_chunk).unwrap(),
+        ChunkState::Verified
+    ));
+}
+
 fn paths_with_config(root: &Path) -> ServerPaths {
     let paths = ServerPaths::new(&root.join("server")).unwrap();
     fs::create_dir_all(paths.state()).unwrap();
