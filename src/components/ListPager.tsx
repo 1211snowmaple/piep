@@ -110,6 +110,7 @@ export function useBoundedNumberedPage(
   params: URLSearchParams,
   setParams: (params: URLSearchParams, options?: { replace?: boolean }) => void,
   pageSize: number,
+  beforePageChange?: (params: URLSearchParams) => void,
 ) {
   const raw = params.get("page");
   const normalized = normalizeNumberedPage(raw, pageSize);
@@ -134,8 +135,20 @@ export function useBoundedNumberedPage(
     setParams(next, { replace: true });
   }, [desired, enabled, normalized.exceededLimit, params, raw, setParams]);
 
+  const setPage = useCallback((page: number) => {
+    const boundedPage = Number.isFinite(page)
+      ? Math.min(normalized.maxPage, Math.max(1, Math.trunc(page)))
+      : 1;
+    const next = new URLSearchParams(params);
+    if (boundedPage > 1) next.set("page", String(boundedPage)); else next.delete("page");
+    if (next.toString() === params.toString()) return;
+    // ボタンを押したときだけ、次の行が表示されたあとに使うスクロール位置を予約する。
+    beforePageChange?.(next);
+    setParams(next, { replace: false });
+    setLimitNotice(false);
+  }, [beforePageChange, normalized.maxPage, params, setParams]);
   const clearLimitNotice = useCallback(() => setLimitNotice(false), []);
-  return { ...normalized, limitNotice, clearLimitNotice };
+  return { ...normalized, limitNotice, setPage, clearLimitNotice };
 }
 
 export function usePageSize(): [number, (size: number) => void] {
