@@ -494,6 +494,9 @@ async fn send(
                 (StatusCode::BAD_REQUEST, Some(ErrorCode::InvalidReadingLocation)) => {
                     Sent::Refused("invalid_reading_location")
                 }
+                (StatusCode::BAD_REQUEST, Some(ErrorCode::RequestIdReused)) => {
+                    Sent::Refused("request_id_reused")
+                }
                 (StatusCode::NOT_FOUND, Some(ErrorCode::ResourceUnavailable)) => {
                     Sent::Refused("resource_unavailable")
                 }
