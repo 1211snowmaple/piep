@@ -409,11 +409,12 @@ impl Library {
             )
             .optional()?;
         if let Some((operation, stored)) = receipt {
+            if operation != "reading_position" {
+                return Err(Error::RequestIdReused);
+            }
             let stored: serde_json::Value = serde_json::from_str(&stored)?;
-            if operation != "reading_position" || stored["request"] != payload {
-                return Err(Error::Integrity(
-                    "同じ要求 ID が異なる更新に使われました".into(),
-                ));
+            if stored["request"] != payload {
+                return Err(Error::RequestIdReused);
             }
             return Ok(serde_json::from_value(stored["result"].clone())?);
         }
@@ -426,9 +427,9 @@ impl Library {
             .optional()?
             .unwrap_or(0);
         if generation != expected {
-            return Err(Error::Integrity(format!(
-                "読書位置が競合しました。現在の世代は {generation} です"
-            )));
+            return Err(Error::GenerationConflict {
+                current: generation,
+            });
         }
         let next = generation
             .checked_add(1)

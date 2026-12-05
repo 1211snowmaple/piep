@@ -172,6 +172,9 @@ fn denied() -> ApiError {
 fn invalid() -> ApiError {
     ApiError(StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest)
 }
+fn request_id_reused() -> ApiError {
+    ApiError(StatusCode::BAD_REQUEST, ErrorCode::RequestIdReused)
+}
 fn not_found() -> ApiError {
     ApiError(StatusCode::NOT_FOUND, ErrorCode::ResourceUnavailable)
 }

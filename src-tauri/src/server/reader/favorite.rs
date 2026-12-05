@@ -83,8 +83,8 @@ pub(super) async fn put(
         }
         match library.set_favorite(request, work, subject, expected, update.favorite) {
             Ok(state) => Ok(Json(favorite_state(&state)).into_response()),
-            // 世代が違う（または同じ要求 ID を別の変更に使った）。今の値を返し、端末に合わせ直させる。
-            Err(crate::library::Error::Integrity(_)) => {
+            // 世代が違う場合は今の値を返し、端末に合わせ直させる。
+            Err(crate::library::Error::GenerationConflict { .. }) => {
                 let current = library.user_state(work, subject).map_err(|_| internal())?;
                 let mut response = (
                     StatusCode::CONFLICT,
@@ -100,6 +100,7 @@ pub(super) async fn put(
                 );
                 Ok(response)
             }
+            Err(crate::library::Error::RequestIdReused) => Err(super::request_id_reused()),
             Err(crate::library::Error::Busy) => {
                 Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy))
             }
