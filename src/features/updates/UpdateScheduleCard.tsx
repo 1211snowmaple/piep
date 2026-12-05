@@ -14,10 +14,7 @@ import type { WatchGroup } from "@/types/library";
 import { watchGroupSelection } from "@/lib/watchIdentity";
 
 /**
- * When the check runs by itself, and what it does with what it finds.
- *
- * Every switch here writes straight through: there is no Save button because
- * there is nothing to lose by applying a preference the moment it is set.
+ * 自動確認の条件は操作するたびに保存する。変更の反映に別の操作を要しないようにする。
  *
  * `groups` は範囲に選べる監視グループ。読み込み中は undefined。
  */

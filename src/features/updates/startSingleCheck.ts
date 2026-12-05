@@ -6,13 +6,8 @@ import { loadSchedule } from "@/features/updates/updateSchedule";
 import type { WorkId } from "@/types/library";
 
 /**
- * Checks one work, author or series right now. An author check also checks
- * every saved work by that author for revisions.
- *
- * Nothing is added to the watch list: this is a one-off look, which is what
- * "check this one thing" should mean. If the same author or series is already
- * watched, the job reuses its last-seen position instead of walking the whole
- * history again.
+ * 作品・作者・シリーズをその場で確認する。監視対象の登録には手を加えない。
+ * 作者の保存済み作品の改稿を含めるかどうかは、更新の設定に従う。
  */
 export async function startSingleCheck(
   target:
@@ -35,7 +30,7 @@ export async function startSingleCheck(
   });
 }
 
-/** Starts the check and reports the outcome, for use straight from a button. */
+/** 確認の開始を試み、ボタンを押した利用者に開始または失敗を知らせる。 */
 export async function runSingleCheck(
   target: Parameters<typeof startSingleCheck>[0],
   onStarted?: () => void,

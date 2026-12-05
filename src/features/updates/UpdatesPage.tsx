@@ -57,8 +57,7 @@ import { SHELF_WORK_ID } from "@/services/shelfApi";
 
 export { TargetHealthBadge } from "./WatchTargetsPanel";
 
-// The update screen unmounts on navigation. Remember manual checks for each
-// job so a return visit does not silently select everything again.
+// 画面を開き直したときに外したチェックが戻らないよう、選択をジョブごとに覚える。
 const candidateSelectionCache = new Map<string, { seen: Set<number>; selected: number[] }>();
 
 export function isSavableCandidateStatus(status: string): boolean {
@@ -162,9 +161,8 @@ export default function UpdatesPage() {
     const enabled = new Set((targets.data ?? []).filter((target) => target.enabled).map((target) => target.id));
     return group.targetIds.filter((id) => enabled.has(id));
   };
-  // The snapshot is polled, so re-seeding the selection from it on every
-  // arrival used to re-tick boxes the user had just cleared. Seed once per job,
-  // then only add candidates that appear later as the job discovers them.
+  // 状態を取り直しても、利用者が外したチェックは戻さない。
+  // ジョブの初回だけ選択を作り、確認中に見つかった候補をその後で足す。
   const visibleSelectionJob = useRef<string | null>(null);
   useEffect(() => {
     if (!activeSnapshot) return;
@@ -396,8 +394,7 @@ export default function UpdatesPage() {
   const shelfScope = form.values.scope === "favorite" || form.values.scope === "reading";
   const worksOnlyScope = Boolean(workId) || form.values.scope === "work" || shelfScope;
   const newWorksDepth = !worksOnlyScope && form.values.depth === "new";
-  // A log records that a limit happened in the past. The active label records
-  // whether this worker is waiting for that retry right now.
+  // 履歴には以前の取得制限も残る。進捗欄は現在の再試行待ちの状態で決める。
   const throttledMessage = activeSnapshot?.status === "running" &&
     activeSnapshot.activeLabel?.startsWith("取得が制限されています")
     ? activeSnapshot.activeLabel
@@ -662,7 +659,7 @@ export default function UpdatesPage() {
   );
 }
 
-/** A selected job's outcome, including holds that exist only in its history. */
+/** 選んだジョブの結果。履歴にだけ残る保留もここで表示する。 */
 export function JobResultsPanel({ job, subject, items, loading, error, onRetry, onShowLogs, onShowDeferred }: {
   job: UpdateJobSnapshot;
   subject?: string;
