@@ -24,6 +24,7 @@ export interface PcConnectionStatus {
       connectionGeneration: number;
     };
     readerBundle: boolean;
+    mutations: boolean;
   };
 }
 
