@@ -496,7 +496,6 @@ pub async fn shelf_set_reading_position(
                 reader_pages: Some(pages),
             })
             .map_err(|e| e.to_string())?;
-        state.forget_derived();
         Ok(())
     })
     .await
@@ -535,7 +534,6 @@ pub async fn shelf_clear_reading_positions(
                 .map_err(|e| e.to_string())?;
             cleared += 1;
         }
-        state.forget_derived();
         Ok(cleared)
     })
     .await

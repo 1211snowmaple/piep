@@ -417,14 +417,14 @@ impl Library {
             }
             return Ok(serde_json::from_value(stored["result"].clone())?);
         }
-        let generation: i64 = tx
+        let (generation, was_reading): (i64, bool) = tx
             .query_row(
-                "SELECT generation FROM reading_positions WHERE work_id=?1 AND user_id=?2",
+                "SELECT generation, cleared=0 AND finished=0 FROM reading_positions WHERE work_id=?1 AND user_id=?2",
                 params![work.as_bytes().as_slice(), user.as_bytes().as_slice()],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
-            .unwrap_or(0);
+            .unwrap_or_default();
         if generation != expected {
             return Err(Error::Integrity(format!(
                 "読書位置が競合しました。現在の世代は {generation} です"
@@ -458,10 +458,14 @@ impl Library {
             generation: next,
         };
         tx.execute("INSERT INTO outbox(request_id,entity_id,operation,payload_json,created_at) VALUES(?1,?2,'reading_position',?3,?4)",params![request.as_bytes().as_slice(),work.as_bytes().as_slice(),serde_json::json!({"request":payload,"result":result}).to_string(),now])?;
-        tx.execute(
-            "UPDATE library_meta SET generation=generation+1 WHERE singleton=1",
-            [],
-        )?;
+        // 作者・シリーズの集計は、棚の持ち主の「読みかけ」に入る作品だけで絞り込める。
+        // 読書位置そのものの同期は outbox と位置の世代を使う。
+        if user == self.id && was_reading != (result.location.is_some() && !result.finished) {
+            tx.execute(
+                "UPDATE library_meta SET generation=generation+1 WHERE singleton=1",
+                [],
+            )?;
+        }
         tx.commit()?;
         Ok(result)
     }
@@ -526,6 +530,49 @@ mod tests {
             media: vec![],
             attachments: vec![],
         }
+    }
+
+    #[test]
+    fn catalogue_changes_only_when_the_owner_enters_or_leaves_reading() {
+        let temp = Temp::new();
+        let library = Library::create(&temp.0.join("source")).unwrap();
+        let work = library.capture(capture("one", "あいう".into())).unwrap();
+        let catalogue_generation = || {
+            library
+                .reader()
+                .unwrap()
+                .query_row("SELECT generation FROM library_meta", [], |row| {
+                    row.get::<_, i64>(0)
+                })
+                .unwrap()
+        };
+        let catalogue = catalogue_generation();
+        let device = LibraryId::now_v7();
+        let write = |user, expected, offset, finished| {
+            library
+                .set_reading_position(ReadingUpdate {
+                    request: LibraryId::now_v7(),
+                    work: work.entity_id,
+                    user,
+                    device,
+                    expected,
+                    location: Some(ReadingLocation::Source {
+                        snapshot: work.snapshot_id,
+                        anchor: ReadingAnchor::TextByte { offset },
+                    }),
+                    finished,
+                    reader_pages: None,
+                })
+                .unwrap()
+        };
+        write(LibraryId::now_v7(), 0, 3, false);
+        assert_eq!(catalogue_generation(), catalogue);
+        write(library.id, 0, 3, false);
+        assert_eq!(catalogue_generation(), catalogue + 1);
+        assert_eq!(write(library.id, 1, 6, false).generation, 2);
+        assert_eq!(catalogue_generation(), catalogue + 1);
+        write(library.id, 2, 9, true);
+        assert_eq!(catalogue_generation(), catalogue + 2);
     }
 
     #[test]
