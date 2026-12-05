@@ -509,6 +509,32 @@ describe("ReaderPage library works", () => {
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
 
+    it("sends one finished update while moving at the end of the same work", async () => {
+      const { view, viewport } = await openViewport();
+      await scrollTo(viewport, 1600);
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledWith(WORK, null, 1, 1, true));
+      await scrollTo(viewport, 1599);
+      await scrollTo(viewport, 1600);
+      view.unmount();
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("can send a finished update again after the first one failed", async () => {
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        api.shelfSetReadingPosition.mockRejectedValueOnce(new Error("試験用の書き込み失敗"));
+        const { view, viewport } = await openViewport();
+        await scrollTo(viewport, 1600);
+        await waitFor(() => expect(warning).toHaveBeenCalledWith("読書位置を棚へ書けません", expect.any(Error)));
+        await scrollTo(viewport, 1599);
+        await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(2));
+        expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true);
+        view.unmount();
+      } finally {
+        warning.mockRestore();
+      }
+    });
+
     it("forgets the place when the reader scrolled a little and came back to the start", async () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
