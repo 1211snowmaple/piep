@@ -50,7 +50,7 @@ fn fanbox(library: &Library, root: &Path, complete: bool) -> CaptureResult {
         vec![]
     };
     library
-        .save_work_with_asset_repair(
+        .save_readable_work(
             WorkSave {
                 request: LibraryId::now_v7(),
                 provider: "fanbox",
@@ -59,10 +59,10 @@ fn fanbox(library: &Library, root: &Path, complete: bool) -> CaptureResult {
                 data: &fanbox_data(),
                 assets,
             },
-            AssetRepairObservation {
+            Some(AssetRepairObservation {
                 expected_urls: vec!["https://example.invalid/a".into()],
                 complete,
-            },
+            }),
         )
         .unwrap()
 }

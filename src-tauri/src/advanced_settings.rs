@@ -82,7 +82,7 @@ settings! {
     SourceTimeoutSecs = "sourceTimeoutSecs", "取得元の応答を待つ時間", Source, Seconds, 30, 15, 120;
     AssetDownloadConcurrency = "assetDownloadConcurrency", "画像を同時に取る数", Source, Count, 2, 1, 2;
     // 欠けたまま確定した最初の保存も 1 回に数える（library/repair_attempts.rs）。1 は取り直さない。
-    RepairAttempts = "repairAttempts", "欠けた作品を取りに行く回数", Source, Count, 2, 1, 5;
+    RepairAttempts = "repairAttempts", "欠けた作品を取りに行く回数", Source, Count, crate::library::repair_attempts::DEFAULT_REPAIR_ATTEMPTS as i64, 1, 5;
     // 履歴
     KeepUpdateJobs = "keepUpdateJobs", "更新の確認の履歴を残す件数", History, Count, 50, 10, 500;
     KeepUpdateJobDays = "keepUpdateJobDays", "更新の確認の履歴を残す日数", History, Days, 30, 7, 365;
