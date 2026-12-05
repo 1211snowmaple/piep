@@ -33,7 +33,6 @@ pub struct ShelfScope {
 pub struct ShelfStatus {
     scope: ShelfScope,
     reader_bundle: bool,
-    #[serde(skip)]
     mutations: bool,
 }
 
@@ -1021,6 +1020,7 @@ mod tests {
                     .unwrap();
                 assert_eq!(status.mutations, writable);
                 assert!(status.reader_bundle);
+                assert_eq!(serde_json::to_value(status).unwrap()["mutations"], writable);
             }
         });
     }
