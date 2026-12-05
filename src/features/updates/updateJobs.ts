@@ -165,7 +165,7 @@ export function mergeVisibleUpdateJobSnapshot(
   return current?.jobId === incoming.jobId ? null : current;
 }
 
-/** One status vocabulary shared by the update centre and operation history. */
+/** 新作・改稿と操作履歴でジョブの状態の表示をそろえる。 */
 const UPDATE_JOB_STATUS_META: Record<
   UpdateJobStatus,
   { label: string; color: string }
@@ -190,9 +190,7 @@ export function updateJobStatusMeta(job: UpdateJobSummary): { label: string; col
   return UPDATE_JOB_STATUS_META[job.status];
 }
 
-// Job summaries are application-level activity, not page-local state. Keeping
-// one store prevents the update centre, operation history and sidebar badge
-// from loading and interpreting separate copies of the same backend jobs.
+// 新作・改稿、操作履歴、サイドバーで同じジョブ状態を表示するため、控えを共用する。
 const EMPTY_UPDATE_JOB_SUMMARIES: UpdateJobSummary[] = [];
 let updateJobSummaries: UpdateJobSummary[] = [];
 let updateJobSummaryRevision = 0;
@@ -234,9 +232,7 @@ export function refreshUpdateJobSummaries(
 ): Promise<UpdateJobSummary[]> {
   if (updateJobSummaryRefresh) {
     if (!force) return updateJobSummaryRefresh;
-    // A clear/delete may finish while an older list request is still in
-    // flight. Wait for it, then issue a genuinely new read so removed rows do
-    // not reappear from that stale response.
+    // 履歴を消したあとに古い取得結果で行が戻らないよう、先に始まった読み取りの後でもう一度読む。
     return updateJobSummaryRefresh.then(
       () => refreshUpdateJobSummaries(false),
       () => refreshUpdateJobSummaries(false),
@@ -245,8 +241,7 @@ export function refreshUpdateJobSummaries(
   const revisionAtStart = updateJobSummaryRevision;
   updateJobSummaryRefresh = listUpdateJobsCommand()
     .then((incoming) => {
-      // An event may arrive while the list command is in flight. In that case,
-      // keep the event's newer row instead of replacing it with the older read.
+      // 一覧を読む途中に届いたイベントは、読み取り結果より新しい行として残す。
       if (updateJobSummaryRevision === revisionAtStart) {
         publishUpdateJobSummaries(incoming);
       } else {
@@ -254,8 +249,7 @@ export function refreshUpdateJobSummaries(
           incoming.map((job) => [job.jobId, job] as const),
         );
         updateJobSummaries.forEach((job) => {
-          // Only events delivered after this read began can add a row that the
-          // response did not see. Older local rows may have been deleted.
+          // 一覧にない古い行は削除された可能性がある。読み始めた後のイベントの行を補う。
           if ((updateJobSummaryEventRevisions.get(job.jobId) ?? 0) <= revisionAtStart)
             return;
           const listed = merged.get(job.jobId);
@@ -363,11 +357,8 @@ export async function waitForUpdateJob(
   )
     return snapshot;
 
-  // Progress events are emitted per item. Reading the complete snapshot on a
-  // fixed 900ms timer made a large save do the same expensive IPC/read work a
-  // second time, and also caused the page to render from two competing clocks.
-  // Listen to the worker as the primary path and retain a slow silence check as
-  // a recovery path for a missed listener or a worker that stopped emitting.
+  // 一件ごとの進捗通知を使い、定期読み取りで同じ処理を繰り返さない。
+  // 通知が途切れたときは、受け取り損ねや通知元の停止を考えて状態を照会する。
   let lastEventAt = Date.now();
   let settled = false;
   let unlistenSnapshot: (() => void) | undefined;
@@ -434,9 +425,7 @@ export async function waitForUpdateJob(
           finish(snapshot, false);
       })
       .catch((error) => {
-        // A transient IPC failure must not turn a still-running background
-        // save into a false failure. Keep the listener alive and try again on
-        // the next silence interval.
+        // 一時的に照会できなくても保存が続いていることがある。通知を待ち、次の間隔で照会し直す。
         console.warn(
           `更新ジョブ ${jobId} の進捗を再取得できませんでした`,
           error,
@@ -457,13 +446,10 @@ export async function waitForUpdateJob(
 }
 
 /**
- * How long the screen waits for an event before it asks the database itself.
- *
- * The worker emits a small delta after every item, so polling is only a safety
- * net for events that never arrive (a missed listener, a worker that died).
+ * 進捗通知が途切れてから状態を直接照会するまでの時間。通知の受け取り損ねや通知元の停止に備える。
  */
 const EVENT_SILENCE_MS = 5_000;
-/** How often to notice that the silence has lasted long enough. */
+/** 通知が途切れた時間を、この間隔で確かめる。 */
 const SILENCE_CHECK_MS = 1_500;
 
 export function useUpdateJobs(
@@ -593,17 +579,14 @@ export function useUpdateJobs(
     };
   }, [enabled, onSnapshot, queryClient]);
 
-  // Progress deltas deliberately contain no candidate page. Read only the new
-  // local DB rows when a target discovers works, including rows beyond page 1.
-  // This makes discovery visible while the remote check is still running.
+  // 進捗通知が届いたら、増えた候補の行を読む。2ページ目以降も確認が終わる前に見られるようにする。
   useEffect(() => {
     if (!enabled || !activeSnapshot || syncingCandidatesFor === activeSnapshot.jobId ||
         activeSnapshot.candidateCount <= activeSnapshot.candidates.length) return;
     const jobId = activeSnapshot.jobId;
     let cursor = Math.max(0, ...activeSnapshot.candidates.map((item) => item.id));
     const attempt = `${jobId}:${activeSnapshot.candidateCount}:${cursor}`;
-    // A snapshot can report rows before a concurrent DB read sees them. Do not
-    // spin through IPC on the same count/cursor when that read is still empty.
+    // 候補数が先に増え、行はまだ読めないことがある。同じ件数と位置で照会を繰り返さない。
     if (candidateSyncAttempt.current === attempt) return;
     candidateSyncAttempt.current = attempt;
     if (candidateSyncRetryTimer.current !== null)
