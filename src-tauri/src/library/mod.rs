@@ -54,7 +54,7 @@ pub use piep_library_protocol as protocol;
 pub(crate) use crate::source_assets::is_pixiv_placeholder_image;
 pub use acquisitions::{
     AcquisitionInfo, AcquisitionPayload, AcquisitionReaderOutput, AcquisitionState,
-    AcquisitionTicket,
+    AcquisitionTicket, ReimportBase,
 };
 pub use annotations::{TagProvenance, TagUpdate, UserTag, UserTags};
 pub use body::{BodyFormat, SourceBody};

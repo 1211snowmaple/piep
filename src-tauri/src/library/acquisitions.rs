@@ -194,6 +194,13 @@ enum AcquisitionBase {
     Current,
     EmptyProfile,
     Snapshot(LibraryId),
+    Reimport(Option<ReimportBase>),
+}
+
+#[derive(Clone, Copy)]
+pub struct ReimportBase {
+    pub snapshot: LibraryId,
+    pub acquisition: LibraryId,
 }
 
 impl Library {
@@ -226,6 +233,24 @@ impl Library {
             route,
             AcquisitionBase::Snapshot(snapshot),
         )
+    }
+
+    pub fn begin_folder_reimport(
+        &self,
+        id: LibraryId,
+        provider: &str,
+        key: &str,
+        base: Option<ReimportBase>,
+    ) -> Result<()> {
+        self.begin_acquisition_inner(
+            id,
+            provider,
+            EntityKind::Work,
+            key,
+            "reimport",
+            AcquisitionBase::Reimport(base),
+        )?;
+        Ok(())
     }
 
     /// 作品に付いてくる控えは、既存の版や進行中の詳細取得を押し退けない。
@@ -284,6 +309,8 @@ impl Library {
                 || info.ticket.route != route
                 || matches!(required_base, AcquisitionBase::Snapshot(snapshot)
                     if info.ticket.base_snapshot != Some(snapshot))
+                || matches!(required_base, AcquisitionBase::Reimport(expected)
+                    if info.ticket.base_snapshot != expected.map(|base| base.snapshot))
             {
                 return Err(Error::Integrity(
                     "同じ要求 ID が異なる取得に使われました".into(),
@@ -322,6 +349,37 @@ impl Library {
                 let pending: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_attempts a JOIN acquisition_heads h ON h.entity_id=a.entity_id AND h.epoch=a.epoch WHERE a.entity_id=?1 AND a.state='pending' AND a.route<>?2)",params![entity.as_bytes().as_slice(),route],|r|r.get(0))?;
                 if base.is_some() || pending {
                     return Err(Error::Superseded);
+                }
+            }
+            AcquisitionBase::Reimport(expected) => {
+                if base.as_deref() != expected.as_ref().map(|b| b.snapshot.as_bytes().as_slice()) {
+                    return Err(Error::Superseded);
+                }
+                let work = entity.as_bytes().as_slice();
+                let pending: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM acquisition_attempts a
+                     JOIN acquisition_heads h ON h.entity_id=a.entity_id AND h.epoch=a.epoch
+                     WHERE a.entity_id=?1 AND a.state='pending' AND a.route<>'reimport')",
+                    [work],
+                    |r| r.get(0),
+                )?;
+                if pending {
+                    return Err(Error::Superseded);
+                }
+                if let Some(expected) = expected {
+                    let last: Option<Vec<u8>> = tx
+                        .query_row(
+                            "SELECT a.id FROM acquisition_attempts a
+                         JOIN library_items l ON l.work_id=a.entity_id
+                         WHERE a.entity_id=?1 AND a.state='complete'
+                         ORDER BY a.epoch DESC LIMIT 1",
+                            [work],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    if last.as_deref() != Some(expected.acquisition.as_bytes().as_slice()) {
+                        return Err(Error::Superseded);
+                    }
                 }
             }
             _ => {}

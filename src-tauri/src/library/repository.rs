@@ -945,8 +945,16 @@ impl Library {
                 )?;
             }
             let (epoch,current,generation):(i64,Option<Vec<u8>>,Option<i64>)=tx.query_row("SELECT h.epoch,c.snapshot_id,c.generation FROM acquisition_heads h LEFT JOIN entity_current c ON c.entity_id=h.entity_id WHERE h.entity_id=?1",[context.ticket.entity.as_bytes().as_slice()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?;
+            let removed_during_reimport = context.ticket.route == "reimport"
+                && context.ticket.base_snapshot.is_some()
+                && !tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM library_items WHERE work_id=?1)",
+                    [context.ticket.entity.as_bytes().as_slice()],
+                    |row| row.get::<_, bool>(0),
+                )?;
             if epoch != context.ticket.epoch
                 || generation.unwrap_or(0) != context.ticket.base_generation
+                || removed_during_reimport
                 || current.as_deref()
                     != context
                         .ticket

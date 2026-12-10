@@ -7,12 +7,12 @@
 //!
 //! 前の再取り込みが途中の版で止まった作品は、続きから入れる。どの版まで入ったかは、取得の入力に
 //! 記録した応答の指紋で照らし合わせ、棚の最後の取得がその続きの手前の版の再取り込みであるとき
-//! だけ続ける（あとで別の経路で保存した作品に、古い版を積まない）。版が読めない・保存できない
+//! だけ続ける。取り込みの開始時と確定時に棚の状態を確かめる。版が読めない・保存できない
 //! ときは、その作品の残りの版を止める（後ろの版を先に積むと、版の順が入れ替わる）。
 //! 保存フォルダーを手で組んで戻す使い方（削除された作品を EPUB から戻すなど）も同じ道を通る。
 
 use crate::commands::shelf::Shelf;
-use crate::library::{Fingerprint, Library, ReimportState};
+use crate::library::{Fingerprint, Library, LibraryId, ReimportBase, ReimportState};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -193,15 +193,28 @@ pub(crate) fn version_data(source: &str, version: &Path) -> Result<serde_json::V
     }
 }
 
-/// その作品の何番目の版から入れるか。入れないなら `None`。
-fn first_version_to_import(library: &Library, work: &FolderWork) -> Result<Option<usize>, String> {
+/// その作品の何番目の版から入れるかと、続きの基準になる棚の版・取得を返す。
+fn first_version_to_import(
+    library: &Library,
+    work: &FolderWork,
+) -> Result<Option<(usize, Option<ReimportBase>)>, String> {
     let state = library
         .reimport_state(&work.source, &work.key)
         .map_err(|e| e.to_string())?;
-    let acquisitions = match state {
-        ReimportState::NeverSaved => return Ok(Some(0)),
-        ReimportState::Removed => return Ok(None),
-        ReimportState::OnShelf { acquisitions } => acquisitions,
+    let (acquisitions, base) = match state {
+        ReimportState::NeverSaved => return Ok(Some((0, None))),
+        ReimportState::OnShelf {
+            snapshot,
+            last_acquisition: Some(acquisition),
+            acquisitions,
+        } => (
+            acquisitions,
+            ReimportBase {
+                snapshot,
+                acquisition,
+            },
+        ),
+        _ => return Ok(None),
     };
     // 棚の最後の取得が再取り込みでなければ、そのあと別の経路で保存している。続けない。
     let Some(Some(last)) = acquisitions.last().copied() else {
@@ -226,7 +239,7 @@ fn first_version_to_import(library: &Library, work: &FolderWork) -> Result<Optio
         }
     }
     // 最後の取得が、入った版の最後のものであるときだけ続ける。
-    Ok((last_at == Some(done) && done < work.versions.len()).then_some(done))
+    Ok((last_at == Some(done) && done < work.versions.len()).then_some((done, Some(base))))
 }
 
 /// 保存フォルダーに残った作品のうち、棚にまだ無いものを棚へ保存する。
@@ -240,9 +253,9 @@ pub(crate) async fn reimport_into_shelf(
             let works = folder_works(&storage)?;
             let mut missing = Vec::new();
             for mut work in works {
-                if let Some(first) = first_version_to_import(&library, &work)? {
+                if let Some((first, base)) = first_version_to_import(&library, &work)? {
                     work.versions.drain(..first);
-                    missing.push(work);
+                    missing.push((work, base));
                 }
             }
             Ok::<_, String>(missing)
@@ -255,7 +268,7 @@ pub(crate) async fn reimport_into_shelf(
         skipped: Vec::new(),
     };
     let mut saved_works = Vec::new();
-    for work in works {
+    for (work, mut base) in works {
         let mut saved = 0;
         let mut failure = None;
         for version in &work.versions {
@@ -266,16 +279,24 @@ pub(crate) async fn reimport_into_shelf(
                     break;
                 }
             };
+            let request = LibraryId::now_v7();
             match crate::commands::downloader::shelf::save_folder_to_shelf(
                 Arc::clone(&library),
                 data,
                 work.source.clone(),
                 work.key.clone(),
                 version.join("data_assets"),
+                request,
+                base,
             )
             .await
             {
-                Ok(id) => {
+                Ok(result) => {
+                    base = Some(ReimportBase {
+                        snapshot: result.snapshot_id,
+                        acquisition: request,
+                    });
+                    let id = result.entity_id;
                     saved += 1;
                     if !saved_works.contains(&id) {
                         saved_works.push(id);
