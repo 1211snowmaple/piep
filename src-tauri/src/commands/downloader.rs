@@ -628,6 +628,19 @@ fn fanbox_restriction_reason(post: &serde_json::Value) -> String {
     )
 }
 
+/// 取得・再取り込みの資産一覧がたどらないファイルシステムの参照。
+pub(super) fn asset_path_is_link(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    metadata.file_type().is_symlink()
+}
+
 pub(crate) fn collect_assets_recursive(
     dir: &std::path::Path,
     assets: &mut Vec<NewAsset>,
@@ -697,7 +710,7 @@ impl AssetScan<'_> {
         }
         let metadata = std::fs::symlink_metadata(dir)
             .map_err(|error| format!("Failed to inspect asset directory: {error}"))?;
-        if metadata.file_type().is_symlink() || !metadata.file_type().is_dir() {
+        if asset_path_is_link(&metadata) || !metadata.file_type().is_dir() {
             return Err("Asset directory is a link or not a directory".to_string());
         }
         let canonical_dir = dir
@@ -716,7 +729,7 @@ impl AssetScan<'_> {
             let path = entry.path();
             let metadata = std::fs::symlink_metadata(&path)
                 .map_err(|error| format!("Failed to inspect asset entry: {error}"))?;
-            if metadata.file_type().is_symlink() {
+            if asset_path_is_link(&metadata) {
                 return Err(format!(
                     "Asset scan refuses filesystem links: {}",
                     path.display()

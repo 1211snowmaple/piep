@@ -90,6 +90,34 @@ fn card_version(library: &Library, key: &str) -> u64 {
 }
 
 #[tokio::test]
+async fn invalid_folders_stop_only_the_work_that_contains_them() {
+    let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+    let storage = temp.0.join("downloads");
+    let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+    let first = version(&storage, "21", 1, "最初の本文");
+    std::fs::write(first.parent().unwrap().join("v2"), "フォルダーではない").unwrap();
+    version(&storage, "21", 3, "後続の本文");
+    version(&storage, "22", 1, "別の作品");
+    let invalid_assets = version(&storage, "23", 1, "画像の場所が不正な作品");
+    std::fs::rename(
+        invalid_assets.join("data_assets"),
+        invalid_assets.join("unused_assets"),
+    )
+    .unwrap();
+    std::fs::write(invalid_assets.join("data_assets"), "フォルダーではない").unwrap();
+
+    let outcome = reimport_into_shelf(library.clone(), storage).await.unwrap();
+    assert_eq!(outcome.imported, 2);
+    assert_eq!(outcome.skipped.len(), 2);
+    assert!(outcome.skipped[0].starts_with("pixiv/21"));
+    assert!(outcome.skipped[1].starts_with("pixiv/23"));
+    assert_eq!(card_version(&library, "21"), 1);
+    assert_eq!(card_version(&library, "22"), 1);
+    assert_eq!(library.saved_work_by_key("pixiv", "23").unwrap(), None);
+    library.verify().unwrap();
+}
+
+#[tokio::test]
 async fn reimport_keeps_the_saved_version_on_empty_or_restricted_responses() {
     for restricted in [false, true] {
         let temp =
