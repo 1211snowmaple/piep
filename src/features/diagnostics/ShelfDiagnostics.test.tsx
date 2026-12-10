@@ -70,6 +70,7 @@ describe("棚の診断", () => {
       measuredAt: "2026-11-20T00:00:00Z", works: 3, versions: 4, textLength: 120, media: 2, files: 9,
       logicalBytes: 9_000, storedBytes: 4_000, databaseBytes: 100_000, walBytes: 0, liveDatabaseBytes: 90_000,
       fragmentationPercent: 10, lexicalIndexBytes: 5_000, lexicalIndexSegments: 3, historyIndexBytes: 100,
+      pendingLibraryTasks: 1,
       semanticIndexBytes: 0, processMemoryBytes: null, processPrivateMemoryBytes: null,
       gpuDedicatedMemoryBytes: null, gpuSharedMemoryBytes: null, searchIndex: index,
     });
@@ -85,6 +86,7 @@ describe("棚の診断", () => {
     view();
     expect(await screen.findByText("3件")).toBeTruthy();
     expect(screen.getByText("3セグメント")).toBeTruthy();
+    expect(screen.getByText("移行後の手入れが残っています")).toBeTruthy();
     // 一部しか保存できていない作品は、一覧の絞り込みへ案内する。
     expect(await screen.findByText("2作品")).toBeTruthy();
     expect(screen.queryByText("保存フォルダーから再取り込み")).toBeNull();

@@ -32,6 +32,7 @@ const diagnostics = {
   walBytes: 1_200_000,
   liveDatabaseBytes: 93_400_000,
   fragmentationPercent: 0.64,
+  pendingLibraryTasks: 0,
   lexicalIndexBytes: 36_000_000,
   lexicalIndexSegments: 8,
   historyIndexBytes: 3_800_000,
