@@ -1,17 +1,10 @@
 // 並べ替えの名前。デスクトップと携帯で、同じ順を同じ言葉で呼ぶ。
 
 type SortOrder = "asc" | "desc";
-/** A single select value owns both halves of an ordering. */
 export type SortChoice = `${string}:${SortOrder}`;
 export type SortOption = { value: SortChoice; label: string };
 
-/**
- * The canonical work ordering vocabulary.
- *
- * LibraryPage and EntityPage used to carry separate copies. That made a new
- * ordering appear on the main shelf but not inside an author or series. Keep
- * one list so a work remains sortable the same way wherever it is shown.
- */
+/** 棚と作者・シリーズの作品一覧で選べる並べ替えをそろえる。 */
 export const WORK_SORT_OPTIONS: SortOption[] = [
   { value: "saved:desc", label: "保存日：新しい順" },
   { value: "saved:asc", label: "保存日：古い順" },
@@ -45,7 +38,7 @@ export const RELEVANCE_SORT_OPTION: SortOption = {
 
 export const SEARCH_SORT_OPTIONS: SortOption[] = [RELEVANCE_SORT_OPTION, ...WORK_SORT_OPTIONS];
 
-/** Aggregates of the works under an author or series. */
+/** 作者・シリーズ内の作品を集計した値で並べる。 */
 export const ENTITY_SORT_OPTIONS: SortOption[] = [
   { value: "work_count:desc", label: "作品数：多い順" },
   { value: "work_count:asc", label: "作品数：少ない順" },
