@@ -144,7 +144,7 @@ export function clearReadingPosition(workId: ReadingWorkKey, version: number | n
   }
 }
 
-/** Drops the recorded position for a work, used when it leaves the library. */
+/** 「読みかけから外す」ときに、この端末に記録した作品の全版の位置を消す。 */
 export function forgetReadingPositions(workId: ReadingWorkKey): void {
   const store = storage();
   if (!store) return;
