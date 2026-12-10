@@ -1,9 +1,9 @@
 /**
- * What the studio shows when there is no desktop backend behind it.
+ * ブラウザでテンプレートスタジオを確認するときの見本。
  *
- * The browser preview build has no library and no template directory, so every
- * panel would otherwise be an error state and the screen could not be reviewed
- * or captured at all.
+ * ブラウザには棚とテンプレートのフォルダーが無いため、
+ * 作品と設定の見本を用意し、実際の表示を確かめたり
+ * 撮影したりできるようにする。
  */
 
 import type { TemplateFile, TemplateFileKind, TemplateInfo, TemplatePreview, TemplateSettings } from "@/types/epub";
