@@ -16,10 +16,23 @@ const browserApi = vi.hoisted(() => ({
   goBackEmbeddedBrowser: vi.fn().mockResolvedValue(undefined),
   goForwardEmbeddedBrowser: vi.fn().mockResolvedValue(undefined),
   reloadEmbeddedBrowser: vi.fn().mockResolvedValue(undefined),
-  openStandaloneBrowser: vi.fn().mockResolvedValue(false),
-  closeStandaloneBrowser: vi.fn().mockResolvedValue(true),
-  getStandaloneBrowserUrl: vi.fn().mockResolvedValue(null),
+  openStandaloneBrowser: vi.fn(),
+  closeStandaloneBrowser: vi.fn(),
+  getStandaloneBrowserUrl: vi.fn(),
 }));
+const standaloneUrls = new Map<string, string>();
+
+beforeEach(() => {
+  standaloneUrls.clear();
+  // 大きいウィンドウを開いたあとの定期確認にも、同じウィンドウの URL を返す。
+  browserApi.openStandaloneBrowser.mockImplementation(async (url: string, { source }: { source: string }) => {
+    const reused = standaloneUrls.has(source);
+    standaloneUrls.set(source, url);
+    return reused;
+  });
+  browserApi.closeStandaloneBrowser.mockImplementation(async (source: string) => standaloneUrls.delete(source));
+  browserApi.getStandaloneBrowserUrl.mockImplementation(async (source: string) => standaloneUrls.get(source) ?? null);
+});
 
 const tauriEventHandlers = vi.hoisted(
   () => new Map<string, (event: { payload: unknown }) => void>(),
@@ -67,12 +80,13 @@ describe("SavePage handover to the large window", () => {
     resetSaveDraftsForTest();
     window.location.hash = "#/save/pixiv";
     Object.values(browserApi).forEach((mock) => mock.mockClear());
-    browserApi.getStandaloneBrowserUrl.mockResolvedValue(null);
     tauriEventHandlers.clear();
   });
 
   it("stands the in-app pane down while the large window holds the session", async () => {
     renderSavePage();
+    await waitFor(() => expect(browserApi.getStandaloneBrowserUrl).toHaveBeenCalledTimes(2));
+    browserApi.destroyEmbeddedBrowser.mockClear();
 
     fireEvent.click(await screen.findByRole("button", { name: "大きいウィンドウで開く" }));
 
@@ -148,6 +162,7 @@ describe("SavePage handover to the large window", () => {
     const notifyClosed = tauriEventHandlers.get("standalone-browser-closed");
     expect(notifyClosed).toBeDefined();
     act(() => {
+      standaloneUrls.delete("pixiv");
       notifyClosed?.({ payload: { source: "pixiv", url: latestUrl } });
     });
 
@@ -164,7 +179,7 @@ describe("SavePage handover to the large window", () => {
   });
 
   it("picks the handover back up when the page mounts with the window already open", async () => {
-    browserApi.getStandaloneBrowserUrl.mockResolvedValue("https://www.pixiv.net/novel/show.php?id=1");
+    standaloneUrls.set("pixiv", "https://www.pixiv.net/novel/show.php?id=1");
     renderSavePage();
 
     expect(await screen.findByText("大きいウィンドウで表示中")).toBeInTheDocument();
@@ -211,14 +226,13 @@ describe("returning to the save screen", () => {
     resetSaveDraftsForTest();
     vi.clearAllMocks();
     tauriEventHandlers.clear();
-    browserApi.openStandaloneBrowser.mockResolvedValue(false);
     browserApi.setEmbeddedBrowserBounds.mockResolvedValue(true);
     browserApi.setEmbeddedBrowserVisible.mockResolvedValue(true);
     browserApi.getEmbeddedBrowserUrl.mockResolvedValue("https://www.pixiv.net/");
   });
 
   it("adopts the large window that is still open instead of opening a second one", async () => {
-    browserApi.getStandaloneBrowserUrl.mockResolvedValue("https://www.pixiv.net/users/80000002");
+    standaloneUrls.set("pixiv", "https://www.pixiv.net/users/80000002");
     window.location.hash = "#/save/pixiv";
     renderSavePage();
 
@@ -234,8 +248,7 @@ describe("returning to the save screen", () => {
   it("navigates an existing large window when an in-app link names a new page", async () => {
     const standingUrl = "https://www.pixiv.net/users/80000002";
     const requestedUrl = "https://www.pixiv.net/novel/show.php?id=20394018";
-    browserApi.getStandaloneBrowserUrl.mockResolvedValue(standingUrl);
-    browserApi.openStandaloneBrowser.mockResolvedValue(true);
+    standaloneUrls.set("pixiv", standingUrl);
     window.location.hash = `#/save/pixiv?url=${encodeURIComponent(requestedUrl)}`;
     renderSavePage();
 
@@ -253,7 +266,6 @@ describe("returning to the save screen", () => {
   });
 
   it("opens the in-app browser when no large window is standing", async () => {
-    browserApi.getStandaloneBrowserUrl.mockResolvedValue(null);
     // 埋め込みは枠の寸法が取れないと作らない。jsdom は 0 を返すので与える。
     const originalElementFromPoint = document.elementFromPoint;
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => null });
