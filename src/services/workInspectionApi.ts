@@ -4,6 +4,7 @@ export interface RevisionAsset {
   key: string;
   kind: string;
   label: string;
+  /** 比較用の取得元の指紋。取得元が不明なら空文字。 */
   source: string;
   localPath: string | null;
   available: boolean | null;
