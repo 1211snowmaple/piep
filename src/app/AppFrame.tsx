@@ -49,32 +49,19 @@ function PiepBrand({ collapsed = false, onClick }: { collapsed?: boolean; onClic
 }
 
 /**
- * How long to keep trying after the screen last changed height.
- *
- * A fixed budget is the wrong shape: half a second was not enough for a library
- * that fetches its rows over IPC, and any figure large enough for a slow machine
- * spends most of itself waiting on a screen that finished instantly. So the
- * clock restarts every time the content grows, and the cap below is only there
- * to stop something that never settles from holding the position forever.
+ * IPC で一覧を読み込む速さは画面ごとに違う。高さが変わるたびに安定を待ち直し、
+ * 伸び続ける画面でも復元が終わるように全体の待ち時間に上限を設ける。
  */
 const RESTORE_QUIET_MS = 700;
 const RESTORE_MAX_MS = 6000;
 
-/** How long the offset has to survive the screen filling in to count as settled. */
+/** 画面が埋まる途中で一度だけ位置が合うことがあるため、数フレーム続けて確かめる。 */
 const RESTORE_STABLE_FRAMES = 5;
 
 /**
- * Puts each screen back where it was left.
- *
- * A new destination opens at the top, but going back has to return you to the
- * row you came from - being dropped at the top of a two thousand item library
- * every time you close a work makes the back button useless. Rewriting the
- * query string, which is what a tab or a filter does, must not move the page at
- * all.
- *
- * Positions belong to history entries rather than to addresses. Two visits to
- * the library are two places the reader was standing, and keying by path meant
- * whichever they left last decided where both of them resumed.
+ * 戻るときに元の一覧の行へ戻せるよう、位置を履歴の項目ごとに覚える。
+ * 同じアドレスを別々に開いた履歴も、それぞれの位置を持つ。
+ * タブや絞り込みでクエリだけを書き換える場合は、画面の位置を保つ。
  */
 function useScrollRestoration(
   ref: React.RefObject<HTMLElement | null>,
@@ -92,8 +79,7 @@ function useScrollRestoration(
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    // A restore scrolls too, and its intermediate offsets are not where anybody
-    // chose to be - recording them overwrites the position being restored.
+    // 復元途中のスクロールを記録すると、復元先として覚えていた位置を上書きしてしまう。
     const remember = () => { if (!restoring.current) positions.current.set(currentIndex.current, element.scrollTop); };
     element.addEventListener("scroll", remember, { passive: true });
     return () => {
@@ -102,60 +88,39 @@ function useScrollRestoration(
     };
   }, [ref]);
 
-  // Deliberately a layout effect. Replacing one screen with another changes the
-  // height of the document, and the browser clamps the scroll position to fit
-  // and raises a scroll event for having done so. A passive effect runs after
-  // that has already happened, so the clamped offset was filed under the entry
-  // being left - overwriting the position that entry existed to remember.
+  // 画面が縮んでブラウザーがスクロール位置を補正する前に、記録先を新しい履歴に切り替える。
+  // 後から切り替えると、補正で生じたイベントが移動元で覚えた位置を上書きする。
   useLayoutEffect(() => {
     const samePathname = previousPathname.current === pathname;
     previousPathname.current = pathname;
     currentIndex.current = historyIndex;
     const element = ref.current;
     if (!element) return;
-    // An explicit policy describes the user's operation, not merely its URL.
-    // Opening another library shelf is a same-path push but a new listing; a
-    // numbered page is also a same-path push but preserves its page context and
-    // lets the listing place the new rows itself.
+    // 同じパスで履歴を足す場合でも、別の棚を開く操作は新しい一覧へ進む。
+    // ページ番号で移る操作では文脈を保ち、行の位置は一覧に任せる。
     if (navigationType !== "pop" && navigationScroll === "preserve") {
       if (navigationType === "push") positions.current.set(historyIndex, element.scrollTop);
       return;
     }
-    // Query-string replacements are in-place edits to one screen. A route
-    // replacement is still a different destination and must start at its top.
+    // クエリだけの置き換えは同じ画面の操作。別の画面への置き換えは先頭から始める。
     if (navigationScroll !== "top" && navigationType === "replace" && samePathname) return;
-    // A push that only rewrote the query string - the next page of a listing,
-    // another tab - is still the same screen, and the screen itself knows which
-    // part of it the reader just asked for. Forcing the top here scrolled past
-    // the author profile they were paging through underneath.
+    // 一覧の次のページやタブへの移動では、画面が移動先を決める。
+    // ここで先頭へ戻すと、作者ページで一覧をめくるたびにプロフィールまで戻る。
     if (navigationScroll !== "top" && navigationType === "push" && samePathname) {
-      // The new history entry begins wherever this same screen is standing.
-      // Without seeding it, Back followed by Forward treats an untouched page
-      // or tab entry as unknown and restores it to zero.
+      // ここで位置を記録しておくと、スクロールせず戻ってから進んでも同じ位置に戻れる。
       positions.current.set(historyIndex, element.scrollTop);
       return;
     }
     if (navigationType === "push" || navigationType === "replace") {
-      // Going back and then pushing discards the forward branch, but its numeric
-      // index is reused. Do not let the screen that used to occupy that slot
-      // donate its scroll position to the new destination. A pathname-changing
-      // replace has the same identity rule: the old screen no longer exists.
+      // 戻ってから別の画面へ進むと、捨てた履歴の番号が再利用される。
+      // パスを変える置き換えでも、前にその番号だった画面の位置を引き継がない。
       positions.current.set(historyIndex, 0);
     }
     const target = navigationType === "pop" ? positions.current.get(historyIndex) ?? 0 : 0;
-    // The screen it is restoring into is still fetching and measuring its rows.
-    // Each time it grows the offset has to be reapplied, and each time it is
-    // briefly short the browser clamps the offset away and reports that as a
-    // scroll - so recording stays off for the whole window, not just until the
-    // first successful attempt. Stopping at the first match was enough to lose
-    // the position to a virtualised list that finished measuring one frame
-    // later, which is what a large library does every time.
-    //
-    // Zero needs the same treatment. A virtual list mounting for the destination
-    // reads the scroll container before its rows have settled; if the outgoing
-    // author page was at the bottom, it can reapply that old offset just after a
-    // one-shot scroll-to-top. That is how an author's bottom leaked into the
-    // library entry even though the two history indexes were different.
+    // 行を取得・測定している間は、最初に位置が合った後も高さに応じた補正が起きる。
+    // 高さが安定するまで位置の復元を繰り返し、補正のイベントは記録しない。
+    // 先頭へ移動する場合も同じ。仮想一覧の測定で、前の作者ページの末尾位置が
+    // 一度のスクロールの直後に書き戻されることがある。
     restoring.current = true;
     let frame = 0;
     let held = 0;
@@ -173,8 +138,7 @@ function useScrollRestoration(
       const now = performance.now();
       if (element.scrollHeight !== height) { height = element.scrollHeight; quietSince = now; }
       held = Math.abs(element.scrollTop - target) <= 1 ? held + 1 : 0;
-      // Settled: the offset has survived several frames and the screen has
-      // stopped growing under it.
+      // 位置が数フレーム保たれ、画面の高さも変わらなくなったら復元を終える。
       const settled = held >= RESTORE_STABLE_FRAMES && now - quietSince >= RESTORE_QUIET_MS;
       if (settled || now >= limit) {
         stop();
@@ -182,15 +146,10 @@ function useScrollRestoration(
       }
       frame = requestAnimationFrame(apply);
     };
-    // Scrolling by hand outranks the restore: being dragged back to where you
-    // were while trying to leave is worse than losing the position.
-    // Listen at the window, not only inside the scroller. After pressing Back,
-    // keyboard focus remains on the header button; PageDown from there still
-    // scrolls the main pane, but its keydown never bubbles through that pane.
+    // 利用者がスクロールを始めたら復元を止める。「戻る」ボタンにフォーカスが
+    // 残っているときの PageDown も拾えるよう、入力は窓全体で受け取る。
     stopListening = listenForScrollIntent(element, stop);
-    // The first attempt is made now rather than a frame from now, so a window
-    // that is not painting - minimised, in the background - still lands the
-    // position it already has the height for.
+    // 最小化などで次の描画が止まっても、今の高さで動かせる位置まではすぐに復元する。
     apply();
     return stop;
   }, [historyIndex, navigationId, navigationScroll, navigationType, pathname, ref]);
@@ -226,11 +185,7 @@ function Navigation({ railed, onNavigate }: { railed: boolean; onNavigate?: () =
 
 
 /**
- * Says so when the app is catching its own search index up.
- *
- * Background work that nobody can see is indistinguishable from a slow app, and
- * search results are incomplete until it finishes - so this states both the
- * fact and the progress, and stays out of the way otherwise.
+ * 検索結果が揃う前は、索引更新の進捗を表示して結果が一部であることを知らせる。
  */
 function IndexingIndicator() {
   const navigate = useAppNavigate();
@@ -260,11 +215,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const navigate = useAppNavigate();
   const location = useAppRouter();
   const [mobileOpened, mobile] = useDisclosure(false);
-  // Read on the first render, or the sidebar opens wide and snaps to the rail.
+  // 最初の描画で設定を読むと、広いサイドバーを描いてから幅を縮めずに済む。
   const [railed, setRailed] = useLocalStorage({ key: "piep.nav-railed", defaultValue: false, getInitialValueInEffect: false });
-  // Below the breakpoint the navbar is an overlay drawer, where a 62px rail
-  // would just be a broken-looking sliver, so the preference only applies to
-  // the docked sidebar.
+  // 狭い窓ではナビゲーションを重ねて開くので、幅を縮める設定は固定表示のときだけ使う。
   const wideEnoughToRail = useMediaQuery("(min-width: 62em)", true);
   const effectiveRailed = railed && wideEnoughToRail;
   const navbarWidth = effectiveRailed ? RAIL_WIDTH : NAVBAR_WIDTH;
@@ -334,8 +287,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
         navbar={{ width: navbarWidth, breakpoint: "md", collapsed: { mobile: !mobileOpened } }}
         padding={0}
         className="app-shell"
-        // Elements pinned over the content (the selection bar, the reader's
-        // pager) centre themselves against this, so it has to follow the rail.
+        // 選択操作列や読書のページ送りは、この幅を基準に本文領域の中央へ置く。
         style={{ "--piep-sidebar-width": `${navbarWidth}px` } as React.CSSProperties}
       >
         <AppShell.Header className="app-header">
