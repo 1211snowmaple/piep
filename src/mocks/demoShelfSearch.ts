@@ -67,7 +67,7 @@ function matchesFilter(work: ShelfEntry, filter: ShelfFilter) {
 
 const fold = (value: string) => value.toLocaleLowerCase("ja-JP");
 
-export function demoMatchesKey(provider: string, key: string | null | undefined, match: ShelfEntityKey | null | undefined) {
+function demoMatchesKey(provider: string, key: string | null | undefined, match: ShelfEntityKey | null | undefined) {
   return !match || ((!match.provider || match.provider === provider) && match.key === key);
 }
 
