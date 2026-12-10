@@ -24,22 +24,37 @@ pub(super) struct StagedWrite {
 
 impl StagedWrite {
     pub(super) fn new(target: &Path, content: &[u8]) -> Result<Self, String> {
-        Self::stage(target, |file| file.write_all(content))
+        Self::stage(target, OpenOptions::new(), |file| file.write_all(content))
+    }
+
+    pub(super) fn new_private(target: &Path, content: &[u8]) -> Result<Self, String> {
+        let options = OpenOptions::new();
+        #[cfg(unix)]
+        let options = {
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut options = options;
+            options.mode(0o600);
+            options
+        };
+        Self::stage(target, options, |file| file.write_all(content))
     }
 
     pub(super) fn copy_from(target: &Path, source: &Path) -> Result<Self, String> {
         let mut source = File::open(source)
             .map_err(|error| format!("{} を開けません: {error}", source.display()))?;
-        Self::stage(target, |file| std::io::copy(&mut source, file).map(|_| ()))
+        Self::stage(target, OpenOptions::new(), |file| {
+            std::io::copy(&mut source, file).map(|_| ())
+        })
     }
 
     fn stage(
         target: &Path,
+        mut options: OpenOptions,
         write: impl FnOnce(&mut File) -> std::io::Result<()>,
     ) -> Result<Self, String> {
         let temporary = parent(target).join(format!(".{}.part", Uuid::now_v7()));
         let write_error = |error| format!("{} を書けません: {error}", target.display());
-        let mut file = OpenOptions::new()
+        let mut file = options
             .create_new(true)
             .write(true)
             .open(&temporary)
