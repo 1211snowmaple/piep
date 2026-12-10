@@ -7,6 +7,7 @@
 
 use super::device_db::{DeviceDb, records_error};
 use super::shelf::ShelfScope;
+use super::shelf_reading::ReadingKeys;
 use super::*;
 use rusqlite::OptionalExtension;
 use uuid::Uuid;
@@ -190,6 +191,69 @@ fn shelf_by_status(
     rows.collect::<Result<Vec<_>, _>>().map_err(records_error)
 }
 
+fn synced_shelf_by_status(
+    tx: &rusqlite::Transaction<'_>,
+    scope: &ReadingScope,
+    keys: &ReadingKeys,
+    limit: i64,
+    finished: bool,
+) -> Result<Vec<LocalReading>, ClientError> {
+    // 棚で確定した読了・消去を一覧に当てる。端末自身の位置と未送信の読書は端末側を使う。
+    // 読了は同じ本文に限る。別の端末の位置の割合は、端末内の画面全体の割合に流用しない。
+    let mut query = tx
+        .prepare(
+            "WITH position AS (
+                SELECT local.*,
+                    CASE WHEN pending.work IS NULL
+                         AND json_extract(remote.data, '$.mine')=0
+                         AND json_extract(remote.data, '$.updatedAt')>local.read_at
+                         THEN remote.data END AS received
+                FROM readings local
+                LEFT JOIN shelf_positions remote ON remote.scope=?3 AND remote.work=local.work_id
+                LEFT JOIN shelf_pending pending ON pending.scope=?4 AND pending.work=local.work_id
+                WHERE local.library_id=?1 AND local.subject_id=?2 AND local.work IS NOT NULL
+                  AND (local.shelved=1 OR json_extract(remote.data, '$.finished')=1)
+             ), status AS (
+                SELECT *,
+                    CASE
+                        WHEN received IS NULL THEN NULL
+                        WHEN json_extract(received, '$.finished')=0
+                             AND json_extract(received, '$.location') IS NULL THEN 0
+                        WHEN json_extract(received, '$.finished')=1
+                             AND json_extract(received, '$.location.viewKind')=
+                                 CASE WHEN edit_id IS NULL THEN 'snapshot' ELSE 'edit' END
+                             AND json_extract(received, '$.location.viewId')=coalesce(edit_id, snapshot_id)
+                             THEN 1
+                    END AS synced_finished
+                FROM position
+             )
+             SELECT library_id, subject_id, work_id, snapshot_id, edit_id, page, position,
+                 CASE WHEN synced_finished=1 THEN 1.0 ELSE progress END AS progress,
+                 coalesce(synced_finished, finished) AS finished, 1 AS shelved,
+                 CASE WHEN synced_finished=1 THEN json_extract(received, '$.updatedAt')
+                     ELSE read_at END AS read_at, work
+             FROM status
+             WHERE coalesce(synced_finished, shelved)=1
+                 AND coalesce(synced_finished, finished)=?5
+             ORDER BY read_at DESC LIMIT ?6",
+        )
+        .map_err(records_error)?;
+    let rows = query
+        .query_map(
+            rusqlite::params![
+                scope.library_id,
+                scope.subject_id,
+                keys.epoch,
+                keys.owner,
+                finished,
+                limit.clamp(1, MAX_SHELF)
+            ],
+            row_to_reading,
+        )
+        .map_err(records_error)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(records_error)
+}
+
 /// この作品の、端末での記録を返す。
 #[tauri::command]
 pub async fn reading_local_get(
@@ -216,14 +280,27 @@ pub async fn reading_local_put(
 #[tauri::command]
 pub async fn reading_local_shelf(
     db: State<'_, Arc<DeviceDb>>,
+    pc: State<'_, PcClientState>,
     scope: ReadingScope,
     limit: i64,
     finished: Option<bool>,
+    synced_scope: Option<ShelfScope>,
 ) -> Result<Vec<LocalReading>, ClientError> {
     if !scope.valid() {
         return Err(ClientError::remote());
     }
-    db.transaction(|tx| shelf_by_status(tx, &scope, limit, finished.unwrap_or(false)))
+    let finished = finished.unwrap_or(false);
+    if let Some(current) = synced_scope {
+        if ReadingScope::from(current) != scope {
+            return Err(ClientError::remote());
+        }
+        return pc.with_shelf_scope(current, || {
+            db.transaction(|tx| {
+                synced_shelf_by_status(tx, &scope, &ReadingKeys::new(current), limit, finished)
+            })
+        });
+    }
+    db.transaction(|tx| shelf_by_status(tx, &scope, limit, finished))
 }
 
 #[cfg(test)]
@@ -325,6 +402,69 @@ mod tests {
             .unwrap();
         assert_eq!(finished.len(), 1);
         assert_eq!(finished[0].key.work_id, id(3));
+    }
+
+    #[test]
+    fn the_shelf_applies_remote_finishing_and_clearing_to_known_works() {
+        let db = DeviceDb::in_memory();
+        let scope = reading(1, 10).key.scope;
+        let owner = format!("{}/{}", scope.library_id, scope.subject_id);
+        let keys = ReadingKeys {
+            epoch: format!("{owner}/{}", id(15)),
+            owner,
+        };
+        let view = |view_id| serde_json::json!({ "viewKind": "snapshot", "viewId": view_id });
+        db.transaction(|tx| {
+            for (index, location, finished, mine, updated_at) in [
+                (1, view(id(12)), true, false, 20),
+                (2, serde_json::Value::Null, false, false, 20),
+                (3, view(id(12)), true, false, 20),
+                (4, view(id(13)), true, false, 20),
+                (5, view(id(12)), true, true, 20),
+                (6, view(id(12)), true, false, 9),
+            ] {
+                let local = reading(index, 10);
+                put(tx, &local)?;
+                let data = serde_json::json!({
+                    "finished": finished, "mine": mine, "updatedAt": updated_at, "location": location,
+                });
+                tx.execute(
+                    "INSERT INTO shelf_positions VALUES (?1, ?2, ?3)",
+                    rusqlite::params![keys.epoch, local.key.work_id, data.to_string()],
+                )
+                .map_err(records_error)?;
+            }
+            tx.execute(
+                "INSERT INTO shelf_pending VALUES (?1, ?2, '{}')",
+                [&keys.owner, &id(3)],
+            )
+            .map_err(records_error)?;
+            Ok(())
+        })
+        .unwrap();
+        let finished = db
+            .transaction(|tx| synced_shelf_by_status(tx, &scope, &keys, 10, true))
+            .unwrap();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(
+            (&finished[0].key.work_id, finished[0].progress),
+            (&id(1), 1.0)
+        );
+        let mut reading_ids: Vec<_> = db
+            .transaction(|tx| synced_shelf_by_status(tx, &scope, &keys, 10, false))
+            .unwrap()
+            .into_iter()
+            .map(|row| row.key.work_id)
+            .collect();
+        reading_ids.sort();
+        assert_eq!(reading_ids, [id(3), id(4), id(5), id(6)]);
+        for index in [1, 2] {
+            let original = reading(index, 10);
+            assert_eq!(
+                db.transaction(|tx| get(tx, &original.key)).unwrap(),
+                Some(original)
+            );
+        }
     }
 
     #[test]
