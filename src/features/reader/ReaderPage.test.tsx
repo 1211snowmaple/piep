@@ -25,7 +25,6 @@ const api = vi.hoisted(() => ({
   shelfRenderPdfPage: vi.fn(),
   shelfReadingPosition: vi.fn(),
   shelfSetReadingPosition: vi.fn(),
-  shelfClearReadingPositions: vi.fn(),
 }));
 vi.mock("@/services/shelfApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/shelfApi")>();
@@ -331,9 +330,8 @@ describe("ReaderPage library works", () => {
     api.shelfOutline.mockResolvedValue([]);
     api.shelfSearchContent.mockResolvedValue([]);
     api.shelfNeighbors.mockResolvedValue([]);
-    api.shelfReadingPosition.mockResolvedValue(null);
-    api.shelfSetReadingPosition.mockResolvedValue(undefined);
-    api.shelfClearReadingPositions.mockResolvedValue(1);
+    api.shelfReadingPosition.mockResolvedValue({ generation: "0", position: null });
+    api.shelfSetReadingPosition.mockResolvedValue("1");
   });
 
   it("reads the body, images and outline from the shelf and opens the shelf editor", async () => {
@@ -365,7 +363,7 @@ describe("ReaderPage library works", () => {
   });
 
   it("端末内に位置がなければ同じ端末が棚に書いたページから開く", async () => {
-    api.shelfReadingPosition.mockResolvedValue({ page: 2, ratio: 0.3, finished: false, mine: true, updatedAt: 1 });
+    api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 2, ratio: 0.3, finished: false, mine: true, updatedAt: 1 } });
     api.shelfContent.mockImplementation(async (_work: string, _snapshot: string | null, page: number) => ({
       page,
       pageCount: 2,
@@ -517,22 +515,36 @@ describe("ReaderPage library works", () => {
       await scrollTo(viewport, 1);
       view.unmount();
       expect(readReadingPosition(WORK, null)).toBeNull();
-      await waitFor(() => expect(api.shelfClearReadingPositions).toHaveBeenCalledWith([WORK]));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, false, "1"));
       // 先頭にいるあいだ動かしても、消しに行くのは一度だけ。
-      expect(api.shelfClearReadingPositions).toHaveBeenCalledTimes(1);
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(2);
+    });
+
+    it("棚で位置が変わった場合に読み始めの世代を送り、その後の消去を送らない", async () => {
+      const openedGeneration = "9007199254740993";
+      api.shelfReadingPosition.mockResolvedValue({ generation: openedGeneration, position: null });
+      api.shelfSetReadingPosition.mockRejectedValueOnce("読書位置が競合しました");
+      const { view, viewport } = await openViewport();
+      await scrollTo(viewport, 300);
+      await waitFor(() => expect(api.shelfSetReadingPosition)
+        .toHaveBeenCalledWith(WORK, null, 1, expect.any(Number), false, openedGeneration));
+      expect(readReadingPosition(WORK, null)).toMatchObject({ top: 300 });
+      await scrollTo(viewport, 0);
+      view.unmount();
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
     });
 
     it("keeps a finished work finished when it is reopened and closed at the start", async () => {
-      api.shelfReadingPosition.mockResolvedValue({ page: 1, ratio: 1, finished: true, mine: true, updatedAt: 1 });
+      api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 1, finished: true, mine: true, updatedAt: 1 } });
+      api.shelfSetReadingPosition.mockResolvedValueOnce("2");
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
       // 読み返すと、いったん読みかけとして書く。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false, "1"));
       await scrollTo(viewport, 0);
       view.unmount();
       // 先頭に戻って閉じたら、読みかけを消すのでなく読了に戻す。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true));
-      expect(api.shelfClearReadingPositions).not.toHaveBeenCalled();
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true, "2"));
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
   });

@@ -18,7 +18,7 @@ use crate::library_search::{parse_query, SearchDecoration, SearchMatch, SearchPa
 use crate::library_view::{MediaView, RenderedDocument, VersionView};
 use crate::models::{ReaderOutlineEntry, ReaderSearchHit};
 use piep_mobile_api::MobileEntitySort;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -406,14 +406,20 @@ fn location_scope(location: &crate::library::ReadingLocation) -> ResourceScope {
     }
 }
 
-/// 読書位置。`snapshot` を省くと今読む本文。その本文の位置でなければ
-/// （別の版・編集で読んでいた、ページの位置でない）返さない。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfReadingState {
+    generation: String,
+    position: Option<ShelfReading>,
+}
+
+/// 読書位置と世代。別の版・編集の位置は表示せず、書き込みの照合に使う世代は返す。
 #[tauri::command]
 pub async fn shelf_reading_position(
     state: State<'_, Arc<Shelf>>,
     work: LibraryId,
     snapshot: Option<LibraryId>,
-) -> Result<Option<ShelfReading>, String> {
+) -> Result<ShelfReadingState, String> {
     let state = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
         let library = state.library()?;
@@ -421,83 +427,106 @@ pub async fn shelf_reading_position(
         let position = library
             .reading_position(work, library.id)
             .map_err(|e| e.to_string())?;
-        let Some(location) = &position.location else {
-            return Ok(None);
-        };
-        if location_scope(location) != scope_of(&card, snapshot) {
-            return Ok(None);
-        }
-        let anchor = match location {
-            crate::library::ReadingLocation::Source { anchor, .. }
-            | crate::library::ReadingLocation::Edit { anchor, .. } => anchor,
-        };
-        let crate::library::ReadingAnchor::Page { page, ratio_ppm } = anchor else {
-            return Ok(None);
-        };
-        Ok(Some(ShelfReading {
-            page: page + 1,
-            ratio: f64::from(*ratio_ppm) / f64::from(crate::library::PAGE_RATIO_SCALE),
-            finished: position.finished,
-            mine: position.device == Some(desktop_device(&library)),
-            updated_at: position.updated_at.unwrap_or(0),
-        }))
+        let scope = scope_of(&card, snapshot);
+        let progress = position
+            .location
+            .as_ref()
+            .filter(|location| location_scope(location) == scope)
+            .and_then(|location| {
+                let anchor = match location {
+                    crate::library::ReadingLocation::Source { anchor, .. }
+                    | crate::library::ReadingLocation::Edit { anchor, .. } => anchor,
+                };
+                let crate::library::ReadingAnchor::Page { page, ratio_ppm } = anchor else {
+                    return None;
+                };
+                Some(ShelfReading {
+                    page: page + 1,
+                    ratio: f64::from(*ratio_ppm) / f64::from(crate::library::PAGE_RATIO_SCALE),
+                    finished: position.finished,
+                    mine: position.device == Some(desktop_device(&library)),
+                    updated_at: position.updated_at.unwrap_or(0),
+                })
+            });
+        Ok(ShelfReadingState {
+            generation: position.generation.to_string(),
+            position: progress,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// 読書位置を書く。ページは 1 から、割合は 0〜1。`snapshot` を省くと
-/// 今読む本文。読み終えたら `finished`（読みかけの棚から降りる）。
-#[tauri::command]
-pub async fn shelf_set_reading_position(
-    state: State<'_, Arc<Shelf>>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShelfReadingChange {
     request: LibraryId,
     work: LibraryId,
     snapshot: Option<LibraryId>,
-    page: u64,
+    page: Option<u64>,
     ratio: f64,
     finished: bool,
-) -> Result<(), String> {
+    /// 読む画面が位置を読んだとき、またはその画面が最後に書いたときの世代。
+    expected: String,
+}
+
+/// 読書位置を書く。ページを省いた更新は位置を消す。成功した更新の世代を返す。
+#[tauri::command]
+pub async fn shelf_set_reading_position(
+    state: State<'_, Arc<Shelf>>,
+    change: ShelfReadingChange,
+) -> Result<String, String> {
     let state = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
+        let ShelfReadingChange {
+            request,
+            work,
+            snapshot,
+            page,
+            ratio,
+            finished,
+            expected,
+        } = change;
+        let expected: i64 = expected.parse().map_err(|_| "読書位置の世代が不正です")?;
         let library = state.library()?;
-        if page == 0 || !(0.0..=1.0).contains(&ratio) {
-            return Err("読書位置が不正です".to_string());
-        }
         let card = library.work_card(work).map_err(|e| e.to_string())?;
-        let anchor = crate::library::ReadingAnchor::Page {
-            page: page - 1,
-            ratio_ppm: (ratio * f64::from(crate::library::PAGE_RATIO_SCALE)).round() as u32,
-        };
-        let scope = scope_of(&card, snapshot);
-        // 読む画面が組んだページ数で確かめる。開いている本文は覚えてあるので組み直さない。
-        let pages = state
-            .document(&library, work, scope, &card.provider)?
-            .page_count();
-        let location = match scope {
-            ResourceScope::Snapshot(snapshot) => {
-                crate::library::ReadingLocation::Source { snapshot, anchor }
+        let (location, reader_pages) = if let Some(page) = page {
+            if page == 0 || !(0.0..=1.0).contains(&ratio) {
+                return Err("読書位置が不正です".to_string());
             }
-            ResourceScope::Edit(edit) => crate::library::ReadingLocation::Edit { edit, anchor },
+            let anchor = crate::library::ReadingAnchor::Page {
+                page: page - 1,
+                ratio_ppm: (ratio * f64::from(crate::library::PAGE_RATIO_SCALE)).round() as u32,
+            };
+            let scope = scope_of(&card, snapshot);
+            // 開いている本文を使い、読む画面が組んだページ数で確かめる。
+            let pages = state
+                .document(&library, work, scope, &card.provider)?
+                .page_count();
+            let location = match scope {
+                ResourceScope::Snapshot(snapshot) => {
+                    crate::library::ReadingLocation::Source { snapshot, anchor }
+                }
+                ResourceScope::Edit(edit) => crate::library::ReadingLocation::Edit { edit, anchor },
+            };
+            (Some(location), Some(pages))
+        } else {
+            (None, None)
         };
-        let expected = library
-            .reading_position(work, library.id)
-            .map_err(|e| e.to_string())?
-            .generation;
-        library
+        let position = library
             .set_reading_position(crate::library::ReadingUpdate {
                 request,
                 work,
                 user: library.id,
                 device: desktop_device(&library),
                 expected,
-                location: Some(location),
+                location,
                 finished,
-                reader_pages: Some(pages),
+                reader_pages,
             })
             .map_err(|e| e.to_string())?;
         state.forget_derived();
-        Ok(())
+        Ok(position.generation.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
