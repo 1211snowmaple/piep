@@ -6,15 +6,9 @@ import { formatNumber } from "@/lib/format";
 import { MAX_NUMBERED_OFFSET } from "@shared/mobileApi";
 
 /**
- * How the reader wants long listings to advance.
- *
- * `pages` is only offered where it can be honoured. Relevance results are
- * walked with a score cursor, which has no nth page, so a search ranked by
- * relevance stays on scrolling however this is set - and says so rather than
- * showing page numbers that would land somewhere else.
- *
- * Scrolling still keeps its button, so there is no separate "button only" mode
- * to choose: it was the same screen with one behaviour removed.
+ * 長い一覧の読み進め方。関連度順は点数を境に続きを引くため、ページ番号を
+ * 指定できない。ページ送りを選んでいても、自動読み込みを使うと案内する。
+ * 自動読み込みでも次を手動で出すボタンは使える。
  */
 export type PagingMode = "auto" | "pages";
 
@@ -47,23 +41,18 @@ export const PAGING_SCOPES: { value: PagingScope; label: string }[] = [
 const STORAGE_KEY = "piep.paging-mode";
 const PAGE_SIZE_KEY = "piep.page-size";
 
-/** The sizes the settings screen offers. Any size in range is honoured. */
+/** 設定画面に並べる件数。許せる範囲は別に定める。 */
 export const PAGE_SIZE_OPTIONS = [20, 40, 60, 100] as const;
 export const DEFAULT_PAGE_SIZE = 20;
 
 /**
- * Read on the first render, not a tick later.
- *
- * The default is to report the fallback until an effect has run, which is meant
- * for server rendering and is actively harmful here: for one render the app
- * believes the reader is on scrolling mode when they are not. That falsehood
- * was enough to delete `?page=2` from the address on every mount - so returning
- * from a work opened on page two landed on page one - and to make a freshly
- * opened author screen scroll as though the page had just been turned.
+ * 設定は最初の描画で読む。後から読むと一度だけ自動読み込みとして描画され、
+ * `?page=2` が消えて作品から戻っても一ページ目に戻ってしまう。
+ * 開いたばかりの作者画面も、ページをめくったかのように動いていた。
  */
 const READ_ON_FIRST_RENDER = { getInitialValueInEffect: false } as const;
 
-/** What the backend will honour, whatever the settings screen chooses to offer. */
+/** 保存された設定を棚の一覧処理へ渡せる範囲。 */
 const MIN_PAGE_SIZE = 5;
 const MAX_PAGE_SIZE = 200;
 
@@ -78,13 +67,13 @@ export function maxDirectNumberedPage(pageSize: number): number {
 interface NormalizedNumberedPage {
   page: number;
   maxPage: number;
-  /** The URL asked for a valid positive page beyond the direct-jump budget. */
+  /** URL のページ番号が、直接移動できる上限を超えた。 */
   exceededLimit: boolean;
-  /** Canonical URL value. Page one is represented by an absent parameter. */
+  /** URL に入れる値。一ページ目は項目を省く。 */
   urlValue: string | null;
 }
 
-/** Parses the URL strictly and caps it before it can become a backend OFFSET. */
+/** URL のページ番号を検査し、棚へ渡す OFFSET が上限を超えないようにする。 */
 export function normalizeNumberedPage(raw: string | null, pageSize: number): NormalizedNumberedPage {
   const maxPage = maxDirectNumberedPage(pageSize);
   const digitsOnly = raw !== null && /^\d+$/.test(raw);
@@ -99,11 +88,8 @@ export function normalizeNumberedPage(raw: string | null, pageSize: number): Nor
 }
 
 /**
- * Canonicalizes `?page=` and remembers when a deep link had to be bounded.
- *
- * The remembered flag intentionally survives the replace-navigation that this
- * hook performs. Otherwise the explanation would be rendered for one frame,
- * disappear with the invalid URL, and leave the reader on an unexpected page.
+ * `?page=` を整え、リンクの番号を上限に丸めたことを覚えておく。
+ * URL を置き換えても案内を残す。一瞬で消えると、別のページが開いた理由が伝わらない。
  */
 export function useBoundedNumberedPage(
   enabled: boolean,
@@ -118,8 +104,7 @@ export function useBoundedNumberedPage(
   const normalizationTarget = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
-    // This is the navigation caused by the previous pass. Preserve its notice;
-    // a genuinely new, already-valid URL clears it below.
+    // 直前にここで直した URL なら案内を残す。別の有効な URL に来たら下で消す。
     if (normalizationTarget.current !== undefined && raw === normalizationTarget.current) {
       normalizationTarget.current = undefined;
       return;
@@ -140,10 +125,8 @@ export function useBoundedNumberedPage(
 
 export function usePageSize(): [number, (size: number) => void] {
   const [stored, setStored] = useLocalStorage<unknown>({ key: PAGE_SIZE_KEY, defaultValue: DEFAULT_PAGE_SIZE, ...READ_ON_FIRST_RENDER });
-  // Any usable size is accepted, not only the four the settings screen offers:
-  // the list there is a set of sensible choices, not the definition of what is
-  // valid, and rejecting anything else turned a hand-set value into a silent
-  // reset to twenty.
+  // 設定画面に並ぶ件数は選びやすい候補。許せる範囲の数を受け付け、
+  // 画面にない値を手で指定しても黙って二十件に戻さない。
   const size = typeof stored === "number" && Number.isSafeInteger(stored) && stored >= MIN_PAGE_SIZE && stored <= MAX_PAGE_SIZE
     ? stored
     : DEFAULT_PAGE_SIZE;
@@ -151,8 +134,7 @@ export function usePageSize(): [number, (size: number) => void] {
 }
 
 function readMode(stored: unknown): PagingMode {
-  // "manual" was a third mode that only turned scrolling off; anyone left on it
-  // gets scrolling back, which still has its button.
+  // 旧設定の `manual` は自動読み込みに戻す。次を出すボタンは引き続き使える。
   return stored === "pages" ? "pages" : "auto";
 }
 
@@ -200,12 +182,8 @@ export function usePagingMode(scope: PagingScope): [PagingMode, (mode: PagingMod
 }
 
 /**
- * Switches how a listing advances, beside the count it changes.
- *
- * A toggle rather than a menu: there are two states and the one in force should
- * be visible without opening anything. It also has to be here, at the top - the
- * same switch under the pager is unreachable while scrolling keeps extending
- * the list, which left the settings screen as the only way back out.
+ * 件数の横に切り替えを置き、二つの読み込み方のどちらかを開かずに見分けられるようにする。
+ * 一覧の下に置くと、行が次々に増えて切り替えまでたどり着けない。
  */
 export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; size?: "xs" | "sm" }) {
   const [mode, setMode] = usePagingMode(scope);
@@ -239,41 +217,38 @@ interface ListPagerProps {
   scope: PagingScope;
   hasNext: boolean;
   loading: boolean;
-  /** How many items are on screen now. */
+  /** 読み込み済みの件数。 */
   loaded: number;
-  /** How many there are in total, when that is known. */
+  /** 確認できている総件数。 */
   total: number | null;
   onLoad: () => void;
-  /** Replaces the normal completion text when loading stopped at a safety limit. */
+  /** 上限で読み込みを止めた場合に出す案内。 */
   endMessage?: string;
   unit?: string;
-  /** Present when the listing can jump to a numbered page. */
+  /** ページ番号で移動できる一覧だけに渡す。 */
   pages?: {
-    /** One-based. */
+    /** 一ページ目を 1 とする。 */
     current: number;
     size: number;
     onGoTo: (page: number) => void;
-    /** Highest page that may be translated to an OFFSET query. */
+    /** OFFSET を使って直接移動できる最後のページ。 */
     maxDirectPage?: number;
-    /** A pasted/deep-linked page was normalized to the direct-jump limit. */
+    /** リンクのページ番号を直接移動の上限に丸めた。 */
     limitNotice?: boolean;
-    /** Why numbers are unavailable right now, if they are. */
+    /** ページ番号を使えない場合に知らせる理由。 */
     unavailableReason?: string | null;
   };
 }
 
 /**
- * Page numbers around the current one, with gaps marked.
- *
- * `slots` is how many numbers actually fit: a wide window should show a usable
- * run of pages rather than the same three it would show on a narrow one.
+ * 現在のページ前後の番号と、省いた範囲の印を並べる。
+ * `slots` は枠の幅に入る数。窓が広ければ行き先を多く見せる。
  */
 export function pageWindow(current: number, last: number, slots: number): (number | "gap")[] {
   const budget = Math.max(5, Math.min(slots, last));
   if (last <= budget) return Array.from({ length: last }, (_, index) => index + 1);
 
-  // The first and last page are always reachable; the rest of the budget is a
-  // run centred on where the reader is, minus the two gap markers.
+  // 最初と最後は必ず開けるようにし、省略の印を置いた残りに現在の前後を並べる。
   const inner = Math.max(1, budget - 2 - (current > 3 ? 1 : 0) - (current < last - 2 ? 1 : 0));
   let start = Math.max(2, current - Math.floor((inner - 1) / 2));
   let end = start + inner - 1;
@@ -290,20 +265,17 @@ export function pageWindow(current: number, last: number, slots: number): (numbe
   return out;
 }
 
-/** Roughly what one page button occupies, including the gap after it. */
+/** ページ番号のボタン一つと、次のボタンまでの間隔の目安。 */
 const PAGE_BUTTON_WIDTH = 50;
-/** The 前へ / 次へ controls at either end. */
+/** 両端に置く「前へ」「次へ」のために取っておく幅。 */
 const PAGE_EDGE_WIDTH = 196;
 /**
- * Past this the numbers stop being scannable, however wide the window is.
- *
- * A row of twenty is not read as a row of numbers, it is read as clutter you
- * have to search - and the pages near the one you are on are the only ones
- * anybody aims at, with the first and last always reachable at the ends.
+ * 番号が増えると行き先を探しにくくなるため、広い窓にも上限を設ける。
+ * よく使う現在の前後と、両端のページを残す。
  */
 const MAX_PAGE_SLOTS = 9;
 
-/** How many page numbers the available width can hold. */
+/** 使える幅に入るページ番号の数。 */
 function usePageSlots(ref: React.RefObject<HTMLDivElement | null>): number {
   const [slots, setSlots] = useState(7);
   useEffect(() => {
@@ -323,22 +295,13 @@ function usePageSlots(ref: React.RefObject<HTMLDivElement | null>): number {
 }
 
 /**
- * Advances a long listing, and says where in it you are.
- *
- * Two things were missing. Entity pages only ever offered a button, so reaching
- * the end of a prolific author's works meant pressing it over and over, while
- * the library loaded as you scrolled - the same listing behaving two different
- * ways. And neither said how much was left, so there was no way to tell a short
- * listing from a long one until you got there.
- *
- * Loading as you scroll is the default because it is what a listing wants to
- * do; the preference exists because it also makes the end of the page a moving
- * target, which is miserable when you are trying to reach the controls below it.
+ * ライブラリと作者などの一覧で、読み進め方と残りの表示を揃える。
+ * 自動読み込みは長い一覧を追いやすい。末尾の操作に移りたい場合は、
+ * 行が増えて末尾が逃げないページ番号を選べる。
  */
 export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endMessage, unit = "件", pages }: ListPagerProps) {
   const [stored] = usePagingMode(scope);
-  // Numbers were asked for but this listing cannot honour them: fall back to
-  // scrolling rather than showing controls that would land somewhere else.
+  // 番号を指定できない一覧では自動読み込みを使う。
   const numbersUnavailable = stored === "pages" && (!pages || Boolean(pages.unavailableReason));
   const mode: PagingMode = numbersUnavailable ? "auto" : stored;
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -354,8 +317,7 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
     if (!node || !hasNext || mode !== "auto" || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
       if (canLoadRef.current && entries.some((entry) => entry.isIntersecting)) {
-        // Cleared immediately so one long scroll does not fire the same page
-        // request several times before the first lands.
+        // 一度の長いスクロールで同じページを重ねて要求しないよう、すぐ監視を外す。
         canLoadRef.current = false;
         loadRef.current();
       }
@@ -369,20 +331,15 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
     ? <Text size="xs" c="dimmed" ta="center" maw={420}>{pages.unavailableReason}</Text>
     : null;
 
-  // The outer element is the same in every mode so the width is measured from
-  // the moment the pager exists. Measuring only in numbered mode meant that
-  // switching into it never triggered a measurement at all, and a window with
-  // room for twenty pages kept showing the seven of the initial guess.
+  // 読み込み方を変えても同じ要素で幅を測る。番号表示のときだけ測ると、
+  // 切り替えで計測されず、広い窓にも最初の目安の数しか出ない。
   return (
     <Stack className="list-pager" align="center" gap={10} mt="xl" w="100%" ref={pagerRef}>
       {mode === "pages" && pages ? (
         <PageNumbers
           current={pages.current}
-          // Some listings cannot say how many rows they have without a second
-          // count over the whole table. Not knowing the last page is no reason
-          // to refuse numbers: the one after this one is known to exist, which
-          // is all 次へ needs, and treating the current page as the last is how
-          // this used to strand the reader on page one.
+          // 全件を数え直さないと最後の番号が分からない一覧もある。その場合も次の
+          // ページがあると分かれば「次へ」を出し、最初のページで行き止まりにしない。
           actualLast={total === null
             ? pages.current + (hasNext ? 1 : 0)
             : Math.max(1, Math.ceil(total / pages.size))}
@@ -425,20 +382,15 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
 }
 
 /**
- * The numbers themselves.
- *
- * This is the control a hundred page listing is driven by, so the targets are
- * full sized rather than the compact ones the rest of a toolbar uses, and the
- * run of numbers spends the width it is given instead of a fixed few. The mode
- * switch that used to sit under here is gone: it is already beside the count at
- * the top of every listing, where it is reachable without paging to the bottom.
+ * 長い一覧で何度も押すため、番号は押しやすい大きさにし、幅に応じて
+ * 表示する数を変える。読み込み方の切り替えは一覧の先頭の件数の横に置く。
  */
 function PageNumbers({ current, actualLast, maxDirectPage, limitNotice = false, openEnded = false, slots, loading, onGoTo, total, unit }: {
   current: number;
   actualLast: number;
   maxDirectPage?: number;
   limitNotice?: boolean;
-  /** The end is not known, so the numbers stop rather than finish. */
+  /** 最後のページが分からないので、表示の末尾に最後の番号を置かない。 */
   openEnded?: boolean;
   slots: number;
   loading: boolean;
