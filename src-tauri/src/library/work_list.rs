@@ -621,7 +621,10 @@ impl WorkFilter {
         if let Some(reading) = self.reading {
             let owner = c.bind(owner.as_bytes().to_vec());
             c.filters.push(format!(
-                "p.work_id {}IN (SELECT work_id FROM reading_positions WHERE user_id={owner} AND cleared=0 AND finished=0)",
+                "p.work_id {}IN (SELECT work_id FROM reading_positions WHERE user_id={owner} AND cleared=0 AND finished=0
+                   AND NOT (json_extract(anchor_json,'$.kind')='page'
+                            AND json_extract(anchor_json,'$.page')=0
+                            AND json_extract(anchor_json,'$.ratio_ppm')=0))",
                 if reading { "" } else { "NOT " }
             ));
         }
