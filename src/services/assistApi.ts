@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getIpc } from "@/services/ipc";
 import { getSetting, setSetting } from "@/services/settingsApi";
 import type { CollectionSuggestion } from "@/types/collections";
 
@@ -346,7 +347,7 @@ export function acceptTags(work: AssistWork, tags: string[]): Promise<TaggedName
 
 /** 出どころ付きのタグ一覧。 */
 export function workTags(work: AssistWork): Promise<TaggedName[]> {
-  return invoke<TaggedName[]>("shelf_assist_work_tags", { work });
+  return getIpc().invoke<TaggedName[]>("shelf_assist_work_tags", { work });
 }
 
 /** モデルの案から採ったタグを外す。取得元のタグは外せない。 */
@@ -484,7 +485,7 @@ export function proofreadSegments(engine: AssistEngine, segments: ProofreadSegme
 /** 保存してある覚え書きを読む。**モデルを呼ばない。** */
 export function loadNote(subjectType: NoteSubject, subjectKey: string, noteKind: string, engine?: AssistEngine | null): Promise<StoredNote | null> {
   const args = { subjectType, subjectKey, noteKind, engine: engine ?? null };
-  return invoke<StoredNote | null>("shelf_assist_load_note", args);
+  return getIpc().invoke<StoredNote | null>("shelf_assist_load_note", args);
 }
 
 /** 覚え書きを消す。作り直したいときと、要らなくなったとき。 */
