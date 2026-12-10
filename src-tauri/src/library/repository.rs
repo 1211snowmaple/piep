@@ -1766,7 +1766,9 @@ impl Library {
         self.verify_source_bodies(&conn)?;
         self.verify_work_list(&conn)?;
         self.verify_reading_positions(&conn)?;
-        self.verify_acquisitions(&conn)?;
+        drop(conn);
+        self.verify_acquisitions()?;
+        let conn = self.reader()?;
         super::repair_attempts::verify(&conn)?;
         self.verify_asset_repairs(&conn)?;
         super::source_state::verify_source_state(&conn)?;
