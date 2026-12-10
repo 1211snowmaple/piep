@@ -4,6 +4,17 @@ use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
 
+fn reusable_asset(result: std::result::Result<(), piep_storage::Error>) -> Result<bool> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(piep_storage::Error::Integrity(_)) => Ok(false),
+        Err(piep_storage::Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok(false)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// 現在版やファイル名から推測せず、読みたい保存状態を明示する。
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", content = "id", rename_all = "snake_case")]
@@ -354,6 +365,23 @@ impl Library {
             .map_err(Into::into)
     }
 
+    /// 棚にある実体が読み出せるかを確認する。破損した実体も取り直しの対象にする。
+    pub(crate) fn verify_reusable_asset(&self, file: &ContentFile) -> Result<bool> {
+        reusable_asset(self.objects.verify(file))
+    }
+
+    /// 取り直せる資産だけ、実体の欠けと破損を復元できないものとして扱う。
+    pub(crate) fn export_reusable_asset(
+        &self,
+        entity: LibraryId,
+        scope: ResourceScope,
+        reference: &ResourceReference,
+        destination: &Path,
+    ) -> Result<bool> {
+        let file = self.resource_file(entity, scope, reference)?;
+        reusable_asset(self.objects.export_new(&file, destination))
+    }
+
     /// 候補（良い順）のうち、棚に原寸として取った記録がある最初の URL。
     ///
     /// 原寸の在り処を画像サーバーへ確かめる前に引く。同じシリーズの表紙は、ほかの作品が
@@ -378,7 +406,7 @@ impl Library {
     }
 
     /// 取得元の同じ URL から原寸として取った画像が棚にあれば、元バイト列を検証して新規の出力先へ
-    /// 書き出す。無ければ `false`。
+    /// 書き出す。実体が無いか壊れていれば `false`。
     ///
     /// pixiv では、自分の表紙を持たない作品がシリーズの表紙をそのまま使う。原寸への取り直しで
     /// 作品ごとに同じ画像を取りに行かないよう、ほかの作品が持っている同じ原寸を使い回す。
@@ -404,8 +432,7 @@ impl Library {
                 .map_err(|_| Error::Integrity("ファイル識別子が不正です".into()))?;
             Self::file_from_conn(&conn, Fingerprint(id))?
         };
-        self.objects.export_new(&file, destination)?;
-        Ok(true)
+        reusable_asset(self.objects.export_new(&file, destination))
     }
 }
 

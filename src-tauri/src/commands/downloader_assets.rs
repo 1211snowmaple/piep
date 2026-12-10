@@ -99,6 +99,7 @@ pub(super) fn restore_held(
     dir: &Path,
     source: &str,
     targets: &DownloadTargets,
+    can_refetch: bool,
 ) -> Result<Aliases, String> {
     let mut aliases = HashMap::new();
     let Some(work) = work else {
@@ -191,15 +192,21 @@ pub(super) fn restore_held(
         }
         std::fs::create_dir_all(destination.parent().ok_or("添付の保存先がありません")?)
             .map_err(|e| e.to_string())?;
-        // 参照だけでなく、圧縮された元バイト列を検証して復元する。破損は保存の失敗として返す。
-        library
-            .export_resource(
-                work,
-                ResourceScope::Snapshot(snapshot),
-                &held.reference,
-                &destination,
-            )
-            .map_err(fail)?;
+        let scope = ResourceScope::Snapshot(snapshot);
+        // 取得元の照合を通った資産は、壊れた写しの代わりに同じ URL から取れる。
+        // 読む形だけの補完と、制限画像から実画像を保護する経路は、手元の実体を必要とする。
+        if can_refetch && gate.is_none() {
+            if !library
+                .export_reusable_asset(work, scope, &held.reference, &destination)
+                .map_err(fail)?
+            {
+                continue;
+            }
+        } else {
+            library
+                .export_resource(work, scope, &held.reference, &destination)
+                .map_err(fail)?;
+        }
         if gate.is_some() {
             crate::downloader::asset_downloader::validate_asset_file(
                 &destination,
@@ -437,6 +444,7 @@ mod tests {
                 &dir,
                 "fanbox",
                 &checked(&data, "fanbox"),
+                true,
             )
             .unwrap();
             assert!(download_result(
@@ -495,7 +503,8 @@ mod tests {
             &changed,
             &dir,
             "fanbox",
-            &checked(&changed, "fanbox")
+            &checked(&changed, "fanbox"),
+            true,
         )
         .unwrap()
         .is_empty());
@@ -520,7 +529,7 @@ mod tests {
             .join(format!("{chunk}.obj"));
         let bytes = std::fs::read(&object).unwrap();
         std::fs::write(&object, b"broken storage object").unwrap();
-        assert!(skip_save_on_shelf(
+        assert!(!skip_save_on_shelf(
             &library,
             first.entity_id,
             &data,
@@ -528,7 +537,7 @@ mod tests {
             &checked(&data, "fanbox"),
             true
         )
-        .is_err());
+        .unwrap());
         std::fs::write(&object, bytes).unwrap();
         std::fs::rename(
             library.root().join("objects"),
@@ -553,6 +562,7 @@ mod tests {
             &fixture.0.join("broken"),
             "fanbox",
             &checked(&data, "fanbox"),
+            false,
         )
         .is_err());
     }
@@ -587,7 +597,8 @@ mod tests {
             &data,
             &dir,
             "fanbox",
-            &checked(&data, "fanbox")
+            &checked(&data, "fanbox"),
+            true,
         )
         .unwrap()
         .is_empty());
@@ -715,6 +726,7 @@ mod tests {
                 &dir.join("data_assets"),
                 "fanbox",
                 &checked(&data, "fanbox"),
+                true,
             )
             .unwrap();
             let mut linked = data.clone();
@@ -829,6 +841,7 @@ mod tests {
             &dir,
             "fanbox",
             &checked(&previous, "fanbox"),
+            false,
         )
         .unwrap();
         let mut assets = staged_from(&dir, &checked(&previous, "fanbox")).unwrap();
@@ -930,6 +943,7 @@ mod tests {
             &dir,
             "pixiv",
             &checked(&previous, "pixiv"),
+            false,
         )
         .unwrap();
         let mut assets = staged_from(&dir, &checked(&previous, "pixiv")).unwrap();
@@ -1029,6 +1043,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(bytes, b"held");
+
+        let resource = library
+            .resource_manifest(saved.work, ResourceScope::Snapshot(snapshot))
+            .unwrap()
+            .resources
+            .into_iter()
+            .find(|resource| resource.reference == held.reference)
+            .unwrap()
+            .file
+            .unwrap();
+        let chunk = library.file(resource.id).unwrap().chunks[0].id.to_string();
+        let object = library
+            .root()
+            .join("objects/v1")
+            .join(&chunk[..2])
+            .join(format!("{chunk}.obj"));
+        let mut damaged = std::fs::read(&object).unwrap();
+        *damaged.last_mut().unwrap() ^= 1;
+        std::fs::write(&object, damaged).unwrap();
+        let repaired = save_to_shelf(
+            Arc::clone(&shelf),
+            Arc::clone(&library),
+            data.clone(),
+            "fanbox".into(),
+            "1".into(),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(repaired.work, saved.work);
+        assert_eq!(library.current_snapshot(saved.work).unwrap(), snapshot);
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
+        library.verify().unwrap();
+
         data["title"] = json!("取得に失敗した新しい題");
         data["body"]["files"]
             .as_array_mut()
@@ -1047,8 +1096,8 @@ mod tests {
         .unwrap_err();
         assert!(error.contains("404"));
         assert_eq!(directory_count(&work_root), 0);
-        assert_eq!(*counts.lock().unwrap(), [1, 1]);
-        assert_eq!(requests.load(Ordering::SeqCst), 2);
+        assert_eq!(*counts.lock().unwrap(), [1, 1, 1]);
+        assert_eq!(requests.load(Ordering::SeqCst), 3);
         assert_eq!(library.current_snapshot(saved.work).unwrap(), snapshot);
         assert_eq!(library.work_card(saved.work).unwrap().title, "投稿");
         let id:Vec<u8>=library.reader().unwrap().query_row("SELECT id FROM acquisition_attempts WHERE entity_id=?1 ORDER BY epoch DESC LIMIT 1",[saved.work.as_bytes().as_slice()],|r|r.get(0)).unwrap();
