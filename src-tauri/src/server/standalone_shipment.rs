@@ -490,14 +490,25 @@ impl ShelfShipments {
                 .has_object(chunk.id)
                 .map_err(context("台帳の部分を探せません"))?
             {
-                if !received
+                let source = if received
                     .has_object(chunk.id)
                     .map_err(context("受け取った部分を探せません"))?
                 {
+                    &received
+                } else if let Some(served) = &self.served {
+                    if !served
+                        .objects
+                        .has_object(chunk.id)
+                        .map_err(context("配信中の棚から台帳の部分を探せません"))?
+                    {
+                        return Err(ShipError::Invalid("台帳の部分が届いていません"));
+                    }
+                    &served.objects
+                } else {
                     return Err(ShipError::Invalid("台帳の部分が届いていません"));
-                }
+                };
                 parts
-                    .adopt_chunk(&received, chunk)
+                    .adopt_chunk(source, chunk)
                     .map_err(context("台帳の部分を移せません"))?;
             }
         }
@@ -543,7 +554,7 @@ impl ShelfShipments {
             let works = Library::assemble_shipment(
                 &destination,
                 &database,
-                &received,
+                &[&received, &parts],
                 served.as_deref(),
                 current.library_id,
             )
@@ -911,9 +922,13 @@ fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) 
     }
 }
 
-/// 端末に棚を読む許可を付け外しする（設定の `shelf.readers` に書く）。読む利用者は棚の
-/// 持ち主（デスクトップと同じ利用者）。
-pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, String> {
+/// 設定を保存してから、同じ順序で配信中の棚にも許可を反映する。
+pub fn set_reader(
+    paths: &ServerPaths,
+    device: &str,
+    read: bool,
+    apply: impl FnOnce(Option<Id>) -> Result<(), String>,
+) -> Result<(), String> {
     edit_config(paths, |path| {
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let config: ServerConfig = toml::from_str(&text).map_err(|error| error.to_string())?;
@@ -944,7 +959,8 @@ pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, S
         let next: ServerConfig = toml::from_str(&written).map_err(|error| error.to_string())?;
         next.validate()?;
         write_atomic(path, written.as_bytes())?;
-        Ok(owner)
+        // 設定の錠を先に返すと、後から書かれた解除を古い許可で上書きできてしまう。
+        apply(read.then_some(owner))
     })
 }
 
