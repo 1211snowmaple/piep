@@ -217,6 +217,34 @@ fn valid_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == id)
 }
 
+/// 受信の開始を待たせない。排他中に集めた、もう使われない置き場だけを片付ける。
+fn prune_incoming(root: &Path, keep: &str) -> std::io::Result<()> {
+    let mut stale = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else { continue };
+        if id != keep && valid_id(id) && entry.file_type()?.is_dir() {
+            stale.push((id.to_owned(), entry.path()));
+        }
+    }
+    if !stale.is_empty() {
+        std::thread::Builder::new()
+            .name("piep-shipment-cleanup".into())
+            .spawn(move || {
+                for (id, path) in stale {
+                    match fs::remove_dir_all(path) {
+                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                            log::warn!("古い受け取りを片付けられません（{id}）: {error}");
+                        }
+                        _ => {}
+                    }
+                }
+            })?;
+    }
+    Ok(())
+}
+
 impl ShelfShipments {
     pub fn new(paths: ServerPaths, served: Option<Arc<Library>>) -> Self {
         let generation = load_config(&paths)
@@ -400,9 +428,6 @@ impl ShelfShipments {
             }
         }
         let root = incoming(&self.paths);
-        if root.exists() {
-            fs::remove_dir_all(&root)?;
-        }
         let id = uuid::Uuid::now_v7().to_string();
         fs::create_dir_all(self.dir(&id).join("objects"))?;
         write_atomic(
@@ -414,6 +439,9 @@ impl ShelfShipments {
             .map_err(|error| ShipError::Internal(error.to_string()))?,
         )
         .map_err(ShipError::Internal)?;
+        if let Err(error) = prune_incoming(&root, &id) {
+            log::warn!("古い受け取りの片付けを始められません: {error}");
+        }
         self.set_status(ShipmentStatus {
             state: "receiving".into(),
             shipment_id: Some(id.clone()),
@@ -579,7 +607,9 @@ impl ShelfShipments {
                     let bytes = serde_json::to_vec(&pending).map_err(|error| error.to_string())?;
                     write_atomic(&paths.root.join(PENDING), &bytes)?;
                     // 予約が残ることを確かめてから受信の置き場を片付ける。
-                    let _ = fs::remove_dir_all(incoming(&paths));
+                    if let Err(error) = fs::remove_dir_all(incoming(&paths)) {
+                        log::warn!("公開を予約した棚の受け取りを片付けられません: {error}");
+                    }
                     if let Err(error) = prune_parts(&paths, &keep) {
                         log::warn!("前の台帳の部分を片付けられません: {error:?}");
                     }

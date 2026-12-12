@@ -589,6 +589,45 @@ fn an_interrupted_assembly_is_rejected_and_its_id_cannot_be_reused() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn a_locked_leftover_from_an_old_shipment_does_not_block_a_new_one() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let temp = TestRoot::created("v2-shipment-locked-leftover");
+    let paths = paths_with_config(&temp.0);
+    let receiver = ShelfShipments::new(paths.clone(), None);
+    let library_id = LibraryId::now_v7();
+    let first = receiver.open(library_id).unwrap().shipment_id;
+    let locked = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(receiver.dir(&first).join("locked"))
+        .unwrap();
+    reject(&paths, &first, Rejection::Interrupted).unwrap();
+
+    let second = receiver.open(library_id).unwrap();
+    assert!(!second.resumed);
+    assert_ne!(second.shipment_id, first);
+    assert!(receiver.dir(&first).exists());
+    assert!(matches!(receiver.require(&first), Err(ShipError::NotFound)));
+    assert!(receiver.require(&second.shipment_id).is_ok());
+    drop(locked);
+
+    reject(&paths, &second.shipment_id, Rejection::Interrupted).unwrap();
+    let third = receiver.open(library_id).unwrap();
+    for _ in 0..300 {
+        if !receiver.dir(&first).exists() && !receiver.dir(&second.shipment_id).exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!receiver.dir(&first).exists());
+    assert!(!receiver.dir(&second.shipment_id).exists());
+    assert!(receiver.dir(&third.shipment_id).is_dir());
+}
+
 #[test]
 fn a_failed_assembly_keeps_its_rejection_after_restart() {
     let temp = TestRoot::created("v2-shipment-assembly-failure");
