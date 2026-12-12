@@ -226,19 +226,20 @@ impl Library {
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
         let tx = conn.transaction()?;
         let payload = serde_json::json!({ "work":work,"user":user,"expected":expected,"favorite":change.favorite,"watching":change.watching });
-        let receipt: Option<String> = tx
+        let receipt: Option<(String, String)> = tx
             .query_row(
-                "SELECT payload_json FROM outbox WHERE request_id=?1 AND operation='user_state'",
+                "SELECT operation,payload_json FROM outbox WHERE request_id=?1",
                 [request.as_bytes().as_slice()],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        if let Some(stored) = receipt {
+        if let Some((operation, stored)) = receipt {
+            if operation != "user_state" {
+                return Err(Error::RequestIdReused);
+            }
             let receipt: serde_json::Value = serde_json::from_str(&stored)?;
             if receipt["request"] != payload {
-                return Err(Error::Integrity(
-                    "同じ要求 ID が異なる更新に使われました".into(),
-                ));
+                return Err(Error::RequestIdReused);
             }
             return Ok(serde_json::from_value(receipt["result"].clone())?);
         }
@@ -253,9 +254,9 @@ impl Library {
         let favorite = change.favorite.unwrap_or(favorite);
         let watching = change.watching.unwrap_or(watching);
         if generation != expected {
-            return Err(Error::Integrity(format!(
-                "更新が競合しました。現在の世代は {generation} です"
-            )));
+            return Err(Error::GenerationConflict {
+                current: generation,
+            });
         }
         let next = generation
             .checked_add(1)

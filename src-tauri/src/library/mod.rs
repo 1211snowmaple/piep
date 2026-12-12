@@ -105,6 +105,10 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("保存データの完全性を確認できません: {0}")]
     Integrity(String),
+    #[error("同じ要求 ID が異なる更新に使われました")]
+    RequestIdReused,
+    #[error("更新が競合しました。現在の世代は {current} です")]
+    GenerationConflict { current: i64 },
     #[error("新しい取得や保存が先に進んだため、この取得結果は現在版に適用しませんでした")]
     Superseded,
     #[error("指定された保存状態のファイルを利用できません")]
