@@ -703,9 +703,15 @@ function Reader({ source }: { source: ReaderSource }) {
     let shelfInProgress = Boolean(remoteReading && !remoteReading.finished);
     // 開く前から読了だった作品。読み返して先頭に戻ったら、読みかけでなく読了に戻す。
     const openedFinished = Boolean(remoteReading?.finished);
+    let shelfFinished = openedFinished;
+    let shelfWrite = 0;
     const finished = () => readingFinished(sourcePage - 1, pageCount, atFlowEdge(viewport, vertical, 1));
     const toShelf = (finished: boolean, force: boolean) => {
       if (!shelfReading) return;
+      if (finished && shelfFinished) {
+        shelfDirty = false;
+        return;
+      }
       const now = Date.now();
       if (!force && !finished && sourcePage === shelfPage && now - shelfAt < SHELF_READING_INTERVAL) {
         shelfDirty = true;
@@ -715,7 +721,18 @@ function Reader({ source }: { source: ReaderSource }) {
       shelfPage = sourcePage;
       shelfDirty = false;
       shelfInProgress = !finished;
-      queueShelf(() => shelfReading.write(version, sourcePage, finished ? 1 : lastRatio, finished));
+      shelfFinished = finished;
+      const sequence = ++shelfWrite;
+      const ratio = finished ? 1 : lastRatio;
+      queueShelf(async () => {
+        try {
+          await shelfReading.write(version, sourcePage, ratio, finished);
+        } catch (error) {
+          // 最後の読了の書き込みが失敗したら、次に動いたときへ再試行を残す。
+          if (finished && sequence === shelfWrite) shelfFinished = false;
+          throw error;
+        }
+      });
     };
     // 棚へ書くのと消すのは、出した順に届ける。間引いた書き込みが、あとの消去を追い越さない。
     const queueShelf = (operation: () => Promise<void>) => {
