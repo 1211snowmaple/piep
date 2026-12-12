@@ -1266,19 +1266,27 @@ pub async fn pause_update_job(
 ///
 /// `retryFailed` を立てると、失敗した項目もやり直す。既定は false で、まだ
 /// 手を付けていないものだけを進める。
+/// `skipItemId` を渡すと、一時停止した確認先がその項目のときだけ今回の確認を飛ばす。
 #[tauri::command]
 pub async fn resume_update_job(
     app: tauri::AppHandle,
     job_id: String,
     retry_failed: Option<bool>,
+    skip_item_id: Option<i64>,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    state
-        .jobs()
-        .resume_update_job_if_idle(&job_id, retry_failed.unwrap_or(false))?;
-    state
-        .jobs()
-        .append_update_job_log(&job_id, "info", "更新ジョブを再開しました")?;
+    if let Some(item_id) = skip_item_id {
+        state
+            .jobs()
+            .skip_update_job_item_and_resume(&job_id, item_id)?;
+    } else {
+        state
+            .jobs()
+            .resume_update_job_if_idle(&job_id, retry_failed.unwrap_or(false))?;
+        state
+            .jobs()
+            .append_update_job_log(&job_id, "info", "更新ジョブを再開しました")?;
+    }
     spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
     emit_snapshot(&app, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
@@ -2028,6 +2036,7 @@ async fn run_update_job(
     // 詳細設定はジョブの始めに一度読む。途中で変えても、走っているジョブは変わらない。
     let retry_limit = crate::advanced_settings::rate_limit_retries();
     let error_limit = crate::advanced_settings::consecutive_error_limit();
+    let auto_skip = crate::advanced_settings::skip_unconfirmed_watch_items();
     let mut processed_since_trim: u32 = 0;
     // The save page uses each changed-item event to update its individual
     // rows. Preserve that behavior for explicit save jobs.
@@ -2308,6 +2317,7 @@ async fn run_update_job(
                     break;
                 }
                 let kind = classify_failure(&error);
+                let skip_on_failure = auto_skip && kind.can_skip_watch_check(&item.item_type);
                 if kind == FailureKind::Auth {
                     let message = format!("{}の認証を更新してください", item.title);
                     state
@@ -2331,7 +2341,7 @@ async fn run_update_job(
                     break;
                 }
 
-                if kind == FailureKind::Verification {
+                if kind == FailureKind::Verification && !skip_on_failure {
                     let message = format!("{}: {error}。未確認のまま一時停止しました", item.title);
                     state
                         .jobs()
@@ -2405,37 +2415,46 @@ async fn run_update_job(
                         wait_for_retry_or_control(&state, &job_id, delay_ms).await?;
                         continue;
                     }
-                    // 制限が長引いた場合も作品を「失敗消費」しない。項目を
-                    // queued のまま一時停止し、利用者が時間を置いて再開すれば
-                    // 同じ作品から続けられるようにする。
-                    let message = format!(
-                        "{}が続いているため一時停止しました。「{}」は再開時に再試行します",
-                        if kind == FailureKind::Network {
-                            "通信エラー"
-                        } else {
-                            "取得制限"
-                        },
-                        item.title
-                    );
-                    state
-                        .jobs()
-                        .complete_update_job_item(item.id, "queued", Some(&message))?;
-                    if !transition_running_worker_status(&app, &state, &job_id, "paused", &message)
+                    if !skip_on_failure {
+                        // 制限が長引いた場合も作品を「失敗消費」しない。項目を
+                        // queued のまま一時停止し、利用者が時間を置いて再開すれば
+                        // 同じ作品から続けられるようにする。
+                        let message = format!(
+                            "{}が続いているため一時停止しました。「{}」は再開時に再試行します",
+                            if kind == FailureKind::Network {
+                                "通信エラー"
+                            } else {
+                                "取得制限"
+                            },
+                            item.title
+                        );
+                        state
+                            .jobs()
+                            .complete_update_job_item(item.id, "queued", Some(&message))?;
+                        if !transition_running_worker_status(
+                            &app, &state, &job_id, "paused", &message,
+                        )
                         .await?
-                    {
+                        {
+                            break;
+                        }
+                        state
+                            .jobs()
+                            .append_update_job_log(&job_id, "warn", &message)?;
+                        emit_snapshot(&app, &state, &job_id).await;
                         break;
                     }
-                    state
-                        .jobs()
-                        .append_update_job_log(&job_id, "warn", &message)?;
-                    emit_snapshot(&app, &state, &job_id).await;
-                    break;
+                    rate_limit_retries.remove(&item.id);
                 }
 
                 // 失敗の理由を項目とログの両方に残す。あとで「何を再試行すべきか」
                 // を選べるようにするための材料になる。
-                let reason = format!("[{}] {}", kind.label(), error);
-                let held = item.item_type != "target";
+                let reason = if skip_on_failure {
+                    format!("[確認をスキップ] {}: {error}", kind.label())
+                } else {
+                    format!("[{}] {error}", kind.label())
+                };
+                let held = item.item_type != "target" && !skip_on_failure;
                 if held {
                     let known = is_known_hold(&state, &item, &reason)?;
                     hold_candidate(&state, &item, None, &reason).await?;
@@ -2454,7 +2473,7 @@ async fn run_update_job(
                         .complete_update_job_item(item.id, "failed", Some(&reason))?;
                     state.jobs().append_update_job_log(
                         &job_id,
-                        "error",
+                        if skip_on_failure { "warn" } else { "error" },
                         &format!("{}: {}", item.title, reason),
                     )?;
                 }
@@ -2744,6 +2763,10 @@ pub(super) enum FailureKind {
 }
 
 impl FailureKind {
+    fn can_skip_watch_check(self, item_type: &str) -> bool {
+        matches!(item_type, "work" | "target") && matches!(self, Self::Verification | Self::Network)
+    }
+
     /// 連続失敗として数え、間隔を広げて一時停止に近づける失敗か。
     /// 消えた・閲覧制限は取得元の答えなので、何件続いても止める理由にならない。
     fn counts_toward_pause(self) -> bool {
@@ -4279,6 +4302,15 @@ mod tests {
         assert!(!too_many_consecutive_errors(3, 5));
         assert!(too_many_consecutive_errors(5, 5));
         assert!(too_many_consecutive_errors(1, 1));
+    }
+
+    #[test]
+    fn automatic_skipping_keeps_source_wide_stops_and_candidate_saves() {
+        assert!(FailureKind::Verification.can_skip_watch_check("target"));
+        assert!(FailureKind::Network.can_skip_watch_check("work"));
+        assert!(!FailureKind::Network.can_skip_watch_check("candidate"));
+        assert!(!FailureKind::RateLimited.can_skip_watch_check("target"));
+        assert!(!FailureKind::Auth.can_skip_watch_check("target"));
     }
 
     #[test]
