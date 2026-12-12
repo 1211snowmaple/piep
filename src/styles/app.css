@@ -1165,7 +1165,8 @@ textarea { scrollbar-gutter: stable; }
 .work-card__author:hover .mantine-Text-root { color: var(--mantine-color-piep-7); }
 .work-card__author:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .work-card__identity,
-.work-row__identity { display: flex; min-width: 0; min-height: 22px; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.work-row__identity,
+.work-row__byline { display: flex; min-width: 0; min-height: 22px; align-items: center; gap: 8px; flex-wrap: nowrap; }
 /* Names use the actual available width and wrap beside the provider mark. */
 .work-card__identity .work-card__author,
 .work-row__identity .work-card__author { flex: 0 1 auto; max-width: 100%; }
@@ -1313,15 +1314,16 @@ textarea { scrollbar-gutter: stable; }
 .work-row__select .work-selection-toggle__indicator { width: 18px; height: 18px; flex-basis: 18px; }
 .work-row__main { display: flex; min-width: 0; grid-column: 2; grid-row: 1; flex-direction: column; justify-content: center; }
 .work-row__series { display: block; min-width: 0; }
-.work-row__identity { margin-top: 3px; }
+.work-row__identity { margin-top: 3px; gap: 0; }
+.work-row__byline { flex: 0 0 auto; max-width: 100%; }
 .work-row__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 26px; align-items: center; margin-top: 1px; color: inherit; text-align: left; }
 .work-row__main > :is(.work-card__series-link, .work-row__series) + .work-row__open { align-items: flex-start; margin-top: 0; }
-/* 幅は中身の分だけ。余りを全部受けると、短い一文でも箱が行末まで
-   伸び、吹き出しが文字の上ではなく箱の中央——何も無い右方に出る。
-   縮むときは作者名より先にここが譲る。 */
+/* 作者と取得元が幅を取った残りに、あらすじと仕切りを収める。
+   箱は文字の幅までにし、吹き出しが空白の中央に出ないようにする。 */
+.work-row__summary { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; overflow: clip; }
+.work-row__summary > .work-card__identity-divider { margin-inline: 8px; }
 .work-row__excerpt {
   min-width: 0;
-  flex: 0 100 auto;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1340,9 +1342,7 @@ textarea { scrollbar-gutter: stable; }
 @container (max-width: 720px) {
   .work-row__grid { grid-template-columns: 78px minmax(0, 1fr); gap: 6px 10px; }
   .work-row__cover .work-cover--compact { width: 78px; height: auto; aspect-ratio: var(--work-cover-shape); }
-  /* あらすじを落とすなら、その前の仕切りも一緒に落とす。 */
-  .work-row__excerpt,
-  .work-row__excerpt-divider { display: none; }
+  .work-row__summary { display: none; }
 }
 
 /* A phone-sized list has no room for metadata and five actions on one line.
