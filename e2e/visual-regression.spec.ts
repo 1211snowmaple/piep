@@ -129,6 +129,30 @@ test("phone collection list keeps metadata and actions inside each row", async (
   expect(geometry.rowsContained).toBe(true);
 });
 
+test("a long excerpt yields the width needed by the author name in a work row", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "900x600-light-100dpi");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByLabel("リスト表示").click();
+  const row = page.locator(".work-row").filter({ has: page.locator(".work-row__excerpt") }).first();
+  await expect(row).toBeVisible();
+  const byline = await row.evaluate((element) => {
+    const name = element.querySelector<HTMLElement>(".work-card__author .identity-name")!;
+    const excerpt = element.querySelector<HTMLElement>(".work-row__excerpt")!;
+    const provider = element.querySelector<HTMLElement>(".work-row__provider")!;
+    name.textContent = "もりぞー";
+    excerpt.textContent = "長いあらすじを表示します。".repeat(40);
+    return {
+      nameHeight: name.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(name).lineHeight),
+      providerFollowsName: provider.getBoundingClientRect().left > name.getBoundingClientRect().right,
+      excerptClipped: excerpt.scrollWidth > excerpt.clientWidth,
+    };
+  });
+  expect(byline.nameHeight).toBeLessThanOrEqual(byline.lineHeight + 1);
+  expect(byline.providerFollowsName).toBe(true);
+  expect(byline.excerptClipped).toBe(true);
+});
+
 test("settings-diagnostics shows the shelf diagnostics", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "サイズと配色ごとに撮影し、DPI の違いはライブラリで確認する");
   await page.goto("/#/settings?section=diagnostics");
