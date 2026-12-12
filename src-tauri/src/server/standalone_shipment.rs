@@ -22,9 +22,12 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use toml_edit::{value, DocumentMut, Item, Table};
 
 const INCOMING: &str = "shelf-incoming";
+// 実体のアップロードに許す時間を越えて要求が来なければ、再開できる状態のまま更新を通す。
+const RECEIVING_IDLE: Duration = Duration::from_secs(30 * 60);
 /// 前に受け取った台帳の部分（次の受け取りで同じ部分を送らずに済ませる）。
 const DATABASE_PARTS: &str = "shelf-database-parts";
 const CURRENT: &str = "current.json";
@@ -113,7 +116,7 @@ pub struct Opened {
     pub resumed: bool,
 }
 
-/// 受け取りの進み具合。`state` は `idle`・`receiving`・`assembling`・`ready`・`failed`。
+/// 受け取りの進み具合。`state` は `idle`・`receiving`・`paused`・`assembling`・`ready`・`failed`。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShipmentStatus {
@@ -202,6 +205,7 @@ pub struct ShelfShipments {
     /// 始める・台帳を書く・確定を一列に並べる。実体の受け取りは並べない。
     write: Arc<Mutex<()>>,
     status: Arc<Mutex<ShipmentStatus>>,
+    last_receive_activity: Mutex<Option<Instant>>,
     restart: OnceLock<Restart>,
 }
 
@@ -280,6 +284,7 @@ impl ShelfShipments {
             served,
             write: Arc::new(Mutex::new(())),
             status: Arc::new(Mutex::new(status)),
+            last_receive_activity: Mutex::new(None),
             restart: OnceLock::new(),
         }
     }
@@ -295,11 +300,18 @@ impl ShelfShipments {
     }
 
     pub fn status(&self) -> ShipmentStatus {
+        self.status_at(Instant::now())
+    }
+
+    fn status_at(&self, now: Instant) -> ShipmentStatus {
         let mut status = self
             .status
             .lock()
             .map(|status| status.clone())
             .unwrap_or_default();
+        if status.state == "receiving" && !self.recent_receive_activity(now) {
+            status.state = "paused".into();
+        }
         status.schema = Some(crate::library::schema::VERSION);
         status.publication_by_id = true;
         status
@@ -353,6 +365,18 @@ impl ShelfShipments {
     /// 受け取りか組み立ての途中か。自己更新はこれが済むのを待つ。
     pub fn busy(&self) -> bool {
         matches!(self.status().state.as_str(), "receiving" | "assembling")
+    }
+
+    fn recent_receive_activity(&self, now: Instant) -> bool {
+        self.last_receive_activity.lock().map_or(true, |last| {
+            last.is_some_and(|at| now.saturating_duration_since(at) < RECEIVING_IDLE)
+        })
+    }
+
+    fn note_receive_activity(&self) {
+        if let Ok(mut last) = self.last_receive_activity.lock() {
+            *last = Some(Instant::now());
+        }
     }
 
     fn assembling(&self) -> bool {
@@ -409,6 +433,7 @@ impl ShelfShipments {
                 && current.library_id == library_id
                 && self.dir(&current.id).is_dir()
             {
+                self.note_receive_activity();
                 self.set_status(ShipmentStatus {
                     state: "receiving".into(),
                     shipment_id: Some(current.id.clone()),
@@ -442,6 +467,7 @@ impl ShelfShipments {
         if let Err(error) = prune_incoming(&root, &id) {
             log::warn!("古い受け取りの片付けを始められません: {error}");
         }
+        self.note_receive_activity();
         self.set_status(ShipmentStatus {
             state: "receiving".into(),
             shipment_id: Some(id.clone()),
@@ -481,6 +507,7 @@ impl ShelfShipments {
                 needed.push(wire.id.clone());
             }
         }
+        self.note_receive_activity();
         Ok(needed)
     }
 
@@ -495,7 +522,9 @@ impl ShelfShipments {
                     ShipError::Invalid("受け取った実体が識別子と一致しません")
                 }
                 other => ShipError::Internal(other.to_string()),
-            })
+            })?;
+        self.note_receive_activity();
+        Ok(())
     }
 
     /// 受け取りを確定し、別のスレッドで棚を組む。進み具合は `status` で見る。

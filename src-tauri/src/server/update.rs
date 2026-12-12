@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
-use tokio::sync::{watch, Mutex as AsyncMutex, Notify};
+use tokio::sync::{watch, Mutex as AsyncMutex, Notify, RwLock};
 
 /// このプログラムの版。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -830,7 +830,7 @@ struct UpdateOperation {
 
 struct ShipmentAccess {
     shipments: Arc<ShelfShipments>,
-    opening: Arc<AsyncMutex<()>>,
+    activity: Arc<RwLock<()>>,
 }
 
 /// 本体の中で動く更新の係。頼めるのは「確かめて当てる」だけで、ファイルや URL は渡せない。
@@ -890,15 +890,16 @@ impl UpdateController {
     pub(super) fn set_shipment_access(
         &self,
         shipments: Arc<ShelfShipments>,
-        opening: Arc<AsyncMutex<()>>,
+        activity: Arc<RwLock<()>>,
     ) {
-        let _ = self
-            .shipment_access
-            .set(ShipmentAccess { shipments, opening });
+        let _ = self.shipment_access.set(ShipmentAccess {
+            shipments,
+            activity,
+        });
     }
 
-    /// 呼ぶ側は発送開始の排他を持つ。停止を予約済みなら HTTP の口を閉じる途中でも開始を断る。
-    pub(super) fn allows_shipment_start(&self) -> bool {
+    /// 呼ぶ側は受け取りの読み取り錠を持つ。停止を予約済みなら新しい受信要求を断る。
+    pub(super) fn allows_shipment(&self) -> bool {
         !matches!(self.operation().phase, UpdatePhase::Applying(_))
     }
 
@@ -1050,14 +1051,14 @@ impl UpdateController {
         shipments: Option<&ShelfShipments>,
         after: &AfterStop,
     ) -> Result<bool, String> {
-        // 開始処理の途中も含めて送信がないことを確かめ、同じ排他の中で停止を予約する。
-        // 予約後は新しい開始を断り、先に始まった送信はこの予約の前に区切りまで進める。
+        // 受信要求の処理中は待ち、受け取りが休止または終了してから停止を予約する。
+        // 予約後は受信要求を断り、処理中の要求はこの予約の前に区切りまで進める。
         // 公開を待つ棚は現在の版で先に配る。試行中に棚が切り替わると台帳の写しと合わなくなる。
-        let _opening = if let Some(access) = self.shipment_access.get() {
-            let Ok(opening) = access.opening.try_lock() else {
+        let _activity = if let Some(access) = self.shipment_access.get() {
+            let Ok(activity) = access.activity.try_write() else {
                 return Ok(false);
             };
-            Some(opening)
+            Some(activity)
         } else {
             None
         };
@@ -1480,7 +1481,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn shipment_opening_and_update_stop_exclude_each_other() {
+    async fn receiving_requests_and_update_stop_exclude_each_other() {
         use crate::server::http::{combined_router, ServerContext};
         use crate::server::store::{Role, ServerStore};
         use reqwest::StatusCode;
@@ -1526,6 +1527,8 @@ mod tests {
         };
         let response = open().await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        let opened: serde_json::Value = response.json().await.unwrap();
+        let id = opened["shipmentId"].as_str().unwrap();
 
         let version = "1.0.1";
         controller.reserve_check(false).unwrap();
@@ -1534,20 +1537,20 @@ mod tests {
         assert!(!controller
             .stop_when_quiet(Some(&shipments), &after)
             .unwrap());
-        // 再起動後に受け取りが残っていない状態を用意する。
-        fs::remove_dir_all(controller.paths.root.join("shelf-incoming")).unwrap();
+        // 再起動後は、受け取りの記録を保持したまま休止している。
         let shipments = ShelfShipments::new(controller.paths.clone(), None);
-        let opening = controller
+        assert_eq!(shipments.status().state, "paused");
+        let receiving = controller
             .shipment_access
             .get()
             .unwrap()
-            .opening
-            .lock()
+            .activity
+            .read()
             .await;
         assert!(!controller
             .stop_when_quiet(Some(&shipments), &after)
             .unwrap());
-        drop(opening);
+        drop(receiving);
         let pending_shelf = controller.paths.root.join("shelf-pending.json");
         fs::write(&pending_shelf, "{}").unwrap();
         let stopped_before_publication = controller.stop_when_quiet(Some(&shipments), &after);
@@ -1558,6 +1561,14 @@ mod tests {
             .unwrap());
 
         let response = open().await.unwrap();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let response = client
+            .post(format!("{url}/{id}/needed"))
+            .bearer_auth(&admin.token)
+            .json(&serde_json::json!({"chunks": []}))
+            .send()
+            .await
+            .unwrap();
         assert_eq!(response.status(), StatusCode::CONFLICT);
         assert!(!shipments.busy());
         assert_eq!(controller.take_after_stop(), Some(after));
