@@ -9,6 +9,7 @@ import { isUpdateJobActive } from "./updateJobs";
 
 const mocks = vi.hoisted(() => ({
   start: vi.fn().mockResolvedValue(undefined),
+  resume: vi.fn().mockResolvedValue(undefined),
   loadJobs: vi.fn(),
   activeSnapshot: null as UpdateJobSnapshot | null,
 }));
@@ -27,7 +28,7 @@ vi.mock("./updateJobs", async (importOriginal) => {
   return {
     ...original,
     isUpdateJobActive: vi.fn(original.isUpdateJobActive),
-    useUpdateJobs: () => ({ jobs: [], activeSnapshot: mocks.activeSnapshot, start: mocks.start, loadJobs: mocks.loadJobs }),
+    useUpdateJobs: () => ({ jobs: [], activeSnapshot: mocks.activeSnapshot, start: mocks.start, resume: mocks.resume, loadJobs: mocks.loadJobs }),
   };
 });
 vi.mock("./updateSchedule", async (importOriginal) => {
@@ -83,6 +84,21 @@ const jobStatuses = {
   queued: true, running: true, canceling: true, paused: false,
   auth_required: false, canceled: false, completed: false, failed: false,
 } satisfies Record<UpdateJobStatus, boolean>;
+
+it("一時停止した確認先だけを飛ばして、同じジョブを再開する", () => {
+  window.location.hash = "#/updates";
+  mocks.activeSnapshot = {
+    jobId: "job", status: "paused", scope: "all", mode: "check_only",
+    totals: 2, processed: 0, candidateCount: 0, savedCount: 0, errorCount: 0,
+    activeLabel: "ホメロスの一覧を確認できません",
+    skippableItem: { id: 42, title: "ホメロス" },
+    startedAt: "2026-11-25T00:00:00Z", updatedAt: "2026-11-25T00:00:00Z",
+    finishedAt: null, candidates: [], logs: [], nextCandidateCursor: null, previousLogCursor: null,
+  };
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "この対象をスキップ" }));
+  expect(mocks.resume).toHaveBeenCalledWith("job", false, 42);
+});
 
 it.each(Object.entries(jobStatuses))("状態が %s のとき、共通の稼働判定で確認開始を制御する", (status, active) => {
   window.location.hash = "#/updates";
