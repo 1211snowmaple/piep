@@ -28,9 +28,8 @@ import type { CollectionKind } from "@/types/collections";
 /**
  * 選んだ作品を束にする。
  *
- * 棚の複数選択から呼ぶことを主に想定している。ここまで、束に作品を入れるには
- * 詳細画面を開いて題名で検索するしかなかった — つまり**入れたい作品の題名を
- * 思い出せることが前提**になっていた。2,000作の棚で成り立つ前提ではない。
+ * 作品詳細と棚の複数選択で同じ操作を使う。長い名前や候補が多いときでも、
+ * 選び先を確認してから追加を決められるようにする。
  *
  * 渡すのは作品の鍵（取得元と作品の番号）だけで、新しく作るときは投稿日順に並べる。
  */
@@ -39,6 +38,9 @@ export function AddToCollectionModal({
   onClose,
   works,
   defaultName = "",
+  startWithNew = true,
+  includedCollectionIds,
+  onSuggest,
 }: {
   opened: boolean;
   onClose: () => void;
@@ -46,26 +48,34 @@ export function AddToCollectionModal({
   works: ShelfWorkKey[];
   /** 新規作成の名前の初期値。作者ページなら作者名など。 */
   defaultName?: string;
+  startWithNew?: boolean;
+  includedCollectionIds?: string[];
+  onSuggest?: () => void;
 }) {
   const runtime = isTauriRuntime();
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
-  const [target, setTarget] = useState<string>("__new__");
+  const [target, setTarget] = useState(startWithNew ? "__new__" : "");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<CollectionKind>("ordered");
+  const [search, setSearch] = useState("");
 
   const count = works.length;
   const collectionsQuery = useQuery({ ...workCollectionsQueryOptions(), enabled: opened });
   const collections = collectionsQuery.data ?? [];
+  const needle = search.trim().normalize("NFKC").toLowerCase();
+  const shownCollections = needle
+    ? collections.filter((collection) => collection.name.normalize("NFKC").toLowerCase().includes(needle))
+    : collections;
 
   useEffect(() => {
     if (!opened) return;
     setName(defaultName);
     setKind("ordered");
-    // 既定は必ず新規。既存のどれかを既定にすると、一覧の読み込みが終わる前と
-    // 後で選択が動く — 開いた直後に押した人だけ違う束へ入ることになる。
-    setTarget("__new__");
-  }, [opened, defaultName]);
+    setSearch("");
+    // 読み込みが終わっても、利用者が選ぶまで既存の束へ勝手に切り替えない。
+    setTarget(startWithNew ? "__new__" : "");
+  }, [opened, defaultName, startWithNew]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -94,9 +104,11 @@ export function AddToCollectionModal({
   const blocked = useMemo(() => {
     if (collectionsQuery.isError) return "コレクションを読み込めません";
     if (count === 0) return "作品が選ばれていません";
+    if (!target) return "追加先を選んでください";
     if (target === "__new__" && !name.trim()) return "名前を入れてください";
+    if (includedCollectionIds?.includes(target)) return "追加済みです";
     return null;
-  }, [collectionsQuery.isError, count, name, target]);
+  }, [collectionsQuery.isError, count, name, target, includedCollectionIds]);
 
   return (
     <Modal opened={opened} onClose={onClose} title={`${formatNumber(count)}作品をコレクションにまとめる`} size="lg">
@@ -132,29 +144,42 @@ export function AddToCollectionModal({
                 description="上の「新しいコレクションを作る」から始められます。"
               />
             ) : (
-              <ScrollArea.Autosize mah={320} type="auto">
-                <Stack gap={6}>
-                  {collections.map((collection) => (
-                    <UnstyledButton
-                      key={collection.id}
-                      className="collection-pick"
-                      data-selected={target === collection.id || undefined}
-                      onClick={() => setTarget(collection.id)}
-                    >
-                      <Radio value={collection.id} aria-label={`${collection.name}に入れる`} />
-                      <CollectionCover collection={collection} variant="card" className="collection-pick__cover" />
-                      <span className="collection-pick__body">
-                        {/* 束の名前は題名から作るので長い。1行で切ると、同じ
-                            連載から作った束が全部同じ名前に見える。 */}
-                        <Text size="sm" fw={650}>{collection.name}</Text>
-                        <Text size="xs" c="dimmed">
-                          {formatNumber(collection.memberCount)}作品 · {formatNumber(collection.totalTextLength)}字
-                        </Text>
-                      </span>
-                    </UnstyledButton>
-                  ))}
-                </Stack>
-              </ScrollArea.Autosize>
+              <>
+                <TextInput
+                  label="コレクションを検索"
+                  value={search}
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                  leftSection={<Icons.search size={IconSize.menu} />}
+                />
+                {shownCollections.length === 0 ? <Text size="sm" c="dimmed">一致するコレクションがありません。</Text> : (
+                  <ScrollArea.Autosize mah="min(320px, 36dvh)" type="auto">
+                    <Stack gap={6}>
+                      {shownCollections.map((collection) => {
+                        const included = includedCollectionIds?.includes(collection.id);
+                        return (
+                          <UnstyledButton
+                            key={collection.id}
+                            className="collection-pick"
+                            data-selected={target === collection.id || undefined}
+                            disabled={included}
+                            onClick={() => setTarget(collection.id)}
+                          >
+                            <Radio value={collection.id} disabled={included} aria-label={`${collection.name}${included ? "（追加済み）" : "に入れる"}`} />
+                            <CollectionCover collection={collection} variant="card" className="collection-pick__cover" />
+                            <span className="collection-pick__body">
+                              {/* 長い名前の末尾も、同じ連載の別の束を見分ける手掛かりになる。 */}
+                              <Text size="sm" fw={650}>{collection.name}</Text>
+                              <Text size="xs" c="dimmed">
+                                {included ? "追加済み · " : ""}{formatNumber(collection.memberCount)}作品 · {formatNumber(collection.totalTextLength)}字
+                              </Text>
+                            </span>
+                          </UnstyledButton>
+                        );
+                      })}
+                    </Stack>
+                  </ScrollArea.Autosize>
+                )}
+              </>
             )}
           </Stack>
         </Radio.Group>
@@ -183,6 +208,7 @@ export function AddToCollectionModal({
         )}
 
         <ActionRow>
+          {onSuggest && <Button variant="subtle" leftSection={<Icons.collectionSuggest size={IconSize.menu} />} disabled={mutation.isPending} onClick={onSuggest}>関連作品からひな型を作る</Button>}
           <Button variant="default" onClick={onClose}>キャンセル</Button>
           <Button
             disabled={Boolean(blocked) || !runtime}
