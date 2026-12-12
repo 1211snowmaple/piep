@@ -16,7 +16,7 @@ use crate::library::{
     protocol::Id, ContentFile, FileChunk, Fingerprint, Library, LibraryId, ObjectStore,
 };
 use crate::server::durable::write_atomic;
-use piep_storage::StoredEntry;
+use piep_storage::{ChunkState, StoredEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -219,6 +219,34 @@ fn database_parts(paths: &ServerPaths) -> Result<ObjectStore, ShipError> {
 
 fn valid_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == id)
+}
+
+/// 受信の開始を待たせない。排他中に集めた、もう使われない置き場だけを片付ける。
+fn prune_incoming(root: &Path, keep: &str) -> std::io::Result<()> {
+    let mut stale = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else { continue };
+        if id != keep && valid_id(id) && entry.file_type()?.is_dir() {
+            stale.push((id.to_owned(), entry.path()));
+        }
+    }
+    if !stale.is_empty() {
+        std::thread::Builder::new()
+            .name("piep-shipment-cleanup".into())
+            .spawn(move || {
+                for (id, path) in stale {
+                    match fs::remove_dir_all(path) {
+                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                            log::warn!("古い受け取りを片付けられません（{id}）: {error}");
+                        }
+                        _ => {}
+                    }
+                }
+            })?;
+    }
+    Ok(())
 }
 
 impl ShelfShipments {
@@ -425,9 +453,6 @@ impl ShelfShipments {
             }
         }
         let root = incoming(&self.paths);
-        if root.exists() {
-            fs::remove_dir_all(&root)?;
-        }
         let id = uuid::Uuid::now_v7().to_string();
         fs::create_dir_all(self.dir(&id).join("objects"))?;
         write_atomic(
@@ -439,6 +464,9 @@ impl ShelfShipments {
             .map_err(|error| ShipError::Internal(error.to_string()))?,
         )
         .map_err(ShipError::Internal)?;
+        if let Err(error) = prune_incoming(&root, &id) {
+            log::warn!("古い受け取りの片付けを始められません: {error}");
+        }
         self.note_receive_activity();
         self.set_status(ShipmentStatus {
             state: "receiving".into(),
@@ -451,7 +479,7 @@ impl ShelfShipments {
         })
     }
 
-    /// 送ってほしい実体（受け取り済みでも、配っている棚にも無いもの）。
+    /// 使い回せる実体を検査し、無いものと壊れていたものを送り手に頼む。
     pub fn needed(&self, id: &str, chunks: &[WireChunk]) -> Result<Vec<String>, ShipError> {
         self.require(id)?;
         if chunks.len() > MAX_QUERY_CHUNKS {
@@ -459,14 +487,23 @@ impl ShelfShipments {
         }
         let received = self.received(id)?;
         let parts = database_parts(&self.paths)?;
+        let stores = [
+            Some(&received),
+            Some(&parts),
+            self.served.as_ref().map(|shelf| &shelf.objects),
+        ];
         let mut needed = Vec::new();
         for wire in chunks {
             let chunk = wire.parse()?;
-            let served = match &self.served {
-                Some(library) => library.objects.has_object(chunk.id)?,
-                None => false,
-            };
-            if !served && !received.has_object(chunk.id)? && !parts.has_object(chunk.id)? {
+            let mut state = ChunkState::Missing;
+            // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
+            for store in stores.iter().flatten() {
+                state = store.inspect_chunk(&chunk)?;
+                if !matches!(state, ChunkState::Missing) {
+                    break;
+                }
+            }
+            if !matches!(state, ChunkState::Verified) {
                 needed.push(wire.id.clone());
             }
         }
@@ -515,10 +552,10 @@ impl ShelfShipments {
         let parts = database_parts(&self.paths)?;
         let received = self.received(id)?;
         for chunk in &database.chunks {
-            if !parts
-                .has_object(chunk.id)
-                .map_err(context("台帳の部分を探せません"))?
-            {
+            let cached = parts
+                .inspect_chunk(chunk)
+                .map_err(context("台帳の部分を確かめられません"))?;
+            if !matches!(cached, ChunkState::Verified) {
                 let source = if received
                     .has_object(chunk.id)
                     .map_err(context("受け取った部分を探せません"))?
@@ -536,9 +573,19 @@ impl ShelfShipments {
                 } else {
                     return Err(ShipError::Invalid("台帳の部分が届いていません"));
                 };
-                parts
-                    .adopt_chunk(source, chunk)
-                    .map_err(context("台帳の部分を移せません"))?;
+                if matches!(cached, ChunkState::Damaged) {
+                    let mut encoded = Vec::new();
+                    source
+                        .export_chunk(chunk, &mut encoded)
+                        .map_err(context("台帳の部分を読み直せません"))?;
+                    parts
+                        .import_chunk(chunk, std::io::Cursor::new(encoded))
+                        .map_err(context("台帳の部分を修復できません"))?;
+                } else {
+                    parts
+                        .adopt_chunk(source, chunk)
+                        .map_err(context("台帳の部分を移せません"))?;
+                }
             }
         }
         let database_path = self.dir(id).join(DATABASE);
@@ -608,7 +655,9 @@ impl ShelfShipments {
                     let bytes = serde_json::to_vec(&pending).map_err(|error| error.to_string())?;
                     write_atomic(&paths.root.join(PENDING), &bytes)?;
                     // 予約が残ることを確かめてから受信の置き場を片付ける。
-                    let _ = fs::remove_dir_all(incoming(&paths));
+                    if let Err(error) = fs::remove_dir_all(incoming(&paths)) {
+                        log::warn!("公開を予約した棚の受け取りを片付けられません: {error}");
+                    }
                     if let Err(error) = prune_parts(&paths, &keep) {
                         log::warn!("前の台帳の部分を片付けられません: {error:?}");
                     }
