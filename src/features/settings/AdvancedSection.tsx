@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Group, NumberInput, Stack, Text } from "@mantine/core";
+import { Button, Card, Group, NumberInput, Stack, Switch, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
@@ -38,6 +38,7 @@ export const ADVANCED_DESCRIPTIONS: Record<string, string> = {
   newWorksDelayMs: "新作だけを見る軽い確認で使います。",
   rateLimitRetries: "取得制限に当たった作品を、待ってから試し直す回数です。0 にすると、すぐ失敗として扱います。",
   consecutiveErrorLimit: "取得制限以外の失敗がこの回数続いたら、確認を一時停止します。",
+  skipUnconfirmedWatchItems: "一覧を完全に確認できない対象や、再試行しても通信できない対象を、その回だけ飛ばします。認証の更新、取得制限、連続したエラーでは停止します。",
   deepCheckIntervalDays: "一覧の情報が同じでも、この日数が過ぎた作品は本文まで確かめます。短くすると文字数の変わらない直しに早く気づきますが、取得が増えます。",
   sourceTimeoutSecs: "応答が無いまま、この時間が過ぎたら諦めます。回線が遅いときは長くしてください。",
   assetDownloadConcurrency: "1 にすると、画像の多い作品の保存が遅くなるかわりに、配信元への負担が減ります。",
@@ -72,6 +73,8 @@ function unitLabel(spec: AdvancedSettingSpec): string {
       return "日";
     case "charsPerMinute":
       return "字/分";
+    case "toggle":
+      return "";
     case "count":
       return spec.label.endsWith("回数") ? "回" : spec.label.endsWith("件数") ? "件" : "本";
   }
@@ -137,6 +140,15 @@ export function AdvancedSection() {
 }
 
 function AdvancedField({ spec, value, onChange }: { spec: AdvancedSettingSpec; value: number | undefined; onChange: (value: number | undefined) => void }) {
+  if (spec.unit === "toggle") {
+    return <Group justify="space-between" align="flex-start" wrap="nowrap" gap="lg">
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <Text size="sm" fw={650}>{spec.label}</Text>
+        <Text size="xs" c="dimmed" mt={2}>{ADVANCED_DESCRIPTIONS[spec.key]}</Text>
+      </div>
+      <Switch aria-label={spec.label} checked={value === 1} onChange={(event) => onChange(event.currentTarget.checked ? 1 : 0)} />
+    </Group>;
+  }
   const millis = spec.unit === "milliseconds";
   const shown = value === undefined ? "" : toDisplay(spec.unit, value);
   const range = `${describeValue(spec, spec.min)}〜${describeValue(spec, spec.max)}`;

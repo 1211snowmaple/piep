@@ -10,6 +10,7 @@ export const PREVIEW_ADVANCED_SPECS: AdvancedSettingSpec[] = [
   { key: "newWorksDelayMs", label: "新作だけの確認で、作者の間にあける時間", group: "source", unit: "milliseconds", default: 1_500, min: 750, max: 60_000 },
   { key: "rateLimitRetries", label: "取得制限に当たった作品をやり直す回数", group: "source", unit: "count", default: 3, min: 0, max: 5 },
   { key: "consecutiveErrorLimit", label: "失敗が続いたら更新の確認を止める回数", group: "source", unit: "count", default: 3, min: 1, max: 10 },
+  { key: "skipUnconfirmedWatchItems", label: "確認できない監視対象を自動でスキップする", group: "source", unit: "toggle", default: 0, min: 0, max: 1 },
   { key: "deepCheckIntervalDays", label: "本文まで突き合わせる間隔", group: "source", unit: "days", default: 14, min: 7, max: 90 },
   { key: "sourceTimeoutSecs", label: "取得元の応答を待つ時間", group: "source", unit: "seconds", default: 30, min: 15, max: 120 },
   { key: "assetDownloadConcurrency", label: "画像を同時に取る数", group: "source", unit: "count", default: 2, min: 1, max: 2 },

@@ -338,8 +338,9 @@ async function startUpdateJob(
 async function resumeUpdateJob(
   jobId: string,
   retryFailed = false,
+  skipItemId?: number,
 ): Promise<UpdateJobSnapshot> {
-  return resumeUpdateJobCommand(jobId, retryFailed);
+  return resumeUpdateJobCommand(jobId, retryFailed, skipItemId);
 }
 
 async function saveUpdateJobCandidates(
