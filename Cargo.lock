@@ -4783,7 +4783,7 @@ dependencies = [
 
 [[package]]
 name = "piep"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "arc-swap",
  "argon2",
@@ -4834,6 +4834,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-store",
  "tauri-plugin-updater",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "toml 1.1.8+spec-1.1.0",
@@ -4853,7 +4854,7 @@ dependencies = [
 
 [[package]]
 name = "piep-android"
-version = "0.43.0"
+version = "0.44.0"
 dependencies = [
  "base64 0.23.1",
  "image",

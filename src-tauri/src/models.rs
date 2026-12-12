@@ -604,6 +604,8 @@ pub struct UpdateJobSnapshot {
     #[serde(default)]
     pub known_held_count: i64,
     pub active_label: Option<String>,
+    /// 一時停止の原因になり、この回だけ飛ばせる確認先。
+    pub skippable_item: Option<SkippableUpdateItem>,
     pub logs: Vec<UpdateJobLog>,
     pub candidates: Vec<UpdateJobCandidate>,
     pub next_candidate_cursor: Option<i64>,
@@ -611,6 +613,12 @@ pub struct UpdateJobSnapshot {
     pub started_at: String,
     pub updated_at: String,
     pub finished_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SkippableUpdateItem {
+    pub id: i64,
+    pub title: String,
 }
 
 #[derive(Debug, Clone)]

@@ -182,6 +182,68 @@ fn a_repair_job_counts_its_own_attempt_and_does_not_count_it_again_on_resume() {
 }
 
 #[test]
+fn skipping_a_paused_check_keeps_the_other_items_and_can_be_retried() {
+    let (_temp, state, _library) = fixture();
+    let jobs = state.jobs();
+    let job = id();
+    jobs.create_update_job_if_idle(
+        &job,
+        &request(),
+        &[item("1", "target", "queued"), item("2", "target", "queued")],
+    )
+    .unwrap();
+    let stopped = jobs.next_update_job_item(&job).unwrap().unwrap();
+    jobs.complete_update_job_item(stopped.id, "queued", Some("一覧を確認できません"))
+        .unwrap();
+    jobs.set_update_job_status(&job, "auth_required", None)
+        .unwrap();
+    assert!(jobs
+        .update_job_snapshot(&job)
+        .unwrap()
+        .skippable_item
+        .is_none());
+    assert!(jobs
+        .skip_update_job_item_and_resume(&job, stopped.id)
+        .is_err());
+
+    jobs.set_update_job_status(&job, "paused", None).unwrap();
+    let offered = jobs
+        .update_job_snapshot(&job)
+        .unwrap()
+        .skippable_item
+        .unwrap();
+    assert_eq!(offered.id, stopped.id);
+    assert_eq!(offered.title, stopped.title);
+    assert!(jobs
+        .skip_update_job_item_and_resume(&job, stopped.id + 1)
+        .is_err());
+    jobs.skip_update_job_item_and_resume(&job, stopped.id)
+        .unwrap();
+    assert!(jobs
+        .skip_update_job_item_and_resume(&job, stopped.id)
+        .is_err());
+    let resumed = jobs.update_job_snapshot(&job).unwrap();
+    assert_eq!(resumed.status, "queued");
+    assert!(resumed.skippable_item.is_none());
+    assert_eq!((resumed.processed, resumed.error_count), (1, 1));
+    assert!(resumed
+        .logs
+        .iter()
+        .any(|log| log.message.contains("スキップ")));
+
+    let next = jobs.next_update_job_item(&job).unwrap().unwrap();
+    assert_eq!(next.source_id.as_deref(), Some("2"));
+    jobs.complete_update_job_item(next.id, "done", None)
+        .unwrap();
+    jobs.set_update_job_status(&job, "failed", None).unwrap();
+    jobs.resume_update_job_if_idle(&job, true).unwrap();
+    assert_eq!(
+        jobs.next_update_job_item(&job).unwrap().unwrap().id,
+        stopped.id
+    );
+}
+
+#[test]
 fn queue_preserves_exact_inputs_stop_resume_and_recovery() {
     let (_temp, state, library) = fixture();
     let job = id();

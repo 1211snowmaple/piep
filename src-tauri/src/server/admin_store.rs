@@ -48,7 +48,7 @@ impl TicketKind {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AdminAccount {
     pub username: String,
     pub password_hash: String,
