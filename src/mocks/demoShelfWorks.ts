@@ -27,10 +27,12 @@ export function demoShelfWorkHead({ download, versions }: Pick<ReaderDocument, "
 
 export function demoShelfDocument(id: string, snapshot: unknown): ReaderDocument {
   const document = getDemoReader(id);
-  if (snapshot !== null && !document.versions.some(({ version }) => demoSnapshotId(id, version) === snapshot)) {
+  if (snapshot === null) return document;
+  const selected = document.versions.find(({ version }) => demoSnapshotId(id, version) === snapshot);
+  if (!selected) {
     throw new Error("保存した版が見つかりません");
   }
-  return document;
+  return getDemoReader(id, selected.version);
 }
 
 export function demoShelfMedia(document: ReaderDocument): ShelfMedia[] {
