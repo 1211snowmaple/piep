@@ -212,7 +212,7 @@ describe("ShelfWorkPage", () => {
     await waitFor(() => expect(runSingleCheck).toHaveBeenCalledWith({ kind: "work", workId: WORK, label: work.title }, expect.any(Function)));
   });
 
-  it("adds this work to a collection and seeds a suggestion from it", async () => {
+  it("finds an available collection and adds the work only after confirmation", async () => {
     api.shelfStatus.mockResolvedValue({ state: "ready", path: "x" });
     const summary = (id: string, name: string) => ({
       id, name, description: null, ordered: true, cover: null, cover_image: null, cover_mode: "mosaic",
@@ -226,10 +226,13 @@ describe("ShelfWorkPage", () => {
     api.shelfEditCollection.mockResolvedValue({ ...summary(OUT, "まだの束"), members: [] });
     renderPage(`#/works/${WORK}`);
     const menu = await screen.findByRole("button", { name: "コレクション（1件に追加済み）" });
-    await waitFor(() => expect(api.shelfCollections).toHaveBeenCalled());
     fireEvent.click(menu);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "まだの束" }));
-    expect(screen.getByRole("menuitem", { name: "入っている束（追加済み）", hidden: true })).toBeDisabled();
+    expect(await screen.findByRole("radio", { name: "入っている束（追加済み）" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "コレクションを検索" }), { target: { value: "まだ" } });
+    expect(screen.queryByRole("radio", { name: "入っている束（追加済み）" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "まだの束に入れる" }));
+    expect(api.shelfEditCollection).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "1作品を入れる" }));
     await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(OUT, {
       kind: "add", works: [{ source: "pixiv", sourceId: "12345" }],
     }));
@@ -241,9 +244,8 @@ describe("ShelfWorkPage", () => {
     api.shelfWorkCollections.mockResolvedValue([]);
     renderPage(`#/works/${WORK}`);
     const menu = await screen.findByRole("button", { name: "コレクションに追加" });
-    await waitFor(() => expect(api.shelfCollections).toHaveBeenCalled());
     fireEvent.click(menu);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "関連作品からひな型を作る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "関連作品からひな型を作る" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/library?tab=collections&suggest=${WORK}`));
   });
 

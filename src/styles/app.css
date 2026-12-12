@@ -3273,7 +3273,7 @@ textarea { scrollbar-gutter: stable; }
 }
 .collection-pick .mantine-Radio-root { pointer-events: none; }
 .collection-pick__cover { width: 40px; height: 52px; border-radius: 5px; }
-.collection-pick__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 1px; }
+.collection-pick__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
 
 /* ---- コレクション詳細 -----------------------------------------------------
    束の中身は棚と同じカードで描く。束にしかない情報 — 何番目か、順を動かす、

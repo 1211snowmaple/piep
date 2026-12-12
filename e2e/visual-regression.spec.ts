@@ -251,6 +251,19 @@ test("server settings show the common registration screen", async ({ page }, tes
   await expect(page).toHaveScreenshot("settings-server.png", { fullPage: true });
 });
 
+test("the collection picker keeps search results and controls reachable in a short window", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "900x600-light-100dpi");
+  await page.getByRole("button", { name: "複数選択", exact: true }).click();
+  await page.locator(".work-card[data-selection-mode]").first().click();
+  await page.getByRole("region", { name: "複数選択の操作" }).getByRole("button", { name: "コレクション", exact: true }).click();
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("textbox", { name: "コレクションを検索" }).fill("秘密の図書室");
+  const match = picker.getByText("星の航路と秘密の図書室をめぐる長い連載の関連作品", { exact: true });
+  await expect(match).toBeVisible();
+  await match.click();
+  await expect(picker.getByRole("button", { name: "キャンセル" })).toBeInViewport();
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
