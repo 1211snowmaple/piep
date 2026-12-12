@@ -793,7 +793,7 @@ mod tests {
         for _ in 0..MAX_REPAIR_ATTEMPTS {
             first = Some(
                 library
-                    .save_work_with_asset_repair(
+                    .save_legacy_work_with_asset_repair(
                         WorkSave {
                             request: LibraryId::now_v7(),
                             provider: "fanbox",
@@ -1112,7 +1112,7 @@ mod tests {
         for _ in 0..MAX_REPAIR_ATTEMPTS {
             first = Some(
                 library
-                    .save_work_with_asset_repair(
+                    .save_legacy_work_with_asset_repair(
                         WorkSave {
                             request: LibraryId::now_v7(),
                             provider: "fanbox",
