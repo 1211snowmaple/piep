@@ -188,7 +188,7 @@ pub struct PairingDetails {
     pub expires_in_seconds: u64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PairingText {
     version: u32,
@@ -552,6 +552,14 @@ impl DesktopServer {
             url: parsed.url,
             fingerprint: parsed.fingerprint,
         };
+        // 前の送信が終わるまでは、新しい接続先の送信記録を書き始めない。
+        self.send.cancel();
+        let _running = self.send_lock.lock().await;
+        let previous = self.settings().remote;
+        let different = previous
+            .as_ref()
+            .filter(|old| credential::name(&old.url) != credential::name(&remote.url));
+
         // 退避できることを確かめてから、一度きりの登録文字列を使う。
         {
             let mut state = self.settings.lock().map_err(|_| "設定を開けません")?;
@@ -559,15 +567,33 @@ impl DesktopServer {
         }
         let token = pair_admin(&self.clients, &remote, &parsed.secret, device_name).await?;
         credential::store(&remote.url, &token)?;
-        self.change_settings(|settings| {
-            settings.remote = Some(remote);
+        let result = self.change_settings(|settings| {
+            settings.remote = Some(remote.clone());
             settings.last_send = LastSend::default();
             // 別のサーバーの記録の番号は、このサーバーでは意味を持たない。
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
-        })
+        });
+        if result.is_err() {
+            // 別の接続先の鍵は、設定の保存に失敗したときには使われない。
+            if (previous.is_none() || different.is_some())
+                && credential::delete(&remote.url).is_err()
+            {
+                log::warn!("登録に失敗したサーバーの鍵を資格情報マネージャーから消せません");
+            }
+            return result;
+        }
+
+        self.clients.clear();
+        if let Some(old) = different {
+            // 古い接続先の鍵は、新しい接続先が保存されてから消す。
+            if credential::delete(&old.url).is_err() {
+                log::warn!("前のサーバーの鍵を資格情報マネージャーから消せません");
+            }
+        }
+        Ok(())
     }
 
     pub async fn disconnect_remote(&self) -> Result<(), String> {
@@ -978,6 +1004,31 @@ mod tests {
 
         assert!(status["remote"].is_null());
         assert!(status["connectionIssue"].is_null());
+    }
+
+    #[tokio::test]
+    async fn connecting_waits_for_sending_before_using_the_pairing() {
+        use std::future::Future;
+        use std::task::{Context, Poll, Waker};
+
+        let dir = std::env::temp_dir().join(format!("piep-desktop-{}", uuid::Uuid::now_v7()));
+        let server = DesktopServer::new(&dir).unwrap();
+        let sending = server.send_lock.lock().await;
+        let pairing =
+            r#"{"version":2,"role":"admin","url":"invalid","secret":"test","fingerprint":null}"#;
+        let pending = server.connect_remote(pairing, "試験");
+        let mut pending = std::pin::pin!(pending);
+
+        assert_eq!(
+            pending
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop())),
+            Poll::Pending,
+        );
+        drop(sending);
+        assert!(pending.await.is_err());
+        assert!(server.settings().remote.is_none());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

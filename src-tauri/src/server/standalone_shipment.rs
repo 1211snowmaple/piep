@@ -941,9 +941,13 @@ fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) 
     }
 }
 
-/// 端末に棚を読む許可を付け外しする（設定の `shelf.readers` に書く）。読む利用者は棚の
-/// 持ち主（デスクトップと同じ利用者）。
-pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, String> {
+/// 設定を保存してから、同じ順序で配信中の棚にも許可を反映する。
+pub fn set_reader(
+    paths: &ServerPaths,
+    device: &str,
+    read: bool,
+    apply: impl FnOnce(Option<Id>) -> Result<(), String>,
+) -> Result<(), String> {
     edit_config(paths, |path| {
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let config: ServerConfig = toml::from_str(&text).map_err(|error| error.to_string())?;
@@ -974,7 +978,8 @@ pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, S
         let next: ServerConfig = toml::from_str(&written).map_err(|error| error.to_string())?;
         next.validate()?;
         write_atomic(path, written.as_bytes())?;
-        Ok(owner)
+        // 設定の錠を先に返すと、後から書かれた解除を古い許可で上書きできてしまう。
+        apply(read.then_some(owner))
     })
 }
 

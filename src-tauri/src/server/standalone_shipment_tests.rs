@@ -783,7 +783,7 @@ fn reading_permission_is_written_per_device_and_keeps_the_rest_of_the_settings()
     let temp = TestRoot::created("v2-readers");
     let paths = paths_with_config(&temp.0);
     assert!(
-        set_reader(&paths, "phone", true).is_err(),
+        set_reader(&paths, "phone", true, |_| panic!("保存前に反映しました")).is_err(),
         "棚を配る前は付けられない"
     );
     let desktop = Library::create(&temp.0.join("desktop")).unwrap();
@@ -791,10 +791,15 @@ fn reading_permission_is_written_per_device_and_keeps_the_rest_of_the_settings()
     let shipments = ShelfShipments::new(paths.clone(), None);
     ship(&shipments, &desktop, &temp.0);
     apply_pending(&paths);
-    let owner = set_reader(&paths, "phone", true).unwrap();
-    assert_eq!(owner.get(), desktop.id);
-    set_reader(&paths, "tablet", true).unwrap();
-    set_reader(&paths, "tablet", false).unwrap();
+    let owner = Id::new(desktop.id).unwrap();
+    let apply = |device: &str, subject| {
+        let readers = load_config(&paths).unwrap().shelf.unwrap().readers;
+        assert_eq!(readers.get(device).copied(), subject);
+        Ok(())
+    };
+    set_reader(&paths, "phone", true, |subject| apply("phone", subject)).unwrap();
+    set_reader(&paths, "tablet", true, |subject| apply("tablet", subject)).unwrap();
+    set_reader(&paths, "tablet", false, |subject| apply("tablet", subject)).unwrap();
     let config = load_config(&paths).unwrap();
     let readers = &config.shelf.unwrap().readers;
     assert_eq!(readers.get("phone"), Some(&owner));
