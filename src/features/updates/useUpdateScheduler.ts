@@ -7,23 +7,13 @@ import { isRunDue, loadSchedule, readLastRun, writeLastRun } from "@/features/up
 import { shelfSearch, shelfStatus } from "@/services/shelfApi";
 import type { WatchId } from "@/types/library";
 
-/** How often the app re-checks whether a scheduled run has come due. */
+/** 自動確認が実行時期に達したかを調べる間隔。 */
 const TICK_MS = 5 * 60_000;
-/** Give the app a moment to finish opening before the first check. */
+/** 初回の確認を起動処理と重ねないため、少し待つ。 */
 const STARTUP_DELAY_MS = 8_000;
 
 /**
- * Announces something through the operating system.
- *
- * Only when the app is in the background: with the window in front, the
- * in-app notice already says the same thing, and a second copy sliding in
- * from the corner is just noise.
- *
- * On Windows the toast is attributed to the app only when it runs from an
- * install - the notification plugin sets the AppUserModelID everywhere except
- * `target/debug` and `target/release`, so a toast fired from `tauri dev`
- * reports itself as Windows PowerShell. That is the plugin's fallback for
- * programs without a Start Menu entry, and it goes away in a built app.
+ * ウィンドウを見ている間は画面にも同じ知らせが出るため、OS の通知はアプリが背面にいるときに出す。
  */
 async function notify(title: string, body: string) {
   if (typeof document !== "undefined" && document.hasFocus()) return;
@@ -45,11 +35,8 @@ function describeResult(snapshot: UpdateJobSnapshot | UpdateJobSummary): string 
 }
 
 /**
- * Runs the update check on the schedule the settings describe.
- *
- * Deliberately modest: it only runs while the app is open, never starts a
- * second job on top of a live one, and records the run only after the worker
- * has accepted it so a transient start failure remains eligible for retry.
+ * 開いている間だけ自動確認を動かし、すでに実行中のジョブがあれば待つ。
+ * 開始できなかった回を再試行できるよう、実行時刻は開始が受け付けられた後に記録する。
  */
 export function useUpdateScheduler(enabled = isTauriRuntime()) {
   const startupDone = useRef(false);
@@ -133,7 +120,7 @@ export function useUpdateScheduler(enabled = isTauriRuntime()) {
   }, [enabled]);
 }
 
-/** Announces a finished job once, through the operating system. */
+/** 終わった一回のジョブを OS の通知で一度知らせる。 */
 export function useUpdateJobNotifications(snapshot: UpdateJobSnapshot | null, enabled = isTauriRuntime()) {
   const announced = useRef<string | null>(null);
 
