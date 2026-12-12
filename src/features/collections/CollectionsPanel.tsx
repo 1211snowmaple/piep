@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Paper,
@@ -17,7 +16,7 @@ import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { generateCollectionSuggestion, listCollectionSuggestions } from "@/services/collectionApi";
+import { generateCollectionSuggestion } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
 import { SHELF_WORK_ID as SHELF_WORK } from "@/services/shelfApi";
 import type { CollectionSortBy, WorkCollectionInput, WorkCollectionSummary } from "@/types/collections";
@@ -125,13 +124,8 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
   };
   // 走査はオーバーレイの中で完結させる。棚の一覧に結果を差し込んでいたころは、
   // 候補が出ているあいだコレクションそのものが下へ押し出されていた。
-  // 見出しに残すのは入口の一本だけで、まだ片付けていない候補の数を添える。
+  // 候補を処理しなくても入口の表示が変わらないよう、件数は確認画面の中に置く。
   const [sweepOpened, sweepModal] = useDisclosure(false);
-  const pendingSuggestions = useQuery({
-    queryKey: ["collection-suggestions", "pending"],
-    queryFn: () => listCollectionSuggestions("pending"),
-  });
-  const pendingCount = pendingSuggestions.data?.length ?? 0;
   return (
     <Stack gap="md" className="collections-panel">
       {/* 件数・探す・作るを一行に畳む。説明文と件数と操作で三行使っていた頃は、
@@ -147,9 +141,6 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
           <Button
             variant="subtle"
             leftSection={<Icons.search size={IconSize.action} />}
-            /* `circle` は幅を字数に関わらず固定するので、3桁を入れると「4…」に
-               詰められる。件数は 3 桁まで出るから、丸ではなく字に合わせる。 */
-            rightSection={pendingCount > 0 ? <Badge size="sm" variant="filled">{pendingCount > 999 ? "999+" : formatNumber(pendingCount)}</Badge> : undefined}
             onClick={sweepModal.open}
           >
             まとまりを探す

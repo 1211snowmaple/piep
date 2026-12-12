@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.goto("/#/library?tab=collections");
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
-  await page.getByRole("button", { name: /^まとまりを探す(?:\s+\d+)?$/ }).click();
+  await page.getByRole("button", { name: "まとまりを探す", exact: true }).click();
   await expect(page.getByRole("button", { name: "保留して次へ" })).toBeVisible();
 });
 
@@ -41,7 +41,7 @@ test("review edits survive reading a work and closing the discovery window", asy
   await page.getByRole("button", { name: "候補の確認に戻る" }).click();
   await expect(checks.first()).not.toBeChecked();
   await page.getByRole("button", { name: "まとまりを探すを閉じる" }).click();
-  await page.getByRole("button", { name: /^まとまりを探す(?:\s+\d+)?$/ }).click();
+  await page.getByRole("button", { name: "まとまりを探す", exact: true }).click();
   await expect(checks.first()).toHaveAttribute("aria-label", movedTitle!);
   await expect(checks.first()).not.toBeChecked();
 });
