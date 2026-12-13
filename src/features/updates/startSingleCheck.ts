@@ -9,7 +9,10 @@ type SingleCheckTarget =
   | { kind: "work"; workId: WorkId; label: string }
   | { kind: "author" | "series"; source: string; sourceKey: string; label: string };
 
-/** 監視の登録を変えず、作品・作者・シリーズを一度だけ確認する。 */
+/**
+ * 監視の登録を変えず、作品・作者・シリーズを一度だけ確認する。
+ * 作者の保存済み作品の改稿を含めるかどうかは、更新の設定に従う。
+ */
 export async function runSingleCheck(
   target: SingleCheckTarget,
   onStarted?: () => void,
