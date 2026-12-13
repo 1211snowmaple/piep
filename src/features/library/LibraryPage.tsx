@@ -789,28 +789,8 @@ export default function LibraryPage() {
     page: pageParam,
     maxPage: maxDirectPage,
     limitNotice: pageLimitNotice,
-    clearLimitNotice,
-  } = useBoundedNumberedPage(numberedPageEnabled, urlParams, setUrlParams, pageSize);
-  // A page of the library is a whole new listing, so it starts where a listing
-  // starts. Set by the press rather than watched: opening a work is also a
-  // change of address, and the two must not be treated as the same thing.
-  //
-  // Spent once the new rows are actually on screen rather than here. Scrolling
-  // on the press moved the reader to the top of the page they were leaving,
-  // held them there while the next one loaded, and swapped the rows underneath
-  // them - two movements where there should be one. It also raced the browser's
-  // scroll anchoring, which sometimes put the offset straight back.
-  const setPage = useCallback((page: number) => {
-    const boundedPage = Number.isFinite(page)
-      ? Math.min(maxDirectPage, Math.max(1, Math.trunc(page)))
-      : 1;
-    const next = new URLSearchParams(urlParams);
-    if (boundedPage > 1) next.set("page", String(boundedPage)); else next.delete("page");
-    if (next.toString() === urlParams.toString()) return;
-    armPendingPageScroll(next);
-    setUrlParams(next, { replace: false });
-    clearLimitNotice();
-  }, [armPendingPageScroll, clearLimitNotice, maxDirectPage, setUrlParams, urlParams]);
+    setPage,
+  } = useBoundedNumberedPage(numberedPageEnabled, urlParams, setUrlParams, pageSize, armPendingPageScroll);
   const setSortBy = useCallback((next: LibrarySortBy, order: LibrarySortOrder = defaultSortOrderFor(next)) => {
     setSortByState(next);
     // 関連度は検索の中でしか意味がない。次に開いたときの既定にはしない。
