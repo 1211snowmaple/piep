@@ -23,6 +23,8 @@ use tokio::sync::Notify;
 
 const PARALLEL_UPLOADS: usize = 4;
 const CHUNK_RETRIES: usize = 3;
+// 受け手が再利用前に展開して確かめる量を、一度の問い合わせで抱え込ませない。
+const MAX_QUERY_BYTES: u64 = 64 * 1024 * 1024;
 const CHUNK_UPLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// 棚が公開されるまで、この間を置いて進み具合を尋ねる。
 const STATUS_POLL: Duration = Duration::from_secs(2);
@@ -283,7 +285,20 @@ async fn ship_shelf(
         .cloned()
         .collect();
     let mut needed = Vec::new();
-    for batch in all.chunks(MAX_QUERY_CHUNKS) {
+    let mut remaining = all.as_slice();
+    while !remaining.is_empty() {
+        let mut bytes = 0;
+        let count = remaining
+            .iter()
+            .take(MAX_QUERY_CHUNKS)
+            .take_while(|chunk| {
+                bytes += chunk.length;
+                bytes <= MAX_QUERY_BYTES
+            })
+            .count()
+            .max(1);
+        let (batch, next) = remaining.split_at(count);
+        remaining = next;
         let wires: Vec<WireChunk> = batch.iter().map(wire).collect();
         let response: serde_json::Value = check_status(
             shipper

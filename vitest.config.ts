@@ -27,8 +27,8 @@ export default defineConfig({
     // 見逃されはしない。個々の `findBy*`・`waitFor` の待ちは `src/test/setup.ts` で決める。
     testTimeout: 20_000,
     hookTimeout: 20_000,
-    // 同じ PC に別の CI ジョブも載る。論理 CPU が 16 の PC では半分の 8 子プロセスでも、
-    // jsdom を同時に起動すると Vitest の子プロセス起動待ちに収まらなかった（#295）。
-    maxWorkers: Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2))),
+    // 同じ PC で APK や画面比較も走る。CI では 4 本でも jsdom の起動待ちで失敗したため、
+    // 同時に立ち上げる子プロセスを 2 本までにする。
+    maxWorkers: Math.min(process.env.CI ? 2 : 4, Math.max(1, Math.floor(availableParallelism() / 2))),
   },
 });
