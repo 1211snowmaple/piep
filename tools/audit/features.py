@@ -48,10 +48,13 @@ def http_routes() -> list[tuple[str, str, str]]:
         if not f.endswith(".rs") or "tests" in f:
             continue
         text = read(f)
-        # 試験の中で立てる口（`#[cfg(test)]` の後ろ）は製品の口ではない。
-        test_module = text.find("#[cfg(test)]\nmod tests")
-        if test_module >= 0:
-            text = text[:test_module]
+        # 試験専用のモジュールは名前を問わず除く。あとに続く定義の行番号は保つ。
+        text = re.sub(
+            r"^#\[cfg\(test\)\][ \t]*\n(?:pub(?:\([^)]*\))?[ \t]+)?mod[ \t]+\w+[ \t]*\{.*?^\}",
+            lambda module: "\n" * module.group().count("\n"),
+            text,
+            flags=re.MULTILINE | re.DOTALL,
+        )
         for m in re.finditer(r'\.route\(\s*"([^"]+)"\s*,\s*([^\n]+)', text):
             methods = ",".join(sorted(set(re.findall(r"\b(get|post|put|delete|patch)\(", m.group(2)))))
             rows.append(("HTTP", f"{methods.upper() or '?'} {m.group(1)}", f"{f}:{text.count(chr(10), 0, m.start()) + 1}"))

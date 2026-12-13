@@ -411,6 +411,7 @@ export default function UpdatesPage() {
   // 一時停止と再接続待ちは、どちらも「止まっていて、押せば続きから動く」。
   // 再接続が要るほうにだけボタンが無いと、連携し直しても戻る道が無くなる。
   const stalled = status === "paused" || status === "auth_required";
+  const skippableItem = activeSnapshot?.status === "paused" ? activeSnapshot.skippableItem : null;
   const checkTotal = activeSnapshot?.checkTotal ?? (activeSnapshot?.scope === "save" ? 0 : activeSnapshot?.totals ?? 0);
   const checkProcessed = activeSnapshot?.checkProcessed ?? (activeSnapshot?.scope === "save" ? 0 : activeSnapshot?.processed ?? 0);
   const saveTotal = activeSnapshot?.saveTotal ?? (activeSnapshot?.scope === "save" ? activeSnapshot.totals : 0);
@@ -506,6 +507,7 @@ export default function UpdatesPage() {
               {resultIsTerminal && <Button variant="subtle" color="gray" rightSection={<Icons.expand size={IconSize.inline} style={{ transform: "rotate(180deg)" }} />} aria-expanded onClick={() => setProgressOpen(false)}>畳む</Button>}
               {running && <Button variant="default" leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.pause(activeSnapshot.jobId), "一時停止できません")}>一時停止</Button>}
               {stalled && <Button leftSection={<Icons.resume size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId), "再開できません")}>再開</Button>}
+              {skippableItem && <Button variant="default" title={skippableItem.title} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, false, skippableItem.id), "対象をスキップできません")}>この対象をスキップ</Button>}
               {(running || stalled) && <DangerButton leftSection={<Icons.cancel size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.cancel(activeSnapshot.jobId), "中止できません")}>中止</DangerButton>}
               {((stalled && activeSnapshot.errorCount > 0) || activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
             </Group>
@@ -696,6 +698,7 @@ export function JobResultsPanel({ job, subject, items, loading, error, onRetry, 
       {job.candidateCount > 0 && ` · 候補 ${formatNumber(job.candidateCount)}件`}
       {(!terminal || job.mode !== "save") && job.savedCount > 0 && ` · 保存 ${formatNumber(job.savedCount)}件`}
       {job.errorCount > 0 && ` · エラー ${formatNumber(job.errorCount)}件`}
+      {job.errorCount > 0 && result.skippedChecks > 0 && `（うち確認をスキップ ${formatNumber(result.skippedChecks)}件）`}
     </Text>
     {result.missing.length > 0 && <Text size="sm" c="dimmed">公開元で見つからなかった投稿の保存済みの内容は、手元に残っています。公開状態が変わった後、作者または作品の確認から再確認できます。</Text>}
     {result.access.length > 0 && <Group justify="space-between"><Text size="sm" c="dimmed">閲覧条件待ちの作品は、条件が変わった後に再確認できます。</Text><Button size="xs" variant="light" onClick={onShowDeferred}>保留・非表示の作品を開く</Button></Group>}
