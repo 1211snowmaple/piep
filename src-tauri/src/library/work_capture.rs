@@ -310,8 +310,9 @@ impl Library {
     pub fn save_work(&self, save: WorkSave<'_>) -> Result<CaptureResult> {
         self.save_work_inner(save, None, false)
     }
+    /// 読書の対応を持たなかった版を、復旧試験のために再現する。
     #[cfg(test)]
-    pub(crate) fn save_work_with_asset_repair(
+    pub(crate) fn save_legacy_work_with_asset_repair(
         &self,
         save: WorkSave<'_>,
         observation: super::asset_repairs::AssetRepairObservation,
