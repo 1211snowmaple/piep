@@ -28,6 +28,7 @@ pub enum Unit {
     Days,
     Count,
     CharsPerMinute,
+    Toggle,
 }
 
 /// 項目の群。画面のカードの分け方。
@@ -78,6 +79,7 @@ settings! {
     NewWorksDelayMs = "newWorksDelayMs", "新作だけの確認で、作者の間にあける時間", Source, Milliseconds, 1_500, 750, 60_000;
     RateLimitRetries = "rateLimitRetries", "取得制限に当たった作品をやり直す回数", Source, Count, 3, 0, 5;
     ConsecutiveErrorLimit = "consecutiveErrorLimit", "失敗が続いたら更新の確認を止める回数", Source, Count, 3, 1, 10;
+    SkipUnconfirmedWatchItems = "skipUnconfirmedWatchItems", "確認できない監視対象を自動でスキップする", Source, Toggle, 0, 0, 1;
     DeepCheckIntervalDays = "deepCheckIntervalDays", "本文まで突き合わせる間隔", Source, Days, 14, 7, 90;
     SourceTimeoutSecs = "sourceTimeoutSecs", "取得元の応答を待つ時間", Source, Seconds, 30, 15, 120;
     AssetDownloadConcurrency = "assetDownloadConcurrency", "画像を同時に取る数", Source, Count, 2, 1, 2;
@@ -182,6 +184,13 @@ fn describe(unit: Unit, value: i64) -> String {
         Unit::Days => format!("{value} 日"),
         Unit::Count => format!("{value}"),
         Unit::CharsPerMinute => format!("{value} 字/分"),
+        Unit::Toggle => {
+            if value == 0 {
+                "オフ".into()
+            } else {
+                "オン".into()
+            }
+        }
     }
 }
 
@@ -257,6 +266,10 @@ pub fn new_works_delay_ms() -> u64 {
 
 pub fn rate_limit_retries() -> u32 {
     get(Setting::RateLimitRetries) as u32
+}
+
+pub fn skip_unconfirmed_watch_items() -> bool {
+    current().get(Setting::SkipUnconfirmedWatchItems) != 0
 }
 
 /// 欠けたまま保存した作品を、同じ版・同じ欠けで取りに行く回数の上限（最初の保存を含む）。
