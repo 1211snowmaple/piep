@@ -9,7 +9,7 @@ import { favoriteReadRevision, nextFavoriteRevision } from "./favoriteFreshness"
  * 端末で付け外ししたお気に入り。サーバーの返事を待たずに画面へ出し、失敗したら戻す。
  *
  * 一覧・詳細・読書画面はそれぞれ別の時点の作品を持っているので、ここを通して同じ値を見る。
- * 鍵は取得元の番号。サーバーの作品番号は同じ作品でも機械ごとに違う。
+ * 画面の控えは取得元と取得元の作品番号の組で引き、更新の要求には登録した棚の作品 UUID を使う。
  * 棚の作品は更新世代（`generation`）も覚え、次の付け外しの `expected` に使う。
  */
 type Entry = { favorite: boolean; busy: boolean; revision: number; generation?: string };

@@ -2,8 +2,8 @@ use super::{Error, Library, LibraryId, ResourceScope, Result, SourceBody};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-/// v1 の位置は、固定した原本の UTF-8 境界か、固定した編集ブロックに属する。
-/// 画面のページ番号や端末の幅から、別の版の位置を推測しない。
+/// 読書位置は原本の写しまたは編集を指定し、その中の文字、ブロック、ページのいずれかを指す。
+/// 位置を戻すときも、同じ写しまたは編集と照合する。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ReadingAnchor {
