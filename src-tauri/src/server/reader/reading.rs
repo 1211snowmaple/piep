@@ -458,16 +458,13 @@ pub(super) async fn put(
         match saved {
             Ok(position) => Ok(Json(reading_item(work, &position, device)).into_response()),
             // 世代の食い違いでは、現在の位置を返す。
-            Err(crate::library::Error::Integrity(_)) => {
+            Err(crate::library::Error::GenerationConflict { .. }) => {
                 let current = library
                     .reading_position(work, subject)
                     .map_err(|_| internal())?;
-                if current.generation != expected {
-                    Ok(conflict(reading_item(work, &current, device)))
-                } else {
-                    Err(invalid())
-                }
+                Ok(conflict(reading_item(work, &current, device)))
             }
+            Err(crate::library::Error::RequestIdReused) => Err(super::request_id_reused()),
             Err(crate::library::Error::Busy) => {
                 Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy))
             }
