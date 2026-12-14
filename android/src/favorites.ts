@@ -58,7 +58,7 @@ export function useFavoriteNotice(): string | null {
 
 /**
  * 作品のお気に入りの今の値と、押せるときの切り替え口。
- * サーバーの棚に届いているときだけ `onToggle` を返す。
+ * サーバーが書き込みに対応しているときだけ `onToggle` を返す。
  */
 export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; onToggle?: (next: boolean) => void } {
   useSyncExternalStore(subscribe, () => version);
@@ -84,9 +84,7 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
     }
   }, [queryClient]);
 
-  // 棚に届いているときだけ押せる。
-  const shelf = navigation.canBrowseServer ? connectedShelf() : null;
-  const writable = shelf !== null;
+  const shelf = navigation.canWriteFavorites ? connectedShelf() : null;
   const generation = (refreshed ? undefined : entry?.generation) ?? remoteGeneration ?? "0";
 
   const toggle = useCallback((next: boolean) => {
@@ -115,5 +113,5 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
       });
   }, [favorite, generation, key, refreshQueries, shelf, work.id]);
 
-  return { favorite, busy, onToggle: writable ? toggle : undefined };
+  return { favorite, busy, onToggle: shelf ? toggle : undefined };
 }
