@@ -84,7 +84,8 @@
 **お気に入り**の本文は `{"requestId": "<UUID>", "expected": "<十進の更新世代>", "favorite": true|false}`。知らない項目は 400。`expected` は一覧や作品の画面の `favoriteGeneration`（行が無ければ `"0"`）か、前の付け外しで返った `generation`。符号・空白・先頭の 0 の重ねは 400。
 
 - 成功すると `{"favorite": …, "generation": "<十進>"}`。同じ `requestId` を送り直すと、棚に残した受領をそのまま返し、世代は進まない
-- お気に入りの更新世代が違う（ほかの端末やデスクトップで先に変わった）か、同じ `requestId` を別の変更に使ったときは 409 `{"code": "favorite_conflict", "current": {"favorite": …, "generation": …}}`
+- お気に入りの更新世代が違う（ほかの端末やデスクトップで先に変わった）ときは 409 `{"code": "favorite_conflict", "current": {"favorite": …, "generation": …}}`
+- お気に入りと読書位置のどちらも、同じ `requestId` を異なる変更に使うと 400 `{"code": "request_id_reused"}` を返す
 - 棚に無い作品・外した作品は 404、棚が書き込み中なら 503 `busy`
 
 **読書位置**は、読む画面のページ（転送用の分割を含めた 0 からの番号）とその中の割合（百万分率）で、読んでいた版の写しか編集に結ぶ：`{"viewKind": "snapshot"|"edit", "viewId": "<UUID>", "page": n, "ratioPpm": n}`。サーバーは同じ分割でページ番号の範囲を確かめる。同じ利用者の位置はデスクトップと携帯で共通。

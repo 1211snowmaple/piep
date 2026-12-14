@@ -8,7 +8,7 @@ export { PREVIEW_ADVANCED_SPECS } from "@/mocks/demoAdvancedSettings";
  * 入力欄を作る。範囲の外は Rust が断る。
  */
 
-export type AdvancedSettingUnit = "milliseconds" | "seconds" | "minutes" | "days" | "count" | "charsPerMinute";
+export type AdvancedSettingUnit = "milliseconds" | "seconds" | "minutes" | "days" | "count" | "charsPerMinute" | "toggle";
 export type AdvancedSettingGroup = "source" | "history" | "server" | "assist" | "reading";
 
 export interface AdvancedSettingSpec {
