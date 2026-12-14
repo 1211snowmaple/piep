@@ -129,6 +129,30 @@ test("phone collection list keeps metadata and actions inside each row", async (
   expect(geometry.rowsContained).toBe(true);
 });
 
+test("a long excerpt yields the width needed by the author name in a work row", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "900x600-light-100dpi");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByLabel("リスト表示").click();
+  const row = page.locator(".work-row").filter({ has: page.locator(".work-row__excerpt") }).first();
+  await expect(row).toBeVisible();
+  const byline = await row.evaluate((element) => {
+    const name = element.querySelector<HTMLElement>(".work-card__author .identity-name")!;
+    const excerpt = element.querySelector<HTMLElement>(".work-row__excerpt")!;
+    const provider = element.querySelector<HTMLElement>(".work-row__provider")!;
+    name.textContent = "もりぞー";
+    excerpt.textContent = "長いあらすじを表示します。".repeat(40);
+    return {
+      nameHeight: name.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(name).lineHeight),
+      providerFollowsName: provider.getBoundingClientRect().left > name.getBoundingClientRect().right,
+      excerptClipped: excerpt.scrollWidth > excerpt.clientWidth,
+    };
+  });
+  expect(byline.nameHeight).toBeLessThanOrEqual(byline.lineHeight + 1);
+  expect(byline.providerFollowsName).toBe(true);
+  expect(byline.excerptClipped).toBe(true);
+});
+
 test("settings-diagnostics shows the shelf diagnostics", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "サイズと配色ごとに撮影し、DPI の違いはライブラリで確認する");
   await page.goto("/#/settings?section=diagnostics");
@@ -249,6 +273,19 @@ test("server settings show the common registration screen", async ({ page }, tes
   await expect(page.getByRole("textbox", { name: "管理者用の登録文字列" })).toBeDisabled();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await expect(page).toHaveScreenshot("settings-server.png", { fullPage: true });
+});
+
+test("the collection picker keeps search results and controls reachable in a short window", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "900x600-light-100dpi");
+  await page.getByRole("button", { name: "複数選択", exact: true }).click();
+  await page.locator(".work-card[data-selection-mode]").first().click();
+  await page.getByRole("region", { name: "複数選択の操作" }).getByRole("button", { name: "コレクション", exact: true }).click();
+  const picker = page.getByRole("dialog");
+  await picker.getByRole("textbox", { name: "コレクションを検索" }).fill("秘密の図書室");
+  const match = picker.getByText("星の航路と秘密の図書室をめぐる長い連載の関連作品", { exact: true });
+  await expect(match).toBeVisible();
+  await match.click();
+  await expect(picker.getByRole("button", { name: "キャンセル" })).toBeInViewport();
 });
 
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {

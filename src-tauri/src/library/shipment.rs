@@ -218,6 +218,7 @@ impl Library {
             // 本文に無い位置（この棚では別の版）や、いま書かれた位置との食い違い。写さない。
             Err(
                 error @ (Error::Integrity(_)
+                | Error::GenerationConflict { .. }
                 | Error::InvalidReadingLocation
                 | Error::ResourceUnavailable
                 | Error::Sql(rusqlite::Error::QueryReturnedNoRows)),
@@ -248,7 +249,7 @@ impl Library {
         }
         match self.set_favorite(adopted_request(), work, user, local.generation, favorite) {
             Ok(_) => Ok(true),
-            Err(error @ Error::Integrity(_)) => {
+            Err(error @ (Error::Integrity(_) | Error::GenerationConflict { .. })) => {
                 log::warn!("ほかの写しのお気に入りを写せません（{work}）: {error}");
                 Ok(false)
             }

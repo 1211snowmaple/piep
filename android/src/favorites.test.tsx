@@ -1,15 +1,16 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { PropsWithChildren } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PcWork } from "./pcApi";
 import { forgetFavoriteChanges, useFavorite, useFavoriteNotice } from "./favorites";
+import { WorkFavoriteButton } from "./FavoriteButton";
 import { markFavoriteRead, nextFavoriteRevision } from "./favoriteFreshness";
 
-const api = vi.hoisted(() => ({ setShelfFavorite: vi.fn(), shelf: { libraryId: "shelf" } as object | null }));
+const api = vi.hoisted(() => ({ setShelfFavorite: vi.fn(), shelf: { libraryId: "shelf" } as object | null, canWriteFavorites: true }));
 vi.mock("./pcApi", () => ({ pcErrorMessage: () => "前のサーバーのエラー" }));
 vi.mock("./shelf", () => ({ connectedShelf: () => api.shelf, setShelfFavorite: api.setShelfFavorite }));
-vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true }) }));
+vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true, canWriteFavorites: api.canWriteFavorites }) }));
 
 const work = {
   id: "0197a000-0000-7000-8000-000000000009", source: "pixiv", sourceId: "1", favorite: false,
@@ -21,7 +22,7 @@ function wrapper({ children }: PropsWithChildren) {
   clients.push(client);
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
-beforeEach(() => { api.setShelfFavorite.mockReset(); api.shelf = { libraryId: "shelf" }; forgetFavoriteChanges(); });
+beforeEach(() => { api.setShelfFavorite.mockReset(); api.shelf = { libraryId: "shelf" }; api.canWriteFavorites = true; forgetFavoriteChanges(); });
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); });
 
 it("サーバーを変えたら、同じ作品にも前のサーバーのお気に入りを出さない", async () => {
@@ -71,6 +72,18 @@ const shelfWork = {
   id: "0197a000-0000-7000-8000-000000000001", source: "pixiv", sourceId: "2", favorite: false,
   snapshotId: "0197a000-0000-7000-8000-000000000002", edited: false, editId: null, favoriteGeneration: "4",
 } as unknown as PcWork;
+
+it("つながった棚が閲覧専用になったら、お気に入りの印を残して操作を外す", () => {
+  const favorite = <WorkFavoriteButton work={{ ...shelfWork, favorite: true }} className="favorite" />;
+  const view = render(favorite, { wrapper });
+  expect(screen.getByRole("button", { name: "お気に入りを外す" })).toBeTruthy();
+
+  api.canWriteFavorites = false;
+  view.rerender(<WorkFavoriteButton work={{ ...shelfWork, favorite: true }} className="favorite" />);
+  expect(screen.queryByRole("button", { name: "お気に入りを外す" })).toBeNull();
+  expect(screen.getByRole("img", { name: "お気に入り" })).toBeTruthy();
+  expect(api.setShelfFavorite).not.toHaveBeenCalled();
+});
 
 it("知っている世代を添えて付け外しし、次は返った世代を使う", async () => {
   api.setShelfFavorite.mockResolvedValueOnce({ favorite: true, generation: "5", conflict: false });

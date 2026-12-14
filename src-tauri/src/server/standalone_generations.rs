@@ -22,13 +22,14 @@ pub(super) fn generation_path(paths: &ServerPaths, generation: Id) -> Result<Pat
 
 pub(super) fn stage(paths: &ServerPaths, source: &Path) -> Result<Id, String> {
     load_config(paths)?;
-    let source = Library::open(source).map_err(|error| format!("写す棚を開けません: {error}"))?;
+    let source =
+        Library::open_backup(source).map_err(|error| format!("写す棚を開けません: {error}"))?;
     let parent = generations(paths);
     let server_root = paths
         .root
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    if server_root.starts_with(source.root()) {
+    if server_root.starts_with(source.source_root()) {
         return Err("写す棚の内側へ配信用の棚を作れません".into());
     }
     match fs::create_dir(&parent) {
@@ -82,11 +83,12 @@ pub(super) fn activate_locked(
     let config: ServerConfig = toml::from_str(&text).map_err(|error| error.to_string())?;
     config.validate()?;
     let root = generation_path(paths, generation)?;
-    let library = match &config.shelf {
-        Some(settings) => Library::open_matching(&root, settings.library_id.get()),
-        None => Library::open(&root),
-    }
-    .map_err(|error| format!("選んだ棚を開けません: {error}"))?;
+    let expected = config
+        .shelf
+        .as_ref()
+        .map(|settings| settings.library_id.get());
+    let library = Library::open_for_serving(&root, expected)
+        .map_err(|error| format!("選んだ棚を開けません: {error}"))?;
     prepare(config.shelf.as_ref(), &library)?;
     if config
         .shelf
