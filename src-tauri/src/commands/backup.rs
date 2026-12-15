@@ -158,7 +158,7 @@ pub(crate) fn inspect(
     let library = if partial {
         Library::open_part(path)
     } else {
-        Library::open(path)
+        Library::open_backup(path)
     }
     .map_err(|e| format!("バックアップを開けません: {e}"))?;
     library
@@ -464,7 +464,7 @@ fn exists(path: &Path) -> Result<bool, String> {
 
 fn prepare_restore(pending: &RestoreRequest, stage: &Path) -> Result<(), String> {
     if !exists(stage)? {
-        let source = Library::open(&pending.backup)
+        let source = Library::open_backup(&pending.backup)
             .map_err(|error| format!("バックアップを開けません: {error}"))?;
         source
             .verify()

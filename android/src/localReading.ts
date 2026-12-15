@@ -4,11 +4,11 @@ import type { ReaderFont, ReaderLayout } from "./readerPrefs";
 import { minimumReadProgress } from "./workText";
 
 /**
- * 端末での読書の記録。Rust 側の SQLite（`reading_local_*`）に置く。
+ * 端末での読書の記録。Rust 側の SQLite の `readings` に置く。
  *
  * 読書画面は位置を同期して読む必要があるので、開く前に `loadLocalReading` で
- * 記録を手元へ読み込み、そのあとは読み書きともにここで受け持つ。書き込みは
- * 順に Rust へ送り、送った時点で端末に確定する。
+ * 記録を手元へ読み込む。書き込みは画面の控えを先に変え、`reading_local_put` が成功した時点で
+ * SQLite に確定する。書けなかった記録は次回の書き込みか画面を離れるときに再試行する。
  */
 
 // layout が違う位置は、割合だけを使って戻す。ページごとと一続きでは top の基準が違う。
