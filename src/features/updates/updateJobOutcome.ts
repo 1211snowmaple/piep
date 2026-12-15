@@ -19,6 +19,7 @@ export function summarizeUpdateJobItems(items: UpdateJobItemState[]) {
   const held = items.filter((item) => item.status === "held");
   return {
     unchanged: items.filter((item) => item.itemType === "work" && item.status === "skipped").length,
+    skippedChecks: items.filter((item) => item.status === "failed" && item.error?.startsWith("[確認をスキップ]")).length,
     skippedCandidates: items.filter((item) => item.itemType === "candidate" && item.status === "skipped").length,
     checkedTargets: items.filter((item) => item.itemType === "target" && item.status === "done").length,
     held,
