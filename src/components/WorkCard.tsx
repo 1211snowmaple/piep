@@ -331,18 +331,18 @@ export const WorkCard = memo(function WorkCard({
               </UnstyledButton>
             </ClippedTooltip>
             <div className="work-row__identity">
-              <AuthorLine work={work} size={17} interactive={!selectionMode} />
-              <span className="work-card__identity-divider" aria-hidden />
-              <ProviderMark provider={work.source} compact className="work-row__provider" />
+              <div className="work-row__byline">
+                <AuthorLine work={work} size={17} interactive={!selectionMode} />
+                <span className="work-card__identity-divider" aria-hidden />
+                <ProviderMark provider={work.source} compact className="work-row__provider" />
+              </div>
               {work.excerpt && (
-                <>
-                  <span className="work-card__identity-divider work-row__excerpt-divider" aria-hidden />
-                  {/* 題名の下に1行占めさせず、作者の横の余りを受ける。窓が狭まれば
-                      行を増やさずここが先に縮む。切れた先は題名と同じくホバーで読める。 */}
-                  <ClippedTooltip label={excerpt}>
+                <div className="work-row__summary">
+                  <span className="work-card__identity-divider" aria-hidden />
+                  <ClippedTooltip label={excerpt} disabled={selectionMode}>
                     <Text size="xs" c="dimmed" className="work-row__excerpt">{excerpt}</Text>
                   </ClippedTooltip>
-                </>
+                </div>
               )}
             </div>
             <SearchMatchReason work={work} />

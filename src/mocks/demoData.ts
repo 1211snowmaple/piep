@@ -199,14 +199,39 @@ const demoHtml = `
   </a>
 `;
 
-export function getDemoReader(id: string): ReaderDocument {
+const demoEarlierVersions = [
+  { version: 2, savedDaysAgo: 9, html: "<h2>雨上がりの図書室で</h2><p>時計の針が五時を指した。雨はまだ窓を打っていた。</p>" },
+  { version: 1, savedDaysAgo: 21, html: "<h2>雨の図書室</h2><p>栞は図書室の扉を開けた。机には青い傘が置かれていた。</p>" },
+];
+
+function demoPlainText(html: string): string {
+  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export function getDemoReader(id: string, version?: number): ReaderDocument {
   const download = getDemoWork(id);
+  const earlier = id === "101" ? demoEarlierVersions : [];
+  const selected = earlier.find((entry) => entry.version === version);
+  if (version !== undefined && version !== download.currentVersion && !selected) {
+    throw new Error("保存した版が見つかりません");
+  }
+  const html = selected?.html ?? demoHtml;
+  const current = {
+    id: download.currentVersion, workId: Number(id), version: download.currentVersion,
+    contentHash: null, textLength: download.textLength, jsonPath: `demo/${id}.json`, originalJsonPath: null,
+    assetCount: download.assetCount, fileSizeBytes: download.fileSizeBytes, createdAt: download.savedAt,
+    changeSummary: earlier.length ? "本文の改稿" : "初回保存",
+  };
   return {
     download,
     assets: id === "108" ? [{ id:10801,workId:108,assetType:"illustration",filename:"preview-sample.svg",localPath:`data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1800"><rect width="1200" height="1800" fill="#d8efff"/><circle cx="600" cy="800" r="350" fill="#279cff"/><path d="M0 1300 600 900 1200 1300V1800H0Z" fill="#729f12"/></svg>')}`,originalUrl:null,mimeType:"image/svg+xml",fileSizeBytes:250 }] : [],
-    versions: [{ id: 1, workId: Number(download.id), version: download.currentVersion, contentHash: null, textLength: download.textLength, jsonPath: `demo/${download.id}.json`, originalJsonPath: null, assetCount: download.assetCount, fileSizeBytes: download.fileSizeBytes, createdAt: download.savedAt, changeSummary: "初回保存" }],
-    html: demoHtml,
-    plainText: demoHtml.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
+    versions: [current, ...earlier.map((entry) => ({
+      ...current, id: entry.version, version: entry.version, textLength: demoPlainText(entry.html).length,
+      jsonPath: `demo/${id}-v${entry.version}.json`, assetCount: 0, fileSizeBytes: 0,
+      createdAt: isoDaysAgo(entry.savedDaysAgo), changeSummary: entry.version === 1 ? "初回保存" : "本文の改稿",
+    }))],
+    html,
+    plainText: demoPlainText(html),
     isEdited: false,
     activeEditRevision: null,
   };
