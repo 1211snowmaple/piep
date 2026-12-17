@@ -7,7 +7,7 @@ import { AppRouter } from "@/app/router";
 import { getDemoReader } from "@/mocks/demoData";
 import type { ReaderContentPage } from "@/types/library";
 import { readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
-import type { ShelfCard, ShelfNeighbors, ShelfWork } from "@/services/shelfApi";
+import type { ShelfNeighbor, ShelfNeighbors, ShelfWork } from "@/services/shelfApi";
 import ReaderPage from "./ReaderPage";
 import { READER_SETTINGS_KEY, READING_FONT_VARIABLE } from "./readingFont";
 
@@ -100,8 +100,8 @@ const PREVIOUS = "0195f1c2-0000-7000-8000-000000000002";
 const NEXT = "0195f1c2-0000-7000-8000-000000000003";
 const COVER = "ef".repeat(32);
 
-function card(id: string, title: string, extra: Partial<ShelfCard> = {}): ShelfCard {
-  return { ...work, id, snapshot_id: id, title, text_length: 1100, excerpt: null, coverFile: null, ...extra };
+function card(id: string, title: string, extra: Partial<ShelfNeighbor> = {}): ShelfNeighbor {
+  return { ...work, id, snapshot_id: id, title, text_length: 1100, excerpt: null, coverFile: null, reading: false, ...extra };
 }
 
 function deferred<T>() {
@@ -395,11 +395,10 @@ describe("ReaderPage library works", () => {
 
   it("offers the previous and next works of the series and the author from the library", async () => {
     const rows: ShelfNeighbors[] = [
-      { kind: "series", id: "s", title: "続き物", ordered: true, position: 2, total: 3, missing: 0, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, author_name: "別名", excerpt: "一行目<br />二行目" }) },
+      { kind: "series", id: "s", title: "続き物", ordered: true, position: 2, total: 3, missing: 0, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, author_name: "別名", excerpt: "一行目<br />二行目", reading: true }) },
       { kind: "person", id: "p", title: "", ordered: false, position: 5, total: 9, missing: 0, previous: card(PREVIOUS, "前の回"), next: null },
     ];
     api.shelfNeighbors.mockResolvedValue(rows);
-    writeReadingPosition(NEXT, null, { page: 2, top: 10 });
     renderReader(`#/reader/${WORK}`);
     expect(await screen.findByText("公式シリーズ「続き物」")).toBeInTheDocument();
     expect(api.shelfNeighbors).toHaveBeenCalledWith(WORK);
@@ -467,13 +466,13 @@ describe("ReaderPage library works", () => {
     expect(screen.getByRole("button", { name: "しおり一覧（1件）" })).toBeInTheDocument();
   });
 
-  it("marks a neighbour as being read when it has a reading position", async () => {
+  it("omits the continuation badge when only a local scroll position remains", async () => {
     api.shelfNeighbors.mockResolvedValue([
       { kind: "series", id: "s", title: "続き物", ordered: true, position: 1, total: 2, missing: 0, previous: null, next: card(NEXT, "次の回") },
     ] satisfies ShelfNeighbors[]);
     writeReadingPosition(NEXT, null, { page: 1, top: 40 });
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByRole("button", { name: "次の作品：次の回" })).toHaveTextContent("読みかけ・続きから");
+    expect(await screen.findByRole("button", { name: "次の作品：次の回" })).not.toHaveTextContent("読みかけ・続きから");
   });
 
   it("reads a saved version by turning its number into that version's snapshot", async () => {
