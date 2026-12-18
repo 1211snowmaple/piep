@@ -22,16 +22,6 @@ use crate::models::AssetEntry;
 use serde_json::{json, Map, Value};
 use std::path::Path;
 
-/// 差し込んだ添付一つぶんの記録。呼び出し側は差し込んだ本文を読むので、ここは試験が
-/// 取り込みの経路を確かめるために読む。
-#[derive(Debug, Clone)]
-#[cfg_attr(not(test), allow(dead_code))]
-pub struct ImportedAttachment {
-    pub method: &'static str,
-    pub page_count: usize,
-    pub char_count: usize,
-}
-
 /// 取り込んだ本文の前に置く印。
 ///
 /// FANBOX が使わない型にしてあるので、`p` と `header` だけを読む検索用の平文には
@@ -41,19 +31,14 @@ pub use piep_reader_render::NOTICE_BLOCK_TYPE;
 
 /// 保存済みの投稿へ、添付から取り出した本文を差し込む。
 ///
-/// 取り出せなかった添付には何もしない。**取り込みが失敗しても、今までどおりの
-/// 📎 の箱が残るだけで、作品の見え方は壊れない。**
-pub fn apply_attachment_text(
-    data: &mut Value,
-    source: &str,
-    assets: &[AssetEntry],
-) -> Vec<ImportedAttachment> {
+/// 取得した添付から本文を取り出せなければ案内だけを足し、元の添付と投稿の本文は残す。
+pub fn apply_attachment_text(data: &mut Value, source: &str, assets: &[AssetEntry]) {
     if source != "fanbox" || assets.is_empty() {
-        return Vec::new();
+        return;
     }
     let post = crate::fanbox_api::payload::post_mut_or_self(data);
     let Some(body) = post.get_mut("body").and_then(Value::as_object_mut) else {
-        return Vec::new();
+        return;
     };
     if body.contains_key("blocks") {
         apply_to_blocks(body, assets)
@@ -63,16 +48,12 @@ pub fn apply_attachment_text(
 }
 
 /// `blocks` を持つ投稿。`file` ブロックの直後へ差し込む。
-fn apply_to_blocks(
-    body: &mut Map<String, Value>,
-    assets: &[AssetEntry],
-) -> Vec<ImportedAttachment> {
+fn apply_to_blocks(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
     let Some(blocks) = body.get("blocks").and_then(Value::as_array).cloned() else {
-        return Vec::new();
+        return;
     };
     let file_map = body.get("fileMap").cloned().unwrap_or(Value::Null);
-    let mut imported = Vec::new();
-    let mut said_something = false;
+    let mut inserted_note = false;
     let mut rebuilt = Vec::with_capacity(blocks.len());
     for block in blocks {
         let file_id = block
@@ -89,37 +70,27 @@ fn apply_to_blocks(
         let Some(entry) = file_map.get(&file_id) else {
             continue;
         };
-        match import_one(entry, assets) {
-            Import::Imported(record, mut inserted) => {
-                imported.push(record);
-                rebuilt.append(&mut inserted);
-                said_something = true;
-            }
-            Import::Reported(mut notice) => {
-                rebuilt.append(&mut notice);
-                said_something = true;
-            }
-            Import::Skipped => {}
+        if let Some(inserted) = import_one(entry, assets) {
+            rebuilt.extend(inserted);
+            inserted_note = true;
         }
     }
-    if !said_something {
-        return Vec::new();
+    if !inserted_note {
+        return;
     }
     body.insert("blocks".to_string(), Value::Array(rebuilt));
-    imported
 }
 
 /// `files` を持つ投稿（FANBOX の「ファイル」形式）。**この形は `blocks` を持たない。**
 ///
-/// 取り込む本文があるときだけ `blocks` を組み立てる。組み立てると読書画面の
+/// 本文か案内を差し込むときだけ `blocks` を組み立てる。読書画面では
 /// ページ割りが段落の境で入るようになり、2万字が一枚に載らずに済む。
-/// 取り込めなければ何もしないので、これまでの見え方は変わらない。
-fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry]) -> Vec<ImportedAttachment> {
+/// 差し込むものが無ければ、元の形式をそのまま使う。
+fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
     let Some(files) = body.get("files").and_then(Value::as_array).cloned() else {
-        return Vec::new();
+        return;
     };
-    let mut imported = Vec::new();
-    let mut said_something = false;
+    let mut inserted_note = false;
     let mut blocks = Vec::new();
     let mut file_map = Map::new();
 
@@ -138,28 +109,19 @@ fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry]) -> Vec<I
         };
         file_map.insert(id.to_string(), file.clone());
         blocks.push(json!({ "type": "file", "fileId": id }));
-        match import_one(file, assets) {
-            Import::Imported(record, mut inserted) => {
-                imported.push(record);
-                blocks.append(&mut inserted);
-                said_something = true;
-            }
-            Import::Reported(mut notice) => {
-                blocks.append(&mut notice);
-                said_something = true;
-            }
-            Import::Skipped => {}
+        if let Some(inserted) = import_one(file, assets) {
+            blocks.extend(inserted);
+            inserted_note = true;
         }
     }
 
-    if !said_something {
-        return Vec::new();
+    if !inserted_note {
+        return;
     }
     body.insert("blocks".to_string(), Value::Array(blocks));
     // `fileMap` が無いと、組み立てた `file` ブロックから元の名前を引けない。
     body.entry("fileMap".to_string())
         .or_insert_with(|| Value::Object(file_map));
-    imported
 }
 
 /// 取り込んだ中身。取り出し方が違っても、差し込む形は同じにする。
@@ -171,18 +133,8 @@ struct ImportedBody {
     char_count: usize,
 }
 
-/// 添付一つを見た結果。
-enum Import {
-    /// 本文を持ちうる形ではない（音源、動画、書庫）。何も足さない。
-    Skipped,
-    /// 試したが読めなかった。**黙って 📎 の箱だけを残さない。**
-    Reported(Vec<Value>),
-    /// 取り込めた。印と段落を返す。
-    Imported(ImportedAttachment, Vec<Value>),
-}
-
-/// 添付一つを取り込む。差し込むブロックの列を返す。
-fn import_one(entry: &Value, assets: &[AssetEntry]) -> Import {
+/// 添付から取り出した段落と案内を返す。読み取りに失敗した場合は案内だけを返す。
+fn import_one(entry: &Value, assets: &[AssetEntry]) -> Option<Vec<Value>> {
     let name = entry.get("name").and_then(Value::as_str).unwrap_or("");
     let extension = entry.get("extension").and_then(Value::as_str).unwrap_or("");
     let file_name = if extension.is_empty() {
@@ -192,14 +144,11 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Import {
     };
     let supported = extension.eq_ignore_ascii_case("pdf") || extension.eq_ignore_ascii_case("txt");
     if !supported {
-        return Import::Skipped;
+        return None;
     }
     let id = entry.get("id").and_then(Value::as_str).unwrap_or("");
-    let Some(asset) = piep_reader_render::parser::find_file_asset(assets, id, &file_name) else {
-        // 添付そのものが手元に無い。取得に失敗したか、まだ落としていない。
-        // これは取り出しの失敗ではないので、何も言わない。
-        return Import::Skipped;
-    };
+    // 手元に添付が無ければ、本文を取り出す段階に至っていないので案内を足さない。
+    let asset = piep_reader_render::parser::find_file_asset(assets, id, &file_name)?;
     let path = Path::new(&asset.local_path);
 
     let body = if extension.eq_ignore_ascii_case("pdf") {
@@ -214,7 +163,7 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Import {
             // 見慣れない文字コード）。作品を開けなくするほどのことではないので、
             // 記録して、読み手には一行で伝える。
             log::info!("添付 {} から本文を取り出せない: {error}", asset.filename);
-            return Import::Reported(vec![json!({
+            return Some(vec![json!({
                 "type": NOTICE_BLOCK_TYPE,
                 "fileName": file_name,
                 "error": error,
@@ -236,14 +185,7 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Import {
     for paragraph in &body.paragraphs {
         blocks.push(json!({ "type": "p", "text": paragraph }));
     }
-    Import::Imported(
-        ImportedAttachment {
-            method: body.method,
-            page_count: body.page_count,
-            char_count: body.char_count,
-        },
-        blocks,
-    )
+    Some(blocks)
 }
 
 fn read_pdf(path: &Path) -> Result<ImportedBody, String> {

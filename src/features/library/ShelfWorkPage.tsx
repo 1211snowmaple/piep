@@ -2,6 +2,7 @@ import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkAssist } from "@/features/assist/WorkAssist";
+import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import {
   ActionIcon,
   Alert,
@@ -17,7 +18,6 @@ import {
   Group,
   Image,
   Indicator,
-  Menu,
   Paper,
   Select,
   SimpleGrid,
@@ -28,7 +28,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { ActionBar } from "@/components/ActionBar";
@@ -66,10 +66,9 @@ import {
   type ShelfMedia,
   type ShelfVersion,
 } from "@/services/shelfApi";
-import { editShelfCollection, invalidateShelf, shelfEntry, shelfWorkCollections } from "@/features/library/shelf";
+import { invalidateShelf, shelfEntry, shelfWorkCollections } from "@/features/library/shelf";
 import { EpubQueueGlyph } from "@/components/EpubQueueGlyph";
 import { useWorkspace } from "@/app/WorkspaceContext";
-import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
 import { AssetCard, AssetGrid, ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
 import { ActionRow } from "@/components/ActionRow";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
@@ -152,23 +151,13 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const editLabel = "編集";
   const checkLabel = "更新を確認";
   // コレクションに入れる・関連作品からひな型を作る。
-  const allCollectionsQuery = useQuery(workCollectionsQueryOptions());
+  const [collectionOpened, setCollectionOpened] = useState(false);
   const workCollectionsQuery = useQuery({
     queryKey: ["shelf-work-collections", workId],
     queryFn: () => shelfWorkCollections(workId),
   });
   const collectionCount = workCollectionsQuery.data?.length ?? 0;
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
-  const addToCollection = useMutation({
-    mutationFn: async (collectionId: string) => {
-      if (!work) throw new Error("作品を読み込めていません");
-      const saved = await editShelfCollection(collectionId, { kind: "add", works: [{ source: work.provider, sourceId: work.external_key }] });
-      if (!saved) throw new Error("コレクションが見つかりません");
-      return saved;
-    },
-    onSuccess: (saved) => { void invalidateShelf(queryClient); notifications.show({ color: "green", message: `「${saved.name}」に追加しました` }); },
-    onError: (error) => notifications.show({ color: "red", title: "コレクションに追加できません", message: errorMessage(error) }),
-  });
   const [checking, setChecking] = useState(false);
   const [watchingChange, setWatchingChange] = useState<boolean | null>(null);
   const changeWatching = async (watching: boolean) => {
@@ -446,19 +435,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
                   <Group gap={6} wrap="nowrap" role="group" aria-label="手元の印">
                     <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} disabled={readOnly} onClick={toggleFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
                     <Tooltip label={queueLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={queued ? { "--ai-color": "var(--flag-epub)", "--ai-bg": "var(--flag-epub-bg)" } : undefined} aria-label={queueLabel} aria-pressed={queued} onClick={() => queued ? removeFromEpubQueue(workId) : addToEpubQueue(workId)}><EpubQueueGlyph queued={queued} /></ActionIcon></Tooltip>
-                    <Menu position="bottom-end" width={280}>
-                      <Menu.Target><Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} disabled={readOnly}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip></Menu.Target>
-                      <Menu.Dropdown>
-                        <Menu.Label>コレクションに追加</Menu.Label>
-                        {(allCollectionsQuery.data ?? []).length === 0 ? <Menu.Item disabled>コレクションがありません</Menu.Item> : (allCollectionsQuery.data ?? []).map((collection) => {
-                          const included = workCollectionsQuery.data?.some((value) => value.id === collection.id) ?? false;
-                          return <Menu.Item key={collection.id} disabled={included || addToCollection.isPending} leftSection={included ? <Icons.confirm size={IconSize.menu} /> : <Icons.collection size={IconSize.menu} />} onClick={() => addToCollection.mutate(collection.id)}>{collection.name}{included ? "（追加済み）" : ""}</Menu.Item>;
-                        })}
-                        <Menu.Divider />
-                        <Menu.Item leftSection={<Icons.collectionSuggest size={IconSize.menu} />} onClick={() => navigate(`/library?tab=collections&suggest=${workId}`)}>関連作品からひな型を作る</Menu.Item>
-                        <Menu.Item leftSection={<Icons.add size={IconSize.menu} />} onClick={() => navigate("/library?tab=collections")}>新しいコレクションを作る</Menu.Item>
-                      </Menu.Dropdown>
-                    </Menu>
+                    <Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} aria-haspopup="dialog" disabled={readOnly} onClick={() => setCollectionOpened(true)}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip>
                   </Group>
                 </Group>
               </div>
@@ -466,6 +443,18 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           </Grid.Col>
         </Grid>
       </Card>
+      <AddToCollectionModal
+        key={workId}
+        opened={collectionOpened}
+        onClose={() => setCollectionOpened(false)}
+        works={[{ source: work.provider, sourceId: work.external_key }]}
+        startWithNew={false}
+        includedCollectionIds={workCollectionsQuery.data?.map((collection) => collection.id)}
+        onSuggest={() => {
+          setCollectionOpened(false);
+          navigate(`/library?tab=collections&suggest=${workId}`);
+        }}
+      />
 
       <Tabs value={tab} onChange={setTab} mt="lg" keepMounted={false}>
         <Tabs.List>

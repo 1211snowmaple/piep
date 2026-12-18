@@ -2,26 +2,20 @@ import { store } from "@/store";
 import type { WatchId } from "@/types/library";
 
 /**
- * When the update check runs on its own.
- *
- * piep is an app you open, not a service that runs in the background, so the
- * schedule is deliberately modest: it can run once when the app starts, and
- * again while it stays open. A run that came due while the app was closed is
- * carried out once at the next start rather than replayed for every interval
- * that passed.
+ * 自動確認が動くのはアプリを開いている間。閉じていた間に過ぎた確認は、次に開いたとき一回にまとめる。
  */
 export interface UpdateScheduleSettings {
-  /** Run once shortly after the app opens, if a run is due. */
+  /** 実行時期が来ていれば、起動後に一回確認する。 */
   onStartup: boolean;
-  /** Hours between runs. 0 turns the interval off; startup can still fire. */
+  /** 実行間隔の時間数。0 でも起動時の確認は設定できる。 */
   intervalHours: number;
   /** 新作だけを見る軽い確認にする。改稿は手動の確認に任せる。 */
   newWorksOnly: boolean;
-  /** What an automatic run does: list candidates, or save them too. */
+  /** 候補を並べるか、候補の保存まで進めるか。 */
   mode: "check_only" | "auto_save";
-  /** Put every work the check saves under update watching. */
+  /** 自動確認で保存した作品を更新監視に加えるか。 */
   watchSaved: boolean;
-  /** Announce the result through the operating system. */
+  /** 結果を OS の通知で知らせるか。 */
   notify: boolean;
   /**
    * 確認する範囲。null はすべての監視対象（作品の監視も含む）。グループの
@@ -43,7 +37,7 @@ export const updateScheduleDefaults: UpdateScheduleSettings = {
 const SETTINGS_KEY = "update_schedule";
 const LAST_RUN_KEY = "update_schedule_last_run";
 
-/** Values a person could plausibly want. Anything else is clamped into range. */
+/** 読み出した設定が範囲を外れていても、自動確認の間隔を扱える値にそろえる。 */
 const MIN_INTERVAL_HOURS = 1;
 const MAX_INTERVAL_HOURS = 24 * 14;
 
@@ -100,11 +94,7 @@ export async function writeLastRun(at: number): Promise<void> {
 }
 
 /**
- * Whether an automatic run is due.
- *
- * `startup` is only true for the first evaluation after the app opens; a run
- * that came due while the app was closed happens once there, not once per
- * interval that elapsed.
+ * `startup` は起動後の初回だけ。閉じていた間の確認をまとめ、一回の実行にする。
  */
 export function isRunDue(
   settings: UpdateScheduleSettings,
@@ -124,7 +114,7 @@ export function isRunDue(
 }
 
 /**
- * Human summary for the settings screen.
+ * 設定画面に出す自動確認の説明。
  *
  * `groupName` は範囲にしたグループの名前。範囲がグループなのに名前が無いのは、
  * そのグループが消えたとき - 黙って広げも狭めもせず、止まっていると名乗る。
