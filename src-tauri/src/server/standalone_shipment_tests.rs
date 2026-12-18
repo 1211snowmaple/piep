@@ -150,6 +150,64 @@ fn reuses_every_store_reported_by_needed_for_assets_and_database() {
     wait_until_ready(&receiver);
 }
 
+#[test]
+fn requests_and_replaces_damaged_chunks_during_a_second_send() {
+    fn damage(store: &Path, chunk: &FileChunk) {
+        let name = chunk.id.to_string();
+        fs::write(store.join(&name[..2]).join(format!("{name}.obj")), b"bad").unwrap();
+    }
+
+    let temp = TestRoot::created("shipment-corruption");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&desktop, "1", "再送する本文");
+    ship(&ShelfShipments::new(paths.clone(), None), &desktop, &temp.0);
+    apply_pending(&paths);
+    let config = load_config(&paths).unwrap().shelf.unwrap();
+    let served_root = config.root(&paths).unwrap();
+    let served = Arc::new(Library::open(&served_root).unwrap());
+
+    let database_path = temp.0.join("retry.db");
+    let objects = desktop.ship_snapshot(&database_path).unwrap();
+    let outgoing = ObjectStore::open(&temp.0.join("outgoing")).unwrap();
+    let database = outgoing.put_path(&database_path).unwrap();
+    let parts = database_parts(&paths).unwrap();
+    let database_chunk = &database.chunks[0];
+    parts.adopt_chunk(&outgoing, database_chunk).unwrap();
+    damage(&paths.root.join(DATABASE_PARTS), database_chunk);
+    damage(&served_root.join("objects/v1"), &objects[0]);
+
+    let receiver = ShelfShipments::new(paths, Some(served));
+    let id = receiver.open(desktop.id).unwrap().shipment_id;
+    let wires: Vec<WireChunk> = objects
+        .iter()
+        .chain(&database.chunks)
+        .map(|chunk| WireChunk {
+            id: chunk.id.to_string(),
+            length: chunk.length,
+        })
+        .collect();
+    let needed = receiver.needed(&id, &wires).unwrap();
+    assert!(needed.contains(&objects[0].id.to_string()));
+    assert!(needed.contains(&database_chunk.id.to_string()));
+    for wire in wires.iter().filter(|wire| needed.contains(&wire.id)) {
+        let chunk = wire.parse().unwrap();
+        let mut encoded = Vec::new();
+        if outgoing.has_object(chunk.id).unwrap() {
+            outgoing.export_chunk(&chunk, &mut encoded).unwrap();
+        } else {
+            desktop.objects.export_chunk(&chunk, &mut encoded).unwrap();
+        }
+        receiver.put_chunk(&id, wire, &encoded).unwrap();
+    }
+    receiver.commit(&id, &database).unwrap();
+    wait_until_ready(&receiver);
+    assert!(matches!(
+        parts.chunk_state(database_chunk).unwrap(),
+        ChunkState::Verified
+    ));
+}
+
 fn paths_with_config(root: &Path) -> ServerPaths {
     let paths = ServerPaths::new(&root.join("server")).unwrap();
     fs::create_dir_all(paths.state()).unwrap();
@@ -547,10 +605,30 @@ fn a_shipment_from_another_shelf_is_refused_and_an_interrupted_one_resumes() {
     ));
     // 途中で切れた受け取りは、同じ棚なら続きから（受け取った実体は残る）。
     let opened = shipments.open(desktop.id).unwrap();
+    assert!(shipments.busy());
+    let (chunk, body) = piep_storage::encode_chunk(b"received before disconnect").unwrap();
+    let wire = WireChunk {
+        id: chunk.id.to_string(),
+        length: chunk.length,
+    };
+    shipments
+        .put_chunk(&opened.shipment_id, &wire, &body)
+        .unwrap();
+    assert_eq!(
+        shipments.status_at(Instant::now() + RECEIVING_IDLE).state,
+        "paused"
+    );
     let again = ShelfShipments::new(paths.clone(), None);
+    assert!(!again.busy());
+    assert_eq!(again.status().state, "paused");
     let resumed = again.open(desktop.id).unwrap();
     assert!(resumed.resumed);
     assert_eq!(resumed.shipment_id, opened.shipment_id);
+    assert!(again.busy());
+    assert!(again
+        .needed(&resumed.shipment_id, &[wire])
+        .unwrap()
+        .is_empty());
     // 知らない受け取り・崩れた識別子は断る。
     assert!(matches!(
         again.needed("nope", &[]),
@@ -587,6 +665,45 @@ fn an_interrupted_assembly_is_rejected_and_its_id_cannot_be_reused() {
             reason: Rejection::Interrupted
         }
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_locked_leftover_from_an_old_shipment_does_not_block_a_new_one() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let temp = TestRoot::created("v2-shipment-locked-leftover");
+    let paths = paths_with_config(&temp.0);
+    let receiver = ShelfShipments::new(paths.clone(), None);
+    let library_id = LibraryId::now_v7();
+    let first = receiver.open(library_id).unwrap().shipment_id;
+    let locked = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(receiver.dir(&first).join("locked"))
+        .unwrap();
+    reject(&paths, &first, Rejection::Interrupted).unwrap();
+
+    let second = receiver.open(library_id).unwrap();
+    assert!(!second.resumed);
+    assert_ne!(second.shipment_id, first);
+    assert!(receiver.dir(&first).exists());
+    assert!(matches!(receiver.require(&first), Err(ShipError::NotFound)));
+    assert!(receiver.require(&second.shipment_id).is_ok());
+    drop(locked);
+
+    reject(&paths, &second.shipment_id, Rejection::Interrupted).unwrap();
+    let third = receiver.open(library_id).unwrap();
+    for _ in 0..300 {
+        if !receiver.dir(&first).exists() && !receiver.dir(&second.shipment_id).exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!receiver.dir(&first).exists());
+    assert!(!receiver.dir(&second.shipment_id).exists());
+    assert!(receiver.dir(&third.shipment_id).is_dir());
 }
 
 #[test]
@@ -725,7 +842,7 @@ fn reading_permission_is_written_per_device_and_keeps_the_rest_of_the_settings()
     let temp = TestRoot::created("v2-readers");
     let paths = paths_with_config(&temp.0);
     assert!(
-        set_reader(&paths, "phone", true).is_err(),
+        set_reader(&paths, "phone", true, |_| panic!("保存前に反映しました")).is_err(),
         "棚を配る前は付けられない"
     );
     let desktop = Library::create(&temp.0.join("desktop")).unwrap();
@@ -733,10 +850,15 @@ fn reading_permission_is_written_per_device_and_keeps_the_rest_of_the_settings()
     let shipments = ShelfShipments::new(paths.clone(), None);
     ship(&shipments, &desktop, &temp.0);
     apply_pending(&paths);
-    let owner = set_reader(&paths, "phone", true).unwrap();
-    assert_eq!(owner.get(), desktop.id);
-    set_reader(&paths, "tablet", true).unwrap();
-    set_reader(&paths, "tablet", false).unwrap();
+    let owner = Id::new(desktop.id).unwrap();
+    let apply = |device: &str, subject| {
+        let readers = load_config(&paths).unwrap().shelf.unwrap().readers;
+        assert_eq!(readers.get(device).copied(), subject);
+        Ok(())
+    };
+    set_reader(&paths, "phone", true, |subject| apply("phone", subject)).unwrap();
+    set_reader(&paths, "tablet", true, |subject| apply("tablet", subject)).unwrap();
+    set_reader(&paths, "tablet", false, |subject| apply("tablet", subject)).unwrap();
     let config = load_config(&paths).unwrap();
     let readers = &config.shelf.unwrap().readers;
     assert_eq!(readers.get("phone"), Some(&owner));

@@ -47,7 +47,7 @@ fn save(
     request: LibraryId,
     complete: bool,
 ) -> Result<CaptureResult> {
-    library.save_work_with_asset_repair(
+    library.save_readable_work(
         WorkSave {
             request,
             provider: "fanbox",
@@ -56,9 +56,41 @@ fn save(
             data: &data(),
             assets: assets(root, complete),
         },
-        observation(complete),
+        Some(observation(complete)),
     )
 }
+#[test]
+fn an_old_work_gains_reader_bindings_when_saved_through_the_normal_path() {
+    use crate::library::ResourceScope;
+
+    let fixture = Fixture::new();
+    let library = Library::create(&fixture.0.join("shelf")).unwrap();
+    let staged = fixture.0.join("staged");
+    let first = library
+        .save_legacy_work_with_asset_repair(
+            WorkSave {
+                request: LibraryId::now_v7(),
+                provider: "fanbox",
+                key: "1",
+                route: "save",
+                data: &data(),
+                assets: assets(&staged, true),
+            },
+            observation(true),
+        )
+        .unwrap();
+    assert!(library
+        .reader_document(first.entity_id, ResourceScope::Snapshot(first.snapshot_id))
+        .is_err());
+
+    let saved = save(&library, &staged, LibraryId::now_v7(), true).unwrap();
+    assert_eq!(saved.entity_id, first.entity_id);
+    library
+        .reader_document(saved.entity_id, ResourceScope::Snapshot(saved.snapshot_id))
+        .unwrap();
+    library.verify().unwrap();
+}
+
 #[test]
 fn attempts_are_atomic_idempotent_state_bound_and_survive_backup() {
     let fixture = Fixture::new();
@@ -153,7 +185,7 @@ fn replacing_or_removing_files_and_changing_declared_content_still_creates_autho
     let changed_assets = assets(&fixture.0.join("staged"), true);
     fs::write(&changed_assets[1].path, b"replaced at the same URL").unwrap();
     let replacement = library
-        .save_work_with_asset_repair(
+        .save_readable_work(
             WorkSave {
                 request: LibraryId::now_v7(),
                 provider: "fanbox",
@@ -162,7 +194,7 @@ fn replacing_or_removing_files_and_changing_declared_content_still_creates_autho
                 data: &data(),
                 assets: changed_assets,
             },
-            observation(true),
+            Some(observation(true)),
         )
         .unwrap();
     assert!(replacement.created_revision);
@@ -181,7 +213,7 @@ fn replacing_or_removing_files_and_changing_declared_content_still_creates_autho
         complete: true,
     };
     let revised = library
-        .save_work_with_asset_repair(
+        .save_readable_work(
             WorkSave {
                 request: LibraryId::now_v7(),
                 provider: "fanbox",
@@ -190,7 +222,7 @@ fn replacing_or_removing_files_and_changing_declared_content_still_creates_autho
                 data: &changed,
                 assets: assets(&fixture.0.join("staged"), true),
             },
-            observation,
+            Some(observation),
         )
         .unwrap();
     assert!(revised.created_revision);
@@ -218,7 +250,7 @@ fn a_new_source_revision_starts_the_count_again_even_with_the_same_assets() {
     let mut changed = data();
     changed["title"] = json!("作者が変更した題");
     let result = library
-        .save_work_with_asset_repair(
+        .save_readable_work(
             WorkSave {
                 request: LibraryId::now_v7(),
                 provider: "fanbox",
@@ -227,7 +259,7 @@ fn a_new_source_revision_starts_the_count_again_even_with_the_same_assets() {
                 data: &changed,
                 assets: assets(&fixture.0.join("staged"), false),
             },
-            observation(false),
+            Some(observation(false)),
         )
         .unwrap();
     assert!(result.created_revision);
