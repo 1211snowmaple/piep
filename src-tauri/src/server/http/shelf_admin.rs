@@ -1,7 +1,7 @@
 //! 管理の口：棚の写しの受け取りと、携帯が棚を読む許可（単独サーバーだけ）。
 
 use super::admin_web::actor;
-use super::{require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
+use super::{receive_shipment, require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::library::{ContentFile, LibraryId};
 use crate::server::standalone::shipment::{self, ShelfShipments, ShipError, WireChunk};
 use axum::body::Bytes;
@@ -75,18 +75,25 @@ pub(super) async fn open(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&ctx, &headers)?;
     let shipments = shipments(&ctx)?;
-    let opened = run(move || shipments.open(request.library_id)).await?;
-    let value = serde_json::to_value(&opened).map_err(|_| ApiError::internal())?;
-    if let Some(id) = value["shipmentId"].as_str() {
-        audit(
-            &ctx,
-            &headers,
-            "棚の受け取りを開始",
-            format!("送信 ID {id}"),
-        )
-        .await;
-    }
-    Ok(Json(value))
+    let activity = receive_shipment(&ctx).await?;
+    // 開始を受け付けたあとは、応答を待つ側が切れても記録まで終える。
+    tokio::spawn(async move {
+        let _activity = activity;
+        let opened = run(move || shipments.open(request.library_id)).await?;
+        let value = serde_json::to_value(&opened).map_err(|_| ApiError::internal())?;
+        if let Some(id) = value["shipmentId"].as_str() {
+            audit(
+                &ctx,
+                &headers,
+                "棚の受け取りを開始",
+                format!("送信 ID {id}"),
+            )
+            .await;
+        }
+        Ok(Json(value))
+    })
+    .await
+    .map_err(|_| ApiError::internal())?
 }
 
 /// 受け取りの進み具合。
@@ -125,7 +132,12 @@ pub(super) async fn needed(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     require_admin(&ctx, &headers)?;
     let shipments = shipments(&ctx)?;
-    let needed = run(move || shipments.needed(&id, &request.chunks)).await?;
+    let activity = receive_shipment(&ctx).await?;
+    let needed = run(move || {
+        let _activity = activity;
+        shipments.needed(&id, &request.chunks)
+    })
+    .await?;
     Ok(Json(serde_json::json!({ "needed": needed })))
 }
 
@@ -149,7 +161,12 @@ pub(super) async fn put_chunk(
         id: chunk,
         length: query.length,
     };
-    run(move || shipments.put_chunk(&id, &wire, &body)).await?;
+    let activity = receive_shipment(&ctx).await?;
+    run(move || {
+        let _activity = activity;
+        shipments.put_chunk(&id, &wire, &body)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -170,7 +187,12 @@ pub(super) async fn commit(
     require_admin(&ctx, &headers)?;
     let shipments = shipments(&ctx)?;
     let detail = format!("送信 ID {id}");
-    let status = run(move || shipments.commit(&id, &request.database)).await?;
+    let activity = receive_shipment(&ctx).await?;
+    let status = run(move || {
+        let _activity = activity;
+        shipments.commit(&id, &request.database)
+    })
+    .await?;
     audit(&ctx, &headers, "棚の受け取りを確定", detail).await;
     Ok((StatusCode::ACCEPTED, json(&status)?))
 }

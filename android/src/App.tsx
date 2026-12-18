@@ -568,7 +568,8 @@ function App() {
   }, [section, pcConnection?.paired, setPcConnection]);
 
   const canBrowseServer = Boolean(pcConnection?.reachable);
-  const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer }), [entry, depth, push, replace, back, canBrowseServer]);
+  const canWriteFavorites = canBrowseServer && pcConnection?.shelf?.mutations === true;
+  const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
   const favoriteNotice = useFavoriteNotice();
 
   const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
