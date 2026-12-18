@@ -89,6 +89,7 @@ interface Issue {
 export function shipmentLabel(shipment: ShipmentStatus | undefined): string {
   switch (shipment?.state) {
     case "receiving": return "受け取っています";
+    case "paused": return "受け取りを再開できます";
     case "assembling": return "組み立てています";
     case "ready": return shipment.restarting ? "切り替えています" : "再起動で切り替わります";
     case "failed": return "受け取れませんでした";

@@ -2,7 +2,8 @@ import { SHELF_WORK_ID } from "@/services/shelfApi";
 
 /**
  * この画面の組み方で同じ行に戻れるよう、行の目印とスクロール位置を端末内に持つ。
- * 棚は端末間で共有するページ・割合・読了を持つ。端末内に位置がなければ棚の位置から開く。
+ * 棚は端末間で共有するページ・割合・読了を持つ。端末内に位置がないときと、
+ * ほかの端末の読みかけの位置が新しいときは、棚の位置から開く。
  */
 const POSITION_PREFIX = "piep.reader-position.";
 const POSITION_CHANGE_EVENT = "piep:reading-position-change";

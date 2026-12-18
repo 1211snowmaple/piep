@@ -34,6 +34,7 @@ pub struct ShelfDiagnostics {
     pub wal_bytes: u64,
     pub live_database_bytes: u64,
     pub fragmentation_percent: f64,
+    pub pending_library_tasks: u64,
     pub lexical_index_bytes: u64,
     pub lexical_index_segments: u64,
     pub history_index_bytes: u64,
@@ -255,6 +256,8 @@ impl Library {
         let pages: i64 = conn.query_row("PRAGMA page_count", [], |r| r.get(0))?;
         let free: i64 = conn.query_row("PRAGMA freelist_count", [], |r| r.get(0))?;
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        let pending_library_tasks: i64 =
+            conn.query_row("SELECT count(*) FROM library_tasks", [], |r| r.get(0))?;
         drop(conn);
         let database = self.root().join("library.db");
         let derived = self.search_storage();
@@ -281,6 +284,7 @@ impl Library {
             } else {
                 0.0
             },
+            pending_library_tasks: count(pending_library_tasks),
             lexical_index_bytes: lexical_bytes,
             lexical_index_segments: segments as u64,
             history_index_bytes: history_bytes,
