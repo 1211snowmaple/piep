@@ -1,5 +1,4 @@
 use super::*;
-use crate::library::LibraryId;
 use serde_json::json;
 
 struct Temp(PathBuf);
@@ -54,6 +53,8 @@ async fn folders_never_on_the_shelf_come_in_with_their_versions_and_others_are_l
         "pixiv".into(),
         "2".into(),
         found[1].versions[0].join("data_assets"),
+        LibraryId::now_v7(),
+        None,
     )
     .await
     .unwrap();
@@ -87,6 +88,113 @@ async fn folders_never_on_the_shelf_come_in_with_their_versions_and_others_are_l
 fn card_version(library: &Library, key: &str) -> u64 {
     let work = library.work_by_key("pixiv", key).unwrap().unwrap();
     library.work_card(work).unwrap().version_number
+}
+
+#[tokio::test]
+async fn a_planned_folder_version_cannot_overwrite_a_save_made_while_waiting() {
+    let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+    let storage = temp.0.join("downloads");
+    let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+    let old = version(&storage, "11", 1, "古い本文")
+        .canonicalize()
+        .unwrap();
+    let new = version(&storage, "11", 2, "新しい本文")
+        .canonicalize()
+        .unwrap();
+    let work = folder_works(&storage).unwrap().remove(0);
+    let (first, base) = first_version_to_import(&library, &work).unwrap().unwrap();
+    assert_eq!(first, 0);
+    let saved = crate::commands::downloader::shelf::save_folder_to_shelf(
+        library.clone(),
+        version_data("pixiv", &new).unwrap(),
+        "pixiv".into(),
+        "11".into(),
+        new.join("data_assets"),
+        LibraryId::now_v7(),
+        None,
+    )
+    .await
+    .unwrap();
+    let request = LibraryId::now_v7();
+    let error = crate::commands::downloader::shelf::save_folder_to_shelf(
+        library.clone(),
+        version_data("pixiv", &old).unwrap(),
+        "pixiv".into(),
+        "11".into(),
+        old.join("data_assets"),
+        request,
+        base,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(error, crate::library::Error::Superseded.to_string());
+    assert_eq!(
+        library.current_snapshot(saved.entity_id).unwrap(),
+        saved.snapshot_id
+    );
+    assert_eq!(card_version(&library, "11"), 1);
+    library.verify().unwrap();
+}
+
+#[tokio::test]
+async fn a_prepared_folder_version_does_not_restore_a_removed_work() {
+    let temp = Temp(std::env::temp_dir().join(format!("piep-reimport-{}", LibraryId::now_v7())));
+    let storage = temp.0.join("downloads");
+    let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
+    let first = version(&storage, "12", 1, "最初の本文")
+        .canonicalize()
+        .unwrap();
+    let second = version(&storage, "12", 2, "続く本文")
+        .canonicalize()
+        .unwrap();
+    let first_request = LibraryId::now_v7();
+    let saved = crate::commands::downloader::shelf::save_folder_to_shelf(
+        library.clone(),
+        version_data("pixiv", &first).unwrap(),
+        "pixiv".into(),
+        "12".into(),
+        first.join("data_assets"),
+        first_request,
+        None,
+    )
+    .await
+    .unwrap();
+    let request = LibraryId::now_v7();
+    library
+        .begin_folder_reimport(
+            request,
+            "pixiv",
+            "12",
+            Some(ReimportBase {
+                snapshot: saved.snapshot_id,
+                acquisition: first_request,
+            }),
+        )
+        .unwrap();
+    library
+        .remove_work(LibraryId::now_v7(), saved.entity_id, 1)
+        .unwrap();
+    let data = version_data("pixiv", &second).unwrap();
+    let error = library
+        .save_readable_work(
+            crate::library::WorkSave {
+                request,
+                provider: "pixiv",
+                key: "12",
+                route: "reimport",
+                data: &data,
+                assets: Vec::new(),
+            },
+            None,
+        )
+        .unwrap_err();
+    assert!(matches!(error, crate::library::Error::Superseded));
+    assert_eq!(
+        library.current_snapshot(saved.entity_id).unwrap(),
+        saved.snapshot_id
+    );
+    assert!(library.works(10).unwrap().is_empty());
+    library.verify().unwrap();
 }
 
 #[tokio::test]
