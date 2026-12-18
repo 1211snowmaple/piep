@@ -103,6 +103,7 @@ export interface UpdateJobCandidate {
 }
 
 export interface UpdateJobSnapshot extends UpdateJobSummary {
+  skippableItem?: { id: number; title: string } | null;
   logs: UpdateJobLog[];
   candidates: UpdateJobCandidate[];
   nextCandidateCursor: number | null;
@@ -202,10 +203,12 @@ export async function listUpdateJobHeldItemStatesCommand(
 export async function resumeUpdateJobCommand(
   jobId: string,
   retryFailed = false,
+  skipItemId?: number,
 ): Promise<UpdateJobSnapshot> {
   return getIpc().invoke<UpdateJobSnapshot>("resume_update_job", {
     jobId,
     retryFailed,
+    skipItemId,
   });
 }
 

@@ -70,3 +70,64 @@ fn the_shelf_lives_inside_the_app_folder() {
         assert_eq!(library_dir(app), app.join(INSIDE_DIR));
     }
 }
+
+#[test]
+fn a_neighbor_badge_tracks_the_shelf_position_for_the_current_text() {
+    use crate::library::{Capture, EntityKind, ReadingAnchor, ReadingLocation, ReadingUpdate};
+
+    let dir = temp("neighbor-reading");
+    let library = Library::create(&dir.0).unwrap();
+    let save = |body: &str| {
+        library
+            .capture(Capture {
+                acquired_at: None,
+                request_id: LibraryId::now_v7(),
+                provider: "local".into(),
+                external_key: "one".into(),
+                kind: EntityKind::Work,
+                route: "test".into(),
+                raw: b"{}".to_vec().into(),
+                metadata: Default::default(),
+                field_states: Default::default(),
+                body: Some(body.into()),
+                media: vec![],
+                attachments: vec![],
+            })
+            .unwrap()
+    };
+    let first = save("最初の本文");
+    let card = || library.work_card(first.entity_id).unwrap();
+    let device = LibraryId::now_v7();
+    let write = |expected, finished| {
+        library
+            .set_reading_position(ReadingUpdate {
+                request: LibraryId::now_v7(),
+                work: first.entity_id,
+                user: library.id,
+                device,
+                expected,
+                location: Some(ReadingLocation::Source {
+                    snapshot: first.snapshot_id,
+                    anchor: ReadingAnchor::Page {
+                        page: 0,
+                        ratio_ppm: 500_000,
+                    },
+                }),
+                finished,
+                reader_pages: Some(1),
+            })
+            .unwrap()
+    };
+
+    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+    write(0, false);
+    let view = serde_json::to_value(neighbor_card(&library, &card()).unwrap()).unwrap();
+    assert_eq!(view["id"], first.entity_id.to_string());
+    assert_eq!(view["reading"], true);
+    write(1, true);
+    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+    write(2, false);
+    let latest = save("改稿した本文");
+    assert_eq!(card().snapshot_id, latest.snapshot_id);
+    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+}

@@ -131,6 +131,14 @@ impl Jobs {
         self.queue()?
             .resume_update_job_if_idle(job_id, retry_failed)
     }
+    pub(crate) fn skip_update_job_item_and_resume(
+        &self,
+        job_id: &str,
+        item_id: i64,
+    ) -> Result<(), String> {
+        self.queue()?
+            .skip_update_job_item_and_resume(job_id, item_id)
+    }
     pub(crate) fn append_update_job_log(
         &self,
         job_id: &str,

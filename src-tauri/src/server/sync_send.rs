@@ -25,7 +25,7 @@ pub struct RemoteServer {
 #[serde(rename_all = "camelCase")]
 pub struct SendProgress {
     pub running: bool,
-    /// snapshot / manifest / upload / database / commit / done / failed / canceled
+    /// 台帳の写しを作る段階から、受信先での組み立てと公開の結果までを表示する値。
     pub phase: String,
     pub files_total: u64,
     pub files_done: u64,
