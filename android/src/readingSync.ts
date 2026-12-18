@@ -18,6 +18,7 @@ export interface RemoteStart {
 }
 
 const settingKey = "piep.android.readingSync";
+export const readingSyncChangedEvent = "piep:reading-sync-changed";
 
 export function readingSyncEnabled(): boolean {
   try { return window.localStorage.getItem(settingKey) !== "off"; } catch { return true; }
@@ -25,6 +26,7 @@ export function readingSyncEnabled(): boolean {
 
 export function setReadingSyncEnabled(enabled: boolean): void {
   try { window.localStorage.setItem(settingKey, enabled ? "on" : "off"); } catch { /* storage unavailable */ }
+  window.dispatchEvent(new Event(readingSyncChangedEvent));
 }
 
 const active = () => isTauri() && readingSyncEnabled();
@@ -42,7 +44,10 @@ function run(shelf: ShelfScope): Promise<void> {
     do {
       sendAgain = false;
       runningScope = scope;
-      await invoke<void>("pc_reading_sync", { scope }).catch(() => {});
+      try {
+        await invoke<void>("pc_reading_sync", { scope });
+        if (active() && connectedShelf() === scope) window.dispatchEvent(new Event(readingSyncChangedEvent));
+      } catch { /* 読書を止めない。次の同期でやり直す。 */ }
       lastFinished = { scope, time: Date.now() };
       // 同時に届いた保存・画面終了の知らせは一回にまとめる。別々の
       // .then(run) を積むと、同じ同期の直後に何本も起動してしまう。

@@ -1210,10 +1210,10 @@ impl Library {
     /// 保存フォルダーの再取り込みから見た作品の状態。
     pub fn reimport_state(&self, provider: &str, key: &str) -> Result<ReimportState> {
         let conn = self.reader()?;
-        let found: Option<(Vec<u8>, bool, bool)> = conn
+        let found: Option<(Vec<u8>, Option<Vec<u8>>, bool)> = conn
             .query_row(
                 "SELECT x.entity_id,
-                        EXISTS(SELECT 1 FROM entity_current c WHERE c.entity_id=x.entity_id),
+                        (SELECT snapshot_id FROM entity_current c WHERE c.entity_id=x.entity_id),
                         EXISTS(SELECT 1 FROM library_items l WHERE l.work_id=x.entity_id)
                  FROM external_identities x WHERE x.provider=?1 AND x.kind='work' AND x.external_key=?2",
                 params![provider, key],
@@ -1223,34 +1223,39 @@ impl Library {
         let Some((entity, saved, listed)) = found else {
             return Ok(ReimportState::NeverSaved);
         };
-        if !saved {
+        let Some(snapshot) = saved else {
             return Ok(ReimportState::NeverSaved);
-        }
+        };
         if !listed {
             return Ok(ReimportState::Removed);
         }
         let mut statement = conn.prepare(
-            "SELECT a.route,i.file_id FROM acquisition_attempts a
+            "SELECT a.route,i.file_id,a.id FROM acquisition_attempts a
              LEFT JOIN acquisition_inputs i ON i.attempt_id=a.id AND i.role='raw_part' AND i.slot=?2
-             WHERE a.entity_id=?1 AND a.state='complete' ORDER BY a.started_at,a.id",
+             WHERE a.entity_id=?1 AND a.state='complete' ORDER BY a.epoch",
         )?;
-        let acquisitions = statement
-            .query_map(params![entity, REIMPORT_INPUT], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, Option<Vec<u8>>>(1)?))
-            })?
-            .map(|row| {
-                let (route, input) = row?;
-                Ok(match (route.as_str(), input) {
-                    ("reimport", Some(input)) => {
-                        Some(super::Fingerprint(input.try_into().map_err(|_| {
-                            Error::Integrity("取得の入力の指紋が不正です".into())
-                        })?))
-                    }
-                    _ => None,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
-        Ok(ReimportState::OnShelf { acquisitions })
+        let mut rows = statement.query(params![entity, REIMPORT_INPUT])?;
+        let mut acquisitions = Vec::new();
+        let mut last_acquisition = None;
+        while let Some(row) = rows.next()? {
+            let route: String = row.get(0)?;
+            let input: Option<Vec<u8>> = row.get(1)?;
+            last_acquisition = Some(id(row.get(2)?)?);
+            let fingerprint = match (route.as_str(), input) {
+                ("reimport", Some(input)) => {
+                    Some(super::Fingerprint(input.try_into().map_err(|_| {
+                        Error::Integrity("取得の入力の指紋が不正です".into())
+                    })?))
+                }
+                _ => None,
+            };
+            acquisitions.push(fingerprint);
+        }
+        Ok(ReimportState::OnShelf {
+            snapshot: id(snapshot)?,
+            last_acquisition,
+            acquisitions,
+        })
     }
 
     /// 棚の一覧を一ページ返す。続きは `next` を `after` に渡す。
@@ -1410,6 +1415,8 @@ pub enum ReimportState {
     /// 棚にある。確定した取得を古い順に並べ、再取り込みの取得にはその入力の指紋を添える
     /// （ほかの取得は `None`）。
     OnShelf {
+        snapshot: LibraryId,
+        last_acquisition: Option<LibraryId>,
         acquisitions: Vec<Option<super::Fingerprint>>,
     },
 }
