@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { cachedShelf, isLocalReadingLoaded, loadLocalReading, loadShelf, localReadingKey, readingScope, shelfChangedEvent, type RecentWork, type WorkIdentity } from "./localReading";
+import { readingSyncChangedEvent } from "./readingSync";
+import { connectedShelf } from "./shelf";
 
 export type { RecentWork } from "./localReading";
 
 /** 読み終えたものは棚から外す。新しく読んだ順。記録は端末の SQLite から読む。 */
 export function useReadingShelf(finished = false): RecentWork[] {
   const [items, setItems] = useState<RecentWork[]>(() => cachedShelf(finished));
+  const connected = connectedShelf();
   useEffect(() => {
     let alive = true;
     let latest = 0;
@@ -20,8 +23,13 @@ export function useReadingShelf(finished = false): RecentWork[] {
     };
     update();
     window.addEventListener(shelfChangedEvent, update);
-    return () => { alive = false; window.removeEventListener(shelfChangedEvent, update); };
-  }, [finished]);
+    window.addEventListener(readingSyncChangedEvent, update);
+    return () => {
+      alive = false;
+      window.removeEventListener(shelfChangedEvent, update);
+      window.removeEventListener(readingSyncChangedEvent, update);
+    };
+  }, [connected, finished]);
   return items;
 }
 
