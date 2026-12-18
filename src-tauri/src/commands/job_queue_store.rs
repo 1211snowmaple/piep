@@ -2,9 +2,9 @@
 //! ワーカーと画面は同じ台帳を使う。
 use crate::library::{EntityKind, Fingerprint, Library, LibraryId};
 use crate::models::{
-    StartUpdateJobRequest, UpdateJobCandidate, UpdateJobItem, UpdateJobItemInput,
-    UpdateJobItemState, UpdateJobLog, UpdateJobProgressDelta, UpdateJobSnapshot, UpdateJobSummary,
-    UpdateWorkMetadata,
+    SkippableUpdateItem, StartUpdateJobRequest, UpdateJobCandidate, UpdateJobItem,
+    UpdateJobItemInput, UpdateJobItemState, UpdateJobLog, UpdateJobProgressDelta,
+    UpdateJobSnapshot, UpdateJobSummary, UpdateWorkMetadata,
 };
 use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use std::sync::Mutex;
@@ -19,6 +19,33 @@ fn job_bytes(value: impl AsRef<str>) -> Result<Vec<u8>, String> {
         .parse::<LibraryId>()
         .map(|v| v.as_bytes().to_vec())
         .map_err(|e| e.to_string())
+}
+
+fn skippable_update_item(
+    conn: &Connection,
+    job: &[u8],
+) -> Result<Option<(SkippableUpdateItem, String)>, String> {
+    // 再開時の先頭と同じ順で見る。連続エラーで止まったときに、次の未確認の対象を飛ばさない。
+    conn.query_row(
+        "SELECT id, title, error FROM (
+             SELECT id, title, error FROM execution_items
+             WHERE job_id = ?1 AND status = 'queued' AND item_type IN ('work', 'target')
+             ORDER BY CASE item_type WHEN 'work' THEN 0 ELSE 1 END, id
+             LIMIT 1
+         ) WHERE error IS NOT NULL",
+        [job],
+        |row| {
+            Ok((
+                SkippableUpdateItem {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                },
+                row.get(2)?,
+            ))
+        },
+    )
+    .optional()
+    .map_err(|error| format!("スキップできる更新対象を確認できません: {error}"))
 }
 fn uuid_text(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<String> {
     let bytes: Vec<u8> = row.get(index)?;
@@ -409,6 +436,11 @@ impl Queue<'_> {
             None
         };
 
+        let skippable_item = if summary.status == "paused" {
+            skippable_update_item(&conn, &job_bytes(job_id)?)?.map(|(item, _)| item)
+        } else {
+            None
+        };
         Ok(UpdateJobSnapshot {
             job_id: summary.job_id,
             status: summary.status,
@@ -427,6 +459,7 @@ impl Queue<'_> {
             known_held_count: summary.known_held_count,
             new_works_only: summary.new_works_only,
             active_label: summary.active_label,
+            skippable_item,
             logs,
             candidates,
             next_candidate_cursor,
@@ -501,7 +534,7 @@ impl Queue<'_> {
         job_id: &str,
         retry_failed: bool,
     ) -> Result<(), String> {
-        self.prepare_update_job_resume_checked(job_id, retry_failed, false)
+        self.prepare_update_job_resume_checked(job_id, retry_failed, false, None)
     }
 
     pub fn resume_update_job_if_idle(
@@ -509,7 +542,15 @@ impl Queue<'_> {
         job_id: &str,
         retry_failed: bool,
     ) -> Result<(), String> {
-        self.prepare_update_job_resume_checked(job_id, retry_failed, true)
+        self.prepare_update_job_resume_checked(job_id, retry_failed, true, None)
+    }
+
+    pub fn skip_update_job_item_and_resume(
+        &self,
+        job_id: &str,
+        item_id: i64,
+    ) -> Result<(), String> {
+        self.prepare_update_job_resume_checked(job_id, false, true, Some(item_id))
     }
 
     fn prepare_update_job_resume_checked(
@@ -517,6 +558,7 @@ impl Queue<'_> {
         job_id: &str,
         retry_failed: bool,
         activate: bool,
+        skip_item_id: Option<i64>,
     ) -> Result<(), String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn
@@ -546,6 +588,26 @@ impl Queue<'_> {
                 .map_err(|e| format!("Failed to check active update jobs: {e}"))?;
             if other_active != 0 {
                 return Err("別の更新または保存ジョブが進行中です".to_string());
+            }
+            if let Some(item_id) = skip_item_id {
+                let job = job_bytes(job_id)?;
+                let Some((item, reason)) = skippable_update_item(&tx, &job)?
+                    .filter(|(item, _)| current == "paused" && item.id == item_id)
+                else {
+                    return Err("一時停止した確認対象が変わりました".into());
+                };
+                // 失敗分に残すことで、この回のあとにスキップした対象を再試行できる。
+                let reason = format!("[確認をスキップ] {reason}");
+                tx.execute(
+                    "UPDATE execution_items SET status = 'failed', error = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+                    params![reason, item.id],
+                )
+                .map_err(|error| format!("確認対象をスキップできません: {error}"))?;
+                tx.execute(
+                    "INSERT INTO execution_logs (job_id, log_type, message) VALUES (?1, 'warn', ?2)",
+                    params![job, format!("「{}」の確認をスキップして再開します", item.title)],
+                )
+                .map_err(|error| format!("スキップを記録できません: {error}"))?;
             }
         }
         tx.execute(
@@ -584,9 +646,14 @@ impl Queue<'_> {
             tx.execute(
                 "UPDATE execution_jobs
                  SET status = 'queued', active_label = '再開待ち',
-                     updated_at = ?2, finished_at = NULL
+                     updated_at = ?2, finished_at = NULL,
+                     processed = processed + ?3, error_count = error_count + ?3
                  WHERE id = ?1",
-                params![job_bytes(job_id)?, chrono::Utc::now().to_rfc3339()],
+                params![
+                    job_bytes(job_id)?,
+                    chrono::Utc::now().to_rfc3339(),
+                    i64::from(skip_item_id.is_some())
+                ],
             )
             .map_err(|e| format!("Failed to queue resumed update job: {e}"))?;
         }

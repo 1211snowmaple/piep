@@ -216,26 +216,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     page: pageParam,
     maxPage: maxDirectPage,
     limitNotice: pageLimitNotice,
-    clearLimitNotice,
-  } = useBoundedNumberedPage(numberedPages, urlParams, setUrlParams, pageSize);
-  // The next page of the works lands on the tabs, not at the top of a profile
-  // the reader has already read and not halfway down a list. Set by the press:
-  // arriving at this screen is also a change of address, and that one opens at
-  // the very top, where the profile is.
-  //
-  // Spent once the new rows are on screen, so there is one movement rather than
-  // a jump to the tabs followed by the rows changing underneath.
-  const setPage = (page: number) => {
-    const boundedPage = Number.isFinite(page)
-      ? Math.min(maxDirectPage, Math.max(1, Math.trunc(page)))
-      : 1;
-    const next = new URLSearchParams(urlParams);
-    if (boundedPage > 1) next.set("page", String(boundedPage)); else next.delete("page");
-    if (next.toString() === urlParams.toString()) return;
-    armPendingPageScroll(next);
-    setUrlParams(next, { replace: false });
-    clearLimitNotice();
-  };
+    setPage,
+  } = useBoundedNumberedPage(numberedPages, urlParams, setUrlParams, pageSize, armPendingPageScroll);
   const toggleTag = (tag: string) => patchUrl({
     tags: activeTags.includes(tag) ? activeTags.filter((item) => item !== tag) : [...activeTags, tag],
   });

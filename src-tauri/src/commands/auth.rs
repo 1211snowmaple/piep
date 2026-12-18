@@ -132,8 +132,8 @@ pub async fn login_fanbox_webview(app: tauri::AppHandle) -> Result<ConnectionSta
 
 /// 手で貼られたセッション ID と UA の組を確かめ、通れば保存する。
 ///
-/// **UA を省略しない。** FANBOX の Cookie は発行時の UA と対でだけ意味を持つ
-/// （`cf_clearance` が UA に紐づく）ので、別の UA で送ると通らない。
+/// UA が空なら既定値を使う。ブラウザーで発行された Cookie の確認が通らない場合は、
+/// 発行時の UA を指定する。
 #[tauri::command]
 pub async fn connect_fanbox_session(
     session_id: String,

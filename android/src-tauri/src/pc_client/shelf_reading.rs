@@ -60,13 +60,13 @@ struct PendingWrite {
     finished: bool,
 }
 
-struct ReadingKeys {
-    owner: String,
-    epoch: String,
+pub(super) struct ReadingKeys {
+    pub(super) owner: String,
+    pub(super) epoch: String,
 }
 
 impl ReadingKeys {
-    fn new(scope: ShelfScope) -> Self {
+    pub(super) fn new(scope: ShelfScope) -> Self {
         let owner = format!("{}/{}", scope.library_id().get(), scope.subject_id().get());
         let epoch = format!("{owner}/{}", scope.sync_epoch().get());
         Self { owner, epoch }
@@ -493,6 +493,9 @@ async fn send(
             match (status, response_code(response).await) {
                 (StatusCode::BAD_REQUEST, Some(ErrorCode::InvalidReadingLocation)) => {
                     Sent::Refused("invalid_reading_location")
+                }
+                (StatusCode::BAD_REQUEST, Some(ErrorCode::RequestIdReused)) => {
+                    Sent::Refused("request_id_reused")
                 }
                 (StatusCode::NOT_FOUND, Some(ErrorCode::ResourceUnavailable)) => {
                     Sent::Refused("resource_unavailable")
