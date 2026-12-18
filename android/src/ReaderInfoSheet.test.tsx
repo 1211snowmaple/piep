@@ -20,7 +20,7 @@ it("最新版に表紙がなくても、作品情報は選んだ版の写しの�
   mockConvertFileSrc("windows");
   adoptShelf({
     paired: true, reachable: true, url: null, deviceName: null, issue: null, capabilities: [],
-    shelf: { readerBundle: true, scope: { libraryId: "library", subjectId: "reader", syncEpoch: "1", connectionGeneration: 1 } },
+    shelf: { readerBundle: true, mutations: false, scope: { libraryId: "library", subjectId: "reader", syncEpoch: "1", connectionGeneration: 1 } },
   });
   const metadata: PcMetadata = {
     work: {
