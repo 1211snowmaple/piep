@@ -4,7 +4,7 @@ import { sourceUrl } from "@/lib/providers";
 import { formatDate } from "@/lib/format";
 import { useAppNavigate } from "@/app/router";
 
-/** The provider timestamp is stored in candidate subtitles as ISO 8601. */
+/** 候補の補足欄では、取得元の日時を ISO 8601 の文字列で持つ。 */
 export function formatUpdateSubtitle(subtitle: string): string {
   return subtitle.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, (date) => formatDate(date, true));
 }

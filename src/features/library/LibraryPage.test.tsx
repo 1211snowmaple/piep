@@ -3,11 +3,11 @@ import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
 import { theme } from "@/theme";
-import { initializeIpc } from "@/services/ipc";
+import { getIpc, initializeIpc } from "@/services/ipc";
 import type { SearchParams } from "@/types/library";
 import LibraryPage, { parseSavedParams, resolveSortBy, searchSuggestionAction } from "./LibraryPage";
 
@@ -34,6 +34,38 @@ describe("LibraryPage search", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.location.hash = "#/library";
+  });
+
+  it.each([
+    { tab: "works", label: "作品", command: "shelf_search", loading: "ライブラリを検索しています", empty: "一致する作品がありません" },
+    { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
+    { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
+  ])("$label の件数は一覧の読み込みに成功してから出す", async ({ tab, command, loading, empty }) => {
+    window.location.hash = `#/library?tab=${tab}&q=件数確認だけに使う検索語`;
+    let rejectList!: (error: Error) => void;
+    const pending = new Promise<never>((_, reject) => { rejectList = reject; });
+    const ipc = getIpc();
+    const original = ipc.invoke;
+    const invoke = vi.spyOn(ipc, "invoke").mockImplementation((name, ...args) =>
+      name === command ? pending : original(name, ...args),
+    );
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+      render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+      expect(await screen.findByText(loading)).toBeInTheDocument();
+      expect(screen.queryByText("0件", { exact: true })).toBeNull();
+
+      rejectList(new Error("試験用の読み込み失敗"));
+      expect(await screen.findByText("試験用の読み込み失敗")).toBeVisible();
+      expect(screen.queryByText("0件", { exact: true })).toBeNull();
+
+      invoke.mockRestore();
+      fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+      expect(await screen.findByText(empty)).toBeVisible();
+      expect(screen.getByText("0件", { exact: true })).toBeVisible();
+    } finally {
+      invoke.mockRestore();
+    }
   });
 
   it("shows and clears the revision shelf through the common active filter",async()=>{

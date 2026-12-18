@@ -1318,6 +1318,20 @@ async fn a_favorite_from_the_phone_counts_once_and_refuses_a_stale_generation() 
         conflict["current"],
         json!({"favorite": true, "generation": "1"})
     );
+    let reused = server
+        .favorite_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "1", "favorite": false}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
 
     // 形の崩れた値・知らない作品・棚から外した作品・権限の無い端末は断る。
     for (work, body, status) in [
@@ -2214,6 +2228,35 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
     assert_eq!(conflict["code"], "reading_conflict");
     assert_eq!(conflict["current"]["generation"], "1");
     assert_eq!(conflict["current"]["location"]["page"], 1);
+
+    let reused = server
+        .reading_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "0", "location": at(north.snapshot_id, 1, 500_000), "finished": false}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
+    let reused = server
+        .favorite_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "0", "favorite": true}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
 
     // 写しに残っていない版は、更新世代が違っていても位置の拒否として返す。
     let missing_view = server
