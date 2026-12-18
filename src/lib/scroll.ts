@@ -1,26 +1,25 @@
-/** Everything below the fixed header scrolls inside this element. */
+/** 固定ヘッダーの下をスクロールさせる要素。 */
 const VIEWPORT_SELECTOR = ".app-main";
 
-/** Clear of the sticky header, close enough to read as "the top of this". */
+/** 固定ヘッダーに隠れず、節の先頭に見える上の余白。 */
 const DEFAULT_GAP = 12;
 
 /**
- * Long enough for a page of rows to arrive over IPC and for the list to grow
- * back to its full height, short enough that a stale attempt cannot fight
- * somebody who has started scrolling.
+ * IPC から一ページぶんの行が届いて一覧の高さが戻るのを待つ。
+ * 古い復元で読んでいる人のスクロールを戻さないよう、待つ長さに上限を設ける。
  */
 const SETTLE_MS = 1200;
 
-/** Long enough to tell "the panel has finished growing" from "between rows". */
+/** 次の行を待っているだけか、一覧の高さが落ち着いたかを見分ける間隔。 */
 const QUIET_MS = 250;
 
-/** Frames the held offset has to survive before it counts as taken. */
+/** 位置が復元できたとみなすまで、その位置が続くフレーム数。 */
 const STABLE_FRAMES = 3;
 
-/** Keys that move a scrolling page even while focus remains in the fixed header. */
+/** 固定ヘッダーにフォーカスがあっても本文を動かすキー。 */
 const PAGE_SCROLL_KEYS = new Set(["PageUp", "PageDown", "Home", "End"]);
 
-/** Keys that scroll only when they are not being consumed by a control. */
+/** 入力欄などが使っていない場合に本文を動かすキー。 */
 const CONDITIONAL_SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", " ", "Spacebar"]);
 
 function eventTarget(event: Event): Element | null {
@@ -38,15 +37,10 @@ function isInteractive(target: Element | null): boolean {
 }
 
 /**
- * Observe intent to move one AppFrame viewport.
- *
- * Restoration must yield to the reader, but not to every interaction anywhere
- * in the window. A tap on the mobile menu or typing into a fixed-header field
- * does not move `.app-main`; treating either as scrolling used to abandon a
- * restore while a virtual list was still filling in. Pointer/touch/wheel input
- * therefore belongs to the viewport it starts in, while page-navigation keys
- * are also observed from the fixed header because browsers still apply them to
- * the page scroller from there.
+ * AppFrame の枠を動かす操作を監視する。メニューのタップや固定ヘッダーでの
+ * 文字入力で復元を止めると、仮想一覧の行が増えている途中で復元が切れる。
+ * ポインター・タッチ・ホイールは枠の中で始まったものを拾う。
+ * ページ移動キーは固定ヘッダーにフォーカスがあっても本文を動かすため、窓で拾う。
  */
 export function listenForScrollIntent(viewport: HTMLElement, onIntent: () => void): () => void {
   const withinViewport = (event: Event) => {
@@ -60,8 +54,7 @@ export function listenForScrollIntent(viewport: HTMLElement, onIntent: () => voi
       onIntent();
       return;
     }
-    // Space and arrows activate or navigate many controls. They only express
-    // page-scroll intent when no such control owns the key.
+    // 空白キーと矢印キーは、入力欄やボタンで使っているときは本文の移動に数えない。
     if (CONDITIONAL_SCROLL_KEYS.has(event.key) && !isInteractive(target)) onIntent();
   };
   window.addEventListener("wheel", withinViewport, { passive: true });
@@ -86,27 +79,19 @@ function offsetOf(element: HTMLElement, viewport: HTMLElement, gap: number): num
 }
 
 /**
- * Everything these do is in response to a press.
- *
- * They are deliberately plain functions rather than a hook watching a value.
- * Watching meant anything that happened to change that value moved the page:
- * a stored preference settling a tick after mount was enough to scroll a
- * freshly opened author screen past the profile nobody had read yet. A press
- * is the only thing that should move the reader, so a press is what calls these.
+ * ボタンを押した処理から呼ぶ。設定値の変化を監視すると、画面を開いた直後に
+ * 設定を読み戻しただけで、まだ読んでいない作者の紹介を飛ばしてしまう。
  */
 
-/** Back to the very top, which is where a fresh listing starts. */
+/** 新しい一覧を表示する先頭へ戻す。 */
 export function scrollViewportToTop(within: HTMLElement | null | undefined): void {
   const viewport = within ? viewportFor(within) : document.querySelector<HTMLElement>(VIEWPORT_SELECTOR);
   viewport?.scrollTo({ top: 0, left: 0 });
 }
 
 /**
- * Puts the top of a region just under the header.
- *
- * The offset is recomputed and reapplied for a moment because the incoming rows
- * are still arriving: the page is briefly too short to hold any offset at all,
- * and whatever was set while it was short gets clamped away.
+ * 節の先頭をヘッダーのすぐ下に置く。行が届くまでは高さが足りず、ブラウザーが
+ * 設定した位置を縮めるため、短い間だけ位置を計算し直して当てる。
  */
 export function scrollRegionIntoView(element: HTMLElement | null | undefined, gap = DEFAULT_GAP): () => void {
   const viewport = element && viewportFor(element);
@@ -127,36 +112,26 @@ export function scrollRegionIntoView(element: HTMLElement | null | undefined, ga
     }
     frame = requestAnimationFrame(apply);
   };
-  // Scrolling by hand outranks this: being pulled back while trying to leave is
-  // worse than not being moved in the first place.
-  // Keyboard focus can remain in AppFrame's fixed header while PageDown moves
-  // this viewport. Observe intent at the window so that movement is not undone.
+  // 手でスクロールし始めたら位置の調整を止める。PageDown は固定ヘッダーに
+  // フォーカスがあってもこの枠を動かすため、窓で操作を拾う。
   stopListening = listenForScrollIntent(viewport, stop);
   apply();
   return stop;
 }
 
 /**
- * Keeps a region where it is on screen while what hangs below it is replaced.
+ * タブの中身が入れ替わる間も、画面の中で見えている位置を保つ。
+ * 新しい行が届くまでは一時的に文書が短くなり、ブラウザーが位置を先頭側へ詰める。
  *
- * Swapping a tab's panel empties the page for a moment: the incoming panel has
- * not fetched its rows yet, so the document is briefly shorter than the offset
- * the reader is holding, the browser clamps that offset away to fit, and the
- * screen appears to throw itself back to the top on its own.
- *
- * Unlike scrollRegionIntoView this cannot stop at the first frame that already
- * matches - at the moment of the press nothing has moved yet, so every frame
- * matches until the panel swaps. It stops once the offset has survived a few
- * frames and the page has stopped changing height. A page too short to hold the
- * offset at all never satisfies the first half, so a panel that sits on a
- * loading state for a while - where the height is perfectly quiet and the
- * content is not final - is still waited out, up to the deadline.
+ * 押した直後にはまだ位置が動いていない。最初の一致で終了すると、
+ * 中身が変わる前に復元を打ち切ってしまう。位置が数フレーム続き、
+ * 高さも落ち着いたら止める。読み込み表示が短く、その高さが静かな間は
+ * 位置が保てないので、期限まで実際の行を待つ。
  */
 export function holdRegionInPlace(element: HTMLElement | null | undefined): () => void {
   const viewport = element && viewportFor(element);
   if (!element || !viewport) return () => undefined;
-  // Where the region sits on screen right now is the gap to preserve, so the
-  // offset this recomputes each frame is the one the reader already has.
+  // 節がいま画面のどこに見えるかを控え、フレームごとにその間隔を保つ位置を計算する。
   const gap = element.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
   let frame = 0;
   let held = 0;
