@@ -80,8 +80,7 @@ impl Shipper {
                 .send()
                 .await
                 .map_err(net_error)?,
-        )
-        .await?
+        )?
         .json()
         .await
         .map_err(net_error)
@@ -99,8 +98,7 @@ impl Shipper {
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }
-        check_status(response)
-            .await?
+        check_status(response)?
             .json()
             .await
             .map(Some)
@@ -132,7 +130,7 @@ impl Shipper {
                     last_error = format!("サーバーが処理できませんでした（{}）", response.status());
                 }
                 Ok(response) => {
-                    check_status(response).await?;
+                    check_status(response)?;
                     return Ok(());
                 }
                 Err(error) => last_error = net_error(error),
@@ -267,8 +265,7 @@ async fn ship_shelf(
             .send()
             .await
             .map_err(net_error)?,
-    )
-    .await?
+    )?
     .json()
     .await
     .map_err(net_error)?;
@@ -309,8 +306,7 @@ async fn ship_shelf(
                 .send()
                 .await
                 .map_err(net_error)?,
-        )
-        .await?
+        )?
         .json()
         .await
         .map_err(net_error)?;
@@ -401,7 +397,7 @@ async fn commit_and_wait(
     // 応答を受け取れない間にも、サーバーは確定を済ませていることがある。
     let acknowledged = match response {
         Ok(response) if !response.status().is_server_error() => {
-            check_status(response).await?;
+            check_status(response)?;
             true
         }
         _ => false,
