@@ -12,11 +12,14 @@ describe("update job outcome", () => {
       ...Array.from({ length: 7 }, () => item("work", "held", "公開元で投稿が見つからないため確認を保留しました")),
       ...Array.from({ length: 12 }, () => item("work", "skipped")),
       item("target", "done"),
+      item("target", "failed", "[確認をスキップ] 一覧を確認できませんでした"),
+      item("target", "failed", "[エラー] 取得に失敗しました"),
       item("candidate", "held", "[閲覧制限] 月額1000円以上"),
     ];
     const summary = summarizeUpdateJobItems(items);
     expect(summary.unchanged).toBe(12);
     expect(summary.checkedTargets).toBe(1);
+    expect(summary.skippedChecks).toBe(1);
     expect(summary.held).toHaveLength(8);
     expect(summary.missing).toHaveLength(7);
     expect(summary.access).toHaveLength(1);

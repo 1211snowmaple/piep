@@ -19,6 +19,7 @@ pub enum ReaderErrorCode {
     ReadingCursorExpired,
     FavoriteConflict,
     ReadingConflict,
+    RequestIdReused,
     LibraryChanged,
     InvalidReadingLocation,
 }

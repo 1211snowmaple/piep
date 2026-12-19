@@ -43,6 +43,8 @@ pub struct ResourceInfo {
     pub mime_type: Option<String>,
     pub format: Option<ResourceFormat>,
     pub quality: Option<String>,
+    // 原寸の補完や改稿の照合に使う。読書に渡すメタデータには含めない。
+    #[serde(skip_serializing)]
     pub source_identity: Option<String>,
     /// 取得元の画像が分かっていても、画像本体が未保存の場合は None。
     pub file: Option<ResourceFile>,
