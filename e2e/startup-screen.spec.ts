@@ -8,7 +8,7 @@ test.skip(
   "The startup screen is centred plain markup; one window size in each theme covers it",
 );
 
-/** The app's script never runs, which is how the screen looks while the library opens. */
+/** 起動のスクリプトを止め、ライブラリを開く途中の表示を保つ。 */
 async function holdAtStartupScreen(page: import("@playwright/test").Page) {
   await page.route(/\/src\/main\.tsx|\/assets\/index-[^/]*\.js/, (route) => route.abort());
   await page.goto("/");
