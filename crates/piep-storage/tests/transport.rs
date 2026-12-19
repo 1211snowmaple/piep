@@ -203,6 +203,18 @@ fn corrupt_existing_objects_are_reported_and_replaced_only_by_verified_input() {
     // 検証できた受信内容で置き換え、壊れたほうは消さずに退ける。
     target.import_chunk(&chunk, Cursor::new(good)).unwrap();
     assert_eq!(target.chunk_state(&chunk).unwrap(), ChunkState::Verified);
+    let original_time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(946_684_800);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(original_time)
+        .unwrap();
+    assert_eq!(target.inspect_chunk(&chunk).unwrap(), ChunkState::Verified);
+    assert_eq!(
+        fs::metadata(&path).unwrap().modified().unwrap(),
+        original_time
+    );
     target.export_chunk(&chunk, &mut out).unwrap();
     assert_eq!(out, good);
     let kept: Vec<_> = fs::read_dir(path.parent().unwrap())
