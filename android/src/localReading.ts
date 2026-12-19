@@ -2,13 +2,15 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { sameReadingScope, type PcWork, type ReadingScope } from "./pcApi";
 import type { ReaderFont, ReaderLayout } from "./readerPrefs";
 import { minimumReadProgress } from "./workText";
+import { readingSyncEnabled } from "./readingSync";
+import { connectedShelf } from "./shelf";
 
 /**
- * 端末での読書の記録。Rust 側の SQLite（`reading_local_*`）に置く。
+ * 端末での読書の記録。Rust 側の SQLite の `readings` に置く。
  *
  * 読書画面は位置を同期して読む必要があるので、開く前に `loadLocalReading` で
- * 記録を手元へ読み込み、そのあとは読み書きともにここで受け持つ。書き込みは
- * 順に Rust へ送り、送った時点で端末に確定する。
+ * 記録を手元へ読み込む。書き込みは画面の控えを先に変え、`reading_local_put` が成功した時点で
+ * SQLite に確定する。書けなかった記録は次回の書き込みか画面を離れるときに再試行する。
  */
 
 // layout が違う位置は、割合だけを使って戻す。ページごとと一続きでは top の基準が違う。
@@ -236,10 +238,13 @@ export async function loadShelf(finished = false): Promise<RecentWork[]> {
   if (!scope || !isTauri()) return [];
   await flushLocalReading();
   if (scope !== currentScope) return [];
+  const connected = connectedShelf();
+  const syncedScope = readingSyncEnabled() && connected && sameReadingScope(scope, connected) ? connected : null;
   try {
-    const rows = await invoke<LocalReading[]>("reading_local_shelf", { scope, limit: finished ? 200 : shelfLimit, finished });
-    if (scope !== currentScope) return [];
-    for (const row of rows) if (!cache.has(workKey(row))) cache.set(workKey(row), row);
+    const rows = await invoke<LocalReading[]>("reading_local_shelf", { scope, limit: finished ? 200 : shelfLimit, finished, syncedScope });
+    if (scope !== currentScope || (syncedScope && (connectedShelf() !== syncedScope || !readingSyncEnabled()))) return [];
+    // 棚の一覧用に写した読了は、端末内の本文を開くための位置に混ぜない。
+    if (!syncedScope) for (const row of rows) if (!cache.has(workKey(row))) cache.set(workKey(row), row);
     const items = rows.filter((row) => row.work && row.finished === finished && (finished || partRead(row.progress))).map((row) => ({ work: row.work!, at: row.readAt, progress: row.progress, finished: row.finished }));
     lastShelves.set(finished, items);
     return items;
