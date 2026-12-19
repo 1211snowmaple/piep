@@ -201,13 +201,20 @@ export interface ShelfReading {
   updatedAt: number;
 }
 
-/** 読書位置。`snapshot` を省くと今読む本文。ほかの本文の位置なら null。 */
-export function shelfReadingPosition(work: string, snapshot: string | null): Promise<ShelfReading | null> {
-  return invoke<ShelfReading | null>("shelf_reading_position", { work, snapshot });
+export interface ShelfReadingState {
+  generation: string;
+  position: ShelfReading | null;
 }
 
-export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number, ratio: number, finished: boolean): Promise<void> {
-  return invoke<void>("shelf_set_reading_position", { request: crypto.randomUUID(), work, snapshot, page, ratio, finished });
+/** 読書位置と世代。`snapshot` を省くと今読む本文。 */
+export function shelfReadingPosition(work: string, snapshot: string | null): Promise<ShelfReadingState> {
+  return invoke<ShelfReadingState>("shelf_reading_position", { work, snapshot });
+}
+
+export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number | null, ratio: number, finished: boolean, expected: string): Promise<string> {
+  return invoke<string>("shelf_set_reading_position", {
+    change: { request: crypto.randomUUID(), work, snapshot, page, ratio, finished, expected },
+  });
 }
 
 /** 読みかけから外す（読書位置を消す）。外した数を返す。 */
