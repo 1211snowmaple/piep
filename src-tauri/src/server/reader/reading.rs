@@ -174,9 +174,6 @@ struct OwnerReading<'a> {
 }
 
 impl Context {
-    /// 棚の持ち主（デスクトップと同じ利用者）の読書位置を、デスクトップ版が自分の棚へ取り込む
-    /// ために読む。管理の口からだけ呼ぶ。印が別の写しのもの・崩れたものなら初めから返す
-    /// （デスクトップ版は返った印を控え直すだけでよい）。
     /// 管理の口：棚の持ち主のお気に入りを、読書位置と同じ印で返す（初めは全部、そのあとは
     /// 変わった分だけ）。デスクトップ版が、携帯が付け外ししたものを自分の棚へ取り込むのに使う。
     pub(crate) async fn owner_favorites(
@@ -253,6 +250,8 @@ impl Context {
         }
     }
 
+    /// 棚の持ち主の読書位置を、デスクトップ版が自分の棚へ取り込むために読む。
+    /// 印が別の写しのものか読めない場合は、最初のページから返す。
     pub(crate) async fn owner_reading(
         self: Arc<Self>,
         cursor: Option<String>,
@@ -458,16 +457,13 @@ pub(super) async fn put(
         match saved {
             Ok(position) => Ok(Json(reading_item(work, &position, device)).into_response()),
             // 世代の食い違いでは、現在の位置を返す。
-            Err(crate::library::Error::Integrity(_)) => {
+            Err(crate::library::Error::GenerationConflict { .. }) => {
                 let current = library
                     .reading_position(work, subject)
                     .map_err(|_| internal())?;
-                if current.generation != expected {
-                    Ok(conflict(reading_item(work, &current, device)))
-                } else {
-                    Err(invalid())
-                }
+                Ok(conflict(reading_item(work, &current, device)))
             }
+            Err(crate::library::Error::RequestIdReused) => Err(super::request_id_reused()),
             Err(crate::library::Error::Busy) => {
                 Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy))
             }

@@ -662,6 +662,8 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination =
+            crate::source_assets::AssetOriginFixture::allow("fanbox", address.port());
         let requests = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&requests);
         let server = tokio::spawn(async move {
@@ -805,7 +807,7 @@ mod tests {
         for _ in 0..MAX_REPAIR_ATTEMPTS {
             first = Some(
                 library
-                    .save_work_with_asset_repair(
+                    .save_legacy_work_with_asset_repair(
                         WorkSave {
                             request: LibraryId::now_v7(),
                             provider: "fanbox",
@@ -986,6 +988,8 @@ mod tests {
         let counts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination =
+            crate::source_assets::AssetOriginFixture::allow("fanbox", address.port());
         let requests = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&requests);
         let observed_counts = Arc::clone(&counts);
@@ -1127,6 +1131,8 @@ mod tests {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination =
+            crate::source_assets::AssetOriginFixture::allow("fanbox", address.port());
         let requests = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&requests);
         let server = tokio::spawn(async move {
@@ -1161,7 +1167,7 @@ mod tests {
         for _ in 0..MAX_REPAIR_ATTEMPTS {
             first = Some(
                 library
-                    .save_work_with_asset_repair(
+                    .save_legacy_work_with_asset_repair(
                         WorkSave {
                             request: LibraryId::now_v7(),
                             provider: "fanbox",

@@ -50,7 +50,7 @@ import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSo
 import { RecapPanel } from "@/features/assist/RecapPanel";
 import { NeighborPlaceholder, NeighborTile, formatReadingTime } from "@/features/reader/ReaderNextUp";
 import type { ShelfEntry } from "@/types/library";
-import { shelfNeighbors, type ShelfCard, type ShelfNeighbors } from "@/services/shelfApi";
+import { shelfNeighbors, type ShelfNeighbor, type ShelfNeighbors } from "@/services/shelfApi";
 import { shelfEntry } from "@/features/library/shelf";
 
 interface ReadingContextRow {
@@ -72,15 +72,16 @@ interface ReadingContextRow {
 /** 前後の作品は棚の作品だけ（UUID）。 */
 type ReaderWorkKey = string;
 interface NeighborRef { id: ReaderWorkKey; title: string }
+type NeighborDetails = { work: ShelfEntry; reading: boolean };
 
 /**
  * 棚の前後の作品を、札の行にする。 * 隣の作品の詳しい情報（表紙・作者・字数）は、引いた並びにもう入っている。
  */
 function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorName: string) {
-  const neighbors = new Map<ReaderWorkKey, ShelfEntry>();
-  const ref = (card: ShelfCard | null): NeighborRef | null => {
+  const neighbors = new Map<ReaderWorkKey, NeighborDetails>();
+  const ref = (card: ShelfNeighbor | null): NeighborRef | null => {
     if (!card) return null;
-    neighbors.set(card.id, shelfEntry(card));
+    neighbors.set(card.id, { work: shelfEntry(card), reading: card.reading });
     return { id: card.id, title: card.title };
   };
   const contexts = rows.map((row): ReadingContextRow => {
@@ -112,7 +113,7 @@ function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorN
 function ReadingContextCard({ context, neighbors, onOpen }: {
   context: ReadingContextRow;
   /** 隣の作品の詳しい情報。届くまでは題だけで描く。 */
-  neighbors: ReadonlyMap<ReaderWorkKey, ShelfEntry>;
+  neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails>;
   onOpen: (path: string) => void;
 }) {
   const href = (id: ReaderWorkKey) => `/reader/${id}${context.collectionId ? `?collection=${encodeURIComponent(context.collectionId)}` : ""}`;
@@ -142,10 +143,10 @@ function ReadingContextCard({ context, neighbors, onOpen }: {
             読みかけたものかが、押してみるまで分からなかった。 */}
         <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
           {context.previous
-            ? <NeighborTile role="previous" ordered={context.sequential} label={previousName} title={context.previous.title} work={neighbors.get(context.previous.id)} emphasized={false} onOpen={() => onOpen(href(context.previous!.id))} />
+            ? <NeighborTile role="previous" ordered={context.sequential} label={previousName} title={context.previous.title} {...neighbors.get(context.previous.id)} emphasized={false} onOpen={() => onOpen(href(context.previous!.id))} />
             : <NeighborPlaceholder label={previousLabel} />}
           {context.next
-            ? <NeighborTile role="next" ordered={context.sequential} label={nextName} title={context.next.title} work={neighbors.get(context.next.id)} emphasized={context.sequential} onOpen={() => onOpen(href(context.next!.id))} />
+            ? <NeighborTile role="next" ordered={context.sequential} label={nextName} title={context.next.title} {...neighbors.get(context.next.id)} emphasized={context.sequential} onOpen={() => onOpen(href(context.next!.id))} />
             : <NeighborPlaceholder label={nextLabel} />}
         </SimpleGrid>
       </Stack>
@@ -316,7 +317,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const progressRef = useRef<HTMLDivElement>(null);
   const progressTextRef = useRef<HTMLSpanElement>(null);
   const toTopRef = useRef<HTMLButtonElement>(null);
-  const restoredKeyRef = useRef<string | null>(null);
+  const restoredPositionRef = useRef<{ key: string; offset: number | null } | null>(null);
   const pendingBookmarkRef = useRef<{ page: number; top: number; anchor?: number } | null>(null);
   // ページを跨いで検索結果へ飛ぶとき、そのページが届くまで持っておく。
   const pendingHitRef = useRef<number | null>(null);
@@ -335,8 +336,9 @@ function Reader({ source }: { source: ReaderSource }) {
   // 読書位置を棚にも書く（携帯と同じ形：ページとその中の割合）。端末の記録（何行目か）は
   // この端末で開き直すための控えとして残す。
   const shelfReading = nativeReading ? source.shelfReading ?? null : null;
+  const shelfWrite = useMemo(() => ({ workId: id, generation: undefined as string | null | undefined }), [id]);
   const shelfReadingQuery = useQuery({
-    queryKey: ["shelf-reading", id, version],
+    queryKey: ["shelf-reading", shelfWrite.workId, version],
     queryFn: () => shelfReading!.read(version),
     enabled: Boolean(shelfReading),
     staleTime: Infinity,
@@ -344,7 +346,11 @@ function Reader({ source }: { source: ReaderSource }) {
   });
   // 棚の位置が届くまでは位置を戻さない。ほかの端末で読み進めた位置を飛ばさない。
   const shelfReadingPending = Boolean(shelfReading) && shelfReadingQuery.isPending;
-  const remoteReading = shelfReadingQuery.data ?? null;
+  const remoteReading = shelfReadingQuery.data?.position ?? null;
+  const observedGeneration = shelfReadingQuery.data?.generation;
+  useEffect(() => {
+    if (shelfWrite.generation === undefined) shelfWrite.generation = observedGeneration;
+  }, [observedGeneration, shelfWrite]);
   const shelfQueueRef = useRef<Promise<void>>(Promise.resolve());
   const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(readingId ?? id, version);
   const contentQuery = useQuery({
@@ -393,7 +399,7 @@ function Reader({ source }: { source: ReaderSource }) {
     [id, metadataQuery.data?.head.authorName, shelfNeighborsQuery.data],
   );
   const readingContexts = shelfContexts?.contexts ?? [];
-  const neighbors: ReadonlyMap<ReaderWorkKey, ShelfEntry> = shelfContexts?.neighbors ?? new Map();
+  const neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails> = shelfContexts?.neighbors ?? new Map();
   // Only while reading: an address you cannot follow is noise here, whereas the
   // detail screen deliberately shows the work as its author wrote it.
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === sourcePage - 1;
@@ -532,7 +538,7 @@ function Reader({ source }: { source: ReaderSource }) {
   // 縦書きに切り替えた直後も、また本の先頭が右端になる。読んでいた行へ
   // 戻し直す。
   useEffect(() => {
-    restoredKeyRef.current = null;
+    restoredPositionRef.current = null;
   }, [vertical]);
 
   // 探した語のところへ送る。縦書きでも効くように、向きの取り決めに依らない
@@ -575,7 +581,7 @@ function Reader({ source }: { source: ReaderSource }) {
   useEffect(() => {
     const viewport = scrollRef.current;
     if (!viewport || readingId === null || !contentQuery.data) return;
-    if (restoredKeyRef.current === positionKey) return;
+    if (restoredPositionRef.current?.key === positionKey) return;
     if (shelfReadingPending) return;
     const local = readReadingPosition(readingId, version);
     // 端末内に細かな位置がなければ、棚の読みかけから開く。端末内にも位置があれば、
@@ -607,6 +613,9 @@ function Reader({ source }: { source: ReaderSource }) {
     // 組み方を変えたあとの px は当てにしない。縦書きの「読み進んだ量」は
     // 横書きのそれと別の軸で測ったもので、そのまま使うと見当違いの場所へ着く。
     const sameMode = (saved?.mode ?? "horizontal") === (vertical ? "vertical" : "horizontal");
+    const markRestored = () => {
+      restoredPositionRef.current = { key: positionKey, offset: flowOffset(viewport, vertical) };
+    };
     const attempt = () => {
       if (cancelled) return;
       // ほかの端末の位置はページの中の割合。組み上がって長さが落ち着くまで寄せ直す。
@@ -615,7 +624,7 @@ function Reader({ source }: { source: ReaderSource }) {
         scrollToFlowOffset(viewport, vertical, savedRatio * length);
         const settled = length === lastLength && Math.abs(flowOffset(viewport, vertical) - savedRatio * Math.max(0, length)) < 2;
         if (settled || performance.now() >= deadline) {
-          restoredKeyRef.current = positionKey;
+          markRestored();
           return;
         }
         lastLength = length;
@@ -626,7 +635,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // px しか憶えていなかったころは、読書設定を触った瞬間に迷子になった。
       const article = articleRef.current;
       if (saved?.anchor !== undefined && article && scrollToAnchor(viewport, article, saved.anchor)) {
-        restoredKeyRef.current = positionKey;
+        markRestored();
         return;
       }
       if (vertical) {
@@ -640,7 +649,7 @@ function Reader({ source }: { source: ReaderSource }) {
         const settled = length === lastLength
           && Math.abs(flowOffset(viewport, true) - (sameMode ? Math.min(savedTop, length) : 0)) < 2;
         if (settled || performance.now() >= deadline) {
-          restoredKeyRef.current = positionKey;
+          markRestored();
           return;
         }
         lastLength = length;
@@ -649,7 +658,7 @@ function Reader({ source }: { source: ReaderSource }) {
       }
       viewport.scrollTop = sameMode ? savedTop : 0;
       if (Math.abs(viewport.scrollTop - (sameMode ? savedTop : 0)) < 2 || performance.now() >= deadline) {
-        restoredKeyRef.current = positionKey;
+        markRestored();
         return;
       }
       frame = requestAnimationFrame(attempt);
@@ -703,9 +712,15 @@ function Reader({ source }: { source: ReaderSource }) {
     let shelfInProgress = Boolean(remoteReading && !remoteReading.finished);
     // 開く前から読了だった作品。読み返して先頭に戻ったら、読みかけでなく読了に戻す。
     const openedFinished = Boolean(remoteReading?.finished);
+    let shelfFinished = openedFinished;
+    let shelfWriteSequence = 0;
     const finished = () => readingFinished(sourcePage - 1, pageCount, atFlowEdge(viewport, vertical, 1));
     const toShelf = (finished: boolean, force: boolean) => {
       if (!shelfReading) return;
+      if (finished && shelfFinished) {
+        shelfDirty = false;
+        return;
+      }
       const now = Date.now();
       if (!force && !finished && sourcePage === shelfPage && now - shelfAt < SHELF_READING_INTERVAL) {
         shelfDirty = true;
@@ -715,13 +730,35 @@ function Reader({ source }: { source: ReaderSource }) {
       shelfPage = sourcePage;
       shelfDirty = false;
       shelfInProgress = !finished;
-      queueShelf(() => shelfReading.write(version, sourcePage, finished ? 1 : lastRatio, finished));
+      shelfFinished = finished;
+      const sequence = ++shelfWriteSequence;
+      const ratio = finished ? 1 : lastRatio;
+      queueShelf(async (expected) => {
+        try {
+          return await shelfReading.write(version, sourcePage, ratio, finished, expected);
+        } catch (error) {
+          // 最後の読了の書き込みが失敗したら、次に動いたときへ再試行を残す。
+          if (finished && sequence === shelfWriteSequence) shelfFinished = false;
+          throw error;
+        }
+      });
     };
     // 棚へ書くのと消すのは、出した順に届ける。間引いた書き込みが、あとの消去を追い越さない。
-    const queueShelf = (operation: () => Promise<void>) => {
-      shelfQueueRef.current = shelfQueueRef.current
-        .then(operation)
-        .catch((error: unknown) => console.warn("読書位置を棚へ書けません", error));
+    const queueShelf = (operation: (expected: string) => Promise<string>) => {
+      shelfQueueRef.current = shelfQueueRef.current.then(async () => {
+        if (typeof shelfWrite.generation !== "string") return;
+        try {
+          shelfWrite.generation = await operation(shelfWrite.generation);
+        } catch {
+          // 途中でほかの端末が書いた位置を、あとから並んだ要求で上書きしない。
+          shelfWrite.generation = null;
+          notifications.show({
+            color: "red",
+            title: "読書位置を棚に保存できません",
+            message: "棚の位置を確認するには、読む画面を開き直してください。",
+          });
+        }
+      });
     };
     let saveTimer: number | null = null;
     let progressFrame: number | null = null;
@@ -730,7 +767,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // A background window can throttle animation frames while timers still
       // run. Do not lose the last genuine scroll merely because its paint did
       // not receive a frame.
-      if (pendingTop === null && pendingPersist && restoredKeyRef.current === positionKey) {
+      if (pendingTop === null && pendingPersist && restoredPositionRef.current?.key === positionKey) {
         pendingTop = flowOffset(viewport, vertical);
       }
       if (pendingTop === null) return;
@@ -753,8 +790,8 @@ function Reader({ source }: { source: ReaderSource }) {
         if (shelfReading && shelfInProgress) {
           shelfInProgress = false;
           queueShelf(openedFinished
-            ? () => shelfReading.write(version, pageCount, 1, true)
-            : () => shelfReading.clear());
+            ? (expected) => shelfReading.write(version, pageCount, 1, true, expected)
+            : (expected) => shelfReading.write(version, null, 0, false, expected));
         }
         shelfDirty = false;
         pendingTop = null;
@@ -799,7 +836,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // Only a genuine scroll writes the position. The priming call below runs
       // before the saved offset has been applied, so persisting there would
       // overwrite the stored place with 0 each time the reader opens.
-      if (!persist || restoredKeyRef.current !== positionKey) return;
+      if (!persist || restoredPositionRef.current?.key !== positionKey) return;
       // 縦書きの `scrollTop` は常に 0 なので、そのまま憶えると「先頭」しか
       // 記録されない。読み始めからの距離で憶える。
       pendingTop = offset;
@@ -807,7 +844,11 @@ function Reader({ source }: { source: ReaderSource }) {
       pendingPersist = false;
     };
     const update = (event?: Event) => {
-      if (event && restoredKeyRef.current === positionKey) {
+      const restored = restoredPositionRef.current;
+      // 位置を戻したときの scroll 通知は、復元が済んでから届くことがある。
+      // 実際にそこから動くまでは、進み具合の表示だけを更新する。
+      if (event && restored?.key === positionKey && restored.offset !== flowOffset(viewport, vertical)) {
+        restored.offset = null;
         pendingPersist = true;
         if (saveTimer === null) saveTimer = window.setTimeout(flush, 400);
       }
@@ -827,7 +868,7 @@ function Reader({ source }: { source: ReaderSource }) {
       viewport.removeEventListener("scroll", update);
       if (progressFrame !== null) {
         window.cancelAnimationFrame(progressFrame);
-        if (pendingPersist && restoredKeyRef.current === positionKey) {
+        if (pendingPersist && restoredPositionRef.current?.key === positionKey) {
           pendingTop = flowOffset(viewport, vertical);
         }
       }
@@ -835,7 +876,7 @@ function Reader({ source }: { source: ReaderSource }) {
       flush();
       if (shelfDirty) toShelf(false, true);
     };
-  }, [contentReady, hasSourcePages, positionKey, readingId, remoteReading, shelfReading, sourcePage, pageCount, totalChars, version, vertical]);
+  }, [contentReady, hasSourcePages, positionKey, readingId, remoteReading, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
   // 手元にある作品・作者を指すリンクに印を付ける。押す前に、それがこの道具の
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);

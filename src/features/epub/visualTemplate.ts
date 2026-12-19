@@ -1,24 +1,24 @@
 /**
- * The bridge between the visual editor and the stylesheet a template ships.
+ * 画面で選んだ組版設定をスタイルシートに保存する。
  *
- * Everything the visual controls touch is written into one managed block at the
- * end of `style.css.j2`, as custom properties plus the rules that consume them.
- * Storing the values as real CSS - rather than beside the file - means a hand
- * edit inside the block is read back by the controls, and everything outside it
- * survives untouched.
+ * `style.css.j2` の末尾に、画面で扱うカスタムプロパティと
+ * それを参照する規則をまとめる。
+ * CSS として保存することで、同じ範囲を手で編集した場合も
+ * 画面で値を読み直せる。その範囲の外側は
+ * 利用者が編集したまま残す。
  */
 
 export interface VisualTemplateValues {
   fontFamily: "serif" | "sans";
   fontSize: number;
   lineHeight: number;
-  /** Space between paragraphs, in em. */
+  /** 段落間の余白（em）。 */
   paragraphSpacing: number;
-  /** First-line indent, in em. Japanese prose usually wants 1. */
+  /** 行頭の字下げ（em）。日本語の本文では普通は 1。 */
   textIndent: number;
   pagePadding: number;
   justify: boolean;
-  /** Vertical Japanese typesetting. Pairs with a right-to-left reading order. */
+  /** 縦組み。ページを右から左に進める設定と組み合わせる。 */
   verticalWriting: boolean;
   textColor: string;
   backgroundColor: string;
@@ -65,7 +65,7 @@ const END = "/* piep-visual:end */";
 const SERIF = '"Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif';
 const SANS = '"Yu Gothic", "Hiragino Sans", "Noto Sans JP", sans-serif';
 
-/** Reads the managed block back into control values, falling back per property. */
+/** 画面で扱う範囲を読み、欠けた項目は既定値で補う。 */
 export function readVisualSettings(content: string): VisualTemplateValues {
   const block = content.match(/\/\* piep-visual:start \*\/([\s\S]*?)\/\* piep-visual:end \*\//)?.[1];
   if (!block) return { ...visualTemplateDefaults };
@@ -105,7 +105,7 @@ export function readVisualSettings(content: string): VisualTemplateValues {
   };
 }
 
-/** Replaces the managed block, leaving the rest of the template code alone. */
+/** 画面で扱う範囲だけを差し替え、手で書いたスタイルを保つ。 */
 export function writeVisualSettings(content: string, values: VisualTemplateValues): string {
   const clean = content.replace(/\n?\/\* piep-visual:start \*\/[\s\S]*?\/\* piep-visual:end \*\/\n?/g, "\n").trimEnd();
   return `${clean}\n\n${START}\n${managedBlock(values)}${END}\n`;

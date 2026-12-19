@@ -243,6 +243,7 @@ mod tests {
     async fn app_preserves_bound_images_without_gate_http_and_keeps_uncertain_new_input() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination = crate::source_assets::AssetOriginFixture::allow("pixiv", address.port());
         let requests = Arc::new(AtomicUsize::new(0));
         let seen = Arc::clone(&requests);
         let server = tokio::spawn(async move {
@@ -547,6 +548,7 @@ mod tests {
         let served = served.into_inner();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination = crate::source_assets::AssetOriginFixture::allow("pixiv", address.port());
         let paths = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
         let seen = Arc::clone(&paths);
         let body = served.clone();
@@ -813,6 +815,8 @@ mod tests {
         let served = served.into_inner();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
+        let _destination =
+            crate::source_assets::AssetOriginFixture::allow("fanbox", address.port());
         let body = served.clone();
         tokio::spawn(async move {
             loop {
