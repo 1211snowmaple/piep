@@ -467,19 +467,7 @@ fn start_writer_reaper() {
                     .map(|runtimes| runtimes.lock().values().cloned().collect::<Vec<_>>())
                     .unwrap_or_default();
                 for runtime in runtimes {
-                    let mut state = runtime.writer_state.lock();
-                    if state.exclusive || state.last_used.elapsed() < ORDINARY_WRITER_IDLE_TIMEOUT {
-                        continue;
-                    }
-                    if let Some(removed) = state.ordinary.take() {
-                        // 書き手を取り出すだけで場所を空けたことにしない。統合中に
-                        // 次の書き手を開いたり、索引を削除したりするのを防ぐ。
-                        retire_writer(removed);
-                        if let Err(error) = runtime.refresh_reader() {
-                            log::warn!("全文索引の統合後に読み手を更新できません: {error}");
-                        }
-                        log::info!("5分間使われていない全文索引writerを解放しました");
-                    }
+                    reap_idle_writer(&runtime, Instant::now());
                 }
             })
         {
@@ -490,6 +478,23 @@ fn start_writer_reaper() {
 
 #[cfg(test)]
 fn start_writer_reaper() {}
+
+fn reap_idle_writer(runtime: &TantivyRuntime, now: Instant) {
+    let mut state = runtime.writer_state.lock();
+    if state.exclusive
+        || now.saturating_duration_since(state.last_used) < ORDINARY_WRITER_IDLE_TIMEOUT
+    {
+        return;
+    }
+    if let Some(removed) = state.ordinary.take() {
+        // 統合を待つ間は、次の書き手を開いたり索引を削除したりさせない。
+        retire_writer(removed);
+        if let Err(error) = runtime.refresh_reader() {
+            log::warn!("全文索引の統合後に読み手を更新できません: {error}");
+        }
+        log::info!("5分間使われていない全文索引の書き手を解放しました");
+    }
+}
 
 /// 保存場所に対応する全文索引をキャッシュから外す。
 ///
@@ -518,7 +523,6 @@ pub(crate) fn release_runtime(storage_dir: &Path) {
 }
 
 const ORDINARY_WRITER_MEMORY_BUDGET: usize = 64_000_000;
-#[cfg(not(test))]
 const ORDINARY_WRITER_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
 /// 再構築が場所を空けたあと、待っていた書き手が捌けるのを待つ上限。
@@ -2411,6 +2415,36 @@ mod exclusive_writer_merge_tests {
         // 統合の書きかけが無いので、すぐに場所ごと消せる。
         release_runtime(&storage);
         std::fs::remove_dir_all(storage.join(INDEX_DIR_NAME)).unwrap();
+    }
+
+    #[test]
+    fn idle_writer_reaping_keeps_committed_documents_and_allows_the_next_write() {
+        let (_guard, storage) = temp_storage();
+        let runtime = runtime(&storage).unwrap();
+        let add = |id| {
+            let prepared = prepare_document(&storage, &document(id)).unwrap();
+            with_ordinary_writer(&runtime, |writer| {
+                writer
+                    .add_document(prepared.document)
+                    .map_err(|error| error.to_string())?;
+                writer.commit().map_err(|error| error.to_string())?;
+                Ok(())
+            })
+            .unwrap();
+        };
+        for id in 1..=SEGMENTS as i64 {
+            add(id);
+        }
+
+        let expires = runtime.writer_state.lock().last_used + ORDINARY_WRITER_IDLE_TIMEOUT;
+        reap_idle_writer(&runtime, expires - Duration::from_secs(1));
+        assert!(ordinary_writer_is_cached(&storage).unwrap());
+        reap_idle_writer(&runtime, expires);
+        assert!(!ordinary_writer_is_cached(&storage).unwrap());
+        assert!(searchable_segment_count(&storage).unwrap() < SEGMENTS);
+        assert_eq!(runtime.searcher().unwrap().num_docs(), SEGMENTS as u64);
+        add(SEGMENTS as i64 + 1);
+        assert_eq!(runtime.searcher().unwrap().num_docs(), SEGMENTS as u64 + 1);
     }
 
     /// 排他の書き手は、走っている統合が終わってから手放す。打ち切ると統合の結果を捨て、
