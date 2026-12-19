@@ -1,13 +1,6 @@
 // 取得元（pixiv・FANBOX）の名前・色・印。デスクトップと携帯で同じものを見せる。
 
-/**
- * A service's mark, described as data rather than as markup.
- *
- * The same mark has to be drawn by React on the author and save screens and by
- * plain DOM inside saved documents, where a link card is built by hand. Two
- * hand-written copies is how pixiv ended up as its own glyph in one place and a
- * generic arrow in the other.
- */
+/** React の画面と本文内に DOM で作るリンクカードで、同じ印の定義を使う。 */
 export type BrandGlyph =
   | { kind: "path"; d: string }
   | { kind: "word"; text: string; wide?: boolean };
