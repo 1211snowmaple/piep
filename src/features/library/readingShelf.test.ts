@@ -48,7 +48,7 @@ describe("reading shelf membership", () => {
     unsubscribe();
   });
 
-  it("forgets a work's positions across every version when it is deleted", () => {
+  it("指定した作品の端末内の位置をすべての版から消す", () => {
     setPosition("4", "current", "10");
     setPosition("4", "2", "20");
     setPosition("5", "current", "30");
@@ -56,7 +56,7 @@ describe("reading shelf membership", () => {
     expect(readReadingPosition("4", null)).toBeNull();
     expect(readReadingPosition("4", 2)).toBeNull();
     expect(readReadingPosition("5", null)).toMatchObject({ top: 30 });
-    // A work whose id is a prefix of another must not be caught by it.
+    // 番号の先頭が同じ別の作品は消さない。
     setPosition("40", "current", "10");
     forgetReadingPositions("4");
     expect(readReadingPosition("40", null)).toMatchObject({ top: 10 });

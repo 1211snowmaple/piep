@@ -16,15 +16,18 @@ use crate::library::{
     protocol::Id, ContentFile, FileChunk, Fingerprint, Library, LibraryId, ObjectStore,
 };
 use crate::server::durable::write_atomic;
-use piep_storage::StoredEntry;
+use piep_storage::{ChunkState, StoredEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use toml_edit::{value, DocumentMut, Item, Table};
 
 const INCOMING: &str = "shelf-incoming";
+// 実体のアップロードに許す時間を越えて要求が来なければ、再開できる状態のまま更新を通す。
+const RECEIVING_IDLE: Duration = Duration::from_secs(30 * 60);
 /// 前に受け取った台帳の部分（次の受け取りで同じ部分を送らずに済ませる）。
 const DATABASE_PARTS: &str = "shelf-database-parts";
 const CURRENT: &str = "current.json";
@@ -113,7 +116,7 @@ pub struct Opened {
     pub resumed: bool,
 }
 
-/// 受け取りの進み具合。`state` は `idle`・`receiving`・`assembling`・`ready`・`failed`。
+/// 受け取りの進み具合。`state` は `idle`・`receiving`・`paused`・`assembling`・`ready`・`failed`。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShipmentStatus {
@@ -202,6 +205,7 @@ pub struct ShelfShipments {
     /// 始める・台帳を書く・確定を一列に並べる。実体の受け取りは並べない。
     write: Arc<Mutex<()>>,
     status: Arc<Mutex<ShipmentStatus>>,
+    last_receive_activity: Mutex<Option<Instant>>,
     restart: OnceLock<Restart>,
 }
 
@@ -215,6 +219,34 @@ fn database_parts(paths: &ServerPaths) -> Result<ObjectStore, ShipError> {
 
 fn valid_id(id: &str) -> bool {
     uuid::Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == id)
+}
+
+/// 受信の開始を待たせない。排他中に集めた、もう使われない置き場だけを片付ける。
+fn prune_incoming(root: &Path, keep: &str) -> std::io::Result<()> {
+    let mut stale = Vec::new();
+    for entry in fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else { continue };
+        if id != keep && valid_id(id) && entry.file_type()?.is_dir() {
+            stale.push((id.to_owned(), entry.path()));
+        }
+    }
+    if !stale.is_empty() {
+        std::thread::Builder::new()
+            .name("piep-shipment-cleanup".into())
+            .spawn(move || {
+                for (id, path) in stale {
+                    match fs::remove_dir_all(path) {
+                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                            log::warn!("古い受け取りを片付けられません（{id}）: {error}");
+                        }
+                        _ => {}
+                    }
+                }
+            })?;
+    }
+    Ok(())
 }
 
 impl ShelfShipments {
@@ -252,6 +284,7 @@ impl ShelfShipments {
             served,
             write: Arc::new(Mutex::new(())),
             status: Arc::new(Mutex::new(status)),
+            last_receive_activity: Mutex::new(None),
             restart: OnceLock::new(),
         }
     }
@@ -267,11 +300,18 @@ impl ShelfShipments {
     }
 
     pub fn status(&self) -> ShipmentStatus {
+        self.status_at(Instant::now())
+    }
+
+    fn status_at(&self, now: Instant) -> ShipmentStatus {
         let mut status = self
             .status
             .lock()
             .map(|status| status.clone())
             .unwrap_or_default();
+        if status.state == "receiving" && !self.recent_receive_activity(now) {
+            status.state = "paused".into();
+        }
         status.schema = Some(crate::library::schema::VERSION);
         status.publication_by_id = true;
         status
@@ -325,6 +365,18 @@ impl ShelfShipments {
     /// 受け取りか組み立ての途中か。自己更新はこれが済むのを待つ。
     pub fn busy(&self) -> bool {
         matches!(self.status().state.as_str(), "receiving" | "assembling")
+    }
+
+    fn recent_receive_activity(&self, now: Instant) -> bool {
+        self.last_receive_activity.lock().map_or(true, |last| {
+            last.is_some_and(|at| now.saturating_duration_since(at) < RECEIVING_IDLE)
+        })
+    }
+
+    fn note_receive_activity(&self) {
+        if let Ok(mut last) = self.last_receive_activity.lock() {
+            *last = Some(Instant::now());
+        }
     }
 
     fn assembling(&self) -> bool {
@@ -381,6 +433,7 @@ impl ShelfShipments {
                 && current.library_id == library_id
                 && self.dir(&current.id).is_dir()
             {
+                self.note_receive_activity();
                 self.set_status(ShipmentStatus {
                     state: "receiving".into(),
                     shipment_id: Some(current.id.clone()),
@@ -400,9 +453,6 @@ impl ShelfShipments {
             }
         }
         let root = incoming(&self.paths);
-        if root.exists() {
-            fs::remove_dir_all(&root)?;
-        }
         let id = uuid::Uuid::now_v7().to_string();
         fs::create_dir_all(self.dir(&id).join("objects"))?;
         write_atomic(
@@ -414,6 +464,10 @@ impl ShelfShipments {
             .map_err(|error| ShipError::Internal(error.to_string()))?,
         )
         .map_err(ShipError::Internal)?;
+        if let Err(error) = prune_incoming(&root, &id) {
+            log::warn!("古い受け取りの片付けを始められません: {error}");
+        }
+        self.note_receive_activity();
         self.set_status(ShipmentStatus {
             state: "receiving".into(),
             shipment_id: Some(id.clone()),
@@ -425,7 +479,7 @@ impl ShelfShipments {
         })
     }
 
-    /// 送ってほしい実体（受け取り済みでも、配っている棚にも無いもの）。
+    /// 使い回せる実体を検査し、無いものと壊れていたものを送り手に頼む。
     pub fn needed(&self, id: &str, chunks: &[WireChunk]) -> Result<Vec<String>, ShipError> {
         self.require(id)?;
         if chunks.len() > MAX_QUERY_CHUNKS {
@@ -433,17 +487,27 @@ impl ShelfShipments {
         }
         let received = self.received(id)?;
         let parts = database_parts(&self.paths)?;
+        let stores = [
+            Some(&received),
+            Some(&parts),
+            self.served.as_ref().map(|shelf| &shelf.objects),
+        ];
         let mut needed = Vec::new();
         for wire in chunks {
             let chunk = wire.parse()?;
-            let served = match &self.served {
-                Some(library) => library.objects.has_object(chunk.id)?,
-                None => false,
-            };
-            if !served && !received.has_object(chunk.id)? && !parts.has_object(chunk.id)? {
+            let mut state = ChunkState::Missing;
+            // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
+            for store in stores.iter().flatten() {
+                state = store.inspect_chunk(&chunk)?;
+                if !matches!(state, ChunkState::Missing) {
+                    break;
+                }
+            }
+            if !matches!(state, ChunkState::Verified) {
                 needed.push(wire.id.clone());
             }
         }
+        self.note_receive_activity();
         Ok(needed)
     }
 
@@ -458,7 +522,9 @@ impl ShelfShipments {
                     ShipError::Invalid("受け取った実体が識別子と一致しません")
                 }
                 other => ShipError::Internal(other.to_string()),
-            })
+            })?;
+        self.note_receive_activity();
+        Ok(())
     }
 
     /// 受け取りを確定し、別のスレッドで棚を組む。進み具合は `status` で見る。
@@ -486,19 +552,40 @@ impl ShelfShipments {
         let parts = database_parts(&self.paths)?;
         let received = self.received(id)?;
         for chunk in &database.chunks {
-            if !parts
-                .has_object(chunk.id)
-                .map_err(context("台帳の部分を探せません"))?
-            {
-                if !received
+            let cached = parts
+                .inspect_chunk(chunk)
+                .map_err(context("台帳の部分を確かめられません"))?;
+            if !matches!(cached, ChunkState::Verified) {
+                let source = if received
                     .has_object(chunk.id)
                     .map_err(context("受け取った部分を探せません"))?
                 {
+                    &received
+                } else if let Some(served) = &self.served {
+                    if !served
+                        .objects
+                        .has_object(chunk.id)
+                        .map_err(context("配信中の棚から台帳の部分を探せません"))?
+                    {
+                        return Err(ShipError::Invalid("台帳の部分が届いていません"));
+                    }
+                    &served.objects
+                } else {
                     return Err(ShipError::Invalid("台帳の部分が届いていません"));
+                };
+                if matches!(cached, ChunkState::Damaged) {
+                    let mut encoded = Vec::new();
+                    source
+                        .export_chunk(chunk, &mut encoded)
+                        .map_err(context("台帳の部分を読み直せません"))?;
+                    parts
+                        .import_chunk(chunk, std::io::Cursor::new(encoded))
+                        .map_err(context("台帳の部分を修復できません"))?;
+                } else {
+                    parts
+                        .adopt_chunk(source, chunk)
+                        .map_err(context("台帳の部分を移せません"))?;
                 }
-                parts
-                    .adopt_chunk(&received, chunk)
-                    .map_err(context("台帳の部分を移せません"))?;
             }
         }
         let database_path = self.dir(id).join(DATABASE);
@@ -543,7 +630,7 @@ impl ShelfShipments {
             let works = Library::assemble_shipment(
                 &destination,
                 &database,
-                &received,
+                &[&received, &parts],
                 served.as_deref(),
                 current.library_id,
             )
@@ -568,7 +655,9 @@ impl ShelfShipments {
                     let bytes = serde_json::to_vec(&pending).map_err(|error| error.to_string())?;
                     write_atomic(&paths.root.join(PENDING), &bytes)?;
                     // 予約が残ることを確かめてから受信の置き場を片付ける。
-                    let _ = fs::remove_dir_all(incoming(&paths));
+                    if let Err(error) = fs::remove_dir_all(incoming(&paths)) {
+                        log::warn!("公開を予約した棚の受け取りを片付けられません: {error}");
+                    }
                     if let Err(error) = prune_parts(&paths, &keep) {
                         log::warn!("前の台帳の部分を片付けられません: {error:?}");
                     }
@@ -911,9 +1000,13 @@ fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) 
     }
 }
 
-/// 端末に棚を読む許可を付け外しする（設定の `shelf.readers` に書く）。読む利用者は棚の
-/// 持ち主（デスクトップと同じ利用者）。
-pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, String> {
+/// 設定を保存してから、同じ順序で配信中の棚にも許可を反映する。
+pub fn set_reader(
+    paths: &ServerPaths,
+    device: &str,
+    read: bool,
+    apply: impl FnOnce(Option<Id>) -> Result<(), String>,
+) -> Result<(), String> {
     edit_config(paths, |path| {
         let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
         let config: ServerConfig = toml::from_str(&text).map_err(|error| error.to_string())?;
@@ -944,7 +1037,8 @@ pub fn set_reader(paths: &ServerPaths, device: &str, read: bool) -> Result<Id, S
         let next: ServerConfig = toml::from_str(&written).map_err(|error| error.to_string())?;
         next.validate()?;
         write_atomic(path, written.as_bytes())?;
-        Ok(owner)
+        // 設定の錠を先に返すと、後から書かれた解除を古い許可で上書きできてしまう。
+        apply(read.then_some(owner))
     })
 }
 

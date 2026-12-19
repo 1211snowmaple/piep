@@ -250,79 +250,78 @@ pub(crate) async fn save_response_atomically(
 
     let mut pending = create_unique_part_file(destination).await?;
     let part_path = pending.path.clone();
-    let result = async {
-        let mut written = 0u64;
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|error| format!("Streaming chunk error: {error}"))?
-        {
-            written = written
-                .checked_add(chunk.len() as u64)
-                .ok_or_else(|| "Remote asset size overflow".to_string())?;
-            if written > max_bytes {
-                return Err(format!("Remote asset exceeded the {max_bytes} byte limit"));
+    let result =
+        async {
+            let mut written = 0u64;
+            while let Some(chunk) = response.chunk().await.map_err(|error| {
+                format!("Streaming chunk error: {}", asset_network_reason(&error))
+            })? {
+                written = written
+                    .checked_add(chunk.len() as u64)
+                    .ok_or_else(|| "Remote asset size overflow".to_string())?;
+                if written > max_bytes {
+                    return Err(format!("Remote asset exceeded the {max_bytes} byte limit"));
+                }
+                pending
+                    .file
+                    .as_mut()
+                    .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?
+                    .write_all(&chunk)
+                    .await
+                    .map_err(|error| format!("Disk write error: {error}"))?;
             }
-            pending
+            // 相手が申告した長さに、実際に届いた長さが届いているか。
+            //
+            // HTTP/1.1 の枠組みが崩れた切断は hyper が先に失敗として上げるので、
+            // ここは最後の砦にあたる - 間に立つプロキシや CDN が「短いのに
+            // 完結した」応答を返す経路が残る。多い側を咎めないのは、将来 gzip の
+            // 自動展開を有効にしたときに、展開後の長さと圧縮時の申告を突き合わせて
+            // 正しい保存を弾かないため。足りない側だけが、壊れた作品を生む。
+            if let Some(expected) = declared_length {
+                if written < expected {
+                    return Err(format!(
+                        "Remote asset was truncated: {written} of {expected} bytes arrived"
+                    ));
+                }
+            }
+            let file = pending
                 .file
                 .as_mut()
-                .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?
-                .write_all(&chunk)
+                .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?;
+            file.flush()
                 .await
-                .map_err(|error| format!("Disk write error: {error}"))?;
-        }
-        // 相手が申告した長さに、実際に届いた長さが届いているか。
-        //
-        // HTTP/1.1 の枠組みが崩れた切断は hyper が先に失敗として上げるので、
-        // ここは最後の砦にあたる - 間に立つプロキシや CDN が「短いのに
-        // 完結した」応答を返す経路が残る。多い側を咎めないのは、将来 gzip の
-        // 自動展開を有効にしたときに、展開後の長さと圧縮時の申告を突き合わせて
-        // 正しい保存を弾かないため。足りない側だけが、壊れた作品を生む。
-        if let Some(expected) = declared_length {
-            if written < expected {
-                return Err(format!(
-                    "Remote asset was truncated: {written} of {expected} bytes arrived"
-                ));
-            }
-        }
-        let file = pending
-            .file
-            .as_mut()
-            .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?;
-        file.flush()
-            .await
-            .map_err(|error| format!("Flush error: {error}"))?;
-        file.sync_all()
-            .await
-            .map_err(|error| format!("File sync error: {error}"))?;
-        pending.file.take();
+                .map_err(|error| format!("Flush error: {error}"))?;
+            file.sync_all()
+                .await
+                .map_err(|error| format!("File sync error: {error}"))?;
+            pending.file.take();
 
-        let validation_path = part_path.clone();
-        let intended_path = destination.to_path_buf();
-        let validated_bytes = tokio::task::spawn_blocking(move || {
-            validate_asset_file(&validation_path, &intended_path, max_bytes, require_image)
-        })
-        .await
-        .map_err(|error| format!("Asset validation task panicked: {error}"))??;
+            let validation_path = part_path.clone();
+            let intended_path = destination.to_path_buf();
+            let validated_bytes = tokio::task::spawn_blocking(move || {
+                validate_asset_file(&validation_path, &intended_path, max_bytes, require_image)
+            })
+            .await
+            .map_err(|error| format!("Asset validation task panicked: {error}"))??;
 
-        match fs::rename(&part_path, destination).await {
-            Ok(()) => {
-                pending.published = true;
-                Ok(validated_bytes)
+            match fs::rename(&part_path, destination).await {
+                Ok(()) => {
+                    pending.published = true;
+                    Ok(validated_bytes)
+                }
+                Err(_)
+                    if asset_file_is_valid(destination, destination, max_bytes, require_image)
+                        .await =>
+                {
+                    // Another concurrent download published a complete copy first.
+                    let _ = fs::remove_file(&part_path).await;
+                    pending.published = true;
+                    Ok(validated_bytes)
+                }
+                Err(rename_error) => Err(format!("Failed to publish asset file: {rename_error}")),
             }
-            Err(_)
-                if asset_file_is_valid(destination, destination, max_bytes, require_image)
-                    .await =>
-            {
-                // Another concurrent download published a complete copy first.
-                let _ = fs::remove_file(&part_path).await;
-                pending.published = true;
-                Ok(validated_bytes)
-            }
-            Err(rename_error) => Err(format!("Failed to publish asset file: {rename_error}")),
         }
-    }
-    .await;
+        .await;
 
     result
 }
@@ -861,8 +860,7 @@ pub(crate) async fn download_and_link_assets(
                 }
             }
 
-            let msg = format!("[INFO] アセットのダウンロードを開始: {} -> {}", url, filename);
-            log::info!("{}", msg);
+            log::info!("アセットのダウンロードを開始: {filename}");
 
             // HTTP エラーは同じ URL を即座に叩き直しても改善しにくい。
             // 429/503 は呼び出し元のジョブが分単位で待つ。ここでは通信断だけ
@@ -895,10 +893,10 @@ pub(crate) async fn download_and_link_assets(
 
                     let response = req.send()
                         .await
-                        .map_err(|e| format!("Network error: {}", e))?;
+                        .map_err(|error| format!("Network error: {}", asset_network_reason(&error)))?;
 
                     if !response.status().is_success() {
-                        return Err(format!("HTTP {} for {}", response.status(), url));
+                        return Err(format!("HTTP {}", response.status()));
                     }
                     save_response_atomically(
                         response,
@@ -919,8 +917,7 @@ pub(crate) async fn download_and_link_assets(
                     Err(e) => {
                         attempts -= 1;
                         if attempts == 0 || !retryable_asset_error(&e) {
-                            let msg = format!("[ERROR] アセットのダウンロードに失敗しました: {}. エラー: {}", url, e);
-                            log::error!("{}", msg);
+                            log::error!("アセットのダウンロードに失敗しました: {filename} ({e})");
                             return Err(e);
                         }
                         let msg = format!(
@@ -989,6 +986,19 @@ pub(crate) async fn download_and_link_assets(
 
 fn retryable_asset_error(error: &str) -> bool {
     error.starts_with("Network error:")
+}
+
+/// 取得先は署名付きの URL のことがあるので、通信エラーの文字列は種類だけに絞る。
+pub(crate) fn asset_network_reason(error: &reqwest::Error) -> &'static str {
+    if error.is_timeout() {
+        "時間内に応答がありません"
+    } else if error.is_connect() {
+        "接続できません"
+    } else if error.is_body() {
+        "応答を読み取れません"
+    } else {
+        "要求に失敗しました"
+    }
 }
 
 #[cfg(test)]
@@ -1135,15 +1145,9 @@ mod tests {
 
     #[test]
     fn asset_http_errors_are_left_to_the_job_instead_of_retried_in_a_burst() {
-        assert!(!retryable_asset_error(
-            "HTTP 404 Not Found for https://example.com/a.jpg"
-        ));
-        assert!(!retryable_asset_error(
-            "HTTP 429 Too Many Requests for https://example.com/a.jpg"
-        ));
-        assert!(!retryable_asset_error(
-            "HTTP 503 Service Unavailable for https://example.com/a.jpg"
-        ));
+        assert!(!retryable_asset_error("HTTP 404 Not Found"));
+        assert!(!retryable_asset_error("HTTP 429 Too Many Requests"));
+        assert!(!retryable_asset_error("HTTP 503 Service Unavailable"));
         assert!(retryable_asset_error("Network error: connection reset"));
     }
 
