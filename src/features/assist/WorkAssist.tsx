@@ -25,15 +25,12 @@ import {
   type RelatedTagCandidate,
 } from "@/services/assistApi";
 import { invalidateShelf } from "@/features/library/shelf";
-import { isTauriRuntime } from "@/services/dbApi";
 import { usePageAssist } from "@/app/PageAssistContext";
 
 type WorkAssistAction = "synopsis" | "tags" | "related-tags";
 
 /**
- * One contextual launcher owns every optional model action on a work page.
- *
- * `workId` は棚の作品の ID。
+ * 作品の補助操作をひとつのメニューから案内する。
  */
 export function WorkAssist({ workId }: { workId: AssistWork }) {
   // 作品を切り替えたら選択状態と未完了要求の受け口を分離する。
@@ -41,9 +38,9 @@ export function WorkAssist({ workId }: { workId: AssistWork }) {
 }
 
 function WorkAssistForWork({ workId }: { workId: AssistWork }) {
-  const runtime = isTauriRuntime();
   const synopsis = useAssist("work_synopsis");
   const tagging = useAssist("work_tagging");
+  const unavailableReason = synopsis.unavailableReason;
   const queryClient = useQueryClient();
   const [active, setActive] = useState<WorkAssistAction | null>(null);
   const [proposals, setProposals] = useState<TagProposal[] | null>(null);
@@ -144,14 +141,14 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
     onError: reportTagUpdateError,
   });
 
-  const synopsisReady = Boolean(synopsis.engine && synopsis.body);
+  const synopsisReady = Boolean(synopsis.engine && synopsis.body && !unavailableReason);
   const launcherItems = [
     {
       id: "work_synopsis",
       label: note.data ? "あらすじを確認・作り直す" : "あらすじを作る",
       description: "本文から、読み返すためのあらすじを作ります",
       enabled: synopsisReady,
-      unavailableReason: synopsis.engine ? "設定で本文の送信を許可してください" : "設定で「あらすじ」を有効にしてください",
+      unavailableReason: unavailableReason ?? (synopsis.engine ? "設定で本文の送信を許可してください" : "設定で「あらすじ」を有効にしてください"),
       onSelect: () => setActive("synopsis" as const),
       badge: note.data ? "保存済み" : undefined,
     },
@@ -159,8 +156,8 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
       id: "work_tagging",
       label: "タグを補完する",
       description: "棚にあるタグから、足りなそうなものを挙げます",
-      enabled: Boolean(tagging.engine),
-      unavailableReason: "設定で「タグの補完」を有効にしてください",
+      enabled: Boolean(tagging.engine && !unavailableReason),
+      unavailableReason: unavailableReason ?? "設定で「タグの補完」を有効にしてください",
       onSelect: () => setActive("tags" as const),
       badge: assisted.length ? `${assisted.length}件採用済み` : undefined,
     },
@@ -168,7 +165,8 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
       id: "related_tags",
       label: "一緒に付くタグ",
       description: "ほかの作品で一緒に付いているタグから候補を出します。モデルは使いません",
-      enabled: true,
+      enabled: !unavailableReason,
+      unavailableReason,
       onSelect: () => setActive("related-tags"),
       badge: manuallyAdded.length ? `手動で${manuallyAdded.length}件` : undefined,
     },
@@ -177,10 +175,9 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
     `work-assist-${workId}`,
     "この作品で使えるAIの手伝い",
     launcherItems,
-    runtime,
+    true,
   );
 
-  if (!runtime) return null;
 
   return (
     <Stack gap="sm">
@@ -197,7 +194,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
           promptStale={note.data.promptStale}
           inputStale={note.data.inputStale}
           configStale={note.data.configStale}
-          onDiscard={() => discard.mutate()}
+          onDiscard={unavailableReason ? undefined : () => discard.mutate()}
         />
       )}
       {assisted.length > 0 && (
@@ -205,7 +202,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
           <Text size="xs" c="dimmed">モデルの案から採ったタグ</Text>
           {assisted.map((tag) => (
             <Tooltip key={tag.name} label="モデルの案から付けたタグを外す">
-              <Badge component="button" type="button" aria-label={`モデルの案から付けたタグ「${tag.name}」を外す`} variant="light" color="grape" style={{ cursor: "pointer" }} onClick={() => remove.mutate(tag.name)}>{tag.name}</Badge>
+              <Badge component="button" type="button" disabled={Boolean(unavailableReason)} aria-label={`モデルの案から付けたタグ「${tag.name}」を外す`} variant="light" color="grape" style={{ cursor: "pointer" }} onClick={() => remove.mutate(tag.name)}>{tag.name}</Badge>
             </Tooltip>
           ))}
         </Group>
@@ -215,7 +212,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
           <Text size="xs" c="dimmed">手動で追加したタグ</Text>
           {manuallyAdded.map((tag) => (
             <Tooltip key={tag.name} label="手動タグを外す">
-              <Badge component="button" type="button" aria-label={`手動タグ「${tag.name}」を外す`} variant="light" color="teal" style={{ cursor: "pointer" }} onClick={() => removeManual.mutate(tag.name)}>{tag.name}</Badge>
+              <Badge component="button" type="button" disabled={Boolean(unavailableReason)} aria-label={`手動タグ「${tag.name}」を外す`} variant="light" color="teal" style={{ cursor: "pointer" }} onClick={() => removeManual.mutate(tag.name)}>{tag.name}</Badge>
             </Tooltip>
           ))}
         </Group>
