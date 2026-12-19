@@ -1,9 +1,8 @@
-import type { AssetEntry } from "@/types/library";
-
 export interface RevisionAsset {
   key: string;
   kind: string;
   label: string;
+  /** 比較用の取得元の指紋。取得元が不明なら空文字。 */
   source: string;
   localPath: string | null;
   available: boolean | null;
@@ -22,10 +21,3 @@ export interface RevisionMetadata {
   updatedAt: string | null;
   assets: RevisionAsset[];
 }
-export interface RevisionSnapshot {
-  text: string;
-  metadata?: RevisionMetadata;
-  /** 編集画面で足した絵。反映中の編集を読んだときだけ入る。 */
-  addedImages?: AssetEntry[];
-}
-export interface MissingImageLocation { reference: string; page: number; occurrence: number; excerpt: string }
