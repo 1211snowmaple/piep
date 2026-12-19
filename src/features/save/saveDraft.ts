@@ -25,8 +25,8 @@ const emptyDraft = (): SaveDraft => ({
   unconfirmedJob: null,
 });
 
-// Keep the candidate list for this app session. It can contain full post
-// payloads, so storing it in localStorage would duplicate large private data.
+// 候補一覧はアプリを閉じるまで保つ。一覧に投稿の本文が含まれることもあり、
+// localStorage に置くと大きなデータや個人の情報が重複して残る。
 const drafts: Record<SaveSource, SaveDraft> = {
   pixiv: emptyDraft(),
   fanbox: emptyDraft(),

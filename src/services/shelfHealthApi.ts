@@ -22,6 +22,7 @@ export interface ShelfDiagnostics {
   walBytes: number;
   liveDatabaseBytes: number;
   fragmentationPercent: number;
+  pendingLibraryTasks: number;
   lexicalIndexBytes: number;
   lexicalIndexSegments: number;
   historyIndexBytes: number;
