@@ -120,6 +120,23 @@ fn may_send_fanbox_cookie(url: &str) -> bool {
         )
 }
 
+/// 同じ配信元でのパスの変更だけをたどる。認証付きの要求も別のホストへ転送しない。
+pub(crate) fn asset_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() <= 5
+            && attempt.previous().first().is_some_and(|first| {
+                attempt.url().origin() == first.origin()
+                    && attempt.url().username().is_empty()
+                    && attempt.url().password().is_none()
+            })
+        {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 fn intended_as_image(path: &Path) -> bool {
     matches!(
         path.extension()
@@ -743,6 +760,7 @@ pub(crate) async fn download_and_link_assets(
 
     let download_targets = targets.downloads();
     let is_fanbox = targets.is_fanbox;
+    let provider = if is_fanbox { "fanbox" } else { "pixiv" };
     let msg = format!(
         "[INFO] アセットの解析中... 合計 {} 件のアセットを検出しました（is_fanbox: {}）",
         download_targets.len(),
@@ -773,6 +791,7 @@ pub(crate) async fn download_and_link_assets(
     // 同時に取る数は詳細設定（既定 2、今より増やせない）。
     let concurrency = crate::advanced_settings::asset_download_concurrency();
     let client = reqwest::Client::builder()
+        .redirect(asset_redirect_policy())
         .read_timeout(crate::advanced_settings::source_timeout())
         .connect_timeout(std::time::Duration::from_secs(10))
         .pool_max_idle_per_host(concurrency)
@@ -860,6 +879,10 @@ pub(crate) async fn download_and_link_assets(
                 }
             }
 
+            let url = reqwest::Url::parse(&url)
+                .ok()
+                .filter(|url| crate::source_assets::allows_asset_download(provider, url))
+                .ok_or("画像・添付の取得先が対応する配信ホストではありません")?;
             log::info!("アセットのダウンロードを開始: {filename}");
 
             // HTTP エラーは同じ URL を即座に叩き直しても改善しにくい。
@@ -870,7 +893,7 @@ pub(crate) async fn download_and_link_assets(
 
             loop {
                 let res = async {
-                    let mut req = client_clone.get(&url)
+                    let mut req = client_clone.get(url.clone())
                         .header("Referer", &referer_str);
 
                     if attach_cookie {
