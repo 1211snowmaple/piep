@@ -122,8 +122,11 @@ mod tests {
         work_root: PathBuf,
     ) -> (String, tokio::task::JoinHandle<usize>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/icon.png", listener.local_addr().unwrap());
+        let address = listener.local_addr().unwrap();
+        let url = format!("http://{address}/icon.png");
+        let destination = crate::source_assets::AssetOriginFixture::allow("pixiv", address.port());
         let task = tokio::spawn(async move {
+            let _destination = destination;
             let (mut socket, _) =
                 tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept())
                     .await
