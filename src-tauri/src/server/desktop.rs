@@ -188,7 +188,7 @@ pub struct PairingDetails {
     pub expires_in_seconds: u64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PairingText {
     version: u32,
@@ -970,8 +970,7 @@ impl DesktopServer {
     }
 }
 
-/// 0.40 まであった内蔵サーバーの登録・証明書を消す。設定の `embedded` は読むときに捨てる。
-/// 送るべき変更があったかを見る印。
+/// 前回の送信以降に棚が変わったかを、自動送信の判断に使う印。
 fn change_generation(state: &AppState) -> Option<i64> {
     state.shelf.library().ok()?.change_marker().ok()
 }
