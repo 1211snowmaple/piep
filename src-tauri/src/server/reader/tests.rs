@@ -1318,6 +1318,20 @@ async fn a_favorite_from_the_phone_counts_once_and_refuses_a_stale_generation() 
         conflict["current"],
         json!({"favorite": true, "generation": "1"})
     );
+    let reused = server
+        .favorite_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "1", "favorite": false}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
 
     // 形の崩れた値・知らない作品・棚から外した作品・権限の無い端末は断る。
     for (work, body, status) in [
@@ -2215,6 +2229,35 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
     assert_eq!(conflict["current"]["generation"], "1");
     assert_eq!(conflict["current"]["location"]["page"], 1);
 
+    let reused = server
+        .reading_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "0", "location": at(north.snapshot_id, 1, 500_000), "finished": false}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
+    let reused = server
+        .favorite_as(
+            north.entity_id,
+            json!({"requestId": request, "expected": "0", "favorite": true}),
+            "fixture",
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(reused.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        reused.json::<serde_json::Value>().await.unwrap()["code"],
+        "request_id_reused"
+    );
+
     // 写しに残っていない版は、更新世代が違っていても位置の拒否として返す。
     let missing_view = server
         .reading_as(
@@ -2374,6 +2417,28 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
             .unwrap();
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{cursor}");
     }
+
+    // 先頭に戻すと読みかけが消え、応答を失って再送しても消去は一度だけ。
+    let reset = json!({"requestId": fresh(), "expected": "1",
+        "location": at(north.snapshot_id, 0, 0), "finished": false});
+    for _ in 0..2 {
+        let stored: piep_mobile_api::MobileReading = server
+            .reading_as(north.entity_id, reset.clone(), "fixture")
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(stored.generation, "2");
+        assert!(stored.location.is_none() && !stored.finished && stored.mine);
+    }
+    let cleared = server.reading_page(&changes.cursor, 200, "fixture").await;
+    assert_eq!(cleared.items.len(), 1);
+    assert_eq!(cleared.items[0].work, north.entity_id.to_string());
+    assert!(cleared.items[0].location.is_none() && !cleared.items[0].finished);
 
     // 棚から外した作品には書けない。
     server

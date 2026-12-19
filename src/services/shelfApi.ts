@@ -201,13 +201,20 @@ export interface ShelfReading {
   updatedAt: number;
 }
 
-/** 読書位置。`snapshot` を省くと今読む本文。ほかの本文の位置なら null。 */
-export function shelfReadingPosition(work: string, snapshot: string | null): Promise<ShelfReading | null> {
-  return invoke<ShelfReading | null>("shelf_reading_position", { work, snapshot });
+export interface ShelfReadingState {
+  generation: string;
+  position: ShelfReading | null;
 }
 
-export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number, ratio: number, finished: boolean): Promise<void> {
-  return invoke<void>("shelf_set_reading_position", { request: crypto.randomUUID(), work, snapshot, page, ratio, finished });
+/** 読書位置と世代。`snapshot` を省くと今読む本文。 */
+export function shelfReadingPosition(work: string, snapshot: string | null): Promise<ShelfReadingState> {
+  return invoke<ShelfReadingState>("shelf_reading_position", { work, snapshot });
+}
+
+export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number | null, ratio: number, finished: boolean, expected: string): Promise<string> {
+  return invoke<string>("shelf_set_reading_position", {
+    change: { request: crypto.randomUUID(), work, snapshot, page, ratio, finished, expected },
+  });
 }
 
 /** 読みかけから外す（読書位置を消す）。外した数を返す。 */
@@ -310,6 +317,11 @@ export function shelfSearchContent(work: string, snapshot: string | null, query:
   return getIpc().invoke<ReaderSearchHit[]>("shelf_search_content", { work, snapshot, query, limit });
 }
 
+export interface ShelfNeighbor extends ShelfCard {
+  /** 今読む本文の途中に、棚に保存された読書位置がある。 */
+  reading: boolean;
+}
+
 /** 作品が入っている一つの並び（コレクション・シリーズ・作者）での、位置と両隣。 */
 export interface ShelfNeighbors {
   kind: "collection" | "series" | "person";
@@ -324,8 +336,8 @@ export interface ShelfNeighbors {
   total: number;
   /** 棚にない所属作品の数（コレクションだけ）。 */
   missing: number;
-  previous: ShelfCard | null;
-  next: ShelfCard | null;
+  previous: ShelfNeighbor | null;
+  next: ShelfNeighbor | null;
 }
 
 /** 読む画面の前後の作品。前も後もない並びは含まない。 */

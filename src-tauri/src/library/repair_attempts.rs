@@ -16,8 +16,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 mod tests;
 
 /// 同じ版・同じ欠けで取りに行く回数の上限。欠けたまま確定した最初の保存も 1 回に数える。
-/// 上限の既定値。詳細設定（`advanced_settings.rs`）の既定と同じ。
-#[cfg(test)]
+/// 詳細設定の既定値と、設定が無い棚の復旧試験で共用する。
 pub(crate) const DEFAULT_REPAIR_ATTEMPTS: u32 = 2;
 
 /// 欠けの指紋。`expected` は取得元が持つと示した項目、残りはその版が持つ画像・添付。
