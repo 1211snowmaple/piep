@@ -129,8 +129,8 @@ export default function SavePage() {
   const [searchParams] = useAppSearchParams();
   const requestedUrl = searchParams.get("url");
   const nativeBrowser = !getIpc().isPreview;
-  // Rust jobs keep running after this page unmounts. Read their shared state
-  // when the page returns instead of relying only on this mount's saving flag.
+  // 保存のジョブはこの画面を離れても Rust で動き続ける。画面に戻ったら
+  // ジョブの共有状態を読み、画面を開く前から進んでいた分を表示する。
   const operationJobs = useOperationJobs();
   const updateJobs = useUpdateJobSummaries(nativeBrowser);
   const activeLocalSave = operationJobs.some(
@@ -180,9 +180,9 @@ export default function SavePage() {
   const [followedUsers, setFollowedUsers] = useState<PageRows<FollowedUserRow> & { key: string }>({ key: "", items: [], pageOrder: new Map() });
   const [addingToWatch, setAddingToWatch] = useState(false);
   const [listOptionsOpen, setListOptionsOpen] = useState(false);
-  // While the large window is open the in-app pane hands its job over to it:
-  // two live sessions on the same provider would fight over the login state,
-  // and the native child WebView would still paint over the app.
+  // 大きいウィンドウを開いたら、そちらに表示を引き継ぐ。
+  // 同じ取得元の窓が二つあるとログインの状態が競合し、
+  // 埋め込み WebView もアプリの画面に重なり続ける。
   const [detached, setDetached] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const browserViewportRef = useRef<HTMLDivElement>(null);
@@ -234,8 +234,7 @@ export default function SavePage() {
     );
   }, [setItems]);
 
-  // A page is only worth remembering once, and only the most recent handful are
-  // worth offering back.
+  // 戻るときの候補は直近の数件に絞る。同じページは一度だけ載せる。
   const rememberVisit = useCallback((url: string) => {
     if (!url || url === "about:blank") return;
     setHistory((current) => {
@@ -264,33 +263,28 @@ export default function SavePage() {
       const bounds = readBounds();
       if (!bounds) return;
       await openEmbeddedBrowser(url, bounds);
-      // Let the reconciler re-apply, since creation may land after another pass.
+      // WebView の作成が遅れても、次の位置合わせで反映できるようにする。
       appliedBoundsRef.current = "";
     },
     [readBounds],
   );
 
-  // Resizing must never pass a URL: the tracked URL lags behind in-page (SPA)
-  // navigation, so reusing the open path here would yank the user back to a
-  // stale page mid-drag.
+  // 大きさを変えるときは URL を渡さない。画面内の遷移では URL の控えが
+  // 遅れて更新されるので、開く処理を流用するとドラッグ中に古いページへ戻る。
   //
-  // This is a reconciliation, not an event handler. The native view drifts out
-  // of step with its placeholder for more reasons than can be caught one by one
-  // - the view being created after a layout pass, an observer callback landing
-  // before it exists, a scale change - and once it drifts nothing puts it back.
-  // Comparing against the last applied rectangle makes every call cheap enough
-  // to also run on a timer, so any drift corrects itself.
+  // 描画後に WebView が作られたり、作る前に監視の通知が届いたり、
+  // 表示倍率が変わったりすると、WebView と画面上の枠がずれる。
+  // 最後に反映した矩形と比べるだけなら定期的にも実行でき、
+  // 通知だけでは拾えなかったずれも戻せる。
   const appliedBoundsRef = useRef<string>("");
   const initializedSourceRef = useRef<SaveSource | null>(null);
-  // WebView creation is not cancellable once it has crossed IPC. Serialize
-  // provider initializations so a slow, stale open can never finish after the
-  // current provider and take the pane back to the wrong site.
+  // IPC に渡った WebView の作成は中止できない。取得元の初期化を順に
+  // 実行し、前の取得元の作成が遅れて完了しても現在の画面を奪わないようにする。
   const browserInitQueueRef = useRef<Promise<void>>(Promise.resolve());
   const detachedRef = useRef(detached);
   detachedRef.current = detached;
-  // Which provider currently owns the large browser. This is separate from
-  // the route source during a provider handover, when the route has changed
-  // but the replacement large window is still being created.
+  // 大きいウィンドウが現在受け持つ取得元。切り替えの途中は画面の URL が
+  // 先に変わり、新しい窓ができるまでは両者が一致しない。
   const detachedSourceRef = useRef<SaveSource | null>(null);
   const currentUrlRef = useRef(currentUrl);
   currentUrlRef.current = currentUrl;
@@ -322,9 +316,8 @@ export default function SavePage() {
     const sourceChanged = initializedSourceRef.current !== source;
     initializedSourceRef.current = source;
     const initialize = async () => {
-      // Tear down the previous provider only after guarded navigation has
-      // committed. Destroying it in switchSource leaves this page with a
-      // dead WebView when the user chooses to keep unsaved work.
+      // 移動が確定したあとに前の取得元の窓を閉じる。切り替えを頼んだ時点で
+      // 閉じると、未保存の作業を残してこの画面にとどまったときに窓が無くなる。
       if (sourceChanged)
         await destroyEmbeddedBrowser().catch(() => undefined);
       if (cancelled) return;
@@ -358,11 +351,10 @@ export default function SavePage() {
         setCurrentUrl(adoptedUrl);
         setAddress(adoptedUrl);
         rememberVisit(adoptedUrl);
-        // A detached page must have a single renderer. This also clears an
-        // embedded view left behind by an interrupted previous mount.
+        // 大きいウィンドウへ引き継いだら、表示を担う窓は一つにする。
+        // 前回の初期化が中断して残った埋め込み WebView も閉じる。
         await destroyEmbeddedBrowser().catch(() => undefined);
-        // Older builds allowed one large window per provider to remain on
-        // screen. Collapse that stale state back to the single workspace.
+        // 取得元ごとの大きいウィンドウが残っていたら、一つに戻す。
         if (otherStanding)
           await closeStandaloneBrowser(otherSource).catch(() => undefined);
         return;
@@ -375,8 +367,8 @@ export default function SavePage() {
             : null;
       if (previousDetachedSource) {
         await openStandaloneBrowser(home, { source });
-        // Opening a native WebView cannot be cancelled. If another switch
-        // overtook this one, remove the stale window before its successor.
+        // WebView の作成は中止できない。次の切り替えが先に決まったら、
+        // 遅れて開いた古い窓を閉じてから新しい窓を開く。
         if (cancelled) {
           await closeStandaloneBrowser(source).catch(() => undefined);
           return;
@@ -397,9 +389,8 @@ export default function SavePage() {
       detachedSourceRef.current = null;
       setDetached(false);
       await positionBrowser(home);
-      // `openEmbeddedBrowser` itself cannot be cancelled. If this task became
-      // stale while IPC was in flight, tear down its late result before the
-      // serialized current-provider task proceeds.
+      // `openEmbeddedBrowser` は中止できない。IPC の待ち時間中に取得元が
+      // 変わったら、遅れて開いた窓を閉じてから現在の取得元の処理に進む。
       if (cancelled) await destroyEmbeddedBrowser().catch(() => undefined);
     };
     const queued = browserInitQueueRef.current.then(async () => {
@@ -430,8 +421,8 @@ export default function SavePage() {
     if (!nativeBrowser) return;
     const element = browserViewportRef.current;
     if (!element) return;
-    // Bounds updates are coalesced to one per frame; a drag-resize otherwise
-    // fires an IPC call for every intermediate pixel.
+    // 位置合わせは一フレームに一度までにまとめる。ドラッグ中の
+    // 位置の変化をすべて IPC に送ると、細かな移動のたびに呼び出すことになる。
     let frame = 0;
     const schedule = () => {
       cancelAnimationFrame(frame);
@@ -439,15 +430,13 @@ export default function SavePage() {
     };
     const observer = new ResizeObserver(schedule);
     observer.observe(element);
-    // The whole save layout matters, not just the viewport box: collapsing the
-    // candidate pane or dragging the splitter moves the browser pane too.
+    // 候補欄の開閉や境目のドラッグでもブラウザーの枠が動く。
+    // ブラウザーの枠に加えて保存画面全体を監視する。
     if (layoutRef.current) observer.observe(layoutRef.current);
     window.addEventListener("resize", schedule);
-    // Backstop for anything the observers miss; a no-op unless the rectangle
-    // actually moved.
+    // 監視で拾えない変化は定期的に見る。矩形が動いたときだけ反映する。
     const reconcile = window.setInterval(syncBrowserBounds, 700);
-    // The address field is only refreshed while the user is not editing it,
-    // otherwise a background URL refresh wipes what they are typing.
+    // 入力中はアドレス欄を更新しない。裏で URL を読むたびに入力が消えるため。
     const applyUrl = (url: string) => {
       setCurrentUrl(url);
       rememberVisit(url);
@@ -460,8 +449,8 @@ export default function SavePage() {
       "browser-accelerator",
       (event) => acceleratorHandlerRef.current(event.payload),
     );
-    // Tracking the large window's page live is what lets the candidate sidebar
-    // work against it: "候補を取得" reads the same currentUrl either way.
+    // 大きいウィンドウのページも追う。「候補を取得」は、どちらの窓を
+    // 使っていても同じ `currentUrl` を参照する。
     const disposeStandaloneUrl = subscribeTauriEvent<StandaloneBrowserUrlEvent>(
       "standalone-browser-url-changed",
       (event) => {
@@ -478,10 +467,9 @@ export default function SavePage() {
           reattachRef.current(event.payload.url);
         },
       );
-    // In-page navigation cannot reach us as an event: this WebView loads a
-    // remote origin, so Tauri's IPC is deliberately not injected into it.
-    // One low-rate read covers both URL sync and the missed-close fallback;
-    // a second 700ms watchdog used to duplicate native IPC while detached.
+    // 外部ページの WebView には Tauri の IPC を入れないため、
+    // 画面内の遷移はイベントで受け取れない。
+    // 一つの定期確認が URL の更新と窓が閉じたことの確認を兼ねる。
     const poll = window.setInterval(() => {
       const read = detachedRef.current
         ? getStandaloneBrowserUrl(source)
@@ -510,8 +498,8 @@ export default function SavePage() {
       disposeAccelerator();
       disposeStandaloneUrl();
       disposeStandaloneClosed();
-      // A hidden WebView keeps its renderer, decoded images and GPU surfaces.
-      // Leaving the workspace is a durable boundary; recreate it on return.
+      // 非表示の WebView も描画処理や展開済みの画像、GPU の描画領域を保つ。
+      // 保存画面から離れるときに閉じ、戻ってから作り直す。
       destroyEmbeddedBrowser().catch(() => undefined);
     };
   }, [rememberVisit, nativeBrowser, source, syncBrowserBounds]);
@@ -525,7 +513,7 @@ export default function SavePage() {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [saving]);
-  // Closing the desktop window mid-download would abandon the batch silently.
+  // ダウンロード中にデスクトップの窓を閉じると、残りの保存が途切れる。
   // 移動のほうは止めない - この画面を離れても保存は走り続け、進行状況も中止も
   // アクティビティに残る。閉じるときだけは本当に消えるので、そこでは訊く。
   // ガードはここでは外さない。以前はこの後片付けで解除していたが、保存は画面を
@@ -591,8 +579,7 @@ export default function SavePage() {
     const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     setCurrentUrl(normalized);
     setAddress(normalized);
-    // The address bar always drives whichever browser currently holds the
-    // session, so it keeps working after the handover.
+    // アドレス欄の操作を現在表示している窓へ届け、引き継いだあとも同じ欄を使う。
     if (detachedRef.current) {
       await openStandaloneBrowser(normalized, { source }).catch(
         (error) =>
@@ -642,8 +629,8 @@ export default function SavePage() {
       const reused = await openStandaloneBrowser(currentUrl, {
         source,
       });
-      // The standalone window owns the live page now. Keeping an additional
-      // hidden renderer doubles the expensive part of the browser workspace.
+      // 別ウィンドウが表示を受け持つ。非表示の埋め込みも残すと、
+      // 描画に使う資源を二重に確保することになる。
       detachedRef.current = true;
       detachedSourceRef.current = source;
       setDetached(true);
@@ -665,19 +652,18 @@ export default function SavePage() {
     }
   };
 
-  /** Brings the page the large window ended on back into the in-app pane. */
+  /** 大きいウィンドウの最後のページを、アプリ内の枠に戻す。 */
   const reattachBrowser = useCallback(
     async (url: string) => {
-      // The close event and the watchdog below can both fire for one closure.
+      // 一度の閉じる操作を、イベントと定期確認の両方が拾うことがある。
       if (!detachedRef.current) return;
       detachedRef.current = false;
       detachedSourceRef.current = null;
       setDetached(false);
       if (!nativeBrowser) return;
       appliedBoundsRef.current = "";
-      // Detaching deliberately destroys the child renderer, so attempting a
-      // navigate first is a guaranteed failed IPC round-trip. Recreate it
-      // directly at the page the large window was showing.
+      // 別ウィンドウに切り離すと埋め込み WebView を閉じる。
+      // 戻すときは、大きいウィンドウで表示していたページを指定して作り直す。
       await positionBrowser(url).catch(() => undefined);
       await setEmbeddedBrowserVisible(true).catch(() => undefined);
       syncBrowserBounds();
@@ -690,8 +676,7 @@ export default function SavePage() {
     await closeStandaloneBrowser(source).catch(() => undefined);
     await reattachBrowser(url);
   };
-  // The listener is installed once, so it reaches the current reattach through
-  // a ref rather than re-subscribing on every URL change.
+  // URL が変わるたびに購読し直さず、参照を通して最新の戻す処理を呼ぶ。
   const reattachRef = useRef<(url?: string | null) => void>(() => undefined);
   reattachRef.current = (url) => {
     void reattachBrowser(url || currentUrlRef.current);
@@ -721,8 +706,8 @@ export default function SavePage() {
     handle.setPointerCapture(event.pointerId);
     const startX = event.clientX;
     const startWidth = candidateWidth;
-    // Cap against the pane's own row so the candidate column can never be
-    // pushed past the edge of the clipped, unscrollable save page.
+    // 候補欄の幅は実際の行を基準に制限する。保存画面は横にスクロール
+    // できないので、行からはみ出すと操作できなくなる。
     const available = layoutRef.current?.clientWidth ?? window.innerWidth;
     const maxWidth = Math.max(260, Math.round(available * 0.55));
     const move = (moveEvent: PointerEvent) =>
@@ -886,9 +871,9 @@ export default function SavePage() {
     }
   };
   acceleratorHandlerRef.current = (payload) => {
-    // A detached browser is provider-scoped. The embedded view belongs to the
-    // currently mounted Save page even when it temporarily visits a neutral
-    // domain, so do not discard its close/save shortcut based on URL inference.
+    // 別ウィンドウは取得元ごとに見分ける。埋め込み WebView は一時的に
+    // 取得元の外に移っても現在の保存画面のものなので、URL で判定して
+    // 閉じる操作や保存のショートカットを捨てない。
     if (payload.browser === "standalone" && payload.source !== source) return;
     if (payload.action === "close") {
       if (payload.browser === "embedded") navigate("/library");
@@ -899,9 +884,8 @@ export default function SavePage() {
         setCurrentUrl(payload.url);
         setAddress(payload.url);
         rememberVisit(payload.url);
-        // The hidden in-app view is no longer dragged along: the candidate
-        // sidebar reads the same URL either browser reports, so pulling the
-        // background view to that page only cost a second page load.
+        // 候補欄はどちらの窓が通知した URL も読める。裏の埋め込みまで
+        // 同じページに移すと、そのページを二回読み込むだけになる。
         await analyze(payload.url);
       })();
     }
@@ -929,14 +913,12 @@ export default function SavePage() {
       const done = Math.min(snapshot.processed, total);
       const now = Date.now();
       const terminal = !isUpdateJobActive(snapshot.status);
-      // Keep the progress indicator responsive without forcing a React render
-      // and an operation-history write for every worker event.
+      // 進捗は追い続け、イベントごとの再描画と操作履歴への書き込みを抑える。
       if (!terminal && done === lastProgressDone && now - lastProgressAt < 250)
         return;
-      // At most four visual/history updates per second, with a count-based
-      // fallback so a slow worker still reports meaningful progress. This
-      // keeps both React rendering and localStorage writes bounded for fast
-      // 200–800 item saves.
+      // 画面と履歴の更新は一秒に四回まで。件数も見て、遅い保存でも
+      // 進捗を知らせる。数百件を一気に保存するときの再描画と
+      // localStorage への書き込みを抑える。
       if (
         !terminal &&
         done - lastProgressDone < 10 &&
@@ -969,8 +951,8 @@ export default function SavePage() {
       }
     };
 
-    // One full read establishes the state if the worker progressed before the
-    // delta listener was registered. Live events update one row at a time.
+    // 進捗の購読を始める前に進んだ分を、最初の全件取得で揃える。
+    // そのあとのイベントは対象の一行だけを更新する。
     await readSaveJobRows(itemSource, run, "progress").catch(() => undefined);
     const final = await waitForUpdateJob(
       run.jobId,

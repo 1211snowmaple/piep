@@ -789,28 +789,8 @@ export default function LibraryPage() {
     page: pageParam,
     maxPage: maxDirectPage,
     limitNotice: pageLimitNotice,
-    clearLimitNotice,
-  } = useBoundedNumberedPage(numberedPageEnabled, urlParams, setUrlParams, pageSize);
-  // A page of the library is a whole new listing, so it starts where a listing
-  // starts. Set by the press rather than watched: opening a work is also a
-  // change of address, and the two must not be treated as the same thing.
-  //
-  // Spent once the new rows are actually on screen rather than here. Scrolling
-  // on the press moved the reader to the top of the page they were leaving,
-  // held them there while the next one loaded, and swapped the rows underneath
-  // them - two movements where there should be one. It also raced the browser's
-  // scroll anchoring, which sometimes put the offset straight back.
-  const setPage = useCallback((page: number) => {
-    const boundedPage = Number.isFinite(page)
-      ? Math.min(maxDirectPage, Math.max(1, Math.trunc(page)))
-      : 1;
-    const next = new URLSearchParams(urlParams);
-    if (boundedPage > 1) next.set("page", String(boundedPage)); else next.delete("page");
-    if (next.toString() === urlParams.toString()) return;
-    armPendingPageScroll(next);
-    setUrlParams(next, { replace: false });
-    clearLimitNotice();
-  }, [armPendingPageScroll, clearLimitNotice, maxDirectPage, setUrlParams, urlParams]);
+    setPage,
+  } = useBoundedNumberedPage(numberedPageEnabled, urlParams, setUrlParams, pageSize, armPendingPageScroll);
   const setSortBy = useCallback((next: LibrarySortBy, order: LibrarySortOrder = defaultSortOrderFor(next)) => {
     setSortByState(next);
     // 関連度は検索の中でしか意味がない。次に開いたときの既定にはしない。
@@ -922,9 +902,7 @@ export default function LibraryPage() {
   const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
   useEffect(() => { setSelectedWorks([]); setSelectedEntities([]); }, [searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
 
-  // The "読みかけ" shelf is a membership list rather than a filter: reading
-  // positions are kept per device, so the library is told which works to show.
-  // Read once per visit to the shelf; it must not change under an open page.
+  // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
 
   // 取り込んでいない改稿の印は、作品列とは別にカードへ表示するため取得する。
@@ -1437,6 +1415,9 @@ export default function LibraryPage() {
     })) ?? [];
   }, [entities.data?.pages]);
   entityItemsRef.current = entityItems;
+  const hasResultCount = tab === "works"
+    ? !listing.isLoading && !listing.error
+    : !entities.isLoading && !entities.error;
   // `entityItems` を直接見る。ref はレンダー中に代入してもレンダーを起こさない
   // ので、この判定を ref の代入より前に書いていたときは常に前回の一覧を指して
   // いた。「さらに読み込む」で行が増えても、ボタンは「表示中を解除」のまま
@@ -1611,11 +1592,11 @@ export default function LibraryPage() {
             // 幅の変わらないものを先に置けば、動くのは右側の文字だけになる。
             // コレクションの中身では既にそうしてある。 */}
             <PagingModeToggle scope={pagingScope} />
-            <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>{tab === "works"
+            {hasResultCount && <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>{tab === "works"
               ? `${formatNumber(totalCount ?? listedItems.length)}件${totalCount !== null && listedItems.length < totalCount ? `（${formatNumber(listedItems.length)}件を表示中）` : ""}`
               : entityTotal.data !== undefined
                 ? `${formatNumber(entityTotal.data)}件`
-                : `${formatNumber(entityItems.length)}件${entities.hasNextPage ? "以上" : ""}`}</Text>
+                : `${formatNumber(entityItems.length)}件${entities.hasNextPage ? "以上" : ""}`}</Text>}
             {tab === "works" && searchText && searchMeta?.explanations?.length
               ? <SearchInterpretation meta={searchMeta} />
               : null}
