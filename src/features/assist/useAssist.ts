@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { assistFeatureReady, loadAssistSettings, toEngine, type AssistEngine, type AssistFeatureId, type AssistSettings } from "@/services/assistApi";
+import { getIpc } from "@/services/ipc";
 
 /**
  * モデルの手伝いが使える状態か。
@@ -15,6 +16,7 @@ export function useAssist(featureId: AssistFeatureId): {
   engine: AssistEngine | null;
   body: boolean;
   loading: boolean;
+  unavailableReason?: string;
 } {
   const query = useQuery({ queryKey: ["naming-settings"], queryFn: loadAssistSettings });
   const settings = query.data;
@@ -24,5 +26,6 @@ export function useAssist(featureId: AssistFeatureId): {
     engine: ready ? toEngine(settings, featureId) : null,
     body: ready ? settings.allowBody : false,
     loading: query.isLoading,
+    unavailableReason: getIpc().isPreview ? "手伝いの実行はデスクトップアプリで利用できます" : undefined,
   };
 }
