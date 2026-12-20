@@ -126,7 +126,7 @@ describe("一覧ページからの読み取り", () => {
     expect(merged.items.map((item) => item.id)).toEqual(["1", "2", "3", "4", "9", "5", "6"]);
   });
 
-  it("読み直したページでは既知の行も並べ直し、見つからなかった行は後ろに残す", () => {
+  it("読み直したページでは既知の行も並べ直し、見つからなかった行を外す", () => {
     const rows = (...ids: string[]) => pageWorkItems("pixiv", ids.map((sourceId) => ({ sourceId, title: sourceId, author: "", saved: false })));
     const [first, second, missing] = rows("1", "2", "3");
     const merged = mergePageWorkItems(
@@ -134,7 +134,7 @@ describe("一覧ページからの読み取り", () => {
       rows("4", "2", "5", "1"),
       1,
     );
-    expect(merged.items.map((item) => item.id)).toEqual(["4", "2", "5", "1", "3"]);
+    expect(merged.items.map((item) => item.id)).toEqual(["4", "2", "5", "1"]);
     expect(merged.items[1].selected).toBe(false);
     expect(merged.items[3]).toMatchObject({ status: "failed", error: "保存できませんでした" });
   });
@@ -143,7 +143,7 @@ describe("一覧ページからの読み取り", () => {
     const rows = (...ids: string[]) => pageWorkItems("pixiv", ids.map((sourceId) => ({ sourceId, title: sourceId, author: "", saved: false })));
     const current = mergePageWorkItems(firstPage(rows("1", "2")), rows("3", "1", "4"), 2);
     const reread = mergePageWorkItems(current, rows("5", "6"), 1);
-    expect(reread.items.map((item) => item.id)).toEqual(["5", "6", "3", "1", "4", "2"]);
+    expect(reread.items.map((item) => item.id)).toEqual(["5", "6", "3", "1", "4"]);
   });
 
   it("読み直しで棚にあると分かった行は保存済みにする。保存の結果は上書きしない", () => {

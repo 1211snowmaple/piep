@@ -426,7 +426,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const second = `${first}?p=2`;
     const work = (sourceId: string, saved = false) => ({ sourceId, title: `作品${sourceId}`, author: "", saved });
     browserApi.readBrowserPageWorkCandidates.mockReset()
-      .mockResolvedValueOnce({ url: first, truncated: false, works: [work("1"), work("2")] })
+      .mockResolvedValueOnce({ url: first, truncated: false, works: [work("1"), work("2"), work("5")] })
       .mockResolvedValueOnce({ url: second, truncated: false, works: [work("3"), work("1", true), work("4")] })
       .mockResolvedValueOnce({ url: first, truncated: false, works: [work("2"), work("1")] });
     renderSavePage();
@@ -440,10 +440,12 @@ describe("SavePage の Rust 保存ジョブ", () => {
     await read(first);
     await read(second);
     const checkboxes = () => screen.getAllByRole("checkbox", { name: /を保存対象にする$/ });
-    expect(checkboxes().map((box) => box.getAttribute("aria-label"))).toEqual(["作品1を保存対象にする", "作品2を保存対象にする", "作品3を保存対象にする", "作品4を保存対象にする"]);
+    expect(checkboxes().map((box) => box.getAttribute("aria-label"))).toEqual(["作品1を保存対象にする", "作品2を保存対象にする", "作品5を保存対象にする", "作品3を保存対象にする", "作品4を保存対象にする"]);
     expect(checkboxes()[0]).toBeDisabled();
 
     await read(first);
+    expect(screen.queryByText("作品5")).not.toBeInTheDocument();
+    expect(screen.getByText("作品3")).toBeInTheDocument();
     const unsaved = screen.getByRole("checkbox", { name: "作品1を保存対象にする" });
     expect(checkboxes()[1]).toBe(unsaved);
     expect(unsaved).toBeEnabled();
