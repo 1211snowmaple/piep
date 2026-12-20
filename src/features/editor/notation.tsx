@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
  * エスケープ済みの HTML を扱うので `&gt;`、こちらは編集中の生の文字列なので
  * `>` を見る。
  */
-const NOTATION = /\[\[rb:([^\]>]+?)\s*>\s*([^\]]+?)\]\]|\[\[jumpuri:([^\]>]+?)\s*>\s*(https?:\/\/[^\]\s]+?)\]\]|\[jump:(\d+)\]/g;
+const NOTATION = /\[\[emphasismark:([^\][\n]+?)\s*>\s*([^\][\n]+?)\]\]|\[\[rb:([^\]>]+?)\s*>\s*([^\]]+?)\]\]|\[\[jumpuri:([^\]>]+?)\s*>\s*((?:https?:\/\/[^\]\s]+?|pixiv:\/\/(?:novels|illusts)\/\d+))\]\]|\[jump:(\d+)\]|\[b:([^\][\n]+)\]|\[i:([^\][\n]+)\]/g;
 
 export function renderNotation(text: string): ReactNode {
   if (!text) return text;
@@ -23,8 +23,13 @@ export function renderNotation(text: string): ReactNode {
   let key = 0;
   for (let match = NOTATION.exec(text); match; match = NOTATION.exec(text)) {
     if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
-    const [, kanji, kana, linkLabel, url, page] = match;
-    if (kanji !== undefined && kana !== undefined) {
+    const [, emphasisBase, emphasisMark, kanji, kana, linkLabel, url, page, bold, italic] = match;
+    if (emphasisBase !== undefined && emphasisMark !== undefined && emphasisBase.trim() && [...emphasisMark.trim()].length === 1) {
+      const mark = emphasisMark.trim();
+      nodes.push(<span key={key += 1} className="pixiv-emphasis"><ruby>{emphasisBase.trim()}<rt>{mark.repeat([...emphasisBase.trim()].length)}</rt></ruby></span>);
+    } else if (emphasisBase !== undefined) {
+      nodes.push(match[0]);
+    } else if (kanji !== undefined && kana !== undefined) {
       nodes.push(<ruby key={key += 1}>{kanji}<rt>{kana}</rt></ruby>);
     } else if (linkLabel !== undefined && url !== undefined) {
       // プレビューでは飛ばない。押せる形にすると、確かめるつもりの一押しで
@@ -32,6 +37,10 @@ export function renderNotation(text: string): ReactNode {
       nodes.push(<span key={key += 1} className="editor-preview-notation-link" title={url}>{linkLabel}</span>);
     } else if (page !== undefined) {
       nodes.push(<span key={key += 1} className="editor-preview-notation-jump">{page}ページへ</span>);
+    } else if (bold !== undefined) {
+      nodes.push(<b key={key += 1}>{bold}</b>);
+    } else if (italic !== undefined) {
+      nodes.push(<i key={key += 1}>{italic}</i>);
     }
     cursor = match.index + match[0].length;
   }

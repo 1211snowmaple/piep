@@ -398,3 +398,19 @@ fn a_heading_keeps_its_ruby() {
     assert_eq!(heading.text.as_deref(), Some("[[rb:序章>じょしょう]]"));
     assert!(blocks_to_html(&blocks, &no_assets()).contains("<rt>じょしょう</rt>"));
 }
+
+#[test]
+fn pixiv_emphasis_and_style_survive_editing() {
+    let input = "前[[emphasismark:裏地>﹅]]と[b:太字]と[i:斜体]後";
+    let blocks = html_to_editor_blocks(&pixiv_html(input), &no_assets());
+    assert_eq!(blocks[0].text.as_deref(), Some(input));
+    let restored = blocks_to_html(&blocks, &no_assets());
+    assert!(
+        restored.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"),
+        "{restored}"
+    );
+    assert!(
+        restored.contains(r#"<b class="pixiv-bold">太字</b>"#),
+        "{restored}"
+    );
+}

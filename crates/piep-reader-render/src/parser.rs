@@ -8,19 +8,25 @@ use regex::Regex;
 use std::cmp::Reverse;
 use std::sync::LazyLock;
 
-// These patterns are fixed, but they used to be rebuilt on every call, so
-// opening a document paid for eight regex compilations before any matching
-// started. Compiling once keeps that cost off the per-document path.
-static RE_RUBY: LazyLock<Regex> =
+// 記法の正規表現は固定なので、本文を開くたびに組み立てず一度だけ作る。
+static INLINE_NOTATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"\[\[rb:(?P<kanji>.+?)\s*&gt;\s*(?P<kana>.+?)\]\]",
+        r"|\[\[emphasismark:(?P<base>[^\[\]\n]+?)\s*&gt;\s*(?P<mark>[^\[\]\n]+?)\]\]",
+        r"|\[\[jumpuri:(?P<title>.+?)\s*&gt;\s*(?P<url>https?://.+?|pixiv://(?:novels|illusts)/[0-9]+)\]\]",
+        r"|\[b:(?P<bold>[^\[\]\n]+)\]",
+        r"|\[i:(?P<italic>[^\[\]\n]+)\]",
+        r"|(?i:\[+jump\s*:\s*(?P<page>\d+)\s*\]+)"
+    )).unwrap()
+});
+// リンクの見出し内のルビは元の変換でも有効だった。宛先の文字列は再解析しない。
+static LINK_TITLE_RUBY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[\[rb:(?P<kanji>.+?)\s*&gt;\s*(?P<kana>.+?)\]\]").unwrap());
+static ESCAPED_CHAR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"&(?:amp|lt|gt|quot|#x27);|(?s:.)").unwrap());
 static RE_CHAPTER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[chapter:(?P<title>.+?)\]").unwrap());
 static RE_NEWPAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\[+newpage\s*\]+").unwrap());
-static RE_JUMP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\[+jump\s*:\s*(?P<page>\d+)\s*\]+").unwrap());
-static RE_JUMPURI: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\[\[jumpuri:(?P<title>.+?)\s*&gt;\s*(?P<url>https?://.+?)\]\]").unwrap()
-});
 static RE_NOVEL_SCHEME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"pixiv://novels/(?P<id>\d+)").unwrap());
 static RE_ILLUST_SCHEME: LazyLock<Regex> =
@@ -280,7 +286,23 @@ pub fn split_pixiv_pages(text: &str) -> Vec<&str> {
 /// 反映済みの編集を EPUB へ渡すときだけ使う。
 pub const EDITOR_SEPARATOR_NOTATION: &str = "[piep:separator]";
 
-/// 行内記法 ―― ルビ・ページ内移動・外部リンク ―― を HTML へ開く。
+/// 傍点の本文と記号は HTML エスケープ済み。文字参照は一文字として扱う。
+/// ruby を使うと携帯の安全な HTML と EPUB のどちらでも任意の一文字を保持できる。
+pub fn pixiv_emphasis_html(base: &str, mark: &str) -> Option<String> {
+    let base = base.trim();
+    let mark = mark.trim();
+    if base.is_empty() || ESCAPED_CHAR.find_iter(mark).count() != 1 {
+        return None;
+    }
+    let count = ESCAPED_CHAR.find_iter(base).count();
+    let marks = mark.repeat(count);
+    let result = format!(
+        r#"<span class="pixiv-emphasis" data-mark="{mark}"><ruby>{base}<rt>{marks}</rt></ruby></span>"#
+    );
+    Some(result)
+}
+
+/// 行内記法 ―― ルビ・傍点・装飾・ページ内移動・外部リンク ―― を HTML へ開く。
 ///
 /// 取り込みと、編集した本文の書き戻しの**両方**がここを通る。編集画面が扱う
 /// のは記法のままの文字列なので、書いたルビはそのまま読書画面と EPUB に効く。
@@ -290,17 +312,42 @@ pub const EDITOR_SEPARATOR_NOTATION: &str = "[piep:separator]";
 /// 受け取るのは **エスケープ済み** の文字列。記法の `>` は `&gt;` になって
 /// いるので、正規表現もそちらでマッチする。
 pub fn expand_pixiv_inline_notation(escaped_html: &str) -> String {
-    let html = RE_RUBY.replace_all(escaped_html, "<ruby>$kanji<rt>$kana</rt></ruby>");
-    let html = RE_JUMP.replace_all(
-        &html,
-        r##"<a href="#" class="jump-link" data-page="$page">$pageページへ</a>"##,
-    );
-    RE_JUMPURI
-        .replace_all(
-            &html,
-            r##"<a href="$url" target="_blank" rel="noopener noreferrer">$title</a>"##,
-        )
-        .to_string()
+    INLINE_NOTATION
+        .replace_all(escaped_html, |captures: &regex::Captures<'_>| {
+            if let Some(base) = captures.name("base") {
+                return pixiv_emphasis_html(base.as_str(), &captures["mark"])
+                    .unwrap_or_else(|| captures[0].to_string());
+            }
+            if let Some(kanji) = captures.name("kanji") {
+                return format!(
+                    "<ruby>{}<rt>{}</rt></ruby>",
+                    kanji.as_str(),
+                    &captures["kana"]
+                );
+            }
+            if let Some(title) = captures.name("title") {
+                let url = &captures["url"];
+                let novel_url =
+                    RE_NOVEL_SCHEME.replace_all(url, "https://www.pixiv.net/novel/show.php?id=$id");
+                let public_url =
+                    RE_ILLUST_SCHEME.replace_all(&novel_url, "https://www.pixiv.net/artworks/$id");
+                let title = LINK_TITLE_RUBY
+                    .replace_all(title.as_str(), "<ruby>$kanji<rt>$kana</rt></ruby>");
+                return format!(
+                    r#"<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>"#,
+                    public_url, title
+                );
+            }
+            if let Some(bold) = captures.name("bold") {
+                return format!(r#"<b class="pixiv-bold">{}</b>"#, bold.as_str());
+            }
+            if let Some(italic) = captures.name("italic") {
+                return format!(r#"<i class="pixiv-italic">{}</i>"#, italic.as_str());
+            }
+            let page = &captures["page"];
+            format!(r##"<a href="#" class="jump-link" data-page="{page}">{page}ページへ</a>"##)
+        })
+        .into_owned()
 }
 
 /// 読み込み済みの値から組む。呼び出し側が値へ手を入れたあとで使う。
@@ -974,6 +1021,72 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
 mod tests {
     use super::{file_attachment_html, missing_image_html, safe_link_href};
     use crate::AssetEntry;
+
+    #[test]
+    fn ruby_in_a_link_title_remains_formatted() {
+        let body =
+            serde_json::json!({"text": "[[jumpuri:[[rb:漢字>かんじ]]>https://example.com/]]"});
+        let html = super::parse_pixiv_value_to_html(&body, &[]);
+        assert!(
+            html.contains("<ruby>漢字<rt>かんじ</rt></ruby></a>"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn style_notation_in_a_link_address_does_not_create_html_inside_the_attribute() {
+        let body = serde_json::json!({"text": "[[jumpuri:続き>https://example.com/[b:x]/end]]"});
+        let html = super::parse_pixiv_value_to_html(&body, &[]);
+        assert!(
+            html.contains(r#"href="https://example.com/[b:x]/end""#),
+            "{html}"
+        );
+        assert!(!html.contains("<b "), "{html}");
+    }
+
+    #[test]
+    fn pixiv_app_links_become_clickable_public_links() {
+        let body = serde_json::json!({"text": "[[jumpuri:続き>pixiv://novels/123]]"});
+        let html = super::parse_pixiv_value_to_html(&body, &[]);
+        let edited = super::expand_pixiv_inline_notation(&super::escape_html(
+            "[[jumpuri:続き>pixiv://novels/123]]",
+        ));
+        assert!(
+            edited.contains("href=\"https://www.pixiv.net/novel/show.php?id=123\""),
+            "{edited}"
+        );
+        assert!(
+            html.contains("href=\"https://www.pixiv.net/novel/show.php?id=123\""),
+            "{html}"
+        );
+        assert!(html.contains(">続き</a>"), "{html}");
+    }
+
+    #[test]
+    fn pixiv_emphasis_bold_and_italic_are_rendered_without_losing_text() {
+        let body =
+            serde_json::json!({"text": "前[[emphasismark:裏地 > ﹅]]と[b:太字]と[i:斜体]後"});
+        let html = super::parse_pixiv_value_to_html(&body, &[]);
+        assert!(html.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"), "{html}");
+        assert!(html.contains(r#"<b class="pixiv-bold">太字</b>"#), "{html}");
+        assert!(
+            html.contains(r#"<i class="pixiv-italic">斜体</i>"#),
+            "{html}"
+        );
+        assert!(!html.contains("[[emphasismark:"), "{html}");
+    }
+
+    #[test]
+    fn emphasis_escapes_html_and_keeps_invalid_marks_literal() {
+        let body =
+            serde_json::json!({"text": "[[emphasismark:A&B > <]] [[emphasismark:本文>二文字]]"});
+        let html = super::parse_pixiv_value_to_html(&body, &[]);
+        assert!(
+            html.contains("<ruby>A&amp;B<rt>&lt;&lt;&lt;</rt></ruby>"),
+            "{html}"
+        );
+        assert!(html.contains("[[emphasismark:本文&gt;二文字]]"), "{html}");
+    }
 
     /// 札と添付の枠は、まとめる前の各経路と一字一句同じ HTML を出す。
     #[test]

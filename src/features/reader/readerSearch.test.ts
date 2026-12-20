@@ -60,6 +60,14 @@ describe("本文への印付け", () => {
     expect(html).toBe(source);
   });
 
+  it("傍点付きの語も一続きの検索語として印を付ける", () => {
+    const source = '<span class="pixiv-emphasis" data-mark="﹅"><ruby>裏地<rt>﹅﹅</rt></ruby></span>';
+    const { html, count } = highlightMatches(source, "裏地");
+    expect(count).toBe(1);
+    expect(html).toContain('>裏地</mark>');
+    expect(html).toContain('<rt>﹅﹅</rt>');
+  });
+
   it("印の中身は元の表記のまま", () => {
     const { html } = highlightMatches("<p>カタカナ</p>", "かたかな");
     expect(html).toContain(">カタカナ<");
