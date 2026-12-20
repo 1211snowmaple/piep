@@ -417,6 +417,36 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
         library.list_works(&reading(false)).unwrap().total,
         Some(everything - 1)
     );
+    // 先頭を通常の位置として保存した既存の台帳でも、読みかけから外れる。
+    let start = serde_json::to_string(&ReadingAnchor::Page {
+        page: 0,
+        ratio_ppm: 0,
+    })
+    .unwrap();
+    assert_eq!(
+        library
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE reading_positions SET anchor_json=?1 WHERE work_id=?2 AND user_id=?3",
+                rusqlite::params![
+                    start,
+                    ids[2].as_bytes().as_slice(),
+                    library.id.as_bytes().as_slice()
+                ],
+            )
+            .unwrap(),
+        1,
+    );
+    assert_eq!(library.list_works(&reading(true)).unwrap().total, Some(0));
+    assert_eq!(
+        library.list_works(&reading(false)).unwrap().total,
+        Some(everything)
+    );
+    let existing = library.reading_position(ids[2], library.id).unwrap();
+    assert!(existing.location.is_none());
+    assert_eq!(existing.generation, 1);
     // 読み終えたら降りる。
     place(library.id, 1, true);
     assert_eq!(library.list_works(&reading(true)).unwrap().total, Some(0));

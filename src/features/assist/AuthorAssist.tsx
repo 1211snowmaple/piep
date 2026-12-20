@@ -4,7 +4,6 @@ import { errorMessage } from "@/lib/format";
 import { AssistNoteBody, AssistPanel } from "@/features/assist/AssistPanel";
 import { useAssist } from "@/features/assist/useAssist";
 import { deleteNote, describeAuthor, loadNote, toEngine } from "@/services/assistApi";
-import { isTauriRuntime } from "@/services/dbApi";
 
 /**
  * 対象作品のタグ件数をまとめる。本文の文体や作者全作品への推測はしない。
@@ -14,7 +13,7 @@ export function AuthorAssist({ source, personKey }: { source: string; personKey:
 }
 
 function AuthorAssistForPerson({ source, personKey }: { source: string; personKey: string }) {
-  const { engine, settings } = useAssist("author_style");
+  const { engine, settings, unavailableReason } = useAssist("author_style");
   const queryClient = useQueryClient();
   const subjectKey = `${source}:${personKey}`;
   const key = ["assist-note", "person", subjectKey, "style"] as const;
@@ -24,7 +23,6 @@ function AuthorAssistForPerson({ source, personKey }: { source: string; personKe
   const note = useQuery({
     queryKey: [...key, noteEngine],
     queryFn: () => loadNote("person", subjectKey, "style", noteEngine),
-    enabled: isTauriRuntime(),
   });
 
   const run = useMutation({
@@ -40,7 +38,6 @@ function AuthorAssistForPerson({ source, personKey }: { source: string; personKe
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   });
 
-  if (!isTauriRuntime()) return null;
   return (
     <AssistPanel
       featureId="author_style"
@@ -48,6 +45,7 @@ function AuthorAssistForPerson({ source, personKey }: { source: string; personKe
       title="題材のメモ"
       hint="モデルや通信を使わず、手元の作品タグと件数をまとめます。本文の文体や、この棚にない作品については判断しません。"
       engineReady={Boolean(engine)}
+      unavailableReason={unavailableReason}
       busy={run.isPending}
       actionLabel={note.data ? "まとめ直す" : "題材をまとめる"}
       onRun={() => run.mutate()}
@@ -63,7 +61,7 @@ function AuthorAssistForPerson({ source, personKey }: { source: string; personKe
           promptStale={note.data.promptStale}
           inputStale={note.data.inputStale}
           configStale={note.data.configStale}
-          onDiscard={() => discard.mutate()}
+          onDiscard={unavailableReason ? undefined : () => discard.mutate()}
         />
       )}
     </AssistPanel>

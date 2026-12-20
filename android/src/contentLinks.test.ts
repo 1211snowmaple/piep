@@ -41,3 +41,10 @@ it("本文のリンクを安全な https に直し、危険な href や属性を
   expect(clean).toContain('href="https://www.pixiv.net/novel/show.php?id=123"');
   expect(clean).not.toMatch(/javascript:|onclick|iframe|pixiv:\/\//);
 });
+
+it("本文の傍点と太字・斜体を安全な HTML に残す", () => {
+  const clean = safePageHtml('<span class="pixiv-emphasis" data-mark="﹅"><ruby>裏地<rt>﹅﹅</rt></ruby></span><b class="pixiv-bold">太字</b><i class="pixiv-italic">斜体</i>');
+  expect(clean).toContain('<ruby>裏地<rt>﹅﹅</rt></ruby>');
+  expect(clean).toContain('>太字</b>');
+  expect(clean).toContain('>斜体</i>');
+});

@@ -25,7 +25,6 @@ const api = vi.hoisted(() => ({
   shelfRenderPdfPage: vi.fn(),
   shelfReadingPosition: vi.fn(),
   shelfSetReadingPosition: vi.fn(),
-  shelfClearReadingPositions: vi.fn(),
 }));
 vi.mock("@/services/shelfApi", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/shelfApi")>();
@@ -331,9 +330,8 @@ describe("ReaderPage library works", () => {
     api.shelfOutline.mockResolvedValue([]);
     api.shelfSearchContent.mockResolvedValue([]);
     api.shelfNeighbors.mockResolvedValue([]);
-    api.shelfReadingPosition.mockResolvedValue(null);
-    api.shelfSetReadingPosition.mockResolvedValue(undefined);
-    api.shelfClearReadingPositions.mockResolvedValue(1);
+    api.shelfReadingPosition.mockResolvedValue({ generation: "0", position: null });
+    api.shelfSetReadingPosition.mockResolvedValue("1");
   });
 
   it("reads the body, images and outline from the shelf and opens the shelf editor", async () => {
@@ -365,7 +363,7 @@ describe("ReaderPage library works", () => {
   });
 
   it("端末内に位置がなければ同じ端末が棚に書いたページから開く", async () => {
-    api.shelfReadingPosition.mockResolvedValue({ page: 2, ratio: 0.3, finished: false, mine: true, updatedAt: 1 });
+    api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 2, ratio: 0.3, finished: false, mine: true, updatedAt: 1 } });
     api.shelfContent.mockImplementation(async (_work: string, _snapshot: string | null, page: number) => ({
       page,
       pageCount: 2,
@@ -509,7 +507,7 @@ describe("ReaderPage library works", () => {
     });
 
     it("does not overwrite a finished position when the browser reports restoration", async () => {
-      api.shelfReadingPosition.mockResolvedValue({ page: 1, ratio: 1, finished: true, mine: false, updatedAt: 1 });
+      api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 1, finished: true, mine: false, updatedAt: 1 } });
       writeReadingPosition(WORK, null, { page: 1, top: 350 });
       const { view, viewport } = await openViewport();
       await waitFor(() => expect(viewport.scrollTop).toBe(350));
@@ -518,33 +516,28 @@ describe("ReaderPage library works", () => {
       // アンマウントで保留中の位置を書き切る。復元から出た通知では書き込みが生じない。
       await act(async () => {});
       expect(api.shelfSetReadingPosition).not.toHaveBeenCalled();
-      expect(api.shelfClearReadingPositions).not.toHaveBeenCalled();
     });
 
     it("sends one finished update while moving at the end of the same work", async () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 1600);
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledWith(WORK, null, 1, 1, true));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledWith(WORK, null, 1, 1, true, "0"));
       await scrollTo(viewport, 1599);
       await scrollTo(viewport, 1600);
       view.unmount();
       expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
     });
 
-    it("can send a finished update again after the first one failed", async () => {
-      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        api.shelfSetReadingPosition.mockRejectedValueOnce(new Error("試験用の書き込み失敗"));
-        const { view, viewport } = await openViewport();
-        await scrollTo(viewport, 1600);
-        await waitFor(() => expect(warning).toHaveBeenCalledWith("読書位置を棚へ書けません", expect.any(Error)));
-        await scrollTo(viewport, 1599);
-        await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(2));
-        expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true);
-        view.unmount();
-      } finally {
-        warning.mockRestore();
-      }
+    it("読了の書き込みに失敗した後は再確認せずに上書きしない", async () => {
+      api.shelfSetReadingPosition.mockRejectedValueOnce(new Error("試験用の書き込み失敗"));
+      const { view, viewport } = await openViewport();
+      await scrollTo(viewport, 1600);
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1));
+      await scrollTo(viewport, 1599);
+      await scrollTo(viewport, 1600);
+      view.unmount();
+      await act(async () => {});
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
     });
 
     it("forgets the place when the reader scrolled a little and came back to the start", async () => {
@@ -555,22 +548,36 @@ describe("ReaderPage library works", () => {
       await scrollTo(viewport, 1);
       view.unmount();
       expect(readReadingPosition(WORK, null)).toBeNull();
-      await waitFor(() => expect(api.shelfClearReadingPositions).toHaveBeenCalledWith([WORK]));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, false, "1"));
       // 先頭にいるあいだ動かしても、消しに行くのは一度だけ。
-      expect(api.shelfClearReadingPositions).toHaveBeenCalledTimes(1);
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(2);
+    });
+
+    it("棚で位置が変わった場合に読み始めの世代を送り、その後の消去を送らない", async () => {
+      const openedGeneration = "9007199254740993";
+      api.shelfReadingPosition.mockResolvedValue({ generation: openedGeneration, position: null });
+      api.shelfSetReadingPosition.mockRejectedValueOnce("読書位置が競合しました");
+      const { view, viewport } = await openViewport();
+      await scrollTo(viewport, 300);
+      await waitFor(() => expect(api.shelfSetReadingPosition)
+        .toHaveBeenCalledWith(WORK, null, 1, expect.any(Number), false, openedGeneration));
+      expect(readReadingPosition(WORK, null)).toMatchObject({ top: 300 });
+      await scrollTo(viewport, 0);
+      view.unmount();
+      expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
     });
 
     it("keeps a finished work finished when it is reopened and closed at the start", async () => {
-      api.shelfReadingPosition.mockResolvedValue({ page: 1, ratio: 1, finished: true, mine: true, updatedAt: 1 });
+      api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 1, finished: true, mine: true, updatedAt: 1 } });
+      api.shelfSetReadingPosition.mockResolvedValueOnce("2");
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
       // 読み返すと、いったん読みかけとして書く。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false, "1"));
       await scrollTo(viewport, 0);
       view.unmount();
       // 先頭に戻って閉じたら、読みかけを消すのでなく読了に戻す。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true));
-      expect(api.shelfClearReadingPositions).not.toHaveBeenCalled();
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true, "2"));
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
   });

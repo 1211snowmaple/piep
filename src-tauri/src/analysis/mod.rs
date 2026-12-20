@@ -2393,6 +2393,21 @@ static HTML_ANY_TAG: std::sync::LazyLock<Regex> =
 /// 落としきってから本物の改行へ戻す。
 const LINE_BREAK_MARK: char = '\u{1}';
 
+static EMPHASIS_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r#"(?is)<span class="pixiv-emphasis" data-mark="([^"]*)">(.*?)</span>"#)
+        .expect("valid emphasis regex")
+});
+static EMPHASIS_READING: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r"(?is)<rt>.*?</rt>").expect("valid emphasis reading regex")
+});
+
+static BOLD_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r#"(?is)<b class="pixiv-bold">(.*?)</b>"#).expect("valid bold regex")
+});
+static ITALIC_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r#"(?is)<i class="pixiv-italic">(.*?)</i>"#).expect("valid italic regex")
+});
+
 static RUBY_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
     Regex::new(r"(?is)<ruby>(.*?)<rt>(.*?)</rt></ruby>").expect("valid ruby regex")
 });
@@ -2415,7 +2430,17 @@ static EXTERNAL_ANCHOR_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::n
 /// 外部リンクは宛先を、ページ内移動は飛び先を失った。**編集画面を一度開く
 /// だけで**そうなるので、読み手には何が消えたのかも分からなかった。
 fn restore_inline_notation(html: &str) -> String {
-    let text = RUBY_HTML.replace_all(html, |captures: &regex::Captures| {
+    let text = EMPHASIS_HTML.replace_all(html, |captures: &regex::Captures| {
+        let base = EMPHASIS_READING.replace_all(&captures[2], "");
+        format!(
+            "[[emphasismark:{}>{}]]",
+            HTML_ANY_TAG.replace_all(&base, ""),
+            &captures[1]
+        )
+    });
+    let text = BOLD_HTML.replace_all(&text, "[b:$1]");
+    let text = ITALIC_HTML.replace_all(&text, "[i:$1]");
+    let text = RUBY_HTML.replace_all(&text, |captures: &regex::Captures| {
         format!(
             "[[rb:{}>{}]]",
             HTML_ANY_TAG.replace_all(&captures[1], ""),

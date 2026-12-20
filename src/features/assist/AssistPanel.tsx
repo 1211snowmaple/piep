@@ -32,6 +32,7 @@ export function AssistPanel({
   actionLabel,
   onRun,
   disabled,
+  unavailableReason,
   placement = "local",
   registrationKey,
   children,
@@ -52,6 +53,7 @@ export function AssistPanel({
   actionLabel: string;
   onRun: () => void;
   disabled?: boolean;
+  unavailableReason?: string;
   placement?: "local" | "header";
   registrationKey?: string;
   /** 返ってきた案。無ければ何も渡さない。 */
@@ -62,14 +64,14 @@ export function AssistPanel({
     id: featureId,
     label: actionLabel,
     description: hint,
-    enabled: engineReady && !busy && !disabled && !blockedByBody,
-    unavailableReason: busy
+    enabled: engineReady && !busy && !disabled && !blockedByBody && !unavailableReason,
+    unavailableReason: unavailableReason ?? (busy
       ? "処理中です"
       : blockedByBody
         ? "設定で本文の送信を許可してください"
         : engineReady
           ? "現在は実行できません"
-          : "設定でこの機能を有効にしてください",
+          : "設定でこの機能を有効にしてください"),
     onSelect: onRun,
   }];
   const headerHosted = usePageAssist(

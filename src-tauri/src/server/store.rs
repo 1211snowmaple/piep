@@ -15,6 +15,7 @@ use std::time::Duration;
 use subtle::ConstantTimeEq;
 
 const MAX_READERS: i64 = 16;
+pub(super) const PAIR_NONCE_HEADER: &str = "x-piep-pair-nonce";
 
 fn parse_role(value: &str) -> Option<Role> {
     match value {
@@ -66,6 +67,19 @@ pub fn random_token(bytes: usize) -> String {
 
 pub(super) fn hash_secret(secret: &str) -> [u8; 32] {
     Sha256::digest(secret.as_bytes()).into()
+}
+
+/// 登録の応答が途切れても両端で同じ鍵を確かめられるよう、登録ごとの乱数を混ぜる。
+pub(super) fn admin_registration_token(secret: &str, nonce: &str) -> Option<String> {
+    let mut bytes = [0; 32];
+    if nonce.len() != 43 || URL_SAFE_NO_PAD.decode_slice(nonce, &mut bytes).ok()? != bytes.len() {
+        return None;
+    }
+    let mut input = Sha256::new();
+    input.update(b"piep:admin-registration:v1\0");
+    input.update(bytes);
+    input.update(secret.as_bytes());
+    Some(URL_SAFE_NO_PAD.encode(input.finalize()))
 }
 
 pub(super) fn now_ms() -> i64 {
@@ -152,7 +166,12 @@ impl ServerStore {
     /// 管理者は段階 2 まで 1 台なので、新しい管理者が登録された時点で前の管理者の
     /// 鍵を失効させる。発行の時点で失効させないのは、登録文字列を失くしたときに
     /// 締め出されないようにするためである。
-    pub fn consume_pairing(&self, secret: &str, device_name: &str) -> Result<Paired, PairError> {
+    pub(super) fn register_device(
+        &self,
+        secret: &str,
+        device_name: &str,
+        recoverable_admin_token: Option<String>,
+    ) -> Result<Paired, PairError> {
         let storage = |error: rusqlite::Error| PairError::Storage(db_error(error));
         let mut conn = self.connection().map_err(PairError::Storage)?;
         let now = now_ms();
@@ -202,7 +221,11 @@ impl ServerStore {
         )
         .map_err(storage)?;
         let device_id = random_token(16);
-        let token = random_token(32);
+        let token = if role == Role::Admin {
+            recoverable_admin_token.unwrap_or_else(|| random_token(32))
+        } else {
+            random_token(32)
+        };
         let name: String = device_name.trim().chars().take(64).collect();
         tx.execute(
             "INSERT INTO devices (id, name, role, token_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -215,6 +238,11 @@ impl ServerStore {
             token,
             role,
         })
+    }
+
+    #[cfg(test)]
+    pub fn consume_pairing(&self, secret: &str, device_name: &str) -> Result<Paired, PairError> {
+        self.register_device(secret, device_name, None)
     }
 
     /// `Authorization` の鍵から端末を引く。

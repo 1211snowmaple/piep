@@ -14,9 +14,7 @@ describe("coverSigil", () => {
     expect(second.cells).not.toEqual(first.cells);
   });
 
-  // Colour groups authors; it does not identify them. Twelve calm steps keep a
-  // shelf from turning into a paint chart, so two authors may share one - the
-  // mark and the title are what tell their works apart.
+  // 同じ色は複数の作者で使う。見渡したときに一色へ偏らないことを確かめる。
   it("spreads authors evenly over the twelve hue steps", () => {
     const names = Array.from({ length: 240 }, (_, index) => `作者${index}`);
     const counts = new Map<number, number>();
@@ -26,12 +24,9 @@ describe("coverSigil", () => {
       counts.set(hue, (counts.get(hue) ?? 0) + 1);
     }
     expect(counts.size).toBe(12);
-    // No step may swallow the shelf: even spread is well under a third each.
     expect(Math.max(...counts.values())).toBeLessThan(names.length / 4);
   });
 
-  // The person's name wins over the raw author string so a creator who was
-  // resolved to a profile keeps one colour across both of their marks.
   it("keys the colour to the resolved person when there is one", () => {
     const base = { source: "fanbox", sourceId: "1", authorName: "mizu_atelier" };
     expect(coverSigil({ ...base, personName: "mizu atelier" }).hue).toBe(authorHue("mizu atelier"));
