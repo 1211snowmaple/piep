@@ -547,7 +547,17 @@ fn rewrite_pixiv_scheme(url: &str) -> String {
     url.to_string()
 }
 
-/// 行内記法（ルビ・リンク）を展開しつつ、それ以外をすべてエスケープする。
+/// 行内記法（ルビ・傍点・装飾・リンク）を展開しつつ、それ以外をすべてエスケープする。
+fn epub_styled_text(text: &str) -> String {
+    static BOLD: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\[b:([^\[\]\n]+)\]").expect("valid bold regex"));
+    static ITALIC: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\[i:([^\[\]\n]+)\]").expect("valid italic regex"));
+    let escaped = xhtml::escape_text(text);
+    let bold = BOLD.replace_all(&escaped, "<b>$1</b>");
+    ITALIC.replace_all(&bold, "<i>$1</i>").into_owned()
+}
+
 fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -557,10 +567,24 @@ fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
             break;
         };
         let end = start + end_offset;
-        out.push_str(&xhtml::escape_text(&rest[..start]));
+        out.push_str(&epub_styled_text(&rest[..start]));
         let inner = &rest[start + 2..end];
         rest = &rest[end + 2..];
 
+        if let Some(body) = inner.strip_prefix("emphasismark:") {
+            if let Some((base, mark)) = body.split_once('>') {
+                let escaped_base = piep_reader_render::parser::escape_html(base);
+                let escaped_mark = piep_reader_render::parser::escape_html(mark);
+                if let Some(emphasis) =
+                    piep_reader_render::parser::pixiv_emphasis_html(&escaped_base, &escaped_mark)
+                {
+                    out.push_str(&emphasis);
+                    continue;
+                }
+            }
+            out.push_str(&xhtml::escape_text(&format!("[[{inner}]]")));
+            continue;
+        }
         if let Some(body) = inner.strip_prefix("rb:") {
             match body.split_once('>') {
                 Some((base, ruby)) => out.push_str(&format!(
@@ -596,7 +620,7 @@ fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
         out.push_str(&xhtml::escape_text(&format!("[[{}]]", inner)));
     }
 
-    out.push_str(&xhtml::escape_text(rest));
+    out.push_str(&epub_styled_text(rest));
     // [jump:N] はページ内移動。飛び先が本の中にあるなら、本の中のリンクにする。
     // 字面を残していたころは、読み手には `[jump:5]` という壊れた文字列だけが
     // 見えていた。組み立て終わった文字列の上で置き換えるので、ここで足す
@@ -1179,6 +1203,22 @@ fn natural_key(value: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pixiv_emphasis_and_styles_are_present_in_epub() {
+        let manifest = pixiv("[[emphasismark:裏地>﹅]][b:太字][i:斜体]");
+        let html = &manifest.content.pages[0].html_content;
+        assert!(html.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"), "{html}");
+        assert!(html.contains("<b>太字</b>"), "{html}");
+        assert!(html.contains("<i>斜体</i>"), "{html}");
+        let sanitized = xhtml::sanitize_fragment(html);
+        assert!(
+            sanitized.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"),
+            "{sanitized}"
+        );
+        assert!(sanitized.contains("<b>太字</b>"), "{sanitized}");
+        assert!(sanitized.contains("<i>斜体</i>"), "{sanitized}");
+    }
 
     #[test]
     fn repaired_cover_is_used_even_when_the_old_gate_image_remains() {
