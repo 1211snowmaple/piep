@@ -280,12 +280,10 @@ export default function ReaderPage() {
 /** 読む画面。本文・目次・本文内検索・作品の頭をどこから読むかは `source` が決める。 */
 function Reader({ source }: { source: ReaderSource }) {
   const navigate = useAppNavigate();
-  // A saved work reached from inside the text opens in the reader: somebody
-  // following "前編はこちら" mid-chapter wants to keep reading.
+  // 本文中の「前編はこちら」から保存済みの作品へ進むと、そのまま読み続けられるよう読む画面を開く。
   const openContentLink = useContentLinkNavigation({ workRoute: (id) => `/reader/${id}` });
-  // The detail screen is normally the entry behind this one, so "戻る" goes
-  // back to it - keeping its tab and scroll position - instead of pushing a
-  // fresh copy and leaving the header pointing back into the reader.
+  // 直前の詳細画面に戻ればタブとスクロール位置を保てる。
+  // 新しく開き直すと、ヘッダーの「戻る」が読む画面を指してしまう。
   const returnTo = useReturnTo();
   const [searchParams] = useAppSearchParams();
   const id = source.key;
@@ -400,8 +398,7 @@ function Reader({ source }: { source: ReaderSource }) {
   );
   const readingContexts = shelfContexts?.contexts ?? [];
   const neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails> = shelfContexts?.neighbors ?? new Map();
-  // Only while reading: an address you cannot follow is noise here, whereas the
-  // detail screen deliberately shows the work as its author wrote it.
+  // 読書中は開けない宛先を隠す。詳細画面では作者が書いたとおりに表示する。
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === sourcePage - 1;
   const currentContent = contentReady ? contentQuery.data : null;
   const cleanHtml = useMemo(() => prepareDocumentHtml(currentContent?.html ?? "", source.assetUrl, { linkifyBareUrls: true }), [currentContent?.html, source]);
@@ -575,9 +572,8 @@ function Reader({ source }: { source: ReaderSource }) {
     if (heading) scrollElementIntoView(heading, { block: "start", inline: "start", behavior: "auto" });
   }, [contentReady, preparedHtml, sourcePage]);
 
-  // Restoring is declared before persisting on purpose. Effects run in
-  // declaration order, so persisting first would write the not-yet-restored
-  // scrollTop of 0 over the stored position and lose the reader's place.
+  // 復元より保存を先に実行すると、復元前の scrollTop 0 で保存位置を上書きする。
+  // effect は宣言順に動くため、復元を先に置く。
   useEffect(() => {
     const viewport = scrollRef.current;
     if (!viewport || readingId === null || !contentQuery.data) return;
@@ -598,13 +594,10 @@ function Reader({ source }: { source: ReaderSource }) {
       setSourcePage(savedPage);
       return;
     }
-    // `placeholderData` still describes the page we just left. Applying its
-    // offset would mark restoration complete before the requested page exists.
+    // `placeholderData` は移動前のページなので、目的のページが届くまで復元しない。
     if (!contentReady || contentQuery.data.page !== savedPage - 1) return;
-    // The document is still laying out on the first frame, so assigning the
-    // saved offset there just clamps it to 0. Retry until it sticks, and only
-    // then record that this document has been restored - marking it up front
-    // meant a cancelled first attempt was never retried.
+    // 最初のフレームでは本文の高さが足りず、保存位置を指定しても 0 に丸められる。
+    // 位置が定着するまでやり直し、途中で取り消された場合も次に再試行できるようにする。
     let cancelled = false;
     let frame = 0;
     // 縦書きで、桁の組み上がりを待つための控え。
@@ -764,9 +757,7 @@ function Reader({ source }: { source: ReaderSource }) {
     let progressFrame: number | null = null;
     const flush = () => {
       saveTimer = null;
-      // A background window can throttle animation frames while timers still
-      // run. Do not lose the last genuine scroll merely because its paint did
-      // not receive a frame.
+      // 背景の窓では描画が間引かれてもタイマーは動く。描画前の最後のスクロールを失わない。
       if (pendingTop === null && pendingPersist && restoredPositionRef.current?.key === positionKey) {
         pendingTop = flowOffset(viewport, vertical);
       }
@@ -833,9 +824,8 @@ function Reader({ source }: { source: ReaderSource }) {
         label.textContent = finished() ? "読了" : `${readingPercent(progress / 100)}% · 残り${formatReadingTime(remaining)}`;
       }
       toTopRef.current?.toggleAttribute("data-visible", progress > 8);
-      // Only a genuine scroll writes the position. The priming call below runs
-      // before the saved offset has been applied, so persisting there would
-      // overwrite the stored place with 0 each time the reader opens.
+      // 最初の呼び出しは保存位置の復元前なので、そこで書くと毎回 0 で上書きしてしまう。
+      // 利用者が実際にスクロールした位置だけを保存する。
       if (!persist || restoredPositionRef.current?.key !== positionKey) return;
       // 縦書きの `scrollTop` は常に 0 なので、そのまま憶えると「先頭」しか
       // 記録されない。読み始めからの距離で憶える。
@@ -852,10 +842,8 @@ function Reader({ source }: { source: ReaderSource }) {
         pendingPersist = true;
         if (saveTimer === null) saveTimer = window.setTimeout(flush, 400);
       }
-      // A trackpad can emit several scroll events before the browser paints a
-      // frame. Measuring and redrawing for every event forced the entire long
-      // reader tree through React dozens of times per second. The progress bar
-      // is presentation-only, so paint it directly once per frame.
+      // トラックパッドは一度の描画前に複数のスクロールを発生させる。
+      // 表示用の進捗は React 全体を毎回更新せず、フレームごとに直接描く。
       if (!event) {
         paintProgress(false);
       } else if (progressFrame === null) {
@@ -928,9 +916,7 @@ function Reader({ source }: { source: ReaderSource }) {
       goToSourcePage(transportPageForSourcePage(jumpPage));
       return;
     }
-    // Everything else - the series, the earlier part, the author's other
-    // account - is resolved against the library first and only then handed to a
-    // browser.
+    // シリーズ・前編・別の作者ページなどは、まず棚に保存されているかを確かめる。
     await openContentLink(event);
   };
   const goToSourcePage = (page: number) => {
@@ -960,8 +946,7 @@ function Reader({ source }: { source: ReaderSource }) {
     // 読み始めからの距離で測る。`scrollTop` は縦書きでは常に 0 なので、
     // どこに挟んでも「0%」のしおりばかりが並んでいた。
     const top = viewport ? Math.round(flowOffset(viewport, vertical)) : 0;
-    // Measured here rather than read from the progress state, which only
-    // catches up on the next scroll event.
+    // 進捗の状態は次のスクロールまで更新されないため、ここで現在位置を測る。
     const scrollable = viewport ? flowLength(viewport, vertical) : 0;
     const percent = scrollable > 0 ? Math.round(top / scrollable * 100) : 0;
     const label = `${hasSourcePages ? `${sourcePage}ページ · ` : ""}${percent}%`;
@@ -981,8 +966,7 @@ function Reader({ source }: { source: ReaderSource }) {
       if (viewport) scrollToFlowOffset(viewport, vertical, bookmark.top);
       return;
     }
-    // Keep the target until the requested page has actually replaced the
-    // placeholder. A single RAF runs long before an async page fetch completes.
+    // 一度の描画待ちではページ取得が終わらない。目的のページが届くまで移動先を保つ。
     pendingBookmarkRef.current = { page, top: bookmark.top, anchor: bookmark.anchor };
     setSourcePage(page);
   };
