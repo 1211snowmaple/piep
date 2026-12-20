@@ -28,6 +28,7 @@ interface ServerSendProgress {
 
 interface ServerLastSend {
   finishedAt: string | null;
+  publishedAt: string | null;
   works: number | null;
   filesAdded: number | null;
   error: string | null;
@@ -37,6 +38,8 @@ export interface DesktopServerStatus {
   remote: RemoteServerInfo | null;
   connectionIssue: "settingsUnreadable" | null;
   autoSend: boolean;
+  hasUnsentChanges: boolean;
+  autoSendWait: { seconds: number; retry: boolean } | null;
   send: ServerSendProgress;
   lastSend: ServerLastSend;
 }
@@ -45,7 +48,7 @@ export interface RemoteServerStatus {
   version: string;
   apiVersion: number;
   /** 配っている棚。まだ受け取っていなければ null。 */
-  shelf: { libraryId: string; syncEpoch: string; works: string } | null;
+  shelf: { libraryId: string; syncEpoch: string; works: string; searchReady?: boolean } | null;
   publicUrl: string | null;
   /** 自分で更新できるサーバーにだけある。 */
   update: RemoteServerUpdate | null;
@@ -55,6 +58,7 @@ export interface RemoteServerStatus {
   devices?: ServerDevice[];
   /** 送った棚を組み終えて、サーバーの次の起動で配るのを待っている。棚を受け取れるサーバーだけにある。 */
   shelfPending?: boolean;
+  shipment?: { state: string; restarting?: boolean | null };
 }
 
 interface RemoteServerUpdate {

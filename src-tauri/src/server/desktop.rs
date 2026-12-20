@@ -32,6 +32,7 @@ const SHELF_READING_PAGE: usize = 500;
 #[serde(rename_all = "camelCase", default)]
 pub struct LastSend {
     pub finished_at: Option<String>,
+    pub published_at: Option<String>,
     pub works: Option<i64>,
     pub files_added: Option<i64>,
     pub error: Option<String>,
@@ -148,6 +149,7 @@ pub struct DesktopServer {
     clients: ClientCache,
     send: SendHandle,
     send_lock: AsyncMutex<()>,
+    auto_send_wait: Mutex<Option<(Instant, bool)>>,
     /// 携帯がお気に入りを変えたと画面へ知らせる係。起動の途中で付ける。
     /// Tauri の型を持たせると、試験の実行ファイルにまで画面の部品がつながるので、関数で受け取る。
     favorites_listener: OnceLock<FavoritesListener>,
@@ -177,8 +179,17 @@ pub struct DesktopServerStatus {
     pub remote: Option<RemoteServer>,
     pub connection_issue: Option<ConnectionIssue>,
     pub auto_send: bool,
+    pub has_unsent_changes: bool,
+    pub auto_send_wait: Option<AutoSendWait>,
     pub send: SendProgress,
     pub last_send: LastSend,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoSendWait {
+    pub seconds: u64,
+    pub retry: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -335,6 +346,7 @@ impl DesktopServer {
             clients: ClientCache::default(),
             send: SendHandle::new(),
             send_lock: AsyncMutex::new(()),
+            auto_send_wait: Mutex::new(None),
             favorites_listener: OnceLock::new(),
         })
     }
@@ -385,16 +397,29 @@ impl DesktopServer {
         Ok(())
     }
 
-    pub async fn status(&self) -> DesktopServerStatus {
+    pub async fn status(&self, app: Option<&AppState>) -> DesktopServerStatus {
         let state = self
             .settings
             .lock()
             .map(|state| state.clone())
             .unwrap_or_default();
+        let has_unsent_changes = state.saved.remote.is_some()
+            && app
+                .and_then(change_generation)
+                .is_some_and(|generation| generation > state.saved.shelf_shipped_sequence);
+        let auto_send_wait = (state.saved.remote.is_some() && state.saved.auto_send)
+            .then(|| self.auto_send_wait.lock().ok().and_then(|wait| *wait))
+            .flatten()
+            .map(|(at, retry)| AutoSendWait {
+                seconds: at.saturating_duration_since(Instant::now()).as_secs(),
+                retry,
+            });
         DesktopServerStatus {
             remote: state.saved.remote,
             connection_issue: state.recovery.map(|_| ConnectionIssue::SettingsUnreadable),
             auto_send: state.saved.auto_send,
+            has_unsent_changes,
+            auto_send_wait,
             send: self
                 .send
                 .progress
@@ -402,6 +427,12 @@ impl DesktopServer {
                 .map(|progress| progress.clone())
                 .unwrap_or_default(),
             last_send: state.saved.last_send,
+        }
+    }
+
+    fn set_auto_send_wait(&self, wait: Option<(Instant, bool)>) {
+        if let Ok(mut current) = self.auto_send_wait.lock() {
+            *current = wait;
         }
     }
 
@@ -821,30 +852,32 @@ impl DesktopServer {
             return Ok(SendAttempt::Busy);
         };
         self.send.reset_cancel();
-        // 写しに入れるため、携帯の変更を先に取り込む。取り込めなくても送信は止めない。
-        if let Err(error) = self.pull_favorites_locked(&state).await {
-            log::warn!("携帯のお気に入りを取り込めません: {error}");
-        }
-        let library = state.shelf.library()?;
-        // 写しを作る前に読む。この間に変わっても、次回もう一度送るだけで取りこぼさない。
-        let generation = change_generation(&state);
-        let remote = self
-            .settings()
-            .remote
-            .ok_or("単独サーバーにつないでいません")?;
-        let token = credential::load(&remote.url)?
-            .ok_or("サーバーの鍵がありません。登録し直してください")?;
         if let Ok(mut progress) = self.send.progress.lock() {
             *progress = SendProgress {
                 running: true,
-                phase: "snapshot".into(),
+                phase: "pull".into(),
                 ..Default::default()
             };
         }
-        let finished_at = Some(chrono::Utc::now().to_rfc3339());
-        let result = {
+        let mut generation = None;
+        let result = async {
+            // 写しに入れるため、携帯の変更を先に取り込む。取り込めなくても送信は止めない。
+            if let Err(error) = self.pull_favorites_locked(&state).await {
+                log::warn!("携帯のお気に入りを取り込めません: {error}");
+            }
+            let library = state.shelf.library()?;
+            // 写しを作る前の印を覚え、送信中の変更は次に回す。
+            generation = change_generation(&state);
+            let remote = self
+                .settings()
+                .remote
+                .ok_or("単独サーバーにつないでいません")?;
+            let token = credential::load(&remote.url)?
+                .ok_or("サーバーの鍵がありません。登録し直してください")?;
             let outgoing = self.dir.join("outgoing").join("shelf");
-            match super::shelf_send::send_shelf(
+            self.send
+                .update(|progress| progress.phase = "prepare".into());
+            let sent = super::shelf_send::send_shelf(
                 &self.clients,
                 &remote,
                 &token,
@@ -852,29 +885,24 @@ impl DesktopServer {
                 &outgoing,
                 &self.send,
             )
-            .await
-            {
-                Ok(sent) => self
-                    .change_settings(|settings| {
-                        settings.shelf_shipped_sequence = sent.shipped_sequence;
-                        settings.shelf_shipped_epoch = Some(sent.sync_epoch);
-                    })
-                    .map(|()| LastSend {
-                        finished_at: finished_at.clone(),
-                        works: Some(sent.works as i64),
-                        files_added: Some(sent.sent as i64),
-                        ..Default::default()
-                    }),
-                Err(error) => Err(error),
-            }
-        };
+            .await?;
+            self.change_settings(|settings| {
+                settings.shelf_shipped_sequence = sent.shipped_sequence;
+                settings.shelf_shipped_epoch = Some(sent.sync_epoch);
+            })?;
+            Ok::<_, String>(sent)
+        }
+        .await;
         let finished_at = Some(chrono::Utc::now().to_rfc3339());
         let (phase, record) = match result {
-            Ok(record) => (
+            Ok(sent) => (
                 "done",
                 LastSend {
+                    published_at: finished_at.clone(),
                     finished_at,
-                    ..record
+                    works: Some(sent.works as i64),
+                    files_added: Some(sent.sent as i64),
+                    ..Default::default()
                 },
             ),
             Err(error) if error == CANCELED => (
@@ -903,7 +931,23 @@ impl DesktopServer {
             progress.message = record.error.clone();
         }
         let failed = record.error.clone();
-        self.change_settings(|settings| settings.last_send = record)?;
+        if phase == "canceled" {
+            self.set_auto_send_wait(None);
+        }
+        self.change_settings(|settings| {
+            let mut record = record;
+            if record.published_at.is_none() {
+                record.published_at = settings.last_send.published_at.clone().or_else(|| {
+                    settings
+                        .last_send
+                        .error
+                        .is_none()
+                        .then(|| settings.last_send.finished_at.clone())
+                        .flatten()
+                });
+            }
+            settings.last_send = record;
+        })?;
         if phase == "done" {
             self.update_remote_if_behind().await;
         }
@@ -916,6 +960,7 @@ impl DesktopServer {
 
     pub fn start_background(self: &Arc<Self>, state: Arc<AppState>) {
         let server = Arc::clone(self);
+        server.set_auto_send_wait(Some((Instant::now() + AUTO_SEND_STARTUP_DELAY, false)));
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(AUTO_SEND_STARTUP_DELAY).await;
             // 送るものがなくても、デスクトップ版が新しくなったらサーバーを追いつかせる。
@@ -938,17 +983,31 @@ impl DesktopServer {
                         log::debug!("携帯のお気に入りを取り込めません: {error}");
                     }
                 }
-                if server.settings().auto_send && server.settings().remote.is_some() {
+                let settings = server.settings();
+                if settings.auto_send && settings.remote.is_some() {
                     let generation = change_generation(&state);
                     if generation != seen {
                         seen = generation;
                         changed_at = Some(Instant::now());
                     }
-                    let quiet = changed_at.is_none_or(|at: Instant| {
-                        at.elapsed() >= crate::advanced_settings::auto_send_quiet()
-                    });
-                    let waited = retry_at.is_none_or(|at| Instant::now() >= at);
-                    if waited && progress.should_send(quiet, generation) {
+                    let now = Instant::now();
+                    let quiet_at =
+                        changed_at.map(|at| at + crate::advanced_settings::auto_send_quiet());
+                    if progress.should_send(true, generation) {
+                        let ready_at = if progress.pending_startup_send {
+                            now
+                        } else {
+                            quiet_at.unwrap_or(now)
+                        };
+                        let next_attempt = ready_at.max(retry_at.unwrap_or(now));
+                        server.set_auto_send_wait(Some((next_attempt, retry_at.is_some())));
+                    } else {
+                        server.set_auto_send_wait(None);
+                    }
+                    let quiet = quiet_at.is_none_or(|at| now >= at);
+                    if retry_at.is_none_or(|at| now >= at)
+                        && progress.should_send(quiet, generation)
+                    {
                         match server.send_once(Arc::clone(&state)).await {
                             Ok(attempt) => {
                                 progress.after_attempt(attempt, generation);
@@ -957,12 +1016,15 @@ impl DesktopServer {
                             Err(error) => {
                                 progress.after_failure();
                                 log::warn!("自動送信に失敗しました: {error}");
-                                retry_at = Some(
-                                    Instant::now() + crate::advanced_settings::auto_send_retry(),
-                                );
+                                let retry =
+                                    Instant::now() + crate::advanced_settings::auto_send_retry();
+                                retry_at = Some(retry);
+                                server.set_auto_send_wait(Some((retry, true)));
                             }
                         }
                     }
+                } else {
+                    server.set_auto_send_wait(None);
                 }
                 tokio::time::sleep(AUTO_SEND_POLL).await;
             }
@@ -990,7 +1052,7 @@ mod tests {
         fs::write(&previous, b"previous").unwrap();
 
         let server = DesktopServer::new(&dir).unwrap();
-        let status = serde_json::to_value(server.status().await).unwrap();
+        let status = serde_json::to_value(server.status(None).await).unwrap();
         let settings_remain = settings.exists();
         let previous_contents = fs::read(&previous).unwrap();
         let archived: Vec<_> = fs::read_dir(&settings_dir)
@@ -1012,7 +1074,7 @@ mod tests {
     async fn missing_settings_are_an_ordinary_disconnection() {
         let dir = std::env::temp_dir().join(format!("piep-desktop-{}", uuid::Uuid::now_v7()));
         let server = DesktopServer::new(&dir).unwrap();
-        let status = serde_json::to_value(server.status().await).unwrap();
+        let status = serde_json::to_value(server.status(None).await).unwrap();
         assert_eq!(fs::read_dir(dir.join("server")).unwrap().count(), 0);
         fs::remove_dir_all(dir).unwrap();
 
