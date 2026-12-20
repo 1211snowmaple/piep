@@ -12,8 +12,13 @@ pub(crate) async fn download(
     if !matches!(slot, "icon" | "cover") {
         return Err("プロフィール画像の用途が不正です".into());
     }
+    let destination = reqwest::Url::parse(url)
+        .ok()
+        .filter(|destination| crate::source_assets::allows_asset_download(provider, destination))
+        .ok_or("プロフィール画像の取得先が対応する配信ホストではありません")?;
     let _permit = DOWNLOADS.acquire().await.map_err(|e| e.to_string())?;
     let client = reqwest::Client::builder()
+        .redirect(crate::downloader::asset_downloader::asset_redirect_policy())
         .connect_timeout(std::time::Duration::from_secs(10))
         .timeout(std::time::Duration::from_secs(30))
         .build()
@@ -22,7 +27,7 @@ pub(crate) async fn download(
     let name = format!("{slot}.{ext}");
     let path = staging.join(&name);
     let response = client
-        .get(url)
+        .get(destination)
         .header(
             "referer",
             if provider == "fanbox" {

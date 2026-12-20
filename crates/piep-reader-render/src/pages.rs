@@ -119,7 +119,16 @@ pub fn paginate_reader_html(html: &str, source: &str) -> (Vec<String>, Vec<usize
 fn plain_text_from_reader_html(html: &str) -> String {
     static TAGS: std::sync::LazyLock<Regex> =
         std::sync::LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").expect("valid HTML tag regex"));
-    let separated = html
+    static EMPHASIS: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        Regex::new(r#"(?s)<span class="pixiv-emphasis"[^>]*>(.*?)</span>"#)
+            .expect("valid emphasis regex")
+    });
+    static READING: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"(?s)<rt>.*?</rt>").expect("valid reading regex"));
+    let without_marks = EMPHASIS.replace_all(html, |captures: &regex::Captures<'_>| {
+        READING.replace_all(&captures[1], "").into_owned()
+    });
+    let separated = without_marks
         .replace("<br />", "\n")
         .replace("<br>", "\n")
         .replace("</p>", "\n")
@@ -262,4 +271,18 @@ pub fn search_reader_pages(pages: &[String], query: &str, limit: usize) -> Vec<R
         }
     }
     hits
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn emphasis_marks_do_not_break_search_for_the_underlying_text() {
+        let html = crate::parser::parse_pixiv_value_to_html(
+            &serde_json::json!({"text": "前[[emphasismark:裏地>﹅]]後"}),
+            &[],
+        );
+        let hits = super::search_reader_pages(&[html], "裏地", 10);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].snippet, "前裏地後");
+    }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getSetting } from "@/services/settingsApi";
+import { initializeIpc } from "@/services/ipc";
 import {
   DEFAULT_ASSIST_SETTINGS,
   acceptRelatedTags,
@@ -16,6 +17,7 @@ import {
   toEngine,
   validateAssistSettings,
   validateTagCriteria,
+  workTags,
   type AssistSettings,
 } from "@/services/assistApi";
 
@@ -182,5 +184,16 @@ describe("棚へ頼む", () => {
     expect(invoke).toHaveBeenLastCalledWith("shelf_assist_recap_previous", { engine, previous: "w1", current: "w2" });
     await proposeSplits(engine, "c1");
     expect(invoke).toHaveBeenLastCalledWith("shelf_assist_propose_splits", { engine, collection: "c1" });
+  });
+
+  it("ブラウザーの見本では保存済みのメモと補助タグを空として読む", async () => {
+    initializeIpc(false);
+    try {
+      await expect(loadNote("work", "w2:w1", "recap", null)).resolves.toBeNull();
+      await expect(workTags("w2")).resolves.toEqual([]);
+      expect(invoke).not.toHaveBeenCalled();
+    } finally {
+      initializeIpc(true);
+    }
   });
 });

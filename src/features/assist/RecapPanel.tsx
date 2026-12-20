@@ -6,7 +6,6 @@ import { AssistNoteBody, AssistPanel } from "@/features/assist/AssistPanel";
 import { AssistProgressLine } from "@/features/assist/AssistProgress";
 import { useAssist } from "@/features/assist/useAssist";
 import { deleteNote, loadNote, recapPrevious, toEngine, type AssistWork } from "@/services/assistApi";
-import { isTauriRuntime } from "@/services/dbApi";
 
 /**
  * 前の話の要点を、読み始める前に出す。
@@ -30,7 +29,7 @@ function RecapForPair({
   currentId,
   previous,
 }: RecapProps) {
-  const { engine, body, settings } = useAssist("reader_recap");
+  const { engine, body, settings, unavailableReason } = useAssist("reader_recap");
   const queryClient = useQueryClient();
   const subjectKey = `${currentId}:${previous.id}`;
   const key = ["assist-note", "work", subjectKey, "recap"] as const;
@@ -40,7 +39,6 @@ function RecapForPair({
   const note = useQuery({
     queryKey: [...key, noteEngine],
     queryFn: () => loadNote("work", subjectKey, "recap", noteEngine),
-    enabled: isTauriRuntime(),
   });
 
   const run = useMutation({
@@ -57,13 +55,13 @@ function RecapForPair({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
   });
 
-  if (!isTauriRuntime()) return null;
   return (
     <AssistPanel
       featureId="reader_recap"
       title="前回のあらすじ"
       hint={`「${previous.title}」の本文から要点をまとめます。間を空けて続きを読むときに。`}
       engineReady={Boolean(engine)}
+      unavailableReason={unavailableReason}
       needsBody
       bodyAllowed={body}
       busy={run.isPending}
@@ -89,7 +87,7 @@ function RecapForPair({
           promptStale={note.data.promptStale}
           inputStale={note.data.inputStale}
           configStale={note.data.configStale}
-          onDiscard={() => discard.mutate()}
+          onDiscard={unavailableReason ? undefined : () => discard.mutate()}
         />
       )}
     </AssistPanel>

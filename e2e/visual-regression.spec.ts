@@ -9,9 +9,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   await page.addStyleTag({ content: `
     *,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}
-    /* Reader prose normally follows the user's serif preference. The Windows
-       runner and an ordinary installation carry different Japanese serif
-       faces, so layout snapshots use the same stable UI face as the shell. */
+    /* 日本語の明朝体は Windows の環境ごとに違う。画像で配置を比べるときはアプリの既定書体に揃える。 */
     .reader-paper{--piep-reading-font:"Yu Gothic UI",sans-serif!important}
   ` });
   await page.evaluate(async () => { await document.fonts.ready; });
@@ -270,7 +268,12 @@ test("server settings show the common registration screen", async ({ page }, tes
   test.skip(!testInfo.project.name.endsWith("100dpi"), "サーバー設定の基準は各幅と明暗の 100dpi で確認する");
   await page.goto("/#/settings?section=server");
   await expect(page.getByRole("region", { name: "サーバーに接続" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "管理者用の登録文字列" })).toBeDisabled();
+  const registration = page.getByRole("textbox", { name: "管理者用の登録文字列" });
+  await expect(registration).toBeDisabled();
+  // 狭い画面では設定の目次より下にある。利用者と同じキー操作で起動時の位置復元を止める。
+  if (testInfo.project.name.startsWith("900x600-")) await page.keyboard.press("PageDown");
+  await registration.scrollIntoViewIfNeeded();
+  await expect(registration).toBeInViewport();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await expect(page).toHaveScreenshot("settings-server.png", { fullPage: true });
 });
@@ -341,8 +344,7 @@ test("collapsed save rail keeps its status and primary actions visible", async (
   await expect(page.getByRole("button", { name: "保存候補を開く" })).toBeVisible();
   await expect(page.getByRole("status", { name: "保存候補はまだありません" })).toBeVisible();
   await expect(page.getByRole("button", { name: "ライブラリを開く" })).toBeVisible();
-  // The closed rail uses only icons and numbers: neither persistent captions
-  // nor left-floating tooltips can be clipped beneath the native WebView.
+  // 閉じた候補列には印と数字だけを出す。WebView の下へはみ出しやすい説明を置かない。
   for (const caption of ["開く", "取得", "選択", "保存", "本棚"]) {
 
     await expect(rail.getByText(caption, { exact: true })).toHaveCount(0);
@@ -426,8 +428,7 @@ test("detail filters open as a search spotlight and keep author names readable",
   }));
   expect(authorNameStyle).toEqual({ whiteSpace: "normal", overflow: "visible" });
 
-  // Entity-specific conditions get their own first panel instead of making a
-  // longer form. Opening a series list therefore keeps the same still frame.
+  // シリーズの条件は専用の先頭区画に置き、作品の絞り込みと同じ枠の大きさを保つ。
   await page.keyboard.press("Escape");
   await spotlight.getByRole("button", { name: "閉じる" }).click();
   await expect(spotlight).toBeHidden();
