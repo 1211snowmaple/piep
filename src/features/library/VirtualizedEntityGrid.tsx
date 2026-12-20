@@ -55,8 +55,7 @@ export function VirtualizedEntityGrid({ items, kind, selectionMode = false, sele
     />
   );
 
-  // AppFrame supplies the production viewport. The bounded fallback prevents
-  // an empty first paint and remains safe in isolated previews and tests.
+  // AppFrame のスクロール容器が無い見本や単体試験では、最初の一定件数を直接描く。
   if (scrollElement && width <= 0) {
     return <div ref={gridRef} data-entity-virtualization-measuring />;
   }

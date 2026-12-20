@@ -15,10 +15,9 @@ interface VirtualizedWorkListProps {
   revisedIds?: ReadonlySet<string>;
 }
 
-// Entity pages keep a shared author/series detail rail. At the default desktop
-// width their work column is about 680px, so 360px cards could never form the
-// two-column gallery the switch promises. 328px still leaves the 104px cover
-// and five footer actions intact, while making two columns fit at 672px.
+// 作者・シリーズのページでは詳細欄と幅を分け合い、既定の窓幅だと作品欄は約 680 px。
+// カードの下限を 328 px にすると、幅 104 px の表紙と下の五つの操作を保ち、
+// 672 px でギャラリーの二列が収まる。
 const GALLERY_MIN_WIDTH = 328;
 const GALLERY_GAP = 16;
 const LIST_GAP = 10;
@@ -30,9 +29,8 @@ export function libraryColumnCount(width: number, view: WorkListView): number {
 }
 
 /**
- * Only rows close to the AppFrame scroll viewport are mounted. The query can
- * retain every fetched item for selection and cursor continuity without
- * growing the WebView DOM to tens of thousands of cards.
+ * スクロール領域に近い行だけを描画する。選択と続きの取得のために
+ * 取得済みの全作品を持ったままでも、描画するカードの数を抑えられる。
  */
 export function VirtualizedWorkList({
   items,
@@ -65,9 +63,7 @@ export function VirtualizedWorkList({
     />
   );
 
-  // AppFrame supplies the scroll container in production. Keeping a bounded
-  // regular layout until it is discovered avoids an empty first paint and
-  // supports isolated component/test rendering without a synthetic viewport.
+  // AppFrame のスクロール容器が無い見本や単体試験では、最初の一定件数を直接描く。
   if (scrollElement && width <= 0) {
     return <div ref={listRef} data-virtualization-measuring />;
   }

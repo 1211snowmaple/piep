@@ -13,9 +13,8 @@ import type { QueryClient } from "@tanstack/react-query";
  * 扱いが違うものを同じ関数に入れると、呼ぶ側がどちらか分からなくなる。
  */
 export function invalidateWorkSetViews(queryClient: QueryClient): void {
-  // Suggestions contain titles, authors and tags from the current library set.
-  // Without invalidation, the five-minute suggestion cache can hide a just-saved
-  // author/work even though the library and its counts have already refreshed.
+  // 検索候補の題名・作者・タグは今の棚から取る。一覧と件数を更新したときに
+  // 候補も取り直し、保存した作品がキャッシュの期限まで候補に出ないのを防ぐ。
   queryClient.invalidateQueries({ queryKey: ["search-suggest"] });
   queryClient.invalidateQueries({ queryKey: ["library-facets"] });
   queryClient.invalidateQueries({ queryKey: ["library-entities"] });
