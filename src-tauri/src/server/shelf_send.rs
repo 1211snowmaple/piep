@@ -12,7 +12,7 @@ use super::sync_send::{
     check_status, net_error, normalized_base, ClientCache, RemoteServer, SendHandle, CANCELED,
 };
 use crate::library::{protocol::Id, ContentFile, FileChunk, Library, ObjectStore};
-use futures_util::{stream, TryStreamExt};
+use futures_util::{stream, stream::FuturesUnordered, StreamExt, TryStreamExt};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -22,6 +22,7 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 const PARALLEL_UPLOADS: usize = 4;
+const PARALLEL_QUERIES: usize = 2;
 const CHUNK_RETRIES: usize = 3;
 // 受け手が再利用前に展開して確かめる量を、一度の問い合わせで抱え込ませない。
 const MAX_QUERY_BYTES: u64 = 64 * 1024 * 1024;
@@ -281,48 +282,7 @@ async fn ship_shelf(
         .filter(|chunk| seen.insert(chunk.id))
         .cloned()
         .collect();
-    let mut needed = Vec::new();
-    let mut remaining = all.as_slice();
-    while !remaining.is_empty() {
-        let mut bytes = 0;
-        let count = remaining
-            .iter()
-            .take(MAX_QUERY_CHUNKS)
-            .take_while(|chunk| {
-                bytes += chunk.length;
-                bytes <= MAX_QUERY_BYTES
-            })
-            .count()
-            .max(1);
-        let (batch, next) = remaining.split_at(count);
-        remaining = next;
-        let wires: Vec<WireChunk> = batch.iter().map(wire).collect();
-        let response: serde_json::Value = check_status(
-            shipper
-                .client
-                .post(shipper.url(&format!("/{shipment}/needed")))
-                .bearer_auth(&shipper.token)
-                .json(&serde_json::json!({ "chunks": wires }))
-                .send()
-                .await
-                .map_err(net_error)?,
-        )?
-        .json()
-        .await
-        .map_err(net_error)?;
-        let asked: HashSet<&str> = response["needed"]
-            .as_array()
-            .ok_or("サーバーの応答を読み取れません")?
-            .iter()
-            .filter_map(|id| id.as_str())
-            .collect();
-        needed.extend(
-            batch
-                .iter()
-                .filter(|chunk| asked.contains(chunk.id.to_string().as_str()))
-                .cloned(),
-        );
-    }
+    let needed = query_needed(shipper, &shipment, &all).await?;
     shipper.handle.update(|progress| {
         progress.phase = "upload".into();
         progress.files_total = needed.len() as u64;
@@ -377,6 +337,87 @@ async fn ship_shelf(
         sent: needed.len() as u64,
         shipped_sequence,
     })
+}
+
+async fn query_needed(
+    shipper: &Shipper,
+    shipment: &str,
+    mut remaining: &[FileChunk],
+) -> Result<Vec<FileChunk>, String> {
+    shipper.handle.update(|progress| {
+        progress.files_total = remaining.len() as u64;
+        progress.files_done = 0;
+    });
+    let mut batches = std::iter::from_fn(move || {
+        if remaining.is_empty() {
+            return None;
+        }
+        let mut bytes = 0;
+        let count = remaining
+            .iter()
+            .take(MAX_QUERY_CHUNKS)
+            .take_while(|chunk| {
+                bytes += chunk.length;
+                bytes <= MAX_QUERY_BYTES
+            })
+            .count()
+            .max(1);
+        let (batch, next) = remaining.split_at(count);
+        remaining = next;
+        Some(batch)
+    });
+    let url = shipper.url(&format!("/{shipment}/needed"));
+    // サーバーが一組を照合している間に、次の組も問い合わせる。
+    let mut queries = FuturesUnordered::new();
+    for batch in batches.by_ref().take(PARALLEL_QUERIES) {
+        queries.push(query_needed_batch(shipper, &url, batch));
+    }
+    let mut needed = Vec::new();
+    while let Some(result) = queries.next().await {
+        let (checked, missing) = result?;
+        needed.extend(missing);
+        shipper.handle.update(|progress| {
+            progress.files_done += checked as u64;
+        });
+        if let Some(batch) = batches.next() {
+            queries.push(query_needed_batch(shipper, &url, batch));
+        }
+    }
+    Ok(needed)
+}
+
+async fn query_needed_batch(
+    shipper: &Shipper,
+    url: &str,
+    batch: &[FileChunk],
+) -> Result<(usize, Vec<FileChunk>), String> {
+    let wires: Vec<WireChunk> = batch.iter().map(wire).collect();
+    let response: serde_json::Value = check_status(
+        shipper
+            .client
+            .post(url)
+            .bearer_auth(&shipper.token)
+            .json(&serde_json::json!({ "chunks": wires }))
+            .send()
+            .await
+            .map_err(net_error)?,
+    )?
+    .json()
+    .await
+    .map_err(net_error)?;
+    let asked: HashSet<&str> = response["needed"]
+        .as_array()
+        .ok_or("サーバーの応答を読み取れません")?
+        .iter()
+        .filter_map(|id| id.as_str())
+        .collect();
+    let missing = batch
+        .iter()
+        .zip(wires.iter())
+        .filter(|(_, wire)| asked.contains(wire.id.as_str()))
+        .map(|(chunk, _)| chunk.clone())
+        .collect();
+    Ok((batch.len(), missing))
 }
 
 async fn commit_and_wait(
@@ -476,6 +517,58 @@ fn publication_result(
 #[cfg(test)]
 mod schema_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn needed_queries_overlap_and_keep_only_the_requested_chunks() {
+        use axum::routing::post;
+        use axum::{Json, Router};
+
+        let chunks: Vec<_> = (0..32u8)
+            .map(|byte| {
+                let file = ObjectStore::plan(std::io::Cursor::new([byte])).unwrap();
+                FileChunk {
+                    length: 4 * 1024 * 1024,
+                    ..file.chunks[0].clone()
+                }
+            })
+            .collect();
+        let both_arrived = Arc::new(tokio::sync::Barrier::new(2));
+        let app = Router::new().route(
+            "/api/admin/shelf/shipments/current/needed",
+            post(move |Json(request): Json<serde_json::Value>| {
+                let both_arrived = Arc::clone(&both_arrived);
+                async move {
+                    let batch = request["chunks"].as_array().unwrap();
+                    assert_eq!(batch.len(), 16);
+                    both_arrived.wait().await;
+                    Json(serde_json::json!({ "needed": [&batch[0]["id"]] }))
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await });
+        let shipper = Shipper {
+            client: reqwest::Client::builder().no_proxy().build().unwrap(),
+            base,
+            token: String::new(),
+            handle: SendHandle::new(),
+        };
+        let needed = tokio::time::timeout(
+            Duration::from_secs(10),
+            query_needed(&shipper, "current", &chunks),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            needed.iter().map(|chunk| chunk.id).collect::<HashSet<_>>(),
+            HashSet::from([chunks[0].id, chunks[16].id]),
+        );
+        let progress = shipper.handle.progress.lock().unwrap();
+        assert_eq!((progress.files_done, progress.files_total), (32, 32));
+        server.abort();
+    }
 
     #[tokio::test]
     async fn ambiguous_commit_response_is_resolved_by_the_shipment_id() {
