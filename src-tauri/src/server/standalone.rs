@@ -1812,10 +1812,12 @@ mod tests {
             .json()
             .await
             .unwrap();
-        assert_eq!(
-            details["shelf"],
-            serde_json::json!({"libraryId":id,"syncEpoch":epoch,"works":"1"})
-        );
+        let shelf = &details["shelf"];
+        assert_eq!(shelf["libraryId"], serde_json::json!(id));
+        assert_eq!(shelf["syncEpoch"], serde_json::json!(epoch));
+        assert_eq!(shelf["works"], "1");
+        // 索引は別のスレッドで作る。応答時点で完了しているかは実行によって変わる。
+        assert!(shelf["searchReady"].is_boolean());
         // 携帯の読書位置は管理の口からだけ読める（デスクトップ版が自分の棚へ取り込む）。
         let reading = |token: &str| {
             client

@@ -19,9 +19,9 @@ export const demoIndexStatus: SearchIndexStatus = {
 };
 
 export const demoServerStatus = {
-  remote: null, connectionIssue: null, autoSend: false,
+  remote: null, connectionIssue: null, autoSend: false, hasUnsentChanges: false, autoSendWait: null,
   send: { running: false, phase: "idle", filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
-  lastSend: { finishedAt: null, works: null, filesAdded: null, error: null },
+  lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
 } satisfies DesktopServerStatus;
 
 let advancedValues = Object.fromEntries(PREVIEW_ADVANCED_SPECS.map(({ key, default: value }) => [key, value]));

@@ -18,7 +18,7 @@ fn library(app: &tauri::AppHandle) -> Arc<AppState> {
 /// 単独サーバーへの接続の、今の状態を返す。
 #[tauri::command]
 pub async fn server_status(app: tauri::AppHandle) -> Result<DesktopServerStatus, String> {
-    Ok(controller(&app)?.status().await)
+    Ok(controller(&app)?.status(Some(&library(&app))).await)
 }
 
 /// 携帯の登録文字列を、つないでいる単独サーバーで発行する。
@@ -82,7 +82,7 @@ pub async fn server_connect_remote(
     let server = controller(&app)?;
     let device_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "デスクトップ版".into());
     server.connect_remote(&pairing, &device_name).await?;
-    Ok(server.status().await)
+    Ok(server.status(Some(&library(&app))).await)
 }
 
 /// 単独サーバーとのつながりを解除し、手元の鍵を消す。サーバーのライブラリはそのまま残る。
@@ -92,7 +92,7 @@ pub async fn server_disconnect_remote(
 ) -> Result<DesktopServerStatus, String> {
     let server = controller(&app)?;
     server.disconnect_remote().await?;
-    Ok(server.status().await)
+    Ok(server.status(Some(&library(&app))).await)
 }
 
 /// 本棚が変わったら自動で送るかどうかを切り替える。
@@ -103,7 +103,7 @@ pub async fn server_set_auto_send(
 ) -> Result<DesktopServerStatus, String> {
     let server = controller(&app)?;
     server.set_auto_send(enabled)?;
-    Ok(server.status().await)
+    Ok(server.status(Some(&library(&app))).await)
 }
 
 /// 単独サーバーへの送信を後ろで始める。進み具合は状態で返す。
@@ -117,7 +117,7 @@ pub async fn server_send_now(app: tauri::AppHandle) -> Result<DesktopServerStatu
             log::warn!("単独サーバーへの送信に失敗しました: {error}");
         }
     });
-    Ok(server.status().await)
+    Ok(server.status(Some(&library(&app))).await)
 }
 
 /// 送信を止める。送った分はサーバーに残り、次の送信が続きから使う。
@@ -125,5 +125,5 @@ pub async fn server_send_now(app: tauri::AppHandle) -> Result<DesktopServerStatu
 pub async fn server_send_stop(app: tauri::AppHandle) -> Result<DesktopServerStatus, String> {
     let server = controller(&app)?;
     server.stop_send();
-    Ok(server.status().await)
+    Ok(server.status(Some(&library(&app))).await)
 }

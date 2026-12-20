@@ -32,8 +32,10 @@ function status(overrides: Partial<DesktopServerStatus> = {}): DesktopServerStat
     remote: null,
     connectionIssue: null,
     autoSend: false,
+    hasUnsentChanges: false,
+    autoSendWait: null,
     send: { running: false, phase: "", filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
-    lastSend: { finishedAt: null, works: null, filesAdded: null, error: null },
+    lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
     ...overrides,
   };
 }
@@ -115,9 +117,46 @@ describe("ServerSection", () => {
     api.serverSendStop.mockResolvedValue(status());
     renderSection();
     expect(await screen.findByText("送っています 50%")).toBeTruthy();
+    expect(screen.getByText("4 / 10 部分")).toBeInTheDocument();
     expect(await screen.findByText("12 作品")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "中止" }));
     await waitFor(() => expect(api.serverSendStop).toHaveBeenCalled());
+  });
+
+  it("未反映の変更があるときは送信開始の目安と前回の反映を出す", async () => {
+    api.serverStatus.mockResolvedValue({
+      ...connected(),
+      autoSend: true,
+      hasUnsentChanges: true,
+      autoSendWait: { seconds: 150, retry: false },
+      lastSend: { finishedAt: "2026-11-02T00:00:00Z", publishedAt: "2026-11-01T00:00:00Z", works: null, filesAdded: null, error: "最後の送信に失敗しました" },
+    });
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    renderSection();
+    expect(await screen.findByText("自動送信まで あと約 3 分")).toBeInTheDocument();
+    expect(screen.getByText("前回の反映")).toBeInTheDocument();
+    expect(screen.getByText("最後の送信に失敗しました")).toBeInTheDocument();
+  });
+
+  it("差分の照合と転送を別の進み具合として扱う", async () => {
+    api.serverStatus.mockResolvedValue({
+      ...connected(),
+      send: { running: true, phase: "manifest", filesTotal: 200, filesDone: 80, bytesTotal: 0, bytesDone: 0, message: null },
+    });
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    renderSection();
+    expect(await screen.findByText("サーバーにある部分と照合しています")).toBeInTheDocument();
+    expect(screen.getByText("照合済み 80 / 200 部分")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "差分の照合の進み具合" })).toHaveAttribute("aria-valuenow", "40");
+  });
+
+  it("棚が読めるようになったあとも検索が準備中なら知らせる", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      shelf: { libraryId: "0190", syncEpoch: "0191", works: "12", searchReady: false },
+    }));
+    renderSection();
+    expect(await screen.findByText("ライブラリは公開済みです。検索の準備はまだ完了していません")).toBeInTheDocument();
   });
 
   it("keeps disconnecting and revoking out of the everyday screen", async () => {
@@ -168,7 +207,8 @@ describe("ServerSection", () => {
     api.serverCheckRemoteUpdate.mockResolvedValue({});
     renderSection();
     await screen.findByText("Maple に接続しています");
-    fireEvent.click(screen.getByRole("button", { name: /更新を確認/ }));
+    expect(screen.getByText("本体の自動更新")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /本体の更新を確認/ }));
     await waitFor(() => expect(api.serverCheckRemoteUpdate).toHaveBeenCalled());
     expect(api.serverUpdateRemote).not.toHaveBeenCalled();
   });
@@ -192,7 +232,7 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockRejectedValue("サーバーに接続できません");
     renderSection();
     expect(await screen.findByText("server.example に接続できません")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /今すぐ送る/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /ライブラリを送る/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: /携帯を追加/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("switch", { name: /自動で送る/ }) as HTMLInputElement).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "もう一度確認" })).toBeTruthy();
@@ -257,7 +297,7 @@ describe("ServerSection", () => {
     api.serverSendNow.mockRejectedValue("送れませんでした");
     renderSection();
     await screen.findByText("Maple に接続しています");
-    fireEvent.click(screen.getByRole("button", { name: /今すぐ送る/ }));
+    fireEvent.click(screen.getByRole("button", { name: /ライブラリを送る/ }));
     expect(await screen.findByText("送れませんでした")).toBeTruthy();
   });
 });

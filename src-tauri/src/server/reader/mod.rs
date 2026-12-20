@@ -68,6 +68,7 @@ pub(super) struct ShelfStatus {
     library_id: Id,
     sync_epoch: Id,
     works: Decimal,
+    search_ready: bool,
 }
 
 impl Context {
@@ -139,6 +140,7 @@ impl Context {
             library_id: self.library_id,
             sync_epoch: self.sync_epoch,
             works: Decimal::new(works as u64),
+            search_ready: self.search_ready.load(Ordering::Acquire),
         })
     }
 }

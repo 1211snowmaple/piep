@@ -30,3 +30,6 @@ export const readingCharsPerMinute = () => value("readingCharsPerMinute");
 export const OPERATION_JOBS_CEILING = PREVIEW_ADVANCED_SPECS.find((spec) => spec.key === "operationJobsKept")?.max ?? 500;
 /** 処理の記録（保存・EPUB など）を残す件数。 */
 export const operationJobsKept = () => value("operationJobsKept");
+
+/** 棚の変更が止まってから自動で送るまでの分数。 */
+export const autoSendQuietMinutes = () => value("autoSendQuietMinutes");

@@ -4,6 +4,7 @@ import { modals } from "@mantine/modals";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { autoSendQuietMinutes } from "@/lib/advancedSettings";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { isNewer, relativeTime, windowLabel } from "@/lib/serverFormat";
@@ -42,12 +43,14 @@ const REGISTRATION_LOST = "登録が残っていません";
 
 /** 送信の段どりを、そのまま画面の言葉にする。 */
 const SEND_PHASE: Record<string, string> = {
-  snapshot: "準備しています",
-  manifest: "差分を確認しています",
+  pull: "携帯のお気に入りを取り込んでいます",
+  prepare: "送信の準備をしています",
+  snapshot: "ライブラリの写しを作っています",
+  manifest: "サーバーにある部分と照合しています",
   upload: "送っています",
   database: "データを送っています",
-  commit: "反映しています",
-  assemble: "サーバーで確かめています",
+  commit: "サーバーに組み立てを依頼しています",
+  assemble: "サーバーでライブラリを組み立てています",
 };
 
 type Perform = (action: () => Promise<DesktopServerStatus | void>, name?: string) => Promise<void>;
@@ -197,7 +200,7 @@ export function remoteView({ name, details, offline, registrationLost, sending, 
     };
   }
   if (!details) return { tone: "busy", headline: `${name} を確認しています`, summary: null };
-  if (sending) return { tone: "busy", headline: `${name} へ送信しています`, summary: "完了すると、携帯に反映されます。" };
+  if (sending) return { tone: "busy", headline: `${name} と同期しています`, summary: null };
   if (update && hasNewVersion(details)) {
     return {
       tone: "ok",
@@ -294,13 +297,34 @@ function ConnectedRemote(props: CardProps) {
   const applying = update?.phase.state === "applying";
   const fraction = send.bytesTotal > 0 ? Math.min(100, Math.floor((send.bytesDone / send.bytesTotal) * 100)) : 0;
   const sendTitle = send.phase === "upload" ? `送っています ${fraction}%` : send.message ?? SEND_PHASE[send.phase] ?? "送っています";
+  const checkingParts = send.phase === "manifest" && send.filesTotal > 0;
+  const transferProgress = send.phase === "upload" ? fraction
+    : checkingParts ? Math.min(100, 100 * send.filesDone / send.filesTotal) : null;
   const lastError = last.error && last.error !== connectionError ? last.error : null;
+  const publishedAt = last.publishedAt ?? (last.error ? null : last.finishedAt);
+  const wait = status.autoSendWait;
+  const showWait = wait && (status.hasUnsentChanges || wait.retry);
+  const waitTime = wait && (wait.seconds < 60 ? "あと1分以内の見込み" : `あと約 ${Math.ceil(wait.seconds / 60)} 分`);
+  let shelfProgress = data?.shelf ? "公開済み" : "サーバーの状態を確認しています";
+  if (send.running) shelfProgress = sendTitle;
+  else if (offline) shelfProgress = "サーバーに接続できません";
+  else if (data?.shelfPending) shelfProgress = data.shipment?.restarting
+    ? "再起動して新しいライブラリを公開するのを待っています"
+    : "送ったライブラリは、サーバーを再起動すると読めるようになります。";
+  else if (data?.shipment?.state === "assembling") shelfProgress = SEND_PHASE.assemble;
+  else if (showWait) shelfProgress = `${wait.retry ? "送信の再試行" : "自動送信"}まで ${waitTime}`;
+  else if (send.phase === "canceled") shelfProgress = "送信を中止しました。ライブラリを送ると再開します";
+  else if (status.hasUnsentChanges) shelfProgress = status.autoSend
+    ? "送信していない変更があります。自動送信を待っています"
+    : "送信していない変更があります。ライブラリを送ると反映されます";
+  else if (last.error) shelfProgress = "前回の送信は完了していません";
+  else if (data?.shelf === null) shelfProgress = "ライブラリの初回送信を待っています";
+  else if (data?.shelf?.searchReady === false) shelfProgress = "ライブラリは公開済みです。検索の準備はまだ完了していません";
 
   const notes = [
     data && isNewer(data.version, APP_VERSION) ? `サーバーの方が新しいバージョンです（${data.version}）。送れないときは、このアプリを更新してください。` : null,
     connectionError && !registrationLost && !connectionError.includes("接続できません") ? connectionError : null,
     lastError,
-    data?.shelfPending && !send.running ? "送ったライブラリは、サーバーを再起動すると読めるようになります。" : null,
     update?.lastError ? `更新できませんでした: ${update.lastError}` : null,
   ].filter((note): note is string => Boolean(note));
 
@@ -346,15 +370,17 @@ function ConnectedRemote(props: CardProps) {
           <Fact label="サーバー">{name}</Fact>
           <Fact label="URL"><CopyValue value={remote?.url ?? ""} label="URL をコピー">{remote?.url}</CopyValue></Fact>
           <Fact label="バージョン">{versionFact(data, offline)}</Fact>
-          <Fact label="ライブラリ">
+          <Fact label="配信中のライブラリ">
             {!data ? (offline ? "読めませんでした" : "確認しています") : data.shelf === null ? "まだ送っていません" : `${formatNumber(Number(data.shelf.works))} 作品`}
           </Fact>
-          <Fact label="前回の送信">{last.finishedAt ? `${relativeTime(last.finishedAt)}${last.error ? "・送れませんでした" : ""}` : "なし"}</Fact>
+          <Fact label="反映状況"><span role="status">{shelfProgress}</span></Fact>
+          <Fact label="前回の反映">{publishedAt ? relativeTime(publishedAt) : "記録なし"}</Fact>
           <Fact label="携帯">{data ? phonesFact(phones) : offline ? "読めませんでした" : "確認しています"}</Fact>
-          <Fact label="自動">
-            ライブラリを送る {status.autoSend ? "入" : "切"}
-            {update ? `・更新 ${update.auto ? update.window ? windowLabel(update.window) : "入" : "切"}` : ""}
-          </Fact>
+          {update && (
+            <Fact label="本体の自動更新">
+              {update.auto ? (update.window ? windowLabel(update.window) : "入") : "切"}
+            </Fact>
+          )}
         </div>
         {shelfPhones.length > 0 && (
           <Stack gap={6} mt="md" role="group" aria-label="ライブラリを読める携帯">
@@ -386,9 +412,10 @@ function ConnectedRemote(props: CardProps) {
           <div className="sv-card sv-tile">
             <span className="sv-icon"><Icons.send size={IconSize.nav} strokeWidth={1.9} aria-hidden /></span>
             <span className="sv-tile-body">
-              <span className="sv-title">{sendTitle}</span>
+              <span className="sv-title">ライブラリの同期</span>
+              {transferProgress !== null && <span className="sv-desc">{checkingParts ? "照合済み " : ""}{formatNumber(send.filesDone)} / {formatNumber(send.filesTotal)} 部分</span>}
               <span className="sv-tile-progress">
-                <Progress size="sm" value={send.phase === "upload" ? fraction : 0} style={{ flex: 1 }} aria-label="送信の進み具合" />
+                {transferProgress !== null && <Progress size="sm" value={transferProgress} style={{ flex: 1 }} aria-label={checkingParts ? "差分の照合の進み具合" : "転送の進み具合"} />}
                 <Tooltip label="送り終えた分はサーバーに残り、次回はその続きから送ります">
                   <DangerButton size="compact-xs" onClick={() => void perform(serverSendStop)}>中止</DangerButton>
                 </Tooltip>
@@ -396,12 +423,12 @@ function ConnectedRemote(props: CardProps) {
             </span>
           </div>
         ) : (
-          <Tile icon={Icons.send} title="今すぐ送る" description="変更をサーバーへ送ります" next={next === "send"} disabled={pending || offline} busy={active === "send"} onClick={() => void perform(serverSendNow, "send")} />
+          <Tile icon={Icons.send} title="ライブラリを送る" description="この PC の変更をサーバーへ送ります" next={next === "send"} disabled={pending || offline} busy={active === "send"} onClick={() => void perform(serverSendNow, "send")} />
         )}
         <Tile
           icon={Icons.updates}
-          title={applying ? "更新しています" : fresh ? `${update?.latest} に更新` : "更新を確認"}
-          description={applying || fresh ? "数十秒ほど止まります" : update === null ? "このサーバーは自分では更新しません" : "最新かどうかを確かめます"}
+          title={applying ? "本体を更新しています" : fresh ? `${update?.latest} に更新` : "本体の更新を確認"}
+          description={applying || fresh ? "数十秒ほど止まります" : update === null ? "このサーバーは自分では更新しません" : "サーバーの新しいバージョンを確認します"}
           next={next === "update"}
           disabled={pending || offline || applying || update === null}
           busy={active === "update" || applying}
@@ -413,7 +440,7 @@ function ConnectedRemote(props: CardProps) {
       <div className="sv-card sv-bar">
         <Switch
           label="自動で送る"
-          description="変更して 5 分後に送ります"
+          description={`棚の変更が止まって ${autoSendQuietMinutes()} 分後に送ります`}
           checked={status.autoSend}
           disabled={pending}
           onChange={(event) => { const enabled = event.currentTarget.checked; void perform(() => serverSetAutoSend(enabled)); }}
