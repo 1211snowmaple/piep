@@ -244,7 +244,7 @@ export interface PageRows<Row> {
   pageOrder: ReadonlyMap<number, readonly string[]>;
 }
 
-/** ページ順に並べ、重複する行は最初に載るページに置く。見つからなくなった行は末尾に残す。 */
+/** 読んだページの最新の行をページ順に並べ、重複する行は最初に載るページに置く。 */
 export function mergePageRows<Row>(
   current: PageRows<Row> | undefined,
   incoming: Row[],
@@ -270,7 +270,7 @@ export function mergePageRows<Row>(
       byId.delete(id);
     }
   }
-  return { items: [...items, ...byId.values()], pageOrder };
+  return { items, pageOrder };
 }
 
 /** 選択とジョブの状態を引き継ぎ、棚の照会による保存済み表示を更新する。 */
