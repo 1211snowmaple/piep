@@ -10,6 +10,11 @@ import type { DashboardSummary, EditorDocument, FilterFacets, ReaderDocument, Sh
 const now = new Date();
 const isoDaysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
 
+/** 見本の表紙は SVG をそのまま書き、色指定を含めて一度だけ符号化する。 */
+function demoCover(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
 /** プレビューの見本の作品。ID は棚の UUID の代わりの短い文字列（URL を短く保つ）。 */
 export const demoWorks: ShelfEntry[] = [
   {
@@ -27,7 +32,12 @@ export const demoWorks: ShelfEntry[] = [
   {
     id: "103", source: "pixiv", sourceId: "119238841", title: "星を編む人 第十二話", authorName: "遠野つむぎ", authorId: "4419281",
     contentType: "novel", tags: ["ファンタジー", "連載", "宇宙"], excerpt: "夜空に残された糸をたどり、ミナは星図の外側へ踏み出す。",
-    coverUrl: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20480%20720%27%3E%3Crect%20width%3D%27480%27%20height%3D%27720%27%20fill%3D%27%2523f5e9e4%27%2F%3E%3Ccircle%20cx%3D%27240%27%20cy%3D%27240%27%20r%3D%2796%27%20fill%3D%27%2523a8552e%27%2F%3E%3Crect%20x%3D%2780%27%20y%3D%27360%27%20width%3D%27320%27%20height%3D%27240%27%20rx%3D%2734%27%20fill%3D%27%2523a8552e%27%2F%3E%3Ctext%20x%3D%27240%27%20y%3D%27710%27%20font-size%3D%2751%27%20text-anchor%3D%27middle%27%20fill%3D%27%2523a8552e%27%3E2%3A3%3C%2Ftext%3E%3C%2Fsvg%3E", assetCount: 1, fileSizeBytes: 1_120_000, savedAt: isoDaysAgo(4), sourceCreatedAt: isoDaysAgo(5), sourceUpdatedAt: isoDaysAgo(5), currentVersion: 1, watchUpdates: true, textLength: 32640, favorite: true,
+    coverUrl: demoCover(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 720">
+      <rect width="480" height="720" fill="#f5e9e4"/>
+      <circle cx="240" cy="240" r="96" fill="#a8552e"/>
+      <rect x="80" y="360" width="320" height="240" rx="34" fill="#a8552e"/>
+      <text x="240" y="710" font-size="51" text-anchor="middle" fill="#a8552e">2:3</text>
+    </svg>`), assetCount: 1, fileSizeBytes: 1_120_000, savedAt: isoDaysAgo(4), sourceCreatedAt: isoDaysAgo(5), sourceUpdatedAt: isoDaysAgo(5), currentVersion: 1, watchUpdates: true, textLength: 32640, favorite: true,
     personId: "4419281", personName: "遠野つむぎ", seriesId: "778120", seriesTitle: "星を編む人", matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
@@ -39,13 +49,23 @@ export const demoWorks: ShelfEntry[] = [
   {
     id: "105", source: "pixiv", sourceId: "118772304", title: "灯台守の休日", authorName: "七瀬あかり", authorId: "6620117",
     contentType: "novel", tags: ["日常", "ほのぼの", "短編"], excerpt: "灯りを落とした朝、灯台守は初めて島の外を見に行く支度をした。",
-    coverUrl: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20800%20450%27%3E%3Crect%20width%3D%27800%27%20height%3D%27450%27%20fill%3D%27%2523e9f2ea%27%2F%3E%3Ccircle%20cx%3D%27400%27%20cy%3D%27150%27%20r%3D%2790%27%20fill%3D%27%25233d6349%27%2F%3E%3Crect%20x%3D%27133%27%20y%3D%27225%27%20width%3D%27533%27%20height%3D%27150%27%20rx%3D%2732%27%20fill%3D%27%25233d6349%27%2F%3E%3Ctext%20x%3D%27400%27%20y%3D%27440%27%20font-size%3D%2732%27%20text-anchor%3D%27middle%27%20fill%3D%27%25233d6349%27%3E16%3A9%3C%2Ftext%3E%3C%2Fsvg%3E", assetCount: 2, fileSizeBytes: 1_640_000, savedAt: isoDaysAgo(3), sourceCreatedAt: isoDaysAgo(11), sourceUpdatedAt: isoDaysAgo(11), currentVersion: 1, watchUpdates: true, textLength: 12980, favorite: false,
+    coverUrl: demoCover(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
+      <rect width="800" height="450" fill="#e9f2ea"/>
+      <circle cx="400" cy="150" r="90" fill="#3d6349"/>
+      <rect x="133" y="225" width="533" height="150" rx="32" fill="#3d6349"/>
+      <text x="400" y="440" font-size="32" text-anchor="middle" fill="#3d6349">16:9</text>
+    </svg>`), assetCount: 2, fileSizeBytes: 1_640_000, savedAt: isoDaysAgo(3), sourceCreatedAt: isoDaysAgo(11), sourceUpdatedAt: isoDaysAgo(11), currentVersion: 1, watchUpdates: true, textLength: 12980, favorite: false,
     personId: "6620117", personName: "七瀬あかり", seriesId: null, seriesTitle: null, matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
     id: "106", source: "pixiv", sourceId: "119104552", title: "星を編む人 第十一話", authorName: "遠野つむぎ", authorId: "4419281",
     contentType: "novel", tags: ["ファンタジー", "連載", "宇宙"], excerpt: "観測塔に残されたのは、誰も読めない一枚の星図だけだった。",
-    coverUrl: "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20600%20900%27%3E%3Crect%20width%3D%27600%27%20height%3D%27900%27%20fill%3D%27%2523eef0f6%27%2F%3E%3Ccircle%20cx%3D%27300%27%20cy%3D%27300%27%20r%3D%27120%27%20fill%3D%27%252340506e%27%2F%3E%3Crect%20x%3D%27100%27%20y%3D%27450%27%20width%3D%27400%27%20height%3D%27300%27%20rx%3D%2742%27%20fill%3D%27%252340506e%27%2F%3E%3Ctext%20x%3D%27300%27%20y%3D%27890%27%20font-size%3D%2764%27%20text-anchor%3D%27middle%27%20fill%3D%27%252340506e%27%3E2%3A3%3C%2Ftext%3E%3C%2Fsvg%3E", assetCount: 1, fileSizeBytes: 1_080_000, savedAt: isoDaysAgo(5), sourceCreatedAt: isoDaysAgo(19), sourceUpdatedAt: isoDaysAgo(19), currentVersion: 2, watchUpdates: true, textLength: 30110, favorite: false,
+    coverUrl: demoCover(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900">
+      <rect width="600" height="900" fill="#eef0f6"/>
+      <circle cx="300" cy="300" r="120" fill="#40506e"/>
+      <rect x="100" y="450" width="400" height="300" rx="42" fill="#40506e"/>
+      <text x="300" y="890" font-size="64" text-anchor="middle" fill="#40506e">2:3</text>
+    </svg>`), assetCount: 1, fileSizeBytes: 1_080_000, savedAt: isoDaysAgo(5), sourceCreatedAt: isoDaysAgo(19), sourceUpdatedAt: isoDaysAgo(19), currentVersion: 2, watchUpdates: true, textLength: 30110, favorite: false,
     personId: "4419281", personName: "遠野つむぎ", seriesId: "778120", seriesTitle: "星を編む人", matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
