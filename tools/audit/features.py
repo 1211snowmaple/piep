@@ -37,7 +37,7 @@ def ipc_commands() -> list[tuple[str, str, str]]:
         if not f.endswith(".rs"):
             continue
         text = read(f)
-        for m in re.finditer(r"#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*(?://[^\n]*\s*)?)*pub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+(\w+)", text):
+        for m in re.finditer(r"#\[tauri::command[^\]]*\]\s*(?:(?:#\[[^\]]*\]|//[^\n]*)\s*)*pub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+(\w+)", text):
             defs.setdefault(m.group(1), f"{f}:{text.count(chr(10), 0, m.start()) + 1}")
     return [("IPC", n.split("::")[-1], defs.get(n.split("::")[-1], n)) for n in names]
 
