@@ -567,6 +567,40 @@ describe("ReaderPage library works", () => {
       expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
     });
 
+    it("removes a position written on a later page after returning to the start", async () => {
+      api.shelfContent.mockImplementation(async (_work: string, _snapshot: string | null, page: number) => ({
+        page, pageCount: 2, html: `<p>${page === 0 ? "今の本文" : "次のページ"}</p>`, totalPlainTextChars: 9, sourcePageStarts: [0, 1],
+      }));
+      api.shelfSetReadingPosition.mockResolvedValue("2");
+      const { view, viewport } = await openViewport();
+      fireEvent.click(screen.getByRole("button", { name: "次のページを読む" }));
+      expect(await screen.findByText("次のページ")).toBeInTheDocument();
+      await scrollTo(viewport, 300);
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 2, expect.any(Number), false, expect.any(String)));
+      fireEvent.click(screen.getByRole("button", { name: "1" }));
+      expect(await screen.findByText("今の本文")).toBeInTheDocument();
+      await scrollTo(viewport, 200);
+      await scrollTo(viewport, 0);
+      view.unmount();
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, false, expect.any(String)));
+    });
+
+    it("starts from the beginning when another device removed the position", async () => {
+      writeReadingPosition(WORK, null, { page: 1, top: 350 });
+      api.shelfReadingPosition.mockResolvedValue({ generation: "2", position: null, clearedAt: Date.now() + 60_000 });
+      const { view, viewport } = await openViewport();
+      await waitFor(() => expect(viewport.scrollTop).toBe(0));
+      view.unmount();
+      expect(api.shelfSetReadingPosition).not.toHaveBeenCalled();
+    });
+
+    it("leaves the shelf position alone while reading an older version", async () => {
+      const view = renderReader(`#/reader/${WORK}?version=1`);
+      await waitFor(() => expect(api.shelfContent).toHaveBeenCalledWith(WORK, FIRST, 0));
+      view.unmount();
+      expect(api.shelfReadingPosition).not.toHaveBeenCalled();
+    });
+
     it("keeps a finished work finished when it is reopened and closed at the start", async () => {
       api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 1, finished: true, mine: true, updatedAt: 1 } });
       api.shelfSetReadingPosition.mockResolvedValueOnce("2");

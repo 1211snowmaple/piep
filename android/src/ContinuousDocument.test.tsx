@@ -1,6 +1,6 @@
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { ContinuousDocument } from "./ContinuousDocument";
+import { ContinuousDocument, type ContinuousTarget } from "./ContinuousDocument";
 
 vi.mock("./readerDocument", () => ({ fillDocumentImages: async () => {} }));
 
@@ -10,6 +10,25 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("目次で移った先は、動かさなくても残し、記録から戻した位置は残さない", async () => {
+  const viewport = document.createElement("div");
+  const onCommit = vi.fn();
+  const element = (target: ContinuousTarget | null) => <ContinuousDocument
+    viewportRef={{ current: viewport }}
+    load={async (page) => ({ page: { page, pageCount: 2, html: "", totalPlainTextChars: 2, sourcePageStarts: [0, 1] }, html: `<p>Page ${page}</p>`, generation: "A" })}
+    imageSource={() => ""} isSnapshotChange={() => false} onSnapshotChanged={() => {}}
+    start={() => ({ page: 0, top: 0, restored: true, nonce: 0 })} target={target} typeKey="fixture" header={null}
+    onInfo={() => {}} onPosition={() => {}} onCommit={onCommit} onLink={() => {}}
+    onStartRejected={() => false} flushRef={{ current: null }}
+  />;
+  const view = render(element(null));
+  await waitFor(() => expect(view.container.textContent).toContain("Page 0"));
+  await new Promise((done) => setTimeout(done, 450));
+  onCommit.mockClear();
+  view.rerender(element({ page: 0, heading: 0, nonce: 1 }));
+  await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
+});
 
 it.each([false, true])("保存世代が変わった次の本文を混ぜない（世代変更=%s）", async (changed) => {
   const viewport = document.createElement("div");

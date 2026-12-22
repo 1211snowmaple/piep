@@ -114,6 +114,21 @@ describe("端末の読書の記録", () => {
     expect(await store.loadShelf(true)).toHaveLength(0);
   });
 
+  it("読み終えた作品は続きから開かず、ほかの端末での消去を印に写す", async () => {
+    const store = await fresh();
+    store.setReadingScope(scope);
+    await store.loadLocalReading(work);
+    store.adoptLocalPosition(work, position, 1_000);
+    expect(store.hasLocalPosition(work)).toBe(true);
+    store.rememberReading(work, 1, true);
+    expect(store.localFinished(work)).toBe(true);
+    expect(store.hasLocalPosition(work)).toBe(false);
+    store.adoptLocalPosition(work, { ...position, page: 0, top: 0, ratio: 0 }, 2_000, "cleared");
+    expect(store.localFinished(work)).toBe(false);
+    expect(await store.loadShelf()).toEqual([]);
+    expect(await store.loadShelf(true)).toEqual([]);
+  });
+
   it("書いた位置は SQLite に残り、開き直しても同じ位置を返す", async () => {
     let store = await fresh();
     await store.loadLocalReading(work);
