@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail } from "@shared/mobileApi";
-import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
+import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail } from "@shared/mobileApi";
+import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
 
 export type ShelfScope = NonNullable<PcConnectionStatus["shelf"]>["scope"];
 
@@ -110,6 +110,13 @@ export async function listShelfCollections(library: ShelfScope): Promise<PcColle
 export async function shelfWorkCollections(library: ShelfScope, work: string): Promise<PcCollection[]> {
   const items = await invoke<MobileCollection[]>("pc_work_collections", { library, work });
   return items.map((collection) => shelfCollection(collection, library));
+}
+
+/** 読む順のある並びの中での位置と、前後の作品。 */
+export async function shelfWorkNeighbors(library: ShelfScope, work: string): Promise<PcReadingOrder[]> {
+  const items = await invoke<MobileReadingOrder[]>("pc_work_neighbors", { library, work });
+  const place = (found: MobileWork | null) => found && shelfWork(found, library);
+  return items.map((order) => ({ ...order, previous: place(order.previous), next: place(order.next) }));
 }
 
 /** コレクションの画面。`collection` は棚の UUID。 */

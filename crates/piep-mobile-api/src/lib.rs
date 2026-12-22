@@ -296,6 +296,18 @@ pub struct MobileCollectionMember {
     pub work: Option<MobileWork>,
 }
 
+/// 読む順のある並び（シリーズか、読む順ありのコレクション）の中での位置と、前後の作品。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileReadingOrder {
+    pub title: String,
+    /// 1 から。棚にある作品だけで数える。
+    pub position: i64,
+    pub total: i64,
+    pub previous: Option<MobileWork>,
+    pub next: Option<MobileWork>,
+}
+
 /// 棚のコレクションの一覧の一ページ。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

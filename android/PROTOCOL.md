@@ -52,6 +52,7 @@
 | `PUT …/works/{work}/reading` | 読書位置を書く（下の「書く口」） |
 | `GET …/reading?cursor&limit` | 利用者の読書位置。初めは全部、そのあとは変わった分（既定 200・上限 500） |
 | `GET …/works/{work}/collections` | 作品の入ったコレクションと、その中の位置 |
+| `GET …/works/{work}/neighbors` | シリーズと読む順ありのコレクションの中での位置（棚にある作品で数える）と、前後の作品。並びが無ければ空 |
 | `GET …/{people\|series}?text&offset&limit&sort&order` | 作者・シリーズの一覧。並べる鍵と向きはデスクトップ版と同じ語彙、続きは `nextOffset` |
 | `GET …/{people\|series}/detail?provider&key` | 作者・シリーズの画面の頭：説明・リンク・タグ・シリーズの数・コレクション |
 | `GET …/people/series?provider&key&text&sort&order&cursor&limit` | 作者の作品が属するシリーズ |

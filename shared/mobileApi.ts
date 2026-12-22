@@ -235,6 +235,16 @@ export interface MobileCollectionMember {
   work: MobileWork | null;
 }
 
+/** 読む順のある並び（シリーズか、読む順ありのコレクション）の中での位置と、前後の作品。 */
+export interface MobileReadingOrder {
+  title: string;
+  /** 1 から。棚にある作品だけで数える。 */
+  position: number;
+  total: number;
+  previous: MobileWork | null;
+  next: MobileWork | null;
+}
+
 /** 棚のコレクションの一覧の一ページ。 */
 export interface MobileCollectionPage {
   items: MobileCollection[];

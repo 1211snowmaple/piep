@@ -1845,6 +1845,29 @@ async fn people_series_and_collections_come_from_the_shelf() {
         .await;
     assert!(none.is_empty());
 
+    // 前後の作品。読む順のある並びだけを、棚にある作品の位置で返す。お気に入りは利用者ごと。
+    let route = format!("/works/{}/neighbors", works["w2"]);
+    let orders: Vec<piep_mobile_api::MobileReadingOrder> = server.read(&route, "fixture").await;
+    assert_eq!(orders.len(), 2, "シリーズとコレクション。作者は入れない");
+    for order in &orders {
+        assert_eq!(order.total, 2);
+        assert_eq!(order.previous.is_some(), order.position == 2);
+        assert_eq!(order.next.is_some(), order.position == 1);
+    }
+    let from_collection = &orders[0];
+    let next = from_collection.next.as_ref().unwrap();
+    assert_eq!(
+        (from_collection.position, next.id.clone()),
+        (1, works["w1"].to_string())
+    );
+    assert!(next.favorite);
+    let other: Vec<piep_mobile_api::MobileReadingOrder> = server.read(&route, "second").await;
+    assert!(!other[0].next.as_ref().unwrap().favorite);
+    let alone: Vec<piep_mobile_api::MobileReadingOrder> = server
+        .read(&format!("/works/{}/neighbors", works["w3"]), "fixture")
+        .await;
+    assert!(alone.is_empty());
+
     // 棚に無いもの・知らない条件は断る。
     for (rest, status) in [
         (

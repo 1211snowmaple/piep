@@ -10,8 +10,8 @@ use piep_library_protocol::{
 use piep_mobile_api::{
     MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail,
     MobileEntityPage, MobileEntitySeriesPage, MobileFavorite, MobileFavoriteUpdate,
-    MobileSearchSuggestions, MobileWork, MobileWorkDetail, MobileWorkPage, MutationConflict,
-    ReaderError, ReaderErrorCode as ErrorCode,
+    MobileReadingOrder, MobileSearchSuggestions, MobileWork, MobileWorkDetail, MobileWorkPage,
+    MutationConflict, ReaderError, ReaderErrorCode as ErrorCode,
 };
 use piep_storage::Fingerprint;
 use reqwest::{Response, StatusCode, header::HeaderMap};
@@ -795,6 +795,32 @@ pub(super) async fn work_collections(
     read(state, library, &endpoint, |bytes| {
         let items: Vec<MobileCollection> = parse_json(bytes)?;
         if !valid_collections(&items) {
+            return Err(ClientError::protocol());
+        }
+        Ok(items)
+    })
+    .await
+}
+
+/// 読む順のある並びの中での位置と、前後の作品を棚から引く。
+#[tauri::command]
+pub async fn pc_work_neighbors(
+    state: State<'_, PcClientState>,
+    library: ShelfScope,
+    work: Id,
+) -> Result<Vec<MobileReadingOrder>, ClientError> {
+    let endpoint = format!(
+        "/api/libraries/{}/works/{}/neighbors",
+        library.library_id.get(),
+        work.get()
+    );
+    read(&state, library, &endpoint, |bytes| {
+        let items: Vec<MobileReadingOrder> = parse_json(bytes)?;
+        if items
+            .iter()
+            .flat_map(|order| order.previous.iter().chain(&order.next))
+            .any(|work| !valid_shelf_work(work))
+        {
             return Err(ClientError::protocol());
         }
         Ok(items)

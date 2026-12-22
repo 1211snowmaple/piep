@@ -335,6 +335,10 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-collections { display: flex; flex-wrap: wrap; gap: 6px; }
 .detail-collections > * { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 5px 10px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-small); text-align: left; }
 .detail-collections > button:active { background: var(--piep-active); color: var(--piep-active-text); }
+.detail-neighbors { display: grid; gap: 6px; }
+.detail-neighbors button { display: grid; gap: 2px; width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); overflow-wrap: anywhere; text-align: start; }
+.detail-neighbors small { color: var(--piep-muted); font-size: var(--fs-small); }
+.detail-neighbors button:active { background: var(--piep-active); color: var(--piep-active-text); }
 /* 操作の列は右に寄せる。いちばん右が読む。説明の一言は左に置き、操作を押し出さない。 */
 .detail-actions { flex: none; display: grid; gap: 6px; padding: 10px 16px calc(10px + var(--piep-safe-bottom)); border-top: 1px solid var(--piep-line); background: var(--piep-surface); }
 .detail-actions-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
