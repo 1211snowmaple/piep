@@ -141,7 +141,7 @@ function App() {
     // 画面に戻ったら確かめ直す。つないだままでも、サーバー側で棚へ切り替わったことに気づける。
     refetchOnWindowFocus: true,
     retry: false,
-    refetchInterval: (query) => query.state.data?.reachable ? false : 15_000,
+    refetchInterval: (query) => onlineWork || !query.state.data?.reachable ? 15_000 : false,
   });
   const pcConnection = statusQuery.data ?? null;
   // 本文を棚から読めるかは、接続の状態が決める。読む画面が開く前に揃える。

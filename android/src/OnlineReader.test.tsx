@@ -1,13 +1,13 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { OnlineReader } from "./OnlineReader";
 import type { PcConnectionStatus, PcWork } from "./pcApi";
 import { defaultReaderBehavior } from "./readerPrefs";
 import { adoptShelf } from "./shelf";
 
-const api = vi.hoisted(() => ({ invoke: vi.fn() }));
+const api = vi.hoisted(() => ({ invoke: vi.fn(), openEntity: vi.fn(), openTag: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke, isTauri: () => true }));
-vi.mock("./appHistory", () => ({ useAppNavigation: () => ({}) }));
+vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true, openEntity: api.openEntity, openTag: api.openTag }) }));
 vi.mock("./FavoriteButton", () => ({ WorkFavoriteButton: () => null }));
 vi.mock("./readingSync", () => ({
   refreshReading: async () => {},
@@ -18,6 +18,55 @@ vi.mock("./readingSync", () => ({
 afterEach(() => {
   cleanup();
   adoptShelf(null);
+  vi.unstubAllGlobals();
+});
+
+it("同じ棚の切り替えでは開いた版のまま次のページへ進み、末尾から次に読む作品を探せる", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const scope = { libraryId: "library", subjectId: "reader", syncEpoch: "before", connectionGeneration: 1 };
+  const nextScope = { ...scope, syncEpoch: "after" };
+  const connect = (current: typeof scope) => adoptShelf({ reachable: true, shelf: { scope: current, readerBundle: true } } as PcConnectionStatus);
+  connect(scope);
+  const work: PcWork = {
+    id: "series-work", source: "pixiv", sourceId: "43", snapshotId: "saved", editId: null, title: "作品", readingScope: scope,
+    authorName: "作者", authorId: "7", contentType: "novel", tags: ["冒険"], excerpt: null, textLength: 10, assetCount: 0,
+    hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1",
+    seriesTitle: "連載", seriesId: "3", sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
+  };
+  let unavailable = false;
+  api.invoke.mockClear().mockImplementation(async (command: string, args: { scope?: typeof scope; page?: number }) => {
+    if (command === "pc_work") return { work, people: [], series: [], versions: [] };
+    if (command === "pc_open") {
+      if (unavailable) throw new Error("版がありません");
+      return { key: args.scope?.syncEpoch, entityId: work.id, view: { kind: "snapshot", id: "saved" }, pageCount: 2, sourcePageStarts: [0, 1], totalPlainTextChars: 10, outline: [] };
+    }
+    if (command === "pc_page") return { page: args.page, pageCount: 2, html: `<p>本文 ${args.page}</p>` };
+    if (command === "reading_local_put") return null;
+    throw new Error(command);
+  });
+  const reader = <OnlineReader work={work} type={{ fontSize: 16, lineHeight: 1.8, readerWidth: 600, fontFamily: "sans", readerTheme: "white" }} behavior={defaultReaderBehavior} onBack={() => {}} onTypeChange={() => {}} onBehaviorChange={() => {}} />;
+  const { rerender } = render(reader);
+  await screen.findByText("本文 0");
+  expect(screen.queryByRole("region", { name: "次に読む作品を探す" })).toBeNull();
+  connect(nextScope);
+  rerender(reader);
+  expect(screen.getByText("本文 0")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "次のページ" }));
+  await screen.findByText("本文 1");
+  expect(api.invoke).toHaveBeenCalledWith("pc_open", { scope: nextScope, work: work.id, view: { kind: "snapshot", id: work.snapshotId } });
+  expect(api.invoke).toHaveBeenCalledWith("pc_page", { key: "after", page: 1 });
+  expect(api.invoke.mock.calls.filter(([command]) => command === "pc_work")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "シリーズの作品" }));
+  fireEvent.click(screen.getByRole("button", { name: "同じ作者の作品" }));
+  fireEvent.click(screen.getByRole("button", { name: "同じタグ「冒険」" }));
+  expect(api.openEntity).toHaveBeenCalledWith("series", "pixiv", "3", "連載");
+  expect(api.openEntity).toHaveBeenCalledWith("person", "pixiv", "7", "作者");
+  expect(api.openTag).toHaveBeenCalledWith("冒険");
+  unavailable = true;
+  connect({ ...nextScope, syncEpoch: "removed" });
+  fireEvent.click(screen.getByRole("button", { name: "前のページ" }));
+  await screen.findByRole("button", { name: "最新版を確認" });
+  expect(screen.getByText("本文 1")).toBeTruthy();
 });
 
 it("作品情報で版を確定してから本文を開き、食い違ったら情報から取り直す", async () => {
@@ -58,7 +107,7 @@ it("作品情報で版を確定してから本文を開き、食い違ったら�
     ["pc_open", { scope, work: work.id, view: { kind: "snapshot", id: "newest" } }],
     ["pc_page", { key: "newest", page: 0 }],
   ]);
-  expect(calls.filter(([command]) => command === "reading_local_put")).toEqual([
+  await waitFor(() => expect(calls.filter(([command]) => command === "reading_local_put")).toEqual([
     ["reading_local_put", { reading: expect.objectContaining({ snapshotId: "newest", editId: null }) }],
-  ]);
+  ]));
 });
