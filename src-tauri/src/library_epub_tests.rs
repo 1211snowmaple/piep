@@ -241,3 +241,18 @@ fn the_queue_sends_work_ids_and_refuses_numbers() {
     );
     assert!(serde_json::from_value::<Vec<EpubWork>>(json!([7])).is_err());
 }
+
+#[test]
+fn different_files_with_one_name_are_both_written_and_the_same_file_only_once() {
+    let mut taken = std::collections::HashMap::new();
+    let (first, second) = (Fingerprint::of(b"1"), Fingerprint::of(b"2"));
+    let mut name = |dir: &str, name: &str, file| unique_name(&mut taken, dir, name, file);
+    assert_eq!(name("files", "話.pdf", first).as_deref(), Some("話.pdf"));
+    assert_eq!(name("files", "話.pdf", first), None);
+    assert_eq!(
+        name("files", "話.PDF", second).as_deref(),
+        Some("話 (2).PDF")
+    );
+    assert_eq!(name("files", "話.pdf", second), None);
+    assert_eq!(name("cover", "話.pdf", second).as_deref(), Some("話.pdf"));
+}

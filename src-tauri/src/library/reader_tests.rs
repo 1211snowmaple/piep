@@ -427,3 +427,55 @@ fn reference_parsing_keeps_repeated_ids_article_arrays_and_invalid_pixiv_notatio
         Err(Error::Unsupported(_))
     ));
 }
+
+/// 保存済みの対応表は、この指紋で読めるかを決める。欄や名前を変えて値が変わったら、
+/// 保存済みの全部の版が読めなくなるので、書式の名前を上げて移し替えること。
+#[test]
+fn the_binding_fingerprint_is_pinned() {
+    let id = |tail: u32| {
+        LibraryId::parse_str(&format!("01890a5d-ac96-774b-bcce-b302{tail:08x}")).unwrap()
+    };
+    let references = [
+        (
+            BodyAssetReference::PixivUploaded {
+                image_id: "1".into(),
+            },
+            None,
+        ),
+        (
+            BodyAssetReference::PixivIllustration {
+                illustration_id: "2".into(),
+                page: 1,
+            },
+            Some(ResourceReference::Media {
+                slot: "picture".into(),
+            }),
+        ),
+        (BodyAssetReference::ArticleImage { key: "3".into() }, None),
+        (
+            BodyAssetReference::ArticleFile { key: "4".into() },
+            Some(ResourceReference::File {
+                slot: "document".into(),
+            }),
+        ),
+        (BodyAssetReference::ArticleImageAt { index: 5 }, None),
+        (BodyAssetReference::ArticleFileAt { index: 6 }, None),
+    ];
+    let header = Header {
+        manifest: Fingerprint::of(b"manifest"),
+        body: Fingerprint::of(b"body"),
+        format: BodyFormat::PixivText,
+        metadata: BTreeMap::new(),
+    };
+    let bindings = references
+        .into_iter()
+        .map(|(reference, resource)| ReaderBinding {
+            reference,
+            resource,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        hash(id(1), id(2), &header, &bindings).unwrap().to_string(),
+        "dda24422ca965fa591e603e38b6b5f545f69612a7a09bfe34b661ed24d86b262"
+    );
+}

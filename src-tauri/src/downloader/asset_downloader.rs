@@ -1005,8 +1005,15 @@ pub(crate) async fn download_and_link_assets(
     Ok(())
 }
 
+/// やり直せば通りうる失敗か。送信できなかったときと、本体が途中で切れたとき。
 fn retryable_asset_error(error: &str) -> bool {
-    error.starts_with("Network error:")
+    [
+        "Network error:",
+        "Streaming chunk error:",
+        "Remote asset was truncated:",
+    ]
+    .iter()
+    .any(|kind| error.starts_with(kind))
 }
 
 /// 取得先は署名付きの URL のことがあるので、通信エラーの文字列は種類だけに絞る。
@@ -1170,6 +1177,9 @@ mod tests {
         assert!(!retryable_asset_error("HTTP 429 Too Many Requests"));
         assert!(!retryable_asset_error("HTTP 503 Service Unavailable"));
         assert!(retryable_asset_error("Network error: connection reset"));
+        assert!(retryable_asset_error(
+            "Remote asset was truncated: 1 of 2 bytes arrived"
+        ));
     }
 
     #[test]
