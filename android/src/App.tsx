@@ -24,6 +24,7 @@ import { flushLocalReading, localReadingKey, setReadingScope } from "./localRead
 import { useLocalReadingsReady } from "./recentReading";
 import { statusQueryKey } from "./workList";
 import { forgetFavoriteChanges, useFavoriteNotice } from "./favorites";
+import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
 import { handleReaderKeyboard } from "./readerKeyboard";
@@ -159,8 +160,8 @@ function App() {
   const shownServer = useRef(serverUrl);
   const shownScope = useRef<ReadingScope | null>(null);
   useEffect(() => {
-    setReadingScope(shelfScope);
     if (serverUrl === undefined) return;
+    setReadingScope(readingScopeFor(statusQuery.data ?? null, shelfScope));
     const previous = shownServer.current;
     const serverChanged = previous !== undefined && previous !== serverUrl;
     const readerChanged = shownScope.current && shelfScope && !sameReadingScope(shownScope.current, shelfScope);
@@ -172,7 +173,7 @@ function App() {
     restart();
     const fromServer = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== statusQueryKey[0] && query.queryKey[0] !== "offline-works";
     void queryClient.cancelQueries({ predicate: fromServer }).then(() => queryClient.resetQueries({ predicate: fromServer }));
-  }, [serverUrl, shelfScope, queryClient, restart]);
+  }, [serverUrl, shelfScope, statusQuery.data, queryClient, restart]);
   const [appUpdate, setAppUpdate] = useAppUpdate();
   const [page, setPage] = useState(() => storedNumber(positionKey, 0, 0, preview.pages.length - 1));
   // 選んだときだけ保存する。保存しておかなければ、既定を変えたときにそのまま効く。
