@@ -31,6 +31,7 @@ function settings(overrides: Partial<AssistSettings>): AssistSettings {
 describe("assist settings safety", () => {
   it("does not treat a wildcard bind address as a local destination", () => {
     expect(isLocalAssistUrl("http://127.0.0.1:1234/v1")).toBe(true);
+    expect(isLocalAssistUrl("http://[::1]:1234/v1")).toBe(true);
     expect(isLocalAssistUrl("http://0.0.0.0:1234/v1")).toBe(false);
   });
   it("validates classification criteria and sends them only to tagging", () => {

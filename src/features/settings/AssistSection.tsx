@@ -116,7 +116,8 @@ export function AssistSection() {
         // だけで索引の作り直しが始まり、棚の書き込み権を取り、アクティビティに
         // 身に覚えのない行が並んでいた。
         const wasEnabled = semanticStatusQuery.data?.semanticEnabled;
-        if (semanticEnabled !== wasEnabled) {
+        // 今の状態がまだ届いていないときは触らない。初期値の「切」で、使っている索引を消してしまう。
+        if (wasEnabled !== undefined && semanticEnabled !== wasEnabled) {
           try {
             if (semanticEnabled) await startSearchRebuildIndex({ includeSemantic: true });
             else await setSemanticSearchEnabled(false);

@@ -181,7 +181,7 @@ export function normalizeAssistBaseUrl(raw: string): string | null {
 export function isLocalAssistUrl(raw: string): boolean {
   try {
     const host = new URL(raw.trim()).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
   } catch {
     return false;
   }
