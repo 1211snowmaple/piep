@@ -39,7 +39,6 @@ function describeResult(snapshot: UpdateJobSnapshot | UpdateJobSummary): string 
  * 開始できなかった回を再試行できるよう、実行時刻は開始が受け付けられた後に記録する。
  */
 export function useUpdateScheduler(enabled = isTauriRuntime()) {
-  const startupDone = useRef(false);
   const running = useRef(false);
 
   useEffect(() => {
@@ -107,7 +106,6 @@ export function useUpdateScheduler(enabled = isTauriRuntime()) {
     };
 
     const startupTimer = window.setTimeout(() => {
-      startupDone.current = true;
       void tick(true);
     }, STARTUP_DELAY_MS);
     const interval = window.setInterval(() => void tick(false), TICK_MS);

@@ -38,22 +38,22 @@ fn canonical_reimport_directory(path: &Path, root: &Path) -> Result<PathBuf, Str
 
 fn canonical_reimport_json(path: &Path, version_root: &Path) -> Result<PathBuf, String> {
     let metadata = std::fs::symlink_metadata(path)
-        .map_err(|error| format!("Reimport JSON metadata failed: {error}"))?;
+        .map_err(|error| format!("取り込む JSON を確認できません: {error}"))?;
     if asset_path_is_link(&metadata) || !metadata.file_type().is_file() {
-        return Err("Reimport JSON must be a real regular file, not a link".to_string());
+        return Err("取り込む JSON が通常のファイルではありません".to_string());
     }
     if metadata.len() > MAX_BACKUP_METADATA_BYTES {
         return Err(format!(
-            "Reimport JSON is too large: {} bytes (limit {})",
+            "取り込む JSON が大きすぎます（{} バイト、上限 {}）",
             metadata.len(),
             MAX_BACKUP_METADATA_BYTES
         ));
     }
     let canonical = path
         .canonicalize()
-        .map_err(|error| format!("Reimport JSON resolution failed: {error}"))?;
+        .map_err(|error| format!("取り込む JSON の場所を確認できません: {error}"))?;
     if !canonical.starts_with(version_root) {
-        return Err("Reimport JSON escapes its version directory".to_string());
+        return Err("取り込む JSON が作品のフォルダーの外にあります".to_string());
     }
     Ok(canonical)
 }

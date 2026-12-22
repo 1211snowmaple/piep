@@ -37,12 +37,9 @@ export function activeShelf(pathname: string, params: URLSearchParams): LibraryS
   if (params.has("favorite") && params.get("favorite") !== "1") return null;
   if (params.has("shelf") && params.get("shelf") !== "reading") return null;
   const favorite = params.get("favorite") === "1";
-  const watch = params.get("watch");
   const shelf = params.get("shelf");
   const revised = params.get("revised") === "1" || params.get("revision") === "revised";
-  if (shelf === "reading") return favorite || watch || revised ? null : "reading";
-  if (revised) return favorite || watch ? null : "revised";
-  if (favorite) return watch ? null : "favorite";
-  if (!watch) return "all";
-  return null;
+  if (shelf === "reading") return favorite || revised ? null : "reading";
+  if (revised) return favorite ? null : "revised";
+  return favorite ? "favorite" : "all";
 }

@@ -64,6 +64,16 @@ pub(super) fn targets(
     kind: Option<&str>,
     enabled: bool,
 ) -> Result<Vec<UpdateTarget>, String> {
+    select(library, |t| {
+        (!enabled || t.enabled) && kind.is_none_or(|k| k.is_empty() || k == "all" || k == t.kind)
+    })
+}
+
+/// 監視対象のうち `keep` が選んだ物。アイコンは選んだ物の分だけ棚から引く。
+fn select(
+    library: &Library,
+    keep: impl Fn(&crate::library::WatchTarget) -> bool,
+) -> Result<Vec<UpdateTarget>, String> {
     for _ in 0..3 {
         let generation = library.watch_generation().map_err(|e| e.to_string())?;
         let saved = library.watch_targets().map_err(|e| e.to_string())?;
@@ -72,10 +82,7 @@ pub(super) fn targets(
         }
         return saved
             .into_iter()
-            .filter(|t| {
-                (!enabled || t.enabled)
-                    && kind.is_none_or(|k| k.is_empty() || k == "all" || k == t.kind)
-            })
+            .filter(&keep)
             .map(|target| {
                 let icon_path = icon(library, &target)?;
                 Ok(UpdateTarget {
@@ -109,9 +116,11 @@ pub(super) fn find(
     source: &str,
     key: &str,
 ) -> Result<Option<UpdateTarget>, String> {
-    Ok(targets(library, Some(kind), false)?
-        .into_iter()
-        .find(|t| t.source == source && t.source_key == key))
+    Ok(select(library, |t| {
+        t.kind == kind && t.provider == source && t.key == key
+    })?
+    .into_iter()
+    .next())
 }
 
 pub(super) fn groups(library: &Library) -> Result<Vec<WatchGroup>, String> {

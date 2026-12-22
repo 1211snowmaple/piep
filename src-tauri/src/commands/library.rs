@@ -341,7 +341,7 @@ fn spawn_shelf_index_job(
 pub async fn search_cancel_rebuild_index(job_id: String) -> Result<(), String> {
     let jobs = SEARCH_REBUILD_JOBS.lock().map_err(|e| e.to_string())?;
     let Some(cancel) = jobs.get(&job_id) else {
-        return Err("Search rebuild job not found".to_string());
+        return Err("索引の作り直しは、もう動いていません".to_string());
     };
     cancel.store(true, Ordering::Relaxed);
     Ok(())
@@ -545,10 +545,10 @@ pub async fn generate_collection_suggestion(
             })
             .collect::<Result<Vec<_>, String>>()?;
         if seeds.is_empty() {
-            return Err("At least one seed work is required".to_string());
+            return Err("もとにする作品を1件以上選んでください".to_string());
         }
         if seeds.len() > 20 {
-            return Err("A suggestion can use at most 20 seed works".to_string());
+            return Err("もとにする作品は20件までです".to_string());
         }
         library.seed_collection_suggestion(&seeds, request.limit)
     })

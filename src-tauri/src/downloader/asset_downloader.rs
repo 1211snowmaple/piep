@@ -156,15 +156,15 @@ pub(crate) fn validate_asset_file(
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|error| format!("Failed to inspect asset file: {error}"))?;
     if metadata.file_type().is_symlink() || !metadata.file_type().is_file() {
-        return Err("Asset path is not a regular file".to_string());
+        return Err("画像・添付が通常のファイルではありません".to_string());
     }
     let bytes = metadata.len();
     if bytes == 0 {
-        return Err("Asset file is empty".to_string());
+        return Err("画像・添付のファイルが空です".to_string());
     }
     if bytes > max_bytes {
         return Err(format!(
-            "Asset file is too large: {bytes} bytes (limit {max_bytes})"
+            "画像・添付が大きすぎます（{bytes} バイト、上限 {max_bytes}）"
         ));
     }
 
@@ -178,11 +178,9 @@ pub(crate) fn validate_asset_file(
             .map_err(|error| format!("Asset image header is invalid: {error}"))?;
         let pixels = u64::from(width)
             .checked_mul(u64::from(height))
-            .ok_or_else(|| "Asset image dimensions overflow".to_string())?;
+            .ok_or_else(|| "画像の寸法が大きすぎます".to_string())?;
         if width == 0 || height == 0 || pixels > MAX_ASSET_IMAGE_PIXELS {
-            return Err(format!(
-                "Asset image dimensions are unsafe: {width}x{height}"
-            ));
+            return Err(format!("画像の寸法が大きすぎます（{width}x{height}）"));
         }
     }
 
@@ -224,7 +222,7 @@ impl Drop for PendingAssetFile {
 async fn create_unique_part_file(destination: &Path) -> Result<PendingAssetFile, String> {
     let parent = destination
         .parent()
-        .ok_or_else(|| "Asset destination has no parent directory".to_string())?;
+        .ok_or_else(|| "画像・添付の保存先が正しくありません".to_string())?;
     // 保存名が上限まで長くても、同じフォルダーに一時ファイルを作れるようにする。
     for _ in 0..16 {
         let part_path = parent.join(format!(".asset.{:016x}.part", rand::random::<u64>()));
@@ -275,14 +273,14 @@ pub(crate) async fn save_response_atomically(
             })? {
                 written = written
                     .checked_add(chunk.len() as u64)
-                    .ok_or_else(|| "Remote asset size overflow".to_string())?;
+                    .ok_or_else(|| "取得した画像・添付が大きすぎます".to_string())?;
                 if written > max_bytes {
                     return Err(format!("Remote asset exceeded the {max_bytes} byte limit"));
                 }
                 pending
                     .file
                     .as_mut()
-                    .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?
+                    .ok_or_else(|| "画像・添付の書き込みが途中で閉じました".to_string())?
                     .write_all(&chunk)
                     .await
                     .map_err(|error| format!("Disk write error: {error}"))?;
@@ -304,7 +302,7 @@ pub(crate) async fn save_response_atomically(
             let file = pending
                 .file
                 .as_mut()
-                .ok_or_else(|| "Asset part file was closed unexpectedly".to_string())?;
+                .ok_or_else(|| "画像・添付の書き込みが途中で閉じました".to_string())?;
             file.flush()
                 .await
                 .map_err(|error| format!("Flush error: {error}"))?;
@@ -714,9 +712,9 @@ async fn copy_saved_asset(source: &Path, destination: &Path) -> Result<(), Strin
     pending.file.take();
     fs::copy(source, &pending.path)
         .await
-        .map_err(|error| format!("Local asset copy failed: {error}"))?;
+        .map_err(|error| format!("手元の画像・添付を写せませんでした: {error}"))?;
     if !asset_file_is_valid(&pending.path, destination, MAX_ASSET_DOWNLOAD_BYTES, false).await {
-        return Err("Local asset copy did not pass validation".to_string());
+        return Err("手元の画像・添付の写しを確認できませんでした".to_string());
     }
     fs::rename(&pending.path, destination)
         .await
@@ -831,7 +829,7 @@ pub(crate) async fn download_and_link_assets(
                 .await
                 .map_err(|error| format!("Failed to resolve asset folder: {error}"))?;
             if !canonical_dest_folder.starts_with(&canonical_assets_dir) {
-                return Err("Asset folder escapes the version directory".to_string());
+                return Err("画像・添付の保存先が作品のフォルダーの外にあります".to_string());
             }
 
             if asset_file_is_valid(
@@ -852,7 +850,7 @@ pub(crate) async fn download_and_link_assets(
                         .await
                         .map_err(|error| format!("Failed to remove invalid asset: {error}"))?;
                 } else {
-                    return Err("Asset destination is not a regular file".to_string());
+                    return Err("画像・添付の保存先に通常のファイルでない物があります".to_string());
                 }
             }
 

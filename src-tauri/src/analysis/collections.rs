@@ -142,10 +142,10 @@ pub(crate) fn seed_suggestion_plan(
     seed_ids.sort_unstable();
     seed_ids.dedup();
     if seed_ids.is_empty() {
-        return Err("At least one seed work is required".to_string());
+        return Err("もとにする作品を1件以上選んでください".to_string());
     }
     if seed_ids.len() > 20 {
-        return Err("A suggestion can use at most 20 seed works".to_string());
+        return Err("もとにする作品は20件までです".to_string());
     }
     let seed_json = serde_json::to_string(&seed_ids)
         .map_err(|e| format!("Failed to encode suggestion seeds: {e}"))?;
@@ -153,7 +153,7 @@ pub(crate) fn seed_suggestion_plan(
         let conn = src.corpus()?;
         let seeds = load_suggestion_works(&conn, Some(&seed_ids))?;
         if seeds.len() != seed_ids.len() {
-            return Err("One or more seed works no longer exist".to_string());
+            return Err("もとにする作品の一部が棚にありません".to_string());
         }
         // Do not cap this query before scoring: a busy author's arbitrary
         // row order can otherwise hide a strong title or series match.

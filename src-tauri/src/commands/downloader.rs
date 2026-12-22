@@ -194,7 +194,9 @@ pub(crate) async fn fetch_pixiv_series_novels_since(
 ) -> Result<CandidateList<pixiv_api::models::NovelInfo>, String> {
     let api =
         crate::downloader::session::pixiv(refresh_token).map_err(|error| error.to_string())?;
-    let id_u64: u64 = series_id.parse().map_err(|_| "Invalid series ID")?;
+    let id_u64: u64 = series_id
+        .parse()
+        .map_err(|_| "シリーズ ID が正しくありません")?;
 
     let mut last_order: Option<String> = None;
     let mut candidates = CandidateList::default();
@@ -205,7 +207,7 @@ pub(crate) async fn fetch_pixiv_series_novels_since(
     loop {
         page_count += 1;
         if page_count > 100 {
-            return Err("Pixiv series history exceeded the 100-page safety limit".to_string());
+            return Err("シリーズの一覧が上限の100ページを超えました".to_string());
         }
 
         let res = api
@@ -230,15 +232,18 @@ pub(crate) async fn fetch_pixiv_series_novels_since(
         }
 
         if let Some(url) = parsed.next_url {
-            let parsed_url = reqwest::Url::parse(&url)
-                .map_err(|error| format!("Invalid Pixiv series cursor URL: {error}"))?;
+            let parsed_url = reqwest::Url::parse(&url).map_err(|error| {
+                format!("シリーズの一覧の続きの URL が正しくありません: {error}")
+            })?;
             let cursor = parsed_url
                 .query_pairs()
                 .find_map(|(key, value)| (key == "last_order").then(|| value.into_owned()))
                 .filter(|value| !value.is_empty())
-                .ok_or_else(|| "Pixiv series response omitted last_order cursor".to_string())?;
+                .ok_or_else(|| {
+                    "シリーズの一覧の続きの位置を取得元が返しませんでした".to_string()
+                })?;
             if !seen_cursors.insert(cursor.clone()) {
-                return Err("Pixiv series cursor repeated without progress".to_string());
+                return Err("シリーズの一覧が同じ位置を繰り返しています".to_string());
             }
             last_order = Some(cursor);
         } else {
@@ -281,7 +286,7 @@ pub(crate) async fn fetch_pixiv_user_novels_since(
 ) -> Result<CandidateList<pixiv_api::models::NovelInfo>, String> {
     let api =
         crate::downloader::session::pixiv(refresh_token).map_err(|error| error.to_string())?;
-    let id_u64: u64 = user_id.parse().map_err(|_| "Invalid user ID")?;
+    let id_u64: u64 = user_id.parse().map_err(|_| "作者 ID が正しくありません")?;
 
     let mut offset: Option<String> = None;
     let mut candidates = CandidateList::default();
@@ -292,7 +297,7 @@ pub(crate) async fn fetch_pixiv_user_novels_since(
     loop {
         page_count += 1;
         if page_count > 100 {
-            return Err("Pixiv author history exceeded the 100-page safety limit".to_string());
+            return Err("作者の作品一覧が上限の100ページを超えました".to_string());
         }
 
         let res = api
@@ -310,15 +315,18 @@ pub(crate) async fn fetch_pixiv_user_novels_since(
         }
 
         if let Some(url) = res.next_url {
-            let parsed_url = reqwest::Url::parse(&url)
-                .map_err(|error| format!("Invalid Pixiv author cursor URL: {error}"))?;
+            let parsed_url = reqwest::Url::parse(&url).map_err(|error| {
+                format!("作者の作品一覧の続きの URL が正しくありません: {error}")
+            })?;
             let cursor = parsed_url
                 .query_pairs()
                 .find_map(|(key, value)| (key == "offset").then(|| value.into_owned()))
                 .filter(|value| !value.is_empty())
-                .ok_or_else(|| "Pixiv author response omitted offset cursor".to_string())?;
+                .ok_or_else(|| {
+                    "作者の作品一覧の続きの位置を取得元が返しませんでした".to_string()
+                })?;
             if !seen_cursors.insert(cursor.clone()) {
-                return Err("Pixiv author cursor repeated without progress".to_string());
+                return Err("作者の作品一覧が同じ位置を繰り返しています".to_string());
             }
             offset = Some(cursor);
         } else {
@@ -711,16 +719,16 @@ impl AssetScan<'_> {
         let metadata = std::fs::symlink_metadata(dir)
             .map_err(|error| format!("Failed to inspect asset directory: {error}"))?;
         if asset_path_is_link(&metadata) || !metadata.file_type().is_dir() {
-            return Err("Asset directory is a link or not a directory".to_string());
+            return Err("画像・添付の置き場がフォルダーではありません".to_string());
         }
         let canonical_dir = dir
             .canonicalize()
             .map_err(|error| format!("Failed to resolve asset directory: {error}"))?;
         if !canonical_dir.starts_with(self.root) {
-            return Err("Asset directory escapes its version root".to_string());
+            return Err("画像・添付の置き場が作品のフォルダーの外にあります".to_string());
         }
         if !self.visited.insert(canonical_dir) {
-            return Err("Asset directory contains a filesystem cycle".to_string());
+            return Err("画像・添付の置き場が循環しています".to_string());
         }
 
         let entries = std::fs::read_dir(dir).map_err(|e| e.to_string())?;
@@ -754,11 +762,11 @@ impl AssetScan<'_> {
                     ));
                 }
                 let size = i64::try_from(metadata.len())
-                    .map_err(|_| "Asset file is too large to index".to_string())?;
+                    .map_err(|_| "画像・添付のファイルが大きすぎます".to_string())?;
                 *self.total_size = self
                     .total_size
                     .checked_add(size)
-                    .ok_or_else(|| "Total asset size overflow".to_string())?;
+                    .ok_or_else(|| "画像・添付の合計が大きすぎます".to_string())?;
 
                 let parent_name = path
                     .parent()

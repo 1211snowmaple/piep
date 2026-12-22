@@ -327,8 +327,17 @@ export default function UpdatesPage() {
   });
   const bulkEnableMutation = useMutation({
     mutationFn: async ({ targets: chosen, enabled }: { targets: UpdateTarget[]; enabled: boolean }) => {
-      for (const target of chosen) await setUpdateTargetEnabled(target.targetType, target.source, target.sourceKey, enabled);
-      return chosen.length;
+      let changed = 0;
+      try {
+        for (const target of chosen) {
+          await setUpdateTargetEnabled(target.targetType, target.source, target.sourceKey, enabled);
+          changed += 1;
+        }
+      } catch (error) {
+        // 途中まで変えた分は戻さないので、どこまで進んだかを必ず伝える。
+        throw new Error(`${formatNumber(chosen.length)}件のうち${formatNumber(changed)}件を変えたところで止まりました。${errorMessage(error)}`);
+      }
+      return changed;
     },
     onSuccess: (count, { enabled }) => notifications.show({ color: "gray", message: `${formatNumber(count)}件の確認を${enabled ? "再開しました" : "止めました"}` }),
     onError: (error) => notifications.show({ color: "red", title: "更新対象を変更できません", message: errorMessage(error) }),

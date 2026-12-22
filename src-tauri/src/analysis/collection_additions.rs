@@ -243,7 +243,7 @@ fn load_collection_shape(
         )
         .optional()
         .map_err(|e| format!("Failed to read collection: {e}"))?
-        .ok_or_else(|| "Collection not found".to_string())?;
+        .ok_or_else(|| "コレクションが見つかりません".to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT work_id

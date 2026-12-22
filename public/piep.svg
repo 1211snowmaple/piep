@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="400px" height="400px">
   <g transform="matrix(1.016586, 0, 0, 1.016586, 0.941209, -5.057002)" id="object-0">
-    <title>pixiv2epub</title>
+    <title>piep</title>
     <g transform="matrix(0.93458, 0, 0, 0.93458, 11.350757, 30.022147)" id="object-1">
       <title>本</title>
       <ellipse style="stroke-width: 4px; stroke: rgb(85, 89, 93); fill: rgb(85, 89, 93);" cx="250" cy="353.753" rx="24.012" ry="10.316">
@@ -23,7 +23,7 @@
         <title>pixiv</title>
       </path>
       <path d="M 346.8 242.627 L 315.376 211.201 L 346.8 179.779 L 357.275 190.253 L 336.324 211.201 L 346.799 221.676 L 378.223 190.254 L 350.849 162.881 C 348.614 160.643 344.988 160.643 342.751 162.881 L 298.476 207.155 C 296.241 209.39 296.241 213.016 298.476 215.253 L 342.751 259.526 C 344.988 261.763 348.614 261.763 350.849 259.526 L 395.123 215.253 C 397.359 213.016 397.359 209.39 395.123 207.155 L 388.696 200.73 L 346.8 242.627 Z" style="stroke-width: 1; fill: rgb(255, 255, 255);">
-        <title>eoub</title>
+        <title>リンク</title>
       </path>
       <g transform="matrix(1.335318, 0, 0, 1.020532, -82.566935, -37.951749)" style="">
         <title>arrow</title>

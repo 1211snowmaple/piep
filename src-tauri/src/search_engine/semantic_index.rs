@@ -799,7 +799,9 @@ pub fn similar_works(
 
 pub fn status(storage_dir: &Path) -> SemanticIndexStatus {
     release_model_if_idle();
-    let Ok(conn) = open_index(storage_dir) else {
+    // 状態を読むだけでは索引を作らない。空の索引ができると「索引が無い」と分からなくなる。
+    let conn = index_exists(storage_dir).then(|| open_index(storage_dir));
+    let Some(Ok(conn)) = conn else {
         return SemanticIndexStatus {
             indexed_works: 0,
             model_ready: semantic_model_ready(),
@@ -1307,6 +1309,13 @@ fn hash_text(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reading_the_status_does_not_create_an_index() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(status(temp.path()).indexed_works, 0);
+        assert!(!index_exists(temp.path()));
+    }
 
     struct TempIndex(PathBuf);
 

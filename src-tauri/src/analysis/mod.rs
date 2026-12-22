@@ -1900,7 +1900,10 @@ fn suggestion_evidence_summary(
     let total = members.len();
     let linked = count("content_link");
     if linked > 0 {
-        return format!("本文のリンクで{}作がつながっています", linked + 1);
+        return format!(
+            "本文のリンクで{}作がつながっています",
+            total - others.len() + linked
+        );
     }
     let ordered = members
         .iter()

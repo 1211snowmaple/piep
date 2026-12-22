@@ -68,17 +68,8 @@ export function optimisticCollectionOrder(
   };
 }
 
-/** Every screen that mentions a collection reads one of these four keys.
- *
- *  Kept in one place because the two components below both need it: while the
- *  list was invalidated by hand in each caller, the delete path refreshed only
- *  ["work-collections"], so the 所属 menus on the work and author pages went on
- *  offering a collection that no longer existed. */
-
-
-/** The detail screen for one collection. The list of collections lives in the
- *  library beside 作者・クリエイター and シリーズ, so a bare `/collections`
- *  sends the reader there rather than showing a second, competing list. */
+/** コレクション一つの詳細画面。一覧はライブラリの「作者・クリエイター」「シリーズ」と並べて置くので、
+ *  番号の無い `/collections` はそこへ送り、二つ目の一覧は出さない。 */
 export default function CollectionPage() {
   const { collectionId } = useRouteParams("/collections/:collectionId?");
   const runtime = isTauriRuntime();

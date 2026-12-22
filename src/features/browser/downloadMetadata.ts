@@ -1,7 +1,6 @@
 /**
- * Older backend builds and FANBOX response variants can leave one or more
- * `{ body: post }` envelopes around a post. Only unwrap when the outer object
- * is not itself a post, so the actual article `body` remains untouched.
+ * FANBOX の応答は、投稿を `{ body: post }` のように何重かに包んでいることがある。
+ * 外側が投稿そのものでないときだけ解くので、記事の本文の `body` には触らない。
  */
 export function normalizeFanboxPostPayload<T>(value: unknown): T {
   let current = value as Record<string, unknown> | null;

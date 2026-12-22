@@ -666,7 +666,7 @@ export default function EditorPage() {
     const doc = query.data;
     if (!doc) return;
     try {
-      const path = await openSingleDialog({ title: "画像を追加", filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }] });
+      const path = await openSingleDialog({ title: "画像を追加", filters: [{ name: "画像", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }] });
       if (!path) return;
       const asset = await source.importImage(doc, path);
       queryClient.setQueryData(["editor-document", id], { ...doc, assets: [...doc.assets, asset] });
@@ -1019,7 +1019,7 @@ const PreviewBlock = memo(function PreviewBlock({ block, asset, pageNumber, acti
   if (block.blockType === "heading") content = <h2>{renderNotation(block.text ?? "")}</h2>;
   else if (block.blockType === "quote") content = <blockquote>{renderNotationLines(block.text)}</blockquote>;
   else if (block.blockType === "separator") content = <hr />;
-  else if (block.blockType === "pageBreak") content = <div className="editor-preview-page-break"><span>pixiv page {pageNumber}</span></div>;
+  else if (block.blockType === "pageBreak") content = <div className="editor-preview-page-break"><span>{pageNumber}ページ</span></div>;
   else if (block.blockType === "image") content = <figure>{asset ? <PreviewImage src={editorAssetUrl(asset)} alt={block.text || asset.filename} /> : <Text c="dimmed">{missingImageRef(block.attrsJson) !== null ? "取得できなかった画像（手元の画像を選んでください）" : "画像を選択してください"}</Text>}{block.text && <figcaption>{block.text}</figcaption>}</figure>;
   else if (block.blockType === "link") content = <a className="editor-preview-link" href={isSafeDocumentLink(block.text ?? "") ? block.text ?? undefined : undefined} onClick={(event) => event.preventDefault()}><Icons.link size={IconSize.nav} /><span><strong>{linkLabel(block.attrsJson) || block.text || "URLを入力"}</strong><small>{block.text}</small></span></a>;
   else content = <p>{renderNotationLines(block.text)}</p>;

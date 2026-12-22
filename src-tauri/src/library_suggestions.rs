@@ -473,7 +473,7 @@ impl Library {
     ) -> Result<Vec<CollectionSuggestion>> {
         let state = match state.unwrap_or("pending") {
             value @ ("pending" | "accepted" | "rejected" | "all") => value,
-            _ => return Err("Invalid suggestion state".to_string()),
+            _ => return Err("提案の状態の指定が正しくありません".to_string()),
         };
         let ids = {
             let conn = self.reader().map_err(err)?;
@@ -630,7 +630,7 @@ impl Library {
     ) -> Result<LibraryId> {
         let suggestion = self
             .pending_suggestion(&input.suggestion_id)?
-            .ok_or_else(|| "Pending collection suggestion not found".to_string())?;
+            .ok_or_else(|| "判断待ちの提案が見つかりません".to_string())?;
         let selected = match &input.member_keys {
             Some(keys) => {
                 let mut seen = HashSet::new();
@@ -730,7 +730,7 @@ impl Library {
             )
             .map_err(err)?;
         if changed != 1 {
-            return Err("Collection suggestion is no longer pending".to_string());
+            return Err("この提案はすでに判断済みです".to_string());
         }
         bump(&tx)?;
         tx.commit().map_err(err)?;
@@ -814,7 +814,7 @@ impl Library {
             )
             .optional()
             .map_err(err)?
-            .ok_or_else(|| "Collection not found".to_string())?
+            .ok_or_else(|| "コレクションが見つかりません".to_string())?
         };
         let corpus = ShelfSuggestions::load(self).map_err(err)?;
         let ids = collection_member_ids(&corpus, collection)?;

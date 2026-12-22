@@ -60,7 +60,6 @@ export function OriginalImagesCard() {
         onRetry: () => retryRef.current(),
       });
       const dispose = await onTauriEvent<OriginalImageProgress>("original-image-upgrade-progress", ({ payload }) => {
-        setLiveProgress(payload);
         operationRef.current?.progress(
           payload.completed,
           payload.total,
