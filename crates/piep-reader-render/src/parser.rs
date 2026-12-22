@@ -14,11 +14,16 @@ static INLINE_NOTATION: LazyLock<Regex> = LazyLock::new(|| {
         r"\[\[rb:(?P<kanji>.+?)\s*&gt;\s*(?P<kana>.+?)\]\]",
         r"|\[\[emphasismark:(?P<base>[^\[\]\n]+?)\s*&gt;\s*(?P<mark>[^\[\]\n]+?)\]\]",
         r"|\[\[jumpuri:(?P<title>.+?)\s*&gt;\s*(?P<url>https?://.+?|pixiv://(?:novels|illusts)/[0-9]+)\]\]",
-        r"|\[b:(?P<bold>[^\[\]\n]+)\]",
-        r"|\[i:(?P<italic>[^\[\]\n]+)\]",
         r"|(?i:\[+jump\s*:\s*(?P<page>\d+)\s*\]+)"
     )).unwrap()
 });
+// 開いたタグの中（リンク先など）は読み飛ばす。中身に残る角括弧は内側の装飾だけなので、
+// 内側から順に開ける。
+static STYLE_NOTATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<[^>]*>|\[(?P<style>[bi]):(?P<inner>(?:[^\[\]\n<]|<[^>]*>)+)\]").unwrap()
+});
+/// 太字・斜体の入れ子を開く深さの上限。
+const MAX_STYLE_DEPTH: usize = 8;
 // リンクの見出し内のルビは元の変換でも有効だった。宛先の文字列は再解析しない。
 static LINK_TITLE_RUBY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[\[rb:(?P<kanji>.+?)\s*&gt;\s*(?P<kana>.+?)\]\]").unwrap());
@@ -312,42 +317,61 @@ pub fn pixiv_emphasis_html(base: &str, mark: &str) -> Option<String> {
 /// 受け取るのは **エスケープ済み** の文字列。記法の `>` は `&gt;` になって
 /// いるので、正規表現もそちらでマッチする。
 pub fn expand_pixiv_inline_notation(escaped_html: &str) -> String {
-    INLINE_NOTATION
-        .replace_all(escaped_html, |captures: &regex::Captures<'_>| {
-            if let Some(base) = captures.name("base") {
-                return pixiv_emphasis_html(base.as_str(), &captures["mark"])
-                    .unwrap_or_else(|| captures[0].to_string());
-            }
-            if let Some(kanji) = captures.name("kanji") {
-                return format!(
-                    "<ruby>{}<rt>{}</rt></ruby>",
-                    kanji.as_str(),
-                    &captures["kana"]
-                );
-            }
-            if let Some(title) = captures.name("title") {
-                let url = &captures["url"];
-                let novel_url =
-                    RE_NOVEL_SCHEME.replace_all(url, "https://www.pixiv.net/novel/show.php?id=$id");
-                let public_url =
-                    RE_ILLUST_SCHEME.replace_all(&novel_url, "https://www.pixiv.net/artworks/$id");
-                let title = LINK_TITLE_RUBY
-                    .replace_all(title.as_str(), "<ruby>$kanji<rt>$kana</rt></ruby>");
-                return format!(
-                    r#"<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>"#,
-                    public_url, title
-                );
-            }
-            if let Some(bold) = captures.name("bold") {
-                return format!(r#"<b class="pixiv-bold">{}</b>"#, bold.as_str());
-            }
-            if let Some(italic) = captures.name("italic") {
-                return format!(r#"<i class="pixiv-italic">{}</i>"#, italic.as_str());
-            }
-            let page = &captures["page"];
-            format!(r##"<a href="#" class="jump-link" data-page="{page}">{page}ページへ</a>"##)
-        })
-        .into_owned()
+    let html = INLINE_NOTATION.replace_all(escaped_html, |captures: &regex::Captures<'_>| {
+        if let Some(base) = captures.name("base") {
+            return pixiv_emphasis_html(base.as_str(), &captures["mark"])
+                .unwrap_or_else(|| captures[0].to_string());
+        }
+        if let Some(kanji) = captures.name("kanji") {
+            return format!(
+                "<ruby>{}<rt>{}</rt></ruby>",
+                kanji.as_str(),
+                &captures["kana"]
+            );
+        }
+        if let Some(title) = captures.name("title") {
+            let url = &captures["url"];
+            let novel_url =
+                RE_NOVEL_SCHEME.replace_all(url, "https://www.pixiv.net/novel/show.php?id=$id");
+            let public_url =
+                RE_ILLUST_SCHEME.replace_all(&novel_url, "https://www.pixiv.net/artworks/$id");
+            let title =
+                LINK_TITLE_RUBY.replace_all(title.as_str(), "<ruby>$kanji<rt>$kana</rt></ruby>");
+            return format!(
+                r#"<a href="{}" target="_blank" rel="noopener noreferrer">{}</a>"#,
+                public_url, title
+            );
+        }
+        let page = &captures["page"];
+        format!(r##"<a href="#" class="jump-link" data-page="{page}">{page}ページへ</a>"##)
+    });
+    expand_pixiv_styles(&html)
+}
+
+/// 太字と斜体を開く。取得元は範囲を選んで装飾を付けるので、ルビや傍点、別の装飾を含む範囲も
+/// ありうる。ほかの行内記法を先に開いた HTML を受け取る。
+pub fn expand_pixiv_styles(html: &str) -> String {
+    let mut html = html.to_owned();
+    for _ in 0..MAX_STYLE_DEPTH {
+        let mut opened = false;
+        let next = STYLE_NOTATION.replace_all(&html, |captures: &regex::Captures<'_>| {
+            let (Some(style), Some(inner)) = (captures.name("style"), captures.name("inner"))
+            else {
+                return captures[0].to_owned();
+            };
+            opened = true;
+            let (tag, class) = match style.as_str() {
+                "b" => ("b", "pixiv-bold"),
+                _ => ("i", "pixiv-italic"),
+            };
+            format!(r#"<{tag} class="{class}">{}</{tag}>"#, inner.as_str())
+        });
+        if !opened {
+            break;
+        }
+        html = next.into_owned();
+    }
+    html
 }
 
 /// 読み込み済みの値から組む。呼び出し側が値へ手を入れたあとで使う。
@@ -1060,6 +1084,28 @@ mod tests {
             "{html}"
         );
         assert!(html.contains(">続き</a>"), "{html}");
+    }
+
+    #[test]
+    fn styles_open_around_ruby_emphasis_and_other_styles_but_not_inside_link_targets() {
+        let html = |text: &str| expand_pixiv_inline_notation(&escape_html(text));
+        assert_eq!(
+            html("[b:前[[rb:漢字 > かんじ]]後]"),
+            r#"<b class="pixiv-bold">前<ruby>漢字<rt>かんじ</rt></ruby>後</b>"#
+        );
+        assert_eq!(
+            html("[i:[b:内]外]"),
+            r#"<i class="pixiv-italic"><b class="pixiv-bold">内</b>外</i>"#
+        );
+        assert!(html("[b:[[emphasismark:点>﹅]]]").starts_with(r#"<b class="pixiv-bold"><span"#));
+        // 閉じていないものと、行をまたぐものは文字のまま。
+        assert_eq!(html("[b:[i:内]"), r#"[b:<i class="pixiv-italic">内</i>"#);
+        assert_eq!(html("[b:一\n二]"), "[b:一\n二]");
+        let link = html("[b:[[jumpuri:続き > https://example.com/[b:x]/end]]]");
+        assert!(
+            link.starts_with(r#"<b class="pixiv-bold"><a href="https://example.com/[b:x]/end""#)
+        );
+        assert!(link.ends_with("続き</a></b>"));
     }
 
     #[test]

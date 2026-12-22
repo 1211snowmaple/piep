@@ -548,16 +548,6 @@ fn rewrite_pixiv_scheme(url: &str) -> String {
 }
 
 /// 行内記法（ルビ・傍点・装飾・リンク）を展開しつつ、それ以外をすべてエスケープする。
-fn epub_styled_text(text: &str) -> String {
-    static BOLD: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\[b:([^\[\]\n]+)\]").expect("valid bold regex"));
-    static ITALIC: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\[i:([^\[\]\n]+)\]").expect("valid italic regex"));
-    let escaped = xhtml::escape_text(text);
-    let bold = BOLD.replace_all(&escaped, "<b>$1</b>");
-    ITALIC.replace_all(&bold, "<i>$1</i>").into_owned()
-}
-
 fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -567,7 +557,7 @@ fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
             break;
         };
         let end = start + end_offset;
-        out.push_str(&epub_styled_text(&rest[..start]));
+        out.push_str(&xhtml::escape_text(&rest[..start]));
         let inner = &rest[start + 2..end];
         rest = &rest[end + 2..];
 
@@ -620,7 +610,12 @@ fn inline_pixiv_notation(text: &str, page_count: usize) -> String {
         out.push_str(&xhtml::escape_text(&format!("[[{}]]", inner)));
     }
 
-    out.push_str(&epub_styled_text(rest));
+    out.push_str(&xhtml::escape_text(rest));
+    // 装飾はルビや傍点を囲めるので、ほかの記法を開いたあとで読書画面と同じ規則で開く。
+    // 本の書式に無い class は付けない。
+    let out = piep_reader_render::parser::expand_pixiv_styles(&out)
+        .replace(r#"<b class="pixiv-bold">"#, "<b>")
+        .replace(r#"<i class="pixiv-italic">"#, "<i>");
     // [jump:N] はページ内移動。飛び先が本の中にあるなら、本の中のリンクにする。
     // 字面を残していたころは、読み手には `[jump:5]` という壊れた文字列だけが
     // 見えていた。組み立て終わった文字列の上で置き換えるので、ここで足す
@@ -1211,6 +1206,13 @@ mod tests {
         assert!(html.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"), "{html}");
         assert!(html.contains("<b>太字</b>"), "{html}");
         assert!(html.contains("<i>斜体</i>"), "{html}");
+        let nested = pixiv("[b:前[[rb:漢字 > かんじ]][i:内]]");
+        let nested = &nested.content.pages[0].html_content;
+        assert!(
+            nested
+                .contains("<b>前<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby><i>内</i></b>"),
+            "{nested}"
+        );
         let sanitized = xhtml::sanitize_fragment(html);
         assert!(
             sanitized.contains("<ruby>裏地<rt>﹅﹅</rt></ruby>"),

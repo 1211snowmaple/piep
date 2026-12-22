@@ -11,19 +11,18 @@ import type { ReactNode } from "react";
  *
  * 開き方（規則）は Rust の `expand_pixiv_inline_notation` と同じ。あちらは
  * エスケープ済みの HTML を扱うので `&gt;`、こちらは編集中の生の文字列なので
- * `>` を見る。
+ * `>` を見る。太字と斜体は、ルビ・傍点・リンクと、もう一段の装飾を囲める。
  */
-const NOTATION = /\[\[emphasismark:([^\][\n]+?)\s*>\s*([^\][\n]+?)\]\]|\[\[rb:([^\]>]+?)\s*>\s*([^\]]+?)\]\]|\[\[jumpuri:([^\]>]+?)\s*>\s*((?:https?:\/\/[^\]\s]+?|pixiv:\/\/(?:novels|illusts)\/\d+))\]\]|\[jump:(\d+)\]|\[b:([^\][\n]+)\]|\[i:([^\][\n]+)\]/g;
+const NOTATION = /\[\[emphasismark:([^\][\n]+?)\s*>\s*([^\][\n]+?)\]\]|\[\[rb:([^\]>]+?)\s*>\s*([^\]]+?)\]\]|\[\[jumpuri:([^\]>]+?)\s*>\s*((?:https?:\/\/[^\]\s]+?|pixiv:\/\/(?:novels|illusts)\/\d+))\]\]|\[jump:(\d+)\]|\[([bi]):((?:[^\][\n]|\[\[[^\][\n]+\]\]|\[[bi]:(?:[^\][\n]|\[\[[^\][\n]+\]\])+\])+)\]/g;
 
 export function renderNotation(text: string): ReactNode {
   if (!text) return text;
-  NOTATION.lastIndex = 0;
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let key = 0;
-  for (let match = NOTATION.exec(text); match; match = NOTATION.exec(text)) {
+  for (const match of text.matchAll(NOTATION)) {
     if (match.index > cursor) nodes.push(text.slice(cursor, match.index));
-    const [, emphasisBase, emphasisMark, kanji, kana, linkLabel, url, page, bold, italic] = match;
+    const [, emphasisBase, emphasisMark, kanji, kana, linkLabel, url, page, style, styled] = match;
     if (emphasisBase !== undefined && emphasisMark !== undefined && emphasisBase.trim() && [...emphasisMark.trim()].length === 1) {
       const mark = emphasisMark.trim();
       nodes.push(<span key={key += 1} className="pixiv-emphasis"><ruby>{emphasisBase.trim()}<rt>{mark.repeat([...emphasisBase.trim()].length)}</rt></ruby></span>);
@@ -37,10 +36,9 @@ export function renderNotation(text: string): ReactNode {
       nodes.push(<span key={key += 1} className="editor-preview-notation-link" title={url}>{linkLabel}</span>);
     } else if (page !== undefined) {
       nodes.push(<span key={key += 1} className="editor-preview-notation-jump">{page}ページへ</span>);
-    } else if (bold !== undefined) {
-      nodes.push(<b key={key += 1}>{bold}</b>);
-    } else if (italic !== undefined) {
-      nodes.push(<i key={key += 1}>{italic}</i>);
+    } else if (styled !== undefined) {
+      const Style = style === "b" ? "b" : "i";
+      nodes.push(<Style key={key += 1}>{renderNotation(styled)}</Style>);
     }
     cursor = match.index + match[0].length;
   }
