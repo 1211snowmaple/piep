@@ -1097,7 +1097,22 @@ async fn restart_when_pending(
     Option<Arc<crate::server::reader::Context>>,
     Serving,
 ) {
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+    restart_when_pending_within(paths, base, serving, Duration::from_secs(30)).await
+}
+
+/// 組み立てを待つ長さを選ぶ。実データの棚全体を送る計測では 30 秒に収まらない。
+async fn restart_when_pending_within(
+    paths: &ServerPaths,
+    base: &str,
+    serving: Serving,
+    limit: Duration,
+) -> (
+    String,
+    Arc<ServerStore>,
+    Option<Arc<crate::server::reader::Context>>,
+    Serving,
+) {
+    tokio::time::timeout(limit, async {
         while !paths.root.join(PENDING).is_file() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
@@ -1507,6 +1522,7 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
 /// 1 行に 1 件ずつハイフンなしの 32 桁の十六進数で並べる（2 件以上）。
 /// `PIEP_SHIP_SERVER` で試験サーバーの親フォルダーを指定できる。省略すると
 /// `PIEP_SHIP_PROBE` の中に作る。試験は写しを書き換え、その場で起動したサーバーへ二度送る。
+/// `PIEP_SHIP_WHOLE=1` なら対象作品だけの部分写しを作らず、`shelf/` の全作品を送る。
 #[tokio::test]
 #[ignore = "棚の部分送信を測る（PIEP_SHIP_PROBE に棚の写し shelf/ と works.txt を置いたフォルダーを指定し --ignored --nocapture で実行）"]
 async fn probe_shipping_a_real_partial_shelf() {
@@ -1584,13 +1600,19 @@ async fn probe_shipping_a_real_partial_shelf() {
     );
     fs::remove_dir_all(&scratch).unwrap();
 
-    // 二つ目：一人の作者の部分写しを、自立した棚にして手元のサーバーへ送る。
-    let part = probe.join(format!("part-{}", uuid::Uuid::now_v7()));
-    let copied = copy.copy_works(&works, &part).unwrap();
-    drop(copy);
-    fs::rename(part.join("library-part.json"), part.join("library.json")).unwrap();
-    let desktop = Arc::new(Library::open(&part).unwrap());
-    println!("partial works={} copied={copied:?}", works.len());
+    // 二つ目：棚の全体か、一人の作者の部分写しを自立させた棚を、手元のサーバーへ送る。
+    let whole = std::env::var_os("PIEP_SHIP_WHOLE").is_some_and(|value| value == "1");
+    let (desktop, part) = if whole {
+        (Arc::new(copy), None)
+    } else {
+        let part = probe.join(format!("part-{}", uuid::Uuid::now_v7()));
+        let copied = copy.copy_works(&works, &part).unwrap();
+        drop(copy);
+        fs::rename(part.join("library-part.json"), part.join("library.json")).unwrap();
+        println!("partial works={} copied={copied:?}", works.len());
+        (Arc::new(Library::open(&part).unwrap()), Some(part))
+    };
+    let limit = Duration::from_secs(if whole { 2 * 60 * 60 } else { 30 });
 
     // サーバーの置き場は短い場所に（実際のサーバーの置き場も短い。長いと 260 文字を超える）。
     let server_root = std::env::var_os("PIEP_SHIP_SERVER")
@@ -1628,7 +1650,7 @@ async fn probe_shipping_a_real_partial_shelf() {
             &outgoing,
             &handle,
         ),
-        restart_when_pending(&paths, &remote.url, serving),
+        restart_when_pending_within(&paths, &remote.url, serving, limit),
     );
     let first =
         first.unwrap_or_else(|error| panic!("{error} ({})", handle.progress.lock().unwrap().phase));
@@ -1643,6 +1665,16 @@ async fn probe_shipping_a_real_partial_shelf() {
         first.works, first.sent, first_bytes, first_time, status["shelf"]["works"]
     );
     shelf.library().verify().unwrap();
+    let index = |library: &Library| {
+        let started = Instant::now();
+        let report = library.sync_search_index(&mut |_, _| {}).unwrap();
+        println!(
+            "search index indexed={} time={:?}",
+            report.indexed,
+            started.elapsed()
+        );
+    };
+    index(shelf.library());
     // 送った棚と手元の棚の作品が同じか。
     let count = |library: &Library| -> i64 {
         library
@@ -1675,7 +1707,7 @@ async fn probe_shipping_a_real_partial_shelf() {
             &outgoing,
             &handle,
         ),
-        restart_when_pending(&paths, &remote.url, serving),
+        restart_when_pending_within(&paths, &remote.url, serving, limit),
     );
     let second = second.unwrap();
     let second_bytes = handle.progress.lock().unwrap().bytes_total;
@@ -1685,11 +1717,15 @@ async fn probe_shipping_a_real_partial_shelf() {
         second_bytes,
         started.elapsed()
     );
+    let shelf = shelf.unwrap();
+    assert_eq!(count(shelf.library()), count(&desktop));
+    // 前の世代の索引を引き継いでいれば、変わった作品だけを直す。
+    index(shelf.library());
     drop(shelf);
     stop(serving).await;
     drop(store);
     drop(desktop);
-    for dir in [&server_root, &part] {
+    for dir in std::iter::once(&server_root).chain(&part) {
         if let Err(error) = fs::remove_dir_all(dir) {
             println!("片付けられません（あとで消す）: {} {error}", dir.display());
         }
