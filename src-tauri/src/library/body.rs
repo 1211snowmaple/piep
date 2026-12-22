@@ -1,7 +1,10 @@
 use super::{Error, Fingerprint, Library, LibraryId, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, HashSet},
+};
 
 pub(crate) const MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 
@@ -320,26 +323,34 @@ impl Library {
         }
     }
 
-    pub(crate) fn verify_source_bodies(&self, conn: &rusqlite::Connection) -> Result<()> {
-        let mut stmt=conn.prepare("SELECT s.body_file_id,s.body_format,s.body_semantic_hash,s.body_semantic_rule,t.text_length FROM revision_snapshots s LEFT JOIN body_text_stats t ON t.file_id=s.body_file_id WHERE s.published=1 AND s.body_file_id IS NOT NULL")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            let rule: i64 = row.get(3)?;
-            let file: Vec<u8> = row.get(0)?;
-            let format: String = row.get(1)?;
-            let expected: Vec<u8> = row.get(2)?;
-            let body = self.decode_body_file(
-                conn,
-                Fingerprint(
-                    file.try_into()
-                        .map_err(|_| Error::Integrity("本文のハッシュが不正です".into()))?,
-                ),
-                BodyFormat::from_name(&format)?,
-            )?;
+    /// 本文が、比較用の指紋と文字数の記録に合うか。`previous` は検査を通した前の写しと、そこから
+    /// 変わっていないファイル。行も本文のファイルも同じものは確かめ直さない。
+    pub(crate) fn verify_source_bodies(
+        &self,
+        conn: &rusqlite::Connection,
+        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+    ) -> Result<()> {
+        type Record = ([u8; 32], String, Vec<u8>, i64, Option<i64>);
+        let records = |conn: &rusqlite::Connection| -> Result<HashSet<Record>> {
+            Ok(conn
+                .prepare("SELECT s.body_file_id,s.body_format,s.body_semantic_hash,s.body_semantic_rule,t.text_length FROM revision_snapshots s LEFT JOIN body_text_stats t ON t.file_id=s.body_file_id WHERE s.published=1 AND s.body_file_id IS NOT NULL")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                .collect::<rusqlite::Result<_>>()?)
+        };
+        let mut changed = records(conn)?;
+        if let Some((before, same)) = previous {
+            let verified = records(&*before.reader()?)?;
+            changed.retain(|record| {
+                !same.contains(&Fingerprint(record.0)) || !verified.contains(record)
+            });
+        }
+        for (file, format, expected, rule, length) in changed {
+            let body =
+                self.decode_body_file(conn, Fingerprint(file), BodyFormat::from_name(&format)?)?;
             if body.semantic_fingerprint_under(rule)?.0.as_slice() != expected {
                 return Err(Error::Integrity("本文が比較用の指紋と一致しません".into()));
             }
-            if let Some(length) = row.get::<_, Option<i64>>(4)? {
+            if let Some(length) = length {
                 if body.text_content().chars().count() as i64 != length {
                     return Err(Error::Integrity(
                         "本文の文字数の記録が本文と一致しません".into(),

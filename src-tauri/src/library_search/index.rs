@@ -115,6 +115,22 @@ const PAST_SQL: &str = "SELECT r.id AS revision_id,r.entity_id AS work_id,
   JOIN revision_snapshots cs ON cs.id=p.snapshot_id
   JOIN source_revisions r ON r.entity_id=p.work_id AND r.id<>cs.revision_id";
 
+fn record_generation(
+    conn: &Connection,
+    state: &str,
+    format: &str,
+    generation: &[u8],
+) -> Result<()> {
+    conn.execute(
+        &format!(
+            "INSERT INTO {state}(singleton,format,generation) VALUES(1,?1,?2)
+             ON CONFLICT(singleton) DO UPDATE SET format=excluded.format,generation=excluded.generation"
+        ),
+        params![format, generation],
+    )?;
+    Ok(())
+}
+
 fn library_id(bytes: &[u8]) -> Result<LibraryId> {
     LibraryId::from_slice(bytes).map_err(|_| Error::Integrity("ID が不正です".into()))
 }
@@ -350,6 +366,90 @@ impl Library {
         Ok(report)
     }
 
+    /// 同じ棚の前の写しが持つ索引を、この写しへ移す。台帳だけを受け取った写しには索引がなく、
+    /// 移さないと全作品の文書を作り直すことになる（棚全体で十分ほどかかり、その間は語で探せない）。
+    /// どの文書をどの保存状態から作ったかの表も一緒に写すので、次の同期は変わった分だけを直す。
+    /// どちらの写しでも探していないときに呼ぶ。前の写しに使える索引がなければ何もしない。
+    pub fn take_search_index(&self, previous: &Library) -> Result<bool> {
+        let current = self.take_space(Space::Current, previous)?;
+        let history = self.take_space(Space::History, previous)?;
+        Ok(current && history)
+    }
+
+    fn take_space(&self, space: Space, previous: &Library) -> Result<bool> {
+        type Saved = (Option<Vec<u8>>, Option<Vec<u8>>, Option<String>);
+        type Row = (i64, Vec<u8>, Vec<u8>, Saved, i64);
+        let (from, to) = (previous.space_storage(space), self.space_storage(space));
+        let (table, state) = (space.table(), space.state_table());
+        // 同じ処理の中で配り直すときは、前の写しの索引が開いたまま残っている。
+        tantivy_index::release_runtime(&from);
+        tantivy_index::release_runtime(&to);
+        let marker = match std::fs::read(tantivy_index::generation_path(&from)) {
+            Ok(marker) => marker,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(error) => return Err(error.into()),
+        };
+        let (format, rows) = {
+            let conn = previous.reader()?;
+            let Some(format) = conn
+                .query_row(
+                    &format!("SELECT format FROM {state} WHERE singleton=1 AND generation=?1"),
+                    [&marker],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?
+            else {
+                return Ok(false);
+            };
+            let edit = match space {
+                Space::Current => "edit_id",
+                Space::History => "NULL",
+            };
+            let rows: Vec<Row> = conn
+                .prepare(&format!(
+                    "SELECT doc_key,{},work_id,snapshot_id,{edit},user_tags,recipe FROM {table}",
+                    space.unit_column()
+                ))?
+                .query_map([], |r| {
+                    let stamp = (r.get(3)?, r.get(4)?, r.get(5)?);
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, stamp, r.get(6)?))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            (format, rows)
+        };
+        {
+            let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
+            let tx = conn.transaction()?;
+            tx.execute(&format!("DELETE FROM {table}"), [])?;
+            {
+                let mut insert = tx.prepare(match space {
+                    Space::Current => {
+                        "INSERT INTO search_documents(doc_key,work_id,snapshot_id,edit_id,user_tags,recipe)
+                         VALUES(?1,?2,?4,?5,?6,?7)"
+                    }
+                    Space::History => {
+                        "INSERT INTO search_history_documents(doc_key,revision_id,work_id,snapshot_id,user_tags,recipe)
+                         VALUES(?1,?2,?3,?4,?6,?7)"
+                    }
+                })?;
+                for (key, unit, work, (snapshot, edit, tags), recipe) in rows {
+                    insert.execute(params![key, unit, work, snapshot, edit, tags, recipe])?;
+                }
+            }
+            record_generation(&tx, state, &format, &marker)?;
+            tx.commit()?;
+        }
+        // ここで止まると、この写しには印に合う索引がないので、次の同期が作り直す。
+        let target = to.join("search-index");
+        std::fs::create_dir_all(&to)?;
+        match std::fs::remove_dir_all(&target) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+            _ => {}
+        }
+        std::fs::rename(from.join("search-index"), target)?;
+        Ok(true)
+    }
+
     /// 索引の形式と世代を確かめ、合わなければ空から作り直す準備をする。作り直すなら `true`。
     fn prepare_space(&self, space: Space, storage: &Path) -> Result<bool> {
         // 索引の形式に、棚の作り方（タグごとの読み）の版を足す。
@@ -398,13 +498,7 @@ impl Library {
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
         let tx = conn.transaction()?;
         tx.execute(&format!("DELETE FROM {}", space.table()), [])?;
-        tx.execute(
-            &format!(
-                "INSERT INTO {state}(singleton,format,generation) VALUES(1,?1,?2)
-                 ON CONFLICT(singleton) DO UPDATE SET format=excluded.format,generation=excluded.generation"
-            ),
-            params![format, generation.as_bytes().as_slice()],
-        )?;
+        record_generation(&tx, state, &format, generation.as_bytes())?;
         tx.commit()?;
         Ok(true)
     }

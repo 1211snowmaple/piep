@@ -100,35 +100,35 @@ impl Library {
                 let conn = assembled.conn.lock().map_err(|_| Error::Busy)?;
                 chunks_of(&conn)?
             };
+            let started = std::time::Instant::now();
+            let mut waiting = chunks;
             let mut fresh = HashSet::new();
-            'chunks: for chunk in &chunks {
-                for store in received_stores {
-                    if store.has_object(chunk.id)? {
-                        assembled.objects.adopt_chunk(store, chunk)?;
-                        fresh.insert(chunk.id);
-                        continue 'chunks;
-                    }
-                }
-                if let Some(previous) =
-                    previous.filter(|p| p.objects.has_object(chunk.id).unwrap_or(false))
-                {
-                    assembled.objects.adopt_chunk(&previous.objects, chunk)?;
-                } else {
-                    return Err(Error::Integrity(format!(
-                        "台帳が指す実体が届いていません: {}",
-                        chunk.id
-                    )));
-                }
+            for store in received_stores {
+                let stored = store.stored_sizes()?;
+                let (found, rest): (Vec<_>, Vec<_>) = waiting
+                    .into_iter()
+                    .partition(|chunk| stored.contains_key(&chunk.id));
+                assembled.objects.adopt_chunks(store, &found)?;
+                fresh.extend(found.into_iter().map(|chunk| chunk.id));
+                waiting = rest;
             }
-            let before = previous.map(Library::reader).transpose()?;
-            let (files, read) = assembled.verify_except(|file| {
-                let Some(before) = &before else {
-                    return false;
-                };
-                !file.chunks.iter().any(|chunk| fresh.contains(&chunk.id))
-                    && Library::file_from_conn(before, file.id).is_ok_and(|old| old == *file)
-            })?;
-            drop(before);
+            if let Some(previous) = previous {
+                let stored = previous.objects.stored_sizes()?;
+                let (found, rest): (Vec<_>, Vec<_>) = waiting
+                    .into_iter()
+                    .partition(|chunk| stored.contains_key(&chunk.id));
+                assembled.objects.adopt_chunks(&previous.objects, &found)?;
+                waiting = rest;
+            }
+            if let Some(chunk) = waiting.first() {
+                return Err(Error::Integrity(format!(
+                    "台帳が指す実体が届いていません: {}",
+                    chunk.id
+                )));
+            }
+            log::info!("送られた棚の実体を置きました（{:?}）", started.elapsed());
+            let (files, read) =
+                assembled.verify_since(previous.map(|library| (library, &fresh)))?;
             log::info!("送られた棚を検査しました（ファイル {files}、読み直し {read}）");
             let works: i64 =
                 assembled
@@ -363,20 +363,20 @@ fn is_adopted(request: &[u8]) -> bool {
 
 /// 台帳が指す実体（重ねずに識別子の順）。
 fn chunks_of(conn: &Connection) -> Result<Vec<FileChunk>> {
-    let ids = conn
-        .prepare("SELECT id FROM content_files ORDER BY id")?
-        .query_map([], |r| r.get::<_, Vec<u8>>(0))?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    let mut chunks = BTreeMap::new();
-    for id in ids {
-        let id: [u8; 32] = id
-            .try_into()
-            .map_err(|_| Error::Integrity("ファイル ID が不正です".into()))?;
-        for chunk in Library::file_from_conn(conn, Fingerprint(id))?.chunks {
-            chunks.entry(chunk.id.0).or_insert(chunk);
-        }
-    }
-    Ok(chunks.into_values().collect())
+    conn.prepare(
+        "SELECT DISTINCT c.id,c.original_size FROM file_chunks f JOIN chunks c ON c.id=f.chunk_id
+         ORDER BY c.id",
+    )?
+    .query_map([], |r| Ok((r.get::<_, [u8; 32]>(0)?, r.get::<_, i64>(1)?)))?
+    .map(|row| {
+        let (id, length) = row?;
+        Ok(FileChunk {
+            id: Fingerprint(id),
+            length: u64::try_from(length)
+                .map_err(|_| Error::Integrity("部分実体の長さが不正です".into()))?,
+        })
+    })
+    .collect()
 }
 
 #[cfg(test)]

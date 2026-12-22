@@ -1,4 +1,4 @@
-use super::{repository::SOURCE_FIELDS_V1, Error, Fingerprint, LibraryId, Result};
+use super::{repository::SOURCE_FIELDS_V1, Error, Fingerprint, Library, LibraryId, Result};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -32,7 +32,7 @@ pub(super) fn snapshot_fingerprints(
     conn: &Connection,
     snapshot: LibraryId,
 ) -> Result<(Fingerprint, Fingerprint)> {
-    let StoredSnapshot {metadata,states,body,semantic_rule,manifest_rule,interpretation,header}=conn.query_row("SELECT s.metadata_json,s.field_states_json,s.body_file_id,s.semantic_rule,s.manifest_rule,s.interpretation_version,s.entity_id,s.revision_id,s.sequence,s.created_at,r.ordinal,r.discovered_at,s.body_format,s.body_semantic_hash,s.body_semantic_rule FROM revision_snapshots s JOIN source_revisions r ON r.id=s.revision_id WHERE s.id=?1",[snapshot.as_bytes().as_slice()],|r|Ok(StoredSnapshot {
+    let StoredSnapshot {metadata,states,body,semantic_rule,manifest_rule,interpretation,header}=conn.prepare_cached("SELECT s.metadata_json,s.field_states_json,s.body_file_id,s.semantic_rule,s.manifest_rule,s.interpretation_version,s.entity_id,s.revision_id,s.sequence,s.created_at,r.ordinal,r.discovered_at,s.body_format,s.body_semantic_hash,s.body_semantic_rule FROM revision_snapshots s JOIN source_revisions r ON r.id=s.revision_id WHERE s.id=?1")?.query_row([snapshot.as_bytes().as_slice()],|r|Ok(StoredSnapshot {
         metadata:r.get(0)?,states:r.get(1)?,body:r.get(13)?,semantic_rule:r.get(3)?,manifest_rule:r.get(4)?,interpretation:r.get(5)?,
         header:json!({"id":snapshot,"entity":r.get::<_,Vec<u8>>(6)?,"revision":r.get::<_,Vec<u8>>(7)?,"sequence":r.get::<_,i64>(8)?,"saved_at":r.get::<_,i64>(9)?,"source_ordinal":r.get::<_,i64>(10)?,"classification":"source","source_discovered_at":r.get::<_,i64>(11)?,"body_file":r.get::<_,Option<Vec<u8>>>(2)?,"body_format":r.get::<_,Option<String>>(12)?,"body_semantic_rule":r.get::<_,i64>(14)?}),
     }))?;
@@ -45,7 +45,7 @@ pub(super) fn snapshot_fingerprints(
     let states: BTreeMap<String, String> = serde_json::from_str(&states)?;
     let mut identities = BTreeMap::new();
     let selected_media = {
-        let mut stmt=conn.prepare("SELECT m.slot,m.role,s.provider,s.kind,s.source_key,r.file_id,r.quality,m.original_name,r.mime_type,s.identity_rule,r.width,r.height FROM snapshot_media m JOIN source_media s ON s.id=m.media_id LEFT JOIN media_renditions r ON r.id=m.rendition_id WHERE m.snapshot_id=?1 ORDER BY m.slot")?;
+        let mut stmt=conn.prepare_cached("SELECT m.slot,m.role,s.provider,s.kind,s.source_key,r.file_id,r.quality,m.original_name,r.mime_type,s.identity_rule,r.width,r.height FROM snapshot_media m JOIN source_media s ON s.id=m.media_id LEFT JOIN media_renditions r ON r.id=m.rendition_id WHERE m.snapshot_id=?1 ORDER BY m.slot")?;
         let mut rows = stmt.query([snapshot.as_bytes().as_slice()])?;
         let mut selected = Vec::new();
         while let Some(row) = rows.next()? {
@@ -57,7 +57,7 @@ pub(super) fn snapshot_fingerprints(
         selected
     };
     let selected_files = {
-        let mut stmt=conn.prepare("SELECT slot,file_id,original_name,mime_type,role FROM snapshot_files WHERE snapshot_id=?1 ORDER BY slot")?;
+        let mut stmt=conn.prepare_cached("SELECT slot,file_id,original_name,mime_type,role FROM snapshot_files WHERE snapshot_id=?1 ORDER BY slot")?;
         let rows = stmt.query_map([snapshot.as_bytes().as_slice()], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -70,22 +70,22 @@ pub(super) fn snapshot_fingerprints(
         rows.collect::<std::result::Result<Vec<_>, _>>()?
     };
     let observations = {
-        let mut stmt=conn.prepare("SELECT o.id,o.entity_id,o.request_id,o.request_hash,o.acquired_at,o.route,o.status,o.raw_file_id,o.result_snapshot_id,o.created_revision,o.recorded_at,o.body_file_id,o.body_format FROM snapshot_observations s JOIN acquisition_observations o ON o.id=s.observation_id WHERE s.snapshot_id=?1 ORDER BY o.id")?;
+        let mut stmt=conn.prepare_cached("SELECT o.id,o.entity_id,o.request_id,o.request_hash,o.acquired_at,o.route,o.status,o.raw_file_id,o.result_snapshot_id,o.created_revision,o.recorded_at,o.body_file_id,o.body_format FROM snapshot_observations s JOIN acquisition_observations o ON o.id=s.observation_id WHERE s.snapshot_id=?1 ORDER BY o.id")?;
         let rows=stmt.query_map([snapshot.as_bytes().as_slice()],|r|Ok(json!({"id":r.get::<_,Vec<u8>>(0)?,"entity":r.get::<_,Vec<u8>>(1)?,"request":r.get::<_,Vec<u8>>(2)?,"request_hash":r.get::<_,Vec<u8>>(3)?,"acquired_at":r.get::<_,i64>(4)?,"route":r.get::<_,String>(5)?,"status":r.get::<_,String>(6)?,"raw":r.get::<_,Option<Vec<u8>>>(7)?,"result_snapshot":r.get::<_,Option<Vec<u8>>>(8)?,"created_revision":r.get::<_,bool>(9)?,"recorded_at":r.get::<_,i64>(10)?,"body_file":r.get::<_,Option<Vec<u8>>>(11)?,"body_format":r.get::<_,Option<String>>(12)?})))?;
         rows.collect::<std::result::Result<Vec<_>, _>>()?
     };
     let people = {
-        let mut stmt=conn.prepare("SELECT person_id,role,display_name FROM snapshot_people WHERE snapshot_id=?1 ORDER BY person_id,role")?;
+        let mut stmt=conn.prepare_cached("SELECT person_id,role,display_name FROM snapshot_people WHERE snapshot_id=?1 ORDER BY person_id,role")?;
         let rows=stmt.query_map([snapshot.as_bytes().as_slice()],|r|Ok(json!({"person":r.get::<_,Vec<u8>>(0)?,"role":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?})))?;
         rows.collect::<std::result::Result<Vec<_>, _>>()?
     };
     let series = {
-        let mut stmt=conn.prepare("SELECT series_id,title,position FROM snapshot_series WHERE snapshot_id=?1 ORDER BY series_id")?;
+        let mut stmt=conn.prepare_cached("SELECT series_id,title,position FROM snapshot_series WHERE snapshot_id=?1 ORDER BY series_id")?;
         let rows=stmt.query_map([snapshot.as_bytes().as_slice()],|r|Ok(json!({"series":r.get::<_,Vec<u8>>(0)?,"title":r.get::<_,String>(1)?,"position":r.get::<_,Option<i64>>(2)?})))?;
         rows.collect::<std::result::Result<Vec<_>, _>>()?
     };
     let tags = {
-        let mut stmt=conn.prepare("SELECT t.id,t.provider,t.name FROM snapshot_tags s JOIN tags t ON t.id=s.tag_id WHERE s.snapshot_id=?1 ORDER BY t.id")?;
+        let mut stmt=conn.prepare_cached("SELECT t.id,t.provider,t.name FROM snapshot_tags s JOIN tags t ON t.id=s.tag_id WHERE s.snapshot_id=?1 ORDER BY t.id")?;
         let rows=stmt.query_map([snapshot.as_bytes().as_slice()],|r|Ok(json!({"tag":r.get::<_,Vec<u8>>(0)?,"provider":r.get::<_,String>(1)?,"name":r.get::<_,String>(2)?})))?;
         rows.collect::<std::result::Result<Vec<_>, _>>()?
     };
@@ -202,24 +202,33 @@ pub(super) fn refingerprint_unclassified(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn verify_snapshots(conn: &Connection) -> Result<()> {
-    let mut stmt = conn.prepare(
-        "SELECT id,semantic_hash,manifest_hash FROM revision_snapshots WHERE published=1",
-    )?;
-    let mut rows = stmt.query([])?;
-    while let Some(row) = rows.next()? {
-        let id: Vec<u8> = row.get(0)?;
-        let id = LibraryId::from_slice(&id)
-            .map_err(|_| Error::Integrity("保存状態の識別子が不正です".into()))?;
-        let (semantic, manifest) = snapshot_fingerprints(conn, id)?;
-        if semantic.0.as_slice() != row.get::<_, Vec<u8>>(1)?
-            || manifest.0.as_slice() != row.get::<_, Vec<u8>>(2)?
-        {
-            return Err(Error::Integrity(format!(
-                "保存状態 {id} の内容・構成が記録された指紋と一致しません"
-            )));
+pub(super) fn verify_snapshots(library: &Library) -> Result<()> {
+    type Recorded = (LibraryId, Vec<u8>, Vec<u8>);
+    let snapshots = library
+        .reader()?
+        .prepare("SELECT id,semantic_hash,manifest_hash FROM revision_snapshots WHERE published=1")?
+        .query_map([], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?, r.get(2)?)))?
+        .map(|row| {
+            let (id, semantic, manifest) = row?;
+            let id = LibraryId::from_slice(&id)
+                .map_err(|_| Error::Integrity("保存状態の識別子が不正です".into()))?;
+            Ok((id, semantic, manifest))
+        })
+        .collect::<Result<Vec<Recorded>>>()?;
+    piep_storage::in_shares(&snapshots, |snapshots| {
+        let conn = library.reader()?;
+        for (id, recorded_semantic, recorded_manifest) in snapshots {
+            let (semantic, manifest) = snapshot_fingerprints(&conn, *id)?;
+            if semantic.0.as_slice() != recorded_semantic
+                || manifest.0.as_slice() != recorded_manifest
+            {
+                return Err(Error::Integrity(format!(
+                    "保存状態 {id} の内容・構成が記録された指紋と一致しません"
+                )));
+            }
         }
-    }
+        Ok(())
+    })?;
     Ok(())
 }
 

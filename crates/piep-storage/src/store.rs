@@ -1,6 +1,7 @@
 use crate::{Error, Fingerprint, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -112,19 +113,51 @@ pub fn regular_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn regular_file(path: &Path) -> Result<fs::Metadata> {
-    let meta = fs::symlink_metadata(path)?;
+/// 名前を辿らずに見た、ふつうのファイルか（リンクやジャンクションではない）。
+fn plain_file(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         if meta.file_attributes() & 0x400 != 0 {
-            return Err(Error::UnsafePath(path.into()));
+            return false;
         }
     }
-    if meta.file_type().is_symlink() || !meta.is_file() {
+    !meta.file_type().is_symlink() && meta.is_file()
+}
+
+pub fn regular_file(path: &Path) -> Result<fs::Metadata> {
+    let meta = fs::symlink_metadata(path)?;
+    if !plain_file(&meta) {
         return Err(Error::UnsafePath(path.into()));
     }
     Ok(meta)
+}
+
+/// 多くの実体を扱う仕事を分けるスレッドの数。
+const SHARES: usize = 4;
+
+/// `items` を続いた組に分け、組ごとに `work` を並行に行う。結果は組の順に返す。
+pub fn in_shares<T: Sync, R: Send, E: Send>(
+    items: &[T],
+    work: impl Fn(&[T]) -> std::result::Result<R, E> + Sync,
+) -> std::result::Result<Vec<R>, E> {
+    if items.len() < SHARES * 2 {
+        return Ok(vec![work(items)?]);
+    }
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = items
+            .chunks(items.len().div_ceil(SHARES))
+            .map(|share| scope.spawn(|| work(share)))
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
 }
 
 /// 使い回した実体の更新時刻を今にする。回収は、未参照でも最後に使われてから猶予が
@@ -674,6 +707,39 @@ impl ObjectStore {
         }
     }
 
+    /// 公開済みの実体と、保存したファイルの長さを全部並べる。フォルダーの一覧だけで求め、
+    /// ファイルは一つも開かない（棚全体の実体を一つずつ開くと、それだけで数十分かかる）。
+    pub fn stored_sizes(&self) -> Result<HashMap<Fingerprint, u64>> {
+        let mut found = HashMap::new();
+        for dir in fs::read_dir(&self.root)? {
+            let dir = dir?;
+            if !is_object_shard(&dir.file_name()) {
+                continue;
+            }
+            regular_directory(&dir.path())?;
+            for entry in fs::read_dir(dir.path())? {
+                let entry = entry?;
+                let name = entry.file_name();
+                let Some(id) = name
+                    .to_str()
+                    .and_then(|name| name.strip_suffix(".obj"))
+                    .and_then(|hash| Fingerprint::parse(hash).ok())
+                else {
+                    continue;
+                };
+                let meta = match entry.metadata() {
+                    Ok(meta) => meta,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                if plain_file(&meta) {
+                    found.insert(id, meta.len());
+                }
+            }
+        }
+        Ok(found)
+    }
+
     /// 圧縮済みの受信実体を検証して公開する。認可やファイル全体の完成は別途必要。
     /// 入力は一つの実体で終わるストリームとし、ヘッダーの長さを超える入力も拒否する。
     pub fn import_chunk(&self, expected: &FileChunk, mut source: impl Read) -> Result<()> {
@@ -917,21 +983,46 @@ impl ObjectStore {
     /// ハードリンクで共有して容量を増やさず、できなければ圧縮したまま写す（写すときは受信と同じく
     /// 検証してから公開する）。すでに置いてあれば何もしない。中身の検証は呼び手が棚ごと行う。
     pub fn adopt_chunk(&self, source: &ObjectStore, chunk: &FileChunk) -> Result<()> {
-        if self.has_object(chunk.id)? {
-            return Ok(());
-        }
-        let from = source.chunk_path(chunk.id, false)?;
-        regular_file(&from)?;
-        let dest = self.chunk_path(chunk.id, true)?;
-        if fs::hard_link(&from, &dest).is_ok() {
-            if let Some(parent) = dest.parent() {
-                sync_directory(parent)?;
+        self.adopt_chunks(source, std::slice::from_ref(chunk))
+    }
+
+    /// `adopt_chunk` を多くの実体にまとめて行う。フォルダーの用意と同期は一つにつき一度だけにし、
+    /// リンクは分けて並行に張る。
+    pub fn adopt_chunks(&self, source: &ObjectStore, chunks: &[FileChunk]) -> Result<()> {
+        let mut shards = BTreeMap::new();
+        for chunk in chunks {
+            let name = chunk.id.to_string()[..2].to_owned();
+            if let std::collections::btree_map::Entry::Vacant(entry) = shards.entry(name) {
+                let mut from = source.chunk_path(chunk.id, false)?;
+                let mut to = self.chunk_path(chunk.id, true)?;
+                from.pop();
+                to.pop();
+                entry.insert((from, to));
             }
-            return Ok(());
         }
-        let mut encoded = Vec::new();
-        source.export_chunk(chunk, &mut encoded)?;
-        self.import_chunk(chunk, Cursor::new(encoded))
+        in_shares(chunks, |chunks| {
+            for chunk in chunks {
+                let hex = chunk.id.to_string();
+                let (from, to) = &shards[&hex[..2]];
+                let name = format!("{hex}.obj");
+                let from = from.join(&name);
+                regular_file(&from)?;
+                match fs::hard_link(&from, to.join(&name)) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(_) => {
+                        let mut encoded = Vec::new();
+                        source.export_chunk(chunk, &mut encoded)?;
+                        self.import_chunk(chunk, Cursor::new(encoded))?;
+                    }
+                }
+            }
+            Ok::<_, Error>(())
+        })?;
+        for (_, folder) in shards.values() {
+            sync_directory(folder)?;
+        }
+        Ok(())
     }
 
     /// 公開済みの実体ファイルがあるか（中身は読まない）。

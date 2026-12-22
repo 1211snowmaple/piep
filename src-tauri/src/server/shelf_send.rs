@@ -24,8 +24,8 @@ use tokio::sync::Notify;
 const PARALLEL_UPLOADS: usize = 4;
 const PARALLEL_QUERIES: usize = 2;
 const CHUNK_RETRIES: usize = 3;
-// 受け手が再利用前に展開して確かめる量を、一度の問い合わせで抱え込ませない。
-const MAX_QUERY_BYTES: u64 = 64 * 1024 * 1024;
+// 受け手が中身まで読んで確かめるのは一部だけだが、大きい実体ばかりの組で応答を待たせすぎない。
+const MAX_QUERY_BYTES: u64 = 1024 * 1024 * 1024;
 const CHUNK_UPLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// 棚が公開されるまで、この間を置いて進み具合を尋ねる。
 const STATUS_POLL: Duration = Duration::from_secs(2);
@@ -527,7 +527,7 @@ mod schema_tests {
             .map(|byte| {
                 let file = ObjectStore::plan(std::io::Cursor::new([byte])).unwrap();
                 FileChunk {
-                    length: 4 * 1024 * 1024,
+                    length: MAX_QUERY_BYTES / 16,
                     ..file.chunks[0].clone()
                 }
             })

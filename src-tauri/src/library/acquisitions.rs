@@ -4,6 +4,7 @@ use super::{
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::Cursor;
 
 const MAX_ACQUISITION_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
@@ -41,7 +42,7 @@ pub enum AcquisitionState {
     Cancelled,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AcquisitionInfo {
     pub ticket: AcquisitionTicket,
     pub state: AcquisitionState,
@@ -120,7 +121,7 @@ fn fingerprint(bytes: Vec<u8>) -> Result<Fingerprint> {
 }
 
 fn reader_output(conn: &Connection, id: LibraryId) -> Result<Option<AcquisitionReaderOutput>> {
-    conn.query_row("SELECT entity_id,snapshot_id,recipe,bindings_hash FROM acquisition_reader_outputs WHERE attempt_id=?1",[id.as_bytes().as_slice()],|r|Ok((sql_id(r,0)?,sql_id(r,1)?,r.get::<_,i64>(2)?,r.get::<_,Vec<u8>>(3)?))).optional()?
+    conn.prepare_cached("SELECT entity_id,snapshot_id,recipe,bindings_hash FROM acquisition_reader_outputs WHERE attempt_id=?1")?.query_row([id.as_bytes().as_slice()],|r|Ok((sql_id(r,0)?,sql_id(r,1)?,r.get::<_,i64>(2)?,r.get::<_,Vec<u8>>(3)?))).optional()?
         .map(|(entity,snapshot,recipe,hash)|Ok(AcquisitionReaderOutput {entity,snapshot,recipe,bindings_hash:fingerprint(hash)?})).transpose()
 }
 
@@ -129,7 +130,7 @@ pub(super) fn load_info(conn: &Connection, id: LibraryId) -> Result<AcquisitionI
 }
 
 fn find_info(conn: &Connection, id: LibraryId) -> Result<Option<AcquisitionInfo>> {
-    let mut statement=conn.prepare("SELECT a.id,a.entity_id,a.provider,a.kind,a.external_key,a.route,a.epoch,a.base_snapshot_id,a.base_generation,a.started_at,a.state,a.input_manifest_file_id,a.result_snapshot_id,o.created_revision FROM acquisition_attempts a LEFT JOIN acquisition_observations o ON o.id=a.observation_id WHERE a.id=?1")?;
+    let mut statement=conn.prepare_cached("SELECT a.id,a.entity_id,a.provider,a.kind,a.external_key,a.route,a.epoch,a.base_snapshot_id,a.base_generation,a.started_at,a.state,a.input_manifest_file_id,a.result_snapshot_id,o.created_revision FROM acquisition_attempts a LEFT JOIN acquisition_observations o ON o.id=a.observation_id WHERE a.id=?1")?;
     let mut rows = statement.query([id.as_bytes().as_slice()])?;
     let Some(row) = rows.next()? else {
         return Ok(None);
@@ -183,7 +184,7 @@ fn find_info(conn: &Connection, id: LibraryId) -> Result<Option<AcquisitionInfo>
 }
 
 pub(super) fn raw_parts(conn: &Connection, id: LibraryId) -> Result<Vec<RawPart>> {
-    let mut stmt=conn.prepare("SELECT slot,file_id FROM acquisition_inputs WHERE attempt_id=?1 AND role='raw_part' ORDER BY slot")?;
+    let mut stmt=conn.prepare_cached("SELECT slot,file_id FROM acquisition_inputs WHERE attempt_id=?1 AND role='raw_part' ORDER BY slot")?;
     let records = stmt
         .query_map([id.as_bytes().as_slice()], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
@@ -681,7 +682,7 @@ struct ObservationLink {
 }
 
 fn inputs(conn: &Connection, id: LibraryId) -> Result<InputFiles> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare_cached(
         "SELECT role,slot,file_id FROM acquisition_inputs WHERE attempt_id=?1 ORDER BY role,slot",
     )?;
     let rows = stmt.query_map([id.as_bytes().as_slice()], |r| {
@@ -696,6 +697,26 @@ fn inputs(conn: &Connection, id: LibraryId) -> Result<InputFiles> {
         Ok(((role, slot), fingerprint(file)?))
     })
     .collect()
+}
+
+/// 取得元を最後に確かめた時刻と、最後に取得した時刻。
+type CheckedAt = Option<(Option<i64>, Option<i64>)>;
+
+/// 一つの取得について、入力の一覧と突き合わせる台帳の行。
+fn acquisition_record(
+    conn: &Connection,
+    id: LibraryId,
+) -> Result<(AcquisitionInfo, InputFiles, CheckedAt)> {
+    let info = load_info(conn, id)?;
+    let checked = conn
+        .prepare_cached(
+            "SELECT last_checked_at,last_fetched_at FROM source_entity_state WHERE entity_id=?1",
+        )?
+        .query_row([info.ticket.entity.as_bytes().as_slice()], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    Ok((info, inputs(conn, id)?, checked))
 }
 
 fn invalid_manifest() -> Error {
@@ -837,7 +858,12 @@ fn manifest_files(
 }
 
 impl Library {
-    pub(super) fn verify_acquisitions(&self) -> Result<()> {
+    /// 取得の記録が、入力の一覧と保存した参照に合うか。`previous` は検査を通した前の写しと、
+    /// そこから変わっていないファイル。
+    pub(super) fn verify_acquisitions(
+        &self,
+        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+    ) -> Result<()> {
         let ids = {
             let conn = self.reader()?;
             let invalid_heads: bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_heads h WHERE h.epoch IS NOT (SELECT max(a.epoch) FROM acquisition_attempts a WHERE a.entity_id=h.entity_id)) OR EXISTS(SELECT 1 FROM acquisition_attempts a LEFT JOIN acquisition_heads h ON h.entity_id=a.entity_id WHERE h.entity_id IS NULL) OR EXISTS(SELECT 1 FROM acquisition_attempts a WHERE NOT EXISTS(SELECT 1 FROM external_identities e WHERE e.entity_id=a.entity_id AND e.provider=a.provider AND e.kind=a.kind AND e.external_key=a.external_key))",[],|r|r.get(0))?;
@@ -852,61 +878,88 @@ impl Library {
         };
         // 一つの取得の入力と出力を同じ時点で読み、取得ごとに読み取りを手放す。
         // 全取得の実体を展開する間、書き手の WAL を書き戻せない状態にしない。
-        for id in ids {
-            let loan = self.reader()?;
-            let conn = &*loan;
-            let info = load_info(conn, id)?;
-            let stored = inputs(conn, id)?;
-            let mut reader_bindings = None;
-            match info.state {
-                AcquisitionState::Pending | AcquisitionState::Cancelled => {
-                    if stored.keys().any(|(role, _)| role != "raw_part") {
-                        return Err(invalid_manifest());
-                    }
+        piep_storage::in_shares(&ids, |ids| {
+            ids.iter()
+                .try_for_each(|id| self.verify_acquisition(*id, previous))
+        })?;
+        Ok(())
+    }
+
+    fn verify_acquisition(
+        &self,
+        id: LibraryId,
+        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+    ) -> Result<()> {
+        let loan = self.reader()?;
+        let conn = &*loan;
+        let (info, stored, checked) = acquisition_record(conn, id)?;
+        // 入力の一覧も台帳の行も前の写しと同じなら、一覧を開いて突き合わせる分は済んでいる。
+        let unchanged = previous.is_some_and(|(before, same)| {
+            info.input_manifest.is_some_and(|file| same.contains(&file))
+                && before
+                    .reader()
+                    .and_then(|before| acquisition_record(&before, id))
+                    .is_ok_and(|old| old.0 == info && old.1 == stored && old.2 == checked)
+        });
+        let plan_hash = |reader: &AcquisitionReaderOutput| -> Result<_> {
+            let plan = Self::reader_bindings_from_conn(conn, reader.entity, reader.snapshot)?;
+            if plan.bindings_hash != reader.bindings_hash {
+                return Err(invalid_manifest());
+            }
+            Ok(plan)
+        };
+        let mut reader_bindings = None;
+        match info.state {
+            _ if unchanged => {
+                if let Some(reader) = &info.reader {
+                    plan_hash(reader)?;
                 }
-                AcquisitionState::Complete | AcquisitionState::Superseded => {
-                    let request = info.input_manifest.ok_or_else(invalid_manifest)?;
-                    let manifest = read_manifest(self, conn, request)?;
-                    if manifest.ticket != info.ticket
-                        || manifest.parts != raw_parts(conn, id)?
-                        || manifest_files(conn, &manifest, request)? != stored
-                    {
-                        return Err(invalid_manifest());
-                    }
-                    if info.state == AcquisitionState::Complete {
-                        if let Some(checked_at) = manifest.profile_checked_at {
-                            let dates:Option<(Option<i64>,Option<i64>)>=conn.query_row("SELECT last_checked_at,last_fetched_at FROM source_entity_state WHERE entity_id=?1",[info.ticket.entity.as_bytes().as_slice()],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
-                            if !dates.is_some_and(|(checked, fetched)| {
-                                checked.is_some_and(|v| v >= checked_at)
-                                    && fetched.is_some_and(|v| v >= checked_at)
-                            }) {
-                                return Err(invalid_manifest());
-                            }
+            }
+            AcquisitionState::Pending | AcquisitionState::Cancelled => {
+                if stored.keys().any(|(role, _)| role != "raw_part") {
+                    return Err(invalid_manifest());
+                }
+            }
+            AcquisitionState::Complete | AcquisitionState::Superseded => {
+                let request = info.input_manifest.ok_or_else(invalid_manifest)?;
+                let manifest = read_manifest(self, conn, request)?;
+                if manifest.ticket != info.ticket
+                    || manifest.parts != raw_parts(conn, id)?
+                    || manifest_files(conn, &manifest, request)? != stored
+                {
+                    return Err(invalid_manifest());
+                }
+                if info.state == AcquisitionState::Complete {
+                    if let Some(checked_at) = manifest.profile_checked_at {
+                        if !checked.is_some_and(|(checked, fetched)| {
+                            checked.is_some_and(|v| v >= checked_at)
+                                && fetched.is_some_and(|v| v >= checked_at)
+                        }) {
+                            return Err(invalid_manifest());
                         }
                     }
-                    reader_bindings = manifest.reader_bindings;
+                }
+                reader_bindings = manifest.reader_bindings;
+            }
+        }
+        match (&reader_bindings, &info.reader, info.state) {
+            _ if unchanged => {}
+            (Some(bindings), Some(reader), AcquisitionState::Complete) => {
+                if reader.entity != info.ticket.entity
+                    || Some(reader.snapshot) != info.result.as_ref().map(|r| r.snapshot_id)
+                    || reader.recipe != 1
+                    || &plan_hash(reader)?.bindings != bindings
+                {
+                    return Err(invalid_manifest());
                 }
             }
-            match (&reader_bindings, &info.reader, info.state) {
-                (Some(bindings), Some(reader), AcquisitionState::Complete) => {
-                    if reader.entity != info.ticket.entity
-                        || Some(reader.snapshot) != info.result.as_ref().map(|r| r.snapshot_id)
-                        || reader.recipe != 1
-                    {
-                        return Err(invalid_manifest());
-                    }
-                    let plan =
-                        Self::reader_bindings_from_conn(conn, reader.entity, reader.snapshot)?;
-                    if plan.bindings_hash != reader.bindings_hash || &plan.bindings != bindings {
-                        return Err(invalid_manifest());
-                    }
-                }
-                (_, None, state)
-                    if state != AcquisitionState::Complete || reader_bindings.is_none() => {}
-                _ => return Err(invalid_manifest()),
-            }
+            (_, None, state)
+                if state != AcquisitionState::Complete || reader_bindings.is_none() => {}
+            _ => return Err(invalid_manifest()),
+        }
+        {
             // 完了以外は、観測や現在版を作らない。完了は同じ要求・原本を指す。
-            let observation=conn.query_row("SELECT entity_id,request_hash,result_snapshot_id,route,raw_file_id,body_file_id FROM acquisition_observations WHERE request_id=?1",[id.as_bytes().as_slice()],|r|Ok(ObservationLink {entity:r.get(0)?,request:r.get(1)?,snapshot:r.get(2)?,route:r.get(3)?,raw:r.get(4)?,body:r.get(5)?})).optional()?;
+            let observation=conn.prepare_cached("SELECT entity_id,request_hash,result_snapshot_id,route,raw_file_id,body_file_id FROM acquisition_observations WHERE request_id=?1")?.query_row([id.as_bytes().as_slice()],|r|Ok(ObservationLink {entity:r.get(0)?,request:r.get(1)?,snapshot:r.get(2)?,route:r.get(3)?,raw:r.get(4)?,body:r.get(5)?})).optional()?;
             match (info.result, observation) {
                 (None, None) => {}
                 (Some(result), Some(observation)) if info.state == AcquisitionState::Complete => {
@@ -915,7 +968,7 @@ impl Library {
                             .get(&(role.into(), String::new()))
                             .map(|fp| fp.0.to_vec())
                     };
-                    let linked:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_attempts a JOIN acquisition_observations o ON o.id=a.observation_id WHERE a.id=?1 AND o.request_id=a.id)",[id.as_bytes().as_slice()],|r|r.get(0))?;
+                    let linked:bool=conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM acquisition_attempts a JOIN acquisition_observations o ON o.id=a.observation_id WHERE a.id=?1 AND o.request_id=a.id)")?.query_row([id.as_bytes().as_slice()],|r|r.get(0))?;
                     if !linked
                         || observation.entity != info.ticket.entity.as_bytes()
                         || observation.snapshot != result.snapshot_id.as_bytes()

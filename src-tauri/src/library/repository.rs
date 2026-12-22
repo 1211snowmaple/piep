@@ -5,7 +5,7 @@ use super::{
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
@@ -107,7 +107,7 @@ pub struct Capture {
 /// 中身が変わった版を別の要求で送り直す。
 pub(crate) const REQUEST_REUSED: &str = "同じ要求 ID が異なる内容で再送されました";
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CaptureResult {
     pub entity_id: LibraryId,
     pub snapshot_id: LibraryId,
@@ -672,12 +672,10 @@ impl Library {
     }
 
     pub(crate) fn file_from_conn(conn: &Connection, id: Fingerprint) -> Result<ContentFile> {
-        let length = conn.query_row(
-            "SELECT original_size FROM content_files WHERE id=?1",
-            [id.0.as_slice()],
-            |r| read_size(r, 0),
-        )?;
-        let mut statement = conn.prepare("SELECT c.id,c.original_size,f.ordinal,f.offset FROM file_chunks f JOIN chunks c ON c.id=f.chunk_id WHERE f.file_id=?1 ORDER BY f.ordinal")?;
+        let length = conn
+            .prepare_cached("SELECT original_size FROM content_files WHERE id=?1")?
+            .query_row([id.0.as_slice()], |r| read_size(r, 0))?;
+        let mut statement = conn.prepare_cached("SELECT c.id,c.original_size,f.ordinal,f.offset FROM file_chunks f JOIN chunks c ON c.id=f.chunk_id WHERE f.file_id=?1 ORDER BY f.ordinal")?;
         let mut chunks = Vec::new();
         let mut expected_offset = 0;
         for row in statement.query_map([id.0.as_slice()], |r| {
@@ -1799,14 +1797,42 @@ impl Library {
     /// 全ファイルを復元して確かめる。棚の大きさに比例して時間がかかるので、
     /// 書き込み用の接続をふさがず、一ファイルごとに読み取りを手放す。
     pub fn verify(&self) -> Result<u64> {
-        self.verify_except(|_| false).map(|(count, _)| count)
+        self.verify_since(None).map(|(count, _)| count)
     }
 
-    /// `verify` と同じ検査をする。ただし `known` が真を返したファイルは、実体を読み直して
-    /// 中身のハッシュを確かめるのを省く（台帳の検査と実体の有無は省かない）。前に検査を通した
-    /// 棚と同じ構成で、同じ実体（ハードリンクで共有した不変の実体）だけでできたファイルに使う。
+    /// 実体を置いたまま、保存したときの長さと変わっていないもの。フォルダーの一覧と台帳の記録を
+    /// 照らすだけで、中身は読まない。
+    pub fn intact_objects(&self) -> Result<HashSet<Fingerprint>> {
+        let stored = self.objects.stored_sizes()?;
+        let conn = self.reader()?;
+        let mut statement = conn.prepare("SELECT chunk_id,stored_size FROM chunk_storage")?;
+        let mut rows = statement.query([])?;
+        let mut intact = HashSet::with_capacity(stored.len());
+        while let Some(row) = rows.next()? {
+            let id = Fingerprint(row.get(0)?);
+            if stored.get(&id) == Some(&read_size(row, 1)?) {
+                intact.insert(id);
+            }
+        }
+        Ok(intact)
+    }
+
+    /// `verify` と同じ検査をする。`previous` は、検査を通して実体をハードリンクで共有した同じ棚の
+    /// 前の写しと、前の写しから取らなかった実体。渡すと、構成が前の写しと同じで新しい実体を
+    /// 含まないファイルは中身を読み直さず、台帳の行まで同じ本文と読書用の対応も確かめ直さない
+    /// （台帳そのものの検査と、実体の有無は省かない）。
     /// 全部のファイルの数と、読み直したファイルの数を返す。
-    pub(crate) fn verify_except(&self, known: impl Fn(&ContentFile) -> bool) -> Result<(u64, u64)> {
+    pub(crate) fn verify_since(
+        &self,
+        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+    ) -> Result<(u64, u64)> {
+        let mut lap = {
+            let mut last = std::time::Instant::now();
+            move |step: &str| {
+                log::info!("棚の検査: {step}（{:?}）", last.elapsed());
+                last = std::time::Instant::now();
+            }
+        };
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
         let conn = self.reader()?;
         let unsealed: i64 = conn.query_row(
@@ -1832,44 +1858,69 @@ impl Library {
             .query_map([], |r| r.get::<_, Vec<u8>>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         drop(conn);
-        let mut count = 0;
-        let mut read = 0;
-        for id in ids {
-            let id: [u8; 32] = id
-                .try_into()
-                .map_err(|_| Error::Integrity("ファイル ID が不正です".into()))?;
-            // 確定済みのファイルの構成は変わらない。復元の間は DB を読み続けない。
-            let file = Self::file_from_conn(&*self.reader()?, Fingerprint(id))?;
-            if known(&file) {
-                for chunk in &file.chunks {
-                    if !self.objects.has_object(chunk.id)? {
-                        return Err(Error::Integrity(format!(
-                            "ファイルの実体がありません: {}",
-                            chunk.id
-                        )));
+        lap("台帳");
+        let stored = previous
+            .map(|_| self.objects.stored_sizes())
+            .transpose()?
+            .unwrap_or_default();
+        let shares = piep_storage::in_shares(&ids, |ids| {
+            let mut same = Vec::new();
+            for id in ids {
+                let id: [u8; 32] = id
+                    .as_slice()
+                    .try_into()
+                    .map_err(|_| Error::Integrity("ファイル ID が不正です".into()))?;
+                // 確定済みのファイルの構成は変わらない。復元の間は DB を読み続けない。
+                let file = Self::file_from_conn(&*self.reader()?, Fingerprint(id))?;
+                let unchanged = match previous {
+                    Some((before, fresh)) => {
+                        !file.chunks.iter().any(|chunk| fresh.contains(&chunk.id))
+                            && Self::file_from_conn(&*before.reader()?, file.id)
+                                .is_ok_and(|old| old == file)
                     }
+                    None => false,
+                };
+                if !unchanged {
+                    self.objects.verify(&file)?;
+                    continue;
                 }
-            } else {
-                self.objects.verify(&file)?;
-                read += 1;
+                if let Some(chunk) = file.chunks.iter().find(|c| !stored.contains_key(&c.id)) {
+                    return Err(Error::Integrity(format!(
+                        "ファイルの実体がありません: {}",
+                        chunk.id
+                    )));
+                }
+                same.push(file.id);
             }
-            count += 1;
-        }
+            Ok(same)
+        })?;
+        let count = ids.len() as u64;
+        let same: HashSet<Fingerprint> = shares.into_iter().flatten().collect();
+        let read = count - same.len() as u64;
+        let previous = previous.map(|(library, _)| (library, &same));
+        lap("ファイル");
         let conn = self.reader()?;
         self.verify_edit_documents(&conn)?;
-        self.verify_source_bodies(&conn)?;
+        self.verify_source_bodies(&conn, previous)?;
+        lap("本文");
         self.verify_work_list(&conn)?;
         self.verify_reading_positions(&conn)?;
         drop(conn);
-        self.verify_acquisitions()?;
+        lap("一覧と読書位置");
+        self.verify_acquisitions(previous)?;
+        lap("取得の記録");
         let conn = self.reader()?;
         super::repair_attempts::verify(&conn)?;
         self.verify_asset_repairs(&conn)?;
         super::source_state::verify_source_state(&conn)?;
         super::searches::verify_searches(&conn)?;
-        self.verify_reader_bindings(&conn)?;
+        lap("取得元の状態");
+        self.verify_reader_bindings(&conn, previous)?;
+        lap("読書用の対応");
         self.verify_execution_payloads(&conn)?;
-        super::integrity::verify_snapshots(&conn)?;
+        drop(conn);
+        super::integrity::verify_snapshots(self)?;
+        lap("保存版");
         Ok((count, read))
     }
 }

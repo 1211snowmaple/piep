@@ -6,7 +6,7 @@ use super::{
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReaderBinding {
@@ -74,7 +74,7 @@ fn fingerprint(bytes: Vec<u8>) -> Result<Fingerprint> {
     })?))
 }
 fn header(conn: &Connection, entity: LibraryId, snapshot: LibraryId) -> Result<Header> {
-    let row=conn.query_row("SELECT s.manifest_hash,s.body_file_id,s.body_format,s.metadata_json FROM revision_snapshots s JOIN works w ON w.id=s.entity_id WHERE s.entity_id=?1 AND s.id=?2 AND s.published=1",params![entity.as_bytes().as_slice(),snapshot.as_bytes().as_slice()],|r|Ok(StoredHeader {manifest:r.get(0)?,body:r.get(1)?,format:r.get(2)?,metadata:r.get(3)?})).optional()?;
+    let row=conn.prepare_cached("SELECT s.manifest_hash,s.body_file_id,s.body_format,s.metadata_json FROM revision_snapshots s JOIN works w ON w.id=s.entity_id WHERE s.entity_id=?1 AND s.id=?2 AND s.published=1")?.query_row(params![entity.as_bytes().as_slice(),snapshot.as_bytes().as_slice()],|r|Ok(StoredHeader {manifest:r.get(0)?,body:r.get(1)?,format:r.get(2)?,metadata:r.get(3)?})).optional()?;
     let StoredHeader {
         manifest,
         body,
@@ -173,7 +173,7 @@ fn stored(
     snapshot: LibraryId,
     header: &Header,
 ) -> Result<Option<(Vec<ReaderBinding>, Fingerprint)>> {
-    let row=conn.query_row("SELECT source_manifest,body_file_id,bindings_hash,sealed FROM reader_binding_sets WHERE entity_id=?1 AND snapshot_id=?2 AND recipe=1",params![entity.as_bytes().as_slice(),snapshot.as_bytes().as_slice()],|r|Ok(StoredBindingSet {manifest:r.get(0)?,body:r.get(1)?,hash:r.get(2)?,sealed:r.get(3)?})).optional()?;
+    let row=conn.prepare_cached("SELECT source_manifest,body_file_id,bindings_hash,sealed FROM reader_binding_sets WHERE entity_id=?1 AND snapshot_id=?2 AND recipe=1")?.query_row(params![entity.as_bytes().as_slice(),snapshot.as_bytes().as_slice()],|r|Ok(StoredBindingSet {manifest:r.get(0)?,body:r.get(1)?,hash:r.get(2)?,sealed:r.get(3)?})).optional()?;
     let Some(StoredBindingSet {
         manifest,
         body,
@@ -188,7 +188,7 @@ fn stored(
             "読書用の対応表が保存版と一致しません".into(),
         ));
     }
-    let mut stmt=conn.prepare("SELECT reference_json,media_slot,file_slot,unavailable FROM reader_bindings WHERE snapshot_id=?1 AND recipe=1")?;
+    let mut stmt=conn.prepare_cached("SELECT reference_json,media_slot,file_slot,unavailable FROM reader_bindings WHERE snapshot_id=?1 AND recipe=1")?;
     let mut bindings = Vec::new();
     for row in stmt.query_map([snapshot.as_bytes().as_slice()], |r| {
         Ok((
@@ -424,7 +424,16 @@ impl Library {
             bindings_hash,
         })
     }
-    pub(super) fn verify_reader_bindings(&self, conn: &Connection) -> Result<()> {
+    /// 読書用の対応表が本文の参照と合うか。`previous` は検査を通した前の写しと、そこから
+    /// 変わっていないファイル。対応表も本文も同じものは確かめ直さない。
+    pub(super) fn verify_reader_bindings(
+        &self,
+        conn: &Connection,
+        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+    ) -> Result<()> {
+        let before = previous
+            .map(|(library, same)| Ok::<_, Error>((library.reader()?, same)))
+            .transpose()?;
         let mut stmt = conn.prepare("SELECT entity_id,snapshot_id FROM reader_binding_sets")?;
         for row in stmt.query_map([], |r| {
             Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
@@ -437,6 +446,16 @@ impl Library {
             let header = header(conn, entity, snapshot)?;
             let mut plan =
                 load(conn, entity, snapshot, &header)?.ok_or(Error::ResourceUnavailable)?;
+            if let Some((before, same)) = &before {
+                let verified = |before: &Connection| -> Result<bool> {
+                    let old = self::header(before, entity, snapshot)?;
+                    Ok(old.format == header.format
+                        && load(before, entity, snapshot, &old)?.as_ref() == Some(&plan))
+                };
+                if same.contains(&header.body) && verified(before).unwrap_or(false) {
+                    continue;
+                }
+            }
             let file = Self::file_from_conn(conn, header.body)?;
             if file.length > super::body::MAX_BODY_BYTES {
                 return Err(Error::Unsupported(

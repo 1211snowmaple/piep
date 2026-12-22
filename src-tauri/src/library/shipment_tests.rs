@@ -183,6 +183,64 @@ fn a_shipment_becomes_a_verified_shelf_and_the_next_one_only_carries_new_objects
     first.verify().unwrap();
 }
 
+/// 配っている棚と同じ本文を読み直さなくても、台帳の行が変わっていれば見つける。
+#[test]
+fn records_that_differ_from_the_served_shelf_are_checked_even_when_no_file_changed() {
+    let temp = Temp::new();
+    let source = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&source, "1", "本文");
+    let served = ship(&temp, &source, "served", None);
+    let empty = store(&temp.0.join("in"));
+    let assemble = |name: &str, change: &str, table: &str| {
+        let database = temp.0.join(format!("{name}.db"));
+        source.ship_snapshot(&database).unwrap();
+        let conn = Connection::open(&database).unwrap();
+        // 書き換えを断る引き金を外して書き、元の台帳と同じ形に戻す。
+        let triggers: Vec<(String, String)> = conn
+            .prepare("SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name=?1")
+            .unwrap()
+            .query_map([table], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        for (trigger, _) in &triggers {
+            conn.execute_batch(&format!("DROP TRIGGER {trigger}"))
+                .unwrap();
+        }
+        assert_eq!(conn.execute(change, []).unwrap(), 1);
+        for (_, sql) in &triggers {
+            conn.execute_batch(sql).unwrap();
+        }
+        drop(conn);
+        let shelf = temp.0.join(name);
+        Library::assemble_shipment(&shelf, &database, &[&empty], Some(&served), source.id)
+    };
+    let unchanged = assemble(
+        "same",
+        "UPDATE body_text_stats SET text_length=text_length",
+        "body_text_stats",
+    )
+    .unwrap();
+    assert_eq!(unchanged.read, 0);
+    let error = |result: Result<Assembled>| match result {
+        Err(Error::Integrity(message)) => message,
+        other => panic!("{other:?}"),
+    };
+    assert!(error(assemble(
+        "length",
+        "UPDATE body_text_stats SET text_length=text_length+1",
+        "body_text_stats",
+    ))
+    .contains("文字数"));
+    assert!(error(assemble(
+        "input",
+        "INSERT INTO acquisition_inputs(attempt_id,role,slot,file_id)
+         SELECT attempt_id,'attachment','extra',file_id FROM acquisition_inputs WHERE role='raw'",
+        "acquisition_inputs",
+    ))
+    .contains("取得の入力記録"));
+}
+
 #[test]
 fn a_shipment_missing_an_object_or_from_another_shelf_is_not_published() {
     let temp = Temp::new();

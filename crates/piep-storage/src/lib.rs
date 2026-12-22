@@ -9,10 +9,10 @@ mod store;
 pub use fingerprint::Fingerprint;
 pub use media::{sniff_image, SNIFF_BYTES};
 pub use store::{
-    decode_chunk, encode_chunk, regular_directory, regular_file, sync_directory, ChunkEncoding,
-    ChunkState, ContentFile, FileChunk, ObjectStore, StorageStats, StoredEntry, StoredFile,
-    StoredListing, MAX_CHUNK_ORIGINAL_BYTES, MAX_CHUNK_STORED_BYTES, MAX_ENCODED_CHUNK_BYTES,
-    OBJECT_HEADER_BYTES,
+    decode_chunk, encode_chunk, in_shares, regular_directory, regular_file, sync_directory,
+    ChunkEncoding, ChunkState, ContentFile, FileChunk, ObjectStore, StorageStats, StoredEntry,
+    StoredFile, StoredListing, MAX_CHUNK_ORIGINAL_BYTES, MAX_CHUNK_STORED_BYTES,
+    MAX_ENCODED_CHUNK_BYTES, OBJECT_HEADER_BYTES,
 };
 
 #[derive(Debug, thiserror::Error)]
