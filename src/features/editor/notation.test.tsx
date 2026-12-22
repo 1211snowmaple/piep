@@ -22,6 +22,8 @@ describe("プレビューに描く行内記法", () => {
   });
 
   it("太字と斜体をプレビューに描く", () => {
+    expect(html(renderNotation("[b:前[[rb:漢字 > かんじ]][i:内]]後")))
+      .toBe("<div><b>前<ruby>漢字<rt>かんじ</rt></ruby><i>内</i></b>後</div>");
     const output = html(renderNotation("[b:太字]と[i:斜体]"));
     expect(output).toContain("<b>太字</b>");
     expect(output).toContain("<i>斜体</i>");

@@ -2401,12 +2401,33 @@ static EMPHASIS_READING: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|
     Regex::new(r"(?is)<rt>.*?</rt>").expect("valid emphasis reading regex")
 });
 
-static BOLD_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-    Regex::new(r#"(?is)<b class="pixiv-bold">(.*?)</b>"#).expect("valid bold regex")
+static STYLE_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(r#"(?i)</?[bi](?:\s[^>]*)?>"#).expect("valid style tag regex")
 });
-static ITALIC_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-    Regex::new(r#"(?is)<i class="pixiv-italic">(.*?)</i>"#).expect("valid italic regex")
-});
+
+/// 本文の太字・斜体を記法へ戻す。入れ子は開いた順に閉じを対応させる。ほかの太字・斜体の
+/// タグは触らない。
+fn restore_styles(html: &str) -> String {
+    let mut open = Vec::new();
+    STYLE_HTML
+        .replace_all(html, |captures: &regex::Captures| {
+            let tag = &captures[0];
+            if tag.starts_with("</") {
+                return match open.pop() {
+                    Some(true) => "]".to_owned(),
+                    _ => tag.to_owned(),
+                };
+            }
+            let notation = match tag {
+                r#"<b class="pixiv-bold">"# => Some("[b:"),
+                r#"<i class="pixiv-italic">"# => Some("[i:"),
+                _ => None,
+            };
+            open.push(notation.is_some());
+            notation.unwrap_or(tag).to_owned()
+        })
+        .into_owned()
+}
 
 static RUBY_HTML: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
     Regex::new(r"(?is)<ruby>(.*?)<rt>(.*?)</rt></ruby>").expect("valid ruby regex")
@@ -2438,8 +2459,7 @@ fn restore_inline_notation(html: &str) -> String {
             &captures[1]
         )
     });
-    let text = BOLD_HTML.replace_all(&text, "[b:$1]");
-    let text = ITALIC_HTML.replace_all(&text, "[i:$1]");
+    let text = restore_styles(&text);
     let text = RUBY_HTML.replace_all(&text, |captures: &regex::Captures| {
         format!(
             "[[rb:{}>{}]]",

@@ -401,7 +401,8 @@ fn a_heading_keeps_its_ruby() {
 
 #[test]
 fn pixiv_emphasis_and_style_survive_editing() {
-    let input = "前[[emphasismark:裏地>﹅]]と[b:太字]と[i:斜体]後";
+    let input =
+        "前[[emphasismark:裏地>﹅]]と[b:太字]と[i:斜体]と[b:[[rb:漢字>かんじ]]の[i:中]]と[b:[b:二重]]後";
     let blocks = html_to_editor_blocks(&pixiv_html(input), &no_assets());
     assert_eq!(blocks[0].text.as_deref(), Some(input));
     let restored = blocks_to_html(&blocks, &no_assets());
