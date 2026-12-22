@@ -74,7 +74,7 @@ pub use reading::{
 pub use reclaim::{ReclaimOptions, ReclaimReport};
 pub use repository::{
     Capture, CaptureResult, CaptureSource, CapturedAttachment, CapturedMedia, EntityKind, Library,
-    WorkSummary,
+    ReusableObjects, WorkSummary,
 };
 pub use resources::{
     ResourceFile, ResourceFormat, ResourceInfo, ResourceManifest, ResourceRange, ResourceReference,

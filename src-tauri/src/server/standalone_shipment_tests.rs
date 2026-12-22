@@ -253,9 +253,9 @@ fn served_chunks_are_reread_in_slices_and_truncation_is_always_found() {
         .unwrap();
         receiver.needed(&id, &wire).unwrap()
     };
-    let slice = chunk.id.0[0] % RECHECK_SLICES;
+    let slice = chunk.id.0[0] % 64;
     assert_eq!(needed_in(slice), std::slice::from_ref(&name));
-    let other = (slice + 1) % RECHECK_SLICES;
+    let other = (slice + 1) % 64;
     assert!(needed_in(other).is_empty());
 
     bytes.pop();

@@ -14,6 +14,7 @@ use super::generations::{activate_locked, generation_path, generations};
 use super::{edit_config, load_config, ReaderShelfConfig, ServerConfig, ServerPaths};
 use crate::library::{
     protocol::Id, ContentFile, FileChunk, Fingerprint, Library, LibraryId, ObjectStore,
+    ReusableObjects,
 };
 use crate::server::durable::write_atomic;
 use piep_storage::{ChunkState, StoredEntry};
@@ -36,8 +37,6 @@ const RESULTS: &str = "shelf-shipment-results";
 const DATABASE: &str = "library.db";
 /// 一度に問い合わせる実体の数の上限。
 pub const MAX_QUERY_CHUNKS: usize = 4096;
-/// 配っている棚の実体のうち、一度の送信で中身まで読み直す割合（この数分の 1）。
-const RECHECK_SLICES: u8 = 64;
 /// 台帳の写しの大きさの上限。
 const MAX_DATABASE_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
@@ -205,8 +204,8 @@ type Restart = Arc<dyn Fn() + Send + Sync>;
 struct Held {
     /// 受け取ったものと、前に受け取った台帳の部分。受け取るたびに足す。
     received: Mutex<HashSet<Fingerprint>>,
-    /// 配っている棚の、長さが台帳の記録と合う実体。
-    intact: HashSet<Fingerprint>,
+    /// 配っている棚から使い回せる実体。
+    served: Option<ReusableObjects>,
 }
 
 pub struct ShelfShipments {
@@ -228,12 +227,6 @@ fn incoming(paths: &ServerPaths) -> PathBuf {
 
 fn database_parts(paths: &ServerPaths) -> Result<ObjectStore, ShipError> {
     Ok(ObjectStore::open(&paths.root.join(DATABASE_PARTS))?)
-}
-
-/// この送信で中身まで読み直す実体の組。送信 ID（UUID v7）の末尾の乱数で選ぶので、続きから
-/// 受けるときも同じ組になる。
-fn recheck_slice(id: &str) -> u8 {
-    uuid::Uuid::parse_str(id).map_or(0, |id| id.as_bytes()[15] % RECHECK_SLICES)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -513,9 +506,11 @@ impl ShelfShipments {
         }
         let held = Arc::new(Held {
             received: Mutex::new(received),
-            intact: match &self.served {
-                Some(served) => served.intact_objects()?,
-                None => HashSet::new(),
+            served: match &self.served {
+                Some(served) => Some(served.reusable_objects(
+                    LibraryId::parse_str(id).map_err(|_| ShipError::NotFound)?,
+                )?),
+                None => None,
             },
         });
         *cached = Some((id.to_owned(), Arc::clone(&held)));
@@ -536,8 +531,6 @@ impl ShelfShipments {
         let received = self.received(id)?;
         let parts = database_parts(&self.paths)?;
         let held = self.held(id, &[&received, &parts])?;
-        let served = self.served.as_ref().map(|shelf| &shelf.objects);
-        let slice = recheck_slice(id);
         let needed = piep_storage::in_shares(chunks, |chunks| {
             let mut needed = Vec::new();
             for wire in chunks {
@@ -556,13 +549,12 @@ impl ShelfShipments {
                         }
                     }
                 }
-                if let (ChunkState::Missing, Some(served)) = (&state, served) {
-                    if chunk.id.0[0] % RECHECK_SLICES != slice && held.intact.contains(&chunk.id) {
-                        continue;
-                    }
-                    state = served.inspect_chunk(&chunk)?;
-                }
-                if !matches!(state, ChunkState::Verified) {
+                let reused = matches!(state, ChunkState::Missing)
+                    && match &held.served {
+                        Some(served) => served.contains(&chunk)?,
+                        None => false,
+                    };
+                if !reused && !matches!(state, ChunkState::Verified) {
                     needed.push(wire.id.clone());
                 }
             }

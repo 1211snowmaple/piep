@@ -9,7 +9,7 @@
 
 use super::{
     publish::{StagedCopy, SHIPMENT_STAGE_PREFIX},
-    repository::LIBRARY_MARKER,
+    repository::{VerifyScope, LIBRARY_MARKER},
     Error, FileChunk, Fingerprint, Library, LibraryId, ObjectStore, ReadingAnchor, ReadingLocation,
     ReadingPosition, ReadingUpdate, ResourceScope, Result,
 };
@@ -127,8 +127,10 @@ impl Library {
                 )));
             }
             log::info!("送られた棚の実体を置きました（{:?}）", started.elapsed());
-            let (files, read) =
-                assembled.verify_since(previous.map(|library| (library, &fresh)))?;
+            let (files, read) = assembled.verify_scoped(VerifyScope {
+                previous: previous.map(|library| (library, &fresh)),
+                canceled: &|| false,
+            })?;
             log::info!("送られた棚を検査しました（ファイル {files}、読み直し {read}）");
             let works: i64 =
                 assembled
@@ -362,7 +364,7 @@ fn is_adopted(request: &[u8]) -> bool {
 }
 
 /// 台帳が指す実体（重ねずに識別子の順）。
-fn chunks_of(conn: &Connection) -> Result<Vec<FileChunk>> {
+pub(super) fn chunks_of(conn: &Connection) -> Result<Vec<FileChunk>> {
     conn.prepare(
         "SELECT DISTINCT c.id,c.original_size FROM file_chunks f JOIN chunks c ON c.id=f.chunk_id
          ORDER BY c.id",

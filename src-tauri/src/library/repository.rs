@@ -238,6 +238,48 @@ impl Drop for Reader<'_> {
     }
 }
 
+/// 使い回す実体のうち、一度に中身まで読み直す割合（この数分の 1）。
+const RECHECK_SLICES: u8 = 64;
+
+/// 棚の実体のうち、読み直さずに使い回せるもの。実体は置くときに中身を検証してあり、その後は
+/// 変わらないので、ふだんはフォルダーの一覧の長さを台帳の記録と照らすだけにする。長さの変わらない
+/// 化けは、毎回選び直す一部を中身まで読んで見つける。
+pub struct ReusableObjects {
+    objects: ObjectStore,
+    intact: HashSet<Fingerprint>,
+    slice: u8,
+}
+
+impl ReusableObjects {
+    pub fn contains(&self, chunk: &super::FileChunk) -> Result<bool> {
+        if chunk.id.0[0] % RECHECK_SLICES != self.slice && self.intact.contains(&chunk.id) {
+            return Ok(true);
+        }
+        let state = self.objects.inspect_chunk(chunk)?;
+        Ok(matches!(state, piep_storage::ChunkState::Verified))
+    }
+}
+
+/// 棚の検査の範囲。
+#[derive(Clone, Copy)]
+pub(crate) struct VerifyScope<'a> {
+    /// 検査を通して実体をハードリンクで共有した同じ棚の前の写しと、ファイルか実体の組。
+    /// 棚全体の検査へは「前の写しから取らなかった実体」を、個々の検査へは「変わっていない
+    /// ファイル」を渡す。
+    pub previous: Option<(&'a Library, &'a HashSet<Fingerprint>)>,
+    /// 真を返したら打ち切る。
+    pub canceled: &'a (dyn Fn() -> bool + Sync),
+}
+
+impl VerifyScope<'_> {
+    pub(super) fn check(&self) -> Result<()> {
+        if (self.canceled)() {
+            return Err(Error::Canceled);
+        }
+        Ok(())
+    }
+}
+
 /// 実体を読んで確かめ終えた、DB へ登録できるファイル。
 pub(crate) struct PreparedFile {
     pub(crate) file: ContentFile,
@@ -398,6 +440,11 @@ impl Library {
 
     pub(crate) fn open_backup(root: &Path) -> Result<Archive> {
         Self::open_archive(root, LIBRARY_MARKER)
+    }
+
+    /// 台帳を開かず、公開された棚の名札から識別子を読む。
+    pub fn backup_identity(root: &Path) -> Result<LibraryId> {
+        Self::read_marker(&Self::published_root(root)?.join(LIBRARY_MARKER))
     }
 
     fn open_archive(root: &Path, marker_name: &str) -> Result<Archive> {
@@ -1797,12 +1844,16 @@ impl Library {
     /// 全ファイルを復元して確かめる。棚の大きさに比例して時間がかかるので、
     /// 書き込み用の接続をふさがず、一ファイルごとに読み取りを手放す。
     pub fn verify(&self) -> Result<u64> {
-        self.verify_since(None).map(|(count, _)| count)
+        self.verify_scoped(VerifyScope {
+            previous: None,
+            canceled: &|| false,
+        })
+        .map(|(count, _)| count)
     }
 
-    /// 実体を置いたまま、保存したときの長さと変わっていないもの。フォルダーの一覧と台帳の記録を
-    /// 照らすだけで、中身は読まない。
-    pub fn intact_objects(&self) -> Result<HashSet<Fingerprint>> {
+    /// 別の写しへ使い回せる実体を調べる。`turn` は写しや送信の識別子（UUID v7）で、中身まで
+    /// 読み直す組をその末尾の乱数で選ぶ。同じ識別子なら同じ組になる。
+    pub fn reusable_objects(&self, turn: LibraryId) -> Result<ReusableObjects> {
         let stored = self.objects.stored_sizes()?;
         let conn = self.reader()?;
         let mut statement = conn.prepare("SELECT chunk_id,stored_size FROM chunk_storage")?;
@@ -1814,18 +1865,19 @@ impl Library {
                 intact.insert(id);
             }
         }
-        Ok(intact)
+        Ok(ReusableObjects {
+            objects: self.objects.clone(),
+            intact,
+            slice: turn.as_bytes()[15] % RECHECK_SLICES,
+        })
     }
 
-    /// `verify` と同じ検査をする。`previous` は、検査を通して実体をハードリンクで共有した同じ棚の
-    /// 前の写しと、前の写しから取らなかった実体。渡すと、構成が前の写しと同じで新しい実体を
-    /// 含まないファイルは中身を読み直さず、台帳の行まで同じ本文と読書用の対応も確かめ直さない
-    /// （台帳そのものの検査と、実体の有無は省かない）。
+    /// `verify` と同じ検査をする。`scope.previous` を渡すと、構成が前の写しと同じで新しい実体を
+    /// 含まないファイルは中身を読み直さず、台帳の行まで同じ本文・取得の記録・読書用の対応も
+    /// 確かめ直さない（台帳そのものの検査と、実体の有無は省かない）。
     /// 全部のファイルの数と、読み直したファイルの数を返す。
-    pub(crate) fn verify_since(
-        &self,
-        previous: Option<(&Library, &HashSet<Fingerprint>)>,
-    ) -> Result<(u64, u64)> {
+    pub(crate) fn verify_scoped(&self, scope: VerifyScope<'_>) -> Result<(u64, u64)> {
+        let previous = scope.previous;
         let mut lap = {
             let mut last = std::time::Instant::now();
             move |step: &str| {
@@ -1866,6 +1918,7 @@ impl Library {
         let shares = piep_storage::in_shares(&ids, |ids| {
             let mut same = Vec::new();
             for id in ids {
+                scope.check()?;
                 let id: [u8; 32] = id
                     .as_slice()
                     .try_into()
@@ -1897,17 +1950,20 @@ impl Library {
         let count = ids.len() as u64;
         let same: HashSet<Fingerprint> = shares.into_iter().flatten().collect();
         let read = count - same.len() as u64;
-        let previous = previous.map(|(library, _)| (library, &same));
+        let scope = VerifyScope {
+            previous: previous.map(|(library, _)| (library, &same)),
+            ..scope
+        };
         lap("ファイル");
         let conn = self.reader()?;
         self.verify_edit_documents(&conn)?;
-        self.verify_source_bodies(&conn, previous)?;
+        self.verify_source_bodies(&conn, scope)?;
         lap("本文");
         self.verify_work_list(&conn)?;
         self.verify_reading_positions(&conn)?;
         drop(conn);
         lap("一覧と読書位置");
-        self.verify_acquisitions(previous)?;
+        self.verify_acquisitions(scope)?;
         lap("取得の記録");
         let conn = self.reader()?;
         super::repair_attempts::verify(&conn)?;
@@ -1915,10 +1971,11 @@ impl Library {
         super::source_state::verify_source_state(&conn)?;
         super::searches::verify_searches(&conn)?;
         lap("取得元の状態");
-        self.verify_reader_bindings(&conn, previous)?;
+        self.verify_reader_bindings(&conn, scope)?;
         lap("読書用の対応");
         self.verify_execution_payloads(&conn)?;
         drop(conn);
+        scope.check()?;
         super::integrity::verify_snapshots(self)?;
         lap("保存版");
         Ok((count, read))
