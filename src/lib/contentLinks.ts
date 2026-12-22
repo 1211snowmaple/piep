@@ -7,15 +7,11 @@ import { shelfEntity, shelfFindWork } from "@/services/shelfApi";
 import { openExternalUrl } from "@/services/openerApi";
 
 /**
- * Something in the library that a link inside saved text is pointing at.
+ * 保存した文章の中のリンクが指す、手元にあると分かったもの。作品だけは、行き先が画面によって変わる。
  *
- * Captions are full of them: the series this chapter belongs to, the author's
- * other account, the earlier part. When the reader has saved that thing, the
- * address is not really an outside address at all - it names a screen in this
- * app, and sending them to a browser to look at their own library is the wrong
- * answer.
+ * 説明文には、同じシリーズの話・作者の別のアカウント・前編へのリンクがよく入る。それを保存してあるなら、
+ * 外の住所ではなくこのアプリの画面を指しているので、ブラウザへは送らない。
  */
-/** 手元にあると分かったもの。作品だけは、行き先が画面によって変わる。 */
 type ResolvedLink =
   | { kind: "work"; workId: string; title: string }
   | { kind: "path"; path: string }

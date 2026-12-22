@@ -232,10 +232,6 @@ export function shelfEntry(card: ShelfCard, match?: ShelfMatch, decoration?: She
 
 type ShelfSearchResult = SearchResult;
 
-/**
- * 一覧の一ページを棚から引く。一致した箇所と理由は、語の検索で一致があったときだけ
- * 続けて引く（カードに一致の理由を出す）。
- */
 /** 棚の一覧が一度に返す件数の上限。 */
 const SHELF_PAGE_LIMIT = 500;
 
@@ -255,6 +251,10 @@ export async function shelfEntriesByIds(ids: string[]): Promise<ShelfEntry[]> {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
+/**
+ * 一覧の一ページを棚から引く。一致した箇所と理由は、語の検索で一致があったときだけ
+ * 続けて引く（カードに一致の理由を出す）。
+ */
 export async function searchShelf(params: SearchParams, scope: ShelfEntityScope = {}): Promise<ShelfSearchResult> {
   const { search, query, person } = shelfRequest(params, scope);
   const view = await shelfSearch(search, query, person);

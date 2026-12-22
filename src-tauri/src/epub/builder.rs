@@ -577,10 +577,6 @@ impl EpubBuilder {
 // ヘルパー
 // ============================================================
 
-/// 割られたページの続きは、元のページ名に枝番を足す。
-///
-/// `page_005.xhtml` はそのまま残るので、本文の `[jump:5]` は割ったあとも
-/// 同じところへ着く。番号を振り直していたら、長い作品ほどリンクがずれた。
 /// 目次の項目。書き出しとテンプレートのプレビューが同じものを使う。
 pub(crate) fn nav_entries(manifest: &EpubManifest, settings: &TemplateSettings) -> Vec<NavEntry> {
     let mut entries = Vec::new();
@@ -647,6 +643,10 @@ pub(crate) fn first_page_href(manifest: &EpubManifest) -> Option<String> {
         .map(|page| format!("text/{}", page_filename(page.order, page.part)))
 }
 
+/// 割られたページの続きは、元のページ名に枝番を足す。
+///
+/// `page_005.xhtml` はそのまま残るので、本文の `[jump:5]` は割ったあとも
+/// 同じところへ着く。番号を振り直していたら、長い作品ほどリンクがずれた。
 fn page_filename(order: u32, part: u32) -> String {
     if part == 0 {
         format!("page_{:03}.xhtml", order)

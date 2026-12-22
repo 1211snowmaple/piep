@@ -166,7 +166,7 @@ export default function TemplateStudioPage() {
               key={selected.name}
               template={selected}
               nativeActions={nativeActions}
-                  sampleId={sampleId}
+              sampleId={sampleId}
               onSampleChange={setSample}
               onChanged={() => queryClient.invalidateQueries({ queryKey: ["epub-templates"] })}
             />

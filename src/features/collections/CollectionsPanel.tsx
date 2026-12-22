@@ -26,12 +26,6 @@ import { CollectionFormModal } from "./CollectionFormModal";
 import { CollectionSweepModal } from "./CollectionSweepModal";
 import { editShelfCollection, invalidateShelf } from "@/features/library/shelf";
 
-/** The collection list as it appears inside the library, beside 作品 /
- *  作者・クリエイター / シリーズ. The detail screen stays on its own route. */
-/**
- * 一覧の並べ替え。コレクションは手で作った束ねなので、鍵も作品や作者とは違う。
- * 「いつ作ったか」「名前」「何作品入っているか」の三つで足りる。
- */
 /** 名前と説明にかかる、ただの絞り込み。件数を数える側と同じ関数を使う。 */
 function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
   const normalized = query.trim().toLocaleLowerCase("ja-JP");
@@ -40,6 +34,7 @@ function filterCollections(items: WorkCollectionSummary[], query: string): WorkC
     `${collection.name} ${collection.description ?? ""}`.toLocaleLowerCase("ja-JP").includes(normalized));
 }
 
+/** 一覧の並べ替え。コレクションは手で作った束ねなので、鍵も作品や作者とは違う。 */
 export function sortCollections(items: WorkCollectionSummary[], sortBy: CollectionSortBy, sortOrder: "asc" | "desc"): WorkCollectionSummary[] {
   const sorted = [...items];
   const direction = sortOrder === "asc" ? 1 : -1;
@@ -52,6 +47,7 @@ export function sortCollections(items: WorkCollectionSummary[], sortBy: Collecti
   return sorted.sort((a, b) => direction * a.createdAt.localeCompare(b.createdAt) || String(a.id).localeCompare(String(b.id)));
 }
 
+/** ライブラリの中で、作品・作者・シリーズと並ぶコレクションの一覧。詳細は別の画面で開く。 */
 export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder = "desc" }: { query?: string; sortBy?: CollectionSortBy; sortOrder?: "asc" | "desc" } = {}) {
   const runtime = isTauriRuntime();
   const navigate = useAppNavigate();

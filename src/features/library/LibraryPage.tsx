@@ -783,7 +783,6 @@ export default function LibraryPage() {
   // Works ranked by relevance have only a score cursor. Entity tabs and
   // explicitly sorted works can use a bounded direct page; everything else
   // drops a stale page parameter rather than silently ignoring it.
-  // アプリでは一覧を棚から出す。ブラウザのプレビューでは見本から出す。
   const numberedPageEnabled = pagingMode === "pages" && (tab !== "works" || sortBy !== "relevance");
   const {
     page: pageParam,
@@ -2319,7 +2318,6 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
   scope: EntityScopeFilters;
   versionScope: LibraryVersionScope;
   tab: LibraryTab;
-  /** 棚を見ているか。選択肢を名前で探す先が変わる。 */
   authors: FacetCount[];
   tags: FacetCount[];
   contentTypes: { value: string; label: string }[];

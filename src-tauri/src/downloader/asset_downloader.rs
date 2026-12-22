@@ -725,7 +725,6 @@ async fn copy_saved_asset(source: &Path, destination: &Path) -> Result<(), Strin
     Ok(())
 }
 
-/// 全てのアセットを一括並行ダウンロードし、ローカルリンクをバインドする
 // 作業フォルダーを片付けたあと、非同期の作成処理が親ごと作り直さないようにする。
 async fn create_asset_dir(path: &Path) -> std::io::Result<()> {
     match fs::create_dir(path).await {
@@ -740,6 +739,7 @@ async fn create_asset_dir(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// 全てのアセットを一括並行ダウンロードし、ローカルリンクをバインドする
 pub(crate) async fn download_and_link_assets(
     json_data: &mut Value,
     staging: &Arc<WorkDir>,

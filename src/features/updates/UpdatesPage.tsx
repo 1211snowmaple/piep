@@ -794,12 +794,6 @@ function kindLabel(kind: string): string {
 }
 
 /**
- * 見つかったものを選り分ける画面。
- *
- * 「新作」「続編」「改稿」は判断の重さが違う — 改稿は手元の版を置き換えるので、
- * 新作をまとめて取り込むついでに混ぜたくない。だから既定は分けて見せる。
- */
-/**
  * いま扱っている作品の題名。
  *
  * 動かさずに折り返す。題名は約 2.5 秒で入れ替わるので、流して見せても後ろまで
@@ -821,6 +815,12 @@ function JobStageProgress({ label, processed, total, animated }: { label: string
   </Box>;
 }
 
+/**
+ * 見つかったものを選り分ける画面。
+ *
+ * 「新作」「続編」「改稿」は判断の重さが違う — 改稿は手元の版を置き換えるので、
+ * 新作をまとめて取り込むついでに混ぜたくない。だから既定は分けて見せる。
+ */
 export function CandidatesPanel({ candidates, selectedIds, selectableIds, running, saving, allowQueuedSelection, hasMore, jobActive, onToggle, onSelectMany, onClearSelection, onSave, onLoadMore, onDismiss }: {
   candidates: UpdateJobSnapshot["candidates"];
   selectedIds: Set<number>;

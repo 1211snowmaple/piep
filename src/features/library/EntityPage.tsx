@@ -115,7 +115,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const returnTo = useReturnTo();
   const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
-  // アプリでは棚から、ブラウザのプレビューでは見本から出す。
   const [urlParams, setUrlParams] = useAppSearchParams();
   const tab = parseEntityTab(urlParams.get("tab"), kind);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -207,10 +206,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const [pagingMode] = usePagingMode("entity");
   const [view, setView] = useViewMode("entity");
   const [pageSize] = usePageSize();
-  // Relevance is walked with a score cursor and has no nth page, so numbers are
-  // only offered once an ordering has been chosen.
+  // 関連度順は点数の続きから読み進めるので、何ページ目という位置が無い。ほかの並び順だけ番号で開ける。
   const searchingByRelevance = Boolean(workQuery) && sortBy === "relevance";
-  // 棚の一覧は続きの位置で読み進めるだけで、ページ番号は持たない（ライブラリの一覧と同じ）。
   const numberedPages = pagingMode === "pages" && !searchingByRelevance;
   const {
     page: pageParam,
