@@ -16,7 +16,7 @@
 
 デスクトップは `Library::resource_transfer_manifest` と `export_resource_chunk` を使う。
 後者は毎回、作品等への所属・資産・file ID・部分の順番を照合してから圧縮済み実体を渡す。
-HTTP の認証と利用者 ACL はその外側で必要。現行サーバーにはまだ有効化しない。
+HTTP の認証と利用者ごとの許可は、この crate の外（`src-tauri/src/server/`）で確かめる。
 
-内部の保管形式や DB スキーマを wire DTO に直接しない。今後の bundle や epoch 付き同期の
-DTO もこの crate に追加するが、独立した版と受け入れ条件を持たせる。
+内部の保管形式や DB スキーマを wire DTO に直接しない。読む画面の一式（`ReaderBundle`）もここにある。
+これから足す同期の DTO には、独立した版と受け入れ条件を持たせる。

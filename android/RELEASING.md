@@ -1,6 +1,6 @@
 # Android 配布版の作成
 
-Android 版は、デスクトップ版・単独サーバーと同じ piep のリリース（タグ `vX.Y.Z`）に載る。組み立て・署名・載せる作業は Release ワークフロー（`.github/workflows/release.yml`）がする。手で `gh release` を叩かない。
+Android 版は、デスクトップ版・単独サーバーと同じ piep のリリース（タグ `vX.Y.Z`）に載る。組み立て・署名・載せる作業は Release ワークフロー（`.github/workflows/release.yml`）がする。APK を手で組んで添付しない。下書きの本文と公開、公開済みの版の扱いは [CONTRIBUTING.md のリリース](../CONTRIBUTING.md#リリース) に従う。
 
 Android の APK 更新には同じアプリ ID、同じ署名鍵、増加する `versionCode` が必要です。鍵と `keystore.properties` は Git に追加しません。鍵を失うと、現在のアプリ ID のまま既存インストールへ更新を配布できなくなります。
 
@@ -24,7 +24,7 @@ Android の APK 更新には同じアプリ ID、同じ署名鍵、増加する 
 | `ANDROID_KEY_ALIAS` | 鍵の別名 |
 | `ANDROID_KEY_PASSWORD` | 鍵のパスワード |
 
-Secrets は書き込み専用で、あとから取り出せない。`.jks` とパスワードの控えはリポジトリとも GitHub とも別の場所に置く。公開済みの版を作り直す場合も署名鍵を変更しない。
+Secrets は書き込み専用で、あとから取り出せない。`.jks` とパスワードの控えはリポジトリとも GitHub とも別の場所に置く。公開済みの版は作り直さず、直すときは次の版を出す。署名鍵は変えない。
 
 ## 手元で組む
 

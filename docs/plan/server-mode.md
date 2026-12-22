@@ -1,11 +1,11 @@
 # サーバーの続き
 
 単独サーバー（`piep-server`）で、携帯からの閲覧、デスクトップ版からの棚の送信、サーバーの導入と本体の更新までは作った。今の決まりは
-[サーバーの方針](../policy/12-server.md)、携帯の口は [携帯の契約](../../android/PROTOCOL.md)、置き方は
+[サーバーの方針](../policy/12-server.md)、携帯の口は [携帯の契約](https://github.com/1211snowmaple/piep/blob/main/android/PROTOCOL.md)、置き方は
 [サーバーの手順](../guide/05-server.md) にある。この文書は、まだ作っていない段階だけを書く。
 
 いま配っている写しは、棚の台帳（`library.db`）と、台帳が参照する実体（`objects/`）でできている。
-本拠化と定期更新も、この棚の形と [携帯の契約](../../android/PROTOCOL.md) の `/api` を前提に検討する。
+本拠化と定期更新も、この棚の形と [携帯の契約](https://github.com/1211snowmaple/piep/blob/main/android/PROTOCOL.md) の `/api` を前提に検討する。
 
 | 段階 | できるようになること | 本棚の基準 |
 | --- | --- | --- |

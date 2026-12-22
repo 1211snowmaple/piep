@@ -4,7 +4,7 @@
 
 **pixiv と FANBOX の小説・記事を、自分のPCに丸ごと残して読むためのデスクトップアプリ。**
 
-保存・検索・読書・書き出しまでを、ネットにつながっていなくても完結させます。
+保存した作品の検索・読書・編集・書き出しは、ネットにつながっていなくてもできます。
 
 [![Release](https://img.shields.io/github/v/release/1211snowmaple/piep?include_prereleases&sort=semver)](https://github.com/1211snowmaple/piep/releases)
 [![Quality](https://github.com/1211snowmaple/piep/actions/workflows/quality.yml/badge.svg)](https://github.com/1211snowmaple/piep/actions/workflows/quality.yml)
@@ -24,7 +24,7 @@
 ## できること
 
 **保存する** — 内蔵ブラウザで開いたページから、作品・シリーズ・作者をまとめて取り込む。
-**探す** — 1万件を超えても待たされない全文検索と、意味で探す「言葉で探す」。
+**探す** — 1万件を超える棚を前提に作った全文検索と、意味で探す「言葉で探す」。
 **読む** — 縦書き／横書き、目次、しおり、本文内検索。読みかけは行単位で覚える。
 **直す** — 本文をブロック単位で編集。元データは残り、編集は別リビジョンになる。
 **追う** — 改稿・新作・続編を一つのジョブで確認し、選んだものだけ保存する。
@@ -32,18 +32,18 @@
 **持ち出す** — EPUB 3 として書き出す。
 **守る** — バックアップと検証付き復元、容量と索引の診断。
 
-保存と検索は自分のPCの中だけで完結します。外部通信は、pixiv・FANBOXからの取得、
-GitHub Releasesでの更新確認、利用者が明示的に設定したAI補助の宛先に限ります。
+保存した物と検索は自分のPCの中にあります。外部通信は、pixiv・FANBOXからの取得、
+GitHub Releasesでの更新確認、利用者が明示的に設定したAI補助の宛先と自分のサーバーに限ります。
 
 → [できることの詳しい説明](https://1211snowmaple.github.io/piep/guide/01-what-it-does)
 
 ## インストール
 
 [Releases](https://github.com/1211snowmaple/piep/releases) から、Windows向けの
-インストーラー（`.msi` または `.exe`）をダウンロードしてください。Windows 10
+インストーラー（`.exe`）をダウンロードしてください。Windows 10
 （64bit）以降が必要です。
 
-配布しているのはWindows版だけです。意味検索のGPU実行（DirectML）、内蔵ブラウザと
+デスクトップ版の配布はWindows向けだけです。意味検索のGPU実行（DirectML）、内蔵ブラウザと
 認証（WebView2）、実際のウィンドウを起動するテストがいずれもWindows前提で、動作を
 確認できている環境がWindowsのみのためです。
 
@@ -104,7 +104,7 @@ npx playwright test readme-shots --project=1440x900-light-200dpi --project=1440x
 
 `push` と `pull_request` のたびに、GitHub Actions で次を実行しています。
 
-- 型検査、フロント単体テスト、`cargo test`、警告ゼロの `clippy`、`cargo fmt --check`
+- 型検査、フロント単体テスト、Rust の試験（`cargo nextest`）、警告ゼロの `clippy`、`cargo fmt --check`
 - EPUB の適合性を EPUBCheck（外部の権威）で確認
 - 3つのウィンドウ幅 × ライト／ダーク × 3段階のDPIスケールでのビジュアル回帰
 - 実際にビルドしたアプリを起動するネイティブウィンドウのスモークテスト

@@ -73,15 +73,11 @@ npm --prefix docs-tools run docs:check
 | `invoke-undefined` | エラー | フロントが呼ぶ名前の Rust 側コマンドが無い。**実行時に必ず失敗する** |
 | `unregistered` | エラー | 定義済みだが `generate_handler!` に無い。呼んでも届かない |
 | `registered-undefined` | エラー | 登録されているが定義が見つからない |
-| `doc-coverage-regressed` | エラー | 説明の付いたコマンドが基準より減った |
+| `command-undocumented` | エラー | `///` の説明が無いコマンドがある |
 | `uncalled` | 警告 | 誰も呼んでいないコマンド。意図的なこともある |
 | `emit-unlistened` / `listen-unemitted` | 警告 | イベントの送出と購読が片側だけ |
 
-**説明の付与率はラチェットにしてある。** すべてに一度で書くのは現実的でないので、
-現在値を `docs-tools/coverage-baseline.json` に残し「下がらないこと」だけを強制する。
-触ったコマンドに書き足していけば自然に上がる。**上がったら基準も締め直す** —
-生成（`npm --prefix docs-tools run contract`）が現在値を書き戻す。書き戻さないと、
-増やした説明をあとから全部消しても緑のままで、ラチェットが名前だけのものになる。
+**コマンドの説明は全件に求める。** `///` の無いコマンドを足すと、名前を挙げて落ちる。
 
 ### 薄皮を「呼び出し」に数えない
 
@@ -97,14 +93,17 @@ npm --prefix docs-tools run docs:check
 
 ## CI
 
-`push` と `pull_request` のたびに GitHub Actions で走る。**4つある。**
+`push` と `pull_request` のたびに GitHub Actions で走る。**いつも走るのは次のとおり。**
 
 | ジョブ | ワークフロー | 内容 |
 |---|---|---|
-| `checks` | Quality（Windows） | 型検査、フロント単体テスト、`cargo test`、警告ゼロの `clippy`、`cargo fmt --check`、EPUBCheck |
+| `checks` | Quality（Windows） | 型検査、フロント単体テスト、`cargo nextest run`、警告ゼロの `clippy`、`cargo fmt --check`、EPUBCheck |
 | `visual-regression` | Quality（Windows） | 3幅 × 明暗 × 3 DPI の視覚回帰 |
 | `native-window-smoke` | Quality（Windows） | 実際にビルドしたアプリを起動する |
 | `contract` | Docs（Linux） | 境界のドリフト検査。フロントと Rust の食い違いを落とす |
+| Storage のジョブ | Storage（Windows・Linux） | `crates/` の試験・`clippy`・書式 |
+
+携帯に関わる場所を触ると、Android のワークフローも走る。
 
 Windows で走らせるのは、意味検索の GPU 実行（DirectML）、内蔵ブラウザと認証
 （WebView2）、実ウィンドウを起動するテストがいずれも Windows 前提だからである。
@@ -117,7 +116,7 @@ Node のバージョン差、並列度、ランナーのコア数で結果は変
 - 緑を1回見ただけで「直った」と判断しない。断続的な失敗を疑うときは、同じ条件で
   複数回確認してから結論を出す
 - `main` は **CI が緑であることを実際に確認した状態だけ**を指す
-  （`gh run watch` で見る）。見るのは3つではなく**4つ**である
+  （`gh run watch` で見る）。一部ではなく**走ったジョブ全部**を見る
 
 ## 性能の主張は実測に基づく
 

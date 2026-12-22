@@ -17,7 +17,7 @@ pdfium-binaries は動的ライブラリしか配っていないので、静的�
 小さい。置いて済ませる。
 
 `tauri.conf.json` の `bundle.resources` で実行ファイルの隣へ配り、
-`resolve_pdfium_library_path` が実行時に探す。
+`src-tauri/src/pdf/engine.rs` が実行時に探す。
 
 ## 使用許諾を配る
 
@@ -34,9 +34,10 @@ BSD 3-Clause も同梱物の許諾も、配布物に許諾の文を添えるこ�
 1. [releases](https://github.com/bblanchon/pdfium-binaries/releases) から
    `pdfium-win-x64` を取り、`bin/pdfium.dll` をここへ置く
 2. `version.json` を新しい版に直す
-3. `cargo test -p piep pdf::` を通す。棚の実物の添付 PDF でも、取り出した段落数と文字数が
+3. リポジトリの根で `cargo nextest run --manifest-path src-tauri/Cargo.toml pdf::` を通す。棚の実物の添付 PDF でも、取り出した段落数と文字数が
    変わっていないことを前後で見比べる
-4. `LICENSE` と `BUILD_LICENSES/` を新しい版のものに入れ替える
+4. `LICENSE` と `BUILD_LICENSES/` を新しい版のものに入れ替える。上流の `libjpeg_turbo.md` は
+   `README.ijg` を指すが、同じ文はここでは `libjpeg_turbo.ijg` にある
 
 版を上げる理由が無いなら上げない。**ここは piep が読む形の要であって、
 新しいほど良い場所ではない。**

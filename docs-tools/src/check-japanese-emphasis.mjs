@@ -33,13 +33,17 @@ for (const file of files) {
   const text = readFileSync(file, "utf8");
   const lines = text.split("\n");
   let inFence = false;
+  let open = false; // 段落の中で開いたままの強調。行をまたぐことがある
   lines.forEach((line, i) => {
     if (/^\s*```/.test(line)) inFence = !inFence;
+    // 強調は段落の中で閉じる。空行・見出し・箇条書き・表の行は新しい段落になる。
+    if (inFence || /^\s*($|#|[-*+] |\d+\. |\||>)/.test(line)) open = false;
     if (inFence) return;
-    // `**` の出現位置を順に見て、偶数番目を開き、奇数番目を閉じとみなす。
-    const marks = [...line.matchAll(/\*\*/g)];
-    marks.forEach((m, idx) => {
-      if (idx % 2 === 0) return; // 開き側は見ない
+    // コード片の中の `**` は強調ではない。位置を保ったまま別の字に置き換える。
+    const plain = line.replace(/`[^`]*`/g, (code) => "x".repeat(code.length));
+    [...plain.matchAll(/\*\*/g)].forEach((m) => {
+      open = !open;
+      if (open) return; // 開き側は見ない
       const before = line[m.index - 1] ?? " ";
       const after = line[m.index + 2] ?? " ";
       if (PUNCT.test(before) && !CLOSER_OK.test(after)) {

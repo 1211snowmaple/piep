@@ -46,7 +46,8 @@ piep は Tauri 2 のアプリである。ひとつのプロセスの中に、Web
 **上から下へだけ流れる。** 下の層が上の層を知ることはない。
 
 - `features/` は `services/` を呼ぶ。`services/` は `features/` を知らない
-- `lib/` は何にも依存しない純粋な道具である。だから単体テストが書きやすい
+- `lib/` は画面に依存しない道具である。純粋な関数を基本とし、本文の中のリンクを開く
+  `contentLinks.ts` のように `services/` を使う物は例外として数を増やさない
 - `commands/` は `library/` や `epub/` を呼ぶ。逆はない
 
 **`services/` だけが `invoke` を知っている。** 画面のコードに Tauri のコマンド名が

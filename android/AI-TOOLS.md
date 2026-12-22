@@ -2,7 +2,7 @@
 
 Android 版は Tauri 2 / Rust / React 19 / Vite 8 のアプリで、デスクトップ版と同じリポジトリにある。現在 Mantine は使っていない。エミュレーターの操作は `SETUP.md`、サーバーとの契約は `PROTOCOL.md` を参照する。
 
-Codex の全プロジェクト設定に `mantine`、`playwright`、`openaiDeveloperDocs` MCP を登録済み。各サーバーの MCP 初期化応答も確認した。`mantine` は主にデスクトップ版用。`playwright` はブラウザー画面の検証に使え、Android WebView 自体の検証は `npx tauri android dev` とエミュレーターで行う。`openaiDeveloperDocs` は Codex や OpenAI 製品/API の資料用。各設定は `codex mcp get <名前>` で確認できる。新しいツールは Codex の新しいチャットで利用可能性を確認する。
+MCP の利用は任意で、無くても開発できる。使うなら `mantine`、`playwright`、`openaiDeveloperDocs` を各自の設定に登録する。`mantine` は主にデスクトップ版用。`playwright` はブラウザー画面の検証に使え、Android WebView 自体の検証は `npx tauri android dev` とエミュレーターで行う。`openaiDeveloperDocs` は Codex や OpenAI 製品/API の資料用。各設定は `codex mcp get <名前>` で確認できる。新しいツールは Codex の新しいチャットで利用可能性を確認する。
 
 ## 公式資料
 
@@ -19,4 +19,4 @@ Codex の全プロジェクト設定に `mantine`、`playwright`、`openaiDevelo
 
 Android WebView の結合確認には `adb forward` で DevTools を開き、`tools/devtools-eval.mjs` から画面の状態を読み取れる。これは開発用で、製品の機能には含めない。本文 HTML の許可リストを変える際は [DOMPurify の公式 README](https://github.com/cure53/DOMPurify) を確認する。
 
-本文のリンク処理は `src/OnlineReader.tsx`、Android の戻る操作は `src-tauri/gen/android/app/src/main/java/io/github/u1211snowmaple/piep/android/MainActivity.kt` と `src/App.tsx` にある。Tauri が自動生成する `generated/` 配下は編集しない。
+本文のリンク処理は `src/OnlineReader.tsx`、Android の戻る操作は `src-tauri/gen/android/app/src/main/java/io/github/u1211snowmaple/piep/android/MainActivity.kt` と `src/App.tsx` にある。Tauri が自動生成する `src-tauri/gen/android/app/src/main/java/io/github/u1211snowmaple/piep/android/generated/` は編集しない。

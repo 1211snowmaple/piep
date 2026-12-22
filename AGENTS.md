@@ -69,7 +69,7 @@
   （ラベル `snow`）で動く。よそのフォークからの PR と、リポジトリの変数 `CI_RUNNER` が `self` でないときは
   GitHub のランナーで動く。窓を開く `native-window-smoke` はいつも GitHub のランナー。
 - 実行役の上では、利用者の PC の rustup・npm・SDK がそのまま使われる。workflow から既定の版を変えたり、
-  利用者の環境に何かを入れたりしない。版は `rust-toolchain.toml` と各 `package.json` が決める。
+  利用者の環境の設定を変えたりしない（検査が決めた版の物が無いときに、横へ足して使うのは構わない）。版は `rust-toolchain.toml` と各 `package.json` が決める。
 - 視覚の基準（`e2e/__screenshots__/`）は手元で撮り直してよい。CI と画素まで一致する。
 
 ## リリース

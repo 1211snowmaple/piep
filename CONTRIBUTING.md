@@ -89,8 +89,8 @@ npx playwright test e2e/visual-regression.spec.ts --update-snapshots
 
 1. 作業ブランチを push して Pull Request を作る。本文は `.github/pull_request_template.md` に沿う
 2. Pull Request の CI が**全部**緑になるのを**実際に確認する**。いつも走るのは Quality の3つ
-   （`checks` / `visual-regression` / `native-window-smoke`）と Docs の `contract`。触った場所に
-   応じて Storage と Android も走る
+   （`checks` / `visual-regression` / `native-window-smoke`）、Docs の `contract`、Storage。
+   携帯に関わる場所を触ると Android も走る
 3. 緑を確認し、利用者の了承を得てから `main` へマージする
 4. `main` の同じジョブが、そのマージコミットで緑になったことを確認する
 
@@ -110,7 +110,8 @@ self-hosted runner（ラベル `snow`、2台）で動く。組み立ての途中
 - PC を長く止めるときは、リポジトリの変数 `CI_RUNNER` を `hosted` にすると全部 GitHub のランナーへ戻る
   （戻すときは `self`）。止まっている間に積まれたジョブは、PC が起きるまで待つ
 - 窓を開く `native-window-smoke` は、使っている画面に割り込むのでいつも GitHub のランナー
-- 実行役の上では利用者の rustup・npm・SDK がそのまま使われる。workflow から既定の版を変えない
+- 実行役の上では利用者の rustup・npm・SDK がそのまま使われる。workflow から既定の版を変えない。
+  `rust-toolchain.toml` の版や EPUBCheck など、検査が決めた版の物が無ければ、横に足して使うことはある
 
 ## リリース
 
