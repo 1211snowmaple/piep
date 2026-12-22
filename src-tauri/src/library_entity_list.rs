@@ -559,7 +559,8 @@ pub(crate) fn collection_summaries(
                             (SELECT r.file_id FROM snapshot_media sm JOIN media_renditions r ON r.id=sm.rendition_id
                               WHERE sm.snapshot_id=p.snapshot_id AND sm.role='cover' ORDER BY sm.slot LIMIT 1)
                      FROM collection_members m
-                     JOIN external_identities x ON x.entity_id=m.work_id AND x.kind='work'
+                     JOIN external_identities x ON x.rowid=(SELECT i.rowid FROM external_identities i
+                       WHERE i.entity_id=m.work_id AND i.kind='work' ORDER BY i.provider,i.external_key LIMIT 1)
                      LEFT JOIN work_current_projection p ON p.work_id=m.work_id
                      WHERE m.collection_id=?1
                      ORDER BY m.position,m.created_at,x.provider,x.external_key LIMIT ?2",

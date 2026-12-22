@@ -19,8 +19,8 @@ use tauri_plugin_opener::OpenerExt;
 /// `.exe` を仕込んだ書庫を復元させ、作品ページの「この端末のJSONを開く」を
 /// 押させれば起動できた。piep が実際に作る種類だけを通す。
 const OPENABLE_FILE_EXTENSIONS: &[&str] = &[
-    "json", "txt", "md", "csv", "log", "epub", "zip", "html", "xhtml", "css", "opf", "ncx", "png",
-    "jpg", "jpeg", "webp", "gif", "avif", "bmp", "svg",
+    "json", "txt", "md", "csv", "log", "epub", "zip", "css", "opf", "ncx", "png", "jpg", "jpeg",
+    "webp", "gif", "avif", "bmp",
 ];
 
 fn file_extension_is_openable(canonical: &Path) -> bool {
@@ -36,16 +36,19 @@ fn file_extension_is_openable(canonical: &Path) -> bool {
 /// 開いてよいか。
 ///
 /// フォルダーは、アプリが面倒を見ている場所（アプリデータと保存先）なら開く。
-/// その外側は、拡張子の無いフォルダーだけ - フォルダーを開くのはファイル
-/// マネージャーを出すことであって、何かを起動することではない。拡張子を
-/// 除くのは macOS のアプリバンドル対策で、あれは中身がフォルダーのまま
-/// 起動できてしまう。
+/// その外側のフォルダーも開く - フォルダーを開くのはファイルマネージャーを出す
+/// ことであって、何かを起動することではない。中身がフォルダーのまま起動できて
+/// しまう macOS のアプリバンドルだけを除く（`books.2024` のように点を含む名前は
+/// ふつうのフォルダー）。
 ///
 /// ファイルは、管理下にあることに加えて**種類でも絞る**。
 fn open_request_is_allowed(canonical: &Path, is_dir: bool, roots: &[PathBuf]) -> bool {
     let managed = roots.iter().any(|root| canonical.starts_with(root));
     if is_dir {
-        return managed || canonical.extension().is_none();
+        let bundle = canonical
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
+        return managed || !bundle;
     }
     managed && file_extension_is_openable(canonical)
 }
@@ -171,6 +174,16 @@ mod windows_tests {
     fn folders_outside_the_managed_area_still_open() {
         assert!(open_request_is_allowed(
             Path::new(r"\\?\C:\Users\reader\Documents\piep exports"),
+            true,
+            &roots()
+        ));
+    }
+
+    /// 出力先の名前に点が入っていても、フォルダーはフォルダー。
+    #[test]
+    fn a_folder_with_a_dot_in_its_name_opens() {
+        assert!(open_request_is_allowed(
+            Path::new(r"\\?\D:\books.2024"),
             true,
             &roots()
         ));

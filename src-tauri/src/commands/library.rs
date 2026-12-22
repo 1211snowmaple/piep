@@ -937,6 +937,12 @@ pub(crate) async fn refresh_entity_profile_with(
     app: tauri::AppHandle,
     params: RefreshEntityProfileParams,
 ) -> Result<serde_json::Value, String> {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let library = state.shelf.library()?;
+    // 確かめたばかりの相手には問い合わせないので、間隔も空けない。
+    if profile_shelf::recently_checked(Arc::clone(&library), &params).await? {
+        return profile_shelf::refresh(state, library, params).await;
+    }
     let mut last_refresh = ENTITY_REFRESH_LOCK.lock().await;
     if let Some(last) = *last_refresh {
         let elapsed = last.elapsed();
@@ -945,9 +951,6 @@ pub(crate) async fn refresh_entity_profile_with(
         }
     }
     *last_refresh = Some(Instant::now());
-
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let library = state.shelf.library()?;
     profile_shelf::refresh(state, library, params).await
 }
 

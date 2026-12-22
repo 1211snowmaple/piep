@@ -84,6 +84,14 @@ pub(super) fn upsert(
             if search.deleted_at.is_some() {
                 return Err("保存した検索は削除されています".into());
             }
+            let taken = library
+                .saved_searches(user)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .any(|other| other.id != search.id && other.definition.name == name);
+            if taken {
+                return Err(format!("「{name}」という名前の検索はもうあります"));
+            }
             Some(search)
         }
         None => library

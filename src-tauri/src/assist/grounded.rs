@@ -535,12 +535,14 @@ pub(super) async fn grounded_note(
             Some((index + 1, section_count)),
         );
         step.start();
+        // 見せていない区切りの文を根拠にはできない。
+        let shown = section.iter().map(|unit| unit.id).collect::<BTreeSet<_>>();
         let claims = harness::structured_noting(
             engine,
             &asking,
             &draft_schema(&SECTION_TASK),
             drafting_options(),
-            |value| checked_draft(value, &SECTION_TASK, &units, None),
+            |value| checked_draft(value, &SECTION_TASK, &units, Some(&shown)),
             |_| step.retry(),
         )
         .await?;

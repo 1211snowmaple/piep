@@ -691,8 +691,9 @@ fn local_references(text: &str) -> Vec<String> {
             let target = value.split('#').next().unwrap_or(value);
             if target.is_empty()
                 || target.contains("://")
-                || target.starts_with("mailto:")
-                || target.starts_with("data:")
+                || ["mailto:", "tel:", "data:"]
+                    .iter()
+                    .any(|scheme| target.starts_with(scheme))
             {
                 continue;
             }

@@ -1602,7 +1602,7 @@ pub async fn recheck_deferred_update_candidates(
     }
     static LAST_CHECK: OnceLock<Mutex<Option<std::time::Instant>>> = OnceLock::new();
     {
-        let mut last = LAST_CHECK
+        let last = LAST_CHECK
             .get_or_init(|| Mutex::new(None))
             .lock()
             .map_err(|e| e.to_string())?;
@@ -1611,7 +1611,6 @@ pub async fn recheck_deferred_update_candidates(
                 "取得元への連続問い合わせを避けるため、再確認は1分以上あけてください".into(),
             );
         }
-        *last = Some(std::time::Instant::now());
     }
     let request = StartUpdateJobRequest {
         scope: "save".into(),
@@ -1626,6 +1625,10 @@ pub async fn recheck_deferred_update_candidates(
     let snapshot = state
         .jobs()
         .create_update_job_if_idle(&job_id, &request, &items)?;
+    // 始められなかった確認では、次を待たせない。
+    if let Ok(mut last) = LAST_CHECK.get_or_init(|| Mutex::new(None)).lock() {
+        *last = Some(std::time::Instant::now());
+    }
     state.jobs().append_update_job_log(
         &job_id,
         "info",

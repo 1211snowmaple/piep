@@ -37,7 +37,7 @@
         <div class="description excerpt">{{ description_html }}</div>
 
         {%- elif field.key == "attachments" and content.attachments %}
-        <div class="attachment-notice">
+        <div class="attachment-list">
             <p class="note">この投稿には添付ファイルがあります（本書には収録されていません）</p>
             <ul class="attachments">
                 {%- for attachment in content.attachments %}

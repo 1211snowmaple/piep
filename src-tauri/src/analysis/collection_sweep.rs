@@ -415,8 +415,10 @@ fn sweep_series_runs(
         if !by_id.contains_key(&work_id) {
             continue;
         }
-        let broken =
-            key != current_key || run.last().is_some_and(|(_, previous)| order - previous > 1);
+        let broken = key != current_key
+            || run
+                .last()
+                .is_some_and(|(_, previous)| order.saturating_sub(*previous) > 1);
         if broken {
             flush(&current_title, &mut run, &mut out);
             current_key = key;

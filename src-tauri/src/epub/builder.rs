@@ -294,10 +294,9 @@ impl EpubBuilder {
         let source_count = self.manifest.content.illustrations.len()
             + usize::from(self.manifest.content.cover_image.is_some());
         if source_count > MAX_PACKAGED_IMAGE_COUNT {
-            return Err(format!(
-                "EPUB内画像の件数が上限（{}件）を超えています",
-                MAX_PACKAGED_IMAGE_COUNT
-            ));
+            log::warn!(
+                "画像が {source_count} 件あるため、{MAX_PACKAGED_IMAGE_COUNT} 件までを収録します"
+            );
         }
         let mut packaged: Vec<PackagedImage> = Vec::new();
         let mut used_names: HashSet<String> = HashSet::new();
@@ -319,6 +318,11 @@ impl EpubBuilder {
             );
 
         for (image, is_cover) in sources {
+            // 件数と合計の上限も、一枚の上限と同じ扱い。入らない絵は置いていき、本は出す。
+            if packaged.len() >= MAX_PACKAGED_IMAGE_COUNT {
+                self.note_skipped_image(&image.local_path, "画像の件数が多すぎます");
+                continue;
+            }
             let path = Path::new(&image.local_path);
             if !path.exists() {
                 log::warn!("画像が見つからないため除外します: {}", image.local_path);
@@ -369,15 +373,12 @@ impl EpubBuilder {
                         continue;
                     }
                 };
-            total_packaged_bytes = total_packaged_bytes
-                .checked_add(bytes.len())
-                .ok_or_else(|| "画像容量の合計が大きすぎます".to_string())?;
-            if total_packaged_bytes > MAX_TOTAL_PACKAGED_IMAGE_BYTES {
-                return Err(format!(
-                    "EPUB内画像の合計が上限（{} MiB）を超えています",
-                    MAX_TOTAL_PACKAGED_IMAGE_BYTES / 1024 / 1024
-                ));
+            let next_total = total_packaged_bytes.saturating_add(bytes.len());
+            if next_total > MAX_TOTAL_PACKAGED_IMAGE_BYTES {
+                self.note_skipped_image(&image.local_path, "画像の合計が大きすぎます");
+                continue;
             }
+            total_packaged_bytes = next_total;
             let extension = image_processor::mime_to_extension(&media_type);
             let stem = path
                 .file_stem()

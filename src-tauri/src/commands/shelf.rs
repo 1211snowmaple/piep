@@ -118,6 +118,10 @@ impl Shelf {
         if let Ok(mut rows) = self.entity_rows.lock() {
             rows.clear();
         }
+        // 画像の取り直しは版を増やさずに中身を差し替えるので、組んだ本文も組み直す。
+        if let Ok(mut documents) = self.documents.lock() {
+            documents.clear();
+        }
     }
 
     /// 本文の検索ができる棚。索引の同期が済むまでは誤り。

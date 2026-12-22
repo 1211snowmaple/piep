@@ -146,7 +146,8 @@ impl Library {
             "SELECT m.work_id,m.title_at_add,m.author_at_add,m.role,m.added_by,m.pinned,m.note,
                     coalesce(p.title,m.title_at_add),coalesce(p.published_at,p.saved_at,m.created_at)
              FROM collection_members m
-             JOIN external_identities x ON x.entity_id=m.work_id AND x.kind='work'
+             JOIN external_identities x ON x.rowid=(SELECT i.rowid FROM external_identities i
+               WHERE i.entity_id=m.work_id AND i.kind='work' ORDER BY i.provider,i.external_key LIMIT 1)
              LEFT JOIN work_current_projection p ON p.work_id=m.work_id
              WHERE m.collection_id=?1
              ORDER BY m.position,m.created_at,x.provider,x.external_key",

@@ -577,6 +577,9 @@ pub async fn shelf_upgrade_images_to_original(
     }
     // 表紙の問い合わせは画面が取り直しの完了で捨てる（棚の作品は ID で引く）。
 
+    // 版は増えないので、組んであった本文は縮小版の画像を指したまま残る。
+    shelf.forget_derived();
+
     let canceled = CANCEL.load(Ordering::Acquire);
     let remaining = shelf_reduced_works(shelf)
         .await?

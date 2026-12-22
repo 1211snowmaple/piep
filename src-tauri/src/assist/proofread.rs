@@ -155,7 +155,7 @@ fn checked_suggestions(
             continue;
         }
         // 写し間違えた箇所と、どこを指すのか決まらない箇所は当てられない。
-        if segment.text.matches(before.as_str()).count() != 1 {
+        if !occurs_once(&segment.text, &before) {
             continue;
         }
         let (removed, added) = changed_span(&before, &after);
@@ -200,6 +200,15 @@ fn changed_span(before: &str, after: &str) -> (usize, usize) {
     (left.len() - prefix - suffix, right.len() - prefix - suffix)
 }
 
+/// `needle` がちょうど一か所にだけ現れるか。重なった位置（「あああ」の中の「ああ」）も数える。
+fn occurs_once(text: &str, needle: &str) -> bool {
+    let Some(first) = text.find(needle) else {
+        return false;
+    };
+    let next = first + text[first..].chars().next().map_or(1, char::len_utf8);
+    !text[next..].contains(needle)
+}
+
 fn overlaps(a: &ProofreadSuggestion, b: &ProofreadSuggestion, segment: &ProofreadSegment) -> bool {
     let (Some(a_start), Some(b_start)) =
         (segment.text.find(&a.before), segment.text.find(&b.before))
@@ -214,6 +223,13 @@ fn overlaps(a: &ProofreadSuggestion, b: &ProofreadSuggestion, segment: &Proofrea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_occurrences_are_ambiguous() {
+        assert!(occurs_once("これはああです", "ああ"));
+        assert!(!occurs_once("あああ", "ああ"));
+        assert!(!occurs_once("本文", "無い"));
+    }
 
     fn segment(id: &str, text: &str) -> ProofreadSegment {
         ProofreadSegment {
