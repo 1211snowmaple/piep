@@ -54,7 +54,11 @@ pub async fn get_novel_detail(
     novel_id: &str,
     refresh_token: &str,
 ) -> Result<PixivNovelDetail, Box<dyn Error>> {
-    Ok(get_novel_detail_with_web(novel_id, refresh_token).await?.0)
+    let (mut detail, web) = get_novel_detail_with_web(novel_id, refresh_token).await?;
+    if let Some(body) = web {
+        supplement_novel_detail(&mut detail, &body.metadata);
+    }
+    Ok(detail)
 }
 
 async fn get_novel_detail_with_web(
@@ -77,7 +81,7 @@ async fn get_novel_detail_with_web(
         crate::pixiv_api::models::SeriesOrEmpty::Empty(_) => (None, None),
     };
 
-    let mut detail = PixivNovelDetail {
+    let detail = PixivNovelDetail {
         id: novel_info.id,
         title: novel_info.title,
         user: PixivNovelUser {
@@ -98,18 +102,14 @@ async fn get_novel_detail_with_web(
         series_title,
         cover_url,
     };
-    // The App API can return a readable novel with its caption/tags masked.
-    // An inaccessible illustration says nothing about these independent fields.
+    // 本文を読めても、App API は説明やタグを伏せることがある。
+    // 挿絵の閲覧可否とは別のため、説明やタグの空欄をきっかけに補足する。
     let web = if detail.caption.trim().is_empty() || detail.tags.is_empty() {
         match super::session::pixiv_web()?.novel(novel_id).await {
-            Ok(body) => {
-                supplement_novel_detail(&mut detail, &body.metadata);
-                Some(body)
-            }
+            Ok(body) => Some(body),
             Err(error @ PixivError::RateLimited { .. }) => return Err(error.into()),
             Err(error) => {
-                // Optional public details must not block a body that the
-                // authenticated App API is allowed to read.
+                // 補足情報だけの失敗で、取得できる本文まで失わないようにする。
                 log::warn!("pixiv {novel_id} の補足情報を確認できません: {error}");
                 None
             }
@@ -166,10 +166,17 @@ pub async fn get_novel_content(
     novel_id: &str,
     refresh_token: &str,
 ) -> Result<PixivNovelContent, Box<dyn Error>> {
-    let (detail, web) = get_novel_detail_with_web(novel_id, refresh_token).await?;
-    let web_detail = web.as_ref().map(|body| body.metadata.clone());
-    let (text, webview_cover, mut illusts, images) =
-        get_novel_text_and_assets(novel_id, refresh_token, web).await?;
+    let (mut detail, web) = get_novel_detail_with_web(novel_id, refresh_token).await?;
+    let NovelBody {
+        text,
+        cover_url: webview_cover,
+        mut illusts,
+        images,
+        web_detail,
+    } = get_novel_text_and_assets(novel_id, refresh_token, web).await?;
+    if let Some(metadata) = &web_detail {
+        supplement_novel_detail(&mut detail, metadata);
+    }
     strip_placeholder_illustration_urls(&mut illusts);
     // 本文取得で欠けた挿絵だけ補う。確認済みの作品に同じ問い合わせを繰り返さない。
     let unresolved = referenced_illust_pages(
@@ -345,23 +352,33 @@ async fn recover_novel_cover(novel_id: &str, selected: String) -> Option<String>
     }
 }
 
+#[derive(Debug)]
+struct NovelBody {
+    text: String,
+    cover_url: String,
+    illusts: serde_json::Value,
+    images: serde_json::Value,
+    web_detail: Option<serde_json::Value>,
+}
+
 /// 本文とアセット（表紙、挿絵）の全データを取得する
 async fn get_novel_text_and_assets(
     novel_id: &str,
     refresh_token: &str,
     cached_web: Option<NovelBodyWeb>,
-) -> Result<(String, String, serde_json::Value, serde_json::Value), Box<dyn Error>> {
+) -> Result<NovelBody, Box<dyn Error>> {
     let api = super::session::pixiv(refresh_token.to_string())?;
     let id_u64: u64 = novel_id.parse()?;
 
     // Webview用のAPIを使用して詳細メタデータを一挙に取得
     match api.webview_novel(id_u64, true).await {
-        Ok(webview_novel) => Ok((
-            webview_novel.text,
-            webview_novel.cover_url,
-            webview_novel.illusts,
-            webview_novel.images,
-        )),
+        Ok(webview_novel) => Ok(NovelBody {
+            text: webview_novel.text,
+            cover_url: webview_novel.cover_url,
+            illusts: webview_novel.illusts,
+            images: webview_novel.images,
+            web_detail: cached_web.map(|body| body.metadata),
+        }),
         // 切り出しに失敗したときは、web の口へ降りる。
         //
         // この経路は HTML から正規表現で JSON を抜いているので、pixiv が
@@ -396,7 +413,7 @@ async fn get_novel_text_and_assets(
 
 /// 退避路。web の `/ajax/novel/{id}` から本文を読む。
 ///
-/// 本文の中身は webview 経路と完全に一致するので、保存する原本は変わらない。
+/// 本文に加えて作品情報も返すので、説明とタグの補完や原応答の保存に使う。
 /// web の本文だけでは `[pixivimage:]` の URL が分からないため、参照先の
 /// イラストを App API で個別取得する。公開元で閲覧できない挿絵は
 /// 欠落として記録し、本文まで失わないようにする。
@@ -404,7 +421,7 @@ async fn novel_text_after_webview_not_found(
     novel_id: &str,
     web_api: &WebPixivAPI,
     app_api: Option<&AppPixivAPI>,
-) -> Result<(String, String, serde_json::Value, serde_json::Value), Box<dyn Error>> {
+) -> Result<NovelBody, Box<dyn Error>> {
     match novel_text_from_web(novel_id, web_api, app_api).await {
         Err(error) if matches!(error.downcast_ref::<PixivError>(), Some(PixivError::NotFound { .. })) => {
             Err(format!(
@@ -419,7 +436,7 @@ async fn novel_text_from_web(
     novel_id: &str,
     web_api: &WebPixivAPI,
     app_api: Option<&AppPixivAPI>,
-) -> Result<(String, String, serde_json::Value, serde_json::Value), Box<dyn Error>> {
+) -> Result<NovelBody, Box<dyn Error>> {
     let body = web_api.novel(novel_id).await?;
     novel_text_from_web_body(body, app_api).await
 }
@@ -427,7 +444,7 @@ async fn novel_text_from_web(
 async fn novel_text_from_web_body(
     body: NovelBodyWeb,
     app_api: Option<&AppPixivAPI>,
-) -> Result<(String, String, serde_json::Value, serde_json::Value), Box<dyn Error>> {
+) -> Result<NovelBody, Box<dyn Error>> {
     let illusts = if body.references_unresolved_illusts() {
         let api = app_api.ok_or("挿絵を取得するためのpixiv接続がありません")?;
         resolve_web_novel_illusts(referenced_illust_pages(image_references(&body.text)), api)
@@ -435,12 +452,13 @@ async fn novel_text_from_web_body(
     } else {
         serde_json::Value::Object(serde_json::Map::new())
     };
-    Ok((
-        body.text,
-        body.cover_url.unwrap_or_default(),
+    Ok(NovelBody {
+        text: body.text,
+        cover_url: body.cover_url.unwrap_or_default(),
         illusts,
-        body.images,
-    ))
+        images: body.images,
+        web_detail: Some(body.metadata),
+    })
 }
 
 async fn resolve_web_novel_illusts(
@@ -792,14 +810,15 @@ mod tests {
     async fn webview_404_can_recover_a_readable_novel_from_web() {
         let (api, server) = one_novel_response(
             "200 OK",
-            r#"{"error":false,"body":{"content":"本文","coverUrl":"https://example.com/cover.jpg"}}"#,
+            r#"{"error":false,"body":{"content":"本文","language":"zh-cn","coverUrl":"https://example.com/cover.jpg"}}"#,
         ).await;
-        let (text, cover, _, _) = novel_text_after_webview_not_found("101", &api, None)
+        let body = novel_text_after_webview_not_found("101", &api, None)
             .await
             .unwrap();
         server.await.unwrap();
-        assert_eq!(text, "本文");
-        assert_eq!(cover, "https://example.com/cover.jpg");
+        assert_eq!(body.text, "本文");
+        assert_eq!(body.cover_url, "https://example.com/cover.jpg");
+        assert_eq!(body.web_detail.unwrap()["language"], "zh-cn");
     }
 
     #[tokio::test]
