@@ -37,9 +37,8 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
   overscan: number;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  // AppFrame is already mounted before a route child renders. Discovering its
-  // viewport here avoids first constructing the fallback's real cards only to
-  // tear them down in the following layout effect when virtualization activates.
+  // ページを描く時点で AppFrame はある。最初からスクロール容器を探し、
+  // 仮想一覧に切り替える直前に通常のカードを作って捨てるのを防ぐ。
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(() =>
     document.getElementById("main-content"),
   );
@@ -77,14 +76,9 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollElement,
-    // The viewport is the whole page, not a box of our own, and attaching to it
-    // scrolls it to whatever offset we claim to be at. Left at its default that
-    // claim is zero, so opening a list - a tab, a filter, the back button -
-    // threw the page to the top under the reader. Where they already are is the
-    // only honest answer. Staying disabled until the viewport exists is what
-    // makes that answer available: the offset is settled on first use and kept,
-    // and the first use would otherwise come a render too early, when there is
-    // nothing to read a position from and zero is all it could conclude.
+    // 仮想一覧をつなぐと、ページのスクロール位置が初期位置に揃う。
+    // タブの切り替え、絞り込み、履歴の移動で先頭に戻らないように、
+    // スクロール容器の用意ができてから接続し、その時点の位置を初期値にする。
     enabled: Boolean(scrollElement),
     initialOffset: () => scrollElement?.scrollTop ?? 0,
     // 実測値を渡す。見積もりが小さいと、実寸を測るまで全体の高さを短く言い、

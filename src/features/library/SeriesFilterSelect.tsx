@@ -13,8 +13,8 @@ export function SeriesFilterSelect({ value, onChange }: { value: SeriesSelection
   const candidates = useQuery({
     queryKey: ["filter-series", debounced],
     queryFn: async () => {
-      // A mixed suggestion budget can be filled by tags/authors before any
-      // series survives. Query the same series listing as the library instead.
+      // 種類を混ぜた候補はタグや作者だけで上限に達することがある。
+      // 棚と同じシリーズ一覧を検索する。
       const { items: listed } = await searchShelfEntities("series", debounced, 30, 0, null, "work_count", null, null);
       return listed.map((item) => ({ key: item.sourceKey, source: item.source, label: item.displayName }));
     },
