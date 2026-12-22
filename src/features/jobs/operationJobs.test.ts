@@ -26,6 +26,22 @@ describe("operation history", () => {
     expect(window.localStorage.getItem(key)).not.toMatch(/private|fragment/);
   });
 
+  it("収まらない履歴は、記録を短くして残す", async () => {
+    const api = await import("./operationJobs");
+    const operation = api.startOperation({ kind: "epub", label: "書き出し" });
+    for (let index = 0; index < 100; index += 1) operation.log(`${index}冊目`);
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      operation.complete();
+    } finally {
+      write.mockRestore();
+    }
+    const stored = JSON.parse(window.localStorage.getItem("piep.operation-history") ?? "[]");
+    expect(stored[0].status).toBe("completed");
+  });
+
   it("records progress, completion and logs", async () => {
     const api = await import("./operationJobs");
     const operation = api.startOperation({

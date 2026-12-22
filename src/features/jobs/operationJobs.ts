@@ -171,15 +171,25 @@ let jobs = loadJobs();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 function writePersistedJobs() {
-  try {
-    const persisted = jobs.slice(0, operationJobsKept()).map((job) => ({
-      ...job,
-      logs: job.logs.slice(-MAX_PERSISTED_LOGS),
-    }));
-    storage()?.setItem(STORAGE_KEY, JSON.stringify(persisted));
-  } catch {
-    // 保存領域が使えなくても、操作と画面内の履歴は使えるようにする。
+  // 保存領域に収まらなければ、履歴ごと失う代わりに一件ずつの記録を短くして書き直す。
+  for (let kept = MAX_PERSISTED_LOGS; kept >= 1; kept = Math.floor(kept / 4)) {
+    try {
+      const persisted = keptJobs(jobs).map((job) => ({
+        ...job,
+        logs: job.logs.slice(-kept),
+      }));
+      storage()?.setItem(STORAGE_KEY, JSON.stringify(persisted));
+      return;
+    } catch {
+      // 保存領域が使えなくても、操作と画面内の履歴は使えるようにする。
+    }
   }
+}
+
+/** 古い履歴から落とす。続いている仕事は、更新が無くても一覧と中止の口を残す。 */
+function keptJobs(all: OperationJob[]): OperationJob[] {
+  const limit = operationJobsKept();
+  return all.filter((job, index) => index < limit || job.status === "running" || job.status === "canceling");
 }
 
 function persistNow() {
@@ -209,10 +219,9 @@ function updateJob(
   updater: (job: OperationJob) => OperationJob,
   persistence: "debounced" | "immediate" = "debounced",
 ) {
-  jobs = jobs
+  jobs = keptJobs(jobs
     .map((job) => (job.id === jobId ? updater(job) : job))
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, operationJobsKept());
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
   pruneDetachedHandlers();
   emit(persistence);
 }
@@ -256,7 +265,7 @@ export function startOperation(
       { id: id(), level: "info", message: "処理を開始しました", createdAt },
     ],
   };
-  jobs = [job, ...jobs].slice(0, operationJobsKept());
+  jobs = keptJobs([job, ...jobs]);
   pruneDetachedHandlers();
   if (options.onCancel) cancelHandlers.set(jobId, options.onCancel);
   if (options.onRetry) retryHandlers.set(jobId, options.onRetry);

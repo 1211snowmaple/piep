@@ -1016,7 +1016,7 @@ const PreviewBlock = memo(function PreviewBlock({ block, asset, pageNumber, acti
   else if (block.blockType === "separator") content = <hr />;
   else if (block.blockType === "pageBreak") content = <div className="editor-preview-page-break"><span>pixiv page {pageNumber}</span></div>;
   else if (block.blockType === "image") content = <figure>{asset ? <PreviewImage src={editorAssetUrl(asset)} alt={block.text || asset.filename} /> : <Text c="dimmed">{missingImageRef(block.attrsJson) !== null ? "取得できなかった画像（手元の画像を選んでください）" : "画像を選択してください"}</Text>}{block.text && <figcaption>{block.text}</figcaption>}</figure>;
-  else if (block.blockType === "link") content = <a className="editor-preview-link" href={block.text || undefined} onClick={(event) => event.preventDefault()}><Icons.link size={IconSize.nav} /><span><strong>{linkLabel(block.attrsJson) || block.text || "URLを入力"}</strong><small>{block.text}</small></span></a>;
+  else if (block.blockType === "link") content = <a className="editor-preview-link" href={isSafeDocumentLink(block.text ?? "") ? block.text : undefined} onClick={(event) => event.preventDefault()}><Icons.link size={IconSize.nav} /><span><strong>{linkLabel(block.attrsJson) || block.text || "URLを入力"}</strong><small>{block.text}</small></span></a>;
   else content = <p>{renderNotationLines(block.text)}</p>;
   return <div className="editor-preview-block" data-active={active || undefined} data-preview-block-id={block.clientId} onClick={() => onActivate(block.clientId, "preview")}>{content}</div>;
 });
