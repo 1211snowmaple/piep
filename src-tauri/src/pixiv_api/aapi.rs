@@ -299,8 +299,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (user_illusts_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserIllustrations >
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (user_illusts_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserIllustrations >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -385,8 +384,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify!
-                        (user_bookmarks_illust_iter), url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result =
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (user_bookmarks_illust_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result =
                         self.visit_next_url :: < UserBookmarksIllustrations >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
@@ -472,8 +470,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify!
-                        (user_bookmarks_novel_iter), url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result =
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (user_bookmarks_novel_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result =
                         self.visit_next_url :: < UserBookmarksNovel >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
@@ -813,8 +810,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (search_illust_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < SearchIllustrations
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (search_illust_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < SearchIllustrations
                         > (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -934,8 +930,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (search_novel_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < SearchNovel >
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (search_novel_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < SearchNovel >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -1117,8 +1112,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (user_following_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserFollowing >
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (user_following_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserFollowing >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -1322,8 +1316,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (user_novels_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserNovels >
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (user_novels_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < UserNovels >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -1472,8 +1465,7 @@ impl AppPixivAPI {
                     Some(url) =>
                     {
                         log::debug!
-                        ("{}: 次のページをリクエスト中 エンドポイント: {}", stringify! (novel_comments_iter),
-                        url); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < NovelComments >
+                        ("{}: 次のページをリクエスト中（{}ページ目）", stringify! (novel_comments_iter), pages_followed + 2); if pages_followed >= MAX_PAGES_FOLLOWED { log::warn!("一覧の取得を{}ページで打ち切りました", MAX_PAGES_FOLLOWED); break; } pages_followed += 1; result = self.visit_next_url :: < NovelComments >
                         (url, with_auth).await ? ; next_url = result.next_url;
                     } None =>
                     {
@@ -1927,6 +1919,13 @@ impl AppPixivAPI {
                 Err(PixivError::RateLimited { body: text })
             }
             PixivResponseStatus::NotFound => Err(PixivError::NotFound { body: text }),
+            PixivResponseStatus::Other if !status.is_success() => {
+                crate::pixiv_api::error::log_response_body(
+                    &format!("pixiv webview request failed ({status})"),
+                    &text,
+                );
+                Err(PixivError::ErrResponse { body: text })
+            }
             PixivResponseStatus::Other => Ok(text),
         }
     }
@@ -1938,9 +1937,9 @@ impl AppPixivAPI {
         novel_id: u64,
         with_auth: bool,
     ) -> Result<WebviewNovel, PixivError> {
-        /// Cached regex for extracting novel JSON from webview response (avoids recompiling on every call).
+        /// 応答の HTML に埋め込まれた作品の JSON。改行や空白で整形されていても読む。
         static WEBVIEW_NOVEL_REGEX: LazyLock<regex::Regex> = LazyLock::new(|| {
-            regex::Regex::new(r"novel:\s(\{.+\}),\s+isOwnWork").expect("valid regex")
+            regex::Regex::new(r"(?s)novel:\s*(\{.+\})\s*,\s*isOwnWork").expect("valid regex")
         });
 
         let text = self.webview_novel_raw(novel_id, with_auth).await?;

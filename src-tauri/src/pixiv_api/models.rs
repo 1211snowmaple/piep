@@ -423,8 +423,9 @@ where
         Ok(parsed) => Ok(Some(parsed)),
         Err(error) => {
             warn!(
-                "{} として読めない値を無視しました: {error}",
-                std::any::type_name::<T>()
+                "{} として読めない値を無視しました（{:?}）",
+                std::any::type_name::<T>(),
+                error.classify()
             );
             Ok(None)
         }
@@ -621,9 +622,13 @@ pub fn parse_into<T: DeserializeOwned, S: AsRef<str> + Into<String>>(
     match serde_json::from_str(res_body.as_ref()) {
         Ok(parsed) => Ok(parsed),
         Err(error) => {
+            // 型の違いを伝える文には、応答の値そのものが入る。種類と位置だけを残す。
             error!(
-                "{} として読めませんでした: {error}, 応答サイズ: {} バイト",
+                "{} として読めませんでした（{:?}、{} 行 {} 列）, 応答サイズ: {} バイト",
                 std::any::type_name::<T>(),
+                error.classify(),
+                error.line(),
+                error.column(),
                 res_body.as_ref().len()
             );
             Err(PixivError::Serde {
@@ -1077,6 +1082,8 @@ mod tests {
 
         install_error_capture_logger();
         let error = parse_into::<serde_json::Value, _>(body).unwrap_err();
+        // 型が違うときの説明には値が入る。構文の誤りと同じく記録に残さない。
+        parse_into::<u32, _>(format!(r#""{SECRET}""#)).unwrap_err();
         let logs = captured_error_logs();
 
         assert!(logs.iter().any(|line| line.contains("読めませんでした")));
