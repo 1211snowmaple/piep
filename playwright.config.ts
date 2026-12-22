@@ -23,7 +23,8 @@ export default defineConfig({
   // 2 コアの実行役で 200dpi のブラウザーを 4 つ起動すると、途中で閉じたり描画できなかったりした。
   workers: process.env.CI ? 2 : undefined,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
+  // やり直して通った画面は、揺れたまま見逃される。一度で通らなければ原因を直す。
+  retries: 0,
   // 棚を開いてから画面全体を比較する。2 コアの実行役の 200dpi では既定の 30 秒を超えることがあった。
   timeout: process.env.CI ? 90_000 : 30_000,
   reporter: process.env.CI ? [["github"], ["html", { outputFolder: "playwright-report", open: "never" }]] : "list",

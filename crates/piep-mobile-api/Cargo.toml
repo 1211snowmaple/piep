@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "携帯端末とサーバーの間を流れるデータの型。serde にしか依存しない。"
 
-# デスクトップ（Rust 1.99）と携帯（Rust 1.98）の両方から path で参照する。
+# デスクトップと携帯の両方から path で参照する。
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 

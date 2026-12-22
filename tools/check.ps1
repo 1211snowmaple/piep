@@ -11,6 +11,8 @@ piep の検査の入口。手元でも CI でも、これ一つを呼ぶ。
   visual    画面の組み立てと Playwright の視覚の試験
   android   携帯の画面側の組み立てと試験、携帯の Rust の試験・clippy・rustfmt
   apk       携帯の APK を鍵なしで組めること（重い）
+  crates    共通の部品（crates/）の試験・clippy・rustfmt
+  crates-android  共通の部品の試験を Android 向けに組めること（NDK のリンカーを環境変数で渡す）
 
 CI の各ジョブは同じ段をこのスクリプトで呼ぶ。手順を workflow に直接書かない。
 画面と文書の依存は検査の前に用意する。足りなければ入れ方を表示して止まる。APK の段は配布物を組む道具が依存を入れる。
@@ -27,7 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # pwsh tools/check.ps1 -Stage a,b と外から呼ぶと、コンマ区切りが1つの文字列で届く。
 $Stage = @($Stage | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$known = @('frontend', 'rust', 'docs', 'visual', 'android', 'apk')
+$known = @('frontend', 'rust', 'docs', 'visual', 'android', 'apk', 'crates', 'crates-android')
 $unknown = @($Stage | Where-Object { $_ -notin $known })
 if ($unknown.Count -gt 0) { throw "知らない段です: $($unknown -join ', ')（使える段: $($known -join ', ')）" }
 # 日本語の Windows では既定が CP932 で、ログに残すと段の名前が化ける。
@@ -162,7 +164,6 @@ if ('android' -in $Stage) {
         Step '携帯の画面の組み立て' { Invoke-Native npm @('run', 'build') }
         Step '携帯の画面の試験' { Invoke-Native npm @('test') }
         # 携帯の Rust（端末の記録・接続・本文の組み立て）の試験は、手元の PC の上で動く。
-        # 版は android/rust-toolchain.toml が決めるので、android の中から呼ぶ。
         $mobile = 'src-tauri/Cargo.toml'
         Step '携帯の Rust の試験' { Invoke-Native cargo @('test', '--manifest-path', $mobile) }
         Step '携帯の clippy' { Invoke-Native cargo @('clippy', '--manifest-path', $mobile, '--all-targets', '--', '-D', 'warnings') }
@@ -176,6 +177,23 @@ if ('apk' -in $Stage) {
         $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
         Step '携帯の APK（鍵なし）' { ./tools/release.ps1 -Version $version -Unsigned -OutputDir (Join-Path ([IO.Path]::GetTempPath()) 'piep-apk-check') }
     } finally { Pop-Location }
+}
+
+# 携帯向け API の crate は docs の段が見る。ここは残りの三つ。
+$sharedCrates = 'piep-storage', 'piep-library-protocol', 'piep-reader-render' | ForEach-Object { "crates/$_/Cargo.toml" }
+if ('crates' -in $Stage) {
+    foreach ($crate in $sharedCrates) {
+        Step "試験 $crate" { Invoke-Native cargo @('test', '--manifest-path', $crate, '--locked') }
+        Step "clippy $crate" { Invoke-Native cargo @('clippy', '--manifest-path', $crate, '--locked', '--all-targets', '--', '-D', 'warnings') }
+        Step "rustfmt $crate" { Invoke-Native cargo @('fmt', '--manifest-path', $crate, '--', '--check') }
+    }
+}
+if ('crates-android' -in $Stage) {
+    foreach ($crate in $sharedCrates) {
+        foreach ($target in 'aarch64-linux-android', 'x86_64-linux-android') {
+            Step "$target 向けの組み立て $crate" { Invoke-Native cargo @('test', '--manifest-path', $crate, '--locked', '--target', $target, '--no-run') }
+        }
+    }
 }
 
 Write-Host "検査はすべて通りました: $($Stage -join ', ')"

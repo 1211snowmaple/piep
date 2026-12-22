@@ -19,6 +19,7 @@
 ```powershell
 pwsh tools/check.ps1                  # frontend・rust・docs
 pwsh tools/check.ps1 -Stage visual    # 画面を変えたとき
+pwsh tools/check.ps1 -Stage crates    # crates/ を変えたとき
 ```
 
 手順を workflow・方針書・手順書の何箇所にも書いていたころ、こちらには
