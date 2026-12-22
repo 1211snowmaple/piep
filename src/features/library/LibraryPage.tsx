@@ -1188,10 +1188,10 @@ export default function LibraryPage() {
   });
   // 読みかけから外す。端末の記録と棚の読書位置を消す。
   const forgetSelectedReading = async () => {
-    selectedWorks.forEach((work) => forgetReadingPositions(work.id));
+    let cleared = workSelectionCount;
     if (runtime) {
       try {
-        await shelfClearReadingPositions(selectedWorks.map((work) => work.id));
+        cleared = await shelfClearReadingPositions(selectedWorks.map((work) => work.id));
       } catch (error) {
         notifications.show({ color: "red", title: "読みかけから外せません", message: errorMessage(error) });
         return;
@@ -1199,7 +1199,8 @@ export default function LibraryPage() {
         void invalidateShelf(queryClient);
       }
     }
-    notifications.show({ color: "piep", message: `${formatNumber(workSelectionCount)}件を読みかけから外しました` });
+    selectedWorks.forEach((work) => forgetReadingPositions(work.id));
+    notifications.show({ color: "piep", message: `${formatNumber(cleared)}件を読みかけから外しました` });
     setSelectedWorks([]); setSelectionMode(false);
   };
   /**

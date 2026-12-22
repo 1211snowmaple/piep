@@ -13,6 +13,9 @@ vi.mock("./readingSync", () => ({
   refreshReading: async () => {},
   refreshReadingWithin: async () => {},
   shelfReadingFor: () => null,
+  recordReading: async () => {},
+  sendReading: async () => {},
+  currentView: () => ({ kind: "snapshot", id: "saved" }),
 }));
 
 afterEach(() => {

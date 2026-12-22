@@ -9,9 +9,11 @@
 //! ほかの端末の位置なら書き込みを捨て、読む画面が「続きの位置があります」と案内する。
 //!
 //! 未送信の位置は棚と利用者ごとに残す。同期の世代が変わったら、棚の位置を読み直してから、
-//! 新しい更新世代を使って送り直す。対象の作品・版と位置は、棚が書き込み時に確かめる。
+//! 新しい更新世代を使って送り直す。書いたあとにほかの端末の位置へ変わっていたら、未送信分は捨てる。
+//! 対象の作品・版と位置は、棚が書き込み時に確かめる。
 
 use super::device_db::{DeviceDb, records_error};
+use super::local_reading::ReadingScope;
 use super::shelf::{
     ShelfScope, canonical_generation, check_scope, library_changed, response_code,
     supports_mutations,
@@ -50,11 +52,32 @@ pub struct ShelfReadingState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PendingWrite {
-    epoch: Id,
+    /// `expected` を読んだ同期の世代。棚の位置を一度も受け取っていなければ無い。
+    epoch: Option<Id>,
     request: String,
     expected: String,
     location: MobileReadingLocation,
     finished: bool,
+    /// 書いたときに知っていた棚の位置。棚の写しが替わったあとも変わっていなければ書いてよい。
+    #[serde(default)]
+    base: Option<Place>,
+}
+
+/// 作品の中の場所。書いた端末や世代は含まない。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Place {
+    location: MobileReadingLocation,
+    finished: bool,
+}
+
+impl Place {
+    fn of(reading: &MobileReading) -> Option<Self> {
+        reading.location.clone().map(|location| Self {
+            location,
+            finished: reading.finished,
+        })
+    }
 }
 
 pub(super) struct ReadingKeys {
@@ -87,6 +110,7 @@ fn generation(value: &str) -> u64 {
     value.parse().unwrap_or(0)
 }
 
+/// 読めない行は無いものとして扱う。一件の壊れた記録で同期の全体を止めない。
 fn query_json<T: serde::de::DeserializeOwned>(
     tx: &Transaction<'_>,
     table: &str,
@@ -101,8 +125,7 @@ fn query_json<T: serde::de::DeserializeOwned>(
         )
         .optional()
         .map_err(records_error)?;
-    json.map(|value| serde_json::from_str(&value).map_err(|_| ClientError::device_records()))
-        .transpose()
+    Ok(json.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
 fn put_json(
@@ -152,9 +175,34 @@ fn forget_sent(
     Ok(false)
 }
 
-fn known_generation(tx: &Transaction<'_>, key: &str, work: &str) -> Result<String, ClientError> {
+/// 端末が知っている棚の位置の、更新世代と場所。
+fn known_position(
+    tx: &Transaction<'_>,
+    key: &str,
+    work: &str,
+) -> Result<(String, Option<Place>), ClientError> {
     let known: Option<MobileReading> = query_json(tx, "shelf_positions", key, work)?;
-    Ok(known.map_or_else(|| "0".to_string(), |known| known.generation))
+    Ok(known.map_or_else(
+        || ("0".to_string(), None),
+        |known| (known.generation.clone(), Place::of(&known)),
+    ))
+}
+
+/// この棚と利用者の位置を最後に受け取った同期の世代。
+fn last_epoch(tx: &Transaction<'_>, owner: &str) -> Result<Option<Id>, ClientError> {
+    let scope: Option<String> = tx
+        .query_row(
+            "SELECT scope FROM shelf_reading_cursors WHERE scope GLOB ?1 LIMIT 1",
+            [format!("{owner}/*")],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(records_error)?;
+    Ok(scope
+        .as_deref()
+        .and_then(|scope| scope.rsplit('/').next())
+        .and_then(|epoch| uuid::Uuid::parse_str(epoch).ok())
+        .and_then(|epoch| Id::new(epoch).ok()))
 }
 
 /// 一件を送った結果。
@@ -182,32 +230,42 @@ impl ShelfReadingState {
         pc.with_shelf_scope(scope, || self.db.transaction(action))
     }
 
+    /// 読んだ位置を置く。棚に届かない間は、最後に受け取った同期の世代に結ぶ。
     fn record(
         &self,
-        scope: &ShelfScope,
+        scope: &ReadingScope,
+        epoch: Option<Id>,
         work: Id,
         location: MobileReadingLocation,
         finished: bool,
     ) -> Result<(), ClientError> {
-        if !valid_location(&location) {
+        if !scope.valid() || !valid_location(&location) {
             return Err(ClientError::remote());
         }
         let work = work.get().to_string();
-        let keys = ReadingKeys::new(*scope);
+        let owner = scope.owner();
         self.db.transaction(|tx| {
-            let expected = known_generation(tx, &keys.epoch, &work)?;
+            let epoch = match epoch {
+                Some(epoch) => Some(epoch),
+                None => last_epoch(tx, &owner)?,
+            };
+            let (expected, base) = match epoch {
+                Some(epoch) => known_position(tx, &format!("{owner}/{}", epoch.get()), &work)?,
+                None => ("0".to_string(), None),
+            };
             // 新しく読んだ位置で置き換える。送りかけの要求の結果は 409 で分かる。
             put_json(
                 tx,
                 "shelf_pending",
-                &keys.owner,
+                &owner,
                 &work,
                 &PendingWrite {
-                    epoch: scope.sync_epoch(),
+                    epoch,
                     request: uuid::Uuid::now_v7().to_string(),
                     expected,
                     location,
                     finished,
+                    base,
                 },
             )
         })
@@ -228,7 +286,7 @@ impl ShelfReadingState {
         // 写しをまたぐ要求には、新しい写しから読み直した更新世代を使う。
         if pending
             .iter()
-            .any(|(_, write)| write.epoch != scope.sync_epoch())
+            .any(|(_, write)| write.epoch != Some(scope.sync_epoch()))
             && !self.pull(pc, scope, &keys.epoch).await?
         {
             return Ok(());
@@ -278,11 +336,21 @@ impl ShelfReadingState {
                 })
                 .map_err(records_error)?;
             let mut pending = Vec::new();
+            let mut unreadable = Vec::new();
             for row in rows {
                 let (work, data) = row.map_err(records_error)?;
-                let write: PendingWrite =
-                    serde_json::from_str(&data).map_err(|_| ClientError::device_records())?;
-                pending.push((work, write));
+                match serde_json::from_str::<PendingWrite>(&data) {
+                    Ok(write) => pending.push((work, write)),
+                    // 読めない一件で、ほかの作品の送受信を止めない。
+                    Err(_) => unreadable.push(work),
+                }
+            }
+            for work in unreadable {
+                tx.execute(
+                    "DELETE FROM shelf_pending WHERE scope = ?1 AND work = ?2",
+                    [key, &work],
+                )
+                .map_err(records_error)?;
             }
             Ok(pending)
         })
@@ -301,9 +369,19 @@ impl ShelfReadingState {
             if current.as_ref() != Some(&write) {
                 return Ok(None);
             }
-            if write.epoch != scope.sync_epoch() {
-                write.epoch = scope.sync_epoch();
-                write.expected = known_generation(tx, &keys.epoch, work)?;
+            if write.epoch != Some(scope.sync_epoch()) {
+                let remote: Option<MobileReading> =
+                    query_json(tx, "shelf_positions", &keys.epoch, work)?;
+                // 写しが替わる間にほかの端末が書いていた。更新世代の食い違いと同じく棚の位置を残す。
+                if remote
+                    .as_ref()
+                    .is_some_and(|remote| !remote.mine && Place::of(remote) != write.base)
+                {
+                    forget_sent(tx, &keys.owner, work, &write)?;
+                    return Ok(None);
+                }
+                write.epoch = Some(scope.sync_epoch());
+                write.expected = remote.map_or_else(|| "0".to_string(), |remote| remote.generation);
                 write.request = uuid::Uuid::now_v7().to_string();
                 put_json(tx, "shelf_pending", &keys.owner, work, &write)?;
             }
@@ -550,17 +628,26 @@ async fn fetch(
     Ok(Some(page))
 }
 
-/// 読んだ位置を端末に置く。通信はしない。
+/// 読んだ位置を端末に置く。通信はしない。`shelf` は、いまその棚に届いているときだけ渡す。
 #[tauri::command]
 pub async fn pc_reading_record(
     state: State<'_, ShelfReadingState>,
     pc: State<'_, PcClientState>,
-    scope: ShelfScope,
+    scope: ReadingScope,
+    shelf: Option<ShelfScope>,
     work: Id,
     location: MobileReadingLocation,
     finished: bool,
 ) -> Result<(), ClientError> {
-    pc.with_shelf_scope(scope, || state.record(&scope, work, location, finished))
+    let Some(shelf) = shelf else {
+        return state.record(&scope, None, work, location, finished);
+    };
+    if ReadingScope::from(shelf) != scope {
+        return Err(ClientError::remote());
+    }
+    pc.with_shelf_scope(shelf, || {
+        state.record(&scope, Some(shelf.sync_epoch()), work, location, finished)
+    })
 }
 
 /// 溜まった位置を送り、棚の位置の変わった分を受け取る。
@@ -626,6 +713,24 @@ mod tests {
             .unwrap()
     }
 
+    fn record(
+        state: &ShelfReadingState,
+        scope: &ShelfScope,
+        work: Id,
+        location: MobileReadingLocation,
+        finished: bool,
+    ) {
+        state
+            .record(
+                &(*scope).into(),
+                Some(scope.sync_epoch()),
+                work,
+                location,
+                finished,
+            )
+            .unwrap();
+    }
+
     fn cache(state: &ShelfReadingState, scope: ShelfScope, position: &MobileReading) {
         state
             .db
@@ -649,11 +754,11 @@ mod tests {
         let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
         let scope = ShelfScope::for_tests(id(), id(), id(), 1);
         let work = id();
-        state.record(&scope, work, location(0), false).unwrap();
+        record(&state, &scope, work, location(0), false);
         let first = pending(&state, &scope, work).unwrap();
         assert_eq!(first.expected, "0");
         cache(&state, scope, &reading(work, "4", false));
-        state.record(&scope, work, location(2), true).unwrap();
+        record(&state, &scope, work, location(2), true);
         let second = pending(&state, &scope, work).unwrap();
         assert_eq!(
             (
@@ -688,7 +793,7 @@ mod tests {
         cache(&state, scope, &reading(work, "5", false));
         cache(&state, scope, &reading(work, "3", true));
         assert_eq!(state.get(&scope, work).unwrap().unwrap().generation, "5");
-        state.record(&scope, work, location(0), false).unwrap();
+        record(&state, &scope, work, location(0), false);
         // 接続を作り直しただけ（同じ棚・利用者・同期の世代）なら残る。
         let reconnected = ShelfScope::for_tests(library, subject, scope.sync_epoch(), 2);
         assert!(state.get(&reconnected, work).unwrap().is_some());
@@ -705,14 +810,14 @@ mod tests {
         let (library, subject, epoch) = (id(), id(), id());
         let scope = ShelfScope::for_tests(library, subject, epoch, 1);
         let work = id();
-        state.record(&scope, work, location(1), true).unwrap();
+        record(&state, &scope, work, location(1), true);
         let original = pending(&state, &scope, work).unwrap();
         for other in [
             ShelfScope::for_tests(id(), subject, id(), 2),
             ShelfScope::for_tests(library, id(), epoch, 3),
         ] {
             assert!(pending(&state, &other, work).is_none());
-            state.record(&other, work, location(2), false).unwrap();
+            record(&state, &other, work, location(2), false);
         }
         assert_eq!(pending(&state, &scope, work), Some(original));
     }
@@ -739,7 +844,7 @@ mod tests {
                 })
                 .unwrap();
         }
-        state.record(&old, work, location(1), false).unwrap();
+        record(&state, &old, work, location(1), false);
         let pending_write = pending(&state, &old, work).unwrap();
         let pc = client(current, 2);
         state
@@ -772,7 +877,7 @@ mod tests {
         let current = ShelfScope::for_tests(library, subject, id(), 2);
         let pc = client(current, 2);
         let work = id();
-        state.record(&current, work, location(1), true).unwrap();
+        record(&state, &current, work, location(1), true);
         cache(&state, current, &reading(work, "5", false));
         let result = tauri::async_runtime::block_on(state.sync(&pc, old));
         assert!(result.is_err());
@@ -789,7 +894,7 @@ mod tests {
         let current = ShelfScope::for_tests(library, subject, id(), 1);
         let pc = client(current, 1);
         let work = id();
-        state.record(&old, work, location(1), true).unwrap();
+        record(&state, &old, work, location(1), true);
         let write = pending(&state, &old, work).unwrap();
         let result = state.apply_sent(
             &pc,
@@ -814,17 +919,20 @@ mod tests {
         let pc = client(current, 2);
         let (work, another) = (id(), id());
         cache(&state, old, &reading(work, "8", false));
-        state.record(&old, work, location(1), true).unwrap();
-        state.record(&old, another, location(2), false).unwrap();
+        record(&state, &old, work, location(1), true);
+        record(&state, &old, another, location(2), false);
         let original = pending(&state, &old, work).unwrap();
         let keys = ReadingKeys::new(current);
         let work_key = work.get().to_string();
-        cache(&state, current, &reading(work, "3", false));
+        // 棚の写しが替わっても、ほかの端末の位置は書いたときに見たまま。
+        let mut unchanged = state.get(&old, work).unwrap().unwrap();
+        unchanged.generation = "3".into();
+        cache(&state, current, &unchanged);
         let replay = state
             .prepare_write(&pc, current, &keys, &work_key, original.clone())
             .unwrap()
             .unwrap();
-        assert_eq!(replay.epoch, current.sync_epoch());
+        assert_eq!(replay.epoch, Some(current.sync_epoch()));
         assert_eq!(replay.expected, "3");
         assert_ne!(replay.request, original.request);
         assert_eq!(replay.location, original.location);
@@ -840,6 +948,90 @@ mod tests {
             .unwrap();
         assert!(pending(&state, &current, work).is_none());
         assert!(pending(&state, &current, another).is_some());
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn a_replay_does_not_overwrite_what_another_device_read_meanwhile() {
+        let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
+        let (library, subject) = (id(), id());
+        let old = ShelfScope::for_tests(library, subject, id(), 1);
+        let current = ShelfScope::for_tests(library, subject, id(), 2);
+        let pc = client(current, 2);
+        let keys = ReadingKeys::new(current);
+        let (moved, own) = (id(), id());
+        for work in [moved, own] {
+            cache(&state, old, &reading(work, "8", false));
+            record(&state, &old, work, location(1), false);
+        }
+        cache(&state, current, &reading(moved, "9", false));
+        // 応答だけ失われた自分の書き込みなら、続きを送る。
+        cache(&state, current, &reading(own, "9", true));
+        for (work, kept) in [(moved, false), (own, true)] {
+            let write = pending(&state, &old, work).unwrap();
+            let replay = state
+                .prepare_write(&pc, current, &keys, &work.get().to_string(), write)
+                .unwrap();
+            assert_eq!(replay.is_some(), kept);
+            assert_eq!(pending(&state, &current, work).is_some(), kept);
+        }
+    }
+
+    #[test]
+    fn a_reading_without_the_shelf_waits_with_the_last_known_generation() {
+        let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
+        let scope = ShelfScope::for_tests(id(), id(), id(), 1);
+        let work = id();
+        // 棚の位置を一度も受け取っていない。つながったときに世代を取り直す。
+        state
+            .record(&scope.into(), None, work, location(0), false)
+            .unwrap();
+        assert_eq!(pending(&state, &scope, work).unwrap().epoch, None);
+        cache(&state, scope, &reading(work, "4", false));
+        state
+            .db
+            .transaction(|tx| {
+                tx.execute(
+                    "INSERT INTO shelf_reading_cursors VALUES (?1, 'cursor')",
+                    [&ReadingKeys::new(scope).epoch],
+                )
+                .map_err(records_error)
+            })
+            .unwrap();
+        state
+            .record(&scope.into(), None, work, location(2), false)
+            .unwrap();
+        let write = pending(&state, &scope, work).unwrap();
+        assert_eq!(
+            (write.epoch, write.expected.as_str()),
+            (Some(scope.sync_epoch()), "4")
+        );
+    }
+
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn an_unreadable_row_does_not_stop_the_others() {
+        let state = ShelfReadingState::new(Arc::new(DeviceDb::in_memory()));
+        let scope = ShelfScope::for_tests(id(), id(), id(), 1);
+        let pc = client(scope, 1);
+        let keys = ReadingKeys::new(scope);
+        let work = id();
+        record(&state, &scope, work, location(1), false);
+        state
+            .db
+            .transaction(|tx| {
+                tx.execute(
+                    "INSERT INTO shelf_pending VALUES (?1, ?2, '{')",
+                    [&keys.owner, &id().get().to_string()],
+                )
+                .map_err(records_error)
+            })
+            .unwrap();
+        for _ in 0..2 {
+            let waiting = state.pending(&pc, scope, &keys.owner).unwrap();
+            assert_eq!(waiting.len(), 1);
+            assert_eq!(waiting[0].0, work.get().to_string());
+        }
     }
 
     #[test]

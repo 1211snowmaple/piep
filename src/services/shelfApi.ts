@@ -204,6 +204,8 @@ export interface ShelfReading {
 export interface ShelfReadingState {
   generation: string;
   position: ShelfReading | null;
+  /** ほかの端末が位置を消した時刻（ミリ秒）。 */
+  clearedAt?: number | null;
 }
 
 /** 読書位置と世代。`snapshot` を省くと今読む本文。 */
