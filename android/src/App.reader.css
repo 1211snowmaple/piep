@@ -124,6 +124,10 @@
 .reader-error small { color: var(--reader-muted); font-size: .75em; }
 .reader-error button { min-height: 44px; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--reader-control); color: var(--reader-control-ink); }
 .reader-end { margin: 2.5em 0 1em !important; color: var(--reader-muted); font-size: .8em; text-align: center; }
+.reader-continuation { margin-top: 2em; padding-block: 12px; border-top: 1px solid var(--reader-line); font: 14px/1.45 system-ui, sans-serif; }
+.reader-continuation h2 { margin: 0 0 8px; font: 650 1em/1.45 system-ui, sans-serif; }
+.reader-continuation-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.reader-continuation-links button { min-height: 44px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--reader-line); border-radius: 8px; background: var(--reader-control); color: var(--reader-control-ink); overflow-wrap: anywhere; text-align: start; }
 
 @keyframes reader-enter-next { from { opacity: .35; transform: translateX(26px); } }
 @keyframes reader-enter-prev { from { opacity: .35; transform: translateX(-26px); } }

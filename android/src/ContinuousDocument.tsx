@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { fillDocumentImages } from "./readerDocument";
 import type { PcPage } from "./pcApi";
+import { readerContentEnd } from "./ReaderContinuation";
 
 export type ContinuousTarget = {
   page: number;
@@ -35,7 +36,7 @@ const SectionBody = memo(function SectionBody({ html, onClick }: { html: string;
  * 読み込み、遠くなった区切りは捨てる。読書位置は区切りごとの割合で表すので、
  * ページごとの読み方と同じ形でサーバーへ送れる。
  */
-export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotChange, onSnapshotChanged, start, target, typeKey, header, onInfo, onPosition, onCommit, onLink, onStartRejected, flushRef }: {
+export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotChange, onSnapshotChanged, start, target, typeKey, header, continuation, onInfo, onPosition, onCommit, onLink, onStartRejected, flushRef }: {
   viewportRef: RefObject<HTMLElement | null>;
   load: (page: number) => Promise<LoadedSection | null>;
   imageSource: (assetId: number, width: number, generation: string | null) => string | Promise<string>;
@@ -45,6 +46,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
   target: ContinuousTarget | null;
   typeKey: string;
   header: ReactNode;
+  continuation?: ReactNode;
   onInfo: (page: PcPage, generation: string | null) => void;
   onPosition: (position: LivePosition) => void;
   onCommit: (position: LivePosition) => void;
@@ -108,9 +110,10 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const length = Math.max(0, height - viewport.clientHeight);
     live.current = { page: current.page, fraction: height > 0 ? offset / height : 0, width: viewport.clientWidth, height: viewport.clientHeight };
     const lastSection = sectionsRef.current[sectionsRef.current.length - 1];
-    const atEnd = lastSection.page === count - 1 && viewport.scrollTop >= viewport.scrollHeight - viewport.clientHeight - 2;
+    const contentEnd = readerContentEnd(viewport);
+    const atEnd = lastSection.page === count - 1 && viewport.scrollTop >= contentEnd - 2;
     const position: LivePosition = atEnd
-      ? { page: count - 1, top: offset, ratio: 1, pageCount: count, atPageEnd: true }
+      ? { page: count - 1, top: Math.max(0, offset - Math.max(0, viewport.scrollTop - contentEnd)), ratio: 1, pageCount: count, atPageEnd: true }
       : { page: current.page, top: offset, ratio: length > 0 ? Math.min(1, offset / length) : 0, pageCount: count, atPageEnd: false };
     latest.current = position;
     callbacks.current.onPosition(position);
@@ -350,6 +353,6 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     </section>)}
     {!sections.length && !failure && <p>本文を読み込んでいます…</p>}
     {failure && <div className="reader-error" role="alert"><p>{failure.message}</p><button type="button" onClick={() => void fetchPage(failure.page)}>もう一度読み込む</button></div>}
-    {pageCount !== null && lastLoaded === pageCount - 1 && !failure && <p className="reader-end" aria-hidden="true">おわり</p>}
+    {pageCount !== null && lastLoaded === pageCount - 1 && !failure && <><p className="reader-end" aria-hidden="true">おわり</p>{continuation}</>}
   </>;
 }
