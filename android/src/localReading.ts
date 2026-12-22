@@ -172,10 +172,15 @@ export function localReadingTime(work: WorkIdentity): number {
   return current(work)?.readAt ?? 0;
 }
 
-/** 詳細画面の「続きから読む」のため。開いただけのものは続きとして扱わない。 */
+/** この端末で読み終えた作品か。版が替わっても、読み終えた印は残る。 */
+export function localFinished(work: WorkIdentity): boolean {
+  return cache.get(localReadingKey(work))?.finished ?? false;
+}
+
+/** 詳細画面の「続きから読む」のため。開いただけのものと読み終えたものは続きとして扱わない。 */
 export function hasLocalPosition(work: WorkIdentity): boolean {
-  const saved = localPosition(work);
-  return saved !== null && (saved.page > 0 || (saved.ratio ?? 0) > 0.01);
+  const saved = localFinished(work) ? null : localPosition(work);
+  return saved !== null && (saved.page > 0 || partRead(saved.ratio));
 }
 
 export function saveLocalPage(work: WorkIdentity, page: number): void {
@@ -194,8 +199,10 @@ export function markLocalReading(work: WorkIdentity, time: number): void {
 }
 
 /** サーバーの位置で開いたとき。位置と時刻を一緒に書かないと、次に開いたとき古い位置を最新と扱う。 */
-export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number): void {
-  store({ ...editable(work), page: position.page, position, readAt: time }, true);
+export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number, restart?: "finished" | "cleared"): void {
+  // ほかで読み終えた・読みかけから外した作品は、端末の印もそろえる。
+  const status = restart && { finished: restart === "finished", shelved: restart === "finished", progress: restart === "finished" ? 1 : 0 };
+  store({ ...editable(work), page: position.page, position, readAt: time, ...status }, true);
 }
 
 /** 読書画面で 1% 以上と出る作品だけを棚に載せる（`readingPercent` と同じ境目）。 */

@@ -100,10 +100,10 @@ export function shipmentLabel(shipment: ShipmentStatus | undefined): string {
 /** 空きがこれより少なければ知らせる。 */
 const LOW_FREE_BYTES = 10 * 1024 ** 3;
 
-/** 今ある問題を、重い順に返す。無ければ空。 */
 /** 証明書の期限がこれより近ければ知らせる。 */
 const CERTIFICATE_WARNING_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** 今ある問題を、重い順に返す。無ければ空。 */
 export function findIssues(status: AdminStatus, storage: Storage | undefined, now = Date.now()): Issue[] {
   const issues: Issue[] = [];
   const certificate = status.certificate;

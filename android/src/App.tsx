@@ -24,6 +24,7 @@ import { flushLocalReading, localReadingKey, setReadingScope } from "./localRead
 import { useLocalReadingsReady } from "./recentReading";
 import { statusQueryKey } from "./workList";
 import { forgetFavoriteChanges, useFavoriteNotice } from "./favorites";
+import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
 import { handleReaderKeyboard } from "./readerKeyboard";
@@ -159,8 +160,8 @@ function App() {
   const shownServer = useRef(serverUrl);
   const shownScope = useRef<ReadingScope | null>(null);
   useEffect(() => {
-    setReadingScope(shelfScope);
     if (serverUrl === undefined) return;
+    setReadingScope(readingScopeFor(statusQuery.data ?? null, shelfScope));
     const previous = shownServer.current;
     const serverChanged = previous !== undefined && previous !== serverUrl;
     const readerChanged = shownScope.current && shelfScope && !sameReadingScope(shownScope.current, shelfScope);
@@ -172,7 +173,7 @@ function App() {
     restart();
     const fromServer = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== statusQueryKey[0] && query.queryKey[0] !== "offline-works";
     void queryClient.cancelQueries({ predicate: fromServer }).then(() => queryClient.resetQueries({ predicate: fromServer }));
-  }, [serverUrl, shelfScope, queryClient, restart]);
+  }, [serverUrl, shelfScope, statusQuery.data, queryClient, restart]);
   const [appUpdate, setAppUpdate] = useAppUpdate();
   const [page, setPage] = useState(() => storedNumber(positionKey, 0, 0, preview.pages.length - 1));
   // 選んだときだけ保存する。保存しておかなければ、既定を変えたときにそのまま効く。
@@ -623,7 +624,7 @@ function App() {
               <section className="settings-card"><div className="setting-title"><div><h2>読書の表示</h2><p>読書中も右上のボタンから変えられます。</p></div></div><ReaderTypeControls value={readerType} onChange={changeReaderType} /><div className="settings-actions"><button className="secondary-button" onClick={resetReaderSettings}>初期値に戻す</button><button className="secondary-button" onClick={showPreview}>表示サンプルで試す</button></div></section>
               <section className="settings-card"><div className="setting-title"><div><h2>読み方とページ送り</h2><p>つなげて読むかどうかと、タップ、スワイプ、音量キーでの送り方を選べます。</p></div></div><ReaderBehaviorControls value={readerBehavior} onChange={changeReaderBehavior} /></section>
               <h2 className="settings-group">表示</h2>
-              <section className="settings-card"><div className="setting-choice"><span>カラーテーマ</span><div role="group" aria-label="アプリのカラーテーマ"><button className={appearance === "auto" ? "selected" : ""} onClick={() => setAppearance("auto")}>システム</button><button className={appearance === "light" ? "selected" : ""} onClick={() => setAppearance("light")}>ライト</button><button className={appearance === "dark" ? "selected" : ""} onClick={() => setAppearance("dark")}>ダーク</button></div></div><div className="setting-choice"><span>作品一覧の続き</span><div role="group" aria-label="一覧の読み込み方"><button className={pagingMode === "auto" ? "selected" : ""} onClick={() => setPagingMode("auto")}>スクロールで自動</button><button className={pagingMode === "pages" ? "selected" : ""} onClick={() => setPagingMode("pages")}>ページ番号</button></div></div><div className="setting-choice"><span>続きを読む</span><div role="group" aria-label="ライブラリの「続きを読む」"><button className={continueShelf === "show" ? "selected" : ""} onClick={() => setContinueShelf("show")}>表示する</button><button className={continueShelf === "hide" ? "selected" : ""} onClick={() => setContinueShelf("hide")}>表示しない</button></div></div><p className="settings-help">関連度順の検索は自動読み込みになります。ページ番号は先頭 251 ページまで選べます。「続きを読む」を表示しなくても、読みかけの作品はサイドバーの「読みかけ」から開けます。</p></section>
+              <section className="settings-card"><div className="setting-choice"><span>カラーテーマ</span><div role="group" aria-label="アプリのカラーテーマ"><button className={appearance === "auto" ? "selected" : ""} aria-pressed={appearance === "auto"} onClick={() => setAppearance("auto")}>システム</button><button className={appearance === "light" ? "selected" : ""} aria-pressed={appearance === "light"} onClick={() => setAppearance("light")}>ライト</button><button className={appearance === "dark" ? "selected" : ""} aria-pressed={appearance === "dark"} onClick={() => setAppearance("dark")}>ダーク</button></div></div><div className="setting-choice"><span>作品一覧の続き</span><div role="group" aria-label="一覧の読み込み方"><button className={pagingMode === "auto" ? "selected" : ""} aria-pressed={pagingMode === "auto"} onClick={() => setPagingMode("auto")}>スクロールで自動</button><button className={pagingMode === "pages" ? "selected" : ""} aria-pressed={pagingMode === "pages"} onClick={() => setPagingMode("pages")}>ページ番号</button></div></div><div className="setting-choice"><span>続きを読む</span><div role="group" aria-label="ライブラリの「続きを読む」"><button className={continueShelf === "show" ? "selected" : ""} aria-pressed={continueShelf === "show"} onClick={() => setContinueShelf("show")}>表示する</button><button className={continueShelf === "hide" ? "selected" : ""} aria-pressed={continueShelf === "hide"} onClick={() => setContinueShelf("hide")}>表示しない</button></div></div><p className="settings-help">関連度順の検索は自動読み込みになります。ページ番号は先頭 251 ページまで選べます。「続きを読む」を表示しなくても、読みかけの作品はサイドバーの「読みかけ」から開けます。</p></section>
               <h2 className="settings-group">管理</h2>
               <AppUpdateSettings info={appUpdate} onInfo={setAppUpdate} />
             </div>

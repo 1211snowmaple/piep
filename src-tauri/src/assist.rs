@@ -579,9 +579,8 @@ struct RequestLimiter {
     semaphore: Arc<tokio::sync::Semaphore>,
 }
 
-/// All assist commands share a limiter per endpoint/model. Without this, two
-/// long summaries can each obey the server's advertised parallelism while the
-/// combined requests exceed it and exhaust the same KV cache.
+/// 同じ接続先とモデルへの要求は、機能をまたいで一つの枠を分け合う。別々に数えると、
+/// 長い要約が二つ並んだだけで相手の並列数を超え、同じ KV キャッシュを奪い合う。
 static ASSIST_REQUEST_LIMITERS: LazyLock<Mutex<HashMap<String, RequestLimiter>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -603,10 +602,18 @@ fn request_limiter(
     let mut limiters = ASSIST_REQUEST_LIMITERS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(current) = limiters.get(&key) {
-        if detected_limit.is_none() || current.limit == limit {
-            return current.semaphore.clone();
+    if let Some(current) = limiters.get_mut(&key) {
+        // 枠は差し替えない。走っている要求と待っている要求が古い枠に残り、
+        // 合わせて上限を超える。減らすときは空いている分だけを引き、残りは次の検出で引く。
+        if detected_limit.is_some() {
+            if limit > current.limit {
+                current.semaphore.add_permits(limit - current.limit);
+                current.limit = limit;
+            } else {
+                current.limit -= current.semaphore.forget_permits(current.limit - limit);
+            }
         }
+        return current.semaphore.clone();
     }
     let limiter = RequestLimiter {
         limit,
@@ -706,15 +713,13 @@ pub async fn discover_engines() -> Vec<DiscoveredEngine> {
             if !response.status().is_success() {
                 return None;
             }
-            let listing: ModelListing = response.json().await.ok()?;
+            let listing: ModelListing = read_json_limited(response).await?;
             // `/health` は `/v1` の外にある。名乗らないサーバーも多いので、
             // 失敗しても見つかったこと自体は変わらない。
             let root = base_url.trim_end_matches("/v1");
             let service = match client.get(format!("{root}/health")).send().await {
-                Ok(reply) if reply.status().is_success() => reply
-                    .json::<HealthReply>()
+                Ok(reply) if reply.status().is_success() => read_json_limited::<HealthReply>(reply)
                     .await
-                    .ok()
                     .and_then(|health| health.service),
                 _ => None,
             };
@@ -776,7 +781,7 @@ async fn served_context_length(engine: &AssistEngine) -> Option<usize> {
     if !response.status().is_success() {
         return None;
     }
-    let listing = response.json::<ModelListing>().await.ok()?;
+    let listing = read_json_limited::<ModelListing>(response).await?;
     served_context_from_listing(&listing, &engine.model)
 }
 
@@ -816,7 +821,7 @@ async fn lm_studio_model_capabilities(engine: &AssistEngine) -> LoadedModelCapab
     if !response.status().is_success() {
         return LoadedModelCapabilities::default();
     }
-    let Ok(listing) = response.json::<LmStudioModelListing>().await else {
+    let Some(listing) = read_json_limited::<LmStudioModelListing>(response).await else {
         return LoadedModelCapabilities::default();
     };
 
@@ -1201,7 +1206,17 @@ async fn read_response_limited(
     Ok(bytes)
 }
 
-/// 失敗の中身を、直せる言葉にして返す。
+/// 相手の能力や一覧の応答。生成の応答と同じ上限で読み、読めなければ無いものとして扱う。
+async fn read_json_limited<T: serde::de::DeserializeOwned>(
+    response: reqwest::Response,
+) -> Option<T> {
+    let bytes = read_response_limited(response, DISCOVER_TIMEOUT)
+        .await
+        .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// 失敗の中身を、直せる言葉にして返す。相手の本文は送った作品を写すことがあるので見せない。
 fn describe_http_failure(status: u16, detail: &str) -> String {
     match status {
         401 | 403 => {
@@ -1240,12 +1255,7 @@ fn describe_http_failure(status: u16, detail: &str) -> String {
             "このモデルは決まった形での出力に対応していないようです。別のモデルで試してください（HTTP {status}）"
         );
     }
-    let snippet = detail.chars().take(180).collect::<String>();
-    if snippet.trim().is_empty() {
-        format!("モデルが応答しません（HTTP {status}）")
-    } else {
-        format!("モデルが応答しません（HTTP {status}）: {snippet}")
-    }
+    format!("モデルが応答しません（HTTP {status}）")
 }
 
 /// 応答から JSON の本体だけを取り出す。
@@ -3769,6 +3779,27 @@ mod send_tests;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn changing_the_detected_parallelism_keeps_one_set_of_permits() {
+        let engine: AssistEngine = serde_json::from_value(serde_json::json!({
+            "baseUrl": "http://127.0.0.1:9/limiter-test",
+            "model": "m",
+        }))
+        .unwrap();
+        let first = request_limiter(&engine, Some(2));
+        let running = first.clone().try_acquire_owned().unwrap();
+        let widened = request_limiter(&engine, Some(4));
+        assert!(Arc::ptr_eq(&first, &widened));
+        assert_eq!(widened.available_permits(), 3);
+        let narrowed = request_limiter(&engine, Some(1));
+        assert_eq!(narrowed.available_permits(), 0);
+        drop(running);
+        assert_eq!(narrowed.available_permits(), 1);
+        // 同じ値をもう一度検出しても変わらない。
+        let settled = request_limiter(&engine, Some(1));
+        assert_eq!(settled.available_permits(), 1);
+    }
+
     fn test_units(units: &[String]) -> Vec<SummaryUnit> {
         units
             .iter()
@@ -4784,6 +4815,8 @@ mod tests {
         let auth = describe_http_failure(401, "invalid token");
         assert!(auth.contains("認証"));
         assert!(!auth.contains("文脈"));
+        // 相手が入力を写して返しても、画面には出さない。
+        assert!(!describe_http_failure(422, "本文の一節").contains("本文の一節"));
         let busy = describe_http_failure(429, "maximum token quota reached");
         assert!(busy.contains("混み合って"));
         assert!(!busy.contains("文脈"));

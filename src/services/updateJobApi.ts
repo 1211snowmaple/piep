@@ -212,12 +212,12 @@ export async function resumeUpdateJobCommand(
   });
 }
 
-/** Stops a work from being offered again, or takes that decision back. */
-/** Removes every finished update job from the history. Running ones stay. */
+/** 終わったジョブを履歴からすべて消す。実行中と一時停止中のものは残す。 */
 export async function clearFinishedUpdateJobsCommand(): Promise<number> {
   return getIpc().invoke<number>("clear_finished_update_jobs");
 }
 
+/** 作品を今後の候補に出さないようにする。`dismissed` が false なら、その扱いを取り消す。 */
 export async function dismissUpdateCandidateCommand(
   source: string,
   sourceId: string,

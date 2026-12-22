@@ -102,7 +102,7 @@ export function ServerSection({ runtime }: { runtime: boolean }) {
         description="外出先の携帯から、ライブラリを検索して読めるようにします。"
       />
       <div className="sv-stack" style={{ marginTop: 16 }}>
-        {!runtime && <Alert color="blue">サーバーの操作はデスクトップアプリで利用できます。</Alert>}
+        {!runtime && <Alert color="piep">サーバーの操作はデスクトップアプリで利用できます。</Alert>}
         {problem && <Alert color="red" title="操作できませんでした" withCloseButton onClose={() => setProblem(null)}>{problem}</Alert>}
         {status.error && <Alert color="red" title="サーバーの状態を確認できません">{errorMessage(status.error)}</Alert>}
         {cardProps && (cardProps.status.remote

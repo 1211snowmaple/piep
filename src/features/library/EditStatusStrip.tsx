@@ -29,7 +29,7 @@ export function EditStatusStrip({
         <Paper className="edit-status-strip" withBorder px="sm" py={6}>
           <Group justify="space-between" wrap="wrap" gap="xs">
             <Group gap="xs" wrap="nowrap" miw={0}>
-              <Badge color="blue" variant="light">編集版</Badge>
+              <Badge color="piep" variant="light">編集版</Badge>
               <Text size="xs" c="dimmed">
                 v{activeRevision.baseVersion} をもとに編集した本文です（{formatDate(activeRevision.updatedAt, true)}に反映）。取り込んだ本文はそのまま残っています。
               </Text>

@@ -146,21 +146,21 @@ export function ShelfDiagnosticsSection({ busy }: { busy: boolean }) {
         icon={Icons.success}
         title="台帳とファイルの照合"
         description="保存した全ファイルの中身を読み、台帳の記録と一致するか確かめます。何も書き換えません。"
-        status={<Badge color="blue" variant="light">読み取りだけ</Badge>}
+        status={<Badge color="piep" variant="light">読み取りだけ</Badge>}
         action={<Button variant="light" leftSection={<Icons.success size={IconSize.menu} />} loading={verify.isPending} disabled={lock} title={unavailableReason} onClick={() => verify.mutate()}>照合する</Button>}
       />
       <MaintenanceTaskCard
         icon={Icons.storage}
         title="使われていない実体"
         description="どこからも参照されないファイルを隔離し、7日たっても使われなければ消します。"
-        status={<Badge color="blue" variant="light">日常的な保守</Badge>}
+        status={<Badge color="piep" variant="light">日常的な保守</Badge>}
         action={<DangerButton leftSection={<Icons.storage size={IconSize.menu} />} loading={reclaim.isPending} disabled={lock} title={unavailableReason} onClick={() => reclaim.mutate()}>片付ける</DangerButton>}
       />
       <MaintenanceTaskCard
         icon={Icons.database}
         title="データベース"
         description="検索統計を軽く整理します。"
-        status={<Badge color="blue" variant="light">日常的な保守</Badge>}
+        status={<Badge color="piep" variant="light">日常的な保守</Badge>}
         action={<Button variant="light" leftSection={<Icons.optimize size={IconSize.menu} />} loading={maintain.isPending} disabled={lock} title={unavailableReason} onClick={() => maintain.mutate(false)}>DBを最適化</Button>}
       />
       <MaintenanceTaskCard

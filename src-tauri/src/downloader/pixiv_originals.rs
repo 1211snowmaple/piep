@@ -254,7 +254,14 @@ async fn find_first_existing(
                 },
             );
         }
-        if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+        // 「無い」と言えるのは 404 と 410 だけ。断られただけの候補を「無い」と控えると、
+        // 実在する原寸を長く確かめなくなる。
+        if !status.is_success()
+            && !matches!(
+                status,
+                reqwest::StatusCode::NOT_FOUND | reqwest::StatusCode::GONE
+            )
+        {
             return Err(format!("画像サーバーが {status} を返しました"));
         }
     }

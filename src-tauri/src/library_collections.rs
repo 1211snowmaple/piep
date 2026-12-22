@@ -134,7 +134,8 @@ impl Library {
                         coalesce(p.text_length,0),m.position,m.role,m.added_by,m.pinned,m.note,
                         p.work_id IS NULL,m.created_at,m.updated_at
                  FROM collection_members m
-                 JOIN external_identities x ON x.entity_id=m.work_id AND x.kind='work'
+                 JOIN external_identities x ON x.rowid=(SELECT i.rowid FROM external_identities i
+                   WHERE i.entity_id=m.work_id AND i.kind='work' ORDER BY i.provider,i.external_key LIMIT 1)
                  LEFT JOIN work_current_projection p ON p.work_id=m.work_id
                  WHERE m.collection_id=?1
                  ORDER BY m.position,m.created_at,x.provider,x.external_key

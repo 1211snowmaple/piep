@@ -66,7 +66,7 @@ export default function EpubPage() {
   const nativeActions = !getIpc().isPreview;
   const { epubQueue, removeFromEpubQueue, clearEpubQueue } = useWorkspace();
   const [progress, setProgress] = useState<ExportProgress | null>(null);
-  const [result, setResult] = useState<ExportBatchResult | null>(null);
+  const [result, setResult] = useState<(ExportBatchResult & { outputDir: string }) | null>(null);
   const exportOperationRef = useRef<OperationController | null>(null);
   const retryExportRef = useRef<(request: EpubExportRequest) => void>(() => undefined);
   const retryWorksRef = useRef(new Map<string, EpubExportRequest["works"]>());
@@ -85,6 +85,14 @@ export default function EpubPage() {
     queryKey: ["epub-templates"],
     queryFn: listEpubTemplates,
   });
+  // 憶えていたテンプレートが改名・削除されていたら「自動」へ戻す。選択欄は空に
+  // 見えるのに古い名前で書き出し、失敗していた。
+  const templateName = form.values.templateName;
+  const setExportField = form.setFieldValue;
+  useEffect(() => {
+    if (!templates.data || templateName === AUTO_TEMPLATE) return;
+    if (!templates.data.some((item) => item.name === templateName)) setExportField("templateName", AUTO_TEMPLATE);
+  }, [setExportField, templateName, templates.data]);
   useEffect(() => {
     return subscribeTauriEvent<ExportProgress>("epub-export-progress", (event) => {
       setProgress(event.payload);
@@ -158,7 +166,8 @@ export default function EpubPage() {
         exportOperationRef.current?.fail(new Error(`成功 ${data.successCount} · 失敗 ${data.failedCount} · 検査で不合格 ${data.invalidCount}`));
       } else exportOperationRef.current?.complete(`成功 ${data.successCount} · 失敗 0`);
       exportOperationRef.current = null;
-      setResult(data);
+      // 書き出したあとに出力先を選び直しても、開くのは書き出した先。
+      setResult({ ...data, outputDir: request.outputDir });
       setProgress(null);
       // 今回書き出した作品だけを除き、実行中に追加した作品は
       // 次の書き出しに残す。
@@ -196,7 +205,7 @@ export default function EpubPage() {
     <div className="page page--contained epub-page">
       <PageHeader title="EPUB書き出し" description="選んだ作品を、端末に合わせた高品質な電子書籍へ書き出します。" actions={<Button variant="default" leftSection={<Icons.epubTemplate size={IconSize.menu} />} onClick={() => navigate("/epub/templates")}>テンプレートスタジオ</Button>} />
       {!epubQueue.length ? <Stack gap="lg">
-        {result && <ExportResult result={result} outputDir={form.values.outputDir} nativeActions={nativeActions} />}
+        {result && <ExportResult result={result} outputDir={result.outputDir} nativeActions={nativeActions} />}
         <EmptyState icon={Icons.epub} title="EPUBキューは空です" description="ライブラリや作品詳細から、書き出したい作品をキューに追加してください。" action={<Button onClick={() => navigate("/library")}>ライブラリを開く</Button>} />
       </Stack> : (
         <form onSubmit={form.onSubmit((values) => { writeExportSettings(values); exportMutation.mutate({ ...values, works: works.map(({ id, title }) => ({ id, title })) }); })}>
@@ -235,7 +244,7 @@ export default function EpubPage() {
                   </Box>
                   <Alert color="piep" icon={<Icons.epubImages size={IconSize.action} />}>{form.values.compression.enabled ? `画像を最大 ${form.values.compression.maxWidth} × ${form.values.compression.maxHeight}px に最適化します。` : "画像は元の品質のまま収録します。"}</Alert>
                   {progress && <Stack gap={6} role="status" aria-live="polite"><Group justify="space-between"><Text size="sm" className="line-clamp-1">{progress.currentTitle || progress.message}</Text><Text size="xs" c="dimmed">{progress.currentIndex}/{progress.totalCount}</Text></Group><Progress value={progress.totalCount ? progress.currentIndex / progress.totalCount * 100 : 5} animated aria-label={`EPUB書き出し ${progress.currentIndex}/${progress.totalCount}`} /><Text size="xs" c="dimmed">{progress.message}</Text></Stack>}
-                  {result && <ExportResult result={result} outputDir={form.values.outputDir} nativeActions={nativeActions} />}
+                  {result && <ExportResult result={result} outputDir={result.outputDir} nativeActions={nativeActions} />}
                   <Button type="submit" size="lg" leftSection={<Icons.epub size={IconSize.action} />} loading={exportMutation.isPending} disabled={!works.length}>{works.length}冊を書き出す</Button>
                 </Stack>
               </Card>

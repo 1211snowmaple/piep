@@ -116,7 +116,8 @@ export function AssistSection() {
         // だけで索引の作り直しが始まり、棚の書き込み権を取り、アクティビティに
         // 身に覚えのない行が並んでいた。
         const wasEnabled = semanticStatusQuery.data?.semanticEnabled;
-        if (semanticEnabled !== wasEnabled) {
+        // 今の状態がまだ届いていないときは触らない。初期値の「切」で、使っている索引を消してしまう。
+        if (wasEnabled !== undefined && semanticEnabled !== wasEnabled) {
           try {
             if (semanticEnabled) await startSearchRebuildIndex({ includeSemantic: true });
             else await setSemanticSearchEnabled(false);
@@ -272,7 +273,7 @@ export function AssistSection() {
             <div>
               <Text fw={650}>1. この端末で動いているモデルを探す</Text>
               <Text size="sm" c="dimmed">
-                LM Studio・Ollama・llama.cpp・Strata などが動いていれば見つかります。
+                LM Studio・Ollama・llama.cpp などが動いていれば見つかります。
               </Text>
             </div>
             <Button

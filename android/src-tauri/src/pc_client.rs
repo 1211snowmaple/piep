@@ -32,6 +32,7 @@ pub(crate) mod shelf_reading;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const ASSET_TIMEOUT: Duration = Duration::from_secs(60);
+const UPDATE_READ_TIMEOUT: Duration = Duration::from_secs(30);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 // 回線が切り替わると、使い回す接続は黙って死ぬ。長く持ち越さない。
@@ -560,6 +561,8 @@ pub(crate) fn update_client(allow_plain_http: bool) -> Result<reqwest::Client, S
         .redirect(reqwest::redirect::Policy::limited(5))
         .no_proxy()
         .connect_timeout(CONNECT_TIMEOUT)
+        // 大きさで全体の時間は変わるので、途切れた時間だけを見る。
+        .read_timeout(UPDATE_READ_TIMEOUT)
         .build()
         .map_err(unavailable)
 }

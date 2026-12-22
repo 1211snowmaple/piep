@@ -118,6 +118,10 @@ impl Shelf {
         if let Ok(mut rows) = self.entity_rows.lock() {
             rows.clear();
         }
+        // 画像の取り直しは版を増やさずに中身を差し替えるので、組んだ本文も組み直す。
+        if let Ok(mut documents) = self.documents.lock() {
+            documents.clear();
+        }
     }
 
     /// 本文の検索ができる棚。索引の同期が済むまでは誤り。
@@ -227,11 +231,17 @@ pub fn open_for_startup(state: Arc<Shelf>, app_data: &Path) -> Result<(), String
     // 予約した復元は、棚を開く前に入れ替える。
     super::backup::apply_pending_restore(&path)?;
     state.open(&path)?;
+    let (indexing, indexed_path) = (Arc::clone(&state), path.clone());
     let spawned = std::thread::Builder::new()
         .name("piep-library-index".into())
-        .spawn(move || state.sync_index(&path));
+        .spawn(move || indexing.sync_index(&indexed_path));
     if let Err(error) = spawned {
         log::error!("棚の索引を同期するスレッドを作れません: {error}");
+        // 索引中のままにすると、画面が終わらない準備を待ち続ける。
+        state.set(ShelfState::Failed {
+            path,
+            message: format!("検索の索引を準備できません: {error}"),
+        });
     }
     Ok(())
 }
@@ -411,6 +421,8 @@ fn location_scope(location: &crate::library::ReadingLocation) -> ResourceScope {
 pub struct ShelfReadingState {
     generation: String,
     position: Option<ShelfReading>,
+    /// ほかの端末が位置を消した時刻（ミリ秒）。手元に残る途中の位置と新しさを比べる。
+    cleared_at: Option<i64>,
 }
 
 /// 読書位置と世代。別の版・編集の位置は表示せず、書き込みの照合に使う世代は返す。
@@ -428,6 +440,9 @@ pub async fn shelf_reading_position(
             .reading_position(work, library.id)
             .map_err(|e| e.to_string())?;
         let scope = scope_of(&card, snapshot);
+        let cleared_at = position.updated_at.filter(|_| {
+            position.location.is_none() && position.device != Some(desktop_device(&library))
+        });
         let progress = position
             .location
             .as_ref()
@@ -451,6 +466,7 @@ pub async fn shelf_reading_position(
         Ok(ShelfReadingState {
             generation: position.generation.to_string(),
             position: progress,
+            cleared_at,
         })
     })
     .await
@@ -531,8 +547,8 @@ pub async fn shelf_set_reading_position(
     .map_err(|e| e.to_string())?
 }
 
-/// 読みかけから外す（読書位置を消す）。位置の無い作品は何もしない。
-/// 外した作品の数を返す。
+/// 読みかけから外す（読書位置を消す）。位置の無い作品と、選んだあとに読み終えた作品は
+/// 何もしない。途中でほかの端末が書いた作品は飛ばす。外した作品の数を返す。
 #[tauri::command]
 pub async fn shelf_clear_reading_positions(
     state: State<'_, Arc<Shelf>>,
@@ -546,22 +562,23 @@ pub async fn shelf_clear_reading_positions(
             let current = library
                 .reading_position(work, library.id)
                 .map_err(|e| e.to_string())?;
-            if current.location.is_none() {
+            if current.location.is_none() || current.finished {
                 continue;
             }
-            library
-                .set_reading_position(crate::library::ReadingUpdate {
-                    request: LibraryId::now_v7(),
-                    work,
-                    user: library.id,
-                    device: desktop_device(&library),
-                    expected: current.generation,
-                    location: None,
-                    finished: false,
-                    reader_pages: None,
-                })
-                .map_err(|e| e.to_string())?;
-            cleared += 1;
+            match library.set_reading_position(crate::library::ReadingUpdate {
+                request: LibraryId::now_v7(),
+                work,
+                user: library.id,
+                device: desktop_device(&library),
+                expected: current.generation,
+                location: None,
+                finished: false,
+                reader_pages: None,
+            }) {
+                Ok(_) => cleared += 1,
+                Err(crate::library::Error::GenerationConflict { .. }) => {}
+                Err(error) => return Err(error.to_string()),
+            }
         }
         Ok(cleared)
     })

@@ -46,19 +46,24 @@ def main() -> int:
         for k in range(len(norm) - window + 1):
             key = tuple(s for s, _ in norm[k : k + window])
             seen[key].append((f, norm[k][1]))
-    groups: dict[frozenset[str], list[tuple[str, int]]] = {}
+    # 同じファイルの組でも、離れた所にある別の重複は分けて出す。続きの行は一つにまとめる。
+    groups: list[tuple[list[str], dict[str, int]]] = []
+    last: dict[frozenset[str], dict[str, int]] = {}
     for key, places in seen.items():
         files = frozenset(f for f, _ in places)
         if len(files) < 2:
             continue
-        groups.setdefault(files, places)
-    pairs = sorted(groups.items(), key=lambda kv: sorted(kv[0]))
-    for files, places in pairs:
-        firsts = {}
+        firsts: dict[str, int] = {}
         for f, line in places:
             firsts.setdefault(f, line)
+        near = last.get(files)
+        last[files] = firsts
+        if near and all(0 <= firsts[f] - near[f] <= 3 * window for f in files):
+            continue
+        groups.append((sorted(files), firsts))
+    for _, firsts in sorted(groups, key=lambda group: group[0]):
         print("  ".join(f"{f}:{line}" for f, line in sorted(firsts.items())))
-    print(f"# ファイルの組 {len(pairs)}", file=sys.stderr)
+    print(f"# 重複 {len(groups)}", file=sys.stderr)
     return 0
 
 

@@ -243,7 +243,7 @@ fn load_collection_shape(
         )
         .optional()
         .map_err(|e| format!("Failed to read collection: {e}"))?
-        .ok_or_else(|| "Collection not found".to_string())?;
+        .ok_or_else(|| "コレクションが見つかりません".to_string())?;
     let mut stmt = conn
         .prepare(
             "SELECT work_id
@@ -263,7 +263,6 @@ fn load_collection_shape(
     Ok((name, ids))
 }
 
-/// 候補になりうる作品を、棚から一度に読む。
 /// 近さを測る起点にするメンバー。多すぎる束からは等間隔に抜く。
 ///
 /// 先頭から24作を採ると、長い連載では「1話のあたりに似た作品」しか出てこない。

@@ -410,9 +410,9 @@ fn parse_user_novels(
     Ok(entries)
 }
 
-/// 数字だけの ID か。おかしなものは通信に出さない。
+/// 数字だけの ID か。おかしなものは通信に出さない。作者や作品の取得に使う範囲も超えない。
 fn is_numeric_id(id: &str) -> bool {
-    !id.is_empty() && id.chars().all(|c| c.is_ascii_digit())
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) && id.parse::<u64>().is_ok()
 }
 
 /// web 側の口。
@@ -606,6 +606,14 @@ impl WebPixivAPI {
             });
         }
 
+        // 前後の空白と重複は、分けて頼む前に取り除く。
+        let mut seen = HashSet::new();
+        let novel_ids: Vec<String> = novel_ids
+            .iter()
+            .map(|id| id.trim())
+            .filter(|id| seen.insert(*id))
+            .map(str::to_owned)
+            .collect();
         let mut entries = Vec::with_capacity(novel_ids.len());
         let mut unavailable_ids = Vec::new();
         for chunk in novel_ids.chunks(MAX_IDS_PER_REQUEST) {
@@ -614,7 +622,7 @@ impl WebPixivAPI {
             }
             let query = chunk
                 .iter()
-                .map(|id| format!("ids%5B%5D={}", id.trim()))
+                .map(|id| format!("ids%5B%5D={id}"))
                 .collect::<Vec<_>>()
                 .join("&");
             let url = format!(
@@ -636,12 +644,9 @@ impl WebPixivAPI {
                 }) if returned < requested => parse_user_novels(&payload, returned)?,
                 Err(error) => return Err(error),
             };
-            let requested: HashSet<&str> = chunk.iter().map(|id| id.trim()).collect();
+            let requested: HashSet<&str> = chunk.iter().map(String::as_str).collect();
             let returned: HashSet<&str> = listed.iter().map(|entry| entry.id.as_str()).collect();
-            if requested.len() != chunk.len()
-                || returned.len() != listed.len()
-                || returned.iter().any(|id| !requested.contains(id))
-            {
+            if returned.len() != listed.len() || returned.iter().any(|id| !requested.contains(id)) {
                 return Err(PixivError::PartialListing {
                     requested: chunk.len(),
                     returned: listed.len(),
@@ -651,7 +656,7 @@ impl WebPixivAPI {
                 .iter()
                 .filter(|id| {
                     !listed.iter().any(|entry| {
-                        entry.id == id.trim() && !entry.is_masked && entry.update_date.is_some()
+                        entry.id == **id && !entry.is_masked && entry.update_date.is_some()
                     })
                 })
                 .cloned()

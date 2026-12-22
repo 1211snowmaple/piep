@@ -41,22 +41,30 @@ export function createTextDiff(beforeText: string, afterText: string): TextDiffR
   let granularity: TextDiffResult["granularity"] = "word";
   let removed: string[] = [];
   let added: string[] = [];
+  // 書き直された長い作品では部分の数が多い。展開した引数で渡すと、処理系の上限を超える。
+  const append = (added: TextDiffPart[]) => {
+    for (const part of added) parts.push(part);
+  };
+  const fallback = (oldText: string, newText: string) => {
+    if (oldText && newText) granularity = "range";
+    append(rangeFallback(oldText, newText));
+  };
   const refine = (oldText: string, newText: string) => {
     const refined = !oldText || !newText ? null : myers(segment(oldText), segment(newText), MAX_EDIT_DISTANCE);
-    if (refined) return parts.push(...refined);
-    if (oldText && newText) granularity = "range";
-    parts.push(...rangeFallback(oldText, newText));
+    if (refined) append(refined);
+    else fallback(oldText, newText);
   };
   const flush = () => {
     if (!removed.length && !added.length) return;
     const oldText = removed.join("");
     const newText = added.join("");
     const whole = !oldText || !newText ? null : myers(segment(oldText), segment(newText), MAX_EDIT_DISTANCE);
-    if (whole) parts.push(...whole);
-    // Too many edits for one block, but as many lines on each side: every
-    // paragraph was edited in place, so compare them one by one.
+    if (whole) append(whole);
+    // まとまりとしては違いすぎても、行数が同じなら段落ごとに手を入れた改稿なので、
+    // 一つずつ比べる。
     else if (removed.length > 1 && removed.length === added.length) removed.forEach((line, index) => refine(line, added[index]));
-    else refine(oldText, newText);
+    // 同じ比較をもう一度しても、同じ上限で諦めるだけになる。
+    else fallback(oldText, newText);
     removed = [];
     added = [];
   };
@@ -75,7 +83,7 @@ export function createTextDiff(beforeText: string, afterText: string): TextDiffR
   return result(coalesce(parts), granularity);
 }
 
-/** Keep enough unchanged prose to understand each edit without showing the entire work. */
+/** 変わっていない本文を、変更の前後が分かる分だけ残して省く。 */
 export function compactTextDiff(parts: TextDiffPart[], contextCharacters = 180): DisplayDiffPart[] {
   const output: DisplayDiffPart[] = [];
   const last = parts.length - 1;
@@ -87,14 +95,14 @@ export function compactTextDiff(parts: TextDiffPart[], contextCharacters = 180):
     const characters = Array.from(part.value);
     if (index === 0 && characters.length > contextCharacters) {
       output.push(omitted(characters.length - contextCharacters));
-      output.push({ ...part, value: characters.slice(-contextCharacters).join("") });
+      output.push({ ...part, value: characters.slice(characters.length - contextCharacters).join("") });
     } else if (index === last && characters.length > contextCharacters) {
       output.push({ ...part, value: characters.slice(0, contextCharacters).join("") });
       output.push(omitted(characters.length - contextCharacters));
     } else if (characters.length > contextCharacters * 2) {
       output.push({ ...part, value: characters.slice(0, contextCharacters).join("") });
       output.push(omitted(characters.length - contextCharacters * 2));
-      output.push({ ...part, value: characters.slice(-contextCharacters).join("") });
+      output.push({ ...part, value: characters.slice(characters.length - contextCharacters).join("") });
     } else {
       output.push(part);
     }

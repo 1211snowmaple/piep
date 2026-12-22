@@ -341,7 +341,7 @@ fn spawn_shelf_index_job(
 pub async fn search_cancel_rebuild_index(job_id: String) -> Result<(), String> {
     let jobs = SEARCH_REBUILD_JOBS.lock().map_err(|e| e.to_string())?;
     let Some(cancel) = jobs.get(&job_id) else {
-        return Err("Search rebuild job not found".to_string());
+        return Err("索引の作り直しは、もう動いていません".to_string());
     };
     cancel.store(true, Ordering::Relaxed);
     Ok(())
@@ -545,10 +545,10 @@ pub async fn generate_collection_suggestion(
             })
             .collect::<Result<Vec<_>, String>>()?;
         if seeds.is_empty() {
-            return Err("At least one seed work is required".to_string());
+            return Err("もとにする作品を1件以上選んでください".to_string());
         }
         if seeds.len() > 20 {
-            return Err("A suggestion can use at most 20 seed works".to_string());
+            return Err("もとにする作品は20件までです".to_string());
         }
         library.seed_collection_suggestion(&seeds, request.limit)
     })
@@ -937,6 +937,12 @@ pub(crate) async fn refresh_entity_profile_with(
     app: tauri::AppHandle,
     params: RefreshEntityProfileParams,
 ) -> Result<serde_json::Value, String> {
+    let state = app.state::<Arc<AppState>>().inner().clone();
+    let library = state.shelf.library()?;
+    // 確かめたばかりの相手には問い合わせないので、間隔も空けない。
+    if profile_shelf::recently_checked(Arc::clone(&library), &params).await? {
+        return profile_shelf::refresh(state, library, params).await;
+    }
     let mut last_refresh = ENTITY_REFRESH_LOCK.lock().await;
     if let Some(last) = *last_refresh {
         let elapsed = last.elapsed();
@@ -945,9 +951,6 @@ pub(crate) async fn refresh_entity_profile_with(
         }
     }
     *last_refresh = Some(Instant::now());
-
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let library = state.shelf.library()?;
     profile_shelf::refresh(state, library, params).await
 }
 
@@ -1158,34 +1161,5 @@ mod profile_link_tests {
                 "https://example.com/work",
             ]
         );
-    }
-}
-
-#[cfg(test)]
-mod entity_image_url_tests {
-    /// 表紙とアイコンの取得先を https に限る。
-    ///
-    /// この一本だけ、取得元の応答に入っていた URL をそのまま渡していた。
-    /// ほかの外向きの要求は例外なく宛先を絞ってある。
-    #[test]
-    fn only_https_urls_are_fetched() {
-        let allowed = |url: &str| {
-            let url = url.trim();
-            url.get(..8)
-                .is_some_and(|head| head.eq_ignore_ascii_case("https://"))
-        };
-        assert!(allowed("https://i.pximg.net/user-profile/x.jpg"));
-        assert!(allowed("  https://downloads.fanbox.cc/cover.png  "));
-
-        assert!(!allowed("http://i.pximg.net/x.jpg"));
-        assert!(!allowed("file:///C:/Windows/win.ini"));
-        assert!(!allowed("data:image/png;base64,AAAA"));
-        assert!(!allowed("//i.pximg.net/x.jpg"));
-        assert!(!allowed(""));
-        // scheme の綴りの大小は問わない。RFC 3986 で区別しないものを区別すると、
-        // 取得元が大文字で返した日に画像が黙って出なくなる。
-        assert!(allowed("HTTPS://i.pximg.net/x.jpg"));
-        // 短すぎて scheme が入りきらない文字列で落ちない。
-        assert!(!allowed("http"));
     }
 }

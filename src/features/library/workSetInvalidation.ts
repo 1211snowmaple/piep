@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { forgetLibraryLinks } from "@/lib/contentLinks";
 
 /**
  * 手元の作品が増えたか減ったときに、古くなる画面。
@@ -13,6 +14,7 @@ import type { QueryClient } from "@tanstack/react-query";
  * 扱いが違うものを同じ関数に入れると、呼ぶ側がどちらか分からなくなる。
  */
 export function invalidateWorkSetViews(queryClient: QueryClient): void {
+  forgetLibraryLinks();
   // 検索候補の題名・作者・タグは今の棚から取る。一覧と件数を更新したときに
   // 候補も取り直し、保存した作品がキャッシュの期限まで候補に出ないのを防ぐ。
   queryClient.invalidateQueries({ queryKey: ["search-suggest"] });

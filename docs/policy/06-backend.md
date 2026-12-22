@@ -17,7 +17,7 @@ pub async fn list_saved_searches(app: tauri::AppHandle) -> Result<Vec<SavedSearc
 
 | 決めごと | 理由 |
 |---|---|
-| 戻りは `Result<T, String>` で統一 | IPC は JSON を渡す。型の付いたエラーを送っても向こうでは文字列になる |
+| 戻りは `Result<T, String>` で統一 | この製品の決まり。画面は受け取った文をそのまま見せるので、Rust の側で読める日本語にする |
 | 中身は `library/` `epub/` `downloader/` などに置く | コマンドが薄いと、同じ処理をテストから直接呼べる |
 | DB 作業は `run_db_blocking` へ | SQLite の操作は同期的で、async の中で走らせると WebView の応答が止まる |
 | 引数は snake_case のまま書く | Tauri 2 がフロント側で camelCase に変換する（`source_id` → `sourceId`） |

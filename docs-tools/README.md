@@ -49,7 +49,6 @@ src/check-japanese-emphasis.mjs  日本語で閉じない強調記法を探す
 src/assemble-site.mjs        docs/ をサイトの組み立て先へ運ぶ
 src/copy-rustdoc.mjs         cargo doc の HTML を public/backend/ へ運ぶ
 tsconfig.docs.json           アプリの tsconfig を docs-tools/ から読める形にする
-coverage-baseline.json       コマンドの説明の付与率。下がったら CI が落ちる（ラチェット）
 ../tools/ipc-extract/        syn で src-tauri/src を読む Rust 側の抽出器
 ```
 
@@ -64,7 +63,7 @@ coverage-baseline.json       コマンドの説明の付与率。下がったら
 | `invoke-undefined` | エラー | フロントが呼ぶ名前の Rust 側コマンドが無い。実行時に必ず失敗する |
 | `unregistered` | エラー | 定義済みだが `generate_handler!` に無い。呼んでも届かない |
 | `registered-undefined` | エラー | 登録されているが定義が見つからない |
-| `doc-coverage-regressed` | エラー | 説明の付いたコマンドが基準より減った |
+| `command-undocumented` | エラー | `///` の説明が無いコマンドがある |
 | `uncalled` | 警告 | 誰も呼んでいないコマンド |
 | `emit-unlistened` / `listen-unemitted` | 警告 | イベントの送出と購読が片側だけ |
 

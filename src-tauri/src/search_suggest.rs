@@ -56,7 +56,12 @@ impl Candidate {
 
 /// 前方一致の LIKE の型。`%` と `_` は文字のまま（`ESCAPE '\'` で使う）。
 pub fn like_prefix(text: &str) -> String {
-    format!("{}%", text.replace('%', "\\%").replace('_', "\\_"))
+    // 逃がす印そのものを先に逃がす。
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("{escaped}%")
 }
 
 fn kind_priority(kind: &str) -> u8 {
@@ -163,4 +168,24 @@ where
     items.dedup_by(|left, right| same(left, right));
     items.truncate(limit as usize);
     Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backslash_in_the_text_is_matched_as_a_character() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        for (value, text) in [(r"a\bc", r"a\b"), ("50%増", "50%"), ("a_b", "a_")] {
+            let hit: bool = conn
+                .query_row(
+                    r"SELECT ?1 LIKE ?2 ESCAPE '\'",
+                    [value, &like_prefix(text)],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(hit, "{text}");
+        }
+    }
 }

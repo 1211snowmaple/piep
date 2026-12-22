@@ -14,6 +14,7 @@ on:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "tools/check.ps1"
       - "tools/android-release-plan.ps1"
   push:
@@ -26,6 +27,7 @@ on:
       - "crates/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "rust-toolchain.toml"
       - "tools/check.ps1"
       - "tools/android-release-plan.ps1"
 
@@ -40,7 +42,7 @@ jobs:
           check-latest: true
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: android/package-lock.json
-      # 版は android/rust-toolchain.toml が決める。既定の版は変えない。
+      # 版は rust-toolchain.toml が決める。既定の版は変えない。
       - run: rustup toolchain install
         working-directory: android
       - if: runner.environment == 'github-hosted'

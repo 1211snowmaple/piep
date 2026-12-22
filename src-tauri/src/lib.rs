@@ -1,5 +1,5 @@
-/// 保存した応答の解釈・索引・提案の計算。棚のコードから使う（外へは出さない）。
 pub mod advanced_settings;
+/// 保存した応答の解釈・索引・提案の計算。棚のコードから使う（外へは出さない）。
 pub(crate) mod analysis;
 /// 実データで挙動を確かめる example から触れるように公開している。
 pub mod assist;

@@ -135,7 +135,17 @@ impl TextMatches {
         // 読み、続きの位置の「同じ関連度」が一致しなくなる。
         let pairs: Vec<(i64, f64)> = matches
             .iter()
-            .map(|(key, score)| (*key, f64::from(*score)))
+            // 数でない関連度は JSON に書けず、一致が丸ごと消える。順位の下に置いて残す。
+            .map(|(key, score)| {
+                (
+                    *key,
+                    if score.is_finite() {
+                        f64::from(*score)
+                    } else {
+                        0.0
+                    },
+                )
+            })
             .collect();
         Self(serde_json::to_string(&pairs).unwrap_or_else(|_| "[]".into()))
     }

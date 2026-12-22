@@ -6,6 +6,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 同じ PR に積み直したら、古い回は止める。main は一つずつ全部の結果を残す。
+concurrency:
+  group: storage-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   storage-host:
     strategy:
@@ -14,28 +19,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Install shared MSRV
-        run: rustup toolchain install 1.98.1 --profile minimal --component clippy,rustfmt
+      # 版は rust-toolchain.toml が決める。
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked
-      - run: cargo +1.98.1 clippy --manifest-path crates/piep-storage/Cargo.toml --locked --all-targets -- -D warnings
-      - run: cargo +1.98.1 fmt --manifest-path crates/piep-storage/Cargo.toml -- --check
-      - run: cargo +1.98.1 test --manifest-path crates/piep-library-protocol/Cargo.toml --locked
-      - run: cargo +1.98.1 clippy --manifest-path crates/piep-library-protocol/Cargo.toml --locked --all-targets -- -D warnings
-      - run: cargo +1.98.1 fmt --manifest-path crates/piep-library-protocol/Cargo.toml -- --check
-      - run: cargo +1.98.1 test --manifest-path crates/piep-reader-render/Cargo.toml --locked
-      - run: cargo +1.98.1 clippy --manifest-path crates/piep-reader-render/Cargo.toml --locked --all-targets -- -D warnings
-      - run: cargo +1.98.1 fmt --manifest-path crates/piep-reader-render/Cargo.toml -- --check
+      # 検査の中身は tools/check.ps1 にある。手元と同じ段を呼ぶ。
+      - run: ./tools/check.ps1 -Stage crates
+        shell: pwsh
 
   storage-android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Install shared MSRV and Android targets
-        run: rustup toolchain install 1.98.1 --profile minimal --target aarch64-linux-android,x86_64-linux-android
+      # 版と対象は rust-toolchain.toml が決める。
+      - run: rustup toolchain install
       - name: Configure NDK
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;30.0.16248370'
@@ -51,9 +50,6 @@ jobs:
         with:
           # PR ごとに保存すると上限 10GB を超え、main とリリースの分が押し出される。
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked --target aarch64-linux-android --no-run
-      - run: cargo +1.98.1 test --manifest-path crates/piep-storage/Cargo.toml --locked --target x86_64-linux-android --no-run
-      - run: cargo +1.98.1 test --manifest-path crates/piep-library-protocol/Cargo.toml --locked --target aarch64-linux-android --no-run
-      - run: cargo +1.98.1 test --manifest-path crates/piep-library-protocol/Cargo.toml --locked --target x86_64-linux-android --no-run
-      - run: cargo +1.98.1 test --manifest-path crates/piep-reader-render/Cargo.toml --locked --target aarch64-linux-android --no-run
-      - run: cargo +1.98.1 test --manifest-path crates/piep-reader-render/Cargo.toml --locked --target x86_64-linux-android --no-run
+      # 検査の中身は tools/check.ps1 にある。手元と同じ段を呼ぶ。
+      - run: ./tools/check.ps1 -Stage crates-android
+        shell: pwsh

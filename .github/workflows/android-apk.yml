@@ -52,8 +52,8 @@ jobs:
           & $sdkmanager --install 'ndk;30.0.16248370' 'platforms;android-37.0' | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'Android SDK の部品を入れられませんでした' }
           "NDK_HOME=$(Join-Path $env:ANDROID_HOME 'ndk/30.0.16248370')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      # android/rust-toolchain.toml が版と Android の target を決める。
-      - name: Install Rust from android/rust-toolchain.toml
+      # rust-toolchain.toml が版と Android の target を決める。
+      - name: Install Rust from rust-toolchain.toml
         run: rustup toolchain install
       - if: runner.environment == 'github-hosted'
         uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2

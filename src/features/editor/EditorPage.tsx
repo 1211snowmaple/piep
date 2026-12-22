@@ -431,18 +431,22 @@ export default function EditorPage() {
   const save = saveMutation.mutate;
   useEffect(() => {
     if (!autoSave || !dirty || !query.data || busy) return undefined;
-    const timer = window.setTimeout(() => {
+    let timer = 0;
+    const attempt = () => {
       const values = form.getValues();
       // 書きかけで整っていないうちは待つ。ただし**黙って**待たない ――
       // 空のブロックが1つあるだけで自動保存が止まるのに、画面はいつまでも
       // 「未保存」のままで、止まっていることが誰にも分からなかった。
       if (!blocksAreSavable(values)) {
         setAutoSaveBlocked(true);
+        // 打鍵では描き直さないので、整ったかどうかは自分で見に行く。
+        timer = window.setTimeout(attempt, 2_000);
         return;
       }
       setAutoSaveBlocked(false);
       save({ ...createEditorSaveSnapshot(values), title, silent: true });
-    }, 6_000);
+    };
+    timer = window.setTimeout(attempt, 6_000);
     return () => window.clearTimeout(timer);
     // `saveMutation` そのものは毎描画で別物になる。丸ごと見張ると、関係のない
     // 再描画のたびに数え直しになって、いつまでも保存されない。
@@ -620,7 +624,8 @@ export default function EditorPage() {
     ? "設定の「AIの手伝い」で接続先を設定し、「本文の校正」を有効にしてください"
     : !proofreadAssist.body ? "本文を送る許可が要ります（設定の「AIの手伝い」）" : undefined;
   const activeTextBlock = blocks.find((block) => block.clientId === activeBlock && ["paragraph", "heading", "quote"].includes(block.blockType));
-  const proofreadChars = blocks.reduce((sum, block) => ["paragraph", "heading", "quote"].includes(block.blockType) ? sum + String(block.text ?? "").length : sum, 0);
+  // 数え方は送る側と同じ文字の数。
+  const proofreadChars = form.getValues().blocks.reduce((sum, block) => ["paragraph", "heading", "quote"].includes(block.blockType) ? sum + Array.from(String(block.text ?? "")).length : sum, 0);
   const openProofreadItems = proofreadItems.filter((item) => item.status === "open").length;
   const assistItems: AssistLauncherItem[] = [
     { id: "proofread-active", label: "選んでいるブロックを校正", description: "このブロックの誤字・脱字の候補を挙げます", enabled: !proofreadUnavailable && Boolean(activeTextBlock) && !proofreadRunning, unavailableReason: proofreadUnavailable ?? (proofreadRunning ? "校正の途中です" : "文章・見出し・引用のブロックを選んでください"), onSelect: () => startProofread("active") },
@@ -661,7 +666,7 @@ export default function EditorPage() {
     const doc = query.data;
     if (!doc) return;
     try {
-      const path = await openSingleDialog({ title: "画像を追加", filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }] });
+      const path = await openSingleDialog({ title: "画像を追加", filters: [{ name: "画像", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }] });
       if (!path) return;
       const asset = await source.importImage(doc, path);
       queryClient.setQueryData(["editor-document", id], { ...doc, assets: [...doc.assets, asset] });
@@ -775,7 +780,7 @@ export default function EditorPage() {
  */
 function EditStateBadge({ draft, active }: { draft: boolean; active: boolean }) {
   if (draft) return <Tooltip multiline w={280} label={`下書きは編集画面の中だけのものです。「反映」を押すと、読書画面とEPUBがこの内容になります。${active ? "いまは前に反映した編集版が出ています。" : "いまは取り込んだままの本文が出ています。"}`}><Badge size="xs" color="yellow" variant="light">下書き・未反映</Badge></Tooltip>;
-  if (active) return <Tooltip multiline w={280} label="読書画面とEPUBには、反映した編集版が出ています。取り込んだ本文は作品ページの履歴から比べられます。"><Badge size="xs" color="blue" variant="light">反映済みの編集版</Badge></Tooltip>;
+  if (active) return <Tooltip multiline w={280} label="読書画面とEPUBには、反映した編集版が出ています。取り込んだ本文は作品ページの履歴から比べられます。"><Badge size="xs" color="piep" variant="light">反映済みの編集版</Badge></Tooltip>;
   return <Tooltip multiline w={280} label="まだ反映していません。読書画面とEPUBには取り込んだままの本文が出ています。"><Badge size="xs" color="gray" variant="light">取り込んだ本文</Badge></Tooltip>;
 }
 
@@ -1014,9 +1019,9 @@ const PreviewBlock = memo(function PreviewBlock({ block, asset, pageNumber, acti
   if (block.blockType === "heading") content = <h2>{renderNotation(block.text ?? "")}</h2>;
   else if (block.blockType === "quote") content = <blockquote>{renderNotationLines(block.text)}</blockquote>;
   else if (block.blockType === "separator") content = <hr />;
-  else if (block.blockType === "pageBreak") content = <div className="editor-preview-page-break"><span>pixiv page {pageNumber}</span></div>;
+  else if (block.blockType === "pageBreak") content = <div className="editor-preview-page-break"><span>{pageNumber}ページ</span></div>;
   else if (block.blockType === "image") content = <figure>{asset ? <PreviewImage src={editorAssetUrl(asset)} alt={block.text || asset.filename} /> : <Text c="dimmed">{missingImageRef(block.attrsJson) !== null ? "取得できなかった画像（手元の画像を選んでください）" : "画像を選択してください"}</Text>}{block.text && <figcaption>{block.text}</figcaption>}</figure>;
-  else if (block.blockType === "link") content = <a className="editor-preview-link" href={block.text || undefined} onClick={(event) => event.preventDefault()}><Icons.link size={IconSize.nav} /><span><strong>{linkLabel(block.attrsJson) || block.text || "URLを入力"}</strong><small>{block.text}</small></span></a>;
+  else if (block.blockType === "link") content = <a className="editor-preview-link" href={isSafeDocumentLink(block.text ?? "") ? block.text ?? undefined : undefined} onClick={(event) => event.preventDefault()}><Icons.link size={IconSize.nav} /><span><strong>{linkLabel(block.attrsJson) || block.text || "URLを入力"}</strong><small>{block.text}</small></span></a>;
   else content = <p>{renderNotationLines(block.text)}</p>;
   return <div className="editor-preview-block" data-active={active || undefined} data-preview-block-id={block.clientId} onClick={() => onActivate(block.clientId, "preview")}>{content}</div>;
 });

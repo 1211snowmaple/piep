@@ -39,9 +39,10 @@ it("位置を棚の作品と開いた版に結んで置き、同期で棚と受�
   shelf.adoptShelf(status());
   const reading = sync.shelfReadingFor(document);
   expect(reading).toBe(document);
-  await sync.recordShelfReading(work, sync.shelfLocation(document, 1, 0.25), false);
+  const scope = { libraryId: library, subjectId: "0190a000-0000-7000-8000-000000000004" };
+  await sync.recordReading({ scope, work, view: document.view, page: 1, position: 0.25, finished: false });
   expect(api.invoke).toHaveBeenLastCalledWith("pc_reading_record", {
-    scope: expect.objectContaining({ libraryId: library }), work,
+    scope, shelf: expect.objectContaining({ connectionGeneration: 1 }), work,
     location: { viewKind: "snapshot", viewId: snapshot, page: 1, ratioPpm: 250_000 }, finished: false,
   });
   await sync.sendReading();
@@ -50,30 +51,38 @@ it("位置を棚の作品と開いた版に結んで置き、同期で棚と受�
   expect(api.invoke).toHaveBeenLastCalledWith("pc_reading_get", { scope: expect.objectContaining({ libraryId: library }), work });
 });
 
-it("棚に届かないときや同期を切ったときは、棚へ書かない", async () => {
+it("棚に届かないときは端末に置いて送らず、同期を切ったときは置かない", async () => {
   const shelf = await import("./shelf");
   const sync = await import("./readingSync");
   shelf.adoptShelf(status(false));
   expect(sync.shelfReadingFor(document)).toBeNull();
-  await sync.recordShelfReading(work, sync.shelfLocation(document, 0, 0), false);
+  const write = { scope: { libraryId: library, subjectId: work }, work, view: sync.currentView({ snapshotId: snapshot, editId: older }), page: 0, position: 0.5, finished: false };
+  await sync.recordReading(write);
   await sync.sendReading();
-  expect(api.invoke).not.toHaveBeenCalled();
+  expect(api.invoke.mock.calls).toEqual([["pc_reading_record", {
+    scope: write.scope, shelf: null, work, location: { viewKind: "edit", viewId: older, page: 0, ratioPpm: 500_000 }, finished: false,
+  }]]);
   shelf.adoptShelf(status());
   sync.setReadingSyncEnabled(false);
+  await sync.recordReading(write);
+  expect(api.invoke).toHaveBeenCalledTimes(1);
   expect(sync.shelfReadingFor(document)).toBeNull();
 });
 
 it("棚の位置は手元より新しいほかの端末のものだけ使い、別の版の位置はページの目安にする", async () => {
   const sync = await import("./readingSync");
   expect(sync.shelfStart(remote({}), 1_000, document)).toEqual({ page: 2, ratio: 0.4, guide: false, deviceTime: 2_000 });
-  // 手元のほうが新しい・消した位置・ページで表せない位置は使わない。
+  // 手元のほうが新しければ使わない。
   expect(sync.shelfStart(remote({}), 3_000, document)).toBeNull();
-  expect(sync.shelfStart(remote({ location: null }), 0, document)).toBeNull();
+  expect(sync.shelfStart(remote({ finished: true }), 3_000, document)).toBeNull();
+  // ほかで読み終えた・読みかけから外した作品は、手元の途中の位置より優先して頭から。
+  expect(sync.shelfStart(remote({ finished: true }), 1_000, document)).toEqual({ page: 0, ratio: 0, guide: false, deviceTime: 2_000, restart: "finished" });
+  expect(sync.shelfStart(remote({ location: null }), 1_000, document)).toEqual({ page: 0, ratio: 0, guide: false, deviceTime: 2_000, restart: "cleared" });
   expect(sync.shelfStart(null, 0, document)).toBeNull();
   // この端末が書いた位置は、手元に記録が無いときだけ（入れ直したあと）。
   expect(sync.shelfStart(remote({ mine: true }), 1_000, document)).toBeNull();
   expect(sync.shelfStart(remote({ mine: true }), 0, document)?.page).toBe(2);
   // 別の版の写しで読んでいた位置は、割合を捨てて案内だけ。
   expect(sync.shelfStart(remote({ location: { viewKind: "snapshot", viewId: older, page: 1, ratioPpm: 900_000 } }), 0, document)).toEqual({ page: 1, ratio: 0, guide: true, deviceTime: 2_000 });
-  expect(sync.shelfLocation(document, 0, 1.7).ratioPpm).toBe(1_000_000);
+  expect(sync.shelfLocation(document.view, 0, 1.7).ratioPpm).toBe(1_000_000);
 });

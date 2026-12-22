@@ -224,6 +224,15 @@ pub struct TemplateManager {
     templates_dir: PathBuf,
 }
 
+/// 中身が違うときだけ書く。テンプレートを開くたびに呼ばれるので、書き出しが読んでいる
+/// 最中のファイルを同じ中身で開き直さない。
+fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
+    if std::fs::read(path).is_ok_and(|current| current == content.as_bytes()) {
+        return Ok(());
+    }
+    std::fs::write(path, content).map_err(|e| e.to_string())
+}
+
 impl TemplateManager {
     pub fn new(templates_dir: PathBuf) -> Self {
         Self { templates_dir }
@@ -242,10 +251,10 @@ impl TemplateManager {
             for filename in TEMPLATE_FILES {
                 let content = builtin_file_content(name, filename)
                     .ok_or_else(|| format!("組み込みファイル '{}' がありません", filename))?;
-                std::fs::write(dir.join(filename), content).map_err(|e| e.to_string())?;
+                write_if_changed(&dir.join(filename), content)?;
             }
             if let Some(settings) = builtin_settings(name) {
-                std::fs::write(dir.join(SETTINGS_FILE), settings).map_err(|e| e.to_string())?;
+                write_if_changed(&dir.join(SETTINGS_FILE), settings)?;
             }
             if fresh {
                 log::info!("EPUB テンプレート '{}' を用意しました", name);
@@ -388,20 +397,26 @@ impl TemplateManager {
         }
         let source = self.existing_template_dir(base)?;
         std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-        for filename in TEMPLATE_FILES {
-            let from = source.join(filename);
-            if from.is_file() {
-                std::fs::copy(&from, dest.join(filename))
-                    .map_err(|e| format!("コピー失敗: {}", e))?;
+        let copied = (|| {
+            for filename in TEMPLATE_FILES {
+                let from = source.join(filename);
+                if from.is_file() {
+                    std::fs::copy(&from, dest.join(filename))
+                        .map_err(|e| format!("コピー失敗: {}", e))?;
+                }
             }
+            let mut settings = self.read_settings(base);
+            settings.label = template_name.to_string();
+            // 複製が元と同じ取得元を主張すると、自動選択がどちらを選ぶか定まらない。
+            settings.applies_to.clear();
+            let raw = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+            std::fs::write(dest.join(SETTINGS_FILE), raw).map_err(|e| e.to_string())
+        })();
+        // 半端なフォルダーが残ると、もう一度作るときに「既に存在」で断ってしまう。
+        if copied.is_err() {
+            let _ = std::fs::remove_dir_all(&dest);
         }
-        let mut settings = self.read_settings(base);
-        settings.label = template_name.to_string();
-        // 複製が元と同じ取得元を主張すると、自動選択がどちらを選ぶか定まらない。
-        settings.applies_to.clear();
-        let raw = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-        std::fs::write(dest.join(SETTINGS_FILE), raw).map_err(|e| e.to_string())?;
-        Ok(())
+        copied
     }
 
     pub fn rename_template(&self, template_name: &str, next_name: &str) -> Result<(), String> {
@@ -526,8 +541,11 @@ impl TemplateManager {
     }
 }
 
+/// 大文字と小文字は区別しない。Windows では `DEFAULT` も同じフォルダーを指す。
 fn is_builtin_template(name: &str) -> bool {
-    BUILTIN_TEMPLATES.contains(&name)
+    BUILTIN_TEMPLATES
+        .iter()
+        .any(|builtin| builtin.eq_ignore_ascii_case(name))
 }
 
 fn validate_template_name(name: &str) -> Result<(), String> {

@@ -1,4 +1,4 @@
-# Rust の版を決める（携帯は android/rust-toolchain.toml）。workflow には版を書かない。
+# Rust の版を決める。デスクトップ・サーバー・携帯・道具の全部がこの一つを使い、workflow には版を書かない。
 #
 # 「stable」とだけ決めると、手元と CI が違う版で動く。`clippy` を `-D warnings` で
 # 通しているので、新しい stable に上がった日に、触っていないコードが新しい lint で
@@ -8,3 +8,5 @@
 [toolchain]
 channel = "1.99.1"
 components = ["clippy", "rustfmt"]
+# 携帯の APK を組むための対象。
+targets = ["x86_64-linux-android", "aarch64-linux-android"]

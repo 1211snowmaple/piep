@@ -332,9 +332,17 @@ function Reader({ source }: { source: ReaderSource }) {
   // 読書位置・しおりの鍵（作品の ID）。位置を戻すのも書くのも頭が届いてから。
   const readingId = metadataQuery.data?.head.id ?? null;
   // 読書位置を棚にも書く（携帯と同じ形：ページとその中の割合）。端末の記録（何行目か）は
-  // この端末で開き直すための控えとして残す。
-  const shelfReading = nativeReading ? source.shelfReading ?? null : null;
-  const shelfWrite = useMemo(() => ({ workId: id, generation: undefined as string | null | undefined }), [id]);
+  // この端末で開き直すための控えとして残す。棚の位置は作品に一つで今の本文のものなので、
+  // 過去の版を開いている間は棚を読み書きしない。
+  const shelfReading = nativeReading && version === null ? source.shelfReading ?? null : null;
+  // 棚に読みかけの位置があるか・開く前から読了だったかは、ページを移っても引き継ぐ。
+  const shelfWrite = useMemo(() => ({
+    workId: id,
+    generation: undefined as string | null | undefined,
+    inProgress: false,
+    openedFinished: false,
+    finished: false,
+  }), [id]);
   const shelfReadingQuery = useQuery({
     queryKey: ["shelf-reading", shelfWrite.workId, version],
     queryFn: () => shelfReading!.read(version),
@@ -345,10 +353,15 @@ function Reader({ source }: { source: ReaderSource }) {
   // 棚の位置が届くまでは位置を戻さない。ほかの端末で読み進めた位置を飛ばさない。
   const shelfReadingPending = Boolean(shelfReading) && shelfReadingQuery.isPending;
   const remoteReading = shelfReadingQuery.data?.position ?? null;
+  const shelfClearedAt = shelfReadingQuery.data?.clearedAt ?? null;
   const observedGeneration = shelfReadingQuery.data?.generation;
   useEffect(() => {
-    if (shelfWrite.generation === undefined) shelfWrite.generation = observedGeneration;
-  }, [observedGeneration, shelfWrite]);
+    if (shelfWrite.generation !== undefined || observedGeneration === undefined) return;
+    shelfWrite.generation = observedGeneration;
+    shelfWrite.inProgress = Boolean(remoteReading && !remoteReading.finished);
+    shelfWrite.openedFinished = Boolean(remoteReading?.finished);
+    shelfWrite.finished = shelfWrite.openedFinished;
+  }, [observedGeneration, remoteReading, shelfWrite]);
   const shelfQueueRef = useRef<Promise<void>>(Promise.resolve());
   const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(readingId ?? id, version);
   const contentQuery = useQuery({
@@ -579,7 +592,13 @@ function Reader({ source }: { source: ReaderSource }) {
     if (!viewport || readingId === null || !contentQuery.data) return;
     if (restoredPositionRef.current?.key === positionKey) return;
     if (shelfReadingPending) return;
-    const local = readReadingPosition(readingId, version);
+    const stored = readReadingPosition(readingId, version);
+    const newer = (at: number | null) => at !== null && stored?.at !== undefined && at > stored.at;
+    // ほかの端末で読み終えた・読みかけから外した作品は、手元に途中の位置が残っていても頭から開く。
+    const closedElsewhere = remoteReading
+      ? remoteReading.finished && !remoteReading.mine && newer(remoteReading.updatedAt)
+      : newer(shelfClearedAt);
+    const local = closedElsewhere ? null : stored;
     // 端末内に細かな位置がなければ、棚の読みかけから開く。端末内にも位置があれば、
     // ほかの端末でさらに読み進めたときだけ棚を優先する。
     const shelfPosition = remoteReading && !remoteReading.finished
@@ -660,7 +679,7 @@ function Reader({ source }: { source: ReaderSource }) {
     // 動かないので、フレーム待ちだけに任せると位置がいつまでも戻らない。
     attempt();
     return () => { cancelled = true; cancelAnimationFrame(frame); };
-  }, [contentReady, contentQuery.data, pageCount, positionKey, readingId, remoteReading, shelfReadingPending, sourcePage, version, vertical]);
+  }, [contentReady, contentQuery.data, pageCount, positionKey, readingId, remoteReading, shelfClearedAt, shelfReadingPending, sourcePage, version, vertical]);
   useEffect(() => {
     const pending = pendingBookmarkRef.current;
     const viewport = scrollRef.current;
@@ -701,16 +720,11 @@ function Reader({ source }: { source: ReaderSource }) {
     let shelfPage = 0;
     let shelfDirty = false;
     let lastRatio = 0;
-    // 棚に読みかけの位置があるか（この画面で書いたか、開く前から棚にあったか）。無ければ消しに行かない。
-    let shelfInProgress = Boolean(remoteReading && !remoteReading.finished);
-    // 開く前から読了だった作品。読み返して先頭に戻ったら、読みかけでなく読了に戻す。
-    const openedFinished = Boolean(remoteReading?.finished);
-    let shelfFinished = openedFinished;
     let shelfWriteSequence = 0;
     const finished = () => readingFinished(sourcePage - 1, pageCount, atFlowEdge(viewport, vertical, 1));
     const toShelf = (finished: boolean, force: boolean) => {
       if (!shelfReading) return;
-      if (finished && shelfFinished) {
+      if (finished && shelfWrite.finished) {
         shelfDirty = false;
         return;
       }
@@ -722,8 +736,8 @@ function Reader({ source }: { source: ReaderSource }) {
       shelfAt = now;
       shelfPage = sourcePage;
       shelfDirty = false;
-      shelfInProgress = !finished;
-      shelfFinished = finished;
+      shelfWrite.inProgress = !finished;
+      shelfWrite.finished = finished;
       const sequence = ++shelfWriteSequence;
       const ratio = finished ? 1 : lastRatio;
       queueShelf(async (expected) => {
@@ -731,7 +745,7 @@ function Reader({ source }: { source: ReaderSource }) {
           return await shelfReading.write(version, sourcePage, ratio, finished, expected);
         } catch (error) {
           // 最後の読了の書き込みが失敗したら、次に動いたときへ再試行を残す。
-          if (finished && sequence === shelfWriteSequence) shelfFinished = false;
+          if (finished && sequence === shelfWriteSequence) shelfWrite.finished = false;
           throw error;
         }
       });
@@ -778,9 +792,12 @@ function Reader({ source }: { source: ReaderSource }) {
       // 読みかけの棚に載っていた。読み終えた作品は、開き直して先頭で閉じても読了のまま残す。
       if (sourcePage === 1 && pendingTop <= 1) {
         clearReadingPosition(readingId, version);
-        if (shelfReading && shelfInProgress) {
-          shelfInProgress = false;
-          queueShelf(openedFinished
+        // 棚に読みかけの位置が無ければ、消しに行かない。読み終えた作品を読み返して先頭に
+        // 戻ったら、読みかけでなく読了に戻す。
+        if (shelfReading && shelfWrite.inProgress) {
+          shelfWrite.inProgress = false;
+          shelfWrite.finished = shelfWrite.openedFinished;
+          queueShelf(shelfWrite.openedFinished
             ? (expected) => shelfReading.write(version, pageCount, 1, true, expected)
             : (expected) => shelfReading.write(version, null, 0, false, expected));
         }
@@ -864,7 +881,7 @@ function Reader({ source }: { source: ReaderSource }) {
       flush();
       if (shelfDirty) toShelf(false, true);
     };
-  }, [contentReady, hasSourcePages, positionKey, readingId, remoteReading, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
+  }, [contentReady, hasSourcePages, positionKey, readingId, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
   // 手元にある作品・作者を指すリンクに印を付ける。押す前に、それがこの道具の
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);
@@ -1021,7 +1038,7 @@ function Reader({ source }: { source: ReaderSource }) {
                 「編集版」だけが手がかりだった。取り込んだ版を選んで読んで
                 いるあいだは、編集版ではないので名乗らない。 */}
             {work.isEdited && version === null && (staleEditBase === null
-              ? <Tooltip label="ローカルで編集し、反映した本文を表示しています。取り込んだ本文は版の選択から読めます。"><Badge color="blue" variant="light">編集版</Badge></Tooltip>
+              ? <Tooltip label="ローカルで編集し、反映した本文を表示しています。取り込んだ本文は版の選択から読めます。"><Badge color="piep" variant="light">編集版</Badge></Tooltip>
               : <Tooltip label={`この編集版は v${staleEditBase} の本文をもとにしています。取り込み済みの v${work.currentVersion} は表示されていません。`}>
                   <Badge color="yellow" variant="light">編集版（v{staleEditBase}基準）</Badge>
                 </Tooltip>)}

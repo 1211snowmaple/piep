@@ -475,6 +475,9 @@ pub async fn shelf_upgrade_images_to_original(
             ),
         );
         let images = reduced.covers + reduced.illustrations;
+        // 作品の応答が読めない・残っていないのは、画像サーバーに届かないのとは別の失敗。
+        // 数えると、そうした作品が並んだ所で毎回止まり、先へ進めない。
+        let mut work_readable = true;
         let asked_before = asked.load(Ordering::Relaxed);
         let mut label = WorkLabel::default();
         let lookups = match upgrade_shelf_work(
@@ -488,11 +491,14 @@ pub async fn shelf_upgrade_images_to_original(
         .await
         {
             Ok(result) => result,
-            Err(error) => Lookups {
-                failed: images,
-                last_error: Some(error),
-                ..Lookups::default()
-            },
+            Err(error) => {
+                work_readable = false;
+                Lookups {
+                    failed: images,
+                    last_error: Some(error),
+                    ..Lookups::default()
+                }
+            }
         };
         completed += images;
         upgraded += lookups.found;
@@ -520,7 +526,9 @@ pub async fn shelf_upgrade_images_to_original(
                     .flatten(),
             });
         }
-        if lookups.failed > 0 && lookups.found == 0 && lookups.unavailable == 0 {
+        if !work_readable {
+            // 通信の失敗の続きかどうかは、次の作品で決める。
+        } else if lookups.failed > 0 && lookups.found == 0 && lookups.unavailable == 0 {
             consecutive_failures += 1;
             if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
                 stopped_reason = Some(format!(
@@ -568,6 +576,9 @@ pub async fn shelf_upgrade_images_to_original(
         }
     }
     // 表紙の問い合わせは画面が取り直しの完了で捨てる（棚の作品は ID で引く）。
+
+    // 版は増えないので、組んであった本文は縮小版の画像を指したまま残る。
+    shelf.forget_derived();
 
     let canceled = CANCEL.load(Ordering::Acquire);
     let remaining = shelf_reduced_works(shelf)

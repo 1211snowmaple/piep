@@ -129,18 +129,28 @@ static HTML_EMBED_URL: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"(?i)(href|src)\s*=\s*["'](https?://[^"'\s]+)["']"#).unwrap());
 
 /// 埋め込みの中継先。カードを描くための入れ物であって、宛先そのものではない。
-const EMBED_RELAY_HOSTS: [&str; 5] = [
-    "iframely",
-    "embedly",
+const EMBED_RELAY_HOSTS: [&str; 6] = [
+    "iframely.com",
+    "iframely.net",
+    "iframe.ly",
+    "embedly.com",
     "embed.ly",
-    "cdn.iframe.ly",
     "if-cdn.com",
 ];
 
 /// その URL が、宛先ではなく埋め込みの中継先か。
 fn is_embed_relay(url: &str) -> bool {
-    let lowered = url.to_ascii_lowercase();
-    EMBED_RELAY_HOSTS.iter().any(|host| lowered.contains(host))
+    // 宛先の名前だけを見る。パスや検索語に同じ文字があっても中継先ではない。
+    let Some(host) = url::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_ascii_lowercase))
+    else {
+        return false;
+    };
+    EMBED_RELAY_HOSTS.iter().any(|relay| {
+        host.strip_suffix(relay)
+            .is_some_and(|rest| rest.is_empty() || rest.ends_with('.'))
+    })
 }
 
 /// pixiv の埋め込み枠を、作品そのものの住所へ直す。
@@ -1045,6 +1055,16 @@ fn parse_fanbox_paragraph(block: &serde_json::Value) -> String {
 mod tests {
     use super::{file_attachment_html, missing_image_html, safe_link_href};
     use crate::AssetEntry;
+
+    #[test]
+    fn only_the_host_decides_whether_an_embed_is_a_relay() {
+        assert!(super::is_embed_relay("https://cdn.iframe.ly/abc"));
+        assert!(super::is_embed_relay("https://embed.ly/x"));
+        assert!(!super::is_embed_relay(
+            "https://example.com/embed.ly?from=iframely"
+        ));
+        assert!(!super::is_embed_relay("https://notembed.ly/x"));
+    }
 
     #[test]
     fn ruby_in_a_link_title_remains_formatted() {

@@ -327,14 +327,21 @@ const VERIFY_SYSTEM: &str = "\
 /// 根拠の文の前後に添える文の数。
 const VERIFY_WINDOW: usize = 1;
 
-fn verify_prefix(work: &WorkFacts) -> Vec<serde_json::Value> {
+/// 題名やタグは取得元が書いた物なので、本文と同じく資料として渡す。指示には混ぜない。
+fn verify_messages(
+    work: &WorkFacts,
+    claims: &[GroundedClaim],
+    units: &[SummaryUnit],
+) -> Vec<serde_json::Value> {
     let header = work_header(work);
-    let mut system = VERIFY_SYSTEM.to_string();
+    let mut request = String::new();
     if !header.is_empty() {
-        system.push_str("\n\n作品の情報（人物名の確認に使ってかまいません）:\n");
-        system.push_str(&header);
+        request.push_str("作品の情報（人物名の確認に使ってかまいません）:\n");
+        request.push_str(&header);
+        request.push_str("\n\n");
     }
-    vec![harness::system(&system)]
+    request.push_str(&verify_request(claims, units));
+    vec![harness::system(VERIFY_SYSTEM), harness::user(&request)]
 }
 
 fn verify_request(claims: &[GroundedClaim], units: &[SummaryUnit]) -> String {
@@ -528,12 +535,14 @@ pub(super) async fn grounded_note(
             Some((index + 1, section_count)),
         );
         step.start();
+        // 見せていない区切りの文を根拠にはできない。
+        let shown = section.iter().map(|unit| unit.id).collect::<BTreeSet<_>>();
         let claims = harness::structured_noting(
             engine,
             &asking,
             &draft_schema(&SECTION_TASK),
             drafting_options(),
-            |value| checked_draft(value, &SECTION_TASK, &units, None),
+            |value| checked_draft(value, &SECTION_TASK, &units, Some(&shown)),
             |_| step.retry(),
         )
         .await?;
@@ -653,20 +662,29 @@ async fn write_and_check(
         revising.push(harness::user(&revise_request(task, &claims)));
         let revise = step.with_stage(AssistStage::Revising);
         revise.start();
-        let mut revised = harness::structured_noting(
-            engine,
-            &revising,
-            &schema,
-            draft_options,
-            |value| checked_draft(value, task, units, allowed),
-            |_| revise.retry(),
-        )
-        .await?;
-        let recheck = step.with_stage(AssistStage::Rechecking);
-        verify(engine, work, units, &mut revised, recheck).await?;
-        // 直した結果のほうが悪くなることもある。支持されない文が少ない方を採る。
-        if unsupported_weight(&revised) <= unsupported_weight(&claims) {
-            claims = revised;
+        let revised = async {
+            let mut revised = harness::structured_noting(
+                engine,
+                &revising,
+                &schema,
+                draft_options,
+                |value| checked_draft(value, task, units, allowed),
+                |_| revise.retry(),
+            )
+            .await?;
+            let recheck = step.with_stage(AssistStage::Rechecking);
+            verify(engine, work, units, &mut revised, recheck).await?;
+            Ok::<_, String>(revised)
+        }
+        .await;
+        match revised {
+            // 直した結果のほうが悪くなることもある。支持されない文が少ない方を採る。
+            Ok(revised) if unsupported_weight(&revised) <= unsupported_weight(&claims) => {
+                claims = revised;
+            }
+            Ok(_) => {}
+            // 照合の済んだ下書きは、支持されない文に印を付けたまま使える。捨てない。
+            Err(error) => log::warn!("要約を直せないので、照合した下書きを使います: {error}"),
         }
     }
     Ok(render(&claims))
@@ -777,8 +795,7 @@ async fn verify(
     claims: &mut [GroundedClaim],
     step: Step<'_>,
 ) -> Result<(), String> {
-    let mut checking = verify_prefix(work);
-    checking.push(harness::user(&verify_request(claims, units)));
+    let checking = verify_messages(work, claims, units);
     let count = claims.len();
     step.start();
     let checks = harness::structured_noting(

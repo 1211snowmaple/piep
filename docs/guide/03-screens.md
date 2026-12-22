@@ -1,6 +1,6 @@
 # 画面ごとの説明
 
-このガイドではpiepの <!--stat:screens.count-->10<!--/stat--> 画面を紹介します。左のナビゲーションから行き来できます。
+このガイドではpiepの主な <!--stat:screens.count-->10<!--/stat--> 画面を紹介します。左のナビゲーションから行き来できます。
 
 ::: tip 掲載している絵について
 すべてデモデータです。作品名・作者名・本文・統計はこのリポジトリに含まれる架空の
@@ -132,12 +132,12 @@ AI 補助を設定していれば、ヘッダーの星から本文の校正を�
 
 ![新作・改稿](../screenshots/updates-light.png)
 
-## EPUB Studio
+## EPUB書き出し
 <!--screen:epub-->
 
-キューに入れた作品を、テンプレートと画像最適化の設定でまとめて書き出します。
+左の **EPUBキュー** から開きます。キューに入れた作品を、テンプレートと画像最適化の設定でまとめて書き出します。
 
-![EPUB Studio](../screenshots/epub-light.png)
+![EPUB書き出し](../screenshots/epub-light.png)
 
 ## 診断とメンテナンス
 <!--screen:diagnostics-->

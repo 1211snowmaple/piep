@@ -327,8 +327,17 @@ export default function UpdatesPage() {
   });
   const bulkEnableMutation = useMutation({
     mutationFn: async ({ targets: chosen, enabled }: { targets: UpdateTarget[]; enabled: boolean }) => {
-      for (const target of chosen) await setUpdateTargetEnabled(target.targetType, target.source, target.sourceKey, enabled);
-      return chosen.length;
+      let changed = 0;
+      try {
+        for (const target of chosen) {
+          await setUpdateTargetEnabled(target.targetType, target.source, target.sourceKey, enabled);
+          changed += 1;
+        }
+      } catch (error) {
+        // 途中まで変えた分は戻さないので、どこまで進んだかを必ず伝える。
+        throw new Error(`${formatNumber(chosen.length)}件のうち${formatNumber(changed)}件を変えたところで止まりました。${errorMessage(error)}`);
+      }
+      return changed;
     },
     onSuccess: (count, { enabled }) => notifications.show({ color: "gray", message: `${formatNumber(count)}件の確認を${enabled ? "再開しました" : "止めました"}` }),
     onError: (error) => notifications.show({ color: "red", title: "更新対象を変更できません", message: errorMessage(error) }),
@@ -747,7 +756,7 @@ function JobHistoryPanel({ jobs, activeJobId, finishedCount, clearingAll, cleari
           <Text size="xs" c="dimmed">選ぶと、その回の結果を開きます</Text>
         </Box>
         {finishedCount > 0 && (
-          <Button size="xs" variant="default" color="gray" leftSection={<Icons.delete size={IconSize.menu} />} loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finishedCount)}件を消す</Button>
+          <DangerButton size="xs" leftSection={<Icons.delete size={IconSize.menu} />} loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finishedCount)}件を消す</DangerButton>
         )}
       </Group>
       <Divider />
@@ -794,12 +803,6 @@ function kindLabel(kind: string): string {
 }
 
 /**
- * 見つかったものを選り分ける画面。
- *
- * 「新作」「続編」「改稿」は判断の重さが違う — 改稿は手元の版を置き換えるので、
- * 新作をまとめて取り込むついでに混ぜたくない。だから既定は分けて見せる。
- */
-/**
  * いま扱っている作品の題名。
  *
  * 動かさずに折り返す。題名は約 2.5 秒で入れ替わるので、流して見せても後ろまで
@@ -821,6 +824,12 @@ function JobStageProgress({ label, processed, total, animated }: { label: string
   </Box>;
 }
 
+/**
+ * 見つかったものを選り分ける画面。
+ *
+ * 「新作」「続編」「改稿」は判断の重さが違う — 改稿は手元の版を置き換えるので、
+ * 新作をまとめて取り込むついでに混ぜたくない。だから既定は分けて見せる。
+ */
 export function CandidatesPanel({ candidates, selectedIds, selectableIds, running, saving, allowQueuedSelection, hasMore, jobActive, onToggle, onSelectMany, onClearSelection, onSave, onLoadMore, onDismiss }: {
   candidates: UpdateJobSnapshot["candidates"];
   selectedIds: Set<number>;

@@ -668,31 +668,34 @@ impl Queue<'_> {
         log_type: &str,
         message: &str,
     ) -> Result<(), String> {
-        let conn = self.conn.lock().map_err(|e| e.to_string())?;
-        conn.execute(
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| format!("Failed to begin update job log: {e}"))?;
+        tx.execute(
             "INSERT INTO execution_logs (job_id, log_type, message)
              VALUES (?1, ?2, ?3)",
             params![job_bytes(job_id)?, log_type, message],
         )
         .map_err(|e| format!("Failed to append update job log: {}", e))?;
-        // Snapshots expose only the latest 300 records. Keeping a bounded
-        // diagnostic tail prevents a long-running monitor from growing this
-        // derived log table without limit.
-        conn.execute(
+        // 画面に出すのは新しい 300 件だけ。長く続く確認で表が増え続けないよう、
+        // 新しい 2,000 件より古い行を落とす。
+        tx.execute(
             "DELETE FROM execution_logs
-             WHERE job_id = ?1 AND id NOT IN (
+             WHERE job_id = ?1 AND id <= (
                 SELECT id FROM execution_logs
-                WHERE job_id = ?1 ORDER BY id DESC LIMIT 2000
+                WHERE job_id = ?1 ORDER BY id DESC LIMIT 1 OFFSET 2000
              )",
             params![job_bytes(job_id)?],
         )
         .map_err(|e| format!("Failed to trim update job logs: {}", e))?;
-        conn.execute(
+        tx.execute(
             "UPDATE execution_jobs SET updated_at = ?1 WHERE id = ?2",
             params![chrono::Utc::now().to_rfc3339(), job_bytes(job_id)?],
         )
         .map_err(|e| format!("Failed to touch update job: {}", e))?;
-        Ok(())
+        tx.commit()
+            .map_err(|e| format!("Failed to commit update job log: {e}"))
     }
 
     pub fn update_job_status_value(&self, job_id: &str) -> Result<String, String> {

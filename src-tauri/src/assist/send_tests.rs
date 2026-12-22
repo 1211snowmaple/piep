@@ -132,7 +132,11 @@ async fn one_shot_ignores_rejection_for_fields_outside_its_profile() {
         )
         .await
         .unwrap_err();
-        assert!(error.contains(rejected), "{error}");
+        // 相手の本文は見せず、再試行もしない。
+        assert!(
+            error.contains("HTTP 400") && !error.contains(rejected),
+            "{error}"
+        );
         requests.try_recv().unwrap();
         assert!(requests.try_recv().is_err());
     }

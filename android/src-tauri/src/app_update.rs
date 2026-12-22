@@ -191,13 +191,31 @@ pub async fn app_update_download(app: AppHandle) -> Result<(), String> {
     }
 
     let part = updates.join("update.part");
+    let received = receive(&app, &client, &manifest, &part).await;
+    if received.is_err() {
+        // 受け取りかけの大きなファイルを、次の取得まで残さない。
+        let _ = tokio::fs::remove_file(&part).await;
+        return received;
+    }
+    tokio::fs::rename(&part, &target)
+        .await
+        .map_err(|_| "新しい版を置けません".to_string())
+}
+
+/// 新しい版を受け取り、大きさと指紋を案内と照らす。
+async fn receive(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    manifest: &Manifest,
+    part: &Path,
+) -> Result<(), String> {
     let mut response = client
         .get(&manifest.url)
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|_| "新しい版を取ってこられません。通信状態を確認してください".to_string())?;
-    let mut output = tokio::fs::File::create(&part)
+    let mut output = tokio::fs::File::create(part)
         .await
         .map_err(|_| "新しい版を保存できません".to_string())?;
     let mut hasher = Sha256::new();
@@ -209,7 +227,6 @@ pub async fn app_update_download(app: AppHandle) -> Result<(), String> {
     {
         done += chunk.len() as u64;
         if done > manifest.size {
-            let _ = tokio::fs::remove_file(&part).await;
             return Err("新しい版の大きさが案内と違います".into());
         }
         hasher.update(&chunk);
@@ -231,12 +248,9 @@ pub async fn app_update_download(app: AppHandle) -> Result<(), String> {
         .map_err(|_| "新しい版を保存できません".to_string())?;
     drop(output);
     if done != manifest.size || !hex(&hasher.finalize()).eq_ignore_ascii_case(&manifest.sha256) {
-        let _ = tokio::fs::remove_file(&part).await;
         return Err("取ってきた版が壊れています。もう一度試してください".into());
     }
-    tokio::fs::rename(&part, &target)
-        .await
-        .map_err(|_| "新しい版を置けません".to_string())
+    Ok(())
 }
 
 #[cfg(test)]

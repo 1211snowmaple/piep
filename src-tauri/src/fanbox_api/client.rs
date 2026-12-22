@@ -90,26 +90,8 @@ impl FanboxAPI {
         Ok(headers)
     }
 
-    /// 一覧のページを、断られることを前提に取りに行く。
-    ///
-    /// 取得制限は「今は無理」であって「もう無い」ではない。`?` で即座に
-    /// 諦めていたころは、一度断られただけでその creator の一覧が丸ごと
-    /// 手に入らず、新作の取りこぼしになっていた。
-    async fn api_get_paged<T: DeserializeOwned>(&self, url: &str) -> Result<T, FanboxError> {
-        self.api_get_once(url).await
-    }
-
-    /// 低レベル GET リクエストの共通ハンドラ。
-    ///
-    /// 取得制限だけは、一覧と同じように待って試し直す。一覧（`api_get_paged`）
-    /// にはこれがあり、単発の投稿・クリエイター取得には無かった。断られる
-    /// 理由は同じなのに、扱いが場所によって違っていた。
+    /// JSON を返す GET。間隔は `pacing` が決め、待って試し直すかどうかは呼ぶ側の処理（ジョブ）が決める。
     async fn api_get<T: DeserializeOwned>(&self, url: &str) -> Result<T, FanboxError> {
-        // Retry ownership belongs to the job. Nested retries multiplied requests.
-        self.api_get_once(url).await
-    }
-
-    async fn api_get_once<T: DeserializeOwned>(&self, url: &str) -> Result<T, FanboxError> {
         let body = self.api_get_body(url).await?;
         serde_json::from_str(&body).map_err(|error| FanboxError::Serde { error })
     }
@@ -240,7 +222,7 @@ impl FanboxAPI {
 
         // 1. paginateCreatorでページURLの一覧を取得
         let url = request_url("post.paginateCreator", &[("creatorId", creator_id)]);
-        let resp: FanboxResponse<serde_json::Value> = self.api_get_paged(url.as_str()).await?;
+        let resp: FanboxResponse<serde_json::Value> = self.api_get(url.as_str()).await?;
 
         // Current FANBOX responses wrap the URL array as `{ body: { pageUrls: [...] } }`.
         // Older responses returned the array directly, so accept both deliberately.
@@ -258,7 +240,7 @@ impl FanboxAPI {
                     "FANBOX の投稿一覧を取得しています（{} ページ目）",
                     index + 1
                 );
-                let page: FanboxResponse<serde_json::Value> = self.api_get_paged(page_url).await?;
+                let page: FanboxResponse<serde_json::Value> = self.api_get(page_url).await?;
                 let (posts, _) = decode_post_list(page.body)?;
                 if append_fanbox_posts(&mut candidates, &mut seen_ids, posts, stop_source_id) {
                     return Ok(candidates);
@@ -300,7 +282,7 @@ impl FanboxAPI {
             if page_index > 0 {
                 tokio::time::sleep(FANBOX_PAGE_DELAY).await;
             }
-            let page: FanboxResponse<serde_json::Value> = self.api_get_paged(&page_url).await?;
+            let page: FanboxResponse<serde_json::Value> = self.api_get(&page_url).await?;
             let (posts, following_url) = decode_post_list(page.body)?;
             if append_fanbox_posts(&mut candidates, &mut seen_ids, posts, stop_source_id) {
                 break;

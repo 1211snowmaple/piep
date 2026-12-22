@@ -12,6 +12,8 @@ export type ContinuousTarget = {
   /** 区切りの高さに対する割合。文字の設定や画面の向きが変わったときに使う。 */
   fraction?: number;
   heading?: number;
+  /** 記録から戻す位置。読者が選んで移った先ではないので、読み進めた印にしない。 */
+  restored?: boolean;
   nonce: number;
 };
 
@@ -186,7 +188,8 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     else if (goal.top !== undefined) offset = Math.min(goal.top, height);
     else if (goal.ratio !== undefined) offset = goal.ratio * Math.max(0, height - viewport.clientHeight);
     viewport.scrollTop = base + Math.max(0, offset);
-    restoredAt.current = { page: goal.page, offset: Math.max(0, viewport.getBoundingClientRect().top - node.getBoundingClientRect().top) };
+    // 目次やつまみで移った先は、動かさずに閉じても残す。
+    restoredAt.current = goal.restored ? { page: goal.page, offset: Math.max(0, viewport.getBoundingClientRect().top - node.getBoundingClientRect().top) } : null;
     return true;
   }, [viewportRef]);
 
@@ -312,7 +315,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const resize = new ResizeObserver(() => {
       const state = live.current;
       if (!state || (state.width === viewport.clientWidth && state.height === viewport.clientHeight)) return;
-      applyTarget({ page: state.page, fraction: state.fraction, nonce: 0 });
+      applyTarget({ page: state.page, fraction: state.fraction, restored: true, nonce: 0 });
       measure();
     });
     viewport.addEventListener("scroll", onScroll, { passive: true });
@@ -339,7 +342,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const state = live.current;
     if (!state) return;
     settling.current = null;
-    applyTarget({ page: state.page, fraction: state.fraction, nonce: 0 });
+    applyTarget({ page: state.page, fraction: state.fraction, restored: true, nonce: 0 });
     measure();
   }, [applyTarget, measure, typeKey]);
 

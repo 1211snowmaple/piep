@@ -75,6 +75,15 @@ describe("createTextDiff", () => {
     expect(compact.find((part) => part.kind === "removed")?.value).toBe("旧");
     expect(compact.find((part) => part.kind === "added")?.value).toBe("新");
   });
+
+  it("前後を残さない指定では、変わっていない本文を出さない", () => {
+    const compact = compactTextDiff([
+      { kind: "equal", value: "前の本文" },
+      { kind: "added", value: "新" },
+      { kind: "equal", value: "後の本文" },
+    ], 0);
+    expect(compact.filter((part) => part.kind === "equal").every((part) => part.value === "")).toBe(true);
+  });
 });
 
 describe("sideBySideRows", () => {

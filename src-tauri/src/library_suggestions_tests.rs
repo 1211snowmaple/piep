@@ -164,6 +164,43 @@ fn a_seed_suggestion_follows_the_body_links_and_accepting_it_makes_a_collection(
 }
 
 #[test]
+fn accepting_again_after_a_stop_reuses_the_collection() {
+    let (_temp, library) = shelf();
+    let works = chain(&library);
+    let suggestion = library
+        .seed_collection_suggestion(&works[..1], None)
+        .unwrap();
+    let accept = || {
+        library.accept_collection_suggestion_view(&AcceptCollectionSuggestionInput {
+            suggestion_id: suggestion.id.clone(),
+            name: Some("雨の連作".to_string()),
+            collection_kind: None,
+            member_keys: None,
+        })
+    };
+    let first = accept().unwrap();
+    // コレクションを作ったあと、提案の状態を書く前に止まった形へ戻す。
+    library
+        .conn
+        .lock()
+        .unwrap()
+        .execute("UPDATE collection_suggestions SET decision='pending'", [])
+        .unwrap();
+
+    assert_eq!(accept().unwrap(), first);
+    assert_eq!(
+        library.collection_detail(first).unwrap().members.len(),
+        works.len()
+    );
+    let collections: i64 = library
+        .reader()
+        .unwrap()
+        .query_row("SELECT count(*) FROM collections", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(collections, 1);
+}
+
+#[test]
 fn rejecting_remembers_the_pairs() {
     let (_temp, library) = shelf();
     let works = chain(&library);

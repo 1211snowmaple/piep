@@ -85,7 +85,8 @@ function sourceUrl(raw: string): URL | null {
 }
 
 function isSourceId(value: string | null | undefined): value is string {
-  return Boolean(value && /^\d+$/.test(value));
+  // 取得側は 64 ビットの整数で読む。範囲を超える番号は、登録できても取得できない。
+  return Boolean(value && /^\d+$/.test(value) && BigInt(value) <= 18446744073709551615n);
 }
 
 function fanboxCreatorSegment(parsed: URL): string | undefined {

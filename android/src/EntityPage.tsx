@@ -57,6 +57,8 @@ function Hero({ page, detail }: { page: EntityPageState; detail: PcEntityDetail 
     const node = descriptionRef.current;
     if (node && !expanded) setClamped(node.scrollHeight > node.clientHeight + 2);
   }, [description, expanded]);
+  // 棚の値をそのまま OS へ渡さない。
+  const links = (detail?.links ?? []).filter((link) => /^https?:\/\//i.test(link));
   const workCount = detail?.workCount;
   const published = detail?.publishedCount;
   // 取得元の話数は、手元と違うときだけ意味がある。同じなら同じ数字を二度見せない。
@@ -76,7 +78,7 @@ function Hero({ page, detail }: { page: EntityPageState; detail: PcEntityDetail 
       </div>
     </div>
     {description && <div className="entity-description"><p ref={descriptionRef} data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="entity-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</div>}
-    {(detail?.links.length ?? 0) > 0 && <div className="entity-links">{detail!.links.map((link) => <button key={link} type="button" onClick={() => void openUrl(link)}><Icons.externalLink aria-hidden="true" />{hostName(link)}</button>)}</div>}
+    {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" onClick={() => void openUrl(link)}><Icons.externalLink aria-hidden="true" />{hostName(link)}</button>)}</div>}
   </header>;
 }
 

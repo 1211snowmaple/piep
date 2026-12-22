@@ -189,21 +189,23 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Require Quality and contract success on main for the tagged commit
+      - name: Require Quality, Storage and contract success on main for the tagged commit
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $commit = (git rev-parse HEAD).Trim()
-          for ($attempt = 0; $attempt -lt 120; $attempt++) {
-            $runs = @(gh run list --workflow quality.yml --commit $commit --branch main --limit 100 --json conclusion,createdAt,event,headSha,status | ConvertFrom-Json)
-            $latest = $runs | Where-Object { $_.headSha -eq $commit -and $_.event -eq 'push' } | Sort-Object createdAt -Descending | Select-Object -First 1
-            if ($latest.status -eq 'completed') {
-              if ($latest.conclusion -ne 'success') { throw "Quality for $commit ended with $($latest.conclusion)" }
-              break
+          foreach ($workflow in 'quality.yml', 'storage.yml') {
+            for ($attempt = 0; $attempt -lt 120; $attempt++) {
+              $runs = @(gh run list --workflow $workflow --commit $commit --branch main --limit 100 --json conclusion,createdAt,event,headSha,status | ConvertFrom-Json)
+              $latest = $runs | Where-Object { $_.headSha -eq $commit -and $_.event -eq 'push' } | Sort-Object createdAt -Descending | Select-Object -First 1
+              if ($latest.status -eq 'completed') {
+                if ($latest.conclusion -ne 'success') { throw "$workflow for $commit ended with $($latest.conclusion)" }
+                break
+              }
+              if ($attempt -eq 119) { throw "$workflow has not succeeded for $commit" }
+              Start-Sleep -Seconds 30
             }
-            if ($attempt -eq 119) { throw "Quality has not succeeded for $commit" }
-            Start-Sleep -Seconds 30
           }
           for ($attempt = 0; $attempt -lt 120; $attempt++) {
             $runs = @(gh run list --workflow docs.yml --commit $commit --branch main --limit 100 --json databaseId,createdAt,event,headSha | ConvertFrom-Json)

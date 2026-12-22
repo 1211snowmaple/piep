@@ -51,6 +51,23 @@ impl Metrics {
     }
 }
 
+/// pdfium が返す一単位を文字にする。基本面の外の文字（𠮷 など）は UTF-16 の二単位に分かれて
+/// 届くことがあるので、前半を `high` に覚えておき、後半とつないで一文字にする。
+fn joined_char(high: &mut Option<u16>, code: u32) -> Option<char> {
+    if let Some(ch) = char::from_u32(code) {
+        *high = None;
+        return Some(ch);
+    }
+    let unit = u16::try_from(code).ok()?;
+    match high.take() {
+        Some(first) => char::decode_utf16([first, unit]).next()?.ok(),
+        None => {
+            *high = Some(unit);
+            None
+        }
+    }
+}
+
 /// ページの文字を、位置と marked content の番号付きで読む。
 pub(super) fn read_glyphs(
     bindings: &dyn PdfiumLibraryBindings,
@@ -61,9 +78,10 @@ pub(super) fn read_glyphs(
     // 同じ文字オブジェクトの番号を何度も引かない。ページ 1,300 文字に対して
     // オブジェクトは数十しかない。
     let mut object_mcid = HashMap::new();
+    let mut high = None;
     for index in 0..count {
         let code = unsafe { bindings.FPDFText_GetUnicode(text_page, index) };
-        let Some(ch) = char::from_u32(code) else {
+        let Some(ch) = joined_char(&mut high, code) else {
             continue;
         };
         let (mut x, mut y): (c_double, c_double) = (0.0, 0.0);
@@ -216,4 +234,19 @@ pub(super) fn looks_scrambled(paragraphs: &[String]) -> bool {
     }
     let short = filled.iter().filter(|count| **count <= 2).count();
     short * 2 > filled.len()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::joined_char;
+
+    #[test]
+    fn a_character_split_into_two_units_is_joined() {
+        let mut high = None;
+        let read = [0x5409, 0xD842, 0xDFB7, 0x91CE, 0xD842, 0x91CE, 0xDFB7]
+            .into_iter()
+            .filter_map(|code| joined_char(&mut high, code))
+            .collect::<String>();
+        assert_eq!(read, "吉𠮷野野");
+    }
 }

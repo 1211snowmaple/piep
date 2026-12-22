@@ -5,19 +5,21 @@
 // といった調整を、抽出器に触らずにできる。
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 
 const REPO_URL = "https://github.com/1211snowmaple/piep/blob/main";
 
 function parseArgs() {
   const args = process.argv.slice(2);
-  const opt = { build: ".docs-build", out: "docs/reference", repo: ".", check: false };
+  const opt = { build: ".docs-build", out: "docs/reference", check: false };
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === "--build") opt.build = args[++i];
-    else if (args[i] === "--out") opt.out = args[++i];
-    else if (args[i] === "--repo") opt.repo = args[++i];
-    else if (args[i] === "--check") opt.check = true;
-    else throw new Error(`知らない引数: ${args[i]}`);
+    if (args[i] === "--check") opt.check = true;
+    else if (args[i] === "--build" || args[i] === "--out") {
+      const value = args[i + 1];
+      if (!value || value.startsWith("--")) throw new Error(`${args[i]} に値が無い`);
+      opt[args[i].slice(2)] = value;
+      i += 1;
+    } else throw new Error(`知らない引数: ${args[i]}`);
   }
   return opt;
 }
@@ -149,34 +151,16 @@ function inspect(contract, frontend) {
   return findings;
 }
 
-/**
- * コメントの付いたコマンドの割合が、記録した基準より下がっていないか。
- *
- * 140 個すべてに一度で書くのは現実的でないので、現在値を基準として残し
- * 「下がらないこと」だけを強制する。触ったコマンドに書き足していけば上がる。
- */
-function ratchet(contract, baselinePath) {
-  const total = contract.commands.length;
-  const documented = contract.commands.filter((c) => c.doc).length;
-  const current = { documented, total };
-
-  if (!existsSync(baselinePath)) {
-    mkdirSync(dirname(baselinePath), { recursive: true });
-    writeFileSync(baselinePath, JSON.stringify(current, null, 2) + "\n");
-    return { current, findings: [], created: true };
-  }
-
-  const base = read(baselinePath);
-  const findings = [];
-  if (documented < base.documented) {
-    findings.push({
+/** 説明（`///`）の無いコマンドを挙げる。 */
+function undocumented(contract) {
+  return contract.commands
+    .filter((command) => !command.doc)
+    .map((command) => ({
       level: "error",
-      code: "doc-coverage-regressed",
-      message: `コマンドの説明が ${base.documented} 件から ${documented} 件へ減った`,
-      detail: `基準: ${baselinePath}。意図した削除なら基準を更新すること`,
-    });
-  }
-  return { current, base, findings, improved: documented > base.documented };
+      code: "command-undocumented",
+      message: `${command.name} に説明が無い`,
+      detail: `${command.file}:${command.line} に /// を書くこと`,
+    }));
 }
 
 // ---------------------------------------------------------------- 整形
@@ -389,17 +373,7 @@ function main() {
   const contract = read(resolve(opt.build, "contract.json"));
   const frontend = read(resolve(opt.build, "frontend.json"));
 
-  const findings = inspect(contract, frontend);
-  const baselinePath = resolve(import.meta.dirname, "..", "coverage-baseline.json");
-  const cov = ratchet(contract, baselinePath);
-  findings.push(...cov.findings);
-  // 改善したら基準を締め直す。書き戻さないと、増やした説明をあとから全部
-  // 消しても検査は緑のまま - ラチェットが名前だけのものになる。
-  // `--check`（CI）は生成物を書き換えないので、そこでは締め直さない。
-  if (cov.improved && !opt.check) {
-    writeFileSync(baselinePath, `${JSON.stringify(cov.current, null, 2)}
-`);
-  }
+  const findings = [...inspect(contract, frontend), ...undocumented(contract)];
 
   const files = {
     "ipc.md": renderIpc(contract, frontend),
@@ -431,16 +405,6 @@ function main() {
   const warns = findings.filter((f) => f.level === "warn");
 
   console.log(`${opt.check ? "照合" : "生成"}: ${Object.keys(files).join(", ")} → ${opt.out}`);
-  console.log(
-    `説明のあるコマンド: ${cov.current.documented}/${cov.current.total}` +
-      (cov.created
-        ? "（基準を新規作成した）"
-        : cov.improved
-          ? opt.check
-            ? `（基準 ${cov.base.documented}/${cov.base.total} より改善。生成を1回走らせて基準を締め直すこと）`
-            : `（基準を ${cov.base.documented}/${cov.base.total} から締め直した）`
-          : ""),
-  );
   console.log("");
 
   const show = (list, label) => {

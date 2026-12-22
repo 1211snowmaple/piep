@@ -353,7 +353,13 @@ impl Library {
         let current: HashSet<i64> = found[..current_len].iter().map(|(key, _)| *key).collect();
         let mut matches = Vec::with_capacity(page.items.len());
         for card in &page.items {
-            let doc_key: i64 = key.query_row([card.id.as_bytes().as_slice()], |r| r.get(0))?;
+            // 一覧を引いてから、作品が棚から外れることがある。その一件だけを飛ばす。
+            let Some(doc_key) = key
+                .query_row([card.id.as_bytes().as_slice()], |r| r.get::<_, i64>(0))
+                .optional()?
+            else {
+                continue;
+            };
             let history = past.get(&doc_key);
             matches.push(SearchMatch {
                 work: card.id,

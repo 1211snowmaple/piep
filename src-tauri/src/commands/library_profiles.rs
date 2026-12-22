@@ -298,6 +298,39 @@ async fn fetch(
     }
 }
 
+/// 最後に確かめてから一日たっていないか。
+fn is_recent(last_checked_at: Option<i64>) -> bool {
+    last_checked_at.is_some_and(|checked| {
+        chrono::Utc::now()
+            .timestamp_millis()
+            .saturating_sub(checked)
+            < 24 * 60 * 60 * 1000
+    })
+}
+
+/// 取得元へ問い合わせずに、手元の答えを返すことになるか。
+pub(super) async fn recently_checked(
+    library: Arc<Library>,
+    params: &RefreshEntityProfileParams,
+) -> Result<bool, String> {
+    let kind = match params.entity_type.as_str() {
+        "person" => EntityKind::Person,
+        "series" => EntityKind::Series,
+        _ => return Ok(false),
+    };
+    if params.force.unwrap_or(false) {
+        return Ok(false);
+    }
+    let (provider, key) = (params.source.clone(), params.source_key.clone());
+    blocking(move || {
+        library
+            .entity_head(kind, &provider, &key)
+            .map(|head| head.is_some_and(|head| is_recent(head.last_checked_at)))
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
 pub(super) async fn refresh(
     state: Arc<AppState>,
     library: Arc<Library>,
@@ -357,11 +390,7 @@ where
         .await?
     };
     if !params.force.unwrap_or(false) {
-        if let Some(head) = cached.filter(|h| {
-            h.last_checked_at.is_some_and(|v| {
-                chrono::Utc::now().timestamp_millis().saturating_sub(v) < 24 * 60 * 60 * 1000
-            })
-        }) {
+        if let Some(head) = cached.filter(|head| is_recent(head.last_checked_at)) {
             return serde_json::to_value(head).map_err(|e| e.to_string());
         }
     }

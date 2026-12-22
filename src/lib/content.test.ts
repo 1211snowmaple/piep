@@ -72,6 +72,7 @@ describe("document content helpers", () => {
 
   it("turns stored html excerpts into readable compact text", () => {
     expect(summaryText("一行目<br />二行目 <b>強調</b> &amp; 続き")).toBe("一行目\n二行目 強調 & 続き");
+    expect(summaryText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
   });
 
   it("受け取ったページの本文を途中で切らずに整える", () => {

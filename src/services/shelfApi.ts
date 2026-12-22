@@ -204,6 +204,8 @@ export interface ShelfReading {
 export interface ShelfReadingState {
   generation: string;
   position: ShelfReading | null;
+  /** ほかの端末が位置を消した時刻（ミリ秒）。 */
+  clearedAt?: number | null;
 }
 
 /** 読書位置と世代。`snapshot` を省くと今読む本文。 */
@@ -359,7 +361,8 @@ export function shelfRenderPdfPage(work: string, file: string, page: number, wid
 
 /** 画像・添付の一覧で、紙面を開ける添付（PDF）か。 */
 export function isShelfPdf(item: ShelfMedia): item is ShelfMedia & { file: string } {
-  return item.kind === "file" && item.file !== null && /\.pdf$/i.test(item.name ?? "");
+  return item.kind === "file" && item.file !== null
+    && (item.mime_type === "application/pdf" || /\.pdf$/i.test(item.name ?? ""));
 }
 
 interface ShelfRevisionSnapshot {

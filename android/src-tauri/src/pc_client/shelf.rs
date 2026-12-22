@@ -853,7 +853,6 @@ fn view_path(scope: ShelfScope, entity: Id, view: &ResourceScope) -> String {
     )
 }
 
-/// 取得元と作品の鍵から、この利用者が今読む版。棚に無ければ誤り。
 /// 取得元と作品の鍵から、棚の作品（一覧と同じ形）を引く。本文の中のリンクと、検索欄の題の
 /// 候補から開くとき。棚に無い作品は 404 のまま返し、画面が他の手を探す。
 #[tauri::command]

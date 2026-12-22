@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Button,
@@ -70,6 +70,7 @@ export function AddToCollectionModal({
 
   useEffect(() => {
     if (!opened) return;
+    createdRef.current = null;
     setName(defaultName);
     setKind("ordered");
     setSearch("");
@@ -77,12 +78,18 @@ export function AddToCollectionModal({
     setTarget(startWithNew ? "__new__" : "");
   }, [opened, defaultName, startWithNew]);
 
+  const createdRef = useRef<Awaited<ReturnType<typeof editShelfCollection>>>(null);
   const mutation = useMutation({
     mutationFn: async () => {
       // 新しく作るときは投稿日順に並べて入れる。
+      const sortNew = (created: Awaited<ReturnType<typeof editShelfCollection>>) => {
+        createdRef.current = created;
+        return created && kind === "ordered" ? editShelfCollection(created.id, { kind: "sort", by: "published" }) : created;
+      };
       const saved = target === "__new__"
-        ? await editShelfCollection(crypto.randomUUID(), { kind: "create", title: name.trim(), description: null, ordered: kind === "ordered", works })
-            .then((created) => created && kind === "ordered" ? editShelfCollection(created.id, { kind: "sort", by: "published" }) : created)
+        // 作れたあとの並べ替えだけが失敗していたら、二つ目を作らずに続きから行う。
+        ? createdRef.current ? await sortNew(createdRef.current) : await editShelfCollection(crypto.randomUUID(), { kind: "create", title: name.trim(), description: null, ordered: kind === "ordered", works })
+            .then(sortNew)
         : await editShelfCollection(target, { kind: "add", works });
       if (!saved) throw new Error("コレクションが見つかりません");
       return saved;

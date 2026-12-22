@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Group, Modal, ScrollArea, Stack, Text, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { ActionRow } from "@/components/ActionRow";
@@ -53,8 +53,12 @@ export function CollectionCoverModal({
   const imagePath = image?.path ?? null;
   const [importing, setImporting] = useState(false);
 
+  // 開いた瞬間の値から始める。開いている間に棚を読み直しても、選びかけを戻さない。
+  const latest = useRef(collection);
+  latest.current = collection;
   useEffect(() => {
     if (!opened) return;
+    const collection = latest.current;
     setMode(collection.coverMode);
     // 「1作を選ぶ」の表紙は、その作品の表紙の画像そのもの。同じ画像の回を選んだことにする。
     const current = collection.coverMode === "single" && collection.coverPath
@@ -62,7 +66,7 @@ export function CollectionCoverModal({
       : undefined;
     setCoverKey(current ? memberKey(current) : null);
     setImage(collection.coverImagePath ? { path: collection.coverImagePath } : null);
-  }, [collection.coverImagePath, collection.coverMode, collection.coverPath, collection.members, opened]);
+  }, [collection.id, opened]);
 
   const pickImage = async () => {
     try {

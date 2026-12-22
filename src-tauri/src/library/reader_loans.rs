@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::panic::Location;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
@@ -325,17 +326,15 @@ fn newly_long(table: &Mutex<Table>, longer_than: Duration) -> Vec<LongLoan> {
 /// 見張りは処理全体で一本。開いている棚の一覧を順に見て、閉じた棚は外す。
 fn watch(table: Weak<Mutex<Table>>) {
     static WATCHED: OnceLock<Mutex<Vec<Weak<Mutex<Table>>>>> = OnceLock::new();
-    let mut started = false;
-    let watched = WATCHED.get_or_init(|| {
-        started = true;
-        Mutex::new(Vec::new())
-    });
+    // 見張りが動いているか。始められなかったら、次に棚を開いたときにまた試す。
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    let watched = WATCHED.get_or_init(|| Mutex::new(Vec::new()));
     {
         let mut watched = watched.lock().unwrap_or_else(|e| e.into_inner());
         watched.retain(|table| table.strong_count() > 0);
         watched.push(table);
     }
-    if !started {
+    if RUNNING.swap(true, Ordering::AcqRel) {
         return;
     }
     let spawned = std::thread::Builder::new()
@@ -355,6 +354,7 @@ fn watch(table: Weak<Mutex<Table>>) {
             }
         });
     if let Err(error) = spawned {
+        RUNNING.store(false, Ordering::Release);
         log::warn!("読み取りの見張りを始められません: {error}");
     }
 }

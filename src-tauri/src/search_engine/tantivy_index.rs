@@ -906,10 +906,6 @@ pub fn searchable_segment_count(storage_dir: &Path) -> Result<usize, String> {
         .map_err(|e| format!("Tantivy segment inspection failed: {e}"))
 }
 
-/// Atomically merges every searchable segment into one segment. Tantivy keeps
-/// the old segment set authoritative until the new one is fully written and
-/// its meta file is committed, so an interruption cannot replace a valid index
-/// with a partial merge. Unreferenced files are collected only afterwards.
 /// 一度に統合するセグメントの数。
 ///
 /// 全部を一度に混ぜると、そのあいだ保存も削除も待たされる。段に分ければ、

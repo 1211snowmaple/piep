@@ -783,7 +783,6 @@ export default function LibraryPage() {
   // Works ranked by relevance have only a score cursor. Entity tabs and
   // explicitly sorted works can use a bounded direct page; everything else
   // drops a stale page parameter rather than silently ignoring it.
-  // アプリでは一覧を棚から出す。ブラウザのプレビューでは見本から出す。
   const numberedPageEnabled = pagingMode === "pages" && (tab !== "works" || sortBy !== "relevance");
   const {
     page: pageParam,
@@ -1189,10 +1188,10 @@ export default function LibraryPage() {
   });
   // 読みかけから外す。端末の記録と棚の読書位置を消す。
   const forgetSelectedReading = async () => {
-    selectedWorks.forEach((work) => forgetReadingPositions(work.id));
+    let cleared = workSelectionCount;
     if (runtime) {
       try {
-        await shelfClearReadingPositions(selectedWorks.map((work) => work.id));
+        cleared = await shelfClearReadingPositions(selectedWorks.map((work) => work.id));
       } catch (error) {
         notifications.show({ color: "red", title: "読みかけから外せません", message: errorMessage(error) });
         return;
@@ -1200,7 +1199,8 @@ export default function LibraryPage() {
         void invalidateShelf(queryClient);
       }
     }
-    notifications.show({ color: "piep", message: `${formatNumber(workSelectionCount)}件を読みかけから外しました` });
+    selectedWorks.forEach((work) => forgetReadingPositions(work.id));
+    notifications.show({ color: "piep", message: `${formatNumber(cleared)}件を読みかけから外しました` });
     setSelectedWorks([]); setSelectionMode(false);
   };
   /**
@@ -1229,8 +1229,13 @@ export default function LibraryPage() {
             sortOrder: "asc",
           };
           // 作品の ID で積む（書き出しは棚から読む）。
-          const result = await searchShelf(params);
-          ids.push(...result.items.map((item) => item.id));
+          // 多作の作者は一度の上限に収まらないので、続きがなくなるまで引く。
+          let cursor: string | null = null;
+          do {
+            const result = await searchShelf({ ...params, cursor });
+            ids.push(...result.items.map((item) => item.id));
+            cursor = result.items.length ? result.nextCursor : null;
+          } while (cursor);
         }
         const unique = [...new Set(ids)];
         addToEpubQueue(unique);
@@ -2319,7 +2324,6 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
   scope: EntityScopeFilters;
   versionScope: LibraryVersionScope;
   tab: LibraryTab;
-  /** 棚を見ているか。選択肢を名前で探す先が変わる。 */
   authors: FacetCount[];
   tags: FacetCount[];
   contentTypes: { value: string; label: string }[];

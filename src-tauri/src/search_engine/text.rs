@@ -458,14 +458,23 @@ fn find_case_insensitive(haystack: &str, needle: &str) -> Option<(usize, usize)>
     if let Some(idx) = haystack.find(needle) {
         return Some((idx, needle.len()));
     }
-    let lower_haystack = haystack.to_lowercase();
-    let lower_needle = needle.to_lowercase();
-    lower_haystack
-        .find(&lower_needle)
-        .map(|idx| (idx, lower_needle.len()))
-        .filter(|(idx, len)| {
-            haystack.is_char_boundary(*idx) && haystack.is_char_boundary(idx + len)
-        })
+    let needle = needle.to_lowercase();
+    if needle.is_empty() {
+        return None;
+    }
+    // 小文字にすると長さの変わる文字がある。小文字の各バイトから元の文字の位置へ戻す。
+    let mut lower = String::with_capacity(haystack.len());
+    let mut origins = Vec::with_capacity(haystack.len());
+    for (start, ch) in haystack.char_indices() {
+        for folded in ch.to_lowercase() {
+            lower.push(folded);
+        }
+        origins.resize(lower.len(), (start, start + ch.len_utf8()));
+    }
+    let found = lower.find(&needle)?;
+    let start = origins[found].0;
+    let end = origins[found + needle.len() - 1].1;
+    Some((start, end - start))
 }
 
 fn highlight_segments(
@@ -574,6 +583,13 @@ fn levenshtein_chars(a: &[char], b: &[char]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn case_folding_keeps_the_original_positions() {
+        let text = "İİ Alice";
+        let (start, length) = find_case_insensitive(text, "alice").unwrap();
+        assert_eq!(&text[start..start + length], "Alice");
+    }
     use serde_json::json;
 
     #[test]

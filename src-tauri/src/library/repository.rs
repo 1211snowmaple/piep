@@ -181,6 +181,11 @@ pub struct Library {
     pub(crate) object_writes: parking_lot::RwLock<()>,
     /// 台帳の写しが送信側にある間だけ、その実体を回収対象から外す。
     pub(super) shipments: Mutex<Vec<Weak<[super::FileChunk]>>>,
+    /// 索引の形式の確認と作り直しを一つずつ行う。二つの同期が同時に「合わない」と見ると、
+    /// 片方が作り始めた索引をもう片方が消す。
+    // 保管だけを組む試験（tests/library_core.rs）には検索が入らない。
+    #[allow(dead_code)]
+    pub(crate) index_setup: Mutex<()>,
     _process_lock: File,
 }
 
@@ -310,6 +315,7 @@ fn uuid(bytes: Vec<u8>) -> Result<LibraryId> {
 
 pub(super) const LIBRARY_MARKER: &str = "library.json";
 pub(super) const CREATION_MARKER: &str = ".creation.json";
+const CREATION_WRITING: &str = ".creation.json.part";
 const LOCK_FILE: &str = ".library.lock";
 
 impl Library {
@@ -348,11 +354,14 @@ impl Library {
     }
 
     fn prepare_creation(root: &Path, pending: &Path, id: LibraryId) -> Result<LibraryId> {
+        // 作成の記録は一時の名前で書き終えてから公開する。書きかけの一時ファイルは捨てる。
+        let writing = root.join(CREATION_WRITING);
         let resuming = pending.try_exists()?;
         // 作成操作の記録がある場合だけ再開する。未知の既存フォルダーを棚にしない。
         for entry in fs::read_dir(root)? {
             let name = entry?.file_name();
             if name != ".library.lock"
+                && name != CREATION_WRITING
                 && !(resuming
                     && (name == CREATION_MARKER
                         || matches!(
@@ -367,7 +376,8 @@ impl Library {
         }
         if resuming {
             super::store::regular_file(pending)?;
-            let bytes = fs::read(pending)?;
+            let mut bytes = Vec::new();
+            File::open(pending)?.take(65537).read_to_end(&mut bytes)?;
             if bytes.len() > 65536 {
                 return Err(Error::Unsupported("作成操作の記録が不正です".into()));
             }
@@ -377,7 +387,12 @@ impl Library {
             }
             return Ok(marker.library_id);
         }
-        Self::write_format_marker(pending, id)?;
+        if writing.try_exists()? {
+            super::store::regular_file(&writing)?;
+            fs::remove_file(&writing)?;
+        }
+        Self::write_format_marker(&writing, id)?;
+        fs::rename(&writing, pending)?;
         super::store::sync_directory(root)?;
         Ok(id)
     }
@@ -562,6 +577,7 @@ impl Library {
             conn,
             readers: Mutex::new(Vec::new()),
             storage_gate: Mutex::new(()),
+            index_setup: Mutex::new(()),
             object_writes: parking_lot::RwLock::new(()),
             shipments: Mutex::new(Vec::new()),
             _process_lock: lock,

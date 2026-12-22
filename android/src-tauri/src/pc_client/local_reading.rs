@@ -36,6 +36,11 @@ impl ReadingScope {
     pub(super) fn valid(&self) -> bool {
         valid_id(&self.library_id) && valid_id(&self.subject_id)
     }
+
+    /// 棚と利用者。同期の世代をまたいで残す記録の見出し。
+    pub(super) fn owner(&self) -> String {
+        format!("{}/{}", self.library_id, self.subject_id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

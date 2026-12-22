@@ -22,7 +22,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
         <Paper withBorder shadow="md" p="xl" maw={620} w="100%">
           <Stack>
             <Alert icon={<Icons.error size={IconSize.nav} />} color="red" title="画面を表示できませんでした">
-              操作内容は保存されたままです。画面を再読み込みしてください。
+              保存済みの内容は残っています。画面を再読み込みしてください。編集中でまだ保存していない内容は失われます。
             </Alert>
             <Title order={2}>piepで予期しない問題が発生しました</Title>
             <Text c="dimmed">再発する場合は、下の内容をログとして共有してください。</Text>

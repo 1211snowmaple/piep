@@ -77,25 +77,50 @@ impl Limiter {
             }
         };
         if let Some(receiver) = waiting {
-            let _ = receiver.await;
+            let mut ticket = Ticket {
+                limiter: self,
+                receiver: Some(receiver),
+            };
+            if let Some(receiver) = ticket.receiver.as_mut() {
+                let _ = receiver.await;
+            }
+            ticket.receiver = None;
         }
         Permit(self)
     }
-}
 
-impl Drop for Permit<'_> {
-    fn drop(&mut self) {
-        let mut state = self
-            .0
-            .state
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
+    /// 空いた枠を、いちばん新しい待ちへ渡す。
+    fn release(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         while let Some(next) = state.1.pop() {
             if next.send(()).is_ok() {
                 return;
             }
         }
         state.0 -= 1;
+    }
+}
+
+/// 待っている要求。枠を渡されたのに受け取る前に捨てられたら、枠を次へ返す。
+struct Ticket<'a> {
+    limiter: &'a Limiter,
+    receiver: Option<oneshot::Receiver<()>>,
+}
+
+impl Drop for Ticket<'_> {
+    fn drop(&mut self) {
+        if let Some(mut receiver) = self.receiver.take() {
+            receiver.close();
+            if receiver.try_recv().is_ok() {
+                self.limiter.release();
+            }
+        }
+    }
+}
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        self.0.release();
     }
 }
 
@@ -192,6 +217,36 @@ impl CoverCacheState {
         };
         if index.bytes > MAX_CACHE_BYTES {
             index.trim_to(TRIMMED_CACHE_BYTES);
+        }
+    }
+
+    /// 受け取った画像を、頼んだときの接続のままなら残す。
+    ///
+    /// ディスクへの書き込みは接続の鍵の外で行う。鍵を握ったまま書くと、その間ほかの
+    /// 要求が全部待つ。書いている間に接続が変わったら、書いた物を捨てる。
+    fn store(
+        &self,
+        state: &PcClientState,
+        generation: u64,
+        file: &Path,
+        mime: &str,
+        bytes: &[u8],
+    ) -> Result<(), StatusCode> {
+        let unchanged = || {
+            state
+                .with_connection(generation, || Ok(()))
+                .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)
+        };
+        unchanged()?;
+        self.write(file, mime, bytes);
+        unchanged().inspect_err(|_| self.discard(file))
+    }
+
+    fn discard(&self, file: &Path) {
+        let mut index = self.index.lock().unwrap_or_else(|error| error.into_inner());
+        let _ = fs::remove_file(file);
+        if let Some(index) = index.as_mut() {
+            index.remove(file);
         }
     }
 
@@ -445,14 +500,8 @@ async fn fetch_and_cache(
         .map_err(|_| StatusCode::BAD_GATEWAY)?;
     // 圧縮後は小さくても、展開すると端末のメモリを食い尽くす画像がある。
     validate_display_image(&bytes, &mime).map_err(|_| StatusCode::BAD_GATEWAY)?;
-    // 通信中の A→B→A も世代で見分ける。照合から書き込みまで登録変更を
-    // 挟ませず、古い返事を別の接続の画像として残さない。
-    state
-        .with_connection(generation, || {
-            cache.write(file, &mime, &bytes);
-            Ok(())
-        })
-        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    // 通信中の A→B→A も世代で見分け、古い返事を別の接続の画像として残さない。
+    cache.store(state, generation, file, &mime, &bytes)?;
     Ok((mime, bytes))
 }
 
@@ -545,12 +594,8 @@ async fn serve_shelf_page<R: Runtime>(
     if validate_display_image(&bytes, mime).is_err() {
         return failure(StatusCode::BAD_GATEWAY);
     }
-    let stored = state.with_connection(generation, || {
-        cache.write(&file, mime, &bytes);
-        Ok(())
-    });
-    if stored.is_err() {
-        return failure(StatusCode::SERVICE_UNAVAILABLE);
+    if let Err(status) = cache.store(&state, generation, &file, mime, &bytes) {
+        return failure(status);
     }
     respond(StatusCode::OK, Some(mime), bytes)
 }
@@ -971,6 +1016,26 @@ mod tests {
             fs::metadata(dir.join("image")).unwrap().len()
         );
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_waiter_dropped_after_being_served_gives_its_turn_back() {
+        tauri::async_runtime::block_on(async {
+            let limiter = Limiter::default();
+            let mut held = Vec::new();
+            for _ in 0..MAX_REMOTE_REQUESTS {
+                held.push(limiter.acquire().await);
+            }
+            let mut waiting = Box::pin(limiter.acquire());
+            let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(waiting.as_mut().poll(&mut context).is_pending());
+            // 枠を渡したあと、受け取られる前に捨てる。
+            held.pop();
+            drop(waiting);
+            held.push(limiter.acquire().await);
+            drop(held);
+            assert_eq!(limiter.state.lock().unwrap().0, 0);
+        });
     }
 
     #[test]

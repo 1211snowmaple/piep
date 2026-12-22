@@ -15,7 +15,7 @@ use crate::library::{
 };
 use crate::models::{AssetEntry, EditedSourceForm, WorkBlock};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{hash_map::Entry, HashMap};
 use std::path::{Path, PathBuf};
 
 /// 一冊ぶんの書き出し先。手放すと消える（本を組み終えるまで持っておく）。
@@ -66,22 +66,33 @@ fn file_name(name: Option<&str>, fallback: &str) -> String {
     piep_storage::filename::sanitize_filename(name)
 }
 
-/// 同じ名前を二度書かない（先のものを残す）。
-fn export_unique(
-    library: &Library,
-    work: LibraryId,
-    scope: ResourceScope,
-    reference: &ResourceReference,
-    destination: PathBuf,
-) -> Result<Option<PathBuf>> {
-    if destination.exists() {
-        return Ok(None);
+/// 書き出し先の名前を決める。同じ中身は二度書かず（`None`）、中身の違う物が同じ名前なら番号を足す。
+/// 大文字と小文字だけの違いも、同じ場所を指す環境があるので同じ名前として扱う。
+fn unique_name(
+    taken: &mut HashMap<String, Fingerprint>,
+    dir: &str,
+    name: &str,
+    file: Fingerprint,
+) -> Option<String> {
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if !stem.is_empty() => (stem, format!(".{extension}")),
+        _ => (name, String::new()),
+    };
+    for number in 1.. {
+        let candidate = match number {
+            1 => name.to_owned(),
+            _ => format!("{stem} ({number}){extension}"),
+        };
+        match taken.entry(format!("{dir}/{}", candidate.to_lowercase())) {
+            Entry::Vacant(slot) => {
+                slot.insert(file);
+                return Some(candidate);
+            }
+            Entry::Occupied(held) if *held.get() == file => return None,
+            Entry::Occupied(_) => {}
+        }
     }
-    if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    library.export_resource(work, scope, reference, &destination)?;
-    Ok(Some(destination))
+    None
 }
 
 impl Library {
@@ -122,6 +133,7 @@ impl Library {
         let mut cover = None;
         // 版の画像の指紋と書き出した場所（編集が同じ画像を指しているかを見る）。
         let mut by_file: HashMap<Fingerprint, (String, PathBuf)> = HashMap::new();
+        let mut taken = HashMap::new();
         for (index, resource) in manifest.resources.iter().enumerate() {
             let Some(file) = &resource.file else {
                 continue;
@@ -134,16 +146,12 @@ impl Library {
                 ResourceReference::File { .. } => ("files", true),
                 _ => continue,
             };
-            let Some(path) = export_unique(
-                self,
-                work,
-                scope,
-                &resource.reference,
-                assets.join(dir).join(&name),
-            )?
-            else {
+            let Some(name) = unique_name(&mut taken, dir, &name, file.id) else {
                 continue;
             };
+            let path = assets.join(dir).join(&name);
+            std::fs::create_dir_all(assets.join(dir))?;
+            self.export_resource(work, scope, &resource.reference, &path)?;
             if attachment {
                 attachments.push(AssetEntry {
                     id: attachments.len() as i64 + 1,
@@ -190,14 +198,14 @@ impl Library {
                             let name =
                                 format!("{id}-{}", file_name(Some(&media.original_name), "image"));
                             let path = staging.root.join("edit-images").join(&name);
-                            export_unique(
-                                self,
+                            std::fs::create_dir_all(staging.root.join("edit-images"))?;
+                            self.export_resource(
                                 work,
                                 scope,
                                 &ResourceReference::Media {
                                     slot: media.slot.clone(),
                                 },
-                                path.clone(),
+                                &path,
                             )?;
                             let entry = AssetEntry {
                                 id,

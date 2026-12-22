@@ -27,7 +27,8 @@
 2. **一つのブランチ・一つの PR は一つの目的。** 途中で見つけた関係のない直しは混ぜず、別の PR にする。
 3. **変更と同じコミットで文書を直す。** 方針書（`docs/policy/`）・手順書・コメントが古くなるなら一緒に。
 4. **検査を手元で通す。** 入口は一つ：`pwsh tools/check.ps1`（既定で frontend・rust・docs）。
-   画面を変えたら `-Stage visual` も、携帯を変えたら `-Stage android`（Rust 側なら `apk` も）を足す。
+   画面を変えたら `-Stage visual` も、携帯を変えたら `-Stage android`（Rust 側なら `apk` も）を、
+   `crates/` を変えたら `-Stage crates` を足す。
    CI も同じスクリプトを呼ぶ。検査の手順を workflow や手順書に別に書かない。
 5. **コミットする。** 書式と粒度は [CONTRIBUTING.md](CONTRIBUTING.md#コミットの粒度)。日本語、接頭辞なし、
    本文に「なぜ」。AI が書いたという注記は本文に書かない（道具の決まった署名行は付けてよい）。
@@ -69,7 +70,7 @@
   （ラベル `snow`）で動く。よそのフォークからの PR と、リポジトリの変数 `CI_RUNNER` が `self` でないときは
   GitHub のランナーで動く。窓を開く `native-window-smoke` はいつも GitHub のランナー。
 - 実行役の上では、利用者の PC の rustup・npm・SDK がそのまま使われる。workflow から既定の版を変えたり、
-  利用者の環境に何かを入れたりしない。版は `rust-toolchain.toml` と各 `package.json` が決める。
+  利用者の環境の設定を変えたりしない（検査が決めた版の物が無いときに、横へ足して使うのは構わない）。版は `rust-toolchain.toml` と各 `package.json` が決める。
 - 視覚の基準（`e2e/__screenshots__/`）は手元で撮り直してよい。CI と画素まで一致する。
 
 ## リリース
