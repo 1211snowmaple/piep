@@ -1,8 +1,9 @@
 use super::{
     publish::{is_stage_name, StagedCopy, BACKUP_STAGE_PREFIX},
-    repository::{CREATION_MARKER, LIBRARY_MARKER},
+    repository::{VerifyScope, CREATION_MARKER, LIBRARY_MARKER},
+    shipment::chunks_of,
     store::regular_directory,
-    Error, Fingerprint, Library, Result, PART_MARKER,
+    Error, Library, LibraryId, Result, PART_MARKER,
 };
 use std::fs::{self, OpenOptions};
 use std::path::Path;
@@ -14,6 +15,19 @@ fn is_backup_stage(name: &str) -> bool {
 impl Library {
     /// 自立したバックアップを別ルートへ作る。元の棚を変更せず、未完成の棚を公開しない。
     pub fn backup(&self, destination: &Path) -> Result<()> {
+        self.backup_sharing(destination, None, &|| false)
+    }
+
+    /// `backup` と同じ写しを作る。前の写し `base` があれば、変わっていない実体をハードリンクで
+    /// 共有し、増えた分だけを写す。元の棚とは実体を共有しないので、元が壊れても写しは残る。
+    /// 使い回す実体の確かめ方は `reusable_objects`。壊れていれば
+    /// 元の棚から写し直す。`canceled` が真を返したら打ち切り、作業フォルダーは次の写しが片付ける。
+    pub(crate) fn backup_sharing(
+        &self,
+        destination: &Path,
+        base: Option<&Library>,
+        canceled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<()> {
         let parent = destination
             .parent()
             .ok_or_else(|| Error::UnsafePath(destination.into()))?;
@@ -43,11 +57,25 @@ impl Library {
         // 写す途中で、写し元の台帳が参照しなくなった実体を回収されないようにする。
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
         let stage = StagedCopy::new(destination, BACKUP_STAGE_PREFIX)?;
-        self.write_backup(&stage.path())?;
-        stage.publish(self.id, LIBRARY_MARKER)
+        match self.write_backup(&stage.path(), base, canceled) {
+            // 数十万の実体の片付けで停止を待たせない。
+            Err(Error::Canceled) => {
+                std::mem::forget(stage);
+                Err(Error::Canceled)
+            }
+            result => {
+                result?;
+                stage.publish(self.id, LIBRARY_MARKER)
+            }
+        }
     }
 
-    fn write_backup(&self, stage: &Path) -> Result<()> {
+    fn write_backup(
+        &self,
+        stage: &Path,
+        base: Option<&Library>,
+        canceled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<()> {
         let backup = Library::create_staged_copy(stage, self.id)?;
         {
             let source = self.conn.lock().map_err(|_| Error::Busy)?;
@@ -56,23 +84,42 @@ impl Library {
             copying.run_to_completion(128, std::time::Duration::from_millis(5), None)?;
         }
         // コピー先 DB の固定された参照を読む。実体は不変なので元の書き手を長時間止めない。
-        let files = {
-            let conn = backup.conn.lock().map_err(|_| Error::Busy)?;
-            let mut stmt = conn.prepare("SELECT id FROM content_files ORDER BY id")?;
-            let rows = stmt.query_map([], |r| r.get::<_, Vec<u8>>(0))?;
-            let mut files = Vec::new();
-            for row in rows {
-                let bytes: [u8; 32] = row?
-                    .try_into()
-                    .map_err(|_| Error::Integrity("ファイル識別子が不正です".into()))?;
-                files.push(Self::file_from_conn(&conn, Fingerprint(bytes))?);
+        let chunks = chunks_of(&*backup.reader()?)?;
+        let mut fresh = Vec::new();
+        if let Some(base) = base {
+            let reusable = base.reusable_objects(LibraryId::now_v7())?;
+            let mut shared = Vec::new();
+            for chunk in chunks {
+                let target = if reusable.contains(&chunk)? {
+                    &mut shared
+                } else {
+                    &mut fresh
+                };
+                target.push(chunk);
             }
-            files
-        };
-        for file in &files {
-            self.objects.replicate(file, &backup.objects)?;
+            backup.objects.adopt_chunks(&base.objects, &shared)?;
+        } else {
+            fresh = chunks;
         }
-        backup.verify()?;
+        piep_storage::in_shares(&fresh, |chunks| {
+            for chunk in chunks {
+                if canceled() {
+                    return Err(Error::Canceled);
+                }
+                // 圧縮したまま写し、読み出しと書き込みの両方で中身を確かめる。
+                let mut encoded = Vec::new();
+                self.objects.export_chunk(chunk, &mut encoded)?;
+                backup
+                    .objects
+                    .import_chunk(chunk, std::io::Cursor::new(encoded))?;
+            }
+            Ok(())
+        })?;
+        let fresh = fresh.into_iter().map(|chunk| chunk.id).collect();
+        backup.verify_scoped(VerifyScope {
+            previous: base.map(|base| (base, &fresh)),
+            canceled,
+        })?;
         {
             let conn = backup.conn.lock().map_err(|_| Error::Busy)?;
             conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
@@ -84,7 +131,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{Capture, EntityKind, LibraryId};
+    use crate::library::{Capture, EntityKind};
     use std::collections::BTreeMap;
 
     #[test]

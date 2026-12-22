@@ -1,10 +1,10 @@
+use super::repository::VerifyScope;
 use super::{
     Capture, CaptureResult, CaptureSource, EntityKind, Error, Fingerprint, Library, LibraryId,
     ReaderBinding, Result,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::io::Cursor;
 
 const MAX_ACQUISITION_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
@@ -858,12 +858,8 @@ fn manifest_files(
 }
 
 impl Library {
-    /// 取得の記録が、入力の一覧と保存した参照に合うか。`previous` は検査を通した前の写しと、
-    /// そこから変わっていないファイル。
-    pub(super) fn verify_acquisitions(
-        &self,
-        previous: Option<(&Library, &HashSet<Fingerprint>)>,
-    ) -> Result<()> {
+    /// 取得の記録が、入力の一覧と保存した参照に合うか。
+    pub(super) fn verify_acquisitions(&self, scope: VerifyScope<'_>) -> Result<()> {
         let ids = {
             let conn = self.reader()?;
             let invalid_heads: bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM acquisition_heads h WHERE h.epoch IS NOT (SELECT max(a.epoch) FROM acquisition_attempts a WHERE a.entity_id=h.entity_id)) OR EXISTS(SELECT 1 FROM acquisition_attempts a LEFT JOIN acquisition_heads h ON h.entity_id=a.entity_id WHERE h.entity_id IS NULL) OR EXISTS(SELECT 1 FROM acquisition_attempts a WHERE NOT EXISTS(SELECT 1 FROM external_identities e WHERE e.entity_id=a.entity_id AND e.provider=a.provider AND e.kind=a.kind AND e.external_key=a.external_key))",[],|r|r.get(0))?;
@@ -880,21 +876,18 @@ impl Library {
         // 全取得の実体を展開する間、書き手の WAL を書き戻せない状態にしない。
         piep_storage::in_shares(&ids, |ids| {
             ids.iter()
-                .try_for_each(|id| self.verify_acquisition(*id, previous))
+                .try_for_each(|id| self.verify_acquisition(*id, scope))
         })?;
         Ok(())
     }
 
-    fn verify_acquisition(
-        &self,
-        id: LibraryId,
-        previous: Option<(&Library, &HashSet<Fingerprint>)>,
-    ) -> Result<()> {
+    fn verify_acquisition(&self, id: LibraryId, scope: VerifyScope<'_>) -> Result<()> {
+        scope.check()?;
         let loan = self.reader()?;
         let conn = &*loan;
         let (info, stored, checked) = acquisition_record(conn, id)?;
         // 入力の一覧も台帳の行も前の写しと同じなら、一覧を開いて突き合わせる分は済んでいる。
-        let unchanged = previous.is_some_and(|(before, same)| {
+        let unchanged = scope.previous.is_some_and(|(before, same)| {
             info.input_manifest.is_some_and(|file| same.contains(&file))
                 && before
                     .reader()

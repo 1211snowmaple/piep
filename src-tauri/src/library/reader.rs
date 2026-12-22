@@ -1,3 +1,4 @@
+use super::repository::VerifyScope;
 use super::{
     reader_references, BodyAssetReference, BodyFormat, EditContent, Error, Fingerprint, Library,
     LibraryId, ResourceInfo, ResourceManifest, ResourceReference, ResourceScope, Result,
@@ -6,7 +7,7 @@ use super::{
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReaderBinding {
@@ -424,20 +425,21 @@ impl Library {
             bindings_hash,
         })
     }
-    /// 読書用の対応表が本文の参照と合うか。`previous` は検査を通した前の写しと、そこから
-    /// 変わっていないファイル。対応表も本文も同じものは確かめ直さない。
+    /// 読書用の対応表が本文の参照と合うか。前の写しと対応表も本文も同じものは確かめ直さない。
     pub(super) fn verify_reader_bindings(
         &self,
         conn: &Connection,
-        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+        scope: VerifyScope<'_>,
     ) -> Result<()> {
-        let before = previous
+        let before = scope
+            .previous
             .map(|(library, same)| Ok::<_, Error>((library.reader()?, same)))
             .transpose()?;
         let mut stmt = conn.prepare("SELECT entity_id,snapshot_id FROM reader_binding_sets")?;
         for row in stmt.query_map([], |r| {
             Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
         })? {
+            scope.check()?;
             let (entity, snapshot) = row?;
             let entity = LibraryId::from_slice(&entity)
                 .map_err(|_| Error::Integrity("読書用の対象が不正です".into()))?;

@@ -1,4 +1,4 @@
-use super::{Error, Fingerprint, Library, LibraryId, Result};
+use super::{repository::VerifyScope, Error, Fingerprint, Library, LibraryId, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -323,12 +323,11 @@ impl Library {
         }
     }
 
-    /// 本文が、比較用の指紋と文字数の記録に合うか。`previous` は検査を通した前の写しと、そこから
-    /// 変わっていないファイル。行も本文のファイルも同じものは確かめ直さない。
+    /// 本文が、比較用の指紋と文字数の記録に合うか。前の写しと行も本文のファイルも同じものは確かめ直さない。
     pub(crate) fn verify_source_bodies(
         &self,
         conn: &rusqlite::Connection,
-        previous: Option<(&Library, &HashSet<Fingerprint>)>,
+        scope: VerifyScope<'_>,
     ) -> Result<()> {
         type Record = ([u8; 32], String, Vec<u8>, i64, Option<i64>);
         let records = |conn: &rusqlite::Connection| -> Result<HashSet<Record>> {
@@ -338,13 +337,14 @@ impl Library {
                 .collect::<rusqlite::Result<_>>()?)
         };
         let mut changed = records(conn)?;
-        if let Some((before, same)) = previous {
+        if let Some((before, same)) = scope.previous {
             let verified = records(&*before.reader()?)?;
             changed.retain(|record| {
                 !same.contains(&Fingerprint(record.0)) || !verified.contains(record)
             });
         }
         for (file, format, expected, rule, length) in changed {
+            scope.check()?;
             let body =
                 self.decode_body_file(conn, Fingerprint(file), BodyFormat::from_name(&format)?)?;
             if body.semantic_fingerprint_under(rule)?.0.as_slice() != expected {

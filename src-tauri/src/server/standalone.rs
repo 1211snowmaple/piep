@@ -1,5 +1,7 @@
 //! 単独サーバー（`piep-server`）の本体。設定、置き場、待ち受け、コマンド。
 
+#[path = "standalone_backup.rs"]
+mod backup;
 #[path = "standalone_generations.rs"]
 mod generations;
 #[path = "standalone_shipment.rs"]
@@ -58,6 +60,7 @@ pub struct ServerConfig {
     pub shelf: Option<ReaderShelfConfig>,
     #[serde(default)]
     pub update: UpdateConfig,
+    backup: Option<backup::BackupConfig>,
 }
 
 /// サーバーの置き場にある棚と、そこを読める端末を明示する。
@@ -168,6 +171,9 @@ impl ServerConfig {
             }
         }
         UpdateWindow::parse(&self.update.window)?;
+        if let Some(backup) = &self.backup {
+            backup.schedule()?;
+        }
         public_url_of(&self.public_url)
             .map_err(|error| format!("{CONFIG_FILE} の public_url: {error}"))
     }
@@ -353,6 +359,7 @@ pub(crate) async fn next_connection(
         tls,
         shelf: current.shelf.clone(),
         update: current.update.clone(),
+        backup: current.backup.clone(),
     }
     .normalized()?;
     if let Some(TlsSetting::Files { cert, key }) = &next.tls {
@@ -492,6 +499,10 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # [update]                   # install で置いたときの自己更新
 # auto = true                # false ならデスクトップ版から操作したときだけ更新する
 # window = "03:00-06:00"     # 自動で更新する時間帯
+
+# [backup]                   # この節を書くと、配信中の棚を毎日バックアップする
+# time = "04:00"             # この機械の時刻
+# keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
 "#;
 
 /// 登録文字列を作って返す。
@@ -941,6 +952,11 @@ async fn run_locked(
         .map_err(|error| error.to_string())??;
     }
     let config = load_config(&paths)?;
+    let backup_schedule = config
+        .backup
+        .as_ref()
+        .map(backup::BackupConfig::schedule)
+        .transpose()?;
     let material = tls_material(&paths, &config).await?;
     let parts = assemble(&paths, config.public_url(), material.as_ref())?;
     let tls_config = material.map(|material| material.config);
@@ -950,7 +966,7 @@ async fn run_locked(
         served = Some(Arc::clone(shelf.library()));
         parts.context.set_reader_shelf(shelf)?;
     }
-    let shipments = Arc::new(shipment::ShelfShipments::new(paths.clone(), served));
+    let shipments = Arc::new(shipment::ShelfShipments::new(paths.clone(), served.clone()));
     parts
         .context
         .set_shipments(paths.clone(), Arc::clone(&shipments));
@@ -1060,6 +1076,9 @@ async fn run_locked(
     });
     let mut starting = true;
     let mut result = Ok(());
+    let mut backup_task = None;
+    let (backup_stop, backup_stopped) = tokio::sync::oneshot::channel();
+    let mut backup_stopped = Some(backup_stopped);
     while !tasks.is_empty() {
         let step = tokio::select! {
             biased;
@@ -1078,6 +1097,13 @@ async fn run_locked(
                         log::error!("接続設定の試行を確定できません: {error}");
                     }
                     note_started(&paths, &parts.context.store);
+                    if let (Some((at, keep)), Some(library), Some(stop)) =
+                        (backup_schedule, &served, backup_stopped.take())
+                    {
+                        backup_task = Some(tokio::spawn(backup::run(
+                            Arc::clone(library), paths.root.clone(), at, keep, stop,
+                        )));
+                    }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。
                     if let Some(controller) = &updates {
                         parts.context.set_update(Arc::clone(controller));
@@ -1093,6 +1119,10 @@ async fn run_locked(
                 result = Err(error);
             }
         }
+    }
+    let _ = backup_stop.send(());
+    if let Some(task) = backup_task {
+        let _ = task.await;
     }
     result?;
     let Some(after) = updates.and_then(|controller| controller.take_after_stop()) else {
@@ -2131,6 +2161,7 @@ auto = false
             }),
             shelf: None,
             update: UpdateConfig::default(),
+            backup: None,
         };
         let written = connection_text(&text, &next).expect("written");
         assert!(written.contains("# piep-server の設定"));
@@ -2152,6 +2183,7 @@ auto = false
             tls: None,
             shelf: None,
             update: UpdateConfig::default(),
+            backup: None,
         };
         let written = connection_text(&written, &back).expect("written again");
         let parsed = config(&written);
