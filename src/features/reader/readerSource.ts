@@ -101,7 +101,8 @@ export function shelfReaderSource(id: string): ReaderSource {
     key: id,
     head: {
       queryKey: ["shelf-work", id],
-      queryFn: load,
+      // 画面が読み直すときは棚から取り直す。覚えたままだと、読んでいる間に増えた版を選べない。
+      queryFn: () => { work = null; return load(); },
       select: (data) => ({ head: shelfHead(data as ShelfWork) }),
     },
     page: async (version, page) => {

@@ -1,8 +1,21 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { defaultExportSettings, readExportSettings, toCompressOptions, writeExportSettings } from "./exportSettings";
+import { defaultExportSettings, readExportSettings, templateNameProblem, toCompressOptions, writeExportSettings } from "./exportSettings";
 
 describe("書き出しの決めごとを憶えておく", () => {
   beforeEach(() => window.localStorage.clear());
+
+  it("型の合わない項目だけを既定へ戻す", () => {
+    window.localStorage.setItem("piep.epub-export", JSON.stringify({ outputDir: "D:/books", compression: { webpQuality: "高い", jpegQuality: 60 } }));
+    const restored = readExportSettings();
+    expect(restored.outputDir).toBe("D:/books");
+    expect(restored.compression.webpQuality).toBe(defaultExportSettings.compression.webpQuality);
+    expect(restored.compression.jpegQuality).toBe(60);
+  });
+
+  it("「自動」の印と同じ名前のテンプレートは作らせない", () => {
+    expect(templateNameProblem("__auto__")).not.toBeNull();
+    expect(templateNameProblem("my-template_1")).toBeNull();
+  });
 
   /**
    * 画面を開くたびに初期値へ戻っていた。出力先フォルダーまで毎回選び直しで、

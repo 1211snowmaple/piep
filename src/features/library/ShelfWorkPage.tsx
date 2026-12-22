@@ -511,7 +511,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           })}</AssetGrid>}
         </Tabs.Panel>
         <Tabs.Panel value="history" pt="lg">
-          {edited && <Alert color="blue" mb="md">編集しても取得元の版は増えません。編集版は{work.editBaseVersion === null ? "取得元の版" : ` v${work.editBaseVersion} `}の上に重ねて保存してあり、いま読む本文に使います。</Alert>}
+          {edited && <Alert color="piep" mb="md">編集しても取得元の版は増えません。編集版は{work.editBaseVersion === null ? "取得元の版" : ` v${work.editBaseVersion} `}の上に重ねて保存してあり、いま読む本文に使います。</Alert>}
           <div className="history-layout">
             <nav className="history-layout__versions" aria-label="保存した版">
               {pendingRevision && <Paper component="button" type="button" p="xs" withBorder className="version-row" data-source-newer data-active={showPending || undefined} onClick={() => setPendingChosen(true)} title={`保存済み v${current?.version ?? "?"} と比較できます。開くだけでは保存されません`}>
@@ -519,7 +519,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
                 <Text size="xs" c="dimmed">{formatFreshness(pendingRevision.foundAt)}に検出</Text>
               </Paper>}
               {editHistory?.active && <Paper p="xs" withBorder className="version-row version-row--static">
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>編集版</Text><Badge size="xs" color="blue">現在</Badge></Group>
+                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>編集版</Text><Badge size="xs" color="piep">現在</Badge></Group>
                 <Text size="xs" c="dimmed">v{editHistory.active.baseVersion} をもとに</Text>
                 <Text size="xs" c="dimmed">{revisionDate(editHistory.active)}</Text>
               </Paper>}

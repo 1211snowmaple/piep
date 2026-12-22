@@ -27,6 +27,7 @@ import {
   type ShelfSort,
   type ShelfTextSearch,
 } from "@/services/shelfApi";
+import { forgetLibraryLinks } from "@/lib/contentLinks";
 import type { CollectionCoverMode, CollectionNameSource, WorkCollection, WorkCollectionSummary } from "@/types/collections";
 import type { EntityFacet, EntityFacetScope, EntitySortBy, EntityVersion, PersonEntry, SearchParams, SearchResult, SeriesEntry, ShelfEntry, SourceKind } from "@/types/library";
 
@@ -58,6 +59,7 @@ export function useShelfStatus(enabled: boolean) {
  * 読み直す）。
  */
 export function invalidateShelf(queryClient: QueryClient, keep?: readonly unknown[]): Promise<void> {
+  forgetLibraryLinks();
   return queryClient.invalidateQueries({
     predicate: (query) => query.queryKey[0] !== "shelf-status"
       && !(keep && keep.length === query.queryKey.length && keep.every((part, index) => part === query.queryKey[index])),
@@ -80,11 +82,11 @@ const MEDIA = {
   has_images_and_files: "images_and_files",
 } as const;
 
-/** 画面の日付の絞り込みは UTC の日で両端を含む。棚はミリ秒で、終わりを含まない。 */
-function utcDay(value: string | null | undefined, offsetDays = 0): number | null {
+/** 日付の絞り込みは、一覧に出る日付と同じ現地の日で両端を含む。棚はミリ秒で、終わりを含まない。 */
+function localDay(value: string | null | undefined, offsetDays = 0): number | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const [year, month, day] = value.split("-").map(Number);
-  return Date.UTC(year, month - 1, day + offsetDays);
+  return new Date(year, month - 1, day + offsetDays).getTime();
 }
 
 function range(min: number | null | undefined, max: number | null | undefined) {
@@ -137,8 +139,8 @@ export function shelfFilter(params: SearchParams, scope: ShelfEntityScope = {}):
     date: params.dateFrom || params.dateTo
       ? {
           field: params.dateField ?? "saved",
-          from: utcDay(params.dateFrom),
-          until: utcDay(params.dateTo, 1),
+          from: localDay(params.dateFrom),
+          until: localDay(params.dateTo, 1),
         }
       : null,
     tags: nonEmpty(params.tagsInclude),

@@ -1021,7 +1021,7 @@ function Reader({ source }: { source: ReaderSource }) {
                 「編集版」だけが手がかりだった。取り込んだ版を選んで読んで
                 いるあいだは、編集版ではないので名乗らない。 */}
             {work.isEdited && version === null && (staleEditBase === null
-              ? <Tooltip label="ローカルで編集し、反映した本文を表示しています。取り込んだ本文は版の選択から読めます。"><Badge color="blue" variant="light">編集版</Badge></Tooltip>
+              ? <Tooltip label="ローカルで編集し、反映した本文を表示しています。取り込んだ本文は版の選択から読めます。"><Badge color="piep" variant="light">編集版</Badge></Tooltip>
               : <Tooltip label={`この編集版は v${staleEditBase} の本文をもとにしています。取り込み済みの v${work.currentVersion} は表示されていません。`}>
                   <Badge color="yellow" variant="light">編集版（v{staleEditBase}基準）</Badge>
                 </Tooltip>)}

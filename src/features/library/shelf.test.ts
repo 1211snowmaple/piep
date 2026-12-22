@@ -88,8 +88,8 @@ describe("shelfRequest", () => {
       any_tag: true,
       excluded_tags: ["y"],
       authors: ["A"],
-      //  UTC の日で、終わりの日を含む。
-      date: { field: "published", from: Date.UTC(2026, 0, 1), until: Date.UTC(2026, 1, 1) },
+      // 現地の日で、終わりの日を含む。
+      date: { field: "published", from: new Date(2026, 0, 1).getTime(), until: new Date(2026, 1, 1).getTime() },
     });
   });
 

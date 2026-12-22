@@ -253,11 +253,12 @@ export function summaryText(value: string | null | undefined): string {
     .replace(/<\/(?:p|div|h[1-6]|li|blockquote)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#(?:39|x27);/gi, "'")
+    // 最後に戻す。先に戻すと、文字として書かれた「&lt;」まで記号に変わる。
+    .replace(/&amp;/gi, "&")
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

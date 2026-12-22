@@ -558,6 +558,8 @@ function AppearanceSection({ colorScheme, setColorScheme }: { colorScheme: strin
  */
 function PagingSettings() {
   const [defaultMode, setDefaultMode] = useDefaultPagingMode();
+  // 記録を直に消しても、開いている行には伝わらない。作り直して読み直させる。
+  const [cleared, setCleared] = useState(0);
   return (
     <Stack gap="sm">
       <SegmentedControl
@@ -566,13 +568,14 @@ function PagingSettings() {
         onChange={(value) => {
           setDefaultMode(value as PagingMode);
           PAGING_SCOPES.forEach(({ value: scope }) => window.localStorage.removeItem(`piep.paging-mode.${scope}`));
+          setCleared((count) => count + 1);
         }}
         data={[{ value: "auto", label: "スクロールで自動" }, { value: "pages", label: "ページ番号" }]}
       />
       <Text size="xs" c="dimmed">まとめて変えると、一覧ごとの指定は「全体に合わせる」へ戻ります。</Text>
       <Divider my={4} />
       <Text size="sm" fw={650}>一覧ごとに変える</Text>
-      {PAGING_SCOPES.map((scope) => <ScopedPagingRow key={scope.value} scope={scope} />)}
+      {PAGING_SCOPES.map((scope) => <ScopedPagingRow key={`${scope.value}:${cleared}`} scope={scope} />)}
     </Stack>
   );
 }
@@ -586,6 +589,7 @@ function PagingSettings() {
  */
 function ViewSettings() {
   const [defaultMode, setDefaultMode] = useDefaultViewMode();
+  const [cleared, setCleared] = useState(0);
   return (
     <Stack gap="sm">
       <SegmentedControl
@@ -594,13 +598,14 @@ function ViewSettings() {
         onChange={(value) => {
           setDefaultMode(value as ViewMode);
           VIEW_SCOPES.forEach(({ value: scope }) => window.localStorage.removeItem(`piep.library-view.${scope}`));
+          setCleared((count) => count + 1);
         }}
         data={[{ value: "gallery", label: "表紙で見る" }, { value: "compact", label: "一覧で見る" }]}
       />
       <Text size="xs" c="dimmed">まとめて変えると、一覧ごとの指定は「全体に合わせる」へ戻ります。</Text>
       <Divider my={4} />
       <Text size="sm" fw={650}>一覧ごとに変える</Text>
-      {VIEW_SCOPES.map((scope) => <ScopedViewRow key={scope.value} scope={scope} />)}
+      {VIEW_SCOPES.map((scope) => <ScopedViewRow key={`${scope.value}:${cleared}`} scope={scope} />)}
     </Stack>
   );
 }

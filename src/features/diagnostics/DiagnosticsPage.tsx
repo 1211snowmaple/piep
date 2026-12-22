@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Box, Button, Card, Group, Progress, Text, ThemeIcon } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateShelf } from "@/features/library/shelf";
 import { useAppNavigate } from "@/app/router";
 import { DangerButton } from "@/components/DangerButton";
 import { PageHeader } from "@/components/PageHeader";
@@ -95,10 +96,7 @@ export default function DiagnosticsPage() {
       profileRepairOperationRef.current = null;
       setProfileRepairProgress(null);
       await profileRepairStatus.refetch();
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["library"] }),
-        queryClient.invalidateQueries({ queryKey: ["entity"] }),
-      ]);
+      await invalidateShelf(queryClient);
       notifications.show({
         color: result.canceled ? "gray" : result.remaining ? "yellow" : "green",
         title: result.stoppedReason ? "修復を一時停止しました" : result.canceled ? "プロフィール修復を中止しました" : "プロフィール修復が完了しました",

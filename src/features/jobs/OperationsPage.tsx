@@ -176,7 +176,7 @@ function OperationCard({ job }: { job: OperationJob }) {
           </Box>
         )}
         {job.logs.length > 0 && (
-          <Accordion variant="contained">
+          <Accordion variant="contained" keepMounted={false}>
             <Accordion.Item value="logs">
               <Accordion.Control>ログ {job.logs.length}件</Accordion.Control>
               <Accordion.Panel>

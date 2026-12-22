@@ -1228,8 +1228,13 @@ export default function LibraryPage() {
             sortOrder: "asc",
           };
           // 作品の ID で積む（書き出しは棚から読む）。
-          const result = await searchShelf(params);
-          ids.push(...result.items.map((item) => item.id));
+          // 多作の作者は一度の上限に収まらないので、続きがなくなるまで引く。
+          let cursor: string | null = null;
+          do {
+            const result = await searchShelf({ ...params, cursor });
+            ids.push(...result.items.map((item) => item.id));
+            cursor = result.items.length ? result.nextCursor : null;
+          } while (cursor);
         }
         const unique = [...new Set(ids)];
         addToEpubQueue(unique);

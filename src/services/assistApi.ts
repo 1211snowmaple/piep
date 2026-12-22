@@ -221,13 +221,15 @@ export function validateAssistSettings(settings: AssistSettings): string | null 
 }
 
 export function validateTagCriteria(text: string): string | null {
-  if (text.length > 12_000) return "タグの判定条件は合計12000文字以内にしてください";
+  // 送り先の検査と同じく、文字の数で数える。
+  const characters = (value: string) => Array.from(value).length;
+  if (characters(text) > 12_000) return "タグの判定条件は合計12000文字以内にしてください";
   const seen = new Set<string>();
   for (const line of text.split(/\r?\n/).filter((line) => line.trim())) {
     const separator = line.search(/[：:]/);
     if (separator < 1 || !line.slice(separator + 1).trim()) return "タグの判定条件は「タグ名：条件」を一行ずつ入力してください";
     const tag = line.slice(0, separator).trim();
-    if (!tag || tag.length > 128 || line.slice(separator + 1).trim().length > 512) return "タグ名は128文字、判定条件は一行512文字以内にしてください";
+    if (!tag || characters(tag) > 128 || characters(line.slice(separator + 1).trim()) > 512) return "タグ名は128文字、判定条件は一行512文字以内にしてください";
     if (seen.has(tag)) return `「${tag}」の判定条件が重複しています`;
     seen.add(tag);
   }

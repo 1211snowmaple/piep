@@ -747,7 +747,7 @@ function JobHistoryPanel({ jobs, activeJobId, finishedCount, clearingAll, cleari
           <Text size="xs" c="dimmed">選ぶと、その回の結果を開きます</Text>
         </Box>
         {finishedCount > 0 && (
-          <Button size="xs" variant="default" color="gray" leftSection={<Icons.delete size={IconSize.menu} />} loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finishedCount)}件を消す</Button>
+          <DangerButton size="xs" leftSection={<Icons.delete size={IconSize.menu} />} loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finishedCount)}件を消す</DangerButton>
         )}
       </Group>
       <Divider />

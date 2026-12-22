@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Group, Loader, Modal, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -57,14 +57,18 @@ export function CollectionRenameModal({
   });
   const { engine } = useAssist("collection_naming");
 
+  // 開いた瞬間の値から始める。開いている間に棚を読み直しても、書きかけを戻さない。
+  const latest = useRef(collection);
+  latest.current = collection;
   useEffect(() => {
     if (!opened) return;
+    const collection = latest.current;
     setName(collection.name);
     setDescription(collection.description ?? "");
     setSource(collection.nameSource);
     setModelOption(null);
     setModelSubtitle(null);
-  }, [collection.description, collection.name, collection.nameSource, opened]);
+  }, [collection.id, opened]);
 
   const askModel = useMutation({
     mutationFn: () => {

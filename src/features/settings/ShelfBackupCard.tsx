@@ -140,10 +140,10 @@ export function ShelfBackupCard({ runtime, busy }: { runtime: boolean; busy: boo
           <Text size="sm" c="dimmed">棚そのものをフォルダー一つに写し、作ったときに中身をすべて検査します。復元は、検査を通った写しを予約し、次に起動したときに棚を入れ替えます。今の棚は消さずに隣へ退けます。作者・シリーズのアーカイブを選んだときは、入れ替えずに、棚に無い作品だけを足します。</Text>
         </Box>
         {pending && (
-          <Alert color="blue" title="復元を予約しています">
+          <Alert color="piep" title="復元を予約しています">
             <Text size="sm">次に起動したとき、この写しで棚を入れ替えます。</Text>
             <Code block mt={6}>{pending.backup}</Code>
-            <Button mt="sm" size="xs" variant="default" loading={cancel.isPending} onClick={() => cancel.mutate()}>予約を取り消す</Button>
+            <DangerButton mt="sm" size="xs" loading={cancel.isPending} onClick={() => cancel.mutate()}>予約を取り消す</DangerButton>
           </Alert>
         )}
         {!pending && last && (last.error

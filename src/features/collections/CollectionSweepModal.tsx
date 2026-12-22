@@ -28,6 +28,8 @@ export function CollectionSweepModal({ opened, onClose }: { opened: boolean; onC
   });
 
   const close = () => {
+    // 採用や名前の案を待つ間に閉じると、その候補ごと捨ててしまう。
+    if (reviewBusy) return;
     onClose();
     if (!runtime) return;
     // 閉じる操作を待たせない。消え終わってから一覧を組み直す。
@@ -36,10 +38,10 @@ export function CollectionSweepModal({ opened, onClose }: { opened: boolean; onC
       .catch(() => undefined);
   };
 
-  return <Modal opened={opened} onClose={close} title="まとまりを探す" size="min(1040px, calc(100vw - 64px))" xOffset={12} yOffset={16} keepMounted closeButtonProps={{ "aria-label": "まとまりを探すを閉じる" }} classNames={{ content: "discovery-modal", body: "discovery-modal__body", header: "discovery-modal__header" }}>
+  return <Modal opened={opened} onClose={close} title="まとまりを探す" size="min(1040px, calc(100vw - 64px))" xOffset={12} yOffset={16} keepMounted closeButtonProps={{ "aria-label": "まとまりを探すを閉じる", disabled: reviewBusy }} classNames={{ content: "discovery-modal", body: "discovery-modal__body", header: "discovery-modal__header" }}>
     <Group className="discovery-toolbar" justify="space-between" align="center" gap="sm"><Text size="sm" c="dimmed">作品を見比べて、読む順を決めてからコレクションに。</Text><Button variant={(pending.data?.length ?? 0) > 0 ? "default" : "filled"} size="sm" leftSection={<Icons.search size={IconSize.menu} />} loading={sweep.isPending} disabled={reviewBusy} onClick={() => sweep.mutate()}>{(pending.data?.length ?? 0) > 0 ? "棚を探し直す" : "棚から探す"}</Button></Group>
     {sweep.error && <Alert color="red" title="棚を調べられません">{errorMessage(sweep.error)}</Alert>}
     <SuggestionInbox sweeping={sweep.isPending} savedSearchIdeas={savedSearchIdeas} note={note} onBusyChange={setReviewBusy} />
-    <div className="discovery-modal__footnote"><Text size="xs" c="dimmed">閉じると、確認しなかった候補は捨てます。次に開いたときはまた探せます。</Text><Button variant="subtle" color="gray" size="compact-sm" onClick={close}>閉じる</Button></div>
+    <div className="discovery-modal__footnote"><Text size="xs" c="dimmed">閉じると、確認しなかった候補は捨てます。次に開いたときはまた探せます。</Text><Button variant="subtle" color="gray" size="compact-sm" disabled={reviewBusy} onClick={close}>閉じる</Button></div>
   </Modal>;
 }

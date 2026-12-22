@@ -359,7 +359,8 @@ export function shelfRenderPdfPage(work: string, file: string, page: number, wid
 
 /** 画像・添付の一覧で、紙面を開ける添付（PDF）か。 */
 export function isShelfPdf(item: ShelfMedia): item is ShelfMedia & { file: string } {
-  return item.kind === "file" && item.file !== null && /\.pdf$/i.test(item.name ?? "");
+  return item.kind === "file" && item.file !== null
+    && (item.mime_type === "application/pdf" || /\.pdf$/i.test(item.name ?? ""));
 }
 
 interface ShelfRevisionSnapshot {

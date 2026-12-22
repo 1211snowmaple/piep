@@ -273,7 +273,7 @@ export function AssistSection() {
             <div>
               <Text fw={650}>1. この端末で動いているモデルを探す</Text>
               <Text size="sm" c="dimmed">
-                LM Studio・Ollama・llama.cpp・Strata などが動いていれば見つかります。
+                LM Studio・Ollama・llama.cpp などが動いていれば見つかります。
               </Text>
             </div>
             <Button

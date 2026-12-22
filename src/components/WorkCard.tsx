@@ -172,6 +172,15 @@ const MATCH_FIELD_LABELS: Record<string, string> = {
   metadata: "作品情報",
 };
 
+/** どう当たったか。文字どおりの一致は言わなくても分かるので書かない。 */
+const MATCH_TYPE_LABELS: Record<string, string> = {
+  reading: "読みで一致",
+  romaji: "ローマ字で一致",
+  synonym: "同義語",
+  ngram: "部分一致",
+  fuzzy: "近い表記",
+};
+
 function SearchMatchReason({ work }: { work: ShelfEntry }) {
   const navigate = useAppNavigate();
   const fields = (work.matchFields ?? []).slice(0, 3);
@@ -182,7 +191,7 @@ function SearchMatchReason({ work }: { work: ShelfEntry }) {
     .slice(0, 5)
     .map((reason) => reason.matchType === "semantic"
       ? `${MATCH_FIELD_LABELS[reason.field] ?? reason.field}: 作品単位で意味が近い候補`
-      : `${MATCH_FIELD_LABELS[reason.field] ?? reason.field}: ${reason.term}（${reason.matchType}）`)
+      : `${MATCH_FIELD_LABELS[reason.field] ?? reason.field}: ${reason.term}${MATCH_TYPE_LABELS[reason.matchType] ? `（${MATCH_TYPE_LABELS[reason.matchType]}）` : ""}`)
     .join("\n");
   const historyDetails = historicalVersion === null
     ? ""

@@ -54,6 +54,7 @@ import {
   saveTemplateSettings,
 } from "@/services/epubApi";
 import type { ShelfEntry } from "@/types/library";
+import { templateNameProblem } from "@/features/epub/exportSettings";
 import { searchShelf, shelfEntriesByIds } from "@/features/library/shelf";
 import { shelfRouteWorkId } from "@/services/shelfApi";
 import type {
@@ -260,7 +261,7 @@ function TemplateList({ templates, selected, onSelect, nativeActions, onChanged,
 }
 
 function RenameForm({ current, onSubmit }: { current: string; onSubmit: (next: string) => void }) {
-  const form = useForm({ initialValues: { name: current }, validate: { name: (value) => (/^[a-zA-Z0-9_-]+$/.test(value) ? null : "英数字、_、-だけを使用してください") } });
+  const form = useForm({ initialValues: { name: current }, validate: { name: templateNameProblem } });
   return (
     <form onSubmit={form.onSubmit(({ name }) => onSubmit(name))}>
       <Stack><TextInput label="テンプレート名" {...form.getInputProps("name")} /><ActionRow><Button variant="default" onClick={() => modals.closeAll()}>キャンセル</Button><Button type="submit">変更する</Button></ActionRow></Stack>
@@ -277,7 +278,7 @@ function NewTemplateModal({ opened, onClose, templates, pending, onCreate }: {
 }) {
   const form = useForm({
     initialValues: { name: "", base: "default" },
-    validate: { name: (value) => (/^[a-zA-Z0-9_-]+$/.test(value) ? null : "英数字、_、-だけを使用してください") },
+    validate: { name: templateNameProblem },
   });
   return (
     <Modal opened={opened} onClose={onClose} title="テンプレートを作る">

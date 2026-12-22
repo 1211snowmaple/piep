@@ -17,22 +17,15 @@ type ResolvedLink =
   | { kind: "path"; path: string }
   | null;
 
-/**
- * 棚で引く。作品は棚の ID、作者・シリーズは同じ画面の住所。手元に無いか、引けなければ null
- * （外のアドレスのままで用は足りるので、誤りとしては出さない）。
- */
+/** 棚で引く。作品は棚の ID、作者・シリーズは同じ画面の住所。手元に無ければ null。 */
 async function resolveTarget(target: ContentLinkTarget): Promise<ResolvedLink> {
-  try {
-    if (target.kind === "work") {
-      const found = await shelfFindWork(target.source, target.sourceId);
-      return found ? { kind: "work", workId: found.id, title: found.title } : null;
-    }
-    const head = await shelfEntity(target.kind, target.source, target.sourceKey);
-    const route = target.kind === "person" ? "people" : "series";
-    return head ? { kind: "path", path: `/${route}/${encodeURIComponent(target.source)}/${encodeURIComponent(target.sourceKey)}` } : null;
-  } catch {
-    return null;
+  if (target.kind === "work") {
+    const found = await shelfFindWork(target.source, target.sourceId);
+    return found ? { kind: "work", workId: found.id, title: found.title } : null;
   }
+  const head = await shelfEntity(target.kind, target.source, target.sourceKey);
+  const route = target.kind === "person" ? "people" : "series";
+  return head ? { kind: "path", path: `/${route}/${encodeURIComponent(target.source)}/${encodeURIComponent(target.sourceKey)}` } : null;
 }
 
 function contentLinkKey(target: ContentLinkTarget): string {
@@ -51,14 +44,22 @@ function contentLinkKey(target: ContentLinkTarget): string {
 const RESOLVE_TTL_MS = 120_000;
 const resolveCache = new Map<string, { at: number; value: Promise<ResolvedLink> }>();
 
+/** 棚の中身が変わったら忘れる。いま保存した作品が、外のリンクのまま残らないように。 */
+export function forgetLibraryLinks(): void {
+  resolveCache.clear();
+}
+
 function cachedResolve(target: ContentLinkTarget): Promise<ResolvedLink> {
   const key = contentLinkKey(target);
   const hit = resolveCache.get(key);
   if (hit && Date.now() - hit.at < RESOLVE_TTL_MS) return hit.value;
-  const value = resolveTarget(target);
+  // 引けなかったものは憶えておかない。次に開いたときにもう一度試す。外のアドレスの
+  // ままで用は足りるので、誤りとしては出さない。
+  const value = resolveTarget(target).catch(() => {
+    if (resolveCache.get(key)?.value === value) resolveCache.delete(key);
+    return null;
+  });
   resolveCache.set(key, { at: Date.now(), value });
-  // 引けなかったものは憶えておかない。次に開いたときにもう一度試す。
-  void value.catch(() => resolveCache.delete(key));
   return value;
 }
 

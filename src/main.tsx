@@ -43,4 +43,4 @@ waitForLibrary().then(() => {
       </MantineProvider>
     </React.StrictMode>,
   );
-}, showStartupFailure);
+}).catch(showStartupFailure);
