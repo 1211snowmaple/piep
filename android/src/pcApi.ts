@@ -154,7 +154,6 @@ export interface PcMetadata {
   series: PcSeriesMembership[];
   /** 古い順。 */
   versions: PcVersion[];
-  /** 編集の印（`edit:{UUID}`）。編集がなければ null。 */
 }
 
 type PcPerson = MobilePerson;

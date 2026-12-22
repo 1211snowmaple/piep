@@ -47,8 +47,14 @@ pub fn run() {
             let covers = pc_client::cover_protocol::CoverCacheState::new(
                 app.path().app_cache_dir()?.join("covers"),
             );
-            covers.trim();
             app.manage(covers);
+            // 溜まった画像を数えるのは重い。窓を待たせず、使う側は索引の鍵で待つ。
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                handle
+                    .state::<pc_client::cover_protocol::CoverCacheState>()
+                    .trim();
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -29,7 +29,7 @@ if (-not $Unsigned -and -not $hasKeystore) {
 if ($Unsigned -and $hasKeystore) { throw '-Unsigned では keystore.properties を置かないでください' }
 if ($env:PIEP_ANDROID_TEST_UPDATE_SOURCE) { throw '試験用の更新先が設定されたまま配布物を作ろうとしています' }
 
-$env:RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=/build"
+$env:RUSTFLAGS = "$env:RUSTFLAGS --remap-path-prefix=$env:USERPROFILE=/build".Trim()
 npm ci
 if ($LASTEXITCODE -ne 0) { throw 'npm ci に失敗しました' }
 node node_modules/@tauri-apps/cli/tauri.js android build --apk --target aarch64 --ci

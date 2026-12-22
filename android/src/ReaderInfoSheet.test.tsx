@@ -35,7 +35,7 @@ it("最新版に表紙がなくても、作品情報は選んだ版の写しの�
   const sheet = (work: PcMetadata["work"], versions: PcMetadata["versions"]) => <ReaderInfoSheet
     work={work} versions={versions} selectedVersion={1} latestEdited={false} tab="info"
     isEdited={false} offline={false} offlineAuthorCover={false} outline={[]} collections={[]}
-    currentPage={0} pageCount={1} progress={0} saving={false} saveMessage={null}
+    currentPage={0} pageCount={1} progress={0} saving={false} saveMessage={null} saved={false}
     onVersion={vi.fn()} onTabChange={vi.fn()} onClose={vi.fn()} onSave={vi.fn()} onOutline={vi.fn()}
   />;
   const view = render(sheet({ ...metadata.work, hasCover: true }, []));

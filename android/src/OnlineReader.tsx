@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { followContentLink } from "./contentLinks";
 import { useAppNavigation } from "./appHistory";
 import { useReaderSelection } from "./readerSelection";
-import { readerMetadataForVersion, readerVersions } from "./readerVersion";
+import { readerMetadataForVersion } from "./readerVersion";
 import { Icons } from "./icons";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { ContinuousDocument, type ContinuousTarget, type LivePosition, type LoadedSection } from "./ContinuousDocument";
@@ -78,6 +78,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [outline, setOutline] = useState<PcOutlineEntry[]>([]);
   const [offlineGeneration, setOfflineGeneration] = useState<string | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -437,7 +438,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const save = async () => {
     setSaving(true);
     setSaveMessage(null);
-    try { await saveOfflineWork(work.id); onSaved?.(); setSaveMessage("端末に保存しました"); }
+    setSaved(false);
+    try { await saveOfflineWork(work.id); onSaved?.(); setSaved(true); setSaveMessage("端末に保存しました"); }
     catch (error) { setSaveMessage(pcErrorMessage(error)); }
     finally { setSaving(false); }
   };
@@ -956,6 +958,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         <div className="reader-sheet-body">{typeTab === "type" ? <ReaderTypeControls value={type} onChange={changeType} /> : <ReaderBehaviorControls value={behavior} onChange={changeBehavior} />}</div>
       </aside>
     </div>}
-    {infoOpen && <ReaderInfoSheet versions={sourceMetadata ? readerVersions(sourceMetadata) : []} selectedVersion={selectedVersion} latestEdited={sourceMetadata?.work.edited ?? false} onVersion={(version) => navigation.replace({ reader: { kind: "online", work, ...(version === null ? {} : { version }) } })} tab={infoTab} onTabChange={setInfoTab} onClose={() => setInfoOpen(false)} work={readingWork} isEdited={detailWork?.edited ?? false} offline={offline} offlineAuthorCover={offlineAuthorCover} snapshotGeneration={snapshotGeneration} outline={outline} currentPage={pageIndex} pageCount={pageCount} progress={progress} collections={collections} saving={saving} saveMessage={saveMessage} onSave={() => void save()} onOutline={jumpToOutline} />}
+    {infoOpen && <ReaderInfoSheet versions={sourceMetadata?.versions ?? []} selectedVersion={selectedVersion} latestEdited={sourceMetadata?.work.edited ?? false} onVersion={(version) => navigation.replace({ reader: { kind: "online", work, ...(version === null ? {} : { version }) } })} tab={infoTab} onTabChange={setInfoTab} onClose={() => setInfoOpen(false)} work={readingWork} isEdited={detailWork?.edited ?? false} offline={offline} offlineAuthorCover={offlineAuthorCover} snapshotGeneration={snapshotGeneration} outline={outline} currentPage={pageIndex} pageCount={pageCount} progress={progress} collections={collections} saving={saving} saveMessage={saveMessage} saved={saved} onSave={() => void save()} onOutline={jumpToOutline} />}
   </div>;
 }

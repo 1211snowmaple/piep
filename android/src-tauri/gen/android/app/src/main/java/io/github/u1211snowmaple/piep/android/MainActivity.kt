@@ -6,7 +6,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
-import android.view.WindowManager
 import android.webkit.WebView
 import android.webkit.JavascriptInterface
 import androidx.activity.OnBackPressedCallback
@@ -74,19 +73,12 @@ class MainActivity : TauriActivity() {
         return "started"
       }
     }, "piepAndroidUpdate")
-    // 読書画面だけが使う。音量キーのページ送りと、自動スクロール中に画面を消さない指定。
+    // 読書画面だけが使う。音量キーのページ送り。
     readerWebView = webView
     webView.addJavascriptInterface(object {
       @JavascriptInterface
       fun setVolumeKeys(enabled: Boolean) {
         volumeKeysTurnPages = enabled
-      }
-      @JavascriptInterface
-      fun setKeepScreenOn(enabled: Boolean) {
-        runOnUiThread {
-          if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-          else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
       }
     }, "piepAndroidReader")
     // WebView M138 以下では IME が visualViewport に反映されないため、

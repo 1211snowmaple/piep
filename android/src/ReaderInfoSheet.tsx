@@ -11,7 +11,7 @@ import { plainText, progressLabel, readingPercent } from "./workText";
 
 export type InfoTab = "outline" | "info";
 
-export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVersion, tab, onTabChange, onClose, work, isEdited, offline, offlineAuthorCover, snapshotGeneration, outline, currentPage, pageCount, progress, collections, saving, saveMessage, onSave, onOutline }: {
+export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVersion, tab, onTabChange, onClose, work, isEdited, offline, offlineAuthorCover, snapshotGeneration, outline, currentPage, pageCount, progress, collections, saving, saveMessage, saved, onSave, onOutline }: {
   versions: PcMetadata["versions"];
   selectedVersion: number | null;
   latestEdited: boolean;
@@ -31,6 +31,8 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   collections: PcCollection[] | null;
   saving: boolean;
   saveMessage: string | null;
+  /** 端末への保存が済んだ。知らせの文を閉じても残る。 */
+  saved: boolean;
   onSave: () => void;
   onOutline: (entry: PcOutlineEntry) => void;
 }) {
@@ -107,12 +109,12 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
             {(descriptionLong || descriptionOpen) && <button type="button" className="reader-more" onClick={() => setDescriptionOpen((open) => !open)} aria-expanded={descriptionOpen}>{descriptionOpen ? "たたむ" : "すべて表示"}</button>}
           </section>}
           {collections && collections.length > 0 && <section className="reader-info-section"><h3>コレクション</h3><div className="reader-info-collections">{collections.map((collection) => <span key={collection.id}>{collection.name}</span>)}</div></section>}
-          {saveMessage && saveMessage !== "端末に保存しました" && <p className="reader-info-status" role="status">{saveMessage}</p>}
+          {saveMessage && !saved && <p className="reader-info-status" role="status">{saveMessage}</p>}
         </>}
       </div>
       {/* 保存は読むボタンと同じく、面のいちばん下に横いっぱいで置く。 */}
       {activeTab === "info" && !offline && <footer className="reader-info-footer">
-        {saveMessage === "端末に保存しました"
+        {saved
           ? <span className="reader-info-save" data-done="true" role="status"><Icons.confirm aria-hidden="true" />端末に保存しました</span>
           : <button type="button" className="reader-info-save" data-busy={saving || undefined} disabled={saving} onClick={onSave}>{saving ? <Icons.busy aria-hidden="true" /> : <Icons.saveOffline aria-hidden="true" />}{saving ? "保存しています…" : selectedVersion !== null ? "最新版を端末に保存" : "端末に保存"}</button>}
       </footer>}
