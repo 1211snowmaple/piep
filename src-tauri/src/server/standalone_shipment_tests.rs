@@ -208,6 +208,165 @@ fn requests_and_replaces_damaged_chunks_during_a_second_send() {
     ));
 }
 
+/// 配っている棚の実体は、ふだんは台帳の記録と長さだけを照らし、中身は送信ごとに一部を読む。
+#[test]
+fn served_chunks_are_reread_in_slices_and_truncation_is_always_found() {
+    let temp = TestRoot::created("shipment-slices");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&desktop, "1", "配っている本文");
+    ship(&ShelfShipments::new(paths.clone(), None), &desktop, &temp.0);
+    apply_pending(&paths);
+    let config = load_config(&paths).unwrap().shelf.unwrap();
+    let served_root = config.root(&paths).unwrap();
+    let served = Arc::new(Library::open(&served_root).unwrap());
+    let objects = desktop.ship_snapshot(&temp.0.join("next.db")).unwrap();
+    let chunk = &objects[0];
+    let name = chunk.id.to_string();
+    let file = served_root
+        .join("objects/v1")
+        .join(&name[..2])
+        .join(format!("{name}.obj"));
+    // 長さを変えずに、中身の最後の 1 バイトだけを化けさせる。
+    let mut bytes = fs::read(&file).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&file, &bytes).unwrap();
+
+    let receiver = ShelfShipments::new(paths.clone(), Some(served));
+    let wire = [WireChunk {
+        id: name.clone(),
+        length: chunk.length,
+    }];
+    let needed_in = |slice: u8| {
+        let mut id = *uuid::Uuid::now_v7().as_bytes();
+        id[15] = slice;
+        let id = uuid::Uuid::from_bytes(id).to_string();
+        fs::create_dir_all(incoming(&paths).join(&id).join("objects")).unwrap();
+        fs::write(
+            incoming(&paths).join(CURRENT),
+            serde_json::to_vec(&Current {
+                id: id.clone(),
+                library_id: desktop.id,
+            })
+            .unwrap(),
+        )
+        .unwrap();
+        receiver.needed(&id, &wire).unwrap()
+    };
+    let slice = chunk.id.0[0] % RECHECK_SLICES;
+    assert_eq!(needed_in(slice), std::slice::from_ref(&name));
+    let other = (slice + 1) % RECHECK_SLICES;
+    assert!(needed_in(other).is_empty());
+
+    bytes.pop();
+    fs::write(&file, &bytes).unwrap();
+    assert_eq!(needed_in(other), std::slice::from_ref(&name));
+    fs::remove_file(&file).unwrap();
+    assert_eq!(needed_in(other), [name]);
+}
+
+/// 棚全体の写しを配っているサーバーへ、変更の少ない台帳を送り直す時間を測る。写しの実体は
+/// 書き換えず、同じボリュームに作るサーバーの置き場からハードリンクで共有する。
+#[test]
+#[ignore = "再送の照合と組み立てを測る（PIEP_RESEND_PROBE に棚の写し、PIEP_SHIP_SERVER に同じボリュームの置き場を指定し --ignored --nocapture で実行）"]
+fn probe_resending_a_whole_shelf() {
+    use std::time::Instant;
+
+    /// 段階ごとの時間は、棚の側の記録で見る。
+    struct Print;
+    impl log::Log for Print {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            println!("  {}", record.args());
+        }
+        fn flush(&self) {}
+    }
+
+    /// 直す前の手順は遅いので、この数に 1 つを抜き出して測る。
+    const SAMPLE: usize = 400;
+    let Some(probe) = std::env::var_os("PIEP_RESEND_PROBE").map(PathBuf::from) else {
+        return;
+    };
+    if log::set_logger(&Print).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+    let root = PathBuf::from(std::env::var_os("PIEP_SHIP_SERVER").unwrap()).join(format!(
+        "r{}",
+        &uuid::Uuid::now_v7().simple().to_string()[24..]
+    ));
+    let paths = paths_with_config(&root);
+    let served = Arc::new(Library::open(&probe).unwrap());
+    let library_id = served.id;
+    let database_path = root.join("next.db");
+    let started = Instant::now();
+    let objects = served.ship_snapshot(&database_path).unwrap();
+    println!("snapshot={:?} chunks={}", started.elapsed(), objects.len());
+    let database = ObjectStore::plan(fs::File::open(&database_path).unwrap()).unwrap();
+
+    let sample: Vec<&FileChunk> = objects.iter().step_by(SAMPLE).collect();
+    let started = Instant::now();
+    for chunk in &sample {
+        assert!(matches!(
+            served.objects.inspect_chunk(chunk).unwrap(),
+            ChunkState::Verified
+        ));
+    }
+    println!(
+        "old needed: sample={} {:?}",
+        sample.len(),
+        started.elapsed()
+    );
+    let old = ObjectStore::open(&root.join("old")).unwrap();
+    let started = Instant::now();
+    for chunk in &sample {
+        old.adopt_chunk(&served.objects, chunk).unwrap();
+    }
+    println!("old link: sample={} {:?}", sample.len(), started.elapsed());
+
+    let receiver = ShelfShipments::new(paths.clone(), Some(served));
+    let id = receiver.open(library_id).unwrap().shipment_id;
+    let wires: Vec<WireChunk> = objects
+        .iter()
+        .chain(&database.chunks)
+        .map(|chunk| WireChunk {
+            id: chunk.id.to_string(),
+            length: chunk.length,
+        })
+        .collect();
+    let started = Instant::now();
+    let mut needed = Vec::new();
+    for batch in wires.chunks(MAX_QUERY_CHUNKS) {
+        needed.extend(receiver.needed(&id, batch).unwrap());
+    }
+    println!("new needed: {:?} asked={}", started.elapsed(), needed.len());
+    let outgoing = ObjectStore::open(&root.join("outgoing")).unwrap();
+    outgoing.put_path(&database_path).unwrap();
+    for wire in wires.iter().filter(|wire| needed.contains(&wire.id)) {
+        let mut encoded = Vec::new();
+        outgoing
+            .export_chunk(&wire.parse().unwrap(), &mut encoded)
+            .unwrap();
+        receiver.put_chunk(&id, wire, &encoded).unwrap();
+    }
+    let started = Instant::now();
+    receiver.commit(&id, &database).unwrap();
+    println!("commit accepted: {:?}", started.elapsed());
+    while receiver.status().state == "assembling" {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    println!("assembled: {:?} {:?}", started.elapsed(), receiver.status());
+    assert_eq!(receiver.status().state, "ready");
+    drop(receiver);
+    let started = Instant::now();
+    apply_pending(&paths);
+    println!("published: {:?}", started.elapsed());
+    let started = Instant::now();
+    fs::remove_dir_all(&root).unwrap();
+    println!("removed one generation: {:?}", started.elapsed());
+}
+
 fn paths_with_config(root: &Path) -> ServerPaths {
     let paths = ServerPaths::new(&root.join("server")).unwrap();
     fs::create_dir_all(paths.state()).unwrap();
@@ -413,12 +572,16 @@ fn a_shipped_shelf_is_served_after_restart_and_keeps_what_the_phone_wrote_on_the
     drop(third);
     drop(served);
     apply_pending(&paths);
-    let names: Vec<String> = fs::read_dir(generations(&paths))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(names.len(), 2);
-    assert!(!names.contains(&first_generation.get().to_string()));
+    // 片付けは配り始めを待たせずに別のスレッドで進む。
+    let first_root = generations(&paths).join(first_generation.get().to_string());
+    for _ in 0..200 {
+        if !first_root.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(!first_root.exists());
+    assert_eq!(fs::read_dir(generations(&paths)).unwrap().count(), 2);
     let restarted = ShelfShipments::new(paths.clone(), None);
     assert_eq!(restarted.result(&first_id).unwrap().state, first_result);
     // 台帳の部分は、最後に組んだ台帳のもの（小さな台帳なので一つ）だけが残る。
@@ -1035,6 +1198,11 @@ async fn restart_waits_for_search_to_release_the_previous_generation() {
     release.send(()).unwrap();
     let (_, _, shelf, serving) = restarting.await;
     assert!(shelf.is_some());
+    // 開いたままだった前の棚の索引を、新しい棚が引き継ぐ。
+    assert!(!generation_path(&paths, previous)
+        .unwrap()
+        .join("derived/search-index")
+        .exists());
     assert_eq!(
         load_config(&paths).unwrap().shelf.unwrap().generation,
         Some(next)

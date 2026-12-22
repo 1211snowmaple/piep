@@ -164,6 +164,52 @@ fn the_index_follows_saves_tags_and_removals_and_rebuilds_when_lost() {
 }
 
 #[test]
+fn a_new_copy_of_the_shelf_takes_over_the_index_and_rebuilds_only_what_changed() {
+    let temp = |name: &str| {
+        Temp(std::env::temp_dir().join(format!("piep-search-{name}-{}", LibraryId::now_v7())))
+    };
+    let (desktop, old, new) = (temp("desktop"), temp("old"), temp("new"));
+    let mut quiet = |_: usize, _: usize| {};
+    let source = Library::create(&desktop.0).unwrap();
+    let kept = source
+        .capture(capture("1", "一", "林檎の話を書く", 1_000))
+        .unwrap()
+        .entity_id;
+    let revised = source
+        .capture(capture("2", "二", "蜜柑の話を書く", 2_000))
+        .unwrap()
+        .entity_id;
+    // 送り手の索引の記録は、台帳と一緒に写しへ届く。写しの索引とは鍵も世代も違う。
+    source.sync_search_index(&mut quiet).unwrap();
+    source.backup(&old.0).unwrap();
+    let previous = Library::open(&old.0).unwrap();
+    assert!(previous.sync_search_index(&mut quiet).unwrap().reset);
+
+    source
+        .capture(capture("2", "二", "檸檬の話を書く", 3_000))
+        .unwrap();
+    source.sync_search_index(&mut quiet).unwrap();
+    source.backup(&new.0).unwrap();
+    let library = Library::open(&new.0).unwrap();
+    assert!(library.take_search_index(&previous).unwrap());
+    let report = library.sync_search_index(&mut quiet).unwrap();
+    assert!(!report.reset && !report.history.reset);
+    assert_eq!((report.indexed, report.history.indexed), (1, 1));
+    assert_eq!(found(&library, "林檎"), vec![kept]);
+    assert_eq!(found(&library, "檸檬"), vec![revised]);
+    assert!(found(&library, "蜜柑").is_empty());
+
+    // 渡したあとの写しに索引は無い。二度目は何も移さず、受け取った索引を残す。
+    assert!(!library.take_search_index(&previous).unwrap());
+    assert_eq!(
+        library.sync_search_index(&mut quiet).unwrap(),
+        SearchIndexReport::default()
+    );
+    assert!(previous.sync_search_index(&mut quiet).unwrap().reset);
+    assert_eq!(found(&previous, "蜜柑"), vec![revised]);
+}
+
+#[test]
 fn a_corrupt_index_invalidates_its_generation_and_rebuilds() {
     for (open_before_sync, remove_meta) in [(true, false), (false, false), (false, true)] {
         let temp =

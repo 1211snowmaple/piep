@@ -36,6 +36,8 @@ const RESULTS: &str = "shelf-shipment-results";
 const DATABASE: &str = "library.db";
 /// 一度に問い合わせる実体の数の上限。
 pub const MAX_QUERY_CHUNKS: usize = 4096;
+/// 配っている棚の実体のうち、一度の送信で中身まで読み直す割合（この数分の 1）。
+const RECHECK_SLICES: u8 = 64;
 /// 台帳の写しの大きさの上限。
 const MAX_DATABASE_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
@@ -198,6 +200,15 @@ impl WireChunk {
 
 type Restart = Arc<dyn Fn() + Send + Sync>;
 
+/// 送信を受け始めた時点で手元にある実体。フォルダーの一覧から一度に求め、送り手に聞かれるたびに
+/// 一つずつ探さない。
+struct Held {
+    /// 受け取ったものと、前に受け取った台帳の部分。受け取るたびに足す。
+    received: Mutex<HashSet<Fingerprint>>,
+    /// 配っている棚の、長さが台帳の記録と合う実体。
+    intact: HashSet<Fingerprint>,
+}
+
 pub struct ShelfShipments {
     paths: ServerPaths,
     /// いま配っている棚（実体を共有し、送らずに済ませる）。
@@ -206,6 +217,8 @@ pub struct ShelfShipments {
     write: Arc<Mutex<()>>,
     status: Arc<Mutex<ShipmentStatus>>,
     last_receive_activity: Mutex<Option<Instant>>,
+    /// 受け取っている送信の間に使い回す、手元の実体の一覧。
+    held: Mutex<Option<(String, Arc<Held>)>>,
     restart: OnceLock<Restart>,
 }
 
@@ -215,6 +228,12 @@ fn incoming(paths: &ServerPaths) -> PathBuf {
 
 fn database_parts(paths: &ServerPaths) -> Result<ObjectStore, ShipError> {
     Ok(ObjectStore::open(&paths.root.join(DATABASE_PARTS))?)
+}
+
+/// この送信で中身まで読み直す実体の組。送信 ID（UUID v7）の末尾の乱数で選ぶので、続きから
+/// 受けるときも同じ組になる。
+fn recheck_slice(id: &str) -> u8 {
+    uuid::Uuid::parse_str(id).map_or(0, |id| id.as_bytes()[15] % RECHECK_SLICES)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -285,6 +304,7 @@ impl ShelfShipments {
             write: Arc::new(Mutex::new(())),
             status: Arc::new(Mutex::new(status)),
             last_receive_activity: Mutex::new(None),
+            held: Mutex::new(None),
             restart: OnceLock::new(),
         }
     }
@@ -479,7 +499,35 @@ impl ShelfShipments {
         })
     }
 
+    fn held(&self, id: &str, stores: &[&ObjectStore]) -> Result<Arc<Held>, ShipError> {
+        let mut cached = self
+            .held
+            .lock()
+            .map_err(|_| ShipError::Internal("手元の実体を調べられません".into()))?;
+        if let Some((_, held)) = cached.as_ref().filter(|(cached, _)| cached == id) {
+            return Ok(Arc::clone(held));
+        }
+        let mut received = HashSet::new();
+        for store in stores {
+            received.extend(store.stored_sizes()?.into_keys());
+        }
+        let held = Arc::new(Held {
+            received: Mutex::new(received),
+            intact: match &self.served {
+                Some(served) => served.intact_objects()?,
+                None => HashSet::new(),
+            },
+        });
+        *cached = Some((id.to_owned(), Arc::clone(&held)));
+        Ok(held)
+    }
+
     /// 使い回せる実体を検査し、無いものと壊れていたものを送り手に頼む。
+    ///
+    /// 配っている棚の実体は、置くときに中身を検証してあり、その後は変わらない。送信のたびに棚全体を
+    /// 開いて展開すると 1 作品の変更でも数十分かかるので、ふだんはフォルダーの一覧の長さを台帳の
+    /// 記録と照らし、送信ごとに選んだ一部と記録に合わないものだけ中身まで読む。受け取ったものと
+    /// 台帳の部分は、いつも中身まで読む。
     pub fn needed(&self, id: &str, chunks: &[WireChunk]) -> Result<Vec<String>, ShipError> {
         self.require(id)?;
         if chunks.len() > MAX_QUERY_CHUNKS {
@@ -487,26 +535,40 @@ impl ShelfShipments {
         }
         let received = self.received(id)?;
         let parts = database_parts(&self.paths)?;
-        let stores = [
-            Some(&received),
-            Some(&parts),
-            self.served.as_ref().map(|shelf| &shelf.objects),
-        ];
-        let mut needed = Vec::new();
-        for wire in chunks {
-            let chunk = wire.parse()?;
-            let mut state = ChunkState::Missing;
-            // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
-            for store in stores.iter().flatten() {
-                state = store.inspect_chunk(&chunk)?;
-                if !matches!(state, ChunkState::Missing) {
-                    break;
+        let held = self.held(id, &[&received, &parts])?;
+        let served = self.served.as_ref().map(|shelf| &shelf.objects);
+        let slice = recheck_slice(id);
+        let needed = piep_storage::in_shares(chunks, |chunks| {
+            let mut needed = Vec::new();
+            for wire in chunks {
+                let chunk = wire.parse()?;
+                let mut state = ChunkState::Missing;
+                // 組み立てで先に読む置き場に破損があれば、新たに受信して優先する。
+                let arrived = held
+                    .received
+                    .lock()
+                    .map_or(true, |received| received.contains(&chunk.id));
+                if arrived {
+                    for store in [&received, &parts] {
+                        state = store.inspect_chunk(&chunk)?;
+                        if !matches!(state, ChunkState::Missing) {
+                            break;
+                        }
+                    }
+                }
+                if let (ChunkState::Missing, Some(served)) = (&state, served) {
+                    if chunk.id.0[0] % RECHECK_SLICES != slice && held.intact.contains(&chunk.id) {
+                        continue;
+                    }
+                    state = served.inspect_chunk(&chunk)?;
+                }
+                if !matches!(state, ChunkState::Verified) {
+                    needed.push(wire.id.clone());
                 }
             }
-            if !matches!(state, ChunkState::Verified) {
-                needed.push(wire.id.clone());
-            }
-        }
+            Ok::<_, ShipError>(needed)
+        })?
+        .concat();
         self.note_receive_activity();
         Ok(needed)
     }
@@ -523,6 +585,13 @@ impl ShelfShipments {
                 }
                 other => ShipError::Internal(other.to_string()),
             })?;
+        if let Ok(cached) = self.held.lock() {
+            if let Some((_, held)) = cached.as_ref().filter(|(cached, _)| cached == id) {
+                if let Ok(mut received) = held.received.lock() {
+                    received.insert(chunk.id);
+                }
+            }
+        }
         self.note_receive_activity();
         Ok(())
     }
@@ -959,6 +1028,14 @@ fn apply_pending_with(
                 && settings.library_id.get() == pending.library_id
         })
         .ok_or("配信する棚の設定を確認できません")?;
+    if let Some(previous) = &previous {
+        // 移せなくても、配り始めてから索引を作り直すだけで済む。
+        match take_search_index(paths, &pending, previous) {
+            Ok(true) => log::info!("前の棚から検索の索引を引き継ぎました"),
+            Ok(false) => log::info!("前の棚に引き継げる検索の索引がありません"),
+            Err(error) => log::warn!("前の棚から検索の索引を引き継げません: {error}"),
+        }
+    }
     write_result(
         paths,
         &pending.shipment_id,
@@ -976,27 +1053,58 @@ fn apply_pending_with(
     }))
 }
 
+/// 配る世代を選んだあと、配り始める前に、前の世代の検索の索引を移す。前の世代は次に選び直した
+/// ときに索引を作り直す。
+fn take_search_index(
+    paths: &ServerPaths,
+    pending: &Pending,
+    previous: &Path,
+) -> Result<bool, String> {
+    let open = |root: &Path| {
+        Library::open_matching(root, pending.library_id).map_err(|error| error.to_string())
+    };
+    let new = open(&generation_path(paths, pending.next_generation)?)?;
+    new.take_search_index(&open(previous)?)
+        .map_err(|error| error.to_string())
+}
+
 fn clear_pending(paths: &ServerPaths) -> Result<(), String> {
     fs::remove_file(paths.root.join(PENDING))
         .map_err(|error| format!("棚の切り替えの予約を片付けられません: {error}"))
 }
 
 /// 今の世代と一つ前の世代だけを残す（実体はハードリンクで共有しているので、消えるのは
-/// どちらにも使われていない実体と台帳だけ）。
+/// どちらにも使われていない実体と台帳だけ）。棚一つの実体は数十万あり、消すのを待つと配り始めが
+/// 遅れるので、消す世代だけを決めて別のスレッドで消す。途中で止まった分は次の公開で消す。
 fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) {
     let Ok(entries) = fs::read_dir(generations(paths)) else {
         return;
     };
     let current = current.get().to_string();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name == current || previous.is_some_and(|previous| previous == path) {
-            continue;
+    let stale: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy() != current.as_str())
+        .map(|entry| entry.path())
+        .filter(|path| previous != Some(path.as_path()))
+        .collect();
+    if stale.is_empty() {
+        return;
+    }
+    let remove = move || {
+        for path in stale {
+            match fs::remove_dir_all(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    log::warn!("古い棚の世代を消せません（{}）: {error}", path.display());
+                }
+                _ => {}
+            }
         }
-        if let Err(error) = fs::remove_dir_all(&path) {
-            log::warn!("古い棚の世代を消せません（{name}）: {error}");
-        }
+    };
+    if let Err(error) = std::thread::Builder::new()
+        .name("piep-generation-cleanup".into())
+        .spawn(remove)
+    {
+        log::warn!("古い棚の世代の片付けを始められません: {error}");
     }
 }
 
