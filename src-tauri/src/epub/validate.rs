@@ -86,9 +86,17 @@ pub fn validate_epub(path: &Path) -> Result<EpubValidationReport, String> {
         // this map made image-heavy books consume their full expanded size.
         let mut bytes = Vec::new();
         if retain_entry_contents(&name) {
+            // 宣言されたサイズは信じない。書かれた値を超えて展開されるなら断る。
             entry
+                .by_ref()
+                .take(entry_bytes + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|e| format!("'{}' の読み込みに失敗: {}", name, e))?;
+            if bytes.len() as u64 > entry_bytes {
+                return Err(format!(
+                    "EPUB内のファイルが宣言されたサイズを超えています: '{name}'"
+                ));
+            }
         }
         order.push(name.clone());
         if entries.insert(name.clone(), bytes).is_some() {

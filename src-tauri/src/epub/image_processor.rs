@@ -70,11 +70,8 @@ pub fn process_image(
         ));
     }
 
-    // 圧縮が無効、または未対応形式
-    if !options.enabled
-        || original_mime == "image/gif"
-        || original_mime == "application/octet-stream"
-    {
+    // 圧縮が無効、または画素に展開して作り直せない形式（動く画像と SVG）
+    if !options.enabled || original_mime == "image/gif" || original_mime == "image/svg+xml" {
         let original_bytes = std::fs::read(input_path)
             .map_err(|e| format!("画像読み込みエラー ({}): {}", input_path.display(), e))?;
         return Ok((original_bytes, original_mime.to_string()));

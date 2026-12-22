@@ -433,31 +433,8 @@ impl EpubBuilder {
                 .and_then(|value| value.to_str())
                 .unwrap_or(reference);
 
-            let matched = images
-                .iter()
-                .find(|image| image.keys.iter().any(|key| key == stem))
-                // 内蔵ブラウザで保存した古い版は、N 枚目を `ID-N_p(N-1)` と名付けた。
-                // API での保存は `ID_p(N-1)`。実棚の写し（2026-11-30）で、古い名前の
-                // 画像が版に 644 枚・編集に 16 枚残っていたので、この引き直しは要る。
-                .or_else(|| {
-                    let (id, page) = stem.rsplit_once("_p")?;
-                    let number = page.parse::<usize>().ok()?.checked_add(1)?;
-                    let legacy = format!("{id}-{number}_p{page}");
-                    images
-                        .iter()
-                        .find(|image| image.keys.iter().any(|key| key == &legacy))
-                })
-                // 参照が「作品 ID だけ」で来ることがある。その作品の一枚目に寄せる。
-                .or_else(|| {
-                    images.iter().find(|image| {
-                        image
-                            .keys
-                            .iter()
-                            .any(|key| key.starts_with(&format!("{stem}_p")))
-                    })
-                });
-
-            match matched {
+            let matched = referenced_image(images.iter().map(|image| image.keys.as_slice()), stem);
+            match matched.map(|index| &images[index]) {
                 Some(image) => ImageRef::Keep(relative_href(&image.zip_path, "OEBPS/text")),
                 None => {
                     log::warn!("参照先の画像が無いため除外します: {}", src);
@@ -686,7 +663,7 @@ fn relative_href(zip_path: &str, from_dir: &str) -> String {
 ///
 /// 変換側は pixiv の `12345_p0`、FANBOX の画像 ID をそのまま書く。表紙は
 /// 元のファイル名でも `cover` でも指されうる。
-fn reference_keys(stem: &str, is_cover: bool) -> Vec<String> {
+pub(crate) fn reference_keys(stem: &str, is_cover: bool) -> Vec<String> {
     let mut keys = vec![stem.to_string()];
     if is_cover {
         keys.push("cover".to_string());
@@ -698,6 +675,33 @@ fn reference_keys(stem: &str, is_cover: bool) -> Vec<String> {
         }
     }
     keys
+}
+
+/// 本文の参照（拡張子を除いた名前）が指す画像の位置。書き出しとプレビューで同じ物を選ぶ。
+pub(crate) fn referenced_image<'a>(
+    images: impl Iterator<Item = &'a [String]> + Clone,
+    stem: &str,
+) -> Option<usize> {
+    let position = |matches: &dyn Fn(&str) -> bool| {
+        images
+            .clone()
+            .position(|keys| keys.iter().any(|key| matches(key)))
+    };
+    position(&|key| key == stem)
+        // 内蔵ブラウザで保存した古い版は、N 枚目を `ID-N_p(N-1)` と名付けた。
+        // API での保存は `ID_p(N-1)`。実棚の写し（2026-11-30）で、古い名前の
+        // 画像が版に 644 枚・編集に 16 枚残っていたので、この引き直しは要る。
+        .or_else(|| {
+            let (id, page) = stem.rsplit_once("_p")?;
+            let number = page.parse::<usize>().ok()?.checked_add(1)?;
+            let legacy = format!("{id}-{number}_p{page}");
+            position(&|key| key == legacy)
+        })
+        // 参照が「作品 ID だけ」で来ることがある。その作品の一枚目に寄せる。
+        .or_else(|| {
+            let first = format!("{stem}_p");
+            position(&|key| key.starts_with(&first))
+        })
 }
 
 fn unique_name(base: &str, extension: &str, used: &mut HashSet<String>) -> String {
@@ -823,6 +827,18 @@ mod tests {
     fn illustration_references_resolve_through_their_bare_ids() {
         assert!(reference_keys("illust_123_p0", false).contains(&"123_p0".to_string()));
         assert!(reference_keys("ci999", true).contains(&"cover".to_string()));
+    }
+
+    #[test]
+    fn a_reference_does_not_pick_an_image_whose_name_merely_contains_it() {
+        let keys = [
+            reference_keys("inline_10", false),
+            reference_keys("inline_1", false),
+        ];
+        let find = |stem| referenced_image(keys.iter().map(Vec::as_slice), stem);
+        assert_eq!(find("1"), Some(1));
+        assert_eq!(find("10"), Some(0));
+        assert_eq!(find("0"), None);
     }
 
     #[test]

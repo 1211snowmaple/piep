@@ -526,8 +526,11 @@ impl TemplateManager {
     }
 }
 
+/// 大文字と小文字は区別しない。Windows では `DEFAULT` も同じフォルダーを指す。
 fn is_builtin_template(name: &str) -> bool {
-    BUILTIN_TEMPLATES.contains(&name)
+    BUILTIN_TEMPLATES
+        .iter()
+        .any(|builtin| builtin.eq_ignore_ascii_case(name))
 }
 
 fn validate_template_name(name: &str) -> Result<(), String> {
