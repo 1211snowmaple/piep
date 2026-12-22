@@ -334,7 +334,8 @@ fn collect_diagnostic_file_stats(
     )
 }
 
-pub(crate) fn recursive_file_size(root: &Path) -> u64 {
+/// フォルダーの容量。最後まで測れなければ失敗を返す（0 とみなすと、空き容量の検査が緩む）。
+pub(crate) fn recursive_file_size(root: &Path) -> Result<u64, String> {
     let mut no_known_assets = |_path: &Path| Ok(false);
     collect_diagnostic_file_stats(
         root,
@@ -342,7 +343,6 @@ pub(crate) fn recursive_file_size(root: &Path) -> u64 {
         &mut no_known_assets,
     )
     .map(|stats| stats.storage_size_bytes)
-    .unwrap_or(0)
 }
 
 #[cfg(windows)]
@@ -2272,7 +2272,8 @@ pub(crate) fn html_to_editor_blocks(html: &str, assets: &[AssetEntry]) -> Vec<Wo
         push_fragment_lines(&html[cursor..matched.start()], after_token, &mut lines);
         let token = matched.as_str();
         let lower = token.to_ascii_lowercase();
-        if lower.contains("content-block") {
+        // 見出しや画像の属性にも同じ文字は現れる。注釈だけを区切りとして扱う。
+        if lower.starts_with("<!--") && lower.contains("content-block") {
             lines.push(SourceLine::Boundary);
             cursor = matched.end();
             // 区切りそのものは行を占めないが、直前の行はここで閉じている。

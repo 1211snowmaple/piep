@@ -123,6 +123,11 @@ impl Library {
             .transpose()
     }
 
+    /// 消されていないコレクションがあるか。
+    pub(crate) fn collection_exists(&self, collection: LibraryId) -> Result<bool> {
+        Ok(self.current_collection(collection)?.is_some())
+    }
+
     fn current_collection(&self, collection: LibraryId) -> Result<Option<Current>> {
         let conn = self.reader()?;
         let head: Option<(String, Option<String>, bool, i64)> = conn

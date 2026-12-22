@@ -78,10 +78,11 @@ impl Library {
     ) -> Result<()> {
         let backup = Library::create_staged_copy(stage, self.id)?;
         {
-            let source = self.conn.lock().map_err(|_| Error::Busy)?;
+            // 読み取りの接続から一度に写す。書き手を待たせず、一つの時点の台帳になる。
+            let source = self.reader()?;
             let mut target = backup.conn.lock().map_err(|_| Error::Busy)?;
             let copying = rusqlite::backup::Backup::new(&source, &mut target)?;
-            copying.run_to_completion(128, std::time::Duration::from_millis(5), None)?;
+            copying.run_to_completion(i32::MAX, std::time::Duration::from_millis(5), None)?;
         }
         // コピー先 DB の固定された参照を読む。実体は不変なので元の書き手を長時間止めない。
         let chunks = chunks_of(&*backup.reader()?)?;

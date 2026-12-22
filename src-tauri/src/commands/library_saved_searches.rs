@@ -118,9 +118,14 @@ pub(super) fn delete(library: &Library, id: &str) -> Result<bool, String> {
     let Ok(id) = id.parse::<LibraryId>() else {
         return Ok(false);
     };
-    let search = match library.saved_search(user, id) {
-        Ok(search) if search.deleted_at.is_none() => search,
-        _ => return Ok(false),
+    // 読み出しの失敗を「もう無い」と取り違えないよう、一覧から探す。
+    let Some(search) = library
+        .saved_searches(user)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|search| search.id == id)
+    else {
+        return Ok(false);
     };
     library
         .update_saved_search(SavedSearchUpdate {

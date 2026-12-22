@@ -50,6 +50,14 @@ fn file_size(path: &Path) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
 }
 
+/// 診断に出す容量。測れないときは記録を残して 0 とする。
+fn measured_size(path: &Path) -> u64 {
+    crate::analysis::recursive_file_size(path).unwrap_or_else(|error| {
+        log::warn!("容量を測れません（{}）: {error}", path.display());
+        0
+    })
+}
+
 fn count(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
@@ -261,9 +269,9 @@ impl Library {
         drop(conn);
         let database = self.root().join("library.db");
         let derived = self.search_storage();
-        let semantic_bytes = crate::analysis::recursive_file_size(&derived.join("search"));
-        let history_bytes = crate::analysis::recursive_file_size(&derived.join("history"));
-        let lexical_bytes = crate::analysis::recursive_file_size(&derived.join("search-index"));
+        let semantic_bytes = measured_size(&derived.join("search"));
+        let history_bytes = measured_size(&derived.join("history"));
+        let lexical_bytes = measured_size(&derived.join("search-index"));
         let segments =
             crate::search_engine::tantivy_index::searchable_segment_count(&derived).unwrap_or(0);
         let process = crate::analysis::process_resource_snapshot();
@@ -304,7 +312,9 @@ impl Library {
         let conn = self.conn.lock().map_err(|_| Error::Busy)?;
         conn.execute_batch("PRAGMA wal_checkpoint(PASSIVE); PRAGMA optimize;")?;
         if compact {
-            let required = before.saturating_add(before / 4).saturating_add(256 << 20);
+            // VACUUM は一時の置き場に写しを作り、WAL を通して元へ書き戻す。
+            // 棚の側では元の大きさの2倍、一時の置き場では1倍まで使う。
+            let required = before.saturating_mul(2).saturating_add(256 << 20);
             let available =
                 crate::analysis::available_space_bytes(self.root()).ok_or_else(|| {
                     Error::Integrity("空き容量を確かめられないので圧縮しません".into())
@@ -312,6 +322,19 @@ impl Library {
             if available < required {
                 return Err(Error::Integrity(format!(
                     "空き容量が足りないので圧縮しません（必要 {required} バイト、空き {available} バイト）"
+                )));
+            }
+            let scratch = std::env::temp_dir();
+            let scratch_required = before.saturating_add(256 << 20);
+            let scratch_available =
+                crate::analysis::available_space_bytes(&scratch).ok_or_else(|| {
+                    Error::Integrity(
+                        "一時の置き場の空き容量を確かめられないので圧縮しません".into(),
+                    )
+                })?;
+            if scratch_available < scratch_required {
+                return Err(Error::Integrity(format!(
+                    "一時の置き場の空き容量が足りないので圧縮しません（必要 {scratch_required} バイト、空き {scratch_available} バイト）"
                 )));
             }
             conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM; PRAGMA optimize;")?;
@@ -332,11 +355,15 @@ impl Library {
         let started = std::time::Instant::now();
         let current = self.search_storage();
         let history = current.join("history");
-        let size = || {
-            crate::analysis::recursive_file_size(&current.join("search-index"))
-                + crate::analysis::recursive_file_size(&history.join("search-index"))
+        let size = || -> std::result::Result<u64, String> {
+            Ok(
+                crate::analysis::recursive_file_size(&current.join("search-index"))?
+                    + crate::analysis::recursive_file_size(&history.join("search-index"))?,
+            )
         };
-        let before_bytes = size();
+        let before_bytes = size().map_err(|error| {
+            Error::Integrity(format!("索引の容量を測れないので統合しません: {error}"))
+        })?;
         let required = before_bytes
             .saturating_add(before_bytes / 10)
             .saturating_add(512 << 20);
@@ -357,7 +384,8 @@ impl Library {
             before += b;
             after += a;
         }
-        let after_bytes = size();
+        let after_bytes = measured_size(&current.join("search-index"))
+            + measured_size(&history.join("search-index"));
         Ok(SearchIndexOptimizationResult {
             optimized: after < before,
             before_segments: before as u64,

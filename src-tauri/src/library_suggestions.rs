@@ -674,18 +674,24 @@ impl Library {
         let description =
             Some(suggestion.evidence_summary.clone()).filter(|v| !v.trim().is_empty());
         let name_source = accepted_suggestion_name_source(&suggestion, input.name.as_deref());
-        let collection = LibraryId::now_v7();
-        self.edit_collection(
-            LibraryId::now_v7(),
-            collection,
+        // 提案の ID をコレクションの ID に使う。途中で止まってから採り直しても、二度押しに
+        // なっても、同じ提案から二つ目のコレクションを作らない。
+        let suggestion_id = parse_id(&suggestion.id, "提案")?;
+        let collection = suggestion_id;
+        let edit = if self.collection_exists(collection).map_err(err)? {
+            CollectionEdit::Add {
+                works: works.clone(),
+            }
+        } else {
             CollectionEdit::Create {
                 title: title.clone(),
                 description: description.clone(),
                 ordered,
                 works: works.clone(),
-            },
-        )
-        .map_err(err)?;
+            }
+        };
+        self.edit_collection(LibraryId::now_v7(), collection, edit)
+            .map_err(err)?;
         self.edit_collection(
             LibraryId::now_v7(),
             collection,
@@ -708,7 +714,6 @@ impl Library {
             },
         )
         .map_err(err)?;
-        let suggestion_id = parse_id(&suggestion.id, "提案")?;
         let now = chrono::Utc::now().timestamp_millis();
         let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;

@@ -1160,32 +1160,3 @@ mod profile_link_tests {
         );
     }
 }
-
-#[cfg(test)]
-mod entity_image_url_tests {
-    /// 表紙とアイコンの取得先を https に限る。
-    ///
-    /// この一本だけ、取得元の応答に入っていた URL をそのまま渡していた。
-    /// ほかの外向きの要求は例外なく宛先を絞ってある。
-    #[test]
-    fn only_https_urls_are_fetched() {
-        let allowed = |url: &str| {
-            let url = url.trim();
-            url.get(..8)
-                .is_some_and(|head| head.eq_ignore_ascii_case("https://"))
-        };
-        assert!(allowed("https://i.pximg.net/user-profile/x.jpg"));
-        assert!(allowed("  https://downloads.fanbox.cc/cover.png  "));
-
-        assert!(!allowed("http://i.pximg.net/x.jpg"));
-        assert!(!allowed("file:///C:/Windows/win.ini"));
-        assert!(!allowed("data:image/png;base64,AAAA"));
-        assert!(!allowed("//i.pximg.net/x.jpg"));
-        assert!(!allowed(""));
-        // scheme の綴りの大小は問わない。RFC 3986 で区別しないものを区別すると、
-        // 取得元が大文字で返した日に画像が黙って出なくなる。
-        assert!(allowed("HTTPS://i.pximg.net/x.jpg"));
-        // 短すぎて scheme が入りきらない文字列で落ちない。
-        assert!(!allowed("http"));
-    }
-}

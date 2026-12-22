@@ -227,11 +227,17 @@ pub fn open_for_startup(state: Arc<Shelf>, app_data: &Path) -> Result<(), String
     // 予約した復元は、棚を開く前に入れ替える。
     super::backup::apply_pending_restore(&path)?;
     state.open(&path)?;
+    let (indexing, indexed_path) = (Arc::clone(&state), path.clone());
     let spawned = std::thread::Builder::new()
         .name("piep-library-index".into())
-        .spawn(move || state.sync_index(&path));
+        .spawn(move || indexing.sync_index(&indexed_path));
     if let Err(error) = spawned {
         log::error!("棚の索引を同期するスレッドを作れません: {error}");
+        // 索引中のままにすると、画面が終わらない準備を待ち続ける。
+        state.set(ShelfState::Failed {
+            path,
+            message: format!("検索の索引を準備できません: {error}"),
+        });
     }
     Ok(())
 }

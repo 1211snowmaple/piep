@@ -348,10 +348,11 @@ impl Library {
     pub fn clear_semantic_index(&self) -> Result<()> {
         let storage = self.semantic_storage();
         let conn = self.conn.lock().map_err(|_| Error::Busy)?;
+        // 記録を先に消す。途中で止まっても、次の同期がベクトルを作り直せる。
+        conn.execute("DELETE FROM semantic_documents", [])?;
         if semantic_index::index_exists(&storage) {
             semantic_index::clear_all_works(&storage).map_err(Error::Integrity)?;
         }
-        conn.execute("DELETE FROM semantic_documents", [])?;
         Ok(())
     }
 
