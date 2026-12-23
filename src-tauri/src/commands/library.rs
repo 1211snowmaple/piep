@@ -929,15 +929,14 @@ pub async fn refresh_entity_profile(
     params.refresh_token = credentials.pixiv_refresh_token;
     params.cookie = credentials.fanbox_cookie;
     params.user_agent = credentials.fanbox_user_agent;
-    refresh_entity_profile_with(app, params).await
+    refresh_entity_profile_with(app.state::<Arc<AppState>>().inner().clone(), params).await
 }
 
 /// 鍵を添えた `params` で取り直す。更新ジョブと修復が、自分の持つ鍵で呼ぶ。
 pub(crate) async fn refresh_entity_profile_with(
-    app: tauri::AppHandle,
+    state: Arc<AppState>,
     params: RefreshEntityProfileParams,
 ) -> Result<serde_json::Value, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
     let library = state.shelf.library()?;
     // 確かめたばかりの相手には問い合わせないので、間隔も空けない。
     if profile_shelf::recently_checked(Arc::clone(&library), &params).await? {
@@ -1039,7 +1038,8 @@ pub async fn repair_incomplete_entity_profiles(
                 error: None,
             },
         );
-        let result = refresh_entity_profile_with(app.clone(), params).await;
+        let result =
+            refresh_entity_profile_with(app.state::<Arc<AppState>>().inner().clone(), params).await;
         completed += 1;
         let error = match result {
             Ok(_) => {
