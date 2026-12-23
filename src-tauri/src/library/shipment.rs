@@ -297,11 +297,13 @@ impl Library {
     }
 
     /// 番号 `since` より後に、この棚自身が（ほかの写しから写したのではなく）作品の
-    /// `operation`（`reading_position`・`user_state`）を変えたか。
+    /// `operation`（`reading_position`・`user_state`）を変えたか。`user_state` はお気に入りを変えた
+    /// ものだけを数える（更新の監視は携帯と食い違わない）。
     pub fn changed_here_since(&self, work: LibraryId, operation: &str, since: i64) -> Result<bool> {
         Ok(self.reader()?.query_row(
             "SELECT EXISTS(SELECT 1 FROM outbox WHERE entity_id=?1 AND operation=?2 AND sequence>?3
-               AND substr(hex(request_id),13,1)<>'8')",
+               AND substr(hex(request_id),13,1)<>'8'
+               AND (operation<>'user_state' OR payload_json->>'$.request.favorite' IS NOT NULL))",
             rusqlite::params![work.as_bytes().as_slice(), operation, since],
             |row| row.get(0),
         )?)
@@ -347,7 +349,8 @@ impl Library {
                 .reader()?
                 .prepare(
                     "SELECT request_id,entity_id,operation FROM outbox
-                     WHERE operation IN ('reading_position','user_state')",
+                     WHERE operation='reading_position'
+                        OR (operation='user_state' AND payload_json->>'$.request.favorite' IS NOT NULL)",
                 )?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<std::result::Result<_, _>>()?)
