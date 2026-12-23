@@ -194,3 +194,76 @@ fn clearing_finished_jobs_keeps_paused_jobs() {
     assert_eq!(root.parent(), Some(std::env::temp_dir().as_path()));
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// 画面の代わりに、届いた進み具合を溜める。
+#[derive(Default)]
+struct Recorded(Mutex<Vec<String>>);
+
+impl JobEvents for Recorded {
+    fn snapshot(&self, snapshot: UpdateJobSnapshot) {
+        self.0.lock().unwrap().push(snapshot.status);
+    }
+
+    fn progress(&self, progress: UpdateJobProgressDelta) {
+        self.0.lock().unwrap().push(progress.summary.status);
+    }
+}
+
+#[tokio::test]
+async fn a_job_runs_to_the_end_without_a_window() {
+    let root = std::env::temp_dir().join(format!("piep-job-host-{}", LibraryId::now_v7()));
+    std::fs::create_dir_all(&root).unwrap();
+    let library = Arc::new(Library::create(&root.join("shelf")).unwrap());
+    library
+        .save_readable_work(
+            crate::library::WorkSave {
+                request: LibraryId::now_v7(),
+                provider: "pixiv",
+                key: "1",
+                route: "test",
+                data: &serde_json::json!({"detail":{"title":"手元の作品"},"text":"本文"}),
+                assets: vec![],
+            },
+            None,
+        )
+        .unwrap();
+    let state = Arc::new(AppState::new(
+        Arc::new(crate::commands::shelf::Shelf::with_test_library(library)),
+        root.join("fetch-workdirs"),
+    ));
+    let events = Arc::new(Recorded::default());
+    let host = JobHost {
+        state: Arc::clone(&state),
+        events: Arc::clone(&events) as Arc<dyn JobEvents>,
+    };
+    let items = build_save_items(&[SaveJobWork {
+        source: "pixiv".into(),
+        source_id: "1".into(),
+        title: "手元の作品".into(),
+        fanbox_access: None,
+    }]);
+    let job = make_job_id();
+    state
+        .jobs()
+        .create_update_job_if_idle(&job, &save_request(None), &items)
+        .unwrap();
+    // 手元にある作品なので、取得元へは行かない。
+    spawn_update_job(host, job.clone(), snapshot_credentials_missing());
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while active_jobs().lock().unwrap().contains(&job) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let finished = state.jobs().update_job_snapshot(&job).unwrap();
+    assert_eq!(
+        (finished.status.as_str(), finished.processed),
+        ("completed", 1)
+    );
+    let seen = events.0.lock().unwrap().clone();
+    assert_eq!(seen.first().map(String::as_str), Some("running"));
+    assert_eq!(seen.last().map(String::as_str), Some("completed"));
+    drop(state);
+    let _ = std::fs::remove_dir_all(&root);
+}

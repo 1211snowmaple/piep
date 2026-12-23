@@ -17,12 +17,6 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
-pub(super) fn library(app: &tauri::AppHandle) -> Result<Arc<Library>, String> {
-    app.try_state::<Arc<super::super::shelf::Shelf>>()
-        .ok_or_else(|| "棚は開いていません".to_string())?
-        .library()
-}
-
 pub(crate) fn saved_card(
     library: &Library,
     source: &str,
@@ -294,7 +288,7 @@ fn record_revision(
 }
 
 pub(super) async fn process_work(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     library: &Arc<Library>,
     job_id: &str,
@@ -334,7 +328,7 @@ pub(super) async fn process_work(
             };
             let cached = web_index.asked_authors.contains(&context.author_key);
             if !cached && web_index.api.is_some() && !context.author_key.is_empty() {
-                announce_author_listing(app, state, job_id, &card.author_name).await?;
+                announce_author_listing(host, state, job_id, &card.author_name).await?;
             }
             match web_index
                 .lookup_key(state, &context.author_key, key, job_id)
@@ -416,7 +410,7 @@ pub(super) async fn process_work(
                 && !context.author_key.is_empty()
             {
                 if !fanbox_index.attempted_authors.contains(&context.author_key) {
-                    announce_author_listing(app, state, job_id, &card.author_name).await?;
+                    announce_author_listing(host, state, job_id, &card.author_name).await?;
                 }
                 if let Some(listed) = fanbox_index
                     .lookup(&context.author_key, key, &cookie, &user_agent)

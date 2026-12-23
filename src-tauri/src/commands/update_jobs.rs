@@ -19,7 +19,8 @@ use crate::fanbox_api::models::FanboxPost;
 use crate::library::{AcquisitionState, EntityKind, Library, LibraryId};
 use crate::models::{
     StartUpdateJobRequest, UpdateCandidateInput, UpdateCredentials, UpdateJobItem,
-    UpdateJobItemInput, UpdateJobItemState, UpdateJobSnapshot, UpdateJobSummary,
+    UpdateJobItemInput, UpdateJobItemState, UpdateJobProgressDelta, UpdateJobSnapshot,
+    UpdateJobSummary,
 };
 use crate::pixiv_api::error::PixivError;
 use crate::AppState;
@@ -894,13 +895,50 @@ fn build_initial_items(
     Ok(items)
 }
 
-async fn emit_snapshot(app: &tauri::AppHandle, state: &Arc<AppState>, job_id: &str) {
-    match state.jobs().update_job_snapshot(job_id) {
-        Ok(snapshot) => {
-            if let Err(error) = app.emit("update-job-progress", snapshot) {
-                log::warn!("更新ジョブ {job_id} の進捗を画面へ送れません: {error}");
-            }
+/// 仕事の進み具合の送り先。
+pub(crate) trait JobEvents: Send + Sync {
+    fn snapshot(&self, snapshot: UpdateJobSnapshot);
+    fn progress(&self, progress: UpdateJobProgressDelta);
+}
+
+/// 仕事が動くのに要るもの。画面が無い単独サーバーでも同じ仕事を動かせるよう、窓には頼らない。
+#[derive(Clone)]
+pub(crate) struct JobHost {
+    pub state: Arc<AppState>,
+    pub events: Arc<dyn JobEvents>,
+}
+
+impl JobHost {
+    fn for_window(app: &tauri::AppHandle) -> Self {
+        Self {
+            state: app.state::<Arc<AppState>>().inner().clone(),
+            events: Arc::new(WindowEvents(app.clone())),
         }
+    }
+}
+
+/// デスクトップ版の画面へ送る。
+struct WindowEvents(tauri::AppHandle);
+
+impl JobEvents for WindowEvents {
+    fn snapshot(&self, snapshot: UpdateJobSnapshot) {
+        let id = snapshot.job_id.clone();
+        if let Err(error) = self.0.emit("update-job-progress", snapshot) {
+            log::warn!("更新ジョブ {id} の進捗を画面へ送れません: {error}");
+        }
+    }
+
+    fn progress(&self, progress: UpdateJobProgressDelta) {
+        let id = progress.summary.job_id.clone();
+        if let Err(error) = self.0.emit("update-job-progress-delta", progress) {
+            log::warn!("更新ジョブ {id} の差分進捗を画面へ送れません: {error}");
+        }
+    }
+}
+
+async fn emit_snapshot(host: &JobHost, state: &Arc<AppState>, job_id: &str) {
+    match state.jobs().update_job_snapshot(job_id) {
+        Ok(snapshot) => host.events.snapshot(snapshot),
         Err(error) => {
             log::error!("更新ジョブ {job_id} の進捗をDBから読めません: {error}");
         }
@@ -914,7 +952,7 @@ async fn emit_snapshot(app: &tauri::AppHandle, state: &Arc<AppState>, job_id: &s
 /// starved the WebView animation thread. Full snapshots are still used for
 /// explicit loads and terminal/control transitions.
 async fn emit_progress_delta(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     changed_item_id: Option<i64>,
@@ -923,11 +961,7 @@ async fn emit_progress_delta(
         .jobs()
         .update_job_progress_delta(job_id, changed_item_id)
     {
-        Ok(delta) => {
-            if let Err(error) = app.emit("update-job-progress-delta", delta) {
-                log::warn!("更新ジョブ {job_id} の差分進捗を画面へ送れません: {error}");
-            }
-        }
+        Ok(delta) => host.events.progress(delta),
         Err(error) => {
             log::error!("更新ジョブ {job_id} の差分進捗をDBから読めません: {error}");
         }
@@ -939,7 +973,7 @@ async fn emit_progress_delta(
 /// 一覧を読むあいだ（長い作者で 30 秒ほど）、件数は動かない。先頭の作品の題名を
 /// 出したままだと、その作品で止まったように見える。
 async fn announce_author_listing(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     author_name: &str,
@@ -948,11 +982,11 @@ async fn announce_author_listing(
     state
         .jobs()
         .transition_update_job_status(job_id, "running", "running", Some(&label))?;
-    emit_progress_delta(app, state, job_id, None).await;
+    emit_progress_delta(host, state, job_id, None).await;
     Ok(())
 }
 
-fn spawn_update_job(app: tauri::AppHandle, job_id: String, credentials: UpdateCredentials) {
+fn spawn_update_job(host: JobHost, job_id: String, credentials: UpdateCredentials) {
     let inserted = active_jobs()
         .lock()
         .map(|mut jobs| jobs.insert(job_id.clone()))
@@ -970,11 +1004,11 @@ fn spawn_update_job(app: tauri::AppHandle, job_id: String, credentials: UpdateCr
     tauri::async_runtime::spawn(async move {
         // Keep cleanup outside the worker task so a panic cannot strand the ID
         // in ACTIVE_UPDATE_JOBS forever.
-        let worker_app = app.clone();
+        let worker_host = host.clone();
         let worker_job_id = job_id.clone();
         let worker = tauri::async_runtime::spawn(async move {
             crate::downloader::session::scope(run_update_job(
-                worker_app,
+                worker_host,
                 worker_job_id,
                 credentials,
             ))
@@ -985,21 +1019,21 @@ fn spawn_update_job(app: tauri::AppHandle, job_id: String, credentials: UpdateCr
             Err(error) => Err(format!("更新ジョブの処理が異常終了しました: {error}")),
         };
         if let Err(error) = run_result {
-            let state = app.state::<Arc<AppState>>().inner().clone();
+            let state = Arc::clone(&host.state);
             if let Err(log_error) = state.jobs().append_update_job_log(&job_id, "error", &error) {
                 log::error!("更新ジョブ {job_id} の失敗をDBへ記録できません: {log_error}");
             }
             if has_pending_restart(&job_id) {
                 // The replacement worker owns the queued state. A panic or
                 // late failure from the retired worker must not overwrite it.
-                emit_snapshot(&app, &state, &job_id).await;
+                emit_snapshot(&host, &state, &job_id).await;
             } else {
                 // A late network/database error must not resurrect a job after the
                 // user canceled it while an item was in flight.
                 match state.jobs().update_job_status_value(&job_id).as_deref() {
                     Ok("canceling") => {
                         if let Err(cancel_error) =
-                            finish_update_job_cancellation(&app, &state, &job_id).await
+                            finish_update_job_cancellation(&host, &state, &job_id).await
                         {
                             log::error!(
                                 "更新ジョブ {job_id} のキャンセルを確定できません: {cancel_error}"
@@ -1019,7 +1053,7 @@ fn spawn_update_job(app: tauri::AppHandle, job_id: String, credentials: UpdateCr
                         }
                     }
                 }
-                emit_snapshot(&app, &state, &job_id).await;
+                emit_snapshot(&host, &state, &job_id).await;
             }
         }
         if let Ok(mut jobs) = active_jobs().lock() {
@@ -1030,7 +1064,7 @@ fn spawn_update_job(app: tauri::AppHandle, job_id: String, credentials: UpdateCr
             .ok()
             .and_then(|mut pending| pending.remove(&job_id));
         if let Some(credentials) = restart {
-            spawn_update_job(app, job_id, credentials);
+            spawn_update_job(host, job_id, credentials);
         }
     });
 }
@@ -1049,7 +1083,7 @@ fn canceled_status_for(current: &str) -> Result<Option<&'static str>, String> {
 }
 
 async fn finish_update_job_cancellation(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
 ) -> Result<(), String> {
@@ -1060,14 +1094,14 @@ async fn finish_update_job_cancellation(
     state
         .jobs()
         .append_update_job_log(job_id, "warn", "更新ジョブをキャンセルしました")?;
-    emit_snapshot(app, state, job_id).await;
+    emit_snapshot(host, state, job_id).await;
     Ok(())
 }
 
 /// A network failure may return after the user has paused or canceled the job.
 /// Preserve that control decision instead of reviving the old worker's status.
 async fn transition_running_worker_status(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     next_status: &str,
@@ -1080,7 +1114,7 @@ async fn transition_running_worker_status(
         return Ok(true);
     }
     if state.jobs().update_job_status_value(job_id)? == "canceling" {
-        finish_update_job_cancellation(app, state, job_id).await?;
+        finish_update_job_cancellation(host, state, job_id).await?;
     }
     Ok(false)
 }
@@ -1098,7 +1132,8 @@ pub async fn start_update_job(
     request: StartUpdateJobRequest,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
-    let library = shelf::library(&app)?;
+    let host = JobHost::for_window(&app);
+    let library = state.shelf.library()?;
     let (item_state, item_request) = (Arc::clone(&state), request.clone());
     let items = tauri::async_runtime::spawn_blocking(move || {
         build_initial_items(&item_state, &item_request, &library)
@@ -1112,8 +1147,8 @@ pub async fn start_update_job(
     let snapshot = state
         .jobs()
         .create_update_job_if_idle(&job_id, &request, &items)?;
-    spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
-    emit_snapshot(&app, &state, &job_id).await;
+    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
+    emit_snapshot(&host, &state, &job_id).await;
     Ok(snapshot)
 }
 
@@ -1157,25 +1192,16 @@ pub async fn start_save_job(
     if items.is_empty() {
         return Err("保存する作品が選ばれていません".to_string());
     }
-    start_save_job_with_items(app, items, watch_saved).await
+    start_save_job_with_items(JobHost::for_window(&app), items, watch_saved).await
 }
 
 async fn start_save_job_with_items(
-    app: tauri::AppHandle,
+    host: JobHost,
     items: Vec<UpdateJobItemInput>,
     watch_saved: Option<bool>,
 ) -> Result<UpdateJobSnapshot, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let request = StartUpdateJobRequest {
-        // 走らせるのは候補の保存だけ。監視対象は見に行かない。
-        scope: "save".to_string(),
-        mode: "save".to_string(),
-        work_ids: None,
-        target_ids: None,
-        watch_saved,
-        adhoc_targets: None,
-        new_works_only: None,
-    };
+    let state = Arc::clone(&host.state);
+    let request = save_request(watch_saved);
     let job_id = make_job_id();
     // Saving outlives the page that launched it. After navigating away and
     // back, a fresh SavePage can submit the same candidates again while the
@@ -1188,9 +1214,22 @@ async fn start_save_job_with_items(
         "info",
         &format!("{}件の保存を受け付けました", items.len()),
     )?;
-    spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
-    emit_snapshot(&app, &state, &job_id).await;
+    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
+    emit_snapshot(&host, &state, &job_id).await;
     Ok(snapshot)
+}
+
+fn save_request(watch_saved: Option<bool>) -> StartUpdateJobRequest {
+    StartUpdateJobRequest {
+        // 走らせるのは候補の保存だけ。監視対象は見に行かない。
+        scope: "save".to_string(),
+        mode: "save".to_string(),
+        work_ids: None,
+        target_ids: None,
+        watch_saved,
+        adhoc_targets: None,
+        new_works_only: None,
+    }
 }
 
 fn save_job_title(title: &str, source_id: &str) -> String {
@@ -1248,6 +1287,7 @@ pub async fn pause_update_job(
     job_id: String,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
+    let host = JobHost::for_window(&app);
     state.jobs().prepare_update_job_resume(&job_id, false)?;
     state
         .jobs()
@@ -1255,7 +1295,7 @@ pub async fn pause_update_job(
     state
         .jobs()
         .append_update_job_log(&job_id, "warn", "更新ジョブを一時停止しました")?;
-    emit_snapshot(&app, &state, &job_id).await;
+    emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
 
@@ -1275,6 +1315,7 @@ pub async fn resume_update_job(
     skip_item_id: Option<i64>,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
+    let host = JobHost::for_window(&app);
     if let Some(item_id) = skip_item_id {
         state
             .jobs()
@@ -1287,8 +1328,8 @@ pub async fn resume_update_job(
             .jobs()
             .append_update_job_log(&job_id, "info", "更新ジョブを再開しました")?;
     }
-    spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
-    emit_snapshot(&app, &state, &job_id).await;
+    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
+    emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
 
@@ -1304,9 +1345,10 @@ pub async fn cancel_update_job(
     job_id: String,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
+    let host = JobHost::for_window(&app);
     let current = state.jobs().update_job_status_value(&job_id)?;
     match canceled_status_for(&current)? {
-        Some("canceled") => finish_update_job_cancellation(&app, &state, &job_id).await?,
+        Some("canceled") => finish_update_job_cancellation(&host, &state, &job_id).await?,
         Some("canceling") => {
             state
                 .jobs()
@@ -1322,7 +1364,7 @@ pub async fn cancel_update_job(
     // Never spawn a new worker to cancel a paused job. The old implementation
     // did so without credentials; that worker first changed the job back to
     // running and then commonly stopped at auth_required instead of canceled.
-    emit_snapshot(&app, &state, &job_id).await;
+    emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
 
@@ -1399,6 +1441,7 @@ pub async fn save_update_job_candidates(
     candidate_ids: Vec<i64>,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
+    let host = JobHost::for_window(&app);
     // `update_candidates` はバックアップに載る。書き出しの最中に書き換えると、
     // パートごとに別の世代が写る。`AppState.library_gate` の約束は
     // 「すべての変更が write を取る」なので、ここも取る。
@@ -1417,9 +1460,9 @@ pub async fn save_update_job_candidates(
         state
             .jobs()
             .set_update_job_status(&job_id, "queued", Some("候補保存待ち"))?;
-        spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
+        spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
     }
-    emit_snapshot(&app, &state, &job_id).await;
+    emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
 
@@ -1513,7 +1556,7 @@ pub async fn start_incomplete_save_repair(
     app: tauri::AppHandle,
     limit: i64,
 ) -> Result<Option<UpdateJobSnapshot>, String> {
-    let library = shelf::library(&app)?;
+    let library = app.state::<Arc<AppState>>().shelf.library()?;
     let limit = limit.clamp(1, crate::library::MAX_INCOMPLETE_SAVE_REPAIRS as i64) as usize;
     let items = tokio::task::spawn_blocking(move || {
         incomplete_save_repair_items(&library, limit, crate::advanced_settings::repair_attempts())
@@ -1523,7 +1566,7 @@ pub async fn start_incomplete_save_repair(
     if items.is_empty() {
         return Ok(None);
     }
-    start_save_job_with_items(app, items, Some(false))
+    start_save_job_with_items(JobHost::for_window(&app), items, Some(false))
         .await
         .map(Some)
 }
@@ -1560,6 +1603,7 @@ pub async fn recheck_deferred_update_candidates(
     refresh_post_access: Option<bool>,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
+    let host = JobHost::for_window(&app);
     if keys.is_empty() || keys.len() > 2000 {
         return Err("再確認する作品を1〜2000件選んでください".into());
     }
@@ -1634,8 +1678,8 @@ pub async fn recheck_deferred_update_candidates(
         "info",
         "保留した作品の閲覧条件を再確認します。保存や監視登録は行いません",
     )?;
-    spawn_update_job(app.clone(), job_id.clone(), saved_credentials());
-    emit_snapshot(&app, &state, &job_id).await;
+    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
+    emit_snapshot(&host, &state, &job_id).await;
     Ok(snapshot)
 }
 
@@ -1985,15 +2029,15 @@ pub async fn restore_dismissed_update_candidates(app: tauri::AppHandle) -> Resul
 }
 
 async fn run_update_job(
-    app: tauri::AppHandle,
+    host: JobHost,
     job_id: String,
     credentials: UpdateCredentials,
 ) -> Result<(), String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
+    let state = Arc::clone(&host.state);
     let starting_status = state.jobs().update_job_status_value(&job_id)?;
     match starting_status.as_str() {
         "canceling" => {
-            finish_update_job_cancellation(&app, &state, &job_id).await?;
+            finish_update_job_cancellation(&host, &state, &job_id).await?;
             return Ok(());
         }
         "queued" | "running" => {}
@@ -2007,11 +2051,11 @@ async fn run_update_job(
         Some("更新チェックを開始しています"),
     )? {
         if state.jobs().update_job_status_value(&job_id)? == "canceling" {
-            finish_update_job_cancellation(&app, &state, &job_id).await?;
+            finish_update_job_cancellation(&host, &state, &job_id).await?;
         }
         return Ok(());
     }
-    emit_snapshot(&app, &state, &job_id).await;
+    emit_snapshot(&host, &state, &job_id).await;
 
     // 保存した作品をそのまま監視に載せるかは、ジョブを始めたときの依頼が持つ。
     // 再開したワーカーも同じ設定で動く。
@@ -2031,7 +2075,7 @@ async fn run_update_job(
     // web の一覧はジョブの間だけ覚えておく。セッションが無ければ空のまま、
     // 何もしない置物として振る舞う。
     let mut web_index = WebUpdateIndex::new(&credentials);
-    web_index.library = shelf::library(&app).ok();
+    web_index.library = state.shelf.library().ok();
     let mut fanbox_index = FanboxUpdateIndex::default();
     // 通常の失敗が続く場合も、取得元を続けて叩かず停止する。
     let mut consecutive_errors: u32 = 0;
@@ -2068,7 +2112,7 @@ async fn run_update_job(
                 "warn",
                 "更新ジョブをキャンセルしました",
             )?;
-            emit_snapshot(&app, &state, &job_id).await;
+            emit_snapshot(&host, &state, &job_id).await;
             // 中止でも、そこまでに保存できた作品は手元に残っている。完了と
             // 同じように索引の遅れを拾う。
             catch_up_semantic_index(&state);
@@ -2086,13 +2130,13 @@ async fn run_update_job(
             // Rebuild the complete saved set from durable items so profiles saved
             // by an earlier worker are not omitted.
             if snapshot.saved_count > 0 {
-                refresh_profiles_for_saved_works(&app, &state, &job_id, &credentials).await;
+                refresh_profiles_for_saved_works(&host, &state, &job_id, &credentials).await;
                 // プロフィール取得中に停止要求が来た場合、仕上げを完了扱いに
                 // してしまわない。残りの作品は保存済みなので、次回の保存で
                 // プロフィールを再取得できる。
                 match state.jobs().update_job_status_value(&job_id)?.as_str() {
                     "canceling" => {
-                        finish_update_job_cancellation(&app, &state, &job_id).await?;
+                        finish_update_job_cancellation(&host, &state, &job_id).await?;
                         break;
                     }
                     "paused" => break,
@@ -2116,7 +2160,7 @@ async fn run_update_job(
                 Some(label),
             )? {
                 if state.jobs().update_job_status_value(&job_id)? == "canceling" {
-                    finish_update_job_cancellation(&app, &state, &job_id).await?;
+                    finish_update_job_cancellation(&host, &state, &job_id).await?;
                 }
                 break;
             }
@@ -2129,7 +2173,7 @@ async fn run_update_job(
                 },
                 label,
             )?;
-            emit_snapshot(&app, &state, &job_id).await;
+            emit_snapshot(&host, &state, &job_id).await;
             // 取り込んだ作品は保存のたびに索引へ入るが、そこで失敗したものは
             // 「古い」印だけが残る。起動時の保守は次にアプリを開くまで走らない
             // ので、それまで**保存できているのに検索に出ない作品**ができる。
@@ -2145,12 +2189,12 @@ async fn run_update_job(
         // request. Keep the title responsive without flooding the WebView and
         // repeating the summary query twice for every local-only item.
         if !throttle_fast_progress || last_progress_emit.elapsed() >= FAST_PROGRESS_INTERVAL {
-            emit_progress_delta(&app, &state, &job_id, Some(item.id)).await;
+            emit_progress_delta(&host, &state, &job_id, Some(item.id)).await;
             last_progress_emit = Instant::now();
         }
 
         let outcome = process_update_job_item(
-            &app,
+            &host,
             &state,
             &job_id,
             &item,
@@ -2239,7 +2283,7 @@ async fn run_update_job(
                 // 保存したものを続けて追いたい、という設定のときだけ監視に載せる。
                 // 失敗しても保存そのものは済んでいるので、警告に留める。
                 if watch_saved {
-                    watch_saved_work(&app, saved);
+                    watch_saved_work(&host, saved);
                 }
             }
             Ok(ItemOutcome::PartialSaved(saved, message)) => {
@@ -2285,7 +2329,7 @@ async fn run_update_job(
                     break;
                 } else {
                     if !transition_running_worker_status(
-                        &app,
+                        &host,
                         &state,
                         &job_id,
                         "auth_required",
@@ -2298,7 +2342,7 @@ async fn run_update_job(
                     state
                         .jobs()
                         .append_update_job_log(&job_id, "warn", &message)?;
-                    emit_snapshot(&app, &state, &job_id).await;
+                    emit_snapshot(&host, &state, &job_id).await;
                     break;
                 }
             }
@@ -2315,7 +2359,7 @@ async fn run_update_job(
                         .jobs()
                         .complete_update_job_item(item.id, "queued", None)?;
                     if control_status == "canceling" {
-                        finish_update_job_cancellation(&app, &state, &job_id).await?;
+                        finish_update_job_cancellation(&host, &state, &job_id).await?;
                     }
                     break;
                 }
@@ -2327,7 +2371,7 @@ async fn run_update_job(
                         .jobs()
                         .complete_update_job_item(item.id, "queued", Some(&message))?;
                     if !transition_running_worker_status(
-                        &app,
+                        &host,
                         &state,
                         &job_id,
                         "auth_required",
@@ -2340,7 +2384,7 @@ async fn run_update_job(
                     state
                         .jobs()
                         .append_update_job_log(&job_id, "warn", &message)?;
-                    emit_snapshot(&app, &state, &job_id).await;
+                    emit_snapshot(&host, &state, &job_id).await;
                     break;
                 }
 
@@ -2349,13 +2393,13 @@ async fn run_update_job(
                     state
                         .jobs()
                         .complete_update_job_item(item.id, "queued", Some(&message))?;
-                    if transition_running_worker_status(&app, &state, &job_id, "paused", &message)
+                    if transition_running_worker_status(&host, &state, &job_id, "paused", &message)
                         .await?
                     {
                         state
                             .jobs()
                             .append_update_job_log(&job_id, "warn", &message)?;
-                        emit_snapshot(&app, &state, &job_id).await;
+                        emit_snapshot(&host, &state, &job_id).await;
                     }
                     break;
                 }
@@ -2371,7 +2415,7 @@ async fn run_update_job(
                             .jobs()
                             .complete_update_job_item(item.id, "queued", Some(message))?;
                         if !transition_running_worker_status(
-                            &app, &state, &job_id, "paused", message,
+                            &host, &state, &job_id, "paused", message,
                         )
                         .await?
                         {
@@ -2380,7 +2424,7 @@ async fn run_update_job(
                         state
                             .jobs()
                             .append_update_job_log(&job_id, "warn", message)?;
-                        emit_snapshot(&app, &state, &job_id).await;
+                        emit_snapshot(&host, &state, &job_id).await;
                         break;
                     }
                     let attempts = rate_limit_retries.entry(item.id).or_insert(0);
@@ -2405,7 +2449,7 @@ async fn run_update_job(
                             .jobs()
                             .complete_update_job_item(item.id, "queued", Some(&message))?;
                         if !transition_running_worker_status(
-                            &app, &state, &job_id, "running", &message,
+                            &host, &state, &job_id, "running", &message,
                         )
                         .await?
                         {
@@ -2414,7 +2458,7 @@ async fn run_update_job(
                         state
                             .jobs()
                             .append_update_job_log(&job_id, "warn", &message)?;
-                        emit_progress_delta(&app, &state, &job_id, Some(item.id)).await;
+                        emit_progress_delta(&host, &state, &job_id, Some(item.id)).await;
                         wait_for_retry_or_control(&state, &job_id, delay_ms).await?;
                         continue;
                     }
@@ -2435,7 +2479,7 @@ async fn run_update_job(
                             .jobs()
                             .complete_update_job_item(item.id, "queued", Some(&message))?;
                         if !transition_running_worker_status(
-                            &app, &state, &job_id, "paused", &message,
+                            &host, &state, &job_id, "paused", &message,
                         )
                         .await?
                         {
@@ -2444,7 +2488,7 @@ async fn run_update_job(
                         state
                             .jobs()
                             .append_update_job_log(&job_id, "warn", &message)?;
-                        emit_snapshot(&app, &state, &job_id).await;
+                        emit_snapshot(&host, &state, &job_id).await;
                         break;
                     }
                     rate_limit_retries.remove(&item.id);
@@ -2492,7 +2536,7 @@ async fn run_update_job(
                         item.source_id.as_deref(),
                         item.target_type.as_deref(),
                     ) {
-                        let result = super::watching::active(&app).and_then(|library| {
+                        let result = state.shelf.library().and_then(|library| {
                             serde_json::from_str::<crate::models::UpdateTarget>(&item.payload_json)
                                 .map_err(|e| e.to_string())
                                 .and_then(|target| {
@@ -2510,7 +2554,7 @@ async fn run_update_job(
                     let message = format!(
                         "取得エラーが{consecutive_errors}件続いたため一時停止しました。エラー内容を確認してから再開してください"
                     );
-                    if !transition_running_worker_status(&app, &state, &job_id, "paused", &message)
+                    if !transition_running_worker_status(&host, &state, &job_id, "paused", &message)
                         .await?
                     {
                         break;
@@ -2518,7 +2562,7 @@ async fn run_update_job(
                     state
                         .jobs()
                         .append_update_job_log(&job_id, "warn", &message)?;
-                    emit_snapshot(&app, &state, &job_id).await;
+                    emit_snapshot(&host, &state, &job_id).await;
                     break;
                 }
             }
@@ -2543,11 +2587,11 @@ async fn run_update_job(
             break;
         }
         if !throttle_fast_progress || last_progress_emit.elapsed() >= FAST_PROGRESS_INTERVAL {
-            emit_progress_delta(&app, &state, &job_id, Some(item.id)).await;
+            emit_progress_delta(&host, &state, &job_id, Some(item.id)).await;
             last_progress_emit = Instant::now();
         }
         if state.jobs().update_job_status_value(&job_id)? == "canceling" {
-            finish_update_job_cancellation(&app, &state, &job_id).await?;
+            finish_update_job_cancellation(&host, &state, &job_id).await?;
             break;
         }
         // A cached author listing answered this item without touching the
@@ -2573,7 +2617,7 @@ async fn run_update_job(
 /// 持っているので、ここでは待たない。1 件ごとの失敗は記録だけに留める -
 /// 本文はもう手元にあり、横顔は次の機会にも埋められる。
 async fn refresh_profiles_for_saved_works(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     credentials: &UpdateCredentials,
@@ -2648,7 +2692,7 @@ async fn refresh_profiles_for_saved_works(
     ) {
         log::warn!("更新ジョブ {job_id} のプロフィール確認ログを記録できません: {error}");
     }
-    emit_progress_delta(app, state, job_id, None).await;
+    emit_progress_delta(host, state, job_id, None).await;
     for (index, (entity_type, source, source_key)) in targets.into_iter().enumerate() {
         let current_status = state
             .jobs()
@@ -2667,7 +2711,7 @@ async fn refresh_profiles_for_saved_works(
             user_agent: Some(fanbox_user_agent(credentials)),
         };
         if let Err(error) =
-            crate::commands::library::refresh_entity_profile_with(app.clone(), params).await
+            crate::commands::library::refresh_entity_profile_with(Arc::clone(state), params).await
         {
             log::warn!("{entity_type}:{source}:{source_key} の情報を取れません: {error}");
             let _ = state.jobs().append_update_job_log(
@@ -2691,7 +2735,7 @@ async fn refresh_profiles_for_saved_works(
                 break;
             }
         }
-        emit_progress_delta(app, state, job_id, None).await;
+        emit_progress_delta(host, state, job_id, None).await;
     }
 }
 
@@ -2706,12 +2750,10 @@ fn catch_up_semantic_index(state: &AppState) {
 type SavedRef = crate::library::LibraryId;
 
 /// 保存した作品を更新の監視に載せる。
-fn watch_saved_work(app: &tauri::AppHandle, saved: SavedRef) {
+fn watch_saved_work(host: &JobHost, saved: SavedRef) {
     let work = saved;
     let result = (|| {
-        let shelf = app
-            .try_state::<Arc<super::shelf::Shelf>>()
-            .ok_or("棚は開いていません")?;
+        let shelf = &host.state.shelf;
         let library = shelf.library()?;
         shelf.forget_derived();
         let current = library
@@ -2924,7 +2966,7 @@ async fn wait_for_retry_or_control(
 }
 
 async fn process_update_job_item(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     item: &UpdateJobItem,
@@ -2958,7 +3000,7 @@ async fn process_update_job_item(
     match item.item_type.as_str() {
         "work" => {
             process_work_item(
-                app,
+                host,
                 state,
                 job_id,
                 item,
@@ -2970,7 +3012,7 @@ async fn process_update_job_item(
         }
         "target" => {
             process_target_item(
-                app,
+                host,
                 state,
                 job_id,
                 item,
@@ -3022,7 +3064,7 @@ fn unavailable_saved_pixiv_work(
 }
 
 async fn process_work_item(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     item: &UpdateJobItem,
@@ -3030,9 +3072,9 @@ async fn process_work_item(
     web_index: &mut WebUpdateIndex,
     fanbox_index: &mut FanboxUpdateIndex,
 ) -> Result<ItemOutcome, String> {
-    let library = shelf::library(app)?;
+    let library = state.shelf.library()?;
     shelf::process_work(
-        app,
+        host,
         state,
         &library,
         job_id,
@@ -3174,7 +3216,7 @@ async fn scan_pixiv_revisions(
 }
 
 async fn process_target_item(
-    app: &tauri::AppHandle,
+    host: &JobHost,
     state: &Arc<AppState>,
     job_id: &str,
     item: &UpdateJobItem,
@@ -3186,7 +3228,7 @@ async fn process_target_item(
         serde_json::from_str(&item.payload_json).map_err(|e| e.to_string())?;
     let auto_save = state.jobs().update_job_mode_value(job_id)? == "auto_save";
     let new_works_only = state.jobs().update_job_new_works_only(job_id)?;
-    let library = shelf::library(app)?;
+    let library = state.shelf.library()?;
     let mut fanbox_checkpoint = None;
     let full_fanbox =
         !new_works_only && target.source == "fanbox" && target.target_type == "author";
@@ -3320,7 +3362,7 @@ async fn process_target_item(
             // A long listing can yield hundreds of candidates. Publish small
             // batches from the local DB without another provider request.
             if found == 1 || found % 10 == 0 {
-                emit_progress_delta(app, state, job_id, None).await;
+                emit_progress_delta(host, state, job_id, None).await;
             }
         }
     }
@@ -3378,7 +3420,7 @@ async fn process_target_item(
         .flatten();
     if let Some(params) = profile_params {
         if let Err(error) =
-            crate::commands::library::refresh_entity_profile_with(app.clone(), params).await
+            crate::commands::library::refresh_entity_profile_with(Arc::clone(state), params).await
         {
             log::warn!(
                 "監視作者 {}:{} のプロフィールを更新できません: {error}",
