@@ -21,7 +21,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-const PARALLEL_UPLOADS: usize = 4;
+pub(super) const PARALLEL_UPLOADS: usize = 4;
 const PARALLEL_QUERIES: usize = 2;
 const CHUNK_RETRIES: usize = 3;
 // 受け手が中身まで読んで確かめるのは一部だけだが、大きい実体ばかりの組で応答を待たせすぎない。
@@ -142,7 +142,11 @@ impl Shipper {
 }
 
 /// 台帳の写しの `offset` から一部分を読み、送る形に符号化する。
-fn read_part(snapshot: &Path, offset: u64, chunk: &FileChunk) -> piep_storage::Result<Vec<u8>> {
+pub(super) fn read_part(
+    snapshot: &Path,
+    offset: u64,
+    chunk: &FileChunk,
+) -> piep_storage::Result<Vec<u8>> {
     let mut file = fs::File::open(snapshot)?;
     file.seek(SeekFrom::Start(offset))?;
     let mut original = Vec::with_capacity(chunk.length as usize);
@@ -156,7 +160,7 @@ fn read_part(snapshot: &Path, offset: u64, chunk: &FileChunk) -> piep_storage::R
     Ok(encoded)
 }
 
-fn wire(chunk: &FileChunk) -> WireChunk {
+pub(super) fn wire(chunk: &FileChunk) -> WireChunk {
     WireChunk {
         id: chunk.id.to_string(),
         length: chunk.length,

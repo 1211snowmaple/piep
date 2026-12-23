@@ -544,6 +544,44 @@ fn a_work_removed_here_is_not_brought_back_by_a_copy() {
 }
 
 #[test]
+fn captures_travel_in_pages_of_small_parts() {
+    let temp = Temp::new();
+    let mut one = None;
+    let (shelf, copy, after) = shelf_and_copy(&temp, |shelf| {
+        one = Some(capture(shelf, "1", "a", Some("s")));
+        capture(shelf, "2", "a", None);
+    });
+    let one = one.unwrap();
+    assert_eq!(copy.captures_until(after, 10).unwrap(), None);
+    let revised = capture_text(&copy, "1", "a", Some("s"), "直された本文");
+    capture(&copy, "3", "b", None);
+    capture(&copy, "4", "b", None);
+
+    let (mut at, mut page, mut total) = (after, 0, (0, 0));
+    while let Some(until) = copy.captures_until(at, 2).unwrap() {
+        let destination = temp.0.join(format!("part-{page}"));
+        copy.copy_captures(at, until, &destination).unwrap();
+        let part = Library::open_part(&destination).unwrap();
+        // 渡すのは保存したものだけ。
+        assert!(titles(&part).iter().all(|title| title != "作品 2"));
+        let outcome = shelf.adopt_received(&part).unwrap();
+        assert_eq!((outcome.conflicts, outcome.removed), (0, 0));
+        total = (total.0 + outcome.added, total.1 + outcome.updated);
+        let again = shelf.adopt_received(&part).unwrap();
+        assert_eq!(again, CaptureAdoption::default());
+        at = until;
+        page += 1;
+    }
+    assert_eq!((page, total), (2, (2, 1)));
+    assert_eq!(titles(&shelf).len(), 4);
+    assert_eq!(
+        shelf.current_snapshot(one.entity_id).unwrap(),
+        revised.snapshot_id
+    );
+    shelf.verify().unwrap();
+}
+
+#[test]
 fn only_what_the_copy_saved_after_the_given_point_is_adopted() {
     let temp = Temp::new();
     let (shelf, copy, _) = shelf_and_copy(&temp, |_| {});

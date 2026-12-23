@@ -36,6 +36,7 @@ function status(overrides: Partial<DesktopServerStatus> = {}): DesktopServerStat
     autoSendWait: null,
     send: { running: false, phase: "", filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
     lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
+    lastReceived: { at: null, saved: 0, conflicts: 0, error: null },
     ...overrides,
   };
 }
@@ -136,6 +137,17 @@ describe("ServerSection", () => {
     expect(await screen.findByText("自動送信まで あと約 3 分")).toBeInTheDocument();
     expect(screen.getByText("前回の反映")).toBeInTheDocument();
     expect(screen.getByText("最後の送信に失敗しました")).toBeInTheDocument();
+  });
+
+  it("サーバーで保存した作品を受け取れない理由と、この PC の版を残した件数を出す", async () => {
+    api.serverStatus.mockResolvedValue({
+      ...connected(),
+      lastReceived: { at: "2026-12-01T00:00:00Z", saved: 0, conflicts: 2, error: "サーバーの応答を読み取れません" },
+    });
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    renderSection();
+    expect(await screen.findByText("サーバーで保存した作品を受け取れませんでした: サーバーの応答を読み取れません")).toBeInTheDocument();
+    expect(screen.getByText(/2 件は、この PC でも別の版を保存していたので/)).toBeInTheDocument();
   });
 
   it("差分の照合と転送を別の進み具合として扱う", async () => {

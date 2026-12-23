@@ -1518,6 +1518,101 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
     stop(serving).await;
 }
 
+#[tokio::test]
+async fn works_saved_on_the_server_reach_the_desktop_before_the_next_shipment() {
+    use crate::server::shelf_captures::receive;
+    use crate::server::store::Role;
+    use crate::server::sync_send::{ClientCache, RemoteServer, SendHandle};
+
+    let temp = TestRoot::created("v2-captures-http");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Arc::new(Library::create(&temp.0.join("desktop")).unwrap());
+    let one = save(&desktop, "1", "本文");
+    let (base, store, _, serving) = serve(&paths, "127.0.0.1:0").await;
+    let admin = store
+        .consume_pairing(
+            &store
+                .issue_pairing(Role::Admin, Duration::from_secs(60))
+                .unwrap(),
+            "デスクトップ",
+        )
+        .unwrap();
+    drop(store);
+    let clients = ClientCache::default();
+    let remote = RemoteServer {
+        url: base,
+        fingerprint: None,
+    };
+    let (handle, outgoing) = (SendHandle::new(), temp.0.join("outgoing"));
+    let work = temp.0.join("incoming");
+    let pull = |cursor: String| {
+        let (clients, remote, token) = (&clients, &remote, admin.token.as_str());
+        let (desktop, work) = (Arc::clone(&desktop), &work);
+        async move { receive(clients, remote, token, desktop, work, &cursor).await }
+    };
+    // 棚を配っていないサーバーには、受け取るものが無い。
+    assert!(pull(String::new()).await.unwrap().is_none());
+    let (sent, (_, store, shelf, serving)) = tokio::join!(
+        crate::server::shelf_send::send_shelf(
+            &clients,
+            &remote,
+            &admin.token,
+            Arc::clone(&desktop),
+            &outgoing,
+            &handle,
+        ),
+        restart_when_pending(&paths, &remote.url, serving),
+    );
+    sent.unwrap();
+    let shelf = shelf.unwrap();
+    let nothing = pull(String::new()).await.unwrap().unwrap();
+    assert_eq!(nothing.adoption, Default::default());
+
+    // サーバーが改稿と新しい作品を保存した。
+    let revised = save(shelf.library(), "1", "直された本文");
+    save(shelf.library(), "2", "サーバーの本文");
+    let received = pull(nothing.cursor).await.unwrap().unwrap();
+    assert_eq!((received.adoption.added, received.adoption.updated), (1, 1));
+    assert!(!received.more);
+    assert!(!work.exists(), "受け取りの作業場所は片付ける");
+    assert_eq!(desktop.works(10).unwrap().len(), 2);
+    assert_eq!(
+        desktop.current_snapshot(one.entity_id).unwrap(),
+        revised.snapshot_id
+    );
+    desktop.verify().unwrap();
+    // 受け取った印からは何も来ない。印を失って初めから受け取り直しても増えない。
+    let after = pull(received.cursor.clone()).await.unwrap().unwrap();
+    assert_eq!(after.adoption, Default::default());
+    assert_eq!(after.cursor, received.cursor);
+    let again = pull(String::new()).await.unwrap().unwrap();
+    assert_eq!(again.adoption, Default::default());
+
+    // 次に送った棚には入っているので、入れ替えたあとに受け取り直すものは無い。
+    drop(shelf);
+    drop(store);
+    let (sent, (_, _store, shelf, serving)) = tokio::join!(
+        crate::server::shelf_send::send_shelf(
+            &clients,
+            &remote,
+            &admin.token,
+            Arc::clone(&desktop),
+            &outgoing,
+            &handle,
+        ),
+        restart_when_pending(&paths, &remote.url, serving),
+    );
+    assert_eq!(sent.unwrap().works, 2);
+    let after = pull(received.cursor).await.unwrap().unwrap();
+    assert_eq!(after.adoption, Default::default());
+
+    // 鍵の無い相手には渡さない。
+    let refused = receive(&clients, &remote, "wrong", Arc::clone(&desktop), &work, "").await;
+    assert!(refused.is_err());
+    drop(shelf);
+    stop(serving).await;
+}
+
 /// `shelf/` には台帳と対象作品の実体の写しを置く。`works.txt` は対象作品の ID を
 /// 1 行に 1 件ずつハイフンなしの 32 桁の十六進数で並べる（2 件以上）。
 /// `PIEP_SHIP_SERVER` で試験サーバーの親フォルダーを指定できる。省略すると

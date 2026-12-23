@@ -17,6 +17,7 @@ use crate::library::{
     ReusableObjects,
 };
 use crate::server::durable::write_atomic;
+use crate::server::shelf_captures::{CaptureOffers, CapturePage};
 use piep_storage::{ChunkState, StoredEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -218,6 +219,7 @@ pub struct ShelfShipments {
     last_receive_activity: Mutex<Option<Instant>>,
     /// 受け取っている送信の間に使い回す、手元の実体の一覧。
     held: Mutex<Option<(String, Arc<Held>)>>,
+    captures: CaptureOffers,
     restart: OnceLock<Restart>,
 }
 
@@ -292,6 +294,7 @@ impl ShelfShipments {
             },
         };
         Self {
+            captures: CaptureOffers::new(&paths.root),
             paths,
             served,
             write: Arc::new(Mutex::new(())),
@@ -300,6 +303,17 @@ impl ShelfShipments {
             held: Mutex::new(None),
             restart: OnceLock::new(),
         }
+    }
+
+    /// 配っている棚で保存したもののうち、印 `cursor` より後のものを渡せるようにする。
+    pub fn captures(&self, epoch: Id, cursor: &str) -> Result<CapturePage, ShipError> {
+        let served = self.served.as_ref().ok_or(ShipError::NotFound)?;
+        self.captures.page(served, epoch, cursor)
+    }
+
+    /// 渡しているものの実体を一つ返す。
+    pub fn capture_chunk(&self, id: &str, chunk: &str) -> Result<Vec<u8>, ShipError> {
+        self.captures.chunk(id, chunk)
     }
 
     /// 組み終えたあとに立ち上げ直す口（見張り役のいるサーバーだけ）。

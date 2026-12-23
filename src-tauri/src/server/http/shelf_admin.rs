@@ -199,6 +199,40 @@ pub(super) async fn commit(
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct CapturesQuery {
+    #[serde(default)]
+    cursor: String,
+}
+
+/// サーバーで保存したもののうち、デスクトップ版がまだ受け取っていないもの。
+pub(super) async fn captures(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    Query(query): Query<CapturesQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let epoch = ctx
+        .reader_shelf
+        .get()
+        .ok_or_else(ApiError::not_found)?
+        .sync_epoch();
+    let shipments = shipments(&ctx)?;
+    json(&run(move || shipments.captures(epoch, &query.cursor)).await?)
+}
+
+/// 渡しているものの実体を一つ、圧縮したまま返す。
+pub(super) async fn capture_chunk(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    UrlPath((id, chunk)): UrlPath<(String, String)>,
+) -> Result<Vec<u8>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let shipments = shipments(&ctx)?;
+    run(move || shipments.capture_chunk(&id, &chunk)).await
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ReaderRequest {
     read: bool,
 }
