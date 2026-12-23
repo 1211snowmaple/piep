@@ -4,6 +4,7 @@ import { isTauriRuntime, listUpdateTargets, listWatchGroups } from "@/services/d
 import { listUpdateJobsCommand, startUpdateJobCommand, type StartUpdateJobRequest } from "@/services/updateJobApi";
 import { isUpdateJobActive, isUpdateJobTerminal, type UpdateJobSnapshot, type UpdateJobSummary } from "@/features/updates/updateJobs";
 import { isRunDue, loadSchedule, readLastRun, writeLastRun } from "@/features/updates/updateSchedule";
+import { sourcesLeftToServer } from "@/features/updates/serverUpdates";
 import { shelfSearch, shelfStatus } from "@/services/shelfApi";
 import type { WatchId } from "@/types/library";
 
@@ -11,6 +12,7 @@ import type { WatchId } from "@/types/library";
 const TICK_MS = 5 * 60_000;
 /** 初回の確認を起動処理と重ねないため、少し待つ。 */
 const STARTUP_DELAY_MS = 8_000;
+const SOURCES = ["pixiv", "fanbox"];
 
 /**
  * ウィンドウを見ている間は画面にも同じ知らせが出るため、OS の通知はアプリが背面にいるときに出す。
@@ -61,13 +63,20 @@ export function useUpdateScheduler(enabled = isTauriRuntime()) {
         const jobs = await listUpdateJobsCommand();
         if (jobs.some((job) => isUpdateJobActive(job.status))) return;
 
+        // サーバーが毎日確かめている取得元は任せる。同じ作品を二重に取りに行かない。
+        const skipSources = await sourcesLeftToServer();
+        const sources = SOURCES.filter((source) => !skipSources.includes(source));
+        if (!sources.length) return;
+        const listTargets = async () => (await listUpdateTargets<{ id: WatchId; source: string }>(null, true))
+          .filter((target) => !skipSources.includes(target.source));
+
         let request: StartUpdateJobRequest;
         if (settings.groupId !== null) {
           // 範囲がグループなら、その中の止めていない対象だけ。グループが
           // 消えていたら走らせない - すべてへ広げると、絞った意味が無くなる。
           const [groups, targets] = await Promise.all([
             listWatchGroups(),
-            listUpdateTargets<{ id: WatchId }>(null, true),
+            listTargets(),
           ]);
           const group = groups.find((item) => item.id === settings.groupId);
           if (!group) {
@@ -81,15 +90,18 @@ export function useUpdateScheduler(enabled = isTauriRuntime()) {
         } else {
           // 監視対象も監視作品も無いなら、確認する意味がない。作品ごとの監視は
           // 作者・シリーズの登録と別なので、両方を確かめる。
-          const [targets, watchedWorks] = await Promise.all([
-            listUpdateTargets<{ id: WatchId }>(null, true),
-            shelfSearch({ text: "", versions: "current", mode: "words" }, { sort: "saved", descending: true, limit: 1, after: null, filter: { watching: true }, count: false }).then((result) => ({ items: result.cards })),
+          const [targets, ...watchedWorks] = await Promise.all([
+            listTargets(),
+            ...sources.map(async (provider) => (await shelfSearch(
+              { text: "", versions: "current", mode: "words" },
+              { sort: "saved", descending: true, limit: 1, after: null, filter: { watching: true, provider }, count: false },
+            )).cards),
           ]);
-          if (!targets.length && (settings.newWorksOnly || !watchedWorks.items.length)) return;
+          if (!targets.length && (settings.newWorksOnly || !watchedWorks.flat().length)) return;
           request = { scope: "all", mode: settings.mode, watchSaved: settings.watchSaved, newWorksOnly: settings.newWorksOnly };
         }
 
-        const snapshot = await startUpdateJobCommand(request);
+        const snapshot = await startUpdateJobCommand(request, skipSources);
         // ジョブを作れた時刻だけを記録する。開始前に保存すると、一時的な
         // IPC/DB失敗でも次の間隔まで確認を丸ごと飛ばしてしまう。
         await writeLastRun(Date.now());

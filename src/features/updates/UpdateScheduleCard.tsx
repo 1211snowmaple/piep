@@ -10,6 +10,7 @@ import {
   updateScheduleDefaults,
   type UpdateScheduleSettings,
 } from "@/features/updates/updateSchedule";
+import { sourcesLeftToServer } from "@/features/updates/serverUpdates";
 import type { WatchGroup } from "@/types/library";
 import { watchGroupSelection } from "@/lib/watchIdentity";
 
@@ -23,6 +24,7 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
   const [settings, setSettings] = useState<UpdateScheduleSettings>(updateScheduleDefaults);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [leftToServer, setLeftToServer] = useState<string[]>([]);
   const savingRef = useRef(false);
 
   useEffect(() => {
@@ -35,6 +37,16 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
     });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => {
+    if (!runtime) return undefined;
+    let cancelled = false;
+    void sourcesLeftToServer()
+      .then((sources) => { if (!cancelled) setLeftToServer(sources); })
+      // 案内だけなので、サーバーの様子が分からなければ出さない。
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [runtime]);
 
   const apply = (change: Partial<UpdateScheduleSettings>) => {
     if (savingRef.current) return;
@@ -150,6 +162,7 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
         <Group gap={6} wrap="nowrap">
           <Text size="xs" c="dimmed">
             自動確認はアプリを開いている間だけ動きます。閉じている間に過ぎた分は、次に開いたときに一度だけ実行されます。
+            {leftToServer.length > 0 && `${leftToServer.map((source) => (source === "fanbox" ? "FANBOX" : source)).join(" と ")} はサーバーが毎日確認しているため、この PC では自動確認しません。サーバーにつながらず、予定の時刻から 1 時間過ぎたときは、この PC が代わりに確認します。`}
           </Text>
         </Group>
       </Stack>
