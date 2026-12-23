@@ -72,6 +72,7 @@ pub fn run() {
             pc_client::shelf::pc_entity_series,
             pc_client::shelf::pc_collections,
             pc_client::shelf::pc_work_collections,
+            pc_client::shelf::pc_work_neighbors,
             pc_client::shelf::pc_collection,
             pc_client::shelf::pc_suggest,
             pc_client::shelf::pc_lookup_work,

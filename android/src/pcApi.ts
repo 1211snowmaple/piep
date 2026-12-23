@@ -1,12 +1,12 @@
 import type {
   MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityPage, MobileEntitySeriesPage,
-  MobilePage, MobilePerson, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
+  MobilePage, MobilePerson, MobileReadingOrder, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
   SEARCH_CONTENT_TYPES, SEARCH_SOURCES,
 } from "@shared/mobileApi";
 import { invoke } from "@tauri-apps/api/core";
 import type { CollectionCoverMode } from "@shared/collectionCover";
 import { markFavoriteRead, nextFavoriteRevision } from "./favoriteFreshness";
-import { listShelfCollections, listShelfEntities, listShelfEntitySeries, lookupShelfWork, connectedShelf, NO_SHELF, searchShelf, shelfCollectionDetail, shelfEntityDetail, shelfMetadata, shelfSuggestions, shelfWork, shelfWorkCollections } from "./shelf";
+import { listShelfCollections, listShelfEntities, listShelfEntitySeries, lookupShelfWork, connectedShelf, NO_SHELF, searchShelf, shelfCollectionDetail, shelfEntityDetail, shelfMetadata, shelfSuggestions, shelfWork, shelfWorkCollections, shelfWorkNeighbors } from "./shelf";
 
 export interface PcConnectionStatus {
   paired: boolean;
@@ -86,6 +86,8 @@ export type PcCollection = Omit<MobileCollection, "coverMode"> & {
 export type PcCollectionDetail = PcCollection & {
   members: (Omit<MobileCollectionMember, "work"> & { work: PcWork | null })[];
 };
+
+export type PcReadingOrder = Omit<MobileReadingOrder, "previous" | "next"> & { previous: PcWork | null; next: PcWork | null };
 
 export interface PcWorkScope {
   kind: "person" | "series";
@@ -241,6 +243,15 @@ export const listPcCollections = () => {
 export const getPcWorkCollections = (workId: string) => {
   const library = connectedShelf();
   return library ? shelfWorkCollections(library, workId) : Promise.resolve<PcCollection[]>([]);
+};
+export const getPcWorkNeighbors = (workId: string) => {
+  const revision = nextFavoriteRevision();
+  const library = connectedShelf();
+  if (!library) return Promise.resolve<PcReadingOrder[]>([]);
+  return shelfWorkNeighbors(library, workId).then((orders) => {
+    for (const { previous, next } of orders) for (const work of [previous, next]) if (work) markFavoriteRead(work, revision);
+    return orders;
+  });
 };
 export const getPcCollection = (collectionId: string) => {
   const revision = nextFavoriteRevision();

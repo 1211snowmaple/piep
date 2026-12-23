@@ -8,7 +8,7 @@ use super::{
     internal, invalid, library_error, not_found, read_permit, ApiError, Context, Principal,
 };
 use crate::library::protocol::Id;
-use crate::library::{EntityKind, Fingerprint, LibraryId, WorkFilter};
+use crate::library::{EntityKind, Fingerprint, LibraryId, WorkCard, WorkFilter};
 use crate::library_entity_list::{CollectionSummary, EntityRow, EntityScope};
 use axum::{
     extract::{Path, Query, State},
@@ -18,7 +18,7 @@ use axum::{
 use piep_mobile_api::{
     valid_entity_key, MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail,
     MobileCollectionMember, MobileCollectionPage, MobileEntity, MobileEntityDetail,
-    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
+    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet, MobileReadingOrder,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -748,6 +748,54 @@ pub(super) async fn work_collections(
             .into_iter()
             .map(|(summary, position)| mobile_collection(summary, Some(position)))
             .collect();
+        json(&items)
+    })
+    .await
+    .map_err(|_| internal())??;
+    Ok(super::representation(bytes, "application/json", false))
+}
+
+/// 読む順のある並びの中での位置と、前後の作品。作者の並びは読む順ではないので返さない。
+pub(super) async fn work_neighbors(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: PathResult<super::list::WorkLocation>,
+    query: QueryResult<super::EmptyQuery>,
+) -> Result<Response, ApiError> {
+    let Path(location) = path.map_err(|_| invalid())?;
+    query.map_err(|_| invalid())?;
+    this_library(&ctx, location.library)?;
+    let work: LibraryId = location.work.get();
+    let subject = principal.subject.get();
+    let permit = read_permit(&ctx, &principal.device).await?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let library = &ctx.library;
+        let mobile = |card: Option<WorkCard>| -> Result<_, ApiError> {
+            let Some(card) = card else { return Ok(None) };
+            let keys = library
+                .card_keys(std::slice::from_ref(&card))
+                .map_err(library_error)?
+                .pop()
+                .ok_or_else(internal)?;
+            let state = library
+                .user_state(card.id, subject)
+                .map_err(library_error)?;
+            Ok(Some(shelf_work(&card, keys, &state)))
+        };
+        let mut items = Vec::new();
+        for order in library.work_neighbors(work).map_err(library_error)? {
+            if !order.ordered {
+                continue;
+            }
+            items.push(MobileReadingOrder {
+                title: order.title,
+                position: count(order.position as u64),
+                total: count(order.total as u64),
+                previous: mobile(order.previous)?,
+                next: mobile(order.next)?,
+            });
+        }
         json(&items)
     })
     .await

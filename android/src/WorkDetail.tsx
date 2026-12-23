@@ -11,6 +11,7 @@ import { defaultPcSearch, deleteOfflineWork, getPcMetadata, getPcWorkCollections
 import { connectedShelfKey } from "./shelf";
 import { homePage, useAppNavigation } from "./appHistory";
 import { hasLocalPosition } from "./localReading";
+import { neighborWorks, useReadingOrder } from "./readingOrder";
 import { plainText } from "./workText";
 
 export type SelectedWork = { work: PcWork; offline: false } | { work: PcWork; offline: true; snapshot: OfflineWork };
@@ -39,6 +40,8 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
   const metadata = metadataQuery.data && sameWork(metadataQuery.data.work, selected.work) ? metadataQuery.data : undefined;
   const work = metadata?.work ?? selected.work;
   const collections: PcCollection[] = selected.offline ? selected.snapshot.collections ?? [] : collectionsQuery.data ?? [];
+  const orders = useReadingOrder(selected.work, online && browsable);
+  const neighbors = [...neighborWorks(orders, "next"), ...neighborWorks(orders, "previous")];
   const [justSaved, setJustSaved] = useState<OfflineWork | null>(null);
   const saved = selected.offline ? selected.snapshot : justSaved ?? savedQuery.data?.find((item) => sameWork(item.work, selected.work)) ?? null;
   const [saving, setSaving] = useState(false);
@@ -123,6 +126,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
           {tags.length > 0 && <div className="detail-tags" aria-label="タグ">{tags.map((tag, index) => browsable ? <button key={`${tag}:${index}`} type="button" onClick={() => navigation.openTag(tag)}>{tag}</button> : <span key={`${tag}:${index}`}>{tag}</span>)}</div>}
           {description && <section className="detail-section" aria-label="概要"><p ref={descriptionRef} className="detail-description" data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="detail-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</section>}
           {collections.length > 0 && <section className="detail-section"><h2>コレクション</h2><div className="detail-collections">{collections.map((collection) => browsable ? <button key={collection.id} type="button" onClick={() => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: collection.id }, detail: null, reader: null })}>{collection.name}<Icons.next aria-hidden="true" /></button> : <span key={collection.id}>{collection.name}</span>)}</div></section>}
+          {neighbors.length > 0 && <section className="detail-section"><h2>前後の話</h2><div className="detail-neighbors">{neighbors.map(({ work: near, label, place }) => <button key={`${label}:${near.id}`} type="button" onClick={() => navigation.push({ detail: { work: near, offline: false }, reader: null })}><small>{label} · {place}</small><span>{near.title}</span></button>)}</div></section>}
           {problem && <p className="inline-alert" role="alert">{problem}</p>}
         </div>
       </div>

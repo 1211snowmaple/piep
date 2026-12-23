@@ -1,13 +1,21 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render as renderPlain, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { OnlineReader } from "./OnlineReader";
 import type { PcConnectionStatus, PcWork } from "./pcApi";
 import { defaultReaderBehavior } from "./readerPrefs";
 import { adoptShelf } from "./shelf";
 
-const api = vi.hoisted(() => ({ invoke: vi.fn(), openEntity: vi.fn(), openTag: vi.fn() }));
+const api = vi.hoisted(() => ({ invoke: vi.fn(), openEntity: vi.fn(), openTag: vi.fn(), push: vi.fn() }));
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return renderPlain(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
+
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke, isTauri: () => true }));
-vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true, openEntity: api.openEntity, openTag: api.openTag }) }));
+vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true, openEntity: api.openEntity, openTag: api.openTag, push: api.push }) }));
 vi.mock("./FavoriteButton", () => ({ WorkFavoriteButton: () => null }));
 vi.mock("./readingSync", () => ({
   refreshReading: async () => {},
@@ -44,6 +52,7 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
       return { key: args.scope?.syncEpoch, entityId: work.id, view: { kind: "snapshot", id: "saved" }, pageCount: 2, sourcePageStarts: [0, 1], totalPlainTextChars: 10, outline: [] };
     }
     if (command === "pc_page") return { page: args.page, pageCount: 2, html: `<p>本文 ${args.page}</p>` };
+    if (command === "pc_work_neighbors") return [{ title: "連載", position: 1, total: 3, previous: null, next: { ...work, id: "next-work", title: "二話" } }];
     if (command === "reading_local_put") return null;
     throw new Error(command);
   });
@@ -59,6 +68,8 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   expect(api.invoke).toHaveBeenCalledWith("pc_open", { scope: nextScope, work: work.id, view: { kind: "snapshot", id: work.snapshotId } });
   expect(api.invoke).toHaveBeenCalledWith("pc_page", { key: "after", page: 1 });
   expect(api.invoke.mock.calls.filter(([command]) => command === "pc_work")).toHaveLength(1);
+  fireEvent.click(await screen.findByRole("button", { name: /次の話 · 連載 2 \/ 3\s*二話/ }));
+  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: expect.objectContaining({ id: "next-work" }) }, detail: null });
   fireEvent.click(screen.getByRole("button", { name: "シリーズの作品" }));
   fireEvent.click(screen.getByRole("button", { name: "同じ作者の作品" }));
   fireEvent.click(screen.getByRole("button", { name: "同じタグ「冒険」" }));
@@ -88,6 +99,8 @@ it("作品情報で版を確定してから本文を開き、食い違ったら�
   let requests = 0;
   let opens = 0;
   api.invoke.mockImplementation(async (command: string, args: unknown) => {
+    // 本文を開く順番には関わらない。
+    if (command === "pc_work_neighbors") return [];
     calls.push([command, args]);
     if (command === "pc_work") return ++requests === 1 ? first : metadata("newest");
     if (command === "pc_open") {
