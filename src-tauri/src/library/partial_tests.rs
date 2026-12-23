@@ -597,3 +597,57 @@ fn only_what_the_copy_saved_after_the_given_point_is_adopted() {
         Err(Error::Unsupported(_))
     ));
 }
+
+/// `PIEP_CAPTURE_SHELF` には、棚の台帳と、初めの 500 件と終わりの 600 番ぶんの保存が指す実体を置いた
+/// 写しを指定する。写した先と実体を共有するので、本物の棚は指定しない。
+#[test]
+#[ignore = "実際の棚の保存の記録で受け渡しを確かめる（PIEP_CAPTURE_SHELF を指定）"]
+fn probe_passing_real_captures() {
+    let root = PathBuf::from(std::env::var_os("PIEP_CAPTURE_SHELF").expect("PIEP_CAPTURE_SHELF"));
+    let id = Library::backup_identity(&root).unwrap();
+    let source = Library::open_matching(&root, id).unwrap();
+    let temp = Temp::new();
+    let shelf = Library::create_staged_copy(&temp.0.join("shelf"), id).unwrap();
+    let last = source.outbox_sequence().unwrap();
+    let mut total = CaptureAdoption::default();
+    for from in [0, last - 600] {
+        let mut at = from;
+        for page in 0..5 {
+            let Some(until) = source.captures_until(at, 100).unwrap() else {
+                break;
+            };
+            let destination = temp.0.join(format!("part-{from}-{page}"));
+            let started = std::time::Instant::now();
+            source.copy_captures(at, until, &destination).unwrap();
+            let copied = started.elapsed();
+            let part = Library::open_part(&destination).unwrap();
+            let started = std::time::Instant::now();
+            let outcome = shelf.adopt_received(&part).unwrap();
+            println!(
+                "{at}..{until}: 写し {copied:?} 取り込み {:?} {outcome:?}",
+                started.elapsed()
+            );
+            assert_eq!((outcome.conflicts, outcome.removed), (0, 0));
+            total.added += outcome.added;
+            total.already += outcome.already;
+            at = until;
+        }
+    }
+    let saved = shelf
+        .reader()
+        .unwrap()
+        .prepare("SELECT entity_id FROM entity_current")
+        .unwrap()
+        .query_map([], |r| r.get::<_, Vec<u8>>(0))
+        .unwrap()
+        .map(|id| LibraryId::from_slice(&id.unwrap()).unwrap())
+        .collect::<Vec<_>>();
+    for entity in &saved {
+        assert_eq!(
+            shelf.current_snapshot(*entity).unwrap(),
+            source.current_snapshot(*entity).unwrap()
+        );
+    }
+    let files = shelf.verify().unwrap();
+    println!("{total:?} 対象 {} 検査したファイル {files}", saved.len());
+}

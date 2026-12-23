@@ -10,8 +10,9 @@
 use super::{
     publish::{is_staged_copy, StagedCopy, PART_STAGE_PREFIX},
     repository::PreparedFile,
-    Error, Fingerprint, Library, LibraryId, Result,
+    ContentFile, Error, Fingerprint, Library, LibraryId, Result,
 };
+use piep_storage::StoredFile;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, ToSql, TransactionBehavior};
 use std::collections::HashMap;
 use std::path::Path;
@@ -203,6 +204,33 @@ impl Tables {
     }
 }
 
+/// 実体の写し方。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Copying {
+    /// 利用者が持ち出すアーカイブと、その取り込み。元が壊れても影響を受けない別のファイルにする。
+    Independent,
+    /// 棚の写しどうしの受け渡し。実体は不変なので、棚を組むときと同じくハードリンクで共有する。
+    /// 展開と圧縮をやり直さないぶん速い。
+    Shared,
+}
+
+/// `file` の実体を `from` から `into` へ写し、中身を確かめて返す。
+fn bring(
+    from: &Library,
+    into: &Library,
+    file: &ContentFile,
+    copying: Copying,
+) -> Result<StoredFile> {
+    if copying == Copying::Shared {
+        into.objects.adopt_chunks(&from.objects, &file.chunks)?;
+        if let Ok(stored) = into.objects.inspect(file) {
+            return Ok(stored);
+        }
+    }
+    from.objects.replicate(file, &into.objects)?;
+    Ok(into.objects.inspect(file)?)
+}
+
 /// 別の識別子で保存し直された行とぶつかった（足せない）か。それ以外の失敗は全体を止める。
 fn conflicted(error: &Error) -> bool {
     matches!(error, Error::Sql(rusqlite::Error::SqliteFailure(e, _)) if e.code == ErrorCode::ConstraintViolation)
@@ -257,7 +285,7 @@ impl Library {
             ));
         }
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
-        self.replicate_missing(part)?;
+        self.bring_missing(part, Copying::Independent)?;
         let works = part
             .reader()?
             .prepare("SELECT work_id FROM library_items ORDER BY added_at,work_id")?
@@ -275,7 +303,7 @@ impl Library {
 
     /// 部分写しのファイルのうち、この棚に無いものの実体を写す。台帳の書き込みを長く止めないよう、
     /// 行を足す前に済ませる。
-    fn replicate_missing(&self, part: &Library) -> Result<()> {
+    fn bring_missing(&self, part: &Library, copying: Copying) -> Result<()> {
         let files = {
             let theirs = part.reader()?;
             let ours = self.reader()?;
@@ -292,7 +320,7 @@ impl Library {
             missing
         };
         for file in &files {
-            part.objects.replicate(file, &self.objects)?;
+            bring(part, self, file, copying)?;
         }
         Ok(())
     }
@@ -338,7 +366,7 @@ impl Library {
     pub fn adopt_received(&self, part: &Library) -> Result<CaptureAdoption> {
         self.check_same_shelf(part)?;
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
-        self.replicate_missing(part)?;
+        self.bring_missing(part, Copying::Shared)?;
         self.adopt_range(part, 0)
     }
 
@@ -622,7 +650,7 @@ fn adopt_entity(
     work: bool,
 ) -> Result<()> {
     let e = entity.as_bytes().as_slice();
-    copy_history(from, into, source, conn, tables, entity)?;
+    copy_history(from, into, source, conn, tables, entity, Copying::Shared)?;
     conn.execute(
         "UPDATE main.entity_current SET generation=generation+1,
            snapshot_id=(SELECT snapshot_id FROM src.entity_current WHERE entity_id=?1)
@@ -673,7 +701,7 @@ fn copy_work(
     tables: &Tables,
     work: LibraryId,
 ) -> Result<()> {
-    copy_history(from, into, source, conn, tables, work)?;
+    copy_history(from, into, source, conn, tables, work, Copying::Independent)?;
     copy_user_state(conn, tables, work)
 }
 
@@ -687,6 +715,7 @@ fn copy_history(
     conn: &Connection,
     tables: &Tables,
     entity: LibraryId,
+    copying: Copying,
 ) -> Result<()> {
     let e = entity.as_bytes().as_slice();
     conn.execute_batch(CLEAR)?;
@@ -714,10 +743,7 @@ fn copy_history(
         let file = Library::file_from_conn(source, fingerprint(id)?)?;
         let stored = match into.objects.inspect(&file) {
             Ok(stored) => stored,
-            Err(_) => {
-                from.objects.replicate(&file, &into.objects)?;
-                into.objects.inspect(&file)?
-            }
+            Err(_) => bring(from, into, &file, copying)?,
         };
         Library::register_file(conn, &PreparedFile::from(stored))?;
     }
