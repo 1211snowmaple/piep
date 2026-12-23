@@ -115,8 +115,9 @@ export interface UpdateJobSnapshot extends UpdateJobSummary {
  *
  * 鍵は渡さない。バックエンドが保存してある接続から自分で読む。
  */
-export function startUpdateJobCommand(request: StartUpdateJobRequest): Promise<UpdateJobSnapshot> {
-  return getIpc().invoke<UpdateJobSnapshot>("start_update_job", { request });
+/** `skipSources` は確かめない取得元。サーバーに任せている分を二重に取りに行かない。 */
+export function startUpdateJobCommand(request: StartUpdateJobRequest, skipSources: string[] = []): Promise<UpdateJobSnapshot> {
+  return getIpc().invoke<UpdateJobSnapshot>("start_update_job", { request, skipSources });
 }
 
 /** まとめ保存に渡す1件。取得元とIDが分かれば、本文は向こうが取りに行く。 */

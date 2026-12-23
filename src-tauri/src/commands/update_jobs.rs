@@ -1181,12 +1181,21 @@ async fn transition_running_worker_status(
 pub async fn start_update_job(
     app: tauri::AppHandle,
     request: StartUpdateJobRequest,
+    skip_sources: Vec<String>,
 ) -> Result<UpdateJobSnapshot, String> {
     start_check(
         &JobHost::for_window(&app),
         request,
         saved_credentials(),
-        |items| items,
+        |mut items| {
+            items.retain(|item| {
+                !item
+                    .source
+                    .as_ref()
+                    .is_some_and(|source| skip_sources.contains(source))
+            });
+            items
+        },
     )
     .await?
     .ok_or_else(|| "更新監視対象がありません".to_string())
