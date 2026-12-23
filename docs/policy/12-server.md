@@ -3,7 +3,7 @@
 **本棚を携帯で読むときは、いつも一つの単独サーバー（`piep-server`）を通す。** デスクトップ版が棚の
 写しを送り、サーバーがそれを携帯へ配る。使い方は [サーバーの使い方](../guide/05-server.md)、携帯との
 口は [携帯の契約](https://github.com/1211snowmaple/piep/blob/main/android/PROTOCOL.md) にある。まだ作っていない段階（スナップショット・通知・
-本拠化・定期更新）は [サーバーモード](../plan/server-mode.md) にある。
+サーバーの保存の取り込み・定期更新）は [サーバーモード](../plan/server-mode.md) にある。
 
 ## 一般性
 

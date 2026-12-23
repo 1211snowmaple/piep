@@ -24,6 +24,16 @@ impl Drop for Temp {
 }
 
 fn capture(library: &Library, key: &str, author: &str, series: Option<&str>) -> CaptureResult {
+    capture_text(library, key, author, series, &format!("本文 {key}"))
+}
+
+fn capture_text(
+    library: &Library,
+    key: &str,
+    author: &str,
+    series: Option<&str>,
+    text: &str,
+) -> CaptureResult {
     let mut metadata = BTreeMap::from([
         ("title".into(), json!(format!("作品 {key}"))),
         ("author_key".into(), json!(author)),
@@ -46,7 +56,7 @@ fn capture(library: &Library, key: &str, author: &str, series: Option<&str>) -> 
             raw: format!("{{\"id\":\"{key}\"}}").into_bytes().into(),
             metadata,
             field_states: BTreeMap::new(),
-            body: Some(format!("本文 {key}").into()),
+            body: Some(text.to_owned().into()),
             media: vec![CapturedMedia {
                 slot: "cover".into(),
                 role: "cover".into(),
@@ -399,4 +409,153 @@ fn a_part_from_another_shelf_is_refused_without_touching_this_one() {
     ));
     assert!(other.works(10).unwrap().is_empty());
     other.verify().unwrap();
+}
+
+/// 棚と、同じところから分かれた写し。写しがサーバーの配る棚にあたる。
+fn shelf_and_copy(temp: &Temp, fill: impl FnOnce(&Library)) -> (Library, Library, i64) {
+    let shelf = Library::create(&temp.0.join("shelf")).unwrap();
+    fill(&shelf);
+    shelf.backup(&temp.0.join("copy")).unwrap();
+    let copy = Library::open(&temp.0.join("copy")).unwrap();
+    let after = copy.outbox_sequence().unwrap();
+    (shelf, copy, after)
+}
+
+#[test]
+fn works_and_revisions_saved_on_a_copy_come_back_once() {
+    let temp = Temp::new();
+    let mut one = None;
+    let (shelf, copy, after) = shelf_and_copy(&temp, |shelf| {
+        one = Some(capture(shelf, "1", "a", Some("s")));
+        capture(shelf, "2", "a", None);
+    });
+    let one = one.unwrap();
+    // 分かれたあとで、棚ではお気に入りを付け、写しでは改稿と新しい作品を保存した。
+    shelf
+        .set_user_state(
+            LibraryId::now_v7(),
+            one.entity_id,
+            shelf.id,
+            0,
+            UserStateChange {
+                favorite: Some(true),
+                watching: None,
+            },
+        )
+        .unwrap();
+    let revised = capture_text(&copy, "1", "a", Some("s"), "直された本文");
+    assert!(revised.created_revision);
+    let three = capture(&copy, "3", "b", None);
+
+    let outcome = shelf.adopt_captures(&copy, after).unwrap();
+    assert_eq!(
+        outcome,
+        CaptureAdoption {
+            added: 1,
+            updated: 1,
+            ..CaptureAdoption::default()
+        }
+    );
+    assert_eq!(titles(&shelf), ["作品 1", "作品 2", "作品 3"]);
+    assert_eq!(
+        shelf.current_snapshot(one.entity_id).unwrap(),
+        revised.snapshot_id
+    );
+    assert_eq!(
+        shelf.current_snapshot(three.entity_id).unwrap(),
+        three.snapshot_id
+    );
+    // 前の版は残り、棚で付けたお気に入りも変わらない。
+    assert_eq!(
+        count(
+            &shelf,
+            "SELECT count(*) FROM source_revisions r JOIN external_identities x ON x.entity_id=r.entity_id
+              WHERE x.kind='work' AND x.external_key='1'"
+        ),
+        2
+    );
+    assert!(shelf.user_state(one.entity_id, shelf.id).unwrap().favorite);
+    shelf.verify().unwrap();
+
+    // 二度目は選ばない。棚を送り直した先でも、同じものをもう一度は取り込まない。
+    let nothing = CaptureAdoption::default();
+    assert_eq!(shelf.adopt_captures(&copy, after).unwrap(), nothing);
+    shelf.backup(&temp.0.join("next")).unwrap();
+    let next = Library::open(&temp.0.join("next")).unwrap();
+    assert_eq!(next.adopt_captures(&copy, after).unwrap(), nothing);
+
+    // 取り込んだ版の続きから、棚でも保存できる。写しが無くても読める。
+    drop((copy, next));
+    fs::remove_dir_all(temp.0.join("copy")).unwrap();
+    assert!(capture_text(&shelf, "1", "a", Some("s"), "棚で保存した本文").created_revision);
+    shelf.verify().unwrap();
+}
+
+#[test]
+fn a_work_saved_on_both_sides_keeps_the_version_of_this_shelf() {
+    let temp = Temp::new();
+    let (shelf, copy, after) = shelf_and_copy(&temp, |shelf| {
+        capture(shelf, "1", "a", None);
+    });
+    let here = capture_text(&shelf, "1", "a", None, "棚で保存した本文");
+    capture_text(&copy, "1", "a", None, "写しで保存した本文");
+    // 両方で新しい作品も、同じ識別子の別の版になる。
+    let new_here = capture(&shelf, "2", "b", None);
+    assert_eq!(capture(&copy, "2", "b", None).entity_id, new_here.entity_id);
+    // ぶつからない作品は、作者が両方で新しくても取り込む。
+    capture(&copy, "3", "b", None);
+    assert_eq!(
+        shelf.adopt_captures(&copy, after).unwrap(),
+        CaptureAdoption {
+            added: 1,
+            conflicts: 2,
+            ..CaptureAdoption::default()
+        }
+    );
+    for saved in [here, new_here] {
+        assert_eq!(
+            shelf.current_snapshot(saved.entity_id).unwrap(),
+            saved.snapshot_id
+        );
+    }
+    shelf.verify().unwrap();
+}
+
+#[test]
+fn a_work_removed_here_is_not_brought_back_by_a_copy() {
+    let temp = Temp::new();
+    let mut one = None;
+    let (shelf, copy, after) = shelf_and_copy(&temp, |shelf| {
+        one = Some(capture(shelf, "1", "a", None));
+    });
+    shelf
+        .remove_work(LibraryId::now_v7(), one.unwrap().entity_id, 1)
+        .unwrap();
+    capture_text(&copy, "1", "a", None, "直された本文");
+    assert_eq!(
+        shelf.adopt_captures(&copy, after).unwrap(),
+        CaptureAdoption {
+            removed: 1,
+            ..CaptureAdoption::default()
+        }
+    );
+    assert!(titles(&shelf).is_empty());
+    shelf.verify().unwrap();
+}
+
+#[test]
+fn only_what_the_copy_saved_after_the_given_point_is_adopted() {
+    let temp = Temp::new();
+    let (shelf, copy, _) = shelf_and_copy(&temp, |_| {});
+    capture(&copy, "1", "a", None);
+    let after = copy.outbox_sequence().unwrap();
+    capture(&copy, "2", "a", None);
+    assert_eq!(shelf.adopt_captures(&copy, after).unwrap().added, 1);
+    assert_eq!(titles(&shelf), ["作品 2"]);
+
+    let other = Library::create(&temp.0.join("other")).unwrap();
+    assert!(matches!(
+        other.adopt_captures(&copy, 0),
+        Err(Error::Unsupported(_))
+    ));
 }
