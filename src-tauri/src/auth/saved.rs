@@ -168,8 +168,17 @@ pub struct Vault {
 impl Vault {
     /// アプリが使う置き場。
     pub fn app() -> Self {
+        Self::with_prefix(credential_manager::PREFIX)
+    }
+
+    /// 単独サーバーが使う置き場。同じ機械でデスクトップ版を使っていても、互いの接続を混ぜない。
+    pub fn server() -> Self {
+        Self::with_prefix(credential_manager::SERVER_PREFIX)
+    }
+
+    fn with_prefix(prefix: &str) -> Self {
         Self {
-            prefix: credential_manager::PREFIX.to_string(),
+            prefix: prefix.to_string(),
             #[cfg(test)]
             memory: Default::default(),
             #[cfg(test)]

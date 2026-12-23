@@ -11,9 +11,7 @@ fn fixture() -> (Temp, AppState, Arc<Library>) {
     std::fs::create_dir_all(&root).unwrap();
     let library = Arc::new(Library::create(&root.join("shelf")).unwrap());
     let state = AppState::new(
-        Arc::new(super::super::shelf::Shelf::with_test_library(
-            library.clone(),
-        )),
+        Arc::new(super::super::shelf::Shelf::with_library(library.clone())),
         root.join("fetch-workdirs"),
     );
     (Temp(root), state, library)

@@ -86,10 +86,10 @@ impl Default for Shelf {
 }
 
 impl Shelf {
-    #[cfg(test)]
-    pub(crate) fn with_test_library(library: Arc<Library>) -> Self {
+    /// 開いてある棚から作る（単独サーバーが、配っている棚で仕事を動かす）。
+    pub(crate) fn with_library(library: Arc<Library>) -> Self {
         let state = Self::default();
-        assert!(state.library.set(library).is_ok());
+        let _ = state.library.set(library);
         state
     }
     fn set(&self, status: ShelfState) {
