@@ -1,6 +1,6 @@
 use super::{
-    schema, store::regular_directory, BodyFormat, ContentFile, Error, Fingerprint, LibraryId,
-    ObjectStore, Result, SourceBody,
+    schema, shipment::RECEIVED_MARKER, store::regular_directory, BodyFormat, ContentFile, Error,
+    Fingerprint, LibraryId, ObjectStore, Result, SourceBody,
 };
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -498,7 +498,7 @@ impl Library {
         // 元の台帳は SQLite で開かず、補助ファイルの作成や書き戻しも一時側で行う。
         let scratch = tempfile::Builder::new().prefix("piep-archive-").tempdir()?;
         let root = scratch.path().canonicalize()?;
-        for name in ["library.db", "library.db-wal"] {
+        for name in ["library.db", "library.db-wal", RECEIVED_MARKER] {
             let file = source.join(name);
             if name == "library.db" || file.try_exists()? {
                 super::store::regular_file(&file)?;

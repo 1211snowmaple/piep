@@ -41,6 +41,7 @@ pub(super) fn stage(paths: &ServerPaths, source: &Path) -> Result<Id, String> {
     let destination = generation_path(paths, generation)?;
     source
         .backup(&destination)
+        .and_then(|()| Library::open_matching(&destination, source.id)?.mark_received())
         .map_err(|error| format!("配信用の棚を用意できません: {error}"))?;
     Ok(generation)
 }
@@ -166,6 +167,15 @@ mod tests {
         add_work(&source);
         let second = stage(&paths, &source).unwrap();
         assert_ne!(first, second);
+        // 用意した時点の番号が付き、ここから先の保存が配る側での保存になる。
+        let received = |generation| {
+            Library::open_backup(&generation_path(&paths, generation).unwrap())
+                .unwrap()
+                .received_sequence()
+                .unwrap()
+                .unwrap()
+        };
+        assert!(received(second) > received(first));
         activate(&paths, first).unwrap();
         let original = load_config(&paths).unwrap().shelf.unwrap();
         assert_eq!(original.generation, Some(first));

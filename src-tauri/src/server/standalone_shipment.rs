@@ -5,8 +5,8 @@
 //! 少し変えただけなら変わった部分だけになる）。受け取りは一度に一つで、途中で
 //! 切れても同じ棚の受け取りなら続きから受ける。揃ったら、受け取った実体といま配っている棚の
 //! 実体（ハードリンクで共有）から検証済みの棚を別の世代に組み、次の起動でその世代を選ぶ
-//! （見張り役のいるサーバーは自分で立ち上げ直す）。起動のときは、送ったあとに携帯が前の世代に
-//! 書いた読書位置とお気に入りを新しい世代へ写してから配る。
+//! （見張り役のいるサーバーは自分で立ち上げ直す）。起動のときは、前の世代で保存した作品と、
+//! 送ったあとに携帯が前の世代に書いた読書位置・お気に入りを新しい世代へ写してから配る。
 //!
 //! 携帯が棚を読む許可（`shelf.readers`）は、管理者が端末ごとに付け外しする。
 
@@ -1002,12 +1002,21 @@ fn apply_pending_with(
         if let Some(previous) = &previous {
             let old = Library::open_matching(previous, pending.library_id)
                 .map_err(|error| format!("前の棚を開けません: {error}"))?;
-            let (positions, favorites) = new
+            let carried = new
                 .adopt_from_previous(&old)
-                .map_err(|error| format!("読書位置とお気に入りを写せません: {error}"))?;
+                .map_err(|error| format!("前の棚の変更を写せません: {error}"))?;
             log::info!(
-                "前の棚から読書位置を {positions} 件、お気に入りを {favorites} 件写しました"
+                "前の棚から保存を {} 件、読書位置を {} 件、お気に入りを {} 件写しました",
+                carried.captures.added + carried.captures.updated,
+                carried.positions,
+                carried.favorites
             );
+            if carried.captures.conflicts > 0 {
+                log::warn!(
+                    "送られた棚にも別の版があり、前の棚の保存を {} 件写しませんでした",
+                    carried.captures.conflicts
+                );
+            }
         }
         reached(SwapStage::AfterAdoption);
         Ok(())

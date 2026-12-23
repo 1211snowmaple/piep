@@ -1,7 +1,7 @@
 use super::{
     publish::{is_stage_name, StagedCopy, BACKUP_STAGE_PREFIX},
     repository::{VerifyScope, CREATION_MARKER, LIBRARY_MARKER},
-    shipment::chunks_of,
+    shipment::{chunks_of, write_received},
     store::regular_directory,
     Error, Library, LibraryId, Result, PART_MARKER,
 };
@@ -124,6 +124,10 @@ impl Library {
         {
             let conn = backup.conn.lock().map_err(|_| Error::Busy)?;
             conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        }
+        // 受け取った棚の写しから戻しても、そこで保存した作品を次の入れ替えで引き継げるようにする。
+        if let Some(sequence) = self.received_sequence()? {
+            write_received(stage, sequence)?;
         }
         Ok(())
     }

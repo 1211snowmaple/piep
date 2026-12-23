@@ -316,12 +316,12 @@ fn positions_written_on_the_old_copy_after_shipping_move_to_the_new_copy() {
         reader_pages: Some(2),
     })
     .unwrap();
-    assert_eq!(new.adopt_from_previous(&old).unwrap().0, 1);
+    assert_eq!(new.adopt_from_previous(&old).unwrap().positions, 1);
     let moved = new.reading_position(paged.entity_id, source.id).unwrap();
     assert_eq!(moved.location, Some(at(1)));
     assert_eq!(moved.device, Some(phone));
     // 二度目は何もしない。新しい写しで先頭に戻したら古い読みかけを復活させない。
-    assert_eq!(new.adopt_from_previous(&old).unwrap().0, 0);
+    assert_eq!(new.adopt_from_previous(&old).unwrap().positions, 0);
     std::thread::sleep(std::time::Duration::from_millis(5));
     new.set_reading_position(ReadingUpdate {
         request: LibraryId::now_v7(),
@@ -334,7 +334,7 @@ fn positions_written_on_the_old_copy_after_shipping_move_to_the_new_copy() {
         reader_pages: Some(2),
     })
     .unwrap();
-    assert_eq!(new.adopt_from_previous(&old).unwrap().0, 0);
+    assert_eq!(new.adopt_from_previous(&old).unwrap().positions, 0);
     assert_eq!(
         new.reading_position(paged.entity_id, source.id)
             .unwrap()
@@ -420,7 +420,8 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
     backdate(&temp.0.join("old"), paged.entity_id, 1);
     like(&old, liked.entity_id, true);
     let before = new.outbox_sequence().unwrap();
-    assert_eq!(new.adopt_from_previous(&old).unwrap(), (1, 1));
+    let carried = new.adopt_from_previous(&old).unwrap();
+    assert_eq!((carried.positions, carried.favorites), (1, 1));
     let moved = new.reading_position(paged.entity_id, owner).unwrap();
     assert_eq!((moved.location, moved.device), (Some(at(1)), Some(phone)));
     assert!(new.user_state(liked.entity_id, owner).unwrap().favorite);
@@ -445,7 +446,8 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
     like(&new, third.entity_id, true);
     like(&new, third.entity_id, false);
     // 前の写しに写してあった携帯のお気に入りも、デスクトップが取り込む前なら引き継ぐ。
-    assert_eq!(newer.adopt_from_previous(&new).unwrap(), (0, 1));
+    let carried = newer.adopt_from_previous(&new).unwrap();
+    assert_eq!((carried.positions, carried.favorites), (0, 1));
     assert!(newer.user_state(liked.entity_id, owner).unwrap().favorite);
     assert_eq!(
         newer
@@ -456,4 +458,73 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
     );
     assert!(newer.user_state(third.entity_id, owner).unwrap().favorite);
     newer.verify().unwrap();
+}
+
+#[test]
+fn works_saved_on_the_served_copy_survive_the_next_shipment() {
+    let temp = Temp::new();
+    let source = Library::create(&temp.0.join("desktop")).unwrap();
+    let one = save(&source, "1", "本文");
+    let old = ship(&temp, &source, "old", None);
+    assert_eq!(
+        old.received_sequence().unwrap(),
+        Some(source.outbox_sequence().unwrap())
+    );
+    assert_eq!(source.received_sequence().unwrap(), None);
+
+    // 送り手は新しい作品を保存して送った。受け手はその間に、改稿と別の作品を保存し、
+    // 携帯がその作品にお気に入りを付けた。
+    save(&source, "2", "送り手の本文");
+    let new = ship(&temp, &source, "new", Some(&old));
+    let revised = save(&old, "1", "直された本文");
+    let three = save(&old, "3", "受け手の本文");
+    old.set_favorite(LibraryId::now_v7(), three.entity_id, source.id, 0, true)
+        .unwrap();
+    let carried = new.adopt_from_previous(&old).unwrap();
+    assert_eq!((carried.captures.added, carried.captures.updated), (1, 1));
+    assert_eq!(carried.favorites, 1);
+    assert_eq!(new.works(10).unwrap().len(), 3);
+    assert_eq!(
+        new.current_snapshot(one.entity_id).unwrap(),
+        revised.snapshot_id
+    );
+    new.verify().unwrap();
+    // 途中で止まって、もう一度写しても増えない。
+    assert_eq!(new.adopt_from_previous(&old).unwrap(), Carried::default());
+    // 受け取った番号は、写した記録の分だけ動いたりしない。
+    assert_eq!(
+        new.received_sequence().unwrap(),
+        Some(source.outbox_sequence().unwrap())
+    );
+
+    // サーバーの控えから戻しても、どこからが受け手の保存かは残る。
+    let kept = temp.0.join("kept");
+    new.backup(&kept).unwrap();
+    let kept = Library::open_backup(&kept).unwrap();
+    assert_eq!(
+        kept.received_sequence().unwrap(),
+        new.received_sequence().unwrap()
+    );
+
+    // 送り手が取り込まないまま次を送っても、もう一度引き継ぐ。
+    let newer = ship(&temp, &source, "newer", Some(&new));
+    let carried = newer.adopt_from_previous(&new).unwrap();
+    assert_eq!((carried.captures.added, carried.captures.updated), (1, 1));
+    assert_eq!(carried.favorites, 1);
+    newer.verify().unwrap();
+}
+
+#[test]
+fn works_the_sender_took_back_do_not_return_from_the_served_copy() {
+    let temp = Temp::new();
+    let source = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&source, "1", "本文");
+    // 作品 2 を保存する前の控え。
+    source.backup(&temp.0.join("restored")).unwrap();
+    save(&source, "2", "本文");
+    let old = ship(&temp, &source, "old", None);
+    let restored = Library::open(&temp.0.join("restored")).unwrap();
+    let new = ship(&temp, &restored, "new", Some(&old));
+    assert_eq!(new.adopt_from_previous(&old).unwrap(), Carried::default());
+    assert_eq!(new.works(10).unwrap().len(), 1);
 }

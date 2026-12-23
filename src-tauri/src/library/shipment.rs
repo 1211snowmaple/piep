@@ -5,18 +5,45 @@
 //! 検証済みの棚を別の場所に組む。実体は不変なので、いま配っている棚の実体はハードリンクで共有し、
 //! 送るたびに棚全体を写し直さない。組んだ棚は全体を検査してから公開する。
 //!
-//! 写しを入れ替える前に携帯が書いた読書位置は、組んだ棚へ当て直す（`adopt_from_previous`）。
+//! 写しを入れ替える前に、配っていた棚で保存した作品と、携帯が書いた読書位置・お気に入りを、
+//! 組んだ棚へ写す（`adopt_from_previous`）。
 
 use super::{
     publish::{StagedCopy, SHIPMENT_STAGE_PREFIX},
     repository::{VerifyScope, LIBRARY_MARKER},
-    Error, FileChunk, Fingerprint, Library, LibraryId, ObjectStore, ReadingAnchor, ReadingLocation,
-    ReadingPosition, ReadingUpdate, ResourceScope, Result,
+    CaptureAdoption, Error, FileChunk, Fingerprint, Library, LibraryId, ObjectStore, ReadingAnchor,
+    ReadingLocation, ReadingPosition, ReadingUpdate, ResourceScope, Result,
 };
 use rusqlite::{backup::StepResult, Connection, OpenFlags};
 use std::collections::{BTreeMap, HashSet};
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 use std::sync::Arc;
+
+/// 受け取った台帳の変更の記録の、最後の番号の置き場（組んだ棚のフォルダーの中）。これより後の
+/// 記録は、受け取った側で起きた変更になる。台帳には入れない（台帳は送り手の写しのままにする）。
+pub(super) const RECEIVED_MARKER: &str = "received.json";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Received {
+    sequence: i64,
+}
+
+/// 受け取った番号を、公開する前の棚のフォルダー `root` に書く。
+pub(super) fn write_received(root: &Path, sequence: i64) -> Result<()> {
+    let mut marker = std::fs::File::create_new(root.join(RECEIVED_MARKER))?;
+    marker.write_all(&serde_json::to_vec(&Received { sequence })?)?;
+    marker.sync_all()?;
+    Ok(())
+}
+
+/// 前の写しから写した数。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Carried {
+    pub captures: CaptureAdoption,
+    pub positions: usize,
+    pub favorites: usize,
+}
 
 /// 組んだ棚の数え。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,6 +167,7 @@ impl Library {
                 let conn = assembled.conn.lock().map_err(|_| Error::Busy)?;
                 conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
             }
+            write_received(&stage.path(), assembled.outbox_sequence()?)?;
             Assembled {
                 works: u64::try_from(works).unwrap_or(0),
                 files,
@@ -260,7 +288,6 @@ impl Library {
     }
 
     /// 棚の変更の記録の、今の最後の番号。
-    #[cfg(test)]
     pub(super) fn outbox_sequence(&self) -> Result<i64> {
         Ok(self
             .reader()?
@@ -280,14 +307,41 @@ impl Library {
         )?)
     }
 
-    /// 前の写し `older` に、送ったあとで書かれた読書位置とお気に入りを、この棚へ写す。
-    /// 写しを入れ替えるとき、送ったあとに携帯が書いたものを失わないために使う。
+    /// 送られた写しから組んだ棚なら、受け取った台帳の変更の記録の最後の番号。
+    pub fn received_sequence(&self) -> Result<Option<i64>> {
+        match std::fs::read(self.root().join(RECEIVED_MARKER)) {
+            Ok(bytes) => Ok(Some(serde_json::from_slice::<Received>(&bytes)?.sequence)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// 配るために置いた写しに、受け取った番号が無ければ今の番号を付ける。ここから先の保存が、
+    /// 配る側での保存になる。
+    pub fn mark_received(&self) -> Result<()> {
+        if self.received_sequence()?.is_none() {
+            write_received(self.root(), self.outbox_sequence()?)?;
+            super::store::sync_directory(self.root())?;
+        }
+        Ok(())
+    }
+
+    /// 前の写し `older` で、受け取ったあとに保存した作品と、書かれた読書位置とお気に入りを、
+    /// この棚へ写す。写しを入れ替えるとき、送り手がまだ取り込んでいないものを失わないために使う。
+    ///
+    /// 保存したものは `adopt_captures` の決まりで写す。どこからが前の写しでの保存かは、受け取ったときの
+    /// 番号で決める。送り手の記録との違いで決めると、送り手が控えから戻して取り消した保存まで戻る。
     ///
     /// 送ったあとに書かれた変更は、前の写しの記録にあってこの棚の記録に無い要求のもの
     /// （この棚は送り手の台帳の写しで、送り手の記録を全部持つ）。この棚に前の写しに無い
     /// 送り手自身の変更があれば、その作品は両方で変えたものとして扱う。写した数（位置、
     /// お気に入り）を返す。
-    pub fn adopt_from_previous(&self, older: &Library) -> Result<(usize, usize)> {
+    pub fn adopt_from_previous(&self, older: &Library) -> Result<Carried> {
+        // 保存した作品に付いた位置とお気に入りも写せるよう、先に作品を写す。
+        let captures = match older.received_sequence()? {
+            Some(received) => self.adopt_captures(older, received)?,
+            None => CaptureAdoption::default(),
+        };
         let requests = |library: &Library| -> Result<Vec<Request>> {
             Ok(library
                 .reader()?
@@ -343,7 +397,11 @@ impl Library {
                 }
             }
         }
-        Ok((positions, favorites))
+        Ok(Carried {
+            captures,
+            positions,
+            favorites,
+        })
     }
 }
 
