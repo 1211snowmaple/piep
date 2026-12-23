@@ -33,9 +33,26 @@ pub struct PartTransfer {
     pub conflicts: u64,
 }
 
+/// 棚の写しで保存されたものを取り込んだ結果（作品・作者・シリーズの数）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureAdoption {
+    /// この棚に無かったもの。
+    pub added: u64,
+    /// 新しい保存版を足して、今の版を進めたもの。
+    pub updated: u64,
+    /// この棚の版がすでに同じか、先へ進んでいるもの。
+    pub already: u64,
+    /// この棚で外していたので、戻さなかった作品。
+    pub removed: u64,
+    /// 両方で別の保存版を作っていたので、この棚の版を残したもの。
+    pub conflicts: u64,
+}
+
 /// 一作品ぶんの範囲を置く一時表。写す側の行を選ぶのに使う。
 const SCOPE: &str = "
 CREATE TEMP TABLE IF NOT EXISTS px_e(id BLOB PRIMARY KEY);
+CREATE TEMP TABLE IF NOT EXISTS px_h(id BLOB PRIMARY KEY);
 CREATE TEMP TABLE IF NOT EXISTS px_s(id BLOB PRIMARY KEY);
 CREATE TEMP TABLE IF NOT EXISTS px_ns(id BLOB PRIMARY KEY);
 CREATE TEMP TABLE IF NOT EXISTS px_r(id BLOB PRIMARY KEY);
@@ -44,9 +61,10 @@ CREATE TEMP TABLE IF NOT EXISTS px_ne(id BLOB PRIMARY KEY);
 CREATE TEMP TABLE IF NOT EXISTS px_nb(snapshot_id BLOB, recipe INTEGER, PRIMARY KEY(snapshot_id,recipe));
 CREATE TEMP TABLE IF NOT EXISTS px_w(id BLOB PRIMARY KEY);
 DELETE FROM px_w;";
-const CLEAR: &str = "DELETE FROM px_e; DELETE FROM px_s; DELETE FROM px_ns; DELETE FROM px_r;
+const CLEAR: &str =
+    "DELETE FROM px_e; DELETE FROM px_h; DELETE FROM px_s; DELETE FROM px_ns; DELETE FROM px_r;
 DELETE FROM px_f; DELETE FROM px_ne; DELETE FROM px_nb;";
-const DROP_SCOPE: &str = "DROP TABLE IF EXISTS temp.px_e; DROP TABLE IF EXISTS temp.px_s;
+const DROP_SCOPE: &str = "DROP TABLE IF EXISTS temp.px_e; DROP TABLE IF EXISTS temp.px_h; DROP TABLE IF EXISTS temp.px_s;
 DROP TABLE IF EXISTS temp.px_ns; DROP TABLE IF EXISTS temp.px_r; DROP TABLE IF EXISTS temp.px_f;
 DROP TABLE IF EXISTS temp.px_ne; DROP TABLE IF EXISTS temp.px_nb; DROP TABLE IF EXISTS temp.px_w;";
 
@@ -58,7 +76,7 @@ UNION SELECT q.series_id FROM src.snapshot_series q JOIN src.revision_snapshots 
  WHERE s.entity_id IN px_e AND s.published=1";
 /// 写す取得の記録。結果が未確定の保存状態を指すものは写さない。
 const OBSERVATIONS: &str =
-    "entity_id IN px_e AND (result_snapshot_id IS NULL OR result_snapshot_id IN px_s)";
+    "entity_id IN px_h AND (result_snapshot_id IS NULL OR result_snapshot_id IN px_s)";
 const EDITS: &str = "work_id IN px_e AND sealed=1";
 
 /// 写す範囲の行が指すファイル。
@@ -211,7 +229,9 @@ impl Library {
             let part = Library::create_staged_copy(&stage.path(), self.id)?;
             let outcome = {
                 let mut conn = part.conn.lock().map_err(|_| Error::Busy)?;
-                transfer(self, &part, &mut conn, works)?
+                attached(self, &mut conn, |conn| {
+                    transfer_attached(self, &part, conn, works)
+                })?
             };
             if outcome.conflicts != 0 || outcome.restored != 0 {
                 return Err(Error::Integrity(
@@ -266,7 +286,29 @@ impl Library {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
-        transfer(part, self, &mut conn, &works)
+        attached(part, &mut conn, |conn| {
+            transfer_attached(part, self, conn, &works)
+        })
+    }
+
+    /// 同じ棚の写し `copy` が、変更の記録の番号 `after` より後に保存した作品・作者・シリーズを、
+    /// この棚へ取り込む。サーバーが保存したものをデスクトップ版へ渡すときと、サーバーが配る棚を
+    /// 入れ替えるときに使う。
+    ///
+    /// 今の版を進めるのは、写しの履歴がこの棚の履歴の続きになっているときだけ。保存版の番号は
+    /// 指紋に入っていて付け直せないので、両方で別の版を作っていればこの棚の版を残す。この棚で
+    /// 外した作品は戻さない。お気に入りや読書位置など、利用者の状態は写さない。
+    pub fn adopt_captures(&self, copy: &Library, after: i64) -> Result<CaptureAdoption> {
+        if copy.id != self.id {
+            return Err(Error::Unsupported(
+                "別の棚で保存したものは取り込めません".into(),
+            ));
+        }
+        let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
+        let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
+        attached(copy, &mut conn, |conn| {
+            adopt_attached(copy, self, conn, after)
+        })
     }
 }
 
@@ -276,13 +318,12 @@ fn fingerprint(id: Vec<u8>) -> Result<Fingerprint> {
     })?))
 }
 
-/// `from` の作品を `into`（書き込みの接続 `conn`）へ足す。
-fn transfer(
+/// 書き込みの接続 `conn` に `from` の台帳を `src` としてつなぎ、一時表を用意して `run` を行う。
+fn attached<T>(
     from: &Library,
-    into: &Library,
     conn: &mut Connection,
-    works: &[LibraryId],
-) -> Result<PartTransfer> {
+    run: impl FnOnce(&mut Connection) -> Result<T>,
+) -> Result<T> {
     let source = from.root().join("library.db");
     let source = source
         .to_str()
@@ -292,7 +333,7 @@ fn transfer(
     let result = conn
         .execute_batch(SCOPE)
         .map_err(Error::from)
-        .and_then(|()| transfer_attached(from, into, conn, works));
+        .and_then(|()| run(conn));
     let dropped = conn.execute_batch(DROP_SCOPE);
     let detached = conn.execute_batch("DETACH DATABASE src");
     let outcome = result?;
@@ -403,7 +444,159 @@ fn transfer_attached(
     Ok(outcome)
 }
 
-/// 一作品と、それが指す作者・シリーズの行を、封をする前の形で入れてから封をする。
+fn adopt_attached(
+    from: &Library,
+    into: &Library,
+    conn: &mut Connection,
+    after: i64,
+) -> Result<CaptureAdoption> {
+    let tables = Tables::read(conn)?;
+    let source = from.reader()?;
+    let mut tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    // 保存の記録は要求の識別子ごと写すので、一度取り込んだものは次から選ばれない。
+    let captured = "operation='capture' AND sequence>?1
+        AND NOT EXISTS(SELECT 1 FROM main.outbox o WHERE o.request_id=x.request_id)";
+    let entities = tx
+        .prepare(&format!(
+            "SELECT entity_id FROM src.outbox x WHERE {captured} GROUP BY entity_id ORDER BY max(sequence)"
+        ))?
+        .query_map([after], |r| r.get::<_, Vec<u8>>(0))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut outcome = CaptureAdoption::default();
+    let mut changed = false;
+    for id in entities {
+        let entity = LibraryId::from_slice(&id)
+            .map_err(|_| Error::Integrity("保存した対象の ID が不正です".into()))?;
+        let e = id.as_slice();
+        let work = exists(&tx, "SELECT 1 FROM src.works WHERE id=?1", e)?;
+        if work && !exists(&tx, "SELECT 1 FROM src.library_items WHERE work_id=?1", e)? {
+            // 写しでも、保存したあとに外している。
+            outcome.removed += 1;
+            continue;
+        }
+        let saved_here = exists(
+            &tx,
+            "SELECT 1 FROM main.entity_current WHERE entity_id=?1",
+            e,
+        )?;
+        if saved_here {
+            if work && !exists(&tx, "SELECT 1 FROM main.library_items WHERE work_id=?1", e)? {
+                outcome.removed += 1;
+                continue;
+            }
+            let (current_is_known, only_here): (bool, bool) = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM main.revision_snapshots WHERE id=
+                     (SELECT snapshot_id FROM src.entity_current WHERE entity_id=?1)),
+                   EXISTS(SELECT 1 FROM main.revision_snapshots WHERE entity_id=?1
+                     AND id NOT IN (SELECT id FROM src.revision_snapshots WHERE entity_id=?1))",
+                [e],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if current_is_known {
+                outcome.already += 1;
+                continue;
+            }
+            if only_here {
+                outcome.conflicts += 1;
+                continue;
+            }
+        }
+        let copied = {
+            let point = tx.savepoint()?;
+            match adopt_entity(from, into, &source, &point, &tables, entity, work) {
+                Ok(()) => point.commit().map_err(Error::from),
+                Err(error) => Err(error),
+            }
+        };
+        match copied {
+            Ok(()) => {
+                changed = true;
+                // 番号はこの棚で振り直す。写しの番号は、この棚の別の記録と重なる。
+                tx.execute(
+                    &format!(
+                        "INSERT INTO main.outbox(request_id,entity_id,operation,payload_json,created_at)
+                         SELECT request_id,entity_id,operation,payload_json,created_at FROM src.outbox x
+                         WHERE entity_id=?2 AND {captured} ORDER BY sequence"
+                    ),
+                    rusqlite::params![after, e],
+                )?;
+                if saved_here {
+                    outcome.updated += 1;
+                } else {
+                    outcome.added += 1;
+                }
+            }
+            Err(error) if conflicted(&error) => {
+                log::warn!("ほかの写しで保存したものを取り込めません（{entity}）: {error}");
+                outcome.conflicts += 1;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    if changed {
+        tx.execute(
+            "UPDATE library_meta SET generation=generation+1 WHERE singleton=1",
+            [],
+        )?;
+    }
+    tx.commit()?;
+    Ok(outcome)
+}
+
+/// 写しで保存した一つの対象の履歴を足し、今の版を写しの今の版へ進める。
+fn adopt_entity(
+    from: &Library,
+    into: &Library,
+    source: &Connection,
+    conn: &Connection,
+    tables: &Tables,
+    entity: LibraryId,
+    work: bool,
+) -> Result<()> {
+    let e = entity.as_bytes().as_slice();
+    copy_history(from, into, source, conn, tables, entity)?;
+    conn.execute(
+        "UPDATE main.entity_current SET generation=generation+1,
+           snapshot_id=(SELECT snapshot_id FROM src.entity_current WHERE entity_id=?1)
+         WHERE entity_id=?1
+           AND snapshot_id<>(SELECT snapshot_id FROM src.entity_current WHERE entity_id=?1)",
+        [e],
+    )?;
+    // 時刻は新しいほうを残す（max は片方が NULL だと NULL になる）。
+    conn.execute(
+        "UPDATE main.source_entity_state SET
+           last_checked_at=max(coalesce(last_checked_at,s.checked),coalesce(s.checked,last_checked_at)),
+           last_fetched_at=max(coalesce(last_fetched_at,s.fetched),coalesce(s.fetched,last_fetched_at)),
+           last_deep_checked_at=max(coalesce(last_deep_checked_at,s.deep),coalesce(s.deep,last_deep_checked_at)),
+           source_updated_at=max(coalesce(source_updated_at,s.updated),coalesce(s.updated,source_updated_at))
+         FROM (SELECT last_checked_at AS checked,last_fetched_at AS fetched,
+                 last_deep_checked_at AS deep,source_updated_at AS updated
+               FROM src.source_entity_state WHERE entity_id=?1) AS s
+         WHERE entity_id=?1",
+        [e],
+    )?;
+    if !work {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE main.works SET content_type=(SELECT content_type FROM src.works WHERE id=?1) WHERE id=?1",
+        [e],
+    )?;
+    tables.copy(conn, "library_items", "work_id=?1", &[], &[&e])?;
+    // 保存したので、保存待ちの候補と前の版の補完の記録は要らない。
+    conn.execute(
+        "DELETE FROM main.discovery_candidates WHERE work_id=?1 AND decision<>'dismissed'",
+        [e],
+    )?;
+    conn.execute(
+        "DELETE FROM main.repair_attempts WHERE work_id=?1
+           AND snapshot_id<>(SELECT snapshot_id FROM main.entity_current WHERE entity_id=?1)",
+        [e],
+    )?;
+    into.refresh_work_list(conn, entity)
+}
+
+/// 一作品と、その利用者の状態を足す。
 fn copy_work(
     from: &Library,
     into: &Library,
@@ -412,12 +605,32 @@ fn copy_work(
     tables: &Tables,
     work: LibraryId,
 ) -> Result<()> {
-    let w = work.as_bytes().as_slice();
+    copy_history(from, into, source, conn, tables, work)?;
+    copy_user_state(conn, tables, work)
+}
+
+/// 対象と、それが指す作者・シリーズの保存の履歴を、封をする前の形で入れてから封をする。
+/// 指す先にこの棚の履歴があれば、それには手を付けない（両側で別々に取り直した作者の紹介が
+/// ぶつかって、作品まで足せなくなるのを防ぐ）。
+fn copy_history(
+    from: &Library,
+    into: &Library,
+    source: &Connection,
+    conn: &Connection,
+    tables: &Tables,
+    entity: LibraryId,
+) -> Result<()> {
+    let e = entity.as_bytes().as_slice();
     conn.execute_batch(CLEAR)?;
-    conn.execute("INSERT INTO px_e VALUES(?1)", [w])?;
+    conn.execute("INSERT INTO px_e VALUES(?1)", [e])?;
     while conn.execute(CLOSURE, [])? > 0 {}
+    conn.execute(
+        "INSERT INTO px_h SELECT id FROM px_e
+          WHERE id=?1 OR id NOT IN (SELECT entity_id FROM main.entity_current)",
+        [e],
+    )?;
     conn.execute_batch(
-        "INSERT INTO px_s SELECT id FROM src.revision_snapshots WHERE entity_id IN px_e AND published=1;
+        "INSERT INTO px_s SELECT id FROM src.revision_snapshots WHERE entity_id IN px_h AND published=1;
          INSERT INTO px_ns SELECT id FROM px_s WHERE id NOT IN (SELECT id FROM main.revision_snapshots);
          INSERT OR IGNORE INTO px_r SELECT rendition_id FROM src.snapshot_media
           WHERE snapshot_id IN px_ns AND rendition_id IS NOT NULL;",
@@ -447,7 +660,7 @@ fn copy_work(
     for table in ["works", "people", "series"] {
         copy(table, "id IN px_e")?;
     }
-    copy("source_revisions", "entity_id IN px_e")?;
+    copy("source_revisions", "entity_id IN px_h")?;
     tables.copy(
         conn,
         "revision_snapshots",
@@ -497,7 +710,14 @@ fn copy_work(
     )?;
     copy("entity_current", "entity_id IN px_e")?;
     copy("source_entity_state", "entity_id IN px_e")?;
+    copy("body_text_stats", "file_id IN px_f")?;
+    Ok(())
+}
 
+/// 作品の編集・お気に入り・読書位置・自分のタグ・覚え書きを足し、棚に載せる。`copy_history` のあとに呼ぶ。
+fn copy_user_state(conn: &Connection, tables: &Tables, work: LibraryId) -> Result<()> {
+    let w = work.as_bytes().as_slice();
+    let copy = |table: &str, filter: &str| tables.copy(conn, table, filter, &[], &[]);
     // 編集は親から順に。子は封をした親しか指せない。
     loop {
         conn.execute("DELETE FROM px_ne", [])?;
@@ -534,7 +754,6 @@ fn copy_work(
     )?;
     copy("work_user_tag_state", "work_id IN px_e")?;
     copy("work_user_tags", "work_id IN px_e")?;
-    copy("body_text_stats", "file_id IN px_f")?;
     // 作品の覚え書き（あらすじなど）は作り直すと重いので一緒に持つ。鍵は作品 ID の文字列。
     let key = work.to_string();
     tables.copy(
