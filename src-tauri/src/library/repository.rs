@@ -313,6 +313,23 @@ fn uuid(bytes: Vec<u8>) -> Result<LibraryId> {
     LibraryId::from_slice(&bytes).map_err(|_| Error::Integrity("UUID の長さが不正です".into()))
 }
 
+/// 取得元の鍵で決まる識別子。同じ棚の写しへ別々に保存しても、同じ作品・作者・シリーズ・タグ・
+/// 画像は同じ識別子になるので、片方の保存をもう片方へ行ごと写せる。棚の識別子を混ぜ、別の棚の
+/// 行とは重ならないようにする。時刻を持たないので UUID の版は 8 にする。
+fn source_id(conn: &Connection, kind: &str, key: &[&str]) -> Result<LibraryId> {
+    let library: Vec<u8> = conn.query_row(
+        "SELECT library_id FROM library_meta WHERE singleton=1",
+        [],
+        |r| r.get(0),
+    )?;
+    let hash = Fingerprint::of(&serde_json::to_vec(&("source-id-v1", library, kind, key))?);
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&hash.0[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Ok(LibraryId::from_bytes(bytes))
+}
+
 pub(super) const LIBRARY_MARKER: &str = "library.json";
 pub(super) const CREATION_MARKER: &str = ".creation.json";
 const CREATION_WRITING: &str = ".creation.json.part";
@@ -1130,21 +1147,13 @@ impl Library {
             }
         }
         let acquired_at = capture.acquired_at.unwrap_or(now);
-        let entity = match tx.query_row("SELECT entity_id FROM external_identities WHERE provider=?1 AND kind=?2 AND external_key=?3",params![capture.provider,capture.kind.name(),capture.external_key],|r|r.get::<_,Vec<u8>>(0)).optional()? {
-            Some(id)=>uuid(id)?,
-            None=>{
-                let id = LibraryId::now_v7();
-                tx.execute("INSERT INTO entities(id,kind,created_at) VALUES(?1,?2,?3)",params![id.as_bytes().as_slice(),capture.kind.name(),now])?;
-                tx.execute("INSERT INTO external_identities VALUES(?1,?2,?3,?4)",params![capture.provider,capture.kind.name(),capture.external_key,id.as_bytes().as_slice()])?;
-                match capture.kind {
-                    EntityKind::Work=>{tx.execute("INSERT INTO works(id,content_type) VALUES(?1,'unknown')",[id.as_bytes().as_slice()])?;},
-                    EntityKind::Person=>{tx.execute("INSERT INTO people(id) VALUES(?1)",[id.as_bytes().as_slice()])?;},
-                    EntityKind::Series=>{tx.execute("INSERT INTO series(id) VALUES(?1)",[id.as_bytes().as_slice()])?;},
-                    EntityKind::Collection=>unreachable!(),
-                }
-                id
-            }
-        };
+        let entity = Self::relation_entity(
+            &tx,
+            &capture.provider,
+            capture.kind,
+            &capture.external_key,
+            now,
+        )?;
         let previous = tx.query_row("SELECT s.id,s.revision_id,s.metadata_json,s.body_file_id,s.field_states_json,s.body_format,s.body_semantic_hash,s.body_semantic_rule FROM entity_current c JOIN revision_snapshots s ON s.id=c.snapshot_id WHERE c.entity_id=?1",[entity.as_bytes().as_slice()],|r|Ok((r.get::<_,Vec<u8>>(0)?,r.get::<_,Vec<u8>>(1)?,r.get::<_,String>(2)?,StoredBody {file:r.get(3)?,format:r.get(5)?,semantic:r.get(6)?,rule:r.get(7)?},r.get::<_,String>(4)?))).optional()?;
         if context.is_none() && previous.as_ref().map(|p| &p.0) != baseline.as_ref() {
             return Err(Error::Integrity(
@@ -1501,10 +1510,11 @@ impl Library {
                 Some(key)=>tx.query_row("SELECT id FROM source_media WHERE provider=?1 AND kind=?2 AND source_key=?3 AND identity_rule=1",params![capture.provider,next.role,key],|r|r.get::<_,Vec<u8>>(0)).optional()?,
                 None=>None,
             };
-            let media_id = known
-                .map(uuid)
-                .transpose()?
-                .unwrap_or_else(LibraryId::now_v7);
+            let media_id = match (known, next.source_key) {
+                (Some(id), _) => uuid(id)?,
+                (None, Some(key)) => source_id(&tx, "media", &[&capture.provider, next.role, key])?,
+                (None, None) => LibraryId::now_v7(),
+            };
             tx.execute(
                 "INSERT OR IGNORE INTO source_media VALUES(?1,?2,?3,?4,1)",
                 params![
@@ -1717,7 +1727,7 @@ impl Library {
         if let Some(found)=tx.query_row("SELECT entity_id FROM external_identities WHERE provider=?1 AND kind=?2 AND external_key=?3",params![provider,kind.name(),key],|r|r.get::<_,Vec<u8>>(0)).optional()? {
             return uuid(found);
         }
-        let id = LibraryId::now_v7();
+        let id = source_id(tx, kind.name(), &[provider, key])?;
         tx.execute(
             "INSERT INTO entities(id,kind,created_at) VALUES(?1,?2,?3)",
             params![id.as_bytes().as_slice(), kind.name(), now],
@@ -1811,7 +1821,13 @@ impl Library {
             for name in tags.iter().filter_map(Value::as_str) {
                 tx.execute(
                     "INSERT INTO tags VALUES(?1,?2,?3) ON CONFLICT(provider,name) DO NOTHING",
-                    params![LibraryId::now_v7().as_bytes().as_slice(), provider, name],
+                    params![
+                        source_id(tx, "tag", &[provider, name])?
+                            .as_bytes()
+                            .as_slice(),
+                        provider,
+                        name
+                    ],
                 )?;
                 let tag: Vec<u8> = tx.query_row(
                     "SELECT id FROM tags WHERE provider=?1 AND name=?2",

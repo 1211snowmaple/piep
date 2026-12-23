@@ -263,7 +263,7 @@ fn works_removed_from_the_shelf_come_back_from_the_archive_as_they_were() {
 }
 
 #[test]
-fn an_older_copy_of_the_shelf_gains_new_works_but_not_ones_saved_again_under_another_id() {
+fn an_older_copy_of_the_shelf_gains_new_works_but_not_ones_known_under_another_id() {
     let temp = Temp::new();
     let shelf = Library::create(&temp.0.join("shelf")).unwrap();
     capture(&shelf, "1", "a", None);
@@ -277,8 +277,29 @@ fn an_older_copy_of_the_shelf_gains_new_works_but_not_ones_saved_again_under_ano
         .unwrap();
     drop(shelf);
     let older = Library::open(&temp.0.join("older")).unwrap();
-    // 写しのあとで、同じ作品 3 を別に保存し直した。識別子が違うので足せない。
+    // 識別子を取得元の鍵から決める前に、作品 3 を別の識別子で保存していた。足せない。
+    let legacy = LibraryId::now_v7();
+    {
+        let conn = older.conn.lock().unwrap();
+        let id = legacy.as_bytes().as_slice();
+        conn.execute(
+            "INSERT INTO entities(id,kind,created_at) VALUES(?1,'work',0)",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO external_identities VALUES('local','work','3',?1)",
+            [id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO works(id,content_type) VALUES(?1,'unknown')",
+            [id],
+        )
+        .unwrap();
+    }
     let again = capture(&older, "3", "c", None);
+    assert_eq!(again.entity_id, legacy);
     assert_ne!(again.entity_id, three.entity_id);
     let part = Library::open_part(&destination).unwrap();
     let outcome = older.merge_part(&part).unwrap();
@@ -302,6 +323,65 @@ fn an_older_copy_of_the_shelf_gains_new_works_but_not_ones_saved_again_under_ano
     drop(part);
     fs::remove_dir_all(&destination).unwrap();
     older.verify().unwrap();
+}
+
+#[test]
+fn copies_of_a_shelf_give_the_same_source_the_same_ids() {
+    let temp = Temp::new();
+    let shelf = Library::create(&temp.0.join("shelf")).unwrap();
+    shelf.backup(&temp.0.join("copy")).unwrap();
+    let copy = Library::open(&temp.0.join("copy")).unwrap();
+    // 作者・シリーズ・共通のタグが両方で新しい。作品は、一つが同じで一つずつ別。
+    let same = capture(&shelf, "1", "a", Some("s"));
+    assert_eq!(
+        capture(&copy, "1", "a", Some("s")).entity_id,
+        same.entity_id
+    );
+    capture(&shelf, "2", "a", Some("s"));
+    let three = capture(&copy, "3", "a", Some("s"));
+    let ids = |library: &Library, sql: &str| -> Vec<Vec<u8>> {
+        library
+            .reader()
+            .unwrap()
+            .prepare(sql)
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap()
+    };
+    for sql in [
+        "SELECT id FROM people",
+        "SELECT id FROM series",
+        "SELECT id FROM tags WHERE name='共通'",
+        "SELECT id FROM source_media WHERE source_key='cover-1'",
+    ] {
+        assert_eq!(ids(&shelf, sql).len(), 1, "{sql}");
+        assert_eq!(ids(&shelf, sql), ids(&copy, sql), "{sql}");
+    }
+
+    // だから、写しで保存した作品をぶつからずに足せる。
+    let destination = temp.0.join("archive");
+    copy.copy_works(&[same.entity_id, three.entity_id], &destination)
+        .unwrap();
+    let part = Library::open_part(&destination).unwrap();
+    assert_eq!(
+        shelf.merge_part(&part).unwrap(),
+        PartTransfer {
+            added: 1,
+            already: 1,
+            ..PartTransfer::default()
+        }
+    );
+    assert_eq!(titles(&shelf), ["作品 1", "作品 2", "作品 3"]);
+    shelf.verify().unwrap();
+
+    // 別の棚の行とは重ならない。
+    let other = Library::create(&temp.0.join("other")).unwrap();
+    assert_ne!(
+        capture(&other, "1", "a", Some("s")).entity_id,
+        same.entity_id
+    );
 }
 
 #[test]
