@@ -26,20 +26,23 @@ def read(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
+def handler_names(text: str) -> list[str]:
+    """`generate_handler!` に並ぶ名前。注釈と属性（`#[cfg(…)]`）は、角括弧ごと先に落とす。"""
+    text = re.sub(r"//[^\n]*|#\[[^\]]*\]", "", text)
+    body = re.search(r"generate_handler!\[(.*?)\]", text, re.S)
+    return [c.strip().split("::")[-1] for c in body.group(1).split(",") if c.strip()] if body else []
+
+
 def ipc_commands() -> list[tuple[str, str, str]]:
-    lib = read("src-tauri/src/lib.rs")
-    body = re.search(r"generate_handler!\[(.*?)\]", lib, re.S).group(1)
-    # 行の注釈を先に落とす。注釈の行と次の名前が同じ区切りに入ると、名前ごと落ちていた。
-    body = re.sub(r"//[^\n]*", "", body)
-    names = [c.strip() for c in body.split(",") if c.strip()]
+    names = handler_names(read("src-tauri/src/lib.rs"))
     defs: dict[str, str] = {}
     for f in tracked("src-tauri/src"):
         if not f.endswith(".rs"):
             continue
         text = read(f)
-        for m in re.finditer(r"#\[tauri::command[^\]]*\]\s*(?:#\[[^\]]*\]\s*(?://[^\n]*\s*)?)*pub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+(\w+)", text):
+        for m in re.finditer(r"#\[tauri::command[^\]]*\]\s*(?:(?:#\[[^\]]*\]|//[^\n]*)\s*)*pub(?:\([^)]*\))?\s+(?:async\s+)?fn\s+(\w+)", text):
             defs.setdefault(m.group(1), f"{f}:{text.count(chr(10), 0, m.start()) + 1}")
-    return [("IPC", n.split("::")[-1], defs.get(n.split("::")[-1], n)) for n in names]
+    return [("IPC", n, defs.get(n, n)) for n in names]
 
 
 def http_routes() -> list[tuple[str, str, str]]:
@@ -86,11 +89,8 @@ def mobile_screens() -> list[tuple[str, str, str]]:
 
 
 def mobile_commands() -> list[tuple[str, str, str]]:
-    lib = read("android/src-tauri/src/lib.rs")
-    m = re.search(r"generate_handler!\[(.*?)\]", lib, re.S)
-    if not m:
-        return []
-    return [("IPC（携帯）", c.strip().split("::")[-1], "android/src-tauri/src/lib.rs") for c in m.group(1).split(",") if c.strip() and not c.strip().startswith("//")]
+    lib = "android/src-tauri/src/lib.rs"
+    return [("IPC（携帯）", name, lib) for name in handler_names(read(lib))]
 
 
 def existing(target: Path) -> dict[tuple[str, str], dict[str, str]]:
