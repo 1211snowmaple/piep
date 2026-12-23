@@ -19,6 +19,8 @@ interface RemoteServerInfo {
 interface ServerSendProgress {
   running: boolean;
   phase: string;
+  /** 今の段に入った時刻。 */
+  phaseStartedAt: string | null;
   filesTotal: number;
   filesDone: number;
   bytesTotal: number;

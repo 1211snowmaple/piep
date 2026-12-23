@@ -25,7 +25,7 @@ vi.mock("@/services/serverApi", () => api);
 const opener = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
 vi.mock("@/services/openerApi", () => opener);
 
-import { nextAction, remoteView, ServerSection } from "@/features/settings/ServerSection";
+import { nextAction, remoteView, ServerSection, stageRemaining } from "@/features/settings/ServerSection";
 
 function status(overrides: Partial<DesktopServerStatus> = {}): DesktopServerStatus {
   return {
@@ -34,7 +34,7 @@ function status(overrides: Partial<DesktopServerStatus> = {}): DesktopServerStat
     autoSend: false,
     hasUnsentChanges: false,
     autoSendWait: null,
-    send: { running: false, phase: "", filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
+    send: { running: false, phase: "", phaseStartedAt: null, filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
     lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
     lastReceived: { at: null, saved: 0, conflicts: 0, error: null },
     ...overrides,
@@ -112,7 +112,7 @@ describe("ServerSection", () => {
   it("shows sending progress and lets it be stopped", async () => {
     api.serverStatus.mockResolvedValue(status({
       remote: { url: "https://server.example/", fingerprint: null },
-      send: { running: true, phase: "upload", filesTotal: 10, filesDone: 4, bytesTotal: 100, bytesDone: 50, message: null },
+      send: { running: true, phase: "upload", phaseStartedAt: null, filesTotal: 10, filesDone: 4, bytesTotal: 100, bytesDone: 50, message: null },
     }));
     api.serverRemoteStatus.mockResolvedValue(remote());
     api.serverSendStop.mockResolvedValue(status());
@@ -153,13 +153,37 @@ describe("ServerSection", () => {
   it("差分の照合と転送を別の進み具合として扱う", async () => {
     api.serverStatus.mockResolvedValue({
       ...connected(),
-      send: { running: true, phase: "manifest", filesTotal: 200, filesDone: 80, bytesTotal: 0, bytesDone: 0, message: null },
+      send: { running: true, phase: "manifest", phaseStartedAt: new Date(Date.now() - 100_000).toISOString(), filesTotal: 200, filesDone: 80, bytesTotal: 0, bytesDone: 0, message: null },
     });
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
     expect(await screen.findByText("サーバーにある部分と照合しています")).toBeInTheDocument();
     expect(screen.getByText("照合済み 80 / 200 部分")).toBeInTheDocument();
+    expect(screen.getByText("（段階 2 / 4・この段階はあと約 3 分）")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "差分の照合の進み具合" })).toHaveAttribute("aria-valuenow", "40");
+  });
+
+  it("数えられない段では段の番号だけを出し、公開が最後になることを伝える", async () => {
+    api.serverStatus.mockResolvedValue({
+      ...connected(),
+      send: { running: true, phase: "assemble", phaseStartedAt: new Date(Date.now() - 120_000).toISOString(), filesTotal: 10, filesDone: 10, bytesTotal: 100, bytesDone: 100, message: null },
+    });
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    renderSection();
+    expect(await screen.findByText("（段階 4 / 4）")).toBeInTheDocument();
+    expect(screen.getByText("公開は最後にまとめて行います")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("残り時間は、進んだ量が分かってから出す", () => {
+    const now = Date.parse("2026-12-01T00:10:00Z");
+    const ago = (seconds: number) => new Date(now - seconds * 1_000).toISOString();
+    expect(stageRemaining(null, 5, 10, now)).toBeNull();
+    expect(stageRemaining(ago(60), 0, 10, now)).toBeNull();
+    expect(stageRemaining(ago(5), 5, 10, now)).toBeNull();
+    expect(stageRemaining(ago(-60), 5, 10, now)).toBeNull();
+    expect(stageRemaining(ago(60), 5, 10, now)).toBe("この段階はあと 1 分以内の見込み");
+    expect(stageRemaining(ago(60), 1, 10, now)).toBe("この段階はあと約 9 分");
   });
 
   it("棚が読めるようになったあとも検索が準備中なら知らせる", async () => {

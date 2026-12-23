@@ -28,6 +28,8 @@ pub struct SendProgress {
     pub running: bool,
     /// 台帳の写しを作る段階から、受信先での組み立てと公開の結果までを表示する値。
     pub phase: String,
+    /// 今の段に入った時刻。画面が残り時間の目安を出すのに使う。
+    pub phase_started_at: Option<String>,
     pub files_total: u64,
     pub files_done: u64,
     pub bytes_total: u64,
@@ -51,7 +53,11 @@ impl SendHandle {
 
     pub(super) fn update(&self, change: impl FnOnce(&mut SendProgress)) {
         if let Ok(mut progress) = self.progress.lock() {
+            let before = progress.phase.clone();
             change(&mut progress);
+            if progress.phase != before {
+                progress.phase_started_at = Some(chrono::Utc::now().to_rfc3339());
+            }
         }
     }
 
@@ -361,6 +367,27 @@ pub(super) async fn admin_put(
         .map_err(net_error)?;
     check_status(response)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::SendHandle;
+
+    #[test]
+    fn the_start_time_moves_only_when_the_phase_changes() {
+        let handle = SendHandle::new();
+        let started = || handle.progress.lock().unwrap().phase_started_at.clone();
+        assert_eq!(started(), None);
+
+        handle.update(|progress| progress.phase = "manifest".into());
+        let manifest = started().expect("段に入った時刻");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        handle.update(|progress| progress.files_done += 1);
+        assert_eq!(started().as_ref(), Some(&manifest));
+
+        handle.update(|progress| progress.phase = "upload".into());
+        assert_ne!(started(), Some(manifest));
+    }
 }
 
 #[cfg(test)]

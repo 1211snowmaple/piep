@@ -53,6 +53,21 @@ const SEND_PHASE: Record<string, string> = {
   assemble: "サーバーでライブラリを組み立てています",
 };
 
+/** 送信を四つの段にまとめる。細かい段どりは反映状況の文が言う。 */
+const SEND_STAGE: Record<string, number> = {
+  pull: 1, prepare: 1, snapshot: 1, manifest: 2, upload: 3, commit: 4, assemble: 4,
+};
+const SEND_STAGES = 4;
+
+/** 今の段の残り時間の目安。始まったばかりの速さは当てにならないので、10 秒までは出さない。 */
+export function stageRemaining(startedAt: string | null, done: number, total: number, now = Date.now()): string | null {
+  if (!startedAt || done <= 0 || total <= 0) return null;
+  const elapsed = now - new Date(startedAt).getTime();
+  if (!(elapsed >= 10_000)) return null;
+  const minutes = Math.ceil((elapsed * Math.max(0, total - done)) / done / 60_000);
+  return minutes <= 1 ? "この段階はあと 1 分以内の見込み" : `この段階はあと約 ${formatNumber(minutes)} 分`;
+}
+
 type Perform = (action: () => Promise<DesktopServerStatus | void>, name?: string) => Promise<void>;
 
 interface CardProps {
@@ -301,6 +316,11 @@ function ConnectedRemote(props: CardProps) {
   const checkingParts = send.phase === "manifest" && send.filesTotal > 0;
   const transferProgress = send.phase === "upload" ? fraction
     : checkingParts ? Math.min(100, 100 * send.filesDone / send.filesTotal) : null;
+  const stage = SEND_STAGE[send.phase];
+  const remaining = checkingParts
+    ? stageRemaining(send.phaseStartedAt, send.filesDone, send.filesTotal)
+    : send.phase === "upload" ? stageRemaining(send.phaseStartedAt, send.bytesDone, send.bytesTotal) : null;
+  const sendStage = send.running && stage ? [`段階 ${stage} / ${SEND_STAGES}`, remaining].filter(Boolean).join("・") : null;
   const lastError = last.error && last.error !== connectionError ? last.error : null;
   const publishedAt = last.publishedAt ?? (last.error ? null : last.finishedAt);
   const wait = status.autoSendWait;
@@ -376,7 +396,7 @@ function ConnectedRemote(props: CardProps) {
           <Fact label="配信中のライブラリ">
             {!data ? (offline ? "読めませんでした" : "確認しています") : data.shelf === null ? "まだ送っていません" : `${formatNumber(Number(data.shelf.works))} 作品`}
           </Fact>
-          <Fact label="反映状況"><span role="status">{shelfProgress}</span></Fact>
+          <Fact label="反映状況"><span role="status">{shelfProgress}</span>{sendStage && <Text span size="sm" c="dimmed">（{sendStage}）</Text>}</Fact>
           <Fact label="前回の反映">{publishedAt ? relativeTime(publishedAt) : "記録なし"}</Fact>
           <Fact label="携帯">{data ? phonesFact(phones) : offline ? "読めませんでした" : "確認しています"}</Fact>
           {update && (
@@ -416,7 +436,7 @@ function ConnectedRemote(props: CardProps) {
             <span className="sv-icon"><Icons.send size={IconSize.nav} strokeWidth={1.9} aria-hidden /></span>
             <span className="sv-tile-body">
               <span className="sv-title">ライブラリの同期</span>
-              {transferProgress !== null && <span className="sv-desc">{checkingParts ? "照合済み " : ""}{formatNumber(send.filesDone)} / {formatNumber(send.filesTotal)} 部分</span>}
+              <span className="sv-desc">{transferProgress === null ? "公開は最後にまとめて行います" : `${checkingParts ? "照合済み " : ""}${formatNumber(send.filesDone)} / ${formatNumber(send.filesTotal)} 部分`}</span>
               <span className="sv-tile-progress">
                 {transferProgress !== null && <Progress size="sm" value={transferProgress} style={{ flex: 1 }} aria-label={checkingParts ? "差分の照合の進み具合" : "転送の進み具合"} />}
                 <Tooltip label="送り終えた分はサーバーに残り、次回はその続きから送ります">
