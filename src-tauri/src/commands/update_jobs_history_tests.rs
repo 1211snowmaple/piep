@@ -233,6 +233,7 @@ async fn a_job_runs_to_the_end_without_a_window() {
     let host = JobHost {
         state: Arc::clone(&state),
         events: Arc::clone(&events) as Arc<dyn JobEvents>,
+        pace: Pace::ATTENDED,
     };
     let items = build_save_items(&[SaveJobWork {
         source: "pixiv".into(),

@@ -10,6 +10,9 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use std::sync::Mutex;
 const UPDATE_SNAPSHOT_CANDIDATE_PAGE_SIZE: i64 = 200;
 const UPDATE_SNAPSHOT_LOG_PAGE_SIZE: i64 = 300;
+/// 項目に取りかかる順。監視している作品、作者とシリーズ、見つけた候補の順に進める。
+const CLAIM_ORDER: &str =
+    "ORDER BY CASE item_type WHEN 'work' THEN 0 WHEN 'target' THEN 1 ELSE 2 END, i.id ASC";
 /// 選んだ候補の保存に移ったため、確かめずに残した作者・作品の印（項目の `error` に入れる）。
 /// 探す段階の進み具合はこれを数えない（要約の SQL に同じ文字列がある。試験で突き合わせる）。
 const UNCHECKED_BEFORE_SAVE: &str = "選んだ候補の保存に移ったため、確かめていません";
@@ -59,6 +62,13 @@ fn uuid_text(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<String> 
             )
         })
 }
+/// 止まった仕事が、次に取りかかるはずだった項目。
+pub(crate) struct WaitingItem {
+    pub item_type: String,
+    pub target_type: Option<String>,
+    pub source_id: Option<String>,
+}
+
 pub(crate) struct Queue<'a> {
     pub(crate) library: &'a Library,
     pub(crate) conn: &'a Mutex<Connection>,
@@ -788,6 +798,44 @@ impl Queue<'_> {
         })
     }
 
+    /// 保存が `limit` 件に届いていたら、まだの項目を今回は行わない。返すのは見送った数。
+    ///
+    /// 見つけた候補は選ぶ前へ戻す（棚の候補にも残っていて、次の回が拾う）。
+    pub fn close_at_save_limit(&self, job_id: &str, limit: i64) -> Result<usize, String> {
+        let conn = self.conn.lock().map_err(|e| e.to_string())?;
+        conn.execute(
+            "UPDATE execution_items
+             SET status = CASE item_type WHEN 'candidate' THEN 'candidate' ELSE 'skipped' END,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE job_id = ?1 AND status = 'queued'
+               AND (SELECT COUNT(*) FROM execution_items
+                    WHERE job_id = ?1 AND result_work_id IS NOT NULL) >= ?2",
+            params![job_bytes(job_id)?, limit],
+        )
+        .map_err(|e| format!("Failed to close job at its save limit: {e}"))
+    }
+
+    /// 止まった仕事が、次に取りかかるはずだった項目。
+    pub fn waiting_item(&self, job_id: &str) -> Result<Option<WaitingItem>, String> {
+        self.read_conn()?
+            .query_row(
+                &format!(
+                    "SELECT item_type, target_type, source_id FROM execution_items i
+                     WHERE i.job_id = ?1 AND i.status = 'queued' {CLAIM_ORDER} LIMIT 1"
+                ),
+                [job_bytes(job_id)?],
+                |row| {
+                    Ok(WaitingItem {
+                        item_type: row.get(0)?,
+                        target_type: row.get(1)?,
+                        source_id: row.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| format!("Failed to read waiting item: {e}"))
+    }
+
     pub fn next_update_job_item(&self, job_id: &str) -> Result<Option<UpdateJobItem>, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         // Claiming an item and deciding whether the worker may still run are
@@ -799,7 +847,8 @@ impl Queue<'_> {
             .map_err(|e| format!("Failed to begin update item claim: {e}"))?;
         let item = tx
             .query_row(
-                "SELECT id, job_id, item_type, source, source_id, target_type, title,
+                &format!(
+                    "SELECT id, job_id, item_type, source, source_id, target_type, title,
                         payload_file_id, status, error, NULL, resume_generation
                  FROM execution_items i
                  WHERE i.job_id = ?1 AND i.status = 'queued'
@@ -807,9 +856,8 @@ impl Queue<'_> {
                        SELECT 1 FROM execution_jobs j
                        WHERE j.id = i.job_id AND j.status IN ('queued', 'running')
                    )
-                 ORDER BY CASE item_type WHEN 'work' THEN 0 WHEN 'target' THEN 1 ELSE 2 END,
-                          i.id ASC
-                 LIMIT 1",
+                 {CLAIM_ORDER} LIMIT 1"
+                ),
                 params![job_bytes(job_id)?],
                 |row| self.item_from_row(&tx, row),
             )

@@ -6,7 +6,7 @@
 //!
 //! **制限に当たった項目は、同じジョブの中で待ち直す。** pixiv の 429 は数秒で
 //! 解けないことがある。詳細設定の回数（既定 3 回）まで、待ち時間を
-//! `RATE_LIMIT_BACKOFF_BASE_MS` から `MAX_RATE_LIMIT_BACKOFF_MS` へ延ばし
+//! `RATE_LIMIT_BACKOFF_BASE_MS` から `Pace` の上限へ延ばし
 //! ながら試す。短い固定回数で失敗にすると、待てば通るものを落とす。
 //!
 //! ログは1ジョブ `MAX_UPDATE_JOB_LOGS` 行で頭打ちにし、超えた分は古い方から
@@ -48,9 +48,6 @@ const FAST_PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 // されないことがあるため、短い固定回数で失敗扱いにせず、十分な時間をかけて
 // 段階的に待つ。
 const RATE_LIMIT_BACKOFF_BASE_MS: u64 = 60_000;
-const MAX_RATE_LIMIT_BACKOFF_MS: u64 = 5 * 60 * 1_000;
-const ERROR_BACKOFF_BASE_MS: u64 = 10_000;
-const MAX_ERROR_BACKOFF_MS: u64 = 60_000;
 /// 1ジョブが持つログの上限。超えた分は古い方から落とす。
 const MAX_UPDATE_JOB_LOGS: i64 = 2_000;
 /// 何項目ごとにログの上限を確かめるか。
@@ -906,6 +903,59 @@ pub(crate) trait JobEvents: Send + Sync {
 pub(crate) struct JobHost {
     pub state: Arc<AppState>,
     pub events: Arc<dyn JobEvents>,
+    pub pace: Pace,
+}
+
+/// 失敗したときの引き方と、一回に保存する数。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pace {
+    /// 取得制限が続くとき、待ち時間を延ばす上限。
+    rate_limit_max_ms: u64,
+    error_base_ms: u64,
+    error_max_ms: u64,
+    /// 同じ項目をやり直す回数と、続いたら止める失敗の数。無ければ詳細設定に従う。
+    attempts: Option<u32>,
+    /// ここまで保存したら、残りを次の回に回す。
+    save_limit: Option<i64>,
+    /// 一覧の完全性を確かめられない相手を、止まらずに飛ばす。無ければ詳細設定に従う。
+    skip_unverified: bool,
+}
+
+impl Pace {
+    /// 人が見ている画面から始めた仕事。
+    pub(crate) const ATTENDED: Self = Self {
+        rate_limit_max_ms: 5 * 60 * 1_000,
+        error_base_ms: 10_000,
+        error_max_ms: 60_000,
+        attempts: None,
+        save_limit: None,
+        skip_unverified: false,
+    };
+
+    /// 人が見ていない間の仕事。取得元が応えないときは、より長く引く。
+    pub(crate) const UNATTENDED: Self = Self {
+        rate_limit_max_ms: 60 * 60 * 1_000,
+        error_base_ms: 60_000,
+        error_max_ms: 60 * 60 * 1_000,
+        attempts: Some(5),
+        save_limit: Some(300),
+        skip_unverified: true,
+    };
+
+    /// レート制限の再試行間隔（attempt は 1 始まり）。
+    fn rate_limit_delay_ms(&self, attempt: u32) -> u64 {
+        doubled(RATE_LIMIT_BACKOFF_BASE_MS, attempt).min(self.rate_limit_max_ms)
+    }
+
+    /// 429 以外の失敗でも次の作品へ急がない。連続失敗は停止で打ち切る。
+    fn error_delay_ms(&self, consecutive_errors: u32) -> u64 {
+        doubled(self.error_base_ms, consecutive_errors).min(self.error_max_ms)
+    }
+}
+
+/// 一回目は `base_ms`、続くたびに倍。
+fn doubled(base_ms: u64, attempt: u32) -> u64 {
+    base_ms.saturating_mul(1u64 << attempt.saturating_sub(1).min(6))
 }
 
 impl JobHost {
@@ -913,6 +963,7 @@ impl JobHost {
         Self {
             state: app.state::<Arc<AppState>>().inner().clone(),
             events: Arc::new(WindowEvents(app.clone())),
+            pace: Pace::ATTENDED,
         }
     }
 }
@@ -1131,16 +1182,22 @@ pub async fn start_update_job(
     app: tauri::AppHandle,
     request: StartUpdateJobRequest,
 ) -> Result<UpdateJobSnapshot, String> {
-    start_check(&JobHost::for_window(&app), request, saved_credentials())
-        .await?
-        .ok_or_else(|| "更新監視対象がありません".to_string())
+    start_check(
+        &JobHost::for_window(&app),
+        request,
+        saved_credentials(),
+        |items| items,
+    )
+    .await?
+    .ok_or_else(|| "更新監視対象がありません".to_string())
 }
 
-/// 更新の確認を始める。確かめる相手が無ければ何も作らず `None` を返す。
+/// 更新の確認を始める。`pick` は確かめる相手を絞る。残らなければ何も作らず `None` を返す。
 pub(crate) async fn start_check(
     host: &JobHost,
     request: StartUpdateJobRequest,
     credentials: UpdateCredentials,
+    pick: impl FnOnce(Vec<UpdateJobItemInput>) -> Vec<UpdateJobItemInput>,
 ) -> Result<Option<UpdateJobSnapshot>, String> {
     let state = Arc::clone(&host.state);
     let library = state.shelf.library()?;
@@ -1150,6 +1207,7 @@ pub(crate) async fn start_check(
     })
     .await
     .map_err(|e| e.to_string())??;
+    let items = pick(items);
     if items.is_empty() {
         return Ok(None);
     }
@@ -2131,8 +2189,15 @@ async fn run_update_job(
     let mut consecutive_errors: u32 = 0;
     let mut rate_limit_retries: HashMap<i64, u32> = HashMap::new();
     // 詳細設定はジョブの始めに一度読む。途中で変えても、走っているジョブは変わらない。
-    let retry_limit = crate::advanced_settings::rate_limit_retries();
-    let error_limit = crate::advanced_settings::consecutive_error_limit();
+    let pace = host.pace;
+    let retry_limit = pace
+        .attempts
+        .map_or_else(crate::advanced_settings::rate_limit_retries, |attempts| {
+            attempts - 1
+        });
+    let error_limit = pace
+        .attempts
+        .unwrap_or_else(crate::advanced_settings::consecutive_error_limit);
     let auto_skip = crate::advanced_settings::skip_unconfirmed_watch_items();
     let mut processed_since_trim: u32 = 0;
     // The save page uses each changed-item event to update its individual
@@ -2167,6 +2232,17 @@ async fn run_update_job(
             // 同じように索引の遅れを拾う。
             catch_up_semantic_index(&state);
             break;
+        }
+
+        if let Some(limit) = pace.save_limit {
+            let left = state.jobs().close_at_save_limit(&job_id, limit)?;
+            if left > 0 {
+                state.jobs().append_update_job_log(
+                    &job_id,
+                    "info",
+                    &format!("一回に保存する上限（{limit}件）に達したため、残り{left}件を次の回に回します"),
+                )?;
+            }
         }
 
         let Some(item) = state.jobs().next_update_job_item(&job_id)? else {
@@ -2414,7 +2490,9 @@ async fn run_update_job(
                     break;
                 }
                 let kind = classify_failure(&error);
-                let skip_on_failure = auto_skip && kind.can_skip_watch_check(&item.item_type);
+                let skip_on_failure = (auto_skip
+                    || (pace.skip_unverified && kind == FailureKind::Verification))
+                    && kind.can_skip_watch_check(&item.item_type);
                 if kind == FailureKind::Auth {
                     let message = format!("{}の認証を更新してください", item.title);
                     state
@@ -2481,9 +2559,9 @@ async fn run_update_job(
                     *attempts += 1;
                     if *attempts <= retry_limit {
                         let delay_ms = if kind == FailureKind::Network {
-                            error_delay_ms(*attempts)
+                            pace.error_delay_ms(*attempts)
                         } else {
-                            rate_limit_delay_ms(*attempts)
+                            pace.rate_limit_delay_ms(*attempts)
                         };
                         let message = format!(
                             "{}。{}秒あけて「{}」をやり直します",
@@ -2578,7 +2656,7 @@ async fn run_update_job(
                 // 通信の不調ではないので、間隔を空けたり止めたりしない。
                 if kind.counts_toward_pause() {
                     consecutive_errors = consecutive_errors.saturating_add(1);
-                    next_delay_ms = error_delay_ms(consecutive_errors);
+                    next_delay_ms = pace.error_delay_ms(consecutive_errors);
                 }
                 if item.item_type == "target" {
                     if let (Some(source), Some(source_key), Some(target_type)) = (
@@ -2970,22 +3048,6 @@ pub(super) fn classify_failure(error: &str) -> FailureKind {
         return FailureKind::Network;
     }
     FailureKind::Other
-}
-
-/// レート制限の再試行間隔（attempt は 1 始まり）。
-fn rate_limit_delay_ms(attempt: u32) -> u64 {
-    let shift = attempt.saturating_sub(1).min(6);
-    RATE_LIMIT_BACKOFF_BASE_MS
-        .saturating_mul(1u64 << shift)
-        .min(MAX_RATE_LIMIT_BACKOFF_MS)
-}
-
-/// 429 以外の失敗でも次の作品へ急がない。連続失敗は停止で打ち切る。
-fn error_delay_ms(consecutive_errors: u32) -> u64 {
-    let shift = consecutive_errors.saturating_sub(1).min(6);
-    ERROR_BACKOFF_BASE_MS
-        .saturating_mul(1u64 << shift)
-        .min(MAX_ERROR_BACKOFF_MS)
 }
 
 fn too_many_consecutive_errors(consecutive_errors: u32, limit: u32) -> bool {
@@ -3752,10 +3814,9 @@ async fn save_fetched_fanbox_candidate(
 mod tests {
     use super::{
         build_initial_items, build_save_items, canceled_status_for, classify_failure,
-        describe_source_change, describe_text_change, error_delay_ms, make_job_id,
-        profile_refresh_params_for_target, rate_limit_delay_ms, too_many_consecutive_errors,
-        FailureKind, FanboxUpdateIndex, SaveJobWork, MAX_ERROR_BACKOFF_MS,
-        MAX_RATE_LIMIT_BACKOFF_MS,
+        describe_source_change, describe_text_change, make_job_id,
+        profile_refresh_params_for_target, too_many_consecutive_errors, FailureKind,
+        FanboxUpdateIndex, Pace, SaveJobWork,
     };
     use crate::fanbox_api::error::FanboxError;
     use crate::models::{AdhocUpdateTarget, StartUpdateJobRequest};
@@ -4378,17 +4439,21 @@ mod tests {
 
     #[test]
     fn rate_limit_retries_use_a_real_exponential_wait() {
-        assert_eq!(rate_limit_delay_ms(1), 60_000);
-        assert_eq!(rate_limit_delay_ms(2), 120_000);
-        assert_eq!(rate_limit_delay_ms(3), 240_000);
-        assert!(rate_limit_delay_ms(99) <= MAX_RATE_LIMIT_BACKOFF_MS);
+        let attended = Pace::ATTENDED;
+        assert_eq!(attended.rate_limit_delay_ms(1), 60_000);
+        assert_eq!(attended.rate_limit_delay_ms(2), 120_000);
+        assert_eq!(attended.rate_limit_delay_ms(3), 240_000);
+        assert_eq!(attended.rate_limit_delay_ms(99), 5 * 60_000);
+        assert_eq!(Pace::UNATTENDED.rate_limit_delay_ms(99), 60 * 60_000);
     }
 
     #[test]
     fn ordinary_errors_back_off_and_stop_before_flooding_the_provider() {
-        assert_eq!(error_delay_ms(1), 10_000);
-        assert_eq!(error_delay_ms(2), 20_000);
-        assert!(error_delay_ms(99) <= MAX_ERROR_BACKOFF_MS);
+        assert_eq!(Pace::ATTENDED.error_delay_ms(1), 10_000);
+        assert_eq!(Pace::ATTENDED.error_delay_ms(2), 20_000);
+        assert_eq!(Pace::ATTENDED.error_delay_ms(99), 60_000);
+        assert_eq!(Pace::UNATTENDED.error_delay_ms(1), 60_000);
+        assert_eq!(Pace::UNATTENDED.error_delay_ms(99), 60 * 60_000);
         let limit = crate::advanced_settings::consecutive_error_limit();
         assert_eq!(limit, 3);
         assert!(!too_many_consecutive_errors(2, limit));
