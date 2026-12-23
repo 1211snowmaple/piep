@@ -60,6 +60,48 @@ pub struct FanboxAccount {
     pub user_name: String,
 }
 
+/// 接続を持てる取得元。
+pub const SOURCES: [&str; 2] = ["pixiv", "fanbox"];
+
+/// 単独サーバーへ渡す接続ひとつ。鍵を持つので `Debug` は付けない。
+pub enum SharedAccount {
+    Pixiv(Shared<PixivAccount>),
+    Fanbox(Shared<FanboxAccount>),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Shared<T> {
+    user_id: String,
+    account: T,
+}
+
+impl SharedAccount {
+    /// 受け取った JSON を読む。形が違えば `None`（中身は鍵なので、理由に載せない）。
+    pub fn parse(source: &str, value: serde_json::Value) -> Option<Self> {
+        let filled = |texts: [&str; 2]| texts.iter().all(|text| !text.trim().is_empty());
+        match source {
+            "pixiv" => serde_json::from_value::<Shared<PixivAccount>>(value)
+                .ok()
+                .filter(|shared| filled([&shared.user_id, &shared.account.refresh_token]))
+                .map(Self::Pixiv),
+            "fanbox" => serde_json::from_value::<Shared<FanboxAccount>>(value)
+                .ok()
+                .filter(|shared| filled([&shared.user_id, &shared.account.session_id]))
+                .map(Self::Fanbox),
+            _ => None,
+        }
+    }
+
+    pub fn to_json(&self) -> Result<serde_json::Value, String> {
+        match self {
+            Self::Pixiv(shared) => serde_json::to_value(shared),
+            Self::Fanbox(shared) => serde_json::to_value(shared),
+        }
+        .map_err(|_| "接続を送る形にできません".to_string())
+    }
+}
+
 /// 画面に返す、接続の様子。鍵は含まない。
 ///
 /// `pixiv`・`fanbox` は使っているアカウントの様子、`accounts` は登録したもの全部。
@@ -482,6 +524,71 @@ impl Vault {
         )
     }
 
+    /// いま使っている接続を、単独サーバーへ渡す形で返す。
+    pub fn share(&self, source: &str) -> Result<SharedAccount, String> {
+        fn shared<T: for<'de> Deserialize<'de>>(
+            vault: &Vault,
+            source: &str,
+        ) -> Result<Shared<T>, String> {
+            let _lock = lock_accounts();
+            let index = vault.index(source)?;
+            let missing = || "先に取得元のアカウントを接続してください".to_string();
+            let (key, account) = vault.read_active(source, &index)?.ok_or_else(missing)?;
+            let user_id = index
+                .accounts
+                .into_iter()
+                .find(|entry| entry.key == key)
+                .ok_or_else(missing)?
+                .user_id;
+            Ok(Shared { user_id, account })
+        }
+        match known_source(source)? {
+            "pixiv" => shared(self, source).map(SharedAccount::Pixiv),
+            _ => shared(self, source).map(SharedAccount::Fanbox),
+        }
+    }
+
+    /// 渡された接続だけを残す。前の持ち主の鍵を置き去りにしない。
+    pub fn replace(&self, shared: &SharedAccount) -> Result<(), String> {
+        let source = match shared {
+            SharedAccount::Pixiv(shared) => {
+                self.add_pixiv(&shared.user_id, &shared.account)?;
+                "pixiv"
+            }
+            SharedAccount::Fanbox(shared) => {
+                self.add_fanbox(&shared.user_id, &shared.account)?;
+                "fanbox"
+            }
+        };
+        let index = {
+            let _lock = lock_accounts();
+            self.index(source)?
+        };
+        for entry in index.accounts {
+            if index.active.as_deref() != Some(entry.key.as_str()) {
+                self.forget(source, &entry.key)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// その取得元の接続を全部消す。読めなくなっていても消す。
+    pub fn clear(&self, source: &str) -> Result<(), String> {
+        let source = known_source(source)?;
+        let _lock = lock_accounts();
+        self.clear_locked(source)
+    }
+
+    fn clear_locked(&self, source: &str) -> Result<(), String> {
+        self.remove_orphans(
+            source,
+            &AccountIndex::default(),
+            self.account_names(source)?,
+        )?;
+        self.remove(&self.single_name(source))?;
+        self.remove(&self.index_name(source))
+    }
+
     /// 使うアカウントを切り替える。
     pub fn activate(&self, source: &str, key: &str) -> Result<(), String> {
         let source = known_source(source)?;
@@ -543,13 +650,7 @@ impl Vault {
         if readable {
             return Err("接続一覧は読み取れます。個別に接続を解除してください".into());
         }
-        self.remove_orphans(
-            source,
-            &AccountIndex::default(),
-            self.account_names(source)?,
-        )?;
-        self.remove(&self.single_name(source))?;
-        self.remove(&self.index_name(source))
+        self.clear_locked(source)
     }
 
     /// 取得元ごとの接続の様子。片方の保存された接続が読めなくても、もう片方の様子は返す

@@ -358,7 +358,7 @@ fn client_ip(request: &Request) -> ClientIp {
 pub(super) struct ClientIp(Option<String>);
 
 impl ClientIp {
-    fn get(&self) -> Option<&str> {
+    pub(super) fn get(&self) -> Option<&str> {
         self.0.as_deref()
     }
 }

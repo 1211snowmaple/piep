@@ -39,6 +39,28 @@ pub async fn server_set_remote_shelf_reader(
         .await
 }
 
+/// 定期の更新確認に使う取得元の接続を、単独サーバーに渡す・サーバーから消す。
+#[tauri::command]
+pub async fn server_set_remote_credentials(
+    app: tauri::AppHandle,
+    source: String,
+    share: bool,
+) -> Result<(), String> {
+    controller(&app)?
+        .set_remote_credentials(&source, share)
+        .await
+}
+
+/// サーバーの定期の更新確認を入れる・切る。
+#[tauri::command]
+pub async fn server_set_remote_updates(
+    app: tauri::AppHandle,
+    enabled: bool,
+    time: String,
+) -> Result<(), String> {
+    controller(&app)?.set_remote_updates(enabled, &time).await
+}
+
 /// 単独サーバーに登録されている端末の一覧を返す。
 #[tauri::command]
 pub async fn server_list_remote_devices(

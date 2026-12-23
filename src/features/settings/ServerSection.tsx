@@ -31,6 +31,7 @@ import {
 } from "@/services/serverApi";
 import "@/styles/server.css";
 import { SectionIntro } from "./SectionIntro";
+import { ServerUpdatesCard } from "./ServerUpdatesCard";
 
 // 単独サーバーも Android 版も、デスクトップ版と同じリリースに載る。
 const RELEASES_URL = "https://github.com/1211snowmaple/piep/releases/latest";
@@ -478,6 +479,10 @@ function ConnectedRemote(props: CardProps) {
           </Menu>
         </Group>
       </div>
+
+      {data?.updates && (
+        <ServerUpdatesCard updates={data.updates} disabled={pending || offline} active={active} perform={perform} />
+      )}
 
       <Modal opened={adding} onClose={() => setAdding(false)} title="携帯を追加" centered>
         <AddPhoneSteps devices={remoteDevices.data ?? []} ready={remoteDevices.isSuccess} onClose={() => setAdding(false)} />

@@ -349,6 +349,23 @@ pub(super) async fn admin_post(
     check_status(response)?.json().await.map_err(net_error)
 }
 
+pub(super) async fn admin_delete(
+    clients: &ClientCache,
+    remote: &RemoteServer,
+    token: &str,
+    path: &str,
+) -> Result<(), String> {
+    let client = clients.client(remote).await?;
+    let response = client
+        .delete(format!("{}/api/admin/{path}", normalized_base(&remote.url)))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(net_error)?;
+    check_status(response)?;
+    Ok(())
+}
+
 /// 本文の要らない応答（204）を返す口へ JSON を置く。
 pub(super) async fn admin_put(
     clients: &ClientCache,

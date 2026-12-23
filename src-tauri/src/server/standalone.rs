@@ -8,6 +8,7 @@ mod generations;
 pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
+pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
 
 use super::admin_assets::ADMIN_ASSETS;
 use super::admin_store::TicketKind;
@@ -513,6 +514,7 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
 
 # [updates]                  # この節を書くと、監視している作品の更新を毎日確かめて保存する
+# enabled = true             # false なら時刻を残したまま止める
 # time = "03:00"             # この機械の時刻。毎回 0〜30 分ずらして始める
 "#;
 
@@ -968,11 +970,12 @@ async fn run_locked(
         .as_ref()
         .map(backup::BackupConfig::schedule)
         .transpose()?;
-    let updates_at = config
+    let update_schedule = config
         .updates
         .as_ref()
         .map(updates::UpdatesConfig::schedule)
-        .transpose()?;
+        .transpose()?
+        .unwrap_or_default();
     let material = tls_material(&paths, &config).await?;
     let parts = assemble(&paths, config.public_url(), material.as_ref())?;
     let tls_config = material.map(|material| material.config);
@@ -1123,16 +1126,17 @@ async fn run_locked(
                             Arc::clone(library), paths.root.clone(), at, keep, stop,
                         )));
                     }
-                    if let (Some(at), Some(library), Some(stop)) =
-                        (updates_at, &served, updates_stopped.take())
+                    if let (Some(library), Some(stop)) = (&served, updates_stopped.take())
                     {
-                        let scheduled = updates::ScheduledUpdates::new(
+                        let scheduled = Arc::new(ScheduledUpdates::new(
                             Arc::clone(library),
                             &paths.root,
                             &paths.state(),
-                            || crate::auth::saved::Vault::server().update_credentials(),
-                        );
-                        updates_task = Some(tokio::spawn(updates::run(scheduled, at, stop)));
+                            update_schedule,
+                            Arc::clone(&parts.context.vault),
+                        ));
+                        parts.context.set_updates(Arc::clone(&scheduled));
+                        updates_task = Some(tokio::spawn(updates::run(scheduled, stop)));
                     }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。
                     if let Some(controller) = &updates {

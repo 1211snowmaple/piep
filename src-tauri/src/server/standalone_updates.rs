@@ -4,18 +4,20 @@
 //! 取り違えて続けないように、サーバーが始めた仕事は棚の外に控え、それだけを再開する。
 
 use super::super::durable::write_atomic;
+use super::super::update::set_value_kept;
+use super::{edit_config, ServerPaths};
+use crate::auth::saved::Vault;
 use crate::commands::update_jobs::{self, JobEvents, JobHost};
 use crate::library::Library;
-use crate::models::{
-    StartUpdateJobRequest, UpdateCredentials, UpdateJobProgressDelta, UpdateJobSnapshot,
-};
+use crate::models::{StartUpdateJobRequest, UpdateJobProgressDelta, UpdateJobSnapshot};
 use crate::AppState;
 use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+const DEFAULT_TIME: &str = "03:00";
 /// 起動が予定より遅かったとき、始めるまで空ける時間。
 const CATCH_UP_DELAY: chrono::Duration = chrono::Duration::minutes(5);
 /// 毎日同じ秒に取得元へ行かないよう、予定からずらす幅。
@@ -26,21 +28,47 @@ const STOP_LIMIT: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct UpdatesConfig {
+    enabled: bool,
     time: String,
 }
 
 impl Default for UpdatesConfig {
     fn default() -> Self {
         Self {
-            time: "03:00".into(),
+            enabled: true,
+            time: DEFAULT_TIME.into(),
         }
     }
 }
 
 impl UpdatesConfig {
-    pub(super) fn schedule(&self) -> Result<NaiveTime, String> {
-        NaiveTime::parse_from_str(&self.time, "%H:%M")
-            .map_err(|_| "server.toml の updates.time は時:分で指定してください".into())
+    pub(super) fn schedule(&self) -> Result<Schedule, String> {
+        parse_time(&self.time)
+            .map(|at| Schedule {
+                enabled: self.enabled,
+                at,
+            })
+            .ok_or_else(|| "server.toml の updates.time は時:分で指定してください".into())
+    }
+}
+
+pub(crate) fn parse_time(text: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(text, "%H:%M").ok()
+}
+
+/// いつ確かめるか。切っている間も時刻は覚えておく。
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Schedule {
+    pub enabled: bool,
+    pub at: NaiveTime,
+}
+
+impl Default for Schedule {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            at: parse_time(DEFAULT_TIME).unwrap_or_default(),
+        }
     }
 }
 
@@ -73,10 +101,61 @@ impl JobEvents for LogEvents {
     fn progress(&self, _progress: UpdateJobProgressDelta) {}
 }
 
-pub(super) struct ScheduledUpdates {
+/// 管理の口で返す、定期の更新確認の様子。鍵は含まない。
+#[derive(Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UpdatesStatus {
+    /// 配っている棚があり、定期の確認を入れられるか。
+    available: bool,
+    enabled: bool,
+    /// 始める時刻（`03:00`）。
+    time: String,
+    /// 預かっている取得元。
+    credentials: Vec<&'static str>,
+    last_run: Option<LastRunStatus>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LastRunStatus {
+    day: NaiveDate,
+    /// 仕事の状態。確かめる相手が無かった日は無い。
+    status: Option<String>,
+    processed: i64,
+    totals: i64,
+    saved: i64,
+    errors: i64,
+}
+
+pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) -> UpdatesStatus {
+    let connected = vault.status();
+    let schedule = updates.map(ScheduledUpdates::schedule).unwrap_or_default();
+    UpdatesStatus {
+        available: updates.is_some(),
+        enabled: schedule.enabled,
+        time: schedule.at.format("%H:%M").to_string(),
+        credentials: [
+            ("pixiv", connected.pixiv.is_some()),
+            ("fanbox", connected.fanbox.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(source, present)| present.then_some(source))
+        .collect(),
+        last_run: updates.and_then(|updates| {
+            updates
+                .last_status()
+                .inspect_err(|error| log::warn!("{error}"))
+                .ok()
+                .flatten()
+        }),
+    }
+}
+
+pub(crate) struct ScheduledUpdates {
     host: JobHost,
+    schedule: Mutex<Schedule>,
     record: PathBuf,
-    credentials: fn() -> UpdateCredentials,
+    vault: Arc<Vault>,
 }
 
 impl ScheduledUpdates {
@@ -84,7 +163,8 @@ impl ScheduledUpdates {
         library: Arc<Library>,
         root: &Path,
         state: &Path,
-        credentials: fn() -> UpdateCredentials,
+        schedule: Schedule,
+        vault: Arc<Vault>,
     ) -> Self {
         let work_root = root.join("fetch-workdirs");
         if let Err(error) = crate::fetch_workdirs::sweep(&work_root) {
@@ -96,9 +176,42 @@ impl ScheduledUpdates {
                 state: Arc::new(AppState::new(shelf, work_root)),
                 events: Arc::new(LogEvents),
             },
+            schedule: Mutex::new(schedule),
             record: state.join("scheduled-updates.json"),
-            credentials,
+            vault,
         }
+    }
+
+    fn schedule(&self) -> Schedule {
+        *self
+            .schedule
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// 予定を変える。`server.toml` に書き戻し、再起動せずに効かせる。
+    pub(crate) fn set_schedule(&self, paths: &ServerPaths, next: Schedule) -> Result<(), String> {
+        // 保存と反映を同じ順にする。変更が重なっても、ファイルと動いている側に同じ値が残る。
+        let mut schedule = self
+            .schedule
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        edit_config(paths, |path| {
+            let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+            let mut document: toml_edit::DocumentMut = text
+                .parse()
+                .map_err(|error: toml_edit::TomlError| error.to_string())?;
+            let settings = document
+                .entry("updates")
+                .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+                .as_table_like_mut()
+                .ok_or("定期の更新確認の設定が不正です")?;
+            set_value_kept(settings, "enabled", next.enabled.into());
+            set_value_kept(settings, "time", next.at.format("%H:%M").to_string().into());
+            write_atomic(path, document.to_string().as_bytes())
+        })?;
+        *schedule = next;
+        Ok(())
     }
 
     fn last_run(&self) -> Result<Option<LastRun>, String> {
@@ -109,6 +222,24 @@ impl ScheduledUpdates {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(format!("定期の更新確認の記録を読めません: {error}")),
         }
+    }
+
+    fn last_status(&self) -> Result<Option<LastRunStatus>, String> {
+        let Some(run) = self.last_run()? else {
+            return Ok(None);
+        };
+        // 棚が入れ替わると、前の棚の仕事の記録は無い。
+        let job = run
+            .job
+            .and_then(|job| self.host.state.jobs().update_job_snapshot(&job).ok());
+        Ok(Some(LastRunStatus {
+            day: run.day,
+            processed: job.as_ref().map_or(0, |job| job.processed),
+            totals: job.as_ref().map_or(0, |job| job.totals),
+            saved: job.as_ref().map_or(0, |job| job.saved_count),
+            errors: job.as_ref().map_or(0, |job| job.error_count),
+            status: job.map(|job| job.status),
+        }))
     }
 
     fn remember(&self, run: &LastRun) -> Result<(), String> {
@@ -131,10 +262,11 @@ impl ScheduledUpdates {
         };
         // 届いた棚に載っていたデスクトップ版の仕事が「実行中」のままだと、新しい仕事を始められない。
         self.host.state.jobs().recover_update_jobs_on_startup()?;
-        let (Some(mut run), Some(job), true) = (last, job, unfinished) else {
+        let (Some(mut run), Some(job), true) = (last, job, unfinished && self.schedule().enabled)
+        else {
             return Ok(());
         };
-        update_jobs::resume_job(&self.host, &job, false, (self.credentials)()).await?;
+        update_jobs::resume_job(&self.host, &job, false, self.vault.update_credentials()).await?;
         run.interrupted = false;
         self.remember(&run)
     }
@@ -149,7 +281,8 @@ impl ScheduledUpdates {
             new_works_only: None,
             adhoc_targets: None,
         };
-        let started = update_jobs::start_check(&self.host, request, (self.credentials)()).await?;
+        let started =
+            update_jobs::start_check(&self.host, request, self.vault.update_credentials()).await?;
         if started.is_none() {
             log::info!("更新を確かめる相手が無いため、今日の定期の更新確認は行いません");
         }
@@ -197,13 +330,13 @@ fn due_day(
 }
 
 pub(super) async fn run(
-    updates: ScheduledUpdates,
-    at: NaiveTime,
+    updates: Arc<ScheduledUpdates>,
     mut stop: tokio::sync::oneshot::Receiver<()>,
 ) {
     let started = Local::now().naive_local();
     let spread =
         chrono::Duration::seconds((uuid::Uuid::new_v4().as_u128() % SPREAD_SECONDS) as i64);
+    // 切っていても、前の棚の「実行中」を片付けるために一度は見る。
     if let Err(error) = updates.resume().await {
         log::error!("途中になった定期の更新確認を続けられません: {error}");
     }
@@ -219,7 +352,9 @@ pub(super) async fn run(
         if retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry) {
             continue;
         }
-        let Some(day) = due_day(Local::now().naive_local(), at, spread, started) else {
+        let schedule = updates.schedule();
+        let due = due_day(Local::now().naive_local(), schedule.at, spread, started);
+        let Some(day) = due.filter(|_| schedule.enabled) else {
             continue;
         };
         let result = match updates.last_run() {
@@ -243,10 +378,6 @@ mod tests {
     use crate::library::{LibraryId, WorkSave};
     use crate::models::UpdateJobItemInput;
 
-    fn no_credentials() -> UpdateCredentials {
-        crate::auth::saved::Vault::server().update_credentials()
-    }
-
     fn fixture() -> (tempfile::TempDir, ScheduledUpdates) {
         let root = tempfile::tempdir().unwrap();
         let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
@@ -263,7 +394,16 @@ mod tests {
                 None,
             )
             .unwrap();
-        let updates = ScheduledUpdates::new(library, root.path(), root.path(), no_credentials);
+        let updates = ScheduledUpdates::new(
+            library,
+            root.path(),
+            root.path(),
+            Schedule {
+                enabled: true,
+                ..Default::default()
+            },
+            Arc::new(Vault::server()),
+        );
         (root, updates)
     }
 
@@ -334,6 +474,9 @@ mod tests {
         updates.resume().await.unwrap();
         finished(&updates, &own).await;
         assert_eq!(status(&updates, &shipped), "paused");
+        let last = updates.last_status().unwrap().unwrap();
+        assert_eq!(last.status.as_deref(), Some("completed"));
+        assert_eq!((last.processed, last.totals), (1, 1));
     }
 
     #[tokio::test]
@@ -364,7 +507,32 @@ mod tests {
         updates.start(day).await.unwrap();
         let last = updates.last_run().unwrap().unwrap();
         assert_eq!((last.day, last.job), (day, None));
+        let status = updates_status(Some(&updates), &updates.vault);
+        assert_eq!((status.enabled, status.time.as_str()), (true, "03:00"));
+        assert_eq!(status.last_run.unwrap().status, None);
         updates.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn turning_the_schedule_off_keeps_its_time_and_other_settings() {
+        let (root, updates) = fixture();
+        let paths = ServerPaths::new(root.path()).unwrap();
+        std::fs::write(paths.config(), "# 残す注記\npublic_url = \"\"\n").unwrap();
+        let at = parse_time("05:30").unwrap();
+        updates
+            .set_schedule(&paths, Schedule { enabled: false, at })
+            .unwrap();
+        let text = std::fs::read_to_string(paths.config()).unwrap();
+        assert!(text.contains("# 残す注記"), "{text}");
+        let saved = super::super::load_config(&paths).unwrap().updates.unwrap();
+        let schedule = saved.schedule().unwrap();
+        assert_eq!((schedule.enabled, schedule.at), (false, at));
+        assert_eq!(updates.schedule().at, at);
+        // 切っている間は、途中の仕事も続けない。
+        let own = job(&updates, "paused");
+        remember(&updates, &own, true);
+        updates.resume().await.unwrap();
+        assert_eq!(status(&updates, &own), "paused");
     }
 
     #[test]
