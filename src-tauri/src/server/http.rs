@@ -293,6 +293,11 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/devices/{id}", delete(admin_revoke))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
+        .route("/api/admin/shelf/captures", get(shelf_admin::captures))
+        .route(
+            "/api/admin/shelf/captures/{id}/chunks/{chunk}",
+            get(shelf_admin::capture_chunk),
+        )
         .route(
             "/api/admin/shelf/shipments",
             get(shelf_admin::status).post(shelf_admin::open),

@@ -38,6 +38,18 @@ pub struct LastSend {
     pub error: Option<String>,
 }
 
+/// サーバーで保存した作品を、最後に受け取ったときの結果。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LastReceived {
+    pub at: Option<String>,
+    /// 足したか、版を進めたもの。
+    pub saved: u64,
+    /// 両方で別の版を保存していたので、この棚の版を残したもの。
+    pub conflicts: u64,
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 struct DesktopServerSettings {
@@ -48,6 +60,9 @@ struct DesktopServerSettings {
     pub shelf_reading_cursor: String,
     /// 単独サーバーの棚から、携帯のお気に入りをどこまで取り込んだか（サーバーの印）。
     pub shelf_favorites_cursor: String,
+    /// 単独サーバーの棚で保存した作品を、どこまで受け取ったか（サーバーの印）。
+    pub shelf_captures_cursor: String,
+    pub last_received: LastReceived,
     /// サーバーが配っている棚の写しの、変更の記録の最後の番号（0 は分からない）。これより後に
     /// この棚で変えた作品だけを、携帯の変更との食い違いとして扱う。
     pub shelf_shipped_sequence: i64,
@@ -183,6 +198,7 @@ pub struct DesktopServerStatus {
     pub auto_send_wait: Option<AutoSendWait>,
     pub send: SendProgress,
     pub last_send: LastSend,
+    pub last_received: LastReceived,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -427,6 +443,7 @@ impl DesktopServer {
                 .map(|progress| progress.clone())
                 .unwrap_or_default(),
             last_send: state.saved.last_send,
+            last_received: state.saved.last_received,
         }
     }
 
@@ -621,6 +638,8 @@ impl DesktopServer {
             // 別のサーバーの記録の番号は、このサーバーでは意味を持たない。
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
+            settings.shelf_captures_cursor.clear();
+            settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
         });
@@ -655,6 +674,8 @@ impl DesktopServer {
             settings.last_send = LastSend::default();
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
+            settings.shelf_captures_cursor.clear();
+            settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
         })
@@ -668,7 +689,7 @@ impl DesktopServer {
         self.send.cancel();
     }
 
-    /// 携帯で変えたお気に入りと読書位置を単独サーバーの棚から受け取り、棚へ書く。送信の途中なら何もしない。
+    /// サーバーで保存した作品と、携帯で変えたお気に入りと読書位置を単独サーバーの棚から受け取り、棚へ書く。送信の途中なら何もしない。
     async fn pull_favorites(&self, state: &Arc<AppState>) -> Result<usize, String> {
         let Ok(_running) = self.send_lock.try_lock() else {
             return Ok(0);
@@ -681,6 +702,21 @@ impl DesktopServer {
     /// 写しを作る前に取り込めば、取り込んだ変更は写しに入る。送信の途中に取り込むと、
     /// 取り込む前の写しが届いて携帯の変更が消えるので、送信と同時には動かさない。
     async fn pull_favorites_locked(&self, state: &Arc<AppState>) -> Result<usize, String> {
+        // 作品に付いた位置とお気に入りも取り込めるよう、作品を先に受け取る。受け取れなくても、サーバーは
+        // 次に送られた棚へ引き継ぐので、送信は止めない。
+        if let Err(error) = self.pull_shelf_captures_locked(state).await {
+            log::warn!("サーバーで保存した作品を受け取れません: {error}");
+            // つながらない間は繰り返し来るので、同じ理由なら書き直さない。
+            if self.settings().last_received.error.as_ref() != Some(&error) {
+                self.change_settings(|settings| {
+                    settings.last_received = LastReceived {
+                        at: Some(chrono::Utc::now().to_rfc3339()),
+                        error: Some(error.clone()),
+                        ..Default::default()
+                    };
+                })?;
+            }
+        }
         // 携帯が棚に書いたお気に入りを読む。
         let applied = match self.pull_shelf_favorites_locked(state).await {
             Ok(applied) => applied.unwrap_or(0),
@@ -702,6 +738,81 @@ impl DesktopServer {
             self.notify_favorites();
         }
         Ok(applied)
+    }
+
+    /// 単独サーバーの棚で保存した作品を受け取り、この棚へ取り込む。
+    async fn pull_shelf_captures_locked(&self, state: &Arc<AppState>) -> Result<(), String> {
+        let Ok(library) = state.shelf.library() else {
+            return Ok(());
+        };
+        let Some(remote) = self.settings().remote else {
+            return Ok(());
+        };
+        let Some(token) = credential::load(&remote.url)? else {
+            return Ok(());
+        };
+        let work = self.dir.join("incoming").join("captures");
+        let mut cursor = self.settings().shelf_captures_cursor;
+        if !cursor
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
+        {
+            cursor.clear();
+        }
+        let mut total = crate::library::CaptureAdoption::default();
+        loop {
+            let Some(received) = super::shelf_captures::receive(
+                &self.clients,
+                &remote,
+                &token,
+                Arc::clone(&library),
+                &work,
+                &cursor,
+            )
+            .await?
+            else {
+                return Ok(());
+            };
+            let adoption = received.adoption;
+            total.added += adoption.added;
+            total.updated += adoption.updated;
+            total.conflicts += adoption.conflicts;
+            let saved = total.added + total.updated;
+            let happened = saved + total.conflicts > 0;
+            let moved = received.cursor != cursor;
+            if moved || happened || self.settings().last_received.error.is_some() {
+                self.change_settings(|settings| {
+                    settings.shelf_captures_cursor = received.cursor.clone();
+                    if happened {
+                        settings.last_received = LastReceived {
+                            at: Some(chrono::Utc::now().to_rfc3339()),
+                            saved,
+                            conflicts: total.conflicts,
+                            error: None,
+                        };
+                    } else if settings.last_received.error.is_some() {
+                        settings.last_received = LastReceived::default();
+                    }
+                })?;
+            }
+            if adoption.added + adoption.updated > 0 {
+                let shelf = Arc::clone(&library);
+                tokio::task::spawn_blocking(move || {
+                    if let Err(error) = shelf.sync_search_index(&mut |_, _| {}) {
+                        log::error!("受け取った作品を検索の索引へ載せられません: {error}");
+                    }
+                    crate::commands::library_health::schedule_semantic_sync(shelf);
+                })
+                .await
+                .map_err(|_| "索引の更新が途中で止まりました".to_string())?;
+                state.shelf.forget_derived();
+                self.notify_favorites();
+            }
+            if !received.more || !moved {
+                return Ok(());
+            }
+            cursor = received.cursor;
+        }
     }
 
     /// 公開を確認した写しの同期の世代と一致する印にだけ、送った写しの番号を使う。

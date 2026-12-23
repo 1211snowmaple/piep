@@ -94,6 +94,10 @@ impl Context {
         })
     }
 
+    pub(crate) fn sync_epoch(&self) -> Id {
+        self.sync_epoch
+    }
+
     /// 本文の検索の索引を棚に合わせる（初めては数分かかる）。済むまで語の検索は 503 で断り、
     /// 絞り込みだけの一覧は先に答える。配信する棚の写しの索引は、写しの `derived/` に作る。
     pub fn prepare_search(self: &Arc<Self>) {

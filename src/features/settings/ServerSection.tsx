@@ -302,6 +302,7 @@ function ConnectedRemote(props: CardProps) {
   const name = data?.serverName ?? hostOf(remote?.url);
   const send = status.send;
   const last = status.lastSend;
+  const received = status.lastReceived;
   const view = remoteView({ name, details: data, offline, registrationLost, sending: send.running, checkedAt: details.dataUpdatedAt });
   const phones = (data?.devices ?? []).filter((device) => device.role === "reader");
   // 棚を配っているサーバーだけ、携帯ごとに棚を読む許可を付け外しできる。
@@ -345,6 +346,8 @@ function ConnectedRemote(props: CardProps) {
     data && isNewer(data.version, APP_VERSION) ? `サーバーの方が新しいバージョンです（${data.version}）。送れないときは、このアプリを更新してください。` : null,
     connectionError && !registrationLost && !connectionError.includes("接続できません") ? connectionError : null,
     lastError,
+    received.error && received.error !== connectionError ? `サーバーで保存した作品を受け取れませんでした: ${received.error}` : null,
+    received.conflicts > 0 ? `サーバーで保存した作品のうち ${formatNumber(received.conflicts)} 件は、この PC でも別の版を保存していたので、この PC の版を残しました。` : null,
     update?.lastError ? `更新できませんでした: ${update.lastError}` : null,
   ].filter((note): note is string => Boolean(note));
 

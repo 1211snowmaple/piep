@@ -10,8 +10,9 @@
 use super::{
     publish::{is_staged_copy, StagedCopy, PART_STAGE_PREFIX},
     repository::PreparedFile,
-    Error, Fingerprint, Library, LibraryId, Result,
+    ContentFile, Error, Fingerprint, Library, LibraryId, Result,
 };
+use piep_storage::StoredFile;
 use rusqlite::{Connection, ErrorCode, OptionalExtension, ToSql, TransactionBehavior};
 use std::collections::HashMap;
 use std::path::Path;
@@ -203,6 +204,33 @@ impl Tables {
     }
 }
 
+/// 実体の写し方。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Copying {
+    /// 利用者が持ち出すアーカイブと、その取り込み。元が壊れても影響を受けない別のファイルにする。
+    Independent,
+    /// 棚の写しどうしの受け渡し。実体は不変なので、棚を組むときと同じくハードリンクで共有する。
+    /// 展開と圧縮をやり直さないぶん速い。
+    Shared,
+}
+
+/// `file` の実体を `from` から `into` へ写し、中身を確かめて返す。
+fn bring(
+    from: &Library,
+    into: &Library,
+    file: &ContentFile,
+    copying: Copying,
+) -> Result<StoredFile> {
+    if copying == Copying::Shared {
+        into.objects.adopt_chunks(&from.objects, &file.chunks)?;
+        if let Ok(stored) = into.objects.inspect(file) {
+            return Ok(stored);
+        }
+    }
+    from.objects.replicate(file, &into.objects)?;
+    Ok(into.objects.inspect(file)?)
+}
+
 /// 別の識別子で保存し直された行とぶつかった（足せない）か。それ以外の失敗は全体を止める。
 fn conflicted(error: &Error) -> bool {
     matches!(error, Error::Sql(rusqlite::Error::SqliteFailure(e, _)) if e.code == ErrorCode::ConstraintViolation)
@@ -257,7 +285,25 @@ impl Library {
             ));
         }
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
-        // 実体は先に写す。台帳の書き込みを長く止めない。
+        self.bring_missing(part, Copying::Independent)?;
+        let works = part
+            .reader()?
+            .prepare("SELECT work_id FROM library_items ORDER BY added_at,work_id")?
+            .query_map([], |r| r.get::<_, Vec<u8>>(0))?
+            .map(|id| {
+                LibraryId::from_slice(&id?)
+                    .map_err(|_| Error::Integrity("作品 ID が不正です".into()))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
+        attached(part, &mut conn, |conn| {
+            transfer_attached(part, self, conn, &works)
+        })
+    }
+
+    /// 部分写しのファイルのうち、この棚に無いものの実体を写す。台帳の書き込みを長く止めないよう、
+    /// 行を足す前に済ませる。
+    fn bring_missing(&self, part: &Library, copying: Copying) -> Result<()> {
         let files = {
             let theirs = part.reader()?;
             let ours = self.reader()?;
@@ -274,20 +320,70 @@ impl Library {
             missing
         };
         for file in &files {
-            part.objects.replicate(file, &self.objects)?;
+            bring(part, self, file, copying)?;
         }
-        let works = part
-            .reader()?
-            .prepare("SELECT work_id FROM library_items ORDER BY added_at,work_id")?
-            .query_map([], |r| r.get::<_, Vec<u8>>(0))?
-            .map(|id| {
-                LibraryId::from_slice(&id?)
-                    .map_err(|_| Error::Integrity("作品 ID が不正です".into()))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        Ok(())
+    }
+
+    /// 番号 `after` より後の保存を `limit` 件まで数えたときの、最後の番号。無ければ `None`。
+    pub fn captures_until(&self, after: i64, limit: usize) -> Result<Option<i64>> {
+        Ok(self.reader()?.query_row(
+            "SELECT max(sequence) FROM (SELECT sequence FROM outbox
+               WHERE operation='capture' AND sequence>?1 ORDER BY sequence LIMIT ?2)",
+            rusqlite::params![after, i64::try_from(limit).unwrap_or(i64::MAX)],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// 変更の記録の番号が `after` より後で `until` までの保存を、まだ無いフォルダー `destination` へ
+    /// 自立した部分写しとして写す。受け手は `adopt_received` で取り込む。
+    pub fn copy_captures(&self, after: i64, until: i64, destination: &Path) -> Result<()> {
+        let stage = StagedCopy::new(destination, PART_STAGE_PREFIX)?;
+        let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
+        {
+            let part = Library::create_staged_copy(&stage.path(), self.id)?;
+            let outcome = {
+                let mut conn = part.conn.lock().map_err(|_| Error::Busy)?;
+                attached(self, &mut conn, |conn| {
+                    adopt_attached(self, &part, conn, after, until)
+                })?
+            };
+            if outcome.conflicts != 0 {
+                return Err(Error::Integrity(
+                    "保存したものが一部しか写せませんでした".into(),
+                ));
+            }
+            part.verify()?;
+            part.conn
+                .lock()
+                .map_err(|_| Error::Busy)?
+                .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        }
+        stage.publish(self.id, PART_MARKER)
+    }
+
+    /// `copy_captures` の部分写しを取り込む。決まりは `adopt_captures` と同じ。
+    pub fn adopt_received(&self, part: &Library) -> Result<CaptureAdoption> {
+        self.check_same_shelf(part)?;
+        let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
+        self.bring_missing(part, Copying::Shared)?;
+        self.adopt_range(part, 0)
+    }
+
+    fn check_same_shelf(&self, copy: &Library) -> Result<()> {
+        if copy.id != self.id {
+            return Err(Error::Unsupported(
+                "別の棚で保存したものは取り込めません".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// 実体を片付ける処理と重ならないよう、呼び手が錠を持って呼ぶ。
+    fn adopt_range(&self, copy: &Library, after: i64) -> Result<CaptureAdoption> {
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
-        attached(part, &mut conn, |conn| {
-            transfer_attached(part, self, conn, &works)
+        attached(copy, &mut conn, |conn| {
+            adopt_attached(copy, self, conn, after, i64::MAX)
         })
     }
 
@@ -299,16 +395,9 @@ impl Library {
     /// 指紋に入っていて付け直せないので、両方で別の版を作っていればこの棚の版を残す。この棚で
     /// 外した作品は戻さない。お気に入りや読書位置など、利用者の状態は写さない。
     pub fn adopt_captures(&self, copy: &Library, after: i64) -> Result<CaptureAdoption> {
-        if copy.id != self.id {
-            return Err(Error::Unsupported(
-                "別の棚で保存したものは取り込めません".into(),
-            ));
-        }
+        self.check_same_shelf(copy)?;
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
-        let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
-        attached(copy, &mut conn, |conn| {
-            adopt_attached(copy, self, conn, after)
-        })
+        self.adopt_range(copy, after)
     }
 }
 
@@ -449,19 +538,31 @@ fn adopt_attached(
     into: &Library,
     conn: &mut Connection,
     after: i64,
+    until: i64,
 ) -> Result<CaptureAdoption> {
     let tables = Tables::read(conn)?;
     let source = from.reader()?;
     let mut tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // 保存の記録は要求の識別子ごと写すので、一度取り込んだものは次から選ばれない。
-    let captured = "operation='capture' AND sequence>?1
+    let captured = "operation='capture' AND sequence>?1 AND sequence<=?2
         AND NOT EXISTS(SELECT 1 FROM main.outbox o WHERE o.request_id=x.request_id)";
     let entities = tx
         .prepare(&format!(
             "SELECT entity_id FROM src.outbox x WHERE {captured} GROUP BY entity_id ORDER BY max(sequence)"
         ))?
-        .query_map([after], |r| r.get::<_, Vec<u8>>(0))?
+        .query_map([after, until], |r| r.get::<_, Vec<u8>>(0))?
         .collect::<std::result::Result<Vec<_>, _>>()?;
+    // 番号はこの棚で振り直す。写しの番号は、この棚の別の記録と重なる。
+    let record = |tx: &Connection, entity: &[u8]| {
+        tx.execute(
+            &format!(
+                "INSERT INTO main.outbox(request_id,entity_id,operation,payload_json,created_at)
+                 SELECT request_id,entity_id,operation,payload_json,created_at FROM src.outbox x
+                 WHERE entity_id=?3 AND {captured} ORDER BY sequence"
+            ),
+            rusqlite::params![after, until, entity],
+        )
+    };
     let mut outcome = CaptureAdoption::default();
     let mut changed = false;
     for id in entities {
@@ -493,6 +594,9 @@ fn adopt_attached(
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             if current_is_known {
+                // 作品と一緒に先に写した作者・シリーズも、保存の記録は残す。残さないと、部分写しの
+                // 受け手がその保存を知らないままになる。
+                record(&tx, e)?;
                 outcome.already += 1;
                 continue;
             }
@@ -511,15 +615,7 @@ fn adopt_attached(
         match copied {
             Ok(()) => {
                 changed = true;
-                // 番号はこの棚で振り直す。写しの番号は、この棚の別の記録と重なる。
-                tx.execute(
-                    &format!(
-                        "INSERT INTO main.outbox(request_id,entity_id,operation,payload_json,created_at)
-                         SELECT request_id,entity_id,operation,payload_json,created_at FROM src.outbox x
-                         WHERE entity_id=?2 AND {captured} ORDER BY sequence"
-                    ),
-                    rusqlite::params![after, e],
-                )?;
+                record(&tx, e)?;
                 if saved_here {
                     outcome.updated += 1;
                 } else {
@@ -554,7 +650,7 @@ fn adopt_entity(
     work: bool,
 ) -> Result<()> {
     let e = entity.as_bytes().as_slice();
-    copy_history(from, into, source, conn, tables, entity)?;
+    copy_history(from, into, source, conn, tables, entity, Copying::Shared)?;
     conn.execute(
         "UPDATE main.entity_current SET generation=generation+1,
            snapshot_id=(SELECT snapshot_id FROM src.entity_current WHERE entity_id=?1)
@@ -605,7 +701,7 @@ fn copy_work(
     tables: &Tables,
     work: LibraryId,
 ) -> Result<()> {
-    copy_history(from, into, source, conn, tables, work)?;
+    copy_history(from, into, source, conn, tables, work, Copying::Independent)?;
     copy_user_state(conn, tables, work)
 }
 
@@ -619,6 +715,7 @@ fn copy_history(
     conn: &Connection,
     tables: &Tables,
     entity: LibraryId,
+    copying: Copying,
 ) -> Result<()> {
     let e = entity.as_bytes().as_slice();
     conn.execute_batch(CLEAR)?;
@@ -646,10 +743,7 @@ fn copy_history(
         let file = Library::file_from_conn(source, fingerprint(id)?)?;
         let stored = match into.objects.inspect(&file) {
             Ok(stored) => stored,
-            Err(_) => {
-                from.objects.replicate(&file, &into.objects)?;
-                into.objects.inspect(&file)?
-            }
+            Err(_) => bring(from, into, &file, copying)?,
         };
         Library::register_file(conn, &PreparedFile::from(stored))?;
     }

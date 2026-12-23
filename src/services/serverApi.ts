@@ -36,6 +36,14 @@ interface ServerLastSend {
   error: string | null;
 }
 
+/** サーバーで保存した作品を、最後に受け取ったときの結果。 */
+interface ServerLastReceived {
+  at: string | null;
+  saved: number;
+  conflicts: number;
+  error: string | null;
+}
+
 export interface DesktopServerStatus {
   remote: RemoteServerInfo | null;
   connectionIssue: "settingsUnreadable" | null;
@@ -44,6 +52,7 @@ export interface DesktopServerStatus {
   autoSendWait: { seconds: number; retry: boolean } | null;
   send: ServerSendProgress;
   lastSend: ServerLastSend;
+  lastReceived: ServerLastReceived;
 }
 
 export interface RemoteServerStatus {
