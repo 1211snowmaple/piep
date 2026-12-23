@@ -78,6 +78,38 @@ fn fingerprint(bytes: Vec<u8>) -> Result<Fingerprint> {
     })?))
 }
 
+/// 世代 `expected` のあと `current` までの変更が全部記録に残っていて、どれも `change` の変える項目に
+/// 触れていないか。
+fn changed_only_other_items(
+    conn: &rusqlite::Connection,
+    work: LibraryId,
+    user: LibraryId,
+    expected: i64,
+    current: i64,
+    change: UserStateChange,
+) -> Result<bool> {
+    let (known, touched): (i64, bool) = conn.query_row(
+        "SELECT count(DISTINCT generation),
+                coalesce(max((?5 AND favorite IS NOT NULL) OR (?6 AND watching IS NOT NULL)),0)
+         FROM (SELECT payload_json->>'$.result.generation' AS generation,
+                      payload_json->>'$.request.favorite' AS favorite,
+                      payload_json->>'$.request.watching' AS watching
+               FROM outbox WHERE entity_id=?1 AND operation='user_state'
+                 AND payload_json->>'$.request.user'=?2)
+         WHERE generation>?3 AND generation<=?4",
+        params![
+            work.as_bytes().as_slice(),
+            user.to_string(),
+            expected,
+            current,
+            change.favorite.is_some(),
+            change.watching.is_some()
+        ],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(current > expected && known == current - expected && !touched)
+}
+
 impl Library {
     pub fn current_snapshot(&self, entity: LibraryId) -> Result<LibraryId> {
         let conn = self.reader()?;
@@ -211,7 +243,9 @@ impl Library {
         )
     }
 
-    /// お気に入りと更新の監視を一度に変える。世代が `expected` と違えば競合として断る。
+    /// お気に入りと更新の監視を一度に変える。世代が `expected` と違えば、その間に同じ項目が
+    /// 変わったか、何が変わったか分からないときだけ競合として断る。二つの項目は世代を共有するので、
+    /// 世代だけで断ると、デスクトップ版で監視を変えただけで携帯のお気に入りが捨てられる。
     pub fn set_user_state(
         &self,
         request: LibraryId,
@@ -253,7 +287,9 @@ impl Library {
             .unwrap_or((false, false, 0));
         let favorite = change.favorite.unwrap_or(favorite);
         let watching = change.watching.unwrap_or(watching);
-        if generation != expected {
+        if generation != expected
+            && !changed_only_other_items(&tx, work, user, expected, generation, change)?
+        {
             return Err(Error::GenerationConflict {
                 current: generation,
             });

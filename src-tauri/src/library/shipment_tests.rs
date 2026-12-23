@@ -461,6 +461,60 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
 }
 
 #[test]
+fn watching_a_work_here_does_not_discard_the_favorite_from_the_phone() {
+    use crate::library::UserStateChange;
+    let temp = Temp::new();
+    let source = Library::create(&temp.0.join("desktop")).unwrap();
+    let one = save(&source, "1", "本文").entity_id;
+    let owner = source.id;
+    let old = ship(&temp, &source, "old", None);
+    let shipped = source.outbox_sequence().unwrap();
+    let watch = |library: &Library, expected, watching| {
+        library.set_user_state(
+            LibraryId::now_v7(),
+            one,
+            owner,
+            expected,
+            UserStateChange {
+                favorite: None,
+                watching: Some(watching),
+            },
+        )
+    };
+    // 送ったあと、デスクトップは監視だけを、携帯はお気に入りだけを変えた。
+    watch(&source, 0, true).unwrap();
+    old.set_favorite(LibraryId::now_v7(), one, owner, 0, true)
+        .unwrap();
+    let new = ship(&temp, &source, "new", Some(&old));
+    assert_eq!(new.adopt_from_previous(&old).unwrap().favorites, 1);
+    let both = new.user_state(one, owner).unwrap();
+    assert_eq!((both.favorite, both.watching), (true, true));
+    // デスクトップが受け取るときも、自分で変えたとは数えない。
+    assert!(!source
+        .changed_here_since(one, "user_state", shipped)
+        .unwrap());
+
+    // 携帯が古い世代で送っても、その間に変わったのが監視だけなら通す。
+    let phone = |library: &Library, expected, favorite| {
+        library.set_favorite(LibraryId::now_v7(), one, owner, expected, favorite)
+    };
+    let state = phone(&source, 0, true).unwrap();
+    assert_eq!(
+        (state.favorite, state.watching, state.generation),
+        (true, true, 2)
+    );
+    // お気に入りが変わっていれば断る。知らない先の世代も断る。
+    for expected in [0, 1, 3] {
+        assert!(matches!(
+            phone(&source, expected, false),
+            Err(Error::GenerationConflict { current: 2 })
+        ));
+    }
+    // 監視の側も、お気に入りだけが変わっていたなら通す。
+    assert!(!watch(&source, 1, false).unwrap().watching);
+}
+
+#[test]
 fn works_saved_on_the_served_copy_survive_the_next_shipment() {
     let temp = Temp::new();
     let source = Library::create(&temp.0.join("desktop")).unwrap();
