@@ -612,6 +612,26 @@ impl DesktopServer {
 
     /// 単独サーバーの携帯に、棚を読む許可を付け外しする。
     pub async fn set_remote_shelf_reader(&self, device_id: &str, read: bool) -> Result<(), String> {
+        self.set_remote_device(device_id, "shelf", serde_json::json!({ "read": read }))
+            .await
+    }
+
+    /// 単独サーバーの携帯に、作品の保存を頼む許可を付け外しする。
+    pub async fn set_remote_save_requests(
+        &self,
+        device_id: &str,
+        allow: bool,
+    ) -> Result<(), String> {
+        self.set_remote_device(device_id, "saves", serde_json::json!({ "allow": allow }))
+            .await
+    }
+
+    async fn set_remote_device(
+        &self,
+        device_id: &str,
+        what: &str,
+        body: serde_json::Value,
+    ) -> Result<(), String> {
         if device_id.is_empty()
             || !device_id
                 .chars()
@@ -629,8 +649,8 @@ impl DesktopServer {
             &self.clients,
             &remote,
             &token,
-            &format!("devices/{device_id}/shelf"),
-            &serde_json::json!({ "read": read }),
+            &format!("devices/{device_id}/{what}"),
+            &body,
         )
         .await
     }

@@ -22,6 +22,9 @@ pub enum ReaderErrorCode {
     RequestIdReused,
     LibraryChanged,
     InvalidReadingLocation,
+    UnsupportedWorkUrl,
+    SaveNotAllowed,
+    TooManySaveRequests,
 }
 
 #[derive(Serialize, Deserialize)]

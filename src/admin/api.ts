@@ -71,6 +71,7 @@ export interface Device {
   lastSeenAt: string | null;
   /** 棚を配っているときだけ返る。 */
   readsShelf?: boolean;
+  requestsSaves?: boolean;
 }
 
 /** 棚の受け取りの進み具合。 */

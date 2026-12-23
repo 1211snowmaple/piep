@@ -1,0 +1,416 @@
+//! 携帯からの作品の保存の依頼と、端末ごとの許可。
+//!
+//! 棚の写しは送信のたびに入れ替わるので、依頼は棚の外（サーバーの状態の DB）に置く。
+//! 依頼は端末と棚に結び、同じ端末が同じ作品を頼み直したら一つの行にまとめる。
+
+use super::store::{db_error, now_ms, ServerStore};
+use crate::library::protocol::Id;
+use crate::work_url::WorkUrl;
+use piep_mobile_api::MobileSaveRequest;
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::sync::Arc;
+
+pub(super) const SAVE_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS save_grants (
+        device_id TEXT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS save_requests (
+        device_id TEXT NOT NULL,
+        library_id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        request_id TEXT NOT NULL,
+        status TEXT NOT NULL,
+        reason TEXT,
+        title TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (device_id, library_id, source, source_id),
+        UNIQUE (device_id, request_id)
+    );";
+
+/// 一台が終わりを待てる依頼の数。
+const MAX_WAITING: i64 = 20;
+/// 一度に返す依頼の数。
+const LISTED: i64 = 50;
+/// 終わった依頼を残す長さ。
+const KEEP_FINISHED_MS: i64 = 30 * 24 * 60 * 60 * 1_000;
+
+const COLUMNS: &str =
+    "request_id, source, source_id, status, reason, title, created_at, updated_at";
+
+/// 取得元と作品 ID。携帯の URL は、この形に直してから扱う。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Work {
+    pub source: String,
+    pub source_id: String,
+}
+
+impl Work {
+    pub(super) fn from_url(url: &str) -> Option<Self> {
+        let (source, source_id) = match crate::work_url::classify_work_url(url)? {
+            WorkUrl::PixivNovel(id) => ("pixiv", id),
+            WorkUrl::FanboxPost(id) => ("fanbox", id),
+        };
+        Some(Self {
+            source: source.into(),
+            source_id,
+        })
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum Accepted {
+    Request(MobileSaveRequest),
+    NotAllowed,
+    /// 同じ依頼 ID で、別の作品を頼んでいる。
+    Reused,
+    TooMany,
+}
+
+fn request(row: &Row) -> rusqlite::Result<MobileSaveRequest> {
+    Ok(MobileSaveRequest {
+        request_id: row.get(0)?,
+        source: row.get(1)?,
+        source_id: row.get(2)?,
+        status: row.get(3)?,
+        reason: row.get(4)?,
+        title: row.get(5)?,
+        created_at: row.get(6)?,
+        updated_at: row.get(7)?,
+    })
+}
+
+fn allowed(conn: &Connection, device: &str) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM save_grants WHERE device_id = ?1)",
+        [device],
+        |row| row.get(0),
+    )
+}
+
+/// 端末の許可を外し、まだ終わっていない依頼を取り下げる。
+pub(super) fn withdraw(conn: &Connection, device: &str) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM save_grants WHERE device_id = ?1", [device])?;
+    conn.execute(
+        "DELETE FROM save_requests
+         WHERE device_id = ?1 AND status IN ('accepted', 'saving')",
+        [device],
+    )?;
+    Ok(())
+}
+
+impl ServerStore {
+    /// 携帯に保存を頼む許可を付け外しする。
+    pub(super) fn allow_saves(&self, device: &str, allow: bool) -> Result<(), String> {
+        let mut conn = self.connection()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        if allow {
+            tx.execute(
+                "INSERT OR IGNORE INTO save_grants (device_id) VALUES (?1)",
+                [device],
+            )
+            .map(drop)
+        } else {
+            withdraw(&tx, device)
+        }
+        .map_err(db_error)?;
+        tx.commit().map_err(db_error)
+    }
+
+    pub(super) fn may_request_saves(&self, device: &str) -> Result<bool, String> {
+        allowed(&*self.connection()?, device).map_err(db_error)
+    }
+}
+
+/// 配っている棚の、保存の依頼の窓口。HTTP の口が置き、定期の確認と同じ係が順に片付ける。
+pub(crate) struct SaveDesk {
+    store: Arc<ServerStore>,
+    library: String,
+    /// 新しい依頼が届いた知らせ。
+    pub(super) arrived: tokio::sync::Notify,
+}
+
+impl SaveDesk {
+    pub(super) fn new(store: Arc<ServerStore>, library: Id) -> Self {
+        Self {
+            store,
+            library: library.get().to_string(),
+            arrived: tokio::sync::Notify::new(),
+        }
+    }
+
+    pub(super) fn allowed(&self, device: &str) -> Result<bool, String> {
+        self.store.may_request_saves(device)
+    }
+
+    pub(super) fn accept(
+        &self,
+        device: &str,
+        request_id: uuid::Uuid,
+        work: &Work,
+    ) -> Result<Accepted, String> {
+        let accepted = self
+            .record(device, &request_id.to_string(), work)
+            .map_err(db_error)?;
+        if matches!(accepted, Accepted::Request(_)) {
+            self.arrived.notify_one();
+        }
+        Ok(accepted)
+    }
+
+    fn record(&self, device: &str, request_id: &str, work: &Work) -> rusqlite::Result<Accepted> {
+        let mut conn = self
+            .store
+            .connection()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?;
+        let tx = conn.transaction()?;
+        if !allowed(&tx, device)? {
+            return Ok(Accepted::NotAllowed);
+        }
+        let earlier = tx
+            .query_row(
+                &format!(
+                    "SELECT {COLUMNS}, library_id FROM save_requests
+                     WHERE device_id = ?1 AND request_id = ?2"
+                ),
+                [device, request_id],
+                |row| Ok((request(row)?, row.get::<_, String>(8)?)),
+            )
+            .optional()?;
+        if let Some((earlier, library)) = earlier {
+            let same = library == self.library
+                && earlier.source == work.source
+                && earlier.source_id == work.source_id;
+            return Ok(if same {
+                Accepted::Request(earlier)
+            } else {
+                Accepted::Reused
+            });
+        }
+        let now = now_ms();
+        tx.execute(
+            "DELETE FROM save_requests
+             WHERE status IN ('saved', 'attention') AND updated_at < ?1",
+            [now - KEEP_FINISHED_MS],
+        )?;
+        // 同じ作品の頼み直しは行を増やさないので、上限に数えない。
+        let waiting: i64 = tx.query_row(
+            "SELECT count(*) FROM save_requests
+             WHERE device_id = ?1 AND status IN ('accepted', 'saving')
+               AND NOT (library_id = ?2 AND source = ?3 AND source_id = ?4)",
+            [device, &self.library, &work.source, &work.source_id],
+            |row| row.get(0),
+        )?;
+        if waiting >= MAX_WAITING {
+            return Ok(Accepted::TooMany);
+        }
+        // 保存している最中の頼み直しは、その結果を待つ。
+        let accepted = tx.query_row(
+            &format!(
+                "INSERT INTO save_requests
+                   (device_id, library_id, source, source_id, request_id, status, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'accepted', ?6, ?6)
+                 ON CONFLICT (device_id, library_id, source, source_id) DO UPDATE SET
+                   request_id = excluded.request_id,
+                   status = CASE status WHEN 'saving' THEN 'saving' ELSE 'accepted' END,
+                   reason = NULL,
+                   created_at = excluded.created_at,
+                   updated_at = excluded.updated_at
+                 RETURNING {COLUMNS}"
+            ),
+            params![device, self.library, work.source, work.source_id, request_id, now],
+            request,
+        )?;
+        tx.commit()?;
+        Ok(Accepted::Request(accepted))
+    }
+
+    /// この端末がこの棚に出した依頼を、新しい順に返す。
+    pub(super) fn list(&self, device: &str) -> Result<Vec<MobileSaveRequest>, String> {
+        let conn = self.store.connection()?;
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT {COLUMNS} FROM save_requests WHERE device_id = ?1 AND library_id = ?2
+                 ORDER BY created_at DESC, rowid DESC LIMIT {LISTED}"
+            ))
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map([device, &self.library], request)
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(db_error)
+    }
+
+    /// いちばん古い依頼の作品。途中で止まったものも含む。
+    pub(super) fn next(&self) -> Result<Option<Work>, String> {
+        self.store
+            .connection()?
+            .query_row(
+                "SELECT source, source_id FROM save_requests
+                 WHERE library_id = ?1 AND status IN ('accepted', 'saving')
+                 ORDER BY created_at, rowid LIMIT 1",
+                [&self.library],
+                |row| {
+                    Ok(Work {
+                        source: row.get(0)?,
+                        source_id: row.get(1)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(db_error)
+    }
+
+    /// 同じ作品を待っている端末の依頼を、まとめて「保存中」にする。
+    pub(super) fn begin(&self, work: &Work) -> Result<(), String> {
+        self.mark(work, "accepted", "saving", None, None)
+    }
+
+    pub(super) fn finish(
+        &self,
+        work: &Work,
+        status: &str,
+        reason: Option<&str>,
+        title: Option<&str>,
+    ) -> Result<(), String> {
+        self.mark(work, "saving", status, reason, title)
+    }
+
+    fn mark(
+        &self,
+        work: &Work,
+        from: &str,
+        to: &str,
+        reason: Option<&str>,
+        title: Option<&str>,
+    ) -> Result<(), String> {
+        self.store
+            .connection()?
+            .execute(
+                "UPDATE save_requests
+                 SET status = ?5, reason = ?6, title = COALESCE(?7, title), updated_at = ?8
+                 WHERE library_id = ?1 AND source = ?2 AND source_id = ?3 AND status = ?4",
+                params![
+                    self.library,
+                    work.source,
+                    work.source_id,
+                    from,
+                    to,
+                    reason,
+                    title,
+                    now_ms()
+                ],
+            )
+            .map(drop)
+            .map_err(db_error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn desk() -> (tempfile::TempDir, SaveDesk) {
+        let root = tempfile::tempdir().unwrap();
+        let store = Arc::new(ServerStore::open(&root.path().join("state.db")).unwrap());
+        store.allow_saves("phone", true).unwrap();
+        let library = Id::new(uuid::Uuid::now_v7()).unwrap();
+        (root, SaveDesk::new(store, library))
+    }
+
+    fn work(id: &str) -> Work {
+        Work {
+            source: "pixiv".into(),
+            source_id: id.into(),
+        }
+    }
+
+    fn accept(desk: &SaveDesk, device: &str, id: uuid::Uuid, key: &str) -> MobileSaveRequest {
+        match desk.accept(device, id, &work(key)).unwrap() {
+            Accepted::Request(request) => request,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_resent_request_is_the_same_request() {
+        let (_root, desk) = desk();
+        let id = uuid::Uuid::now_v7();
+        let first = accept(&desk, "phone", id, "1");
+        assert_eq!(first.status, "accepted");
+        desk.begin(&work("1")).unwrap();
+        desk.finish(&work("1"), "saved", None, Some("題")).unwrap();
+        // 応答が届かずに送り直しても、結果が返り、もう一度は保存しない。
+        let again = accept(&desk, "phone", id, "1");
+        assert_eq!(
+            (again.status.as_str(), again.title.as_deref()),
+            ("saved", Some("題"))
+        );
+        assert_eq!(desk.next().unwrap(), None);
+        assert_eq!(
+            desk.accept("phone", id, &work("2")).unwrap(),
+            Accepted::Reused
+        );
+        // 新しい依頼 ID なら頼み直しで、行は増えない。
+        let retry = accept(&desk, "phone", uuid::Uuid::now_v7(), "1");
+        assert_eq!(retry.status, "accepted");
+        assert_eq!(desk.list("phone").unwrap(), [retry]);
+    }
+
+    #[test]
+    fn phones_waiting_for_one_work_share_its_result_but_not_their_lists() {
+        let (_root, desk) = desk();
+        desk.store.allow_saves("tablet", true).unwrap();
+        accept(&desk, "phone", uuid::Uuid::now_v7(), "1");
+        accept(&desk, "tablet", uuid::Uuid::now_v7(), "1");
+        accept(&desk, "tablet", uuid::Uuid::now_v7(), "2");
+        assert_eq!(desk.next().unwrap(), Some(work("1")));
+        desk.begin(&work("1")).unwrap();
+        // 途中で止まっても、次の起動で同じ作品から続ける。
+        assert_eq!(desk.next().unwrap(), Some(work("1")));
+        desk.finish(&work("1"), "attention", Some("missing"), None)
+            .unwrap();
+        let phone = desk.list("phone").unwrap();
+        assert_eq!(phone.len(), 1);
+        assert_eq!(phone[0].reason.as_deref(), Some("missing"));
+        assert_eq!(desk.list("tablet").unwrap().len(), 2);
+        assert_eq!(desk.next().unwrap(), Some(work("2")));
+    }
+
+    #[test]
+    fn taking_the_permission_back_withdraws_what_was_not_finished() {
+        let (_root, desk) = desk();
+        accept(&desk, "phone", uuid::Uuid::now_v7(), "1");
+        desk.begin(&work("1")).unwrap();
+        desk.finish(&work("1"), "saved", None, None).unwrap();
+        accept(&desk, "phone", uuid::Uuid::now_v7(), "2");
+        desk.store.allow_saves("phone", false).unwrap();
+        assert_eq!(desk.next().unwrap(), None);
+        assert_eq!(desk.list("phone").unwrap().len(), 1);
+        assert_eq!(
+            desk.accept("phone", uuid::Uuid::now_v7(), &work("3"))
+                .unwrap(),
+            Accepted::NotAllowed
+        );
+    }
+
+    #[test]
+    fn one_phone_cannot_pile_up_requests_and_another_shelf_does_not_see_them() {
+        let (_root, desk) = desk();
+        for key in 0..MAX_WAITING {
+            accept(&desk, "phone", uuid::Uuid::now_v7(), &key.to_string());
+        }
+        assert_eq!(
+            desk.accept("phone", uuid::Uuid::now_v7(), &work("99"))
+                .unwrap(),
+            Accepted::TooMany
+        );
+        accept(&desk, "phone", uuid::Uuid::now_v7(), "0");
+        let other = SaveDesk::new(
+            Arc::clone(&desk.store),
+            Id::new(uuid::Uuid::now_v7()).unwrap(),
+        );
+        assert_eq!(other.next().unwrap(), None);
+        assert!(other.list("phone").unwrap().is_empty());
+    }
+}

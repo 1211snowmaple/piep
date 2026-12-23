@@ -2,12 +2,16 @@
 //!
 //! 仕事の記録は棚の中にあり、デスクトップ版から届く棚にはデスクトップ版の仕事も載っている。
 //! 取り違えて続けないように、サーバーが始めた仕事は棚の外に控え、それだけを再開する。
+//!
+//! 携帯から頼まれた保存も、同じ係が一つずつ片付ける。待っている人がいるので定期の確認を区切って
+//! 先に行い、済んだら続きに戻る。
 
 use super::super::durable::write_atomic;
+use super::super::save_requests::{SaveDesk, Work};
 use super::super::update::set_value_kept;
 use super::{edit_config, ServerPaths};
 use crate::auth::saved::{Vault, SOURCES};
-use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace};
+use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace, SaveResult, SaveTrouble};
 use crate::library::Library;
 use crate::models::{
     StartUpdateJobRequest, UpdateJobItemInput, UpdateJobProgressDelta, UpdateJobSnapshot,
@@ -272,6 +276,8 @@ pub(crate) struct ScheduledUpdates {
     schedule: Mutex<Schedule>,
     record: PathBuf,
     vault: Arc<Vault>,
+    /// 頼まれて保存している最中の仕事。
+    saving: Mutex<Option<String>>,
 }
 
 impl ScheduledUpdates {
@@ -296,6 +302,7 @@ impl ScheduledUpdates {
             schedule: Mutex::new(schedule),
             record: state.join("scheduled-updates.json"),
             vault,
+            saving: Mutex::new(None),
         }
     }
 
@@ -483,26 +490,107 @@ impl ScheduledUpdates {
         Ok(false)
     }
 
-    /// 取得中の作品で区切って止める。
-    async fn stop(&self) -> Result<(), String> {
+    /// 定期の確認を、取得中の作品で区切って止める。止めたら `true`。
+    async fn stop(&self) -> Result<bool, String> {
         let Some(mut run) = self.last_run()? else {
-            return Ok(());
+            return Ok(false);
         };
         let Some(job) = run.current().map(str::to_owned) else {
-            return Ok(());
+            return Ok(false);
         };
         if !update_jobs::is_running(&job) {
-            return Ok(());
+            return Ok(false);
         }
         // 控えてから止める。逆だと、間で落ちたときに人が止めた仕事と見分けられない。
         run.interrupted = true;
         self.remember(&run)?;
-        if !update_jobs::interrupt_job(&self.host, &job, STOP_LIMIT).await? {
+        self.interrupt(&job).await?;
+        Ok(true)
+    }
+
+    async fn interrupt(&self, job: &str) -> Result<(), String> {
+        if !update_jobs::interrupt_job(&self.host, job, STOP_LIMIT).await? {
             log::warn!(
-                "取得中の作品が区切れないまま止まります。次の起動でその作品からやり直します"
+                "取得中の作品が区切れないまま進みます。続けるときはその作品からやり直します"
             );
         }
         Ok(())
+    }
+
+    fn set_saving(&self, job: Option<String>) -> Option<String> {
+        std::mem::replace(
+            &mut *self
+                .saving
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            job,
+        )
+    }
+
+    /// 頼まれた保存をすべて片付ける。途中でこの処理が捨てられたら、`stop_saving` で仕事を区切る。
+    async fn serve(&self, desk: &SaveDesk) -> Result<(), String> {
+        let mut next = desk.next()?;
+        if next.is_none() {
+            return Ok(());
+        }
+        let stopped = self.stop().await?;
+        while let Some(work) = next {
+            desk.begin(&work)?;
+            let (status, reason, title) = match self.save(&work).await {
+                Ok(SaveResult::Saved { title, complete }) => {
+                    ("saved", (!complete).then_some("incomplete"), title)
+                }
+                Ok(SaveResult::Attention(trouble)) => {
+                    let reason = match trouble {
+                        SaveTrouble::AuthRequired => "auth_required",
+                        SaveTrouble::Restricted => "restricted",
+                        SaveTrouble::Missing => "missing",
+                        SaveTrouble::SourceBusy => "source_busy",
+                        SaveTrouble::Failed => "failed",
+                    };
+                    ("attention", Some(reason), None)
+                }
+                // 一つの失敗で、後ろの依頼を待たせ続けない。
+                Err(error) => {
+                    log::error!("頼まれた保存を行えません: {error}");
+                    ("attention", Some("failed"), None)
+                }
+            };
+            desk.finish(&work, status, reason, title.as_deref())?;
+            next = desk.next()?;
+        }
+        if stopped {
+            self.resume().await?;
+        }
+        Ok(())
+    }
+
+    async fn save(&self, work: &Work) -> Result<SaveResult, String> {
+        let host = JobHost {
+            // 頼んだ人が待っているので、画面から始めた仕事と同じ間隔で引く。
+            pace: Pace::ATTENDED,
+            ..self.host.clone()
+        };
+        let job = update_jobs::start_requested_save(
+            &host,
+            &work.source,
+            &work.source_id,
+            self.vault.update_credentials(),
+        )
+        .await?;
+        self.set_saving(Some(job.clone()));
+        while update_jobs::is_running(&job) {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        self.set_saving(None);
+        update_jobs::requested_save_result(&host, &job)
+    }
+
+    async fn stop_saving(&self) -> Result<(), String> {
+        match self.set_saving(None) {
+            Some(job) => self.interrupt(&job).await,
+            None => Ok(()),
+        }
     }
 }
 
@@ -521,6 +609,7 @@ fn due_day(
 
 pub(super) async fn run(
     updates: Arc<ScheduledUpdates>,
+    desk: Arc<SaveDesk>,
     mut stop: tokio::sync::oneshot::Receiver<()>,
 ) {
     let started = Local::now().naive_local();
@@ -538,7 +627,15 @@ pub(super) async fn run(
         tokio::select! {
             biased;
             _ = &mut stop => break,
+            _ = desk.arrived.notified() => {}
             _ = tick.tick() => {}
+        }
+        tokio::select! {
+            biased;
+            _ = &mut stop => break,
+            served = updates.serve(&desk) => if let Err(error) = served {
+                log::error!("頼まれた保存を進められません: {error}");
+            }
         }
         if retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry) {
             continue;
@@ -559,6 +656,10 @@ pub(super) async fn run(
             log::error!("定期の更新確認を始められません: {error}");
             tokio::time::Instant::now() + Duration::from_secs(15 * 60)
         });
+    }
+    // 頼まれた保存は「保存中」のまま残り、次の起動でその作品からやり直す。
+    if let Err(error) = updates.stop_saving().await {
+        log::error!("頼まれた保存を区切れません: {error}");
     }
     if let Err(error) = updates.stop().await {
         log::error!("定期の更新確認を区切れません: {error}");
@@ -727,6 +828,54 @@ mod tests {
         assert_eq!(status.credentials, ["pixiv"]);
         assert_eq!(status.last_run.unwrap().runs[0].status, None);
         updates.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn saves_asked_from_a_phone_are_done_in_turn_and_say_how_they_ended() {
+        let (root, updates) = fixture();
+        let store = crate::server::store::ServerStore::open(&root.path().join("state.db"));
+        let store = Arc::new(store.unwrap());
+        store.allow_saves("phone", true).unwrap();
+        let library = updates.host.state.shelf.library().unwrap().id;
+        let library = crate::library::protocol::Id::new(library).unwrap();
+        let desk = SaveDesk::new(store, library);
+        let ask = |source: &str, source_id: &str| {
+            let work = Work {
+                source: source.into(),
+                source_id: source_id.into(),
+            };
+            desk.accept("phone", LibraryId::now_v7(), &work).unwrap();
+        };
+        // 手元にある作品は取りに行かずに済む。接続を預かっていない取得元は、理由を付けて返す。
+        ask("pixiv", "1");
+        ask("fanbox", "2");
+        updates.serve(&desk).await.unwrap();
+        let ended = |items: Vec<piep_mobile_api::MobileSaveRequest>| {
+            items
+                .into_iter()
+                .map(|item| (item.source_id, item.status, item.reason, item.title))
+                .collect::<Vec<_>>()
+        };
+        let expected = vec![
+            (
+                "2".to_owned(),
+                "attention".to_owned(),
+                Some("auth_required".to_owned()),
+                None,
+            ),
+            (
+                "1".to_owned(),
+                "saved".to_owned(),
+                None,
+                Some("手元の作品".to_owned()),
+            ),
+        ];
+        assert_eq!(ended(desk.list("phone").unwrap()), expected);
+        assert_eq!(desk.next().unwrap(), None);
+        // 止まった保存が残って、次の仕事を妨げない。
+        ask("fanbox", "2");
+        updates.serve(&desk).await.unwrap();
+        assert_eq!(ended(desk.list("phone").unwrap()), expected);
     }
 
     #[test]

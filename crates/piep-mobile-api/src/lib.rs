@@ -327,6 +327,40 @@ pub struct MobileCollectionDetail {
     pub next_cursor: Option<String>,
 }
 
+/// 作品の保存をサーバーに頼む。`request_id` は送り直しでも変えない。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileSaveOrder {
+    pub request_id: String,
+    pub url: String,
+}
+
+/// 受け付けた保存の依頼。時刻は UNIX 時刻のミリ秒。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileSaveRequest {
+    pub request_id: String,
+    pub source: String,
+    pub source_id: String,
+    /// `accepted`（受付済み）・`saving`（保存中）・`saved`（保存済み）・`attention`（要対応）。
+    pub status: String,
+    /// `saved` では `incomplete`（一部の画像などが欠けた）だけ。`attention` では `auth_required`・`restricted`・`missing`・`source_busy`・`failed`。
+    pub reason: Option<String>,
+    /// 保存できた作品の題。
+    pub title: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// この端末の保存の依頼。新しい順。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileSaveRequests {
+    /// この端末から頼めるか。
+    pub allowed: bool,
+    pub items: Vec<MobileSaveRequest>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

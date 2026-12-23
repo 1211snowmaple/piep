@@ -543,6 +543,7 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
         ("PUT", "/api/admin/shelf/shipments/unused/chunks/unused"),
         ("POST", "/api/admin/shelf/shipments/unused/commit"),
         ("PUT", "/api/admin/devices/unused/shelf"),
+        ("PUT", "/api/admin/devices/unused/saves"),
         ("PUT", "/api/admin/settings/server-name"),
         ("PUT", "/api/admin/credentials/pixiv"),
     ] {

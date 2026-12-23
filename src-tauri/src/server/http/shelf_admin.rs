@@ -4,6 +4,7 @@ use super::admin_web::actor;
 use super::{receive_shipment, require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::library::{ContentFile, LibraryId};
 use crate::server::standalone::shipment::{self, ShelfShipments, ShipError, WireChunk};
+use crate::server::store::{Role, ServerStore};
 use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::StatusCode;
@@ -271,15 +272,7 @@ pub(super) async fn set_reader(
     let store = Arc::clone(&ctx.store);
     let actor = actor(&headers);
     tokio::task::spawn_blocking(move || {
-        let reader = store
-            .list_devices()
-            .map_err(|_| ApiError::internal())?
-            .into_iter()
-            .find(|summary| summary.id == device)
-            .ok_or_else(ApiError::not_found)?;
-        if reader.role != crate::server::store::Role::Reader {
-            return Err(ApiError::invalid("携帯の登録だけに許可を付けられます"));
-        }
+        require_phone(&store, &device)?;
         shipment::set_reader(&paths, &device, request.read, |subject| {
             shelf.allow_reader(&device, subject)
         })
@@ -287,17 +280,74 @@ pub(super) async fn set_reader(
             log::error!("棚を読む許可を保存または反映できません: {error}");
             ApiError::internal()
         })?;
-        let state = if request.read { "入" } else { "切" };
-        store.audit(
-            "library",
-            "棚を読む許可の変更",
-            actor,
-            None,
-            true,
-            Some(&format!("端末 {device}・{state}")),
-        );
+        if !request.read {
+            // 読めない端末に、保存を頼む許可だけを残さない。
+            store
+                .allow_saves(&device, false)
+                .map_err(|_| ApiError::internal())?;
+        }
+        note_grant(&store, actor, "棚を読む許可の変更", &device, request.read);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
     .map_err(|_| ApiError::internal())?
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SavesRequest {
+    allow: bool,
+}
+
+/// 携帯に作品の保存を頼む許可を付け外しする。棚を読める携帯だけに付けられる。
+pub(super) async fn set_saves(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    UrlPath(device): UrlPath<String>,
+    ApiJson(request): ApiJson<SavesRequest>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let actor = actor(&headers);
+    tokio::task::spawn_blocking(move || {
+        let store = &ctx.store;
+        require_phone(store, &device)?;
+        let reads = ctx
+            .reader_shelf
+            .get()
+            .is_some_and(|shelf| shelf.reads(&device));
+        if request.allow && !reads {
+            return Err(ApiError::new(
+                StatusCode::CONFLICT,
+                "not_reader",
+                "先に、この携帯がライブラリを読めるようにしてください",
+            ));
+        }
+        store.allow_saves(&device, request.allow).map_err(|error| {
+            log::error!("保存を頼む許可を保存できません: {error}");
+            ApiError::internal()
+        })?;
+        note_grant(store, actor, "保存を頼む許可の変更", &device, request.allow);
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+    .map_err(|_| ApiError::internal())?
+}
+
+fn require_phone(store: &ServerStore, device: &str) -> Result<(), ApiError> {
+    let found = store
+        .list_devices()
+        .map_err(|_| ApiError::internal())?
+        .into_iter()
+        .find(|summary| summary.id == device)
+        .ok_or_else(ApiError::not_found)?;
+    if found.role != Role::Reader {
+        return Err(ApiError::invalid("携帯の登録だけに許可を付けられます"));
+    }
+    Ok(())
+}
+
+fn note_grant(store: &ServerStore, actor: &str, action: &str, device: &str, on: bool) {
+    let state = if on { "入" } else { "切" };
+    let detail = format!("端末 {device}・{state}");
+    store.audit("library", action, actor, None, true, Some(&detail));
 }

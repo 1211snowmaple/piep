@@ -1325,6 +1325,7 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
         .unwrap()
         .clone();
     assert_eq!(row["readsShelf"], true);
+    assert_eq!(row["requestsSaves"], false);
     // 管理者の登録には付けられない。
     assert!(admin_put(
         &clients,

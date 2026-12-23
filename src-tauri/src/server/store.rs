@@ -123,6 +123,8 @@ impl ServerStore {
         .map_err(db_error)?;
         conn.execute_batch(super::admin_store::ADMIN_TABLES)
             .map_err(db_error)?;
+        conn.execute_batch(super::save_requests::SAVE_TABLES)
+            .map_err(db_error)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -320,10 +322,13 @@ impl ServerStore {
     }
 
     pub fn revoke_device(&self, device_id: &str) -> Result<bool, String> {
-        let conn = self.connection()?;
-        let removed = conn
+        let mut conn = self.connection()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        super::save_requests::withdraw(&tx, device_id).map_err(db_error)?;
+        let removed = tx
             .execute("DELETE FROM devices WHERE id = ?1", [device_id])
             .map_err(db_error)?;
+        tx.commit().map_err(db_error)?;
         Ok(removed > 0)
     }
 

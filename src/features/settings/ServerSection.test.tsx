@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { theme } from "@/theme";
 import type { DesktopServerStatus, RemoteServerStatus } from "@/services/serverApi";
@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   serverSetAutoSend: vi.fn(),
   serverSendNow: vi.fn(),
   serverSendStop: vi.fn(),
+  serverSetRemoteSaveRequests: vi.fn(),
   serverSetRemoteShelfReader: vi.fn(),
   serverSetRemoteCredentials: vi.fn(),
   serverSetRemoteUpdates: vi.fn(),
@@ -237,6 +238,25 @@ describe("ServerSection", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(api.serverSetRemoteShelfReader).toHaveBeenCalledWith("b", true));
     expect(screen.getByText("送ったライブラリは、サーバーを再起動すると読めるようになります。")).toBeTruthy();
+  });
+
+  it("保存を頼む許可は、ライブラリを読める携帯にだけ付けられる", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      devices: [
+        admin,
+        { ...phone, readsShelf: true, requestsSaves: false },
+        { ...phone, id: "c", name: "予備", readsShelf: false, requestsSaves: false },
+      ],
+    }));
+    api.serverSetRemoteSaveRequests.mockResolvedValue(undefined);
+    renderSection();
+    const group = await screen.findByRole("group", { name: "作品の保存を頼める携帯" });
+    const toggle = within(group).getByRole<HTMLInputElement>("switch", { name: "Pixel" });
+    await waitFor(() => expect(toggle.disabled).toBe(false));
+    expect(within(group).getByRole<HTMLInputElement>("switch", { name: "予備" }).disabled).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.serverSetRemoteSaveRequests).toHaveBeenCalledWith("b", true));
   });
 
   it("サーバーの定期保存を入れ、取得元の接続を渡して消せる", async () => {

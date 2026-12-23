@@ -39,6 +39,18 @@ pub async fn server_set_remote_shelf_reader(
         .await
 }
 
+/// 単独サーバーの携帯に、作品の保存を頼む許可を付け外しする。
+#[tauri::command]
+pub async fn server_set_remote_save_requests(
+    app: tauri::AppHandle,
+    device_id: String,
+    allow: bool,
+) -> Result<(), String> {
+    controller(&app)?
+        .set_remote_save_requests(&device_id, allow)
+        .await
+}
+
 /// 定期の更新確認に使う取得元の接続を、単独サーバーに渡す・サーバーから消す。
 #[tauri::command]
 pub async fn server_set_remote_credentials(

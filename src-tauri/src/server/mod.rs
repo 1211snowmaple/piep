@@ -13,6 +13,7 @@ pub mod install;
 #[cfg(windows)]
 mod install_acl;
 pub mod reader;
+mod save_requests;
 mod shelf_captures;
 mod shelf_send;
 pub mod standalone;

@@ -360,6 +360,7 @@ pub fn run() -> tauri::Result<()> {
             commands::server::server_set_remote_credentials,
             commands::server::server_set_remote_updates,
             commands::server::server_set_remote_shelf_reader,
+            commands::server::server_set_remote_save_requests,
             commands::server::server_remote_status,
             commands::server::server_update_remote,
             commands::server::server_check_remote_update,
