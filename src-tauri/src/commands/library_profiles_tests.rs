@@ -61,7 +61,7 @@ impl Drop for Fixture {
 fn state(root: &std::path::Path, library: Arc<Library>) -> Arc<AppState> {
     std::fs::create_dir_all(root.join("runtime")).unwrap();
     Arc::new(AppState::new(
-        Arc::new(crate::commands::shelf::Shelf::with_test_library(library)),
+        Arc::new(crate::commands::shelf::Shelf::with_library(library)),
         root.join("fetch-workdirs"),
     ))
 }

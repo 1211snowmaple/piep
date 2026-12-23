@@ -6,6 +6,7 @@
 
 pub mod admin_web;
 mod shelf_admin;
+mod updates_admin;
 
 pub use admin_web::{AdminAsset, AdminWeb, ConnectionInfo};
 
@@ -66,6 +67,10 @@ pub struct ServerContext {
     shipment_activity: Arc<RwLock<()>>,
     /// 単独サーバーの置き場（設定を書くため）。
     paths: OnceLock<super::standalone::ServerPaths>,
+    /// 取得元の接続の置き場（単独サーバーだけが使う）。
+    pub(super) vault: Arc<crate::auth::saved::Vault>,
+    /// 定期の更新確認。設定に書いた単独サーバーにだけある。
+    updates: OnceLock<Arc<super::standalone::ScheduledUpdates>>,
 }
 
 impl ServerContext {
@@ -89,7 +94,13 @@ impl ServerContext {
             shipments: OnceLock::new(),
             shipment_activity: Arc::new(RwLock::new(())),
             paths: OnceLock::new(),
+            vault: Arc::new(crate::auth::saved::Vault::server()),
+            updates: OnceLock::new(),
         })
+    }
+
+    pub(super) fn set_updates(&self, updates: Arc<super::standalone::ScheduledUpdates>) {
+        let _ = self.updates.set(updates);
     }
 
     /// 単独サーバーの置き場と、棚の写しの受け取りを置く。
@@ -291,6 +302,14 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/pairings", post(admin_pairing))
         .route("/api/admin/devices", get(admin_devices))
         .route("/api/admin/devices/{id}", delete(admin_revoke))
+        .route(
+            "/api/admin/credentials/{source}",
+            put(updates_admin::put_credentials).delete(updates_admin::delete_credentials),
+        )
+        .route(
+            "/api/admin/settings/updates",
+            put(updates_admin::put_schedule),
+        )
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
         .route("/api/admin/shelf/captures", get(shelf_admin::captures))
@@ -612,6 +631,9 @@ struct AdminStatus {
     /// 棚の受け取りの進み具合（単独サーバーだけ）。
     #[serde(skip_serializing_if = "Option::is_none")]
     shipment: Option<super::standalone::shipment::ShipmentStatus>,
+    /// 定期の更新確認（単独サーバーだけ）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    updates: Option<super::standalone::UpdatesStatus>,
 }
 
 async fn admin_status(
@@ -643,6 +665,18 @@ async fn admin_status(
     } else {
         None
     };
+    let updates = if ctx.paths.get().is_some() {
+        let ctx = Arc::clone(&ctx);
+        Some(
+            tokio::task::spawn_blocking(move || {
+                super::standalone::updates_status(ctx.updates.get().map(Arc::as_ref), &ctx.vault)
+            })
+            .await
+            .map_err(|_| ApiError::internal())?,
+        )
+    } else {
+        None
+    };
     Ok(Json(AdminStatus {
         version: super::update::VERSION,
         api_version: API_VERSION,
@@ -656,6 +690,7 @@ async fn admin_status(
         admin_web,
         shelf_pending: ctx.shipments.get().map(|shipments| shipments.pending()),
         shipment: ctx.shipments.get().map(|shipments| shipments.status()),
+        updates,
     }))
 }
 

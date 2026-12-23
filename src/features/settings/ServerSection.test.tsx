@@ -20,6 +20,8 @@ const api = vi.hoisted(() => ({
   serverSendNow: vi.fn(),
   serverSendStop: vi.fn(),
   serverSetRemoteShelfReader: vi.fn(),
+  serverSetRemoteCredentials: vi.fn(),
+  serverSetRemoteUpdates: vi.fn(),
 }));
 vi.mock("@/services/serverApi", () => api);
 const opener = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
@@ -235,6 +237,41 @@ describe("ServerSection", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(api.serverSetRemoteShelfReader).toHaveBeenCalledWith("b", true));
     expect(screen.getByText("送ったライブラリは、サーバーを再起動すると読めるようになります。")).toBeTruthy();
+  });
+
+  it("サーバーの定期保存を入れ、取得元の接続を渡して消せる", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      updates: {
+        available: true, enabled: false, time: "03:00", credentials: ["fanbox"],
+        lastRun: { day: "2026-12-22", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1 },
+      },
+    }));
+    renderSection();
+    fireEvent.click(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ }));
+    await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith(true, "03:00"));
+    expect(screen.getByText(/12月22日・完了（40 \/ 40 件を確認・保存 3 件・失敗 1 件）/)).toBeTruthy();
+
+    const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
+    await waitFor(() => expect(share).toBeEnabled());
+    fireEvent.click(share);
+    await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("pixiv", true));
+
+    const remove = screen.getByRole("button", { name: "FANBOX の接続を消す" });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
+    await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("fanbox", false));
+  });
+
+  it("棚を送る前は定期保存を入れられない", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      updates: { available: false, enabled: false, time: "03:00", credentials: [], lastRun: null },
+    }));
+    renderSection();
+    expect(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ })).toBeDisabled();
+    expect(screen.getByText("ライブラリを送ると使えます")).toBeTruthy();
   });
 
   it("checks for an update without applying it", async () => {

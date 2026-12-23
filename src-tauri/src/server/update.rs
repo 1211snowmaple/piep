@@ -1213,7 +1213,11 @@ pub(super) fn write_update_settings(
 
 /// 値だけを差し替え、行末のコメントなど前後の装飾は残す。
 /// 鍵（とその上の説明の行）は差し替えない。
-fn set_value_kept(table: &mut dyn toml_edit::TableLike, key: &str, mut value: toml_edit::Value) {
+pub(super) fn set_value_kept(
+    table: &mut dyn toml_edit::TableLike,
+    key: &str,
+    mut value: toml_edit::Value,
+) {
     match table.get_mut(key) {
         Some(item) => {
             if let Some(old) = item.as_value() {

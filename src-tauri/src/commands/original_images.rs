@@ -644,7 +644,7 @@ mod tests {
         let temp =
             Temp(std::env::temp_dir().join(format!("piep-original-race-{}", LibraryId::now_v7())));
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let save = |text: &str, cover: &str, name: &str| {
             let mut data = json!({"detail": {"title": "題"}, "text": text, "cover_url": REDUCED});
             if cover == ORIGINAL {

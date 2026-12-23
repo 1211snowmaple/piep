@@ -70,6 +70,26 @@ export interface RemoteServerStatus {
   /** 送った棚を組み終えて、サーバーの次の起動で配るのを待っている。棚を受け取れるサーバーだけにある。 */
   shelfPending?: boolean;
   shipment?: { state: string; restarting?: boolean | null };
+  updates?: RemoteServerUpdates;
+}
+
+/** サーバーが行う、監視している作品の定期の確認と保存。 */
+export interface RemoteServerUpdates {
+  /** 配っている棚があり、入れられるか。 */
+  available: boolean;
+  enabled: boolean;
+  /** 始める時刻（`03:00`）。 */
+  time: string;
+  /** 接続を預かっている取得元。 */
+  credentials: string[];
+  lastRun: {
+    day: string;
+    status: string | null;
+    processed: number;
+    totals: number;
+    saved: number;
+    errors: number;
+  } | null;
 }
 
 interface RemoteServerUpdate {
@@ -95,6 +115,11 @@ export const serverRemoteDevices = () => invoke<ServerDevice[]>("server_list_rem
 /** 単独サーバーの携帯に、棚を読む許可を付け外しする。 */
 export const serverSetRemoteShelfReader = (deviceId: string, read: boolean) =>
   invoke<void>("server_set_remote_shelf_reader", { deviceId, read });
+/** 取得元の接続を、サーバーに渡す・サーバーから消す。 */
+export const serverSetRemoteCredentials = (source: string, share: boolean) =>
+  invoke<void>("server_set_remote_credentials", { source, share });
+export const serverSetRemoteUpdates = (enabled: boolean, time: string) =>
+  invoke<void>("server_set_remote_updates", { enabled, time });
 export const serverRemoteStatus = () => invoke<RemoteServerStatus>("server_remote_status");
 export const serverUpdateRemote = () => invoke<void>("server_update_remote");
 export const serverCheckRemoteUpdate = () => invoke<unknown>("server_check_remote_update");

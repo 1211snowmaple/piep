@@ -5,8 +5,8 @@
 
 use super::store::Role;
 use super::sync_send::{
-    admin_get, admin_get_if_present, admin_post, admin_put, pair_admin, ClientCache, RemoteServer,
-    SendHandle, SendProgress, CANCELED,
+    admin_delete, admin_get, admin_get_if_present, admin_post, admin_put, pair_admin, ClientCache,
+    RemoteServer, SendHandle, SendProgress, CANCELED,
 };
 use crate::{library::protocol::Id, AppState};
 use serde::{Deserialize, Serialize};
@@ -575,6 +575,39 @@ impl DesktopServer {
             .ok_or("サーバーの鍵がありません。登録し直してください")?;
         admin_post(&self.clients, &remote, &token, path, &serde_json::json!({})).await?;
         Ok(())
+    }
+
+    /// 定期の更新確認に使う取得元の接続を、サーバーに渡す（`share`）・サーバーから消す。
+    /// 押されたときだけ行い、棚の送信では運ばない。
+    pub async fn set_remote_credentials(&self, source: &str, share: bool) -> Result<(), String> {
+        if !crate::auth::saved::SOURCES.contains(&source) {
+            return Err("取得元を指定し直してください".into());
+        }
+        let remote = self
+            .settings()
+            .remote
+            .ok_or("単独サーバーにつないでいません")?;
+        let token = credential::load(&remote.url)?
+            .ok_or("サーバーの鍵がありません。登録し直してください")?;
+        let path = format!("credentials/{source}");
+        if share {
+            let account = crate::auth::saved::Vault::app().share(source)?.to_json()?;
+            admin_put(&self.clients, &remote, &token, &path, &account).await
+        } else {
+            admin_delete(&self.clients, &remote, &token, &path).await
+        }
+    }
+
+    /// サーバーの定期の更新確認を入れる・切る。
+    pub async fn set_remote_updates(&self, enabled: bool, time: &str) -> Result<(), String> {
+        let remote = self
+            .settings()
+            .remote
+            .ok_or("単独サーバーにつないでいません")?;
+        let token = credential::load(&remote.url)?
+            .ok_or("サーバーの鍵がありません。登録し直してください")?;
+        let body = serde_json::json!({ "enabled": enabled, "time": time });
+        admin_put(&self.clients, &remote, &token, "settings/updates", &body).await
     }
 
     /// 単独サーバーの携帯に、棚を読む許可を付け外しする。

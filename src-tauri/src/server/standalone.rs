@@ -6,6 +6,9 @@ mod backup;
 mod generations;
 #[path = "standalone_shipment.rs"]
 pub mod shipment;
+#[path = "standalone_updates.rs"]
+mod updates;
+pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
 
 use super::admin_assets::ADMIN_ASSETS;
 use super::admin_store::TicketKind;
@@ -61,6 +64,8 @@ pub struct ServerConfig {
     #[serde(default)]
     pub update: UpdateConfig,
     backup: Option<backup::BackupConfig>,
+    /// 監視している作品・作者・シリーズの定期の確認。
+    updates: Option<updates::UpdatesConfig>,
 }
 
 /// サーバーの置き場にある棚と、そこを読める端末を明示する。
@@ -173,6 +178,9 @@ impl ServerConfig {
         UpdateWindow::parse(&self.update.window)?;
         if let Some(backup) = &self.backup {
             backup.schedule()?;
+        }
+        if let Some(updates) = &self.updates {
+            updates.schedule()?;
         }
         public_url_of(&self.public_url)
             .map_err(|error| format!("{CONFIG_FILE} の public_url: {error}"))
@@ -360,6 +368,7 @@ pub(crate) async fn next_connection(
         shelf: current.shelf.clone(),
         update: current.update.clone(),
         backup: current.backup.clone(),
+        updates: current.updates.clone(),
     }
     .normalized()?;
     if let Some(TlsSetting::Files { cert, key }) = &next.tls {
@@ -503,6 +512,10 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # [backup]                   # この節を書くと、配信中の棚を毎日バックアップする
 # time = "04:00"             # この機械の時刻
 # keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
+
+# [updates]                  # この節を書くと、監視している作品の更新を毎日確かめて保存する
+# enabled = true             # false なら時刻を残したまま止める
+# time = "03:00"             # この機械の時刻。毎回 0〜30 分ずらして始める
 "#;
 
 /// 登録文字列を作って返す。
@@ -957,6 +970,12 @@ async fn run_locked(
         .as_ref()
         .map(backup::BackupConfig::schedule)
         .transpose()?;
+    let update_schedule = config
+        .updates
+        .as_ref()
+        .map(updates::UpdatesConfig::schedule)
+        .transpose()?
+        .unwrap_or_default();
     let material = tls_material(&paths, &config).await?;
     let parts = assemble(&paths, config.public_url(), material.as_ref())?;
     let tls_config = material.map(|material| material.config);
@@ -1079,6 +1098,9 @@ async fn run_locked(
     let mut backup_task = None;
     let (backup_stop, backup_stopped) = tokio::sync::oneshot::channel();
     let mut backup_stopped = Some(backup_stopped);
+    let mut updates_task = None;
+    let (updates_stop, updates_stopped) = tokio::sync::oneshot::channel();
+    let mut updates_stopped = Some(updates_stopped);
     while !tasks.is_empty() {
         let step = tokio::select! {
             biased;
@@ -1104,6 +1126,18 @@ async fn run_locked(
                             Arc::clone(library), paths.root.clone(), at, keep, stop,
                         )));
                     }
+                    if let (Some(library), Some(stop)) = (&served, updates_stopped.take())
+                    {
+                        let scheduled = Arc::new(ScheduledUpdates::new(
+                            Arc::clone(library),
+                            &paths.root,
+                            &paths.state(),
+                            update_schedule,
+                            Arc::clone(&parts.context.vault),
+                        ));
+                        parts.context.set_updates(Arc::clone(&scheduled));
+                        updates_task = Some(tokio::spawn(updates::run(scheduled, stop)));
+                    }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。
                     if let Some(controller) = &updates {
                         parts.context.set_update(Arc::clone(controller));
@@ -1120,7 +1154,11 @@ async fn run_locked(
             }
         }
     }
+    let _ = updates_stop.send(());
     let _ = backup_stop.send(());
+    if let Some(task) = updates_task {
+        let _ = task.await;
+    }
     if let Some(task) = backup_task {
         let _ = task.await;
     }
@@ -2162,6 +2200,7 @@ auto = false
             shelf: None,
             update: UpdateConfig::default(),
             backup: None,
+            updates: None,
         };
         let written = connection_text(&text, &next).expect("written");
         assert!(written.contains("# piep-server の設定"));
@@ -2184,6 +2223,7 @@ auto = false
             shelf: None,
             update: UpdateConfig::default(),
             backup: None,
+            updates: None,
         };
         let written = connection_text(&written, &back).expect("written again");
         let parsed = config(&written);

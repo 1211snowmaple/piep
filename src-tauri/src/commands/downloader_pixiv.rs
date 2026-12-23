@@ -135,7 +135,7 @@ mod tests {
     async fn ordinary_save_keeps_the_saved_version_on_empty_or_restricted_responses() {
         let temp = Temp(std::env::temp_dir().join(format!("piep-save-{}", LibraryId::now_v7())));
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let post = |body, restricted| {
             json!({
                 "id": "1", "title": "投稿", "creatorId": "c", "type": "text",
@@ -266,7 +266,7 @@ mod tests {
         let temp =
             Temp(std::env::temp_dir().join(format!("piep-pixiv-gate-{}", LibraryId::now_v7())));
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let cover = format!("http://{address}/cover.png");
         let image = format!("http://{address}/one.png");
         let original = json!({"detail":{"title":"題", "caption":"説明", "tags":["タグ"]},
@@ -405,7 +405,7 @@ mod tests {
         let temp =
             Temp(std::env::temp_dir().join(format!("piep-edited-save-{}", LibraryId::now_v7())));
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let original = json!({"detail":{"title":"題", "caption":"説明", "tags":["a","b"]}, "text":"本文[uploadedimage:1]"});
         let first = library
             .save_readable_work(
@@ -588,7 +588,7 @@ mod tests {
             std::env::temp_dir().join(format!("piep-pixiv-originals-{}", LibraryId::now_v7())),
         );
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let cover = format!("http://{address}/cover_master.png");
         let image = format!("http://{address}/one.png");
         let original = json!({"detail":{"title":"題", "caption":"説明", "tags":["タグ"]},
@@ -716,7 +716,7 @@ mod tests {
             std::env::temp_dir().join(format!("piep-pixiv-shared-cover-{}", LibraryId::now_v7())),
         );
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         // 手元のサーバーを pixiv の画像配信と見なす（画質は配信ホストとパスで決まる）。
         *crate::source_assets::TEST_PIXIV_IMAGE_ORIGIN
             .lock()
@@ -839,7 +839,7 @@ mod tests {
             std::env::temp_dir().join(format!("piep-fanbox-restricted-{}", LibraryId::now_v7())),
         );
         let library = Arc::new(Library::create(&temp.0.join("shelf")).unwrap());
-        let shelf = Arc::new(Shelf::with_test_library(Arc::clone(&library)));
+        let shelf = Arc::new(Shelf::with_library(Arc::clone(&library)));
         let remade = format!("http://{address}/c/1200x630/cover/abc.jpeg");
         let post = json!({
             "id": "9", "title": "支援者限定", "type": "article", "creatorId": "c",

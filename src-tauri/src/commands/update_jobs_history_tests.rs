@@ -160,9 +160,7 @@ fn clearing_finished_jobs_keeps_paused_jobs() {
         };
         let library = Arc::new(Library::create(&root.join("shelf")).unwrap());
         let state = AppState::new(
-            Arc::new(super::super::shelf::Shelf::with_test_library(
-                library.clone(),
-            )),
+            Arc::new(super::super::shelf::Shelf::with_library(library.clone())),
             root.join("fetch-workdirs"),
         );
         let paused = LibraryId::now_v7().to_string();
@@ -228,7 +226,7 @@ async fn a_job_runs_to_the_end_without_a_window() {
         )
         .unwrap();
     let state = Arc::new(AppState::new(
-        Arc::new(crate::commands::shelf::Shelf::with_test_library(library)),
+        Arc::new(crate::commands::shelf::Shelf::with_library(library)),
         root.join("fetch-workdirs"),
     ));
     let events = Arc::new(Recorded::default());

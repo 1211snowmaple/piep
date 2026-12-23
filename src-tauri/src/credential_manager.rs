@@ -13,6 +13,8 @@ use windows::Win32::Security::Credentials::{
 
 /// すべての名前の頭。
 pub const PREFIX: &str = "io.github.u1211snowmaple.piep";
+/// 単独サーバーが取得元の接続を置く名前の頭。
+pub const SERVER_PREFIX: &str = "io.github.u1211snowmaple.piep-server";
 
 /// 一つの資格情報に置ける大きさの上限（`CRED_MAX_CREDENTIAL_BLOB_SIZE`）。
 pub const MAX_BLOB: usize = 5 * 512;

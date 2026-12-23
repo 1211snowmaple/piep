@@ -8,7 +8,7 @@ use super::standalone::{
     assemble, command_admin_pair, command_init, run_listener, ServerPaths, StandaloneParts,
 };
 use super::store::{random_token, Role, ServerStore};
-use super::sync_send::{pair_admin, ClientCache, RemoteServer};
+use super::sync_send::{admin_delete, admin_put, pair_admin, ClientCache, RemoteServer};
 use super::API_VERSION;
 use reqwest::{header, StatusCode};
 use sha2::{Digest, Sha256};
@@ -544,6 +544,7 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
         ("POST", "/api/admin/shelf/shipments/unused/commit"),
         ("PUT", "/api/admin/devices/unused/shelf"),
         ("PUT", "/api/admin/settings/server-name"),
+        ("PUT", "/api/admin/credentials/pixiv"),
     ] {
         for (token, status) in [
             (None, 401),
@@ -1830,4 +1831,83 @@ async fn pairing_secrets_and_library_bodies_are_not_forwarded_to_redirects() {
         assert_eq!(response.status(), status);
     }
     assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn shared_credentials_replace_the_old_ones_and_never_come_back() {
+    let root = TestRoot::created("credentials");
+    let (parts, paths) = standalone(&root.0);
+    let url = spawn_plain(combined_router(Arc::clone(&parts.context)));
+    let remote = RemoteServer {
+        url: url.clone(),
+        fingerprint: None,
+    };
+    let clients = ClientCache::default();
+    let token = pair_admin(&clients, &remote, &admin_secret(&paths), "desktop")
+        .await
+        .unwrap();
+    let vault = &parts.context.vault;
+    let pixiv = |user: &str, secret: &str| {
+        serde_json::json!({
+            "userId": user,
+            "account": { "refreshToken": secret, "webSession": null, "userName": "利用者" },
+        })
+    };
+    for (user, secret) in [("1", "first-secret"), ("2", "second-secret")] {
+        admin_put(
+            &clients,
+            &remote,
+            &token,
+            "credentials/pixiv",
+            &pixiv(user, secret),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(vault.pixiv_token().unwrap(), "second-secret");
+    assert_eq!(vault.status().accounts.pixiv.len(), 1);
+
+    // 形の違う接続は、中身を返さずに断る。今の接続はそのまま。
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    for (source, body, status) in [
+        ("pixiv", pixiv("3", " "), StatusCode::BAD_REQUEST),
+        (
+            "fanbox",
+            pixiv("3", "leaked-secret"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "other",
+            pixiv("3", "leaked-secret"),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let response = client
+            .put(format!("{url}/api/admin/credentials/{source}"))
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status, "{source}");
+        assert!(!response.text().await.unwrap().contains("secret"));
+    }
+    assert_eq!(vault.pixiv_token().unwrap(), "second-secret");
+    let seen = serde_json::to_string(&super::standalone::updates_status(None, vault)).unwrap();
+    assert!(seen.contains("pixiv") && !seen.contains("secret"), "{seen}");
+    let audit = client
+        .get(format!("{url}/api/admin/audit"))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(!audit.contains("secret"));
+
+    admin_delete(&clients, &remote, &token, "credentials/pixiv")
+        .await
+        .unwrap();
+    assert!(vault.pixiv().unwrap().is_none());
 }

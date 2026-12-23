@@ -1131,8 +1131,18 @@ pub async fn start_update_job(
     app: tauri::AppHandle,
     request: StartUpdateJobRequest,
 ) -> Result<UpdateJobSnapshot, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
-    let host = JobHost::for_window(&app);
+    start_check(&JobHost::for_window(&app), request, saved_credentials())
+        .await?
+        .ok_or_else(|| "更新監視対象がありません".to_string())
+}
+
+/// 更新の確認を始める。確かめる相手が無ければ何も作らず `None` を返す。
+pub(crate) async fn start_check(
+    host: &JobHost,
+    request: StartUpdateJobRequest,
+    credentials: UpdateCredentials,
+) -> Result<Option<UpdateJobSnapshot>, String> {
+    let state = Arc::clone(&host.state);
     let library = state.shelf.library()?;
     let (item_state, item_request) = (Arc::clone(&state), request.clone());
     let items = tauri::async_runtime::spawn_blocking(move || {
@@ -1141,15 +1151,54 @@ pub async fn start_update_job(
     .await
     .map_err(|e| e.to_string())??;
     if items.is_empty() {
-        return Err("更新監視対象がありません".to_string());
+        return Ok(None);
     }
     let job_id = make_job_id();
     let snapshot = state
         .jobs()
         .create_update_job_if_idle(&job_id, &request, &items)?;
-    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
-    emit_snapshot(&host, &state, &job_id).await;
-    Ok(snapshot)
+    spawn_update_job(host.clone(), job_id.clone(), credentials);
+    emit_snapshot(host, &state, &job_id).await;
+    Ok(Some(snapshot))
+}
+
+/// 止まっている仕事を続きから走らせる。
+pub(crate) async fn resume_job(
+    host: &JobHost,
+    job_id: &str,
+    retry_failed: bool,
+    credentials: UpdateCredentials,
+) -> Result<(), String> {
+    let jobs = host.state.jobs();
+    jobs.resume_update_job_if_idle(job_id, retry_failed)?;
+    jobs.append_update_job_log(job_id, "info", "更新ジョブを再開しました")?;
+    spawn_update_job(host.clone(), job_id.to_owned(), credentials);
+    Ok(())
+}
+
+pub(crate) fn is_running(job_id: &str) -> bool {
+    active_jobs().lock().is_ok_and(|jobs| jobs.contains(job_id))
+}
+
+/// 走っている仕事を取得中の作品で区切り、`limit` まで待つ。区切れたら `true`。
+pub(crate) async fn interrupt_job(
+    host: &JobHost,
+    job_id: &str,
+    limit: Duration,
+) -> Result<bool, String> {
+    let jobs = host.state.jobs();
+    // 終わりかけの仕事を「一時停止」へ戻さないよう、走っているときだけ移す。
+    for status in ["queued", "running"] {
+        jobs.transition_update_job_status(job_id, status, "paused", Some("中断しました"))?;
+    }
+    let deadline = Instant::now() + limit;
+    while is_running(job_id) {
+        if Instant::now() >= deadline {
+            return Ok(false);
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    Ok(true)
 }
 
 /// まとめ保存で預かる作品ひとつ。取得元とそのIDが分かれば足りる。
@@ -1320,15 +1369,16 @@ pub async fn resume_update_job(
         state
             .jobs()
             .skip_update_job_item_and_resume(&job_id, item_id)?;
+        spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
     } else {
-        state
-            .jobs()
-            .resume_update_job_if_idle(&job_id, retry_failed.unwrap_or(false))?;
-        state
-            .jobs()
-            .append_update_job_log(&job_id, "info", "更新ジョブを再開しました")?;
+        resume_job(
+            &host,
+            &job_id,
+            retry_failed.unwrap_or(false),
+            saved_credentials(),
+        )
+        .await?;
     }
-    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
     emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
