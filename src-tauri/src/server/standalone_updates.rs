@@ -6,13 +6,16 @@
 use super::super::durable::write_atomic;
 use super::super::update::set_value_kept;
 use super::{edit_config, ServerPaths};
-use crate::auth::saved::Vault;
-use crate::commands::update_jobs::{self, JobEvents, JobHost};
+use crate::auth::saved::{Vault, SOURCES};
+use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace};
 use crate::library::Library;
-use crate::models::{StartUpdateJobRequest, UpdateJobProgressDelta, UpdateJobSnapshot};
+use crate::models::{
+    StartUpdateJobRequest, UpdateJobItemInput, UpdateJobProgressDelta, UpdateJobSnapshot,
+};
 use crate::AppState;
 use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +27,9 @@ const CATCH_UP_DELAY: chrono::Duration = chrono::Duration::minutes(5);
 const SPREAD_SECONDS: u128 = 30 * 60;
 /// 停止のとき、取得中の作品が区切れるのを待つ上限。過ぎても、次の起動でその作品からやり直す。
 const STOP_LIMIT: Duration = Duration::from_secs(60);
+
+/// 取得元ごとに、一回に確かめる数。残りは次の回に回す。
+const CHECK_LIMIT: usize = 2_000;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -72,15 +78,101 @@ impl Default for Schedule {
     }
 }
 
-/// サーバーが最後に始めた仕事。
+/// サーバーが最後に行った確認。取得元ごとに一つの仕事に分け、順に動かす。
+/// 片方の取得元が応えなくても、もう片方は続けられる。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LastRun {
     day: NaiveDate,
-    /// 確かめる相手が無かった日は無い。
-    job: Option<String>,
+    runs: Vec<SourceRun>,
+    /// まだ始めていない取得元。
+    remaining: Vec<String>,
+    /// 一回で終わらなかった取得元が、次に始める所。
+    cursors: BTreeMap<String, Cursor>,
     /// サーバーの停止で区切った。次の起動で続ける。
     interrupted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct SourceRun {
+    source: String,
+    /// 確かめる相手が無ければ無い。
+    job: Option<String>,
+    /// 最後まで進んだときに、次の回が始める所。
+    next: Cursor,
+}
+
+/// 次の回は、控えた相手の後ろから始めて一周する。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Cursor {
+    /// 確かめる作品・作者・シリーズ。
+    checks: Option<String>,
+    /// 前に見つけたまま保存していない候補。
+    candidates: Option<String>,
+}
+
+impl LastRun {
+    /// いちばん新しく始めた仕事。前のものは、次を始める前に終わっている。
+    fn current(&self) -> Option<&str> {
+        self.runs.last()?.job.as_deref()
+    }
+}
+
+/// 項目の並びと続きの位置を決める名前。
+fn item_key(item_type: &str, target_type: Option<&str>, source_id: Option<&str>) -> String {
+    let target_type = target_type.unwrap_or_default();
+    format!(
+        "{item_type}:{target_type}:{}",
+        source_id.unwrap_or_default()
+    )
+}
+
+/// 名前の順に並べ、`after` の次が先頭に来るように回す。
+fn turn(items: &mut [UpdateJobItemInput], after: Option<&str>) {
+    let key = |item: &UpdateJobItemInput| {
+        item_key(
+            &item.item_type,
+            item.target_type.as_deref(),
+            item.source_id.as_deref(),
+        )
+    };
+    items.sort_by_cached_key(key);
+    let start = after.map_or(0, |after| {
+        items.partition_point(|item| key(item).as_str() <= after)
+    });
+    items.rotate_left(start);
+}
+
+/// 一つの取得元の分を、`after` の後ろから `limit` 件まで選ぶ。最後まで進んだときの次の始まりも返す。
+///
+/// いつも先頭から始めると、一回で終わらないときに後ろの作品がずっと確かめられない。
+/// 仕事の記録は棚の入れ替えで消えるので、確かめた時刻ではなく、どこまで進んだかで続きを決める。
+fn portion(
+    items: Vec<UpdateJobItemInput>,
+    source: &str,
+    after: &Cursor,
+    limit: usize,
+) -> (Vec<UpdateJobItemInput>, Cursor) {
+    let (mut candidates, mut checks): (Vec<_>, Vec<_>) = items
+        .into_iter()
+        .filter(|item| item.source.as_deref() == Some(source))
+        .partition(|item| item.item_type == "candidate");
+    turn(&mut checks, after.checks.as_deref());
+    turn(&mut candidates, after.candidates.as_deref());
+    let mut next = Cursor::default();
+    if checks.len() > limit {
+        checks.truncate(limit);
+        next.checks = checks.last().map(|item| {
+            item_key(
+                &item.item_type,
+                item.target_type.as_deref(),
+                item.source_id.as_deref(),
+            )
+        });
+    }
+    // 候補は確かめる数に含めない（保存の上限が別にある）。
+    checks.extend(candidates);
+    (checks, next)
 }
 
 /// 進み具合はサーバーの記録へ残す。一件ごとの変化は棚の仕事の記録にある。
@@ -119,7 +211,14 @@ pub(crate) struct UpdatesStatus {
 #[serde(rename_all = "camelCase")]
 struct LastRunStatus {
     day: NaiveDate,
-    /// 仕事の状態。確かめる相手が無かった日は無い。
+    runs: Vec<SourceStatus>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceStatus {
+    source: String,
+    /// 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。
     status: Option<String>,
     processed: i64,
     totals: i64,
@@ -127,20 +226,37 @@ struct LastRunStatus {
     errors: i64,
 }
 
-pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) -> UpdatesStatus {
+fn held_sources(vault: &Vault) -> Vec<&'static str> {
     let connected = vault.status();
+    SOURCES
+        .into_iter()
+        .filter(|source| match *source {
+            "pixiv" => connected.pixiv.is_some(),
+            _ => connected.fanbox.is_some(),
+        })
+        .collect()
+}
+
+/// 監視している作品・作者・シリーズを全部確かめ、見つけた分を保存する依頼。
+fn check_everything() -> StartUpdateJobRequest {
+    StartUpdateJobRequest {
+        scope: "all".into(),
+        mode: "auto_save".into(),
+        work_ids: None,
+        target_ids: None,
+        watch_saved: Some(false),
+        new_works_only: None,
+        adhoc_targets: None,
+    }
+}
+
+pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) -> UpdatesStatus {
     let schedule = updates.map(ScheduledUpdates::schedule).unwrap_or_default();
     UpdatesStatus {
         available: updates.is_some(),
         enabled: schedule.enabled,
         time: schedule.at.format("%H:%M").to_string(),
-        credentials: [
-            ("pixiv", connected.pixiv.is_some()),
-            ("fanbox", connected.fanbox.is_some()),
-        ]
-        .into_iter()
-        .filter_map(|(source, present)| present.then_some(source))
-        .collect(),
+        credentials: held_sources(vault),
         last_run: updates.and_then(|updates| {
             updates
                 .last_status()
@@ -175,6 +291,7 @@ impl ScheduledUpdates {
             host: JobHost {
                 state: Arc::new(AppState::new(shelf, work_root)),
                 events: Arc::new(LogEvents),
+                pace: Pace::UNATTENDED,
             },
             schedule: Mutex::new(schedule),
             record: state.join("scheduled-updates.json"),
@@ -216,9 +333,10 @@ impl ScheduledUpdates {
 
     fn last_run(&self) -> Result<Option<LastRun>, String> {
         match std::fs::read(&self.record) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map(Some)
-                .map_err(|error| format!("定期の更新確認の記録を読めません: {error}")),
+            // 壊れた記録で毎日の確認が止まり続けないよう、無かったものとして始め直す。
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)
+                .inspect_err(|error| log::warn!("定期の更新確認の記録を読めません: {error}"))
+                .ok()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(format!("定期の更新確認の記録を読めません: {error}")),
         }
@@ -228,18 +346,25 @@ impl ScheduledUpdates {
         let Some(run) = self.last_run()? else {
             return Ok(None);
         };
-        // 棚が入れ替わると、前の棚の仕事の記録は無い。
-        let job = run
-            .job
-            .and_then(|job| self.host.state.jobs().update_job_snapshot(&job).ok());
-        Ok(Some(LastRunStatus {
-            day: run.day,
-            processed: job.as_ref().map_or(0, |job| job.processed),
-            totals: job.as_ref().map_or(0, |job| job.totals),
-            saved: job.as_ref().map_or(0, |job| job.saved_count),
-            errors: job.as_ref().map_or(0, |job| job.error_count),
-            status: job.map(|job| job.status),
-        }))
+        let runs = run
+            .runs
+            .into_iter()
+            .map(|run| {
+                // 棚が入れ替わると、前の棚の仕事の記録は無い。
+                let job = run
+                    .job
+                    .and_then(|job| self.host.state.jobs().update_job_snapshot(&job).ok());
+                SourceStatus {
+                    source: run.source,
+                    processed: job.as_ref().map_or(0, |job| job.processed),
+                    totals: job.as_ref().map_or(0, |job| job.totals),
+                    saved: job.as_ref().map_or(0, |job| job.saved_count),
+                    errors: job.as_ref().map_or(0, |job| job.error_count),
+                    status: job.map(|job| job.status),
+                }
+            })
+            .collect();
+        Ok(Some(LastRunStatus { day: run.day, runs }))
     }
 
     fn remember(&self, run: &LastRun) -> Result<(), String> {
@@ -250,7 +375,9 @@ impl ScheduledUpdates {
     /// 前の起動で途中になった仕事を続ける。棚が入れ替わって仕事の記録が無ければ、次の予定に任せる。
     async fn resume(&self) -> Result<(), String> {
         let last = self.last_run()?;
-        let job = last.as_ref().and_then(|run| run.job.clone());
+        let job = last
+            .as_ref()
+            .and_then(|run| run.current().map(str::to_owned));
         // 落ちたときは「途中」と控える間が無い。棚に残った状態からも見分ける。
         let status = job
             .as_deref()
@@ -271,26 +398,89 @@ impl ScheduledUpdates {
         self.remember(&run)
     }
 
-    async fn start(&self, day: NaiveDate) -> Result<(), String> {
-        let request = StartUpdateJobRequest {
-            scope: "all".into(),
-            mode: "auto_save".into(),
-            work_ids: None,
-            target_ids: None,
-            watch_saved: Some(false),
-            new_works_only: None,
-            adhoc_targets: None,
+    /// 終わった仕事がどこまで進んだかを控える。棚が入れ替わって記録が無ければ、同じ所からやり直す。
+    fn settle(&self, run: &mut LastRun) -> Result<(), String> {
+        let Some(last) = run.runs.last() else {
+            return Ok(());
         };
-        let started =
-            update_jobs::start_check(&self.host, request, self.vault.update_credentials()).await?;
-        if started.is_none() {
-            log::info!("更新を確かめる相手が無いため、今日の定期の更新確認は行いません");
+        let mut next = last.next.clone();
+        if let Some(job) = last.job.as_deref() {
+            let jobs = self.host.state.jobs();
+            let Ok(status) = jobs.update_job_status_value(job) else {
+                return Ok(());
+            };
+            if matches!(status.as_str(), "paused" | "auth_required") {
+                // 止まった相手の次から始める。同じ相手でまた止まっても、その後ろまで届く。
+                if let Some(item) = jobs.waiting_item(job)? {
+                    let key = item_key(
+                        &item.item_type,
+                        item.target_type.as_deref(),
+                        item.source_id.as_deref(),
+                    );
+                    if item.item_type == "candidate" {
+                        next.candidates = Some(key);
+                    } else {
+                        next.checks = Some(key);
+                    }
+                }
+            }
         }
-        self.remember(&LastRun {
-            day,
+        run.cursors.insert(last.source.clone(), next);
+        Ok(())
+    }
+
+    /// `day` の分で、まだ始めていない取得元があれば一つ始める。前の仕事が動いていれば待つ。
+    /// すべて終わっていれば `true`。
+    async fn advance(&self, day: NaiveDate) -> Result<bool, String> {
+        let mut last = self.last_run()?;
+        if let Some(run) = &mut last {
+            if run.current().is_some_and(update_jobs::is_running) {
+                return Ok(false);
+            }
+            self.settle(run)?;
+        }
+        let mut run = match last {
+            Some(run) if run.day >= day => run,
+            last => {
+                let remaining = held_sources(&self.vault);
+                if remaining.is_empty() {
+                    log::warn!("取得元の接続を預かっていないため、定期の更新確認を行えません");
+                }
+                LastRun {
+                    day,
+                    runs: Vec::new(),
+                    remaining: remaining.into_iter().map(str::to_owned).collect(),
+                    cursors: last.map(|run| run.cursors).unwrap_or_default(),
+                    interrupted: false,
+                }
+            }
+        };
+        let Some(source) = run.remaining.first().cloned() else {
+            self.remember(&run)?;
+            return Ok(true);
+        };
+        let after = run.cursors.get(&source).cloned().unwrap_or_default();
+        let mut next = Cursor::default();
+        let started = update_jobs::start_check(
+            &self.host,
+            check_everything(),
+            self.vault.update_credentials(),
+            |items| {
+                let (items, cursor) = portion(items, &source, &after, CHECK_LIMIT);
+                next = cursor;
+                items
+            },
+        )
+        .await?;
+        run.remaining.remove(0);
+        run.runs.push(SourceRun {
+            source,
             job: started.map(|snapshot| snapshot.job_id),
-            interrupted: false,
-        })
+            next,
+        });
+        run.interrupted = false;
+        self.remember(&run)?;
+        Ok(false)
     }
 
     /// 取得中の作品で区切って止める。
@@ -298,7 +488,7 @@ impl ScheduledUpdates {
         let Some(mut run) = self.last_run()? else {
             return Ok(());
         };
-        let Some(job) = run.job.clone() else {
+        let Some(job) = run.current().map(str::to_owned) else {
             return Ok(());
         };
         if !update_jobs::is_running(&job) {
@@ -343,6 +533,7 @@ pub(super) async fn run(
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut retry_at = None;
+    let mut done = None;
     loop {
         tokio::select! {
             biased;
@@ -357,11 +548,13 @@ pub(super) async fn run(
         let Some(day) = due.filter(|_| schedule.enabled) else {
             continue;
         };
-        let result = match updates.last_run() {
-            Ok(Some(last)) if last.day >= day => continue,
-            Ok(_) => updates.start(day).await,
-            Err(error) => Err(error),
-        };
+        if done == Some(day) {
+            continue;
+        }
+        let result = updates.advance(day).await;
+        if matches!(result, Ok(true)) {
+            done = Some(day);
+        }
         retry_at = result.err().map(|error| {
             log::error!("定期の更新確認を始められません: {error}");
             tokio::time::Instant::now() + Duration::from_secs(15 * 60)
@@ -376,7 +569,6 @@ pub(super) async fn run(
 mod tests {
     use super::*;
     use crate::library::{LibraryId, WorkSave};
-    use crate::models::UpdateJobItemInput;
 
     fn fixture() -> (tempfile::TempDir, ScheduledUpdates) {
         let root = tempfile::tempdir().unwrap();
@@ -447,7 +639,13 @@ mod tests {
         updates
             .remember(&LastRun {
                 day: NaiveDate::from_ymd_opt(2026, 12, 23).unwrap(),
-                job: Some(job.into()),
+                runs: vec![SourceRun {
+                    source: "pixiv".into(),
+                    job: Some(job.into()),
+                    next: Cursor::default(),
+                }],
+                remaining: vec![],
+                cursors: BTreeMap::new(),
                 interrupted,
             })
             .unwrap();
@@ -475,8 +673,8 @@ mod tests {
         finished(&updates, &own).await;
         assert_eq!(status(&updates, &shipped), "paused");
         let last = updates.last_status().unwrap().unwrap();
-        assert_eq!(last.status.as_deref(), Some("completed"));
-        assert_eq!((last.processed, last.totals), (1, 1));
+        assert_eq!(last.runs[0].status.as_deref(), Some("completed"));
+        assert_eq!((last.runs[0].processed, last.runs[0].totals), (1, 1));
     }
 
     #[tokio::test]
@@ -501,16 +699,103 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_day_without_anything_to_check_is_recorded_once() {
+    async fn each_source_held_is_checked_once_a_day_and_the_others_are_left_out() {
         let (_root, updates) = fixture();
         let day = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
-        updates.start(day).await.unwrap();
+        assert!(updates.advance(day).await.unwrap());
+        assert!(updates.last_run().unwrap().unwrap().runs.is_empty());
+
+        let account = crate::auth::saved::PixivAccount {
+            refresh_token: "token".into(),
+            web_session: None,
+            user_name: "利用者".into(),
+        };
+        updates.vault.add_pixiv("1", &account).unwrap();
+        let next = day.succ_opt().unwrap();
+        assert!(!updates.advance(next).await.unwrap());
+        assert!(updates.advance(next).await.unwrap());
         let last = updates.last_run().unwrap().unwrap();
-        assert_eq!((last.day, last.job), (day, None));
+        // 監視している相手が居ないので、仕事は作らない。
+        let expected = SourceRun {
+            source: "pixiv".into(),
+            job: None,
+            next: Cursor::default(),
+        };
+        assert_eq!((last.day, last.runs), (next, vec![expected]));
         let status = updates_status(Some(&updates), &updates.vault);
         assert_eq!((status.enabled, status.time.as_str()), (true, "03:00"));
-        assert_eq!(status.last_run.unwrap().status, None);
+        assert_eq!(status.credentials, ["pixiv"]);
+        assert_eq!(status.last_run.unwrap().runs[0].status, None);
         updates.stop().await.unwrap();
+    }
+
+    #[test]
+    fn a_long_list_is_checked_in_turns_without_leaving_anyone_out() {
+        let item = |kind: &str, source: &str, id: usize| UpdateJobItemInput {
+            item_type: kind.into(),
+            source: Some(source.into()),
+            source_id: Some(format!("{id:03}")),
+            target_type: None,
+            title: String::new(),
+            payload_json: "{}".into(),
+            status: "queued".into(),
+        };
+        let all = || {
+            let mut items: Vec<_> = (0..5).map(|id| item("work", "pixiv", id)).collect();
+            items.push(item("work", "fanbox", 9));
+            items.push(item("candidate", "pixiv", 7));
+            items
+        };
+        let ids = |items: &[UpdateJobItemInput]| {
+            let ids: Vec<_> = items
+                .iter()
+                .filter_map(|item| item.source_id.clone())
+                .collect();
+            ids.join(",")
+        };
+        let (first, cursor) = portion(all(), "pixiv", &Cursor::default(), 2);
+        assert_eq!(ids(&first), "000,001,007");
+        let (second, cursor) = portion(all(), "pixiv", &cursor, 2);
+        assert_eq!(ids(&second), "002,003,007");
+        let (third, _) = portion(all(), "pixiv", &cursor, 2);
+        assert_eq!(ids(&third), "004,000,007");
+        // 途中で止まった次の回は、一回で足りる数でも続きから一周する。
+        let stopped = Cursor {
+            checks: Some("work::003".into()),
+            ..Default::default()
+        };
+        let (whole, cursor) = portion(all(), "pixiv", &stopped, 10);
+        assert_eq!(ids(&whole), "004,000,001,002,003,007");
+        assert_eq!(cursor, Cursor::default());
+    }
+
+    #[tokio::test]
+    async fn a_run_that_stopped_partway_continues_behind_the_item_it_stopped_at() {
+        let (_root, updates) = fixture();
+        let day = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
+        let cursor = || updates.last_run().unwrap().unwrap().cursors["pixiv"].clone();
+        let own = job(&updates, "paused");
+        remember(&updates, &own, false);
+        assert!(updates.advance(day).await.unwrap());
+        assert_eq!(cursor().candidates.as_deref(), Some("candidate:work:1"));
+        assert_eq!(cursor().checks, None);
+        // 最後まで進んだら、続きは無い。
+        let jobs = updates.host.state.jobs();
+        jobs.set_update_job_status(&own, "completed", None).unwrap();
+        assert!(updates.advance(day).await.unwrap());
+        assert_eq!(cursor(), Cursor::default());
+    }
+
+    #[test]
+    fn reaching_the_save_limit_leaves_the_rest_for_the_next_run() {
+        let (_root, updates) = fixture();
+        let jobs = updates.host.state.jobs();
+        let id = job(&updates, "running");
+        assert_eq!(jobs.close_at_save_limit(&id, 1).unwrap(), 0);
+        assert_eq!(jobs.close_at_save_limit(&id, 0).unwrap(), 1);
+        let left = jobs.list_update_job_item_states(&id).unwrap();
+        assert_eq!(left[0].status, "candidate");
+        assert!(jobs.next_update_job_item(&id).unwrap().is_none());
     }
 
     #[tokio::test]

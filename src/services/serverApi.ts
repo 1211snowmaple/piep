@@ -84,11 +84,8 @@ export interface RemoteServerUpdates {
   credentials: string[];
   lastRun: {
     day: string;
-    status: string | null;
-    processed: number;
-    totals: number;
-    saved: number;
-    errors: number;
+    /** 取得元ごとの結果。 */
+    runs: { source: string; status: string | null; processed: number; totals: number; saved: number; errors: number }[];
   } | null;
 }
 

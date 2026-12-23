@@ -244,13 +244,14 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue(remote({
       updates: {
         available: true, enabled: false, time: "03:00", credentials: ["fanbox"],
-        lastRun: { day: "2026-12-22", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1 },
+        lastRun: { day: "2026-12-22", runs: [{ source: "fanbox", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1 }] },
       },
     }));
     renderSection();
     fireEvent.click(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ }));
     await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith(true, "03:00"));
-    expect(screen.getByText(/12月22日・完了（40 \/ 40 件を確認・保存 3 件・失敗 1 件）/)).toBeTruthy();
+    expect(screen.getByText("前回の確認（12月22日）")).toBeTruthy();
+    expect(screen.getByText(/完了（40 \/ 40 件を確認・保存 3 件・失敗 1 件）/)).toBeTruthy();
 
     const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
     await waitFor(() => expect(share).toBeEnabled());

@@ -12,23 +12,41 @@ const SOURCES = [
 const STATUS: Record<string, string> = {
   queued: "開始を待っています",
   running: "確認しています",
-  paused: "途中で止まっています",
+  paused: "途中で止めました。残りは次の予定で確かめます",
   auth_required: "接続の期限が切れています。この PC で接続し直してから、もう一度渡してください",
   failed: "完了できませんでした",
   canceled: "中止しました",
   completed: "完了",
 };
 
-/** 前回の結果。確かめたことだけを書く。 */
-export function lastRunText(updates: RemoteServerUpdates): string {
-  const last = updates.lastRun;
-  if (!last) return "まだ行っていません";
-  const [, month, day] = last.day.split("-").map(Number);
-  const date = `${month}月${day}日`;
-  if (!last.status) return `${date}・記録がありません`;
-  const counts = `${formatNumber(last.processed)} / ${formatNumber(last.totals)} 件を確認・保存 ${formatNumber(last.saved)} 件`;
-  const errors = last.errors > 0 ? `・失敗 ${formatNumber(last.errors)} 件` : "";
-  return `${date}・${STATUS[last.status] ?? last.status}（${counts}${errors}）`;
+type LastRun = NonNullable<RemoteServerUpdates["lastRun"]>;
+
+/** 取得元ひとつの前回の結果。確かめたことだけを書く。 */
+function runText({ status, processed, totals, saved, errors }: LastRun["runs"][number]): string {
+  if (!status) return "確認した記録がありません";
+  const counts = `${formatNumber(processed)} / ${formatNumber(totals)} 件を確認・保存 ${formatNumber(saved)} 件`;
+  const failed = errors > 0 ? `・失敗 ${formatNumber(errors)} 件` : "";
+  return `${STATUS[status] ?? status}（${counts}${failed}）`;
+}
+
+function dayText(day: string): string {
+  const [, month, date] = day.split("-").map(Number);
+  return `${month}月${date}日`;
+}
+
+function LastRunFacts({ last }: { last: RemoteServerUpdates["lastRun"] }) {
+  if (!last) return <Text size="sm" mt="md" c="dimmed">まだ確認していません</Text>;
+  return (
+    <Stack gap={4} mt="md" role="group" aria-label="前回の確認">
+      <Text size="sm" fw={650}>前回の確認（{dayText(last.day)}）</Text>
+      {last.runs.length === 0 && <Text size="sm">渡している接続が無いため、確認していません</Text>}
+      {last.runs.map((run) => (
+        <Text key={run.source} size="sm">
+          {SOURCES.find(({ key }) => key === run.source)?.label ?? run.source}<Text span size="sm" c="dimmed">・{runText(run)}</Text>
+        </Text>
+      ))}
+    </Stack>
+  );
 }
 
 interface Props {
@@ -85,7 +103,7 @@ export function ServerUpdatesCard({ updates, disabled, active, perform }: Props)
           );
         })}
       </Stack>
-      <Text size="sm" mt="md"><Text span size="sm" c="dimmed">前回：</Text>{lastRunText(updates)}</Text>
+      <LastRunFacts last={updates.lastRun} />
     </section>
   );
 }
