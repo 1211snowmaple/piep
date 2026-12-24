@@ -3,7 +3,10 @@ import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
+import { providerLabel } from "@shared/brand/providers";
 import { PiepLockup } from "./PiepLockup";
+import { ProviderMark } from "./ProviderMark";
+import type { BrowserSource } from "./sourceBrowser";
 import type { AppPage } from "./appHistory";
 import { defaultPcSearch, searchPcWorks, type PcConnectionStatus, type PcSearchCriteria } from "./pcApi";
 import type { SavedCondition } from "./librarySort";
@@ -68,7 +71,7 @@ function ShelfItem({ icon, label, count, active, buttonRef, onClick }: { icon: R
  * その下に保存した検索を置く。条件の入力は絞り込みの面へ移し、ここは行き先だけにする。
  * 下メニューのある幅では、端末内と設定は下メニューに任せて二重に置かない。
  */
-export function AppSidebar({ open, section, page, status, savedConditions, firstControlRef, onSection, onShelf, onCondition, onRemoveCondition }: {
+export function AppSidebar({ open, section, page, status, savedConditions, firstControlRef, onSection, onShelf, onBrowse, onSaves, onCondition, onRemoveCondition }: {
   open: boolean;
   section: Section;
   page: AppPage;
@@ -77,6 +80,8 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
   firstControlRef: Ref<HTMLButtonElement>;
   onSection: (section: Section) => void;
   onShelf: (shelf: Shelf) => void;
+  onBrowse: (source: BrowserSource) => void;
+  onSaves: () => void;
   onCondition: (condition: SavedCondition) => void;
   onRemoveCondition: (condition: SavedCondition) => void;
 }) {
@@ -96,6 +101,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
   return <aside className={open ? "sidebar mobile-open" : "sidebar"} id="app-navigation" aria-label="サイドバー">
     <div className="brand"><PiepLockup size={24} /></div>
     <nav className="side-nav" aria-label="画面の移動">
+      <div className="side-scroll">
       <div className="side-destination">{destination("pc", "ライブラリ", <Icons.library className="icon" aria-hidden="true" />)}</div>
       <div className="shelf-list">
         <ShelfItem buttonRef={firstControlRef} icon={<Icons.allWorks aria-hidden="true" />} label="すべて" count={all} active={active === "all"} onClick={() => onShelf("all")} />
@@ -104,11 +110,17 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
         <ShelfItem icon={<Icons.finished aria-hidden="true" />} label="読了" count={finished.length || null} active={active === "finished"} onClick={() => onShelf("finished")} />
         <ShelfItem icon={<Icons.versionHistory aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
       </div>
+      {status?.paired && <div className="saved-search">
+        <span className="sidebar-group-label">保存</span>
+        {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark source={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
+        <ShelfItem icon={<Icons.collect aria-hidden="true" />} label="頼んだ作品" count={null} active={page.name === "saves"} onClick={onSaves} />
+      </div>}
       <div className="saved-search">
         <span className="sidebar-group-label">保存した検索</span>
         {savedConditions.length > 0
           ? <ul>{savedConditions.map((condition) => <li key={condition.id}><button type="button" className="shelf-item" onClick={() => onCondition(condition)}><Icons.search aria-hidden="true" /><span>{condition.name}</span></button><button type="button" className="saved-search-remove" aria-label={`${condition.name}を削除`} onClick={() => onRemoveCondition(condition)}><Icons.cancel aria-hidden="true" /></button></li>)}</ul>
           : <p>絞り込みの条件を保存すると、ここから開けます。</p>}
+      </div>
       </div>
       <div className="side-destination side-destination--end">
         {destination("offline", "端末内", <Icons.offlineShelf className="icon" aria-hidden="true" />)}

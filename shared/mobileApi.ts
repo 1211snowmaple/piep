@@ -262,6 +262,14 @@ export interface MobileCollectionDetail extends MobileCollection {
 export interface MobileSaveOrder {
   requestId: string;
   url: string;
+  /** 一覧で見えていた題。保存できるまで、依頼の一覧に出す。 */
+  title: string | null;
+}
+
+/** 一つの取得元の作品 ID の並び。棚にあるかを照らす要求と、あったものだけを返す応答の両方に使う。 */
+export interface MobileWorkKeys {
+  source: string;
+  ids: string[];
 }
 
 /** 受け付けた保存の依頼。時刻は UNIX 時刻のミリ秒。 */
@@ -273,7 +281,7 @@ export interface MobileSaveRequest {
   status: string;
   /** `saved` では `incomplete`（一部の画像などが欠けた）だけ。`attention` では `auth_required`・`restricted`・`missing`・`source_busy`・`failed`。 */
   reason: string | null;
-  /** 保存できた作品の題。 */
+  /** 保存した作品の題。保存できるまでは、頼んだときの題。 */
   title: string | null;
   createdAt: number;
   updatedAt: number;

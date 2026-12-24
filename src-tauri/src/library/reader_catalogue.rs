@@ -19,6 +19,21 @@ fn view(row: &Row<'_>) -> Result<WorkReadingView> {
 
 impl Library {
     /// 取得元の別名を含め、棚に並ぶ作品の現在の読書用の版を一度の読み取りで引く。
+    /// 渡した取得元の ID のうち、この棚で読めるもの。
+    pub fn saved_work_keys(&self, provider: &str, keys: &[String]) -> Result<Vec<String>> {
+        let keys = serde_json::to_string(keys)?;
+        self.reader()?
+            .prepare_cached(
+                "SELECT x.external_key FROM json_each(?2) k
+                 JOIN external_identities x
+                   ON x.provider=?1 AND x.kind='work' AND x.external_key=k.value
+                 JOIN work_current_projection p ON p.work_id=x.entity_id",
+            )?
+            .query_map([provider, &keys], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(Into::into)
+    }
+
     pub fn reader_work_by_key(
         &self,
         subject: LibraryId,

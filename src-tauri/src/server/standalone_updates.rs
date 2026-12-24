@@ -844,7 +844,8 @@ mod tests {
                 source: source.into(),
                 source_id: source_id.into(),
             };
-            desk.accept("phone", LibraryId::now_v7(), &work).unwrap();
+            desk.accept("phone", LibraryId::now_v7(), &work, None)
+                .unwrap();
         };
         // 手元にある作品は取りに行かずに済む。接続を預かっていない取得元は、理由を付けて返す。
         ask("pixiv", "1");

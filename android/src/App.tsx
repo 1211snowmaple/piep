@@ -18,6 +18,9 @@ import { OnlineReader } from "./OnlineReader";
 import { OfflineLibrary } from "./OfflineLibrary";
 import { WorkDetail } from "./WorkDetail";
 import { EntityPage } from "./EntityPage";
+import { SaveRequestsPage } from "./SaveRequestsPage";
+import { SourceSavePage } from "./SourceSavePage";
+import type { BrowserSource } from "./sourceBrowser";
 import { homePage, NavigationProvider, useAppHistory, type LibraryPage } from "./appHistory";
 import { forgetServerImages } from "./images";
 import { flushLocalReading, localReadingKey, setReadingScope } from "./localReading";
@@ -237,6 +240,7 @@ function App() {
       if ((window as Window & { piepAndroidSortBack?: () => boolean }).piepAndroidSortBack?.()) return true;
       if (readerOpen && backWindow.piepAndroidReaderLayerBack?.()) return true;
       if (sidebarOpen) { setSidebarOpen(false); return true; }
+      if (!detailOpen && !readerOpen && (window as Window & { piepAndroidSourceBack?: () => boolean }).piepAndroidSourceBack?.()) return true;
       if (back()) return true;
       const now = Date.now();
       if (now - lastBackAt.current < 2000) return false;
@@ -245,7 +249,7 @@ function App() {
       return true;
     };
     return () => { delete backWindow.piepAndroidBack; };
-  }, [readerOpen, sidebarOpen, back]);
+  }, [readerOpen, detailOpen, sidebarOpen, back]);
 
   useEffect(() => {
     if (!exitHint) return;
@@ -349,6 +353,7 @@ function App() {
       const nativeInset = Number.isFinite(nativeInsetPx) ? Math.max(0, nativeInsetPx / window.devicePixelRatio) : 0;
       const obscuredBottom = Math.max(viewportInset, nativeInset);
       root.style.setProperty("--piep-visual-viewport-bottom-inset", `${obscuredBottom}px`);
+      window.dispatchEvent(new Event("piep-keyboard"));
     };
 
     androidWindow.piepAndroidImeInset = updateKeyboardInset;
@@ -443,6 +448,37 @@ function App() {
     push({ page: next === "offline" ? { name: "offline", tab: "works", groupId: null } : { name: "settings" }, detail: null, reader: null });
   };
 
+  const showBrowser = (source: BrowserSource) => {
+    setSidebarOpen(false);
+    const page = { name: "browse" as const, source };
+    // 取得元の切り替えは同じ画面の中のこと。戻るたびに取得元を行き来させない。
+    if (currentPage.name === "browse") replace({ page });
+    else push({ page, detail: null, reader: null });
+  };
+
+  const showSaves = () => {
+    setSidebarOpen(false);
+    push({ page: { name: "saves", shared: null }, detail: null, reader: null });
+  };
+
+  // ほかのアプリの共有で受け取った文字列は、入力欄に置いた画面を開くだけにする。送るのは利用者が押したとき。
+  const onSavesPage = useRef(false);
+  onSavesPage.current = currentPage.name === "saves" && !entry.detail && !entry.reader;
+  useEffect(() => {
+    const shareWindow = window as Window & { piepAndroidShare?: { take?: () => string | null }; piepAndroidShared?: () => void };
+    const receive = () => {
+      const text = shareWindow.piepAndroidShare?.take?.();
+      if (!text) return;
+      setSidebarOpen(false);
+      const patch = { page: { name: "saves" as const, shared: { text, at: Date.now() } }, detail: null, reader: null };
+      if (onSavesPage.current) replace(patch);
+      else push(patch);
+    };
+    shareWindow.piepAndroidShared = receive;
+    receive();
+    return () => { delete shareWindow.piepAndroidShared; };
+  }, [push, replace]);
+
   const changeReaderType = (patch: Partial<ReaderType>) => {
     setReaderType((old) => ({ ...old, ...patch }));
     if (patch.fontSize !== undefined) storeSetting(fontKey, String(patch.fontSize));
@@ -526,7 +562,7 @@ function App() {
   const closeDetail = () => { back(); };
   const savedWorkChanged = () => setSavedRevision((revision) => revision + 1);
   // 一覧の一番上で下へ引くと読み込み直す。サーバーの一覧は接続の確認ごと取り直し、端末内は保存の一覧を読み直す。
-  const refreshList = currentPage.name === "library" || currentPage.name === "entity"
+  const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves"
     ? () => queryClient.refetchQueries({ type: "active" })
     : currentPage.name === "offline" ? savedWorkChanged : null;
   const listPull = usePullToRefresh(mainRef, mainRef, readerOpen || detailOpen ? null : refreshList);
@@ -604,17 +640,19 @@ function App() {
   return (
     <NavigationProvider value={navigation}>
     <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen || detailOpen} inert={readerOpen || detailOpen}>
-      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
+      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onSaves={showSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
       <div className="main-column">
         <header className="mobile-header"><button ref={sidebarToggleRef} className="sidebar-toggle" type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"} aria-expanded={sidebarOpen} aria-controls="app-navigation"><Icon name="menu" /></button><PiepLockup size={22} /></header>
         {sidebarOpen && <button className="mobile-sidebar-scrim" type="button" onClick={() => setSidebarOpen(false)} aria-label="サイドバーを閉じる" />}
         {/* 一覧の上端に高さ 0 の足場を置き、そこから吊るす。上の見出しの高さや端末の余白に依らず、必ず一覧の上に乗る。 */}
         <div className="scroll-top-anchor"><PullIndicator {...listPull} />{scrolledFar && <button className="scroll-top" type="button" onClick={() => { setScrolledFar(false); mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icons.up aria-hidden="true" />一番上へ</button>}</div>
-        <main className="main-content" ref={mainRef}>
+        <main className={currentPage.name === "browse" ? "main-content main-content--browser" : "main-content"} ref={mainRef}>
+          {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || detailOpen || readerOpen} onSource={showBrowser} onOpenRequests={showSaves} />}
           {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => showSection("settings")} />}
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
           {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
+          {currentPage.name === "saves" && <SaveRequestsPage page={currentPage} status={pcConnection} onSent={() => replace({ page: { name: "saves", shared: null } })} onOpenDetail={openOnlineDetail} />}
           {currentPage.name === "settings" && <>
             <div className="settings-page">
               <h1 className="settings-title">設定</h1>

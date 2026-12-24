@@ -1,6 +1,7 @@
 //! 端末の記録を一つの SQLite に置く。
 //!
-//! 読書位置（端末内と棚との同期用）、「続きを読む」、保存した作品の本文の索引をここに持つ。
+//! 読書位置（端末内と棚との同期用）、「続きを読む」、保存した作品の本文の索引、答えの届いていない
+//! 保存の依頼をここに持つ。
 //! 本文と画像そのものはファイルのまま置き、ここは検索と記録のための台帳にする。
 //! 食い違ったときはファイルを正として作り直せるようにする。
 //!
@@ -12,7 +13,7 @@ use rusqlite::{Connection, Transaction};
 use std::path::Path;
 
 const DB_FILE: &str = "piep.sqlite3";
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 11;
 
 /// 端末内の読書位置と「続きを読む」、保存した作品の本文の索引。
 ///
@@ -106,6 +107,8 @@ impl DeviceDb {
             tx.execute_batch(SCHEMA).map_err(records_error)?;
             tx.execute_batch(super::shelf_reading::SHELF_READING_SCHEMA)
                 .map_err(records_error)?;
+            tx.execute_batch(super::save_requests::SAVE_ORDER_SCHEMA)
+                .map_err(records_error)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)
                 .map_err(records_error)?;
             tx.commit().map_err(records_error)?;
@@ -181,6 +184,7 @@ pub(crate) mod tests {
             "offline_catalog",
             "offline_text",
             "shelf_reading_cursors",
+            "save_orders",
         ] {
             count(&db, table);
         }
