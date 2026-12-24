@@ -25,9 +25,8 @@ BSD 3-Clause も同梱物の許諾も、配布物に許諾の文を添えるこ�
 
 - デスクトップ版：`bundle.resources` で `LICENSE` と `BUILD_LICENSES/` を DLL と一緒に配る。
 - 単独サーバー：zip は平らな名前しか受け取らないので、一つにまとめた `pdfium-licenses.txt` として配る。
-  更新と導入はこの名前を受け取れるようになった。ただし、今動いているサーバーの更新は知らない名前の入った
-  zip を丸ごと断る。そのため、zip に入れるのは、受け取れる版が出回った**次のリリースから**にする
-  （`tools/package-server.ps1` に足す）。
+  `tools/package-server.ps1` が `LICENSE` と `BUILD_LICENSES/` から作る。サーバーの更新は知らない名前の入った
+  zip を丸ごと断るので、この名前を受け取れるのは 0.44.0 以降のサーバーだけである。
 
 ## 上げるとき
 
