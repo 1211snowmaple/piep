@@ -41,7 +41,7 @@ const PIXIV_WEB_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Ap
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// 一覧が1リクエストで受け取れる ID の数。101 件から 400 が返る。
 const MAX_IDS_PER_REQUEST: usize = 100;
-/// Stop a run of missing details before a provider failure can mark many works unavailable.
+/// 取得元の不具合で多くの作品が利用不可と印されないよう、詳細の欠けが続いたら止める。
 const MAX_CONSECUTIVE_MISSING_DETAILS: usize = 8;
 
 /// web にログイン済みとして名乗るための一式。
@@ -179,7 +179,7 @@ pub struct NovelBodyWeb {
     pub cover_url: Option<String>,
     /// 本文に貼られた投稿画像。webview の `images` と同じ形。
     pub images: Value,
-    /// Details returned alongside the body, excluding the body and image map.
+    /// 本文と一緒に返る詳細。本文と画像の対応は含まない。
     pub metadata: Value,
 }
 
@@ -196,7 +196,7 @@ impl NovelBodyWeb {
     }
 }
 
-/// Web pages use the same `pages[].urls.original` representation as saved novels.
+/// Web のページは、保存した小説と同じ `pages[].urls.original` の形を使う。
 pub fn parse_illustration_pages(payload: &Value) -> Result<Option<Value>, PixivError> {
     if payload.get("error").and_then(Value::as_bool) == Some(true) {
         return Ok(None);
@@ -319,7 +319,7 @@ pub struct NovelListEntryWeb {
 #[derive(Debug, Clone)]
 pub struct UserNovelListing {
     pub entries: Vec<NovelListEntryWeb>,
-    /// Requested IDs that the listing omitted and the detail endpoint returned 404 for.
+    /// 依頼した ID のうち、一覧に無く、詳細の口が 404 を返したもの。
     pub unavailable_ids: Vec<String>,
 }
 

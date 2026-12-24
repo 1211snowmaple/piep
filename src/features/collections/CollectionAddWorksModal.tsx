@@ -48,9 +48,8 @@ export function CollectionAddWorksModal({
   const [scope, setScope] = useState<Scope>("authors");
   const [query, setQuery] = useState("");
   const [debouncedQuery] = useDebouncedValue(query, 250);
-  // Keep the records, not only their ids. Search/scope changes replace the
-  // visible result page, but choices made on a previous page must still be
-  // present when the user confirms the add.
+  // id だけでなくレコードを持つ。検索語や範囲を変えると表示中の結果は入れ替わるが、
+  // 前のページで選んだものは、追加を確定するときにも残っている必要がある。
   const [selected, setSelected] = useState<Map<string, ShelfEntry>>(() => new Map());
 
   const memberKeys = useMemo(

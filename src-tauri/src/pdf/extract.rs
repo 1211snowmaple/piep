@@ -6,8 +6,8 @@ use pdfium_render::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
 
-// Compressed PDF size does not bound the expanded text or page count. These
-// limits apply before allocating per-character/per-page working storage.
+// 圧縮後の PDF の大きさでは、展開した本文やページ数の上限にならない。
+// これらの上限は、文字ごと・ページごとの作業領域を確保する前に掛ける。
 pub(super) const MAX_EXTRACT_PAGES: usize = 5_000;
 pub(super) const MAX_PAGE_CHARS: usize = 250_000;
 const MAX_DOCUMENT_CHARS: usize = 8_000_000;
@@ -295,8 +295,8 @@ fn runs_by_mcid(glyphs: &[Glyph]) -> HashMap<i32, String> {
     runs
 }
 
-// Depth alone does not bound a cyclic or highly branching structure tree.
-// Exhausted budgets discard the tagged result and use the bounded glyph path.
+// 深さだけでは、循環や枝の多い構造木を抑えられない。予算を使い切ったら
+// タグ付きの結果を捨て、上限のある字形の経路を使う。
 struct TaggedBudget {
     visits: usize,
     bytes: usize,

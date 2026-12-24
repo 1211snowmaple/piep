@@ -25,8 +25,8 @@ fn build_api_client(
     Client::builder()
         .connect_timeout(connect_timeout)
         .timeout(request_timeout)
-        // API endpoints are not expected to redirect. Refusing redirects
-        // guarantees a session header can never be replayed to a new URL.
+        // API の口はリダイレクトしない前提。リダイレクトを拒むことで、セッションの
+        // ヘッダーが新しい URL へ送り直されないことを保証する。
         .redirect(reqwest::redirect::Policy::none())
         .build()
 }
@@ -151,7 +151,7 @@ impl FanboxAPI {
 
     // --- エンドポイント実装 ---
 
-    /// A single lightweight permission check; never probe every inaccessible post.
+    /// 権限の軽い確認を1回だけする。読めない投稿を1件ずつ調べない。
     pub async fn supporting_fees(
         &self,
     ) -> Result<std::collections::HashMap<String, u64>, FanboxError> {
@@ -224,8 +224,8 @@ impl FanboxAPI {
         let url = request_url("post.paginateCreator", &[("creatorId", creator_id)]);
         let resp: FanboxResponse<serde_json::Value> = self.api_get(url.as_str()).await?;
 
-        // Current FANBOX responses wrap the URL array as `{ body: { pageUrls: [...] } }`.
-        // Older responses returned the array directly, so accept both deliberately.
+        // 今の FANBOX の応答は URL の配列を `{ body: { pageUrls: [...] } }` に包む。
+        // 以前の応答は配列を直接返していたので、意図して両方を受け付ける。
         if let Some(page_urls) = pagination_page_urls(&resp.body) {
             if page_urls.len() > 500 {
                 return Err(FanboxError::Other(
@@ -250,7 +250,7 @@ impl FanboxAPI {
                 return Ok(candidates);
             }
         } else if post_list_shape(&resp.body) {
-            // Some historical versions returned posts from paginateCreator itself.
+            // 以前の版には、paginateCreator 自体が投稿を返すものがあった。
             let (posts, _) = decode_post_list(resp.body)?;
             append_fanbox_posts(&mut candidates, &mut seen_ids, posts, stop_source_id);
             return Ok(candidates);
@@ -263,8 +263,8 @@ impl FanboxAPI {
             &[("creatorId", creator_id), ("limit", "100")],
         );
 
-        // Follow nextUrl as well. The previous one-shot fallback silently truncated
-        // creators with more than 100 posts when paginateCreator changed shape.
+        // nextUrl もたどる。以前の1回だけの代替取得は、paginateCreator の形が
+        // 変わった時に、投稿が100件を超える作者を黙って切り捨てていた。
         let mut next_url = Some(fallback_url.to_string());
         let mut seen_urls = std::collections::HashSet::new();
         let mut page_index = 0usize;

@@ -140,8 +140,8 @@ describe("WorkCard", () => {
   it("filters the library by a tag without opening the work", () => {
     renderCard({ work: { ...demoWorks[0], tags: ["創作", "青春", "短編", "恋愛", "雨", "図書室"] } });
 
-    // Every tag is rendered; how many stay visible is decided by measurement,
-    // which needs a real layout and so is exercised in the browser instead.
+    // タグはすべて描く。見えたままになる数は実測で決まり、本物のレイアウトが要るので
+    // ブラウザーで確かめる。
     expect(screen.getByText("図書室")).toBeInTheDocument();
     window.location.hash = "#/library";
     fireEvent.click(screen.getByText("雨"));
@@ -162,7 +162,7 @@ describe("WorkCard", () => {
     expect(screen.getByRole("button", { name: /雨上がりの図書室で：読む/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：お気に入りを解除" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：EPUBキューに追加" })).toBeInTheDocument();
-    // Watching is a toggle on the card, not a link to the update centre.
+    // 監視はカード上の切り替えで、更新の画面へのリンクではない。
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：更新監視をオフにする" })).toHaveAttribute("aria-pressed", "true");
   });
 

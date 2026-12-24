@@ -30,7 +30,7 @@ pub struct AssetEntry {
     pub file_size_bytes: i64,
 }
 
-/// A block in the local editor document.
+/// 手元の編集で扱う文書の1ブロック。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkBlock {

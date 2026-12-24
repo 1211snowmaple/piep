@@ -9,13 +9,12 @@ type WorkCoverData = Pick<ShelfEntry, "source" | "sourceId" | "title" | "authorN
   Partial<Pick<ShelfEntry, "coverUrl" | "personName" | "seriesTitle">>;
 
 /**
- * A work without a cover still has to be findable in a shelf of two thousand.
+ * 表紙のない作品も、2000 件の棚の中で見つけられるようにする。
  *
- * The tile is drawn from the two things every work has: its title, which is
- * what the eye actually reads, and its identity, which becomes a small
- * deterministic mark. The mark's shape comes from the work (so no two tiles
- * repeat) and its colour from the author (so one author's works sit together).
- * At thumbnail size the text is unreadable, so only the mark is drawn.
+ * タイルは、どの作品にもある 2 つから描く。目が実際に読むタイトルと、小さな決定的な
+ * 印になる識別子。印の形は作品から (同じタイルが繰り返さない)、色は作者から決まる
+ * (同じ作者の作品がまとまって見える)。サムネイルの大きさでは文字が読めないので、
+ * 印だけを描く。
  */
 export function WorkCover({ work, variant = "card", className }: { work: WorkCoverData; variant?: "compact" | "card" | "detail"; className?: string }) {
   const cover = work.coverUrl ?? null;
@@ -66,8 +65,7 @@ export function WorkCover({ work, variant = "card", className }: { work: WorkCov
           <span className="work-cover__sigil" aria-hidden>
             {sigil.cells.map((filled, index) => <i key={index} data-on={filled || undefined} />)}
           </span>
-          {/* The author is in the colour, not in a second line of text: the card
-              already prints the name right beside this tile. */}
+          {/* 作者は 2 行目の文字ではなく色で表す。名前はタイルのすぐ横に出ている。 */}
           {variant !== "compact" && (
             <span className="work-cover__caption">
               {work.seriesTitle && <Text className="work-cover__empty-series line-clamp-1">{work.seriesTitle}</Text>}

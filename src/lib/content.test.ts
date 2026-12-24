@@ -90,9 +90,8 @@ describe("document content helpers", () => {
   });
 
   it("keeps pixiv's own app links followable instead of stripping them", () => {
-    // pixiv writes its captions with these. No browser accepts the scheme, so
-    // the address used to be removed and the anchor kept - underlined blue text
-    // that did nothing at all when clicked.
+    // pixiv は説明文をこの形で書く。どのブラウザーもこの scheme を受け付けないので、
+    // 以前はアドレスが消えて anchor だけが残り、押しても何も起きない下線付きの青い文字になった。
     const html = prepareDocumentHtml('<a href="pixiv://novels/90000004">novel/90000004</a>', () => null, { inlineLinks: true });
     expect(html).toContain('href="https://www.pixiv.net/novel/show.php?id=90000004"');
     expect(html).toContain("novel/90000004");
@@ -105,12 +104,12 @@ describe("document content helpers", () => {
   });
 
   it("sets a caption as text rather than as a stack of cards", () => {
-    // A caption is mostly links - the series, the earlier part, the author's
-    // other accounts - and the cards were taller than the caption itself.
+    // 説明文の大半はリンク (シリーズ・前の話・作者のほかのアカウント) で、カードにすると
+    // 説明文自体より背が高くなった。
     const caption = '<a href="https://www.pixiv.net/novel/series/10848521">https://www.pixiv.net/novel/series/10848521</a>';
     expect(prepareDocumentHtml(caption, () => null, { inlineLinks: true })).not.toContain("novel-link-card");
     expect(prepareDocumentHtml(caption, () => null, { inlineLinks: true })).toContain("novel-inline-link");
-    // The body of a work still gets the card, which is what an embed looked like.
+    // 作品の本文は今もカードになる。埋め込みはこの形だった。
     expect(prepareDocumentHtml(caption, () => null)).toContain("novel-link-card");
   });
 });
@@ -119,8 +118,7 @@ describe("bare URLs while reading", () => {
   const read = (html: string) => prepareDocumentHtml(html, () => null, { linkifyBareUrls: true });
 
   it("leaves a written-out address as text unless reading", () => {
-    // Whether a URL is a link is the author's choice, and the detail screen
-    // shows the work as they wrote it.
+    // URL をリンクにするかは作者の選択で、詳細画面は作者が書いたとおりに見せる。
     const html = prepareDocumentHtml("<p>続きは https://example.com/next です</p>", () => null);
     expect(html).not.toContain("<a");
   });
@@ -169,8 +167,8 @@ describe("link card marks", () => {
   const read = (html: string) => prepareDocumentHtml(html, () => null, { linkifyBareUrls: true });
 
   it("uses each service's own mark, not a generic arrow", () => {
-    // pixiv links inside a work used to get the fallback arrow while the same
-    // link on an author page carried the pixiv mark.
+    // 作品内の pixiv のリンクは代替の矢印になり、作者ページの同じリンクには pixiv の印が
+    // 付いていた。
     const pixiv = read("<p>https://www.pixiv.net/novel/show.php?id=1</p>");
     expect(pixiv).toContain("brand-word-glyph--pixiv");
     expect(pixiv).toContain('data-provider="pixiv"');

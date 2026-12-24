@@ -258,8 +258,8 @@ export function startOperation(
     updatedAt: createdAt,
     finishedAt: null,
     canCancel: Boolean(options.onCancel),
-    // Keep the handler for a possible failure, but never offer a second run
-    // while the first one is still writing files.
+    // 失敗に備えて handler は残すが、最初の実行がファイルを書いている間は
+    // 2 回目を始められないようにする。
     canRetry: false,
     logs: [
       { id: id(), level: "info", message: "処理を開始しました", createdAt },
@@ -269,8 +269,8 @@ export function startOperation(
   pruneDetachedHandlers();
   if (options.onCancel) cancelHandlers.set(jobId, options.onCancel);
   if (options.onRetry) retryHandlers.set(jobId, options.onRetry);
-  // Persist the job before background progress starts. High-frequency updates
-  // below are batched, while terminal states are flushed synchronously.
+  // 背後で進み始める前に job を保存する。下の頻繁な更新はまとめて書き、
+  // 終了状態は同期的に書き出す。
   emit("immediate");
 
   const finish = (
@@ -381,8 +381,8 @@ export async function retryOperation(jobId: string): Promise<void> {
   if (job?.status !== "failed" || !job.canRetry) return;
   const handler = retryHandlers.get(jobId);
   if (!handler) return;
-  // A retry is a new execution with its own duration and logs. Keep the failed
-  // attempt immutable so diagnostics do not lose the original failure.
+  // 再試行は、別の所要時間とログを持つ新しい実行。診断で最初の失敗が失われないよう、
+  // 失敗した試行は変えずに残す。
   updateJob(
     jobId,
     (job) => ({
@@ -396,8 +396,8 @@ export async function retryOperation(jobId: string): Promise<void> {
   try {
     await handler();
   } catch (error) {
-    // A rejected start did not create a usable retry. Keep the original
-    // action available and let the caller show the failure to the user.
+    // 開始が拒まれた再試行は使える形になっていない。元の操作を残し、
+    // 呼び出し側に失敗を利用者へ示させる。
     retryHandlers.set(jobId, handler);
     updateJob(
       jobId,

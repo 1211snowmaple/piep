@@ -102,7 +102,7 @@ function readSavedPlace(): SavedPlace | null {
 }
 
 function writeSavedPlace(place: SavedPlace) {
-  try { window.localStorage.setItem(SAVED_PLACE_KEY, JSON.stringify(place)); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(SAVED_PLACE_KEY, JSON.stringify(place)); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 /**

@@ -8,12 +8,12 @@ default-run = "piep"
 
 [lib]
 name = "piep_lib"
-# piep is a Windows desktop application. The Tauri template also enables
-# staticlib/cdylib for Android and iOS entry points, but those extra artifacts
-# are neither loaded nor distributed here. On MSVC the unused cdylib makes
-# link.exe create an import library and print a normal status line to stdout;
-# rustc then reports that line as a `linker_messages` warning. Build only the
-# Rust library the desktop executable actually links.
+# piep は Windows のデスクトップアプリ。Tauri のひな形は Android と iOS の入口の
+# ために staticlib/cdylib も有効にするが、その追加の成果物はここでは読み込みも
+# 配布もしない。MSVC では使わない cdylib のせいで link.exe がインポートライブラリを
+# 作り、普通の状況の行を標準出力に出す。rustc はその行を `linker_messages` の警告
+# として報告する。デスクトップの実行ファイルが実際にリンクする Rust の
+# ライブラリだけを作る。
 crate-type = ["rlib"]
 
 [build-dependencies]

@@ -22,8 +22,8 @@ describe("page window", () => {
   });
 
   it("uses the width it is given rather than a fixed few", () => {
-    // A wide window showing the same three pages as a narrow one wastes the
-    // space and makes a long library tedious to move through.
+    // 広いウィンドウで狭いウィンドウと同じ 3 ページしか出さないと、場所が無駄になり、
+    // 大きなライブラリをたどるのが面倒になる。
     const narrow = pageWindow(20, 38, 5).filter((entry) => entry !== "gap");
     const wide = pageWindow(20, 38, 15).filter((entry) => entry !== "gap");
     expect(wide.length).toBeGreaterThan(narrow.length);
@@ -79,7 +79,7 @@ describe("page window", () => {
 
 describe("page size", () => {
   it("defaults to a page that fits on a screen", () => {
-    // Sixty rows a page meant scrolling through a page to reach its pager.
+    // 1 ページ 60 行では、ページ送りに届くまでにページをまるごとスクロールする必要があった。
     expect(DEFAULT_PAGE_SIZE).toBe(20);
     expect(PAGE_SIZE_OPTIONS).toContain(DEFAULT_PAGE_SIZE);
   });
@@ -107,8 +107,8 @@ describe("bounded numbered pages", () => {
 
 describe("paging mode", () => {
   it("keeps anyone left on the removed third mode on a working one", () => {
-    // "manual" was scrolling with the scrolling taken out; the button it left
-    // behind is still there in "auto", so there was nothing to keep.
+    // "manual" はスクロール読み込みから自動をなくしたもので、そこで残るボタンは "auto" にもある。
+    // 残す意味はなかった。
     window.localStorage.setItem("piep.paging-mode", JSON.stringify("manual"));
     const { result } = renderHook(() => usePagingMode("library-works"));
     expect(result.current[0]).toBe("auto");
@@ -170,9 +170,8 @@ describe("the pager itself", () => {
   }
 
   it("does not repeat the mode switch under the listing", () => {
-    // It already sits beside the count at the top of every listing. A second
-    // copy at the bottom is one more thing between the reader and the page
-    // numbers, and in scrolling mode the bottom is a moving target anyway.
+    // 件数はどの一覧でも上に出ている。下にもう 1 つ置くと、利用者とページ番号の間に
+    // 物が増えるだけで、スクロールのモードでは下端は動き続ける。
     renderPager("pages");
     expect(screen.queryByRole("radiogroup", { name: "一覧の読み込み方" })).toBeNull();
     expect(screen.getByRole("button", { name: "次へ" })).toBeInTheDocument();
@@ -182,9 +181,8 @@ describe("the pager itself", () => {
     const { container } = renderPager("auto");
     expect(screen.queryByRole("radiogroup", { name: "一覧の読み込み方" })).toBeNull();
     expect(screen.getByRole("button", { name: /さらに読み込む/ })).toBeInTheDocument();
-    // The element that decides when the next batch is fetched has to occupy
-    // area: a zero-sized one is not reliably reported as intersecting, and the
-    // listing would then simply stop loading as you scrolled.
+    // 次の分を読むかを決める要素には面積が必要。大きさ 0 の要素は交差していると
+    // 確実には通知されず、スクロールしても一覧の読み込みが止まってしまう。
     const sentinel = container.querySelector("[aria-hidden]") as HTMLElement | null;
     expect(sentinel?.style.height).toBe("1px");
     expect(sentinel?.style.width).toBe("100%");
@@ -248,9 +246,8 @@ describe("a listing that cannot say how long it is", () => {
   }
 
   it("still offers page numbers", () => {
-    // Authors and series are counted by a query nobody wants to run twice, so
-    // the total is unknown. Refusing numbers on that basis meant the preference
-    // was silently ignored on those two tabs, with nothing said about it.
+    // 作者とシリーズは、もう一度数えたくない問い合わせで作るので総数が分からない。
+    // それを理由に番号を出さないと、この 2 つのタブでは設定が黙って無視されていた。
     renderOpenEnded(true);
     expect(screen.getByRole("button", { name: "1ページ目" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /さらに読み込む/ })).toBeNull();
@@ -258,7 +255,7 @@ describe("a listing that cannot say how long it is", () => {
 
   it("lets the reader move on while there is more", () => {
     renderOpenEnded(true);
-    // Treating the current page as the last one stranded the reader on page one.
+    // 現在のページを最後のページとみなすと、利用者は 1 ページ目から進めなくなった。
     expect(screen.getByRole("button", { name: "次へ" })).toBeEnabled();
     expect(screen.getByText("1ページ目")).toBeInTheDocument();
   });

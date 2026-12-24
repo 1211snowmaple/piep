@@ -1,4 +1,4 @@
-// Prevents additional console window on Windows in release, DO NOT REMOVE!!
+// リリース版の Windows でコンソール窓が追加で開かないようにする。消さないこと!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn startup_error_message(error: &dyn std::fmt::Display) -> String {
@@ -17,9 +17,9 @@ fn report_startup_error(message: &str) {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect();
-    // SAFETY: both UTF-16 buffers are NUL-terminated and remain alive for the
-    // duration of this synchronous Win32 call. A null owner is intentional
-    // because the Tauri window does not exist when setup fails.
+    // SAFETY: 2つの UTF-16 の領域はどちらも NUL 終端で、この同期の Win32 呼び出しの
+    // 間は生きている。起動の準備に失敗した時点では Tauri の窓が無いので、
+    // 親は意図して null にする。
     unsafe {
         let _ = MessageBoxW(
             None,

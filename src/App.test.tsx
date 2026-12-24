@@ -55,7 +55,7 @@ describe("native close guard lifecycle", () => {
     const view = renderApp();
     await waitFor(() => expect(nativeWindow.onCloseRequested).toHaveBeenCalledTimes(2));
 
-    // The active registration may finish before the abandoned one.
+    // 放棄した登録より先に、いま有効な登録が終わることがある。
     await act(async () => second.resolve(unlistenSecond));
     await act(async () => first.resolve(unlistenFirst));
     expect(unlistenFirst).toHaveBeenCalledOnce();

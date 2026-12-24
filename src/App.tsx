@@ -93,8 +93,8 @@ function AppContent() {
     void loadAdvancedSettings();
   }, []);
   useEffect(() => {
-    // Only the next launch's window colour depends on this; failing to write it
-    // changes nothing on screen now.
+    // 影響を受けるのは次回起動時のウィンドウの色だけなので、書き込みに失敗しても
+    // いまの画面は何も変わらない。
     rememberWindowColorScheme(colorScheme).catch(() => undefined);
   }, [colorScheme]);
   useEffect(() => {
@@ -109,8 +109,8 @@ function AppContent() {
   useEffect(() => {
     let disposed = false;
     let dispose: (() => void) | undefined;
-    // Native registration can finish after cleanup, including an effect restart.
-    // Release that late listener too, so close confirmations cannot accumulate.
+    // ネイティブ側の登録は、後始末 (effect のやり直しを含む) より後に終わることがある。
+    // 遅れて届いた listener も解除して、閉じる前の確認が積み重ならないようにする。
     installCloseGuard(confirmDiscardOnClose).then((fn) => {
       if (disposed) fn();
       else dispose = fn;
@@ -123,10 +123,9 @@ function AppContent() {
   return (
     <WorkspaceProvider>
       <AppFrame>
-        {/* Keep one already-revealed Suspense boundary across routes. Route
-            errors still reset per pathname, while a transition that needs a
-            split bundle can retain the current screen instead of flashing the
-            fallback. */}
+        {/* 一度表示した Suspense の境界を、経路をまたいで使い続ける。経路のエラーは pathname ごとに
+            リセットされるが、分割した bundle を待つ遷移では、fallback を一瞬出さずに
+            いまの画面を残せる。 */}
         <Suspense fallback={<RouteFallback />}>
           <AppErrorBoundary key={pathname}><CurrentRoute /></AppErrorBoundary>
         </Suspense>

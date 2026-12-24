@@ -78,8 +78,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
-      # npm 12 treats dashed arguments after `npm run ... --` as npm config
-      # flags on Windows. Invoke the already-installed local binary directly.
+      # npm 12 は Windows で `npm run ... --` の後のダッシュ付き引数を npm の設定の
+      # 指定として扱う。入れてある手元の実行ファイルを直接呼ぶ。
       - run: npx --no-install tauri build --debug --no-bundle
       - shell: powershell
         run: |

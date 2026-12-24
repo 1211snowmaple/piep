@@ -145,8 +145,8 @@ export const demoFacets: FilterFacets = {
   tags: demoDashboard.topTags,
   authors: [
     ...demoDashboard.topAuthors.slice(0, 3),
-    // The filter search must prove that real creator names wrap instead of
-    // turning into indistinguishable ellipses beside the provider marks.
+    // 絞り込みの検索では、本物の作者名が取得元の印の横で、区別できない省略表示にならず
+    // 折り返すことを確かめる。
     { name: "架空の創作者＠制作中", count: 12, sources: ["pixiv"] },
     ...demoDashboard.topAuthors.slice(3),
   ],

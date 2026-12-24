@@ -28,8 +28,8 @@ applyStoredDensity();
 applyProviderBrandColors(document.documentElement);
 initializeIpc(isTauriRuntime());
 
-// The app's first queries need the library, so the startup screen in index.html
-// stays until it has opened. Rendering replaces that screen.
+// アプリの最初の問い合わせにはライブラリが要るので、開くまで index.html の起動画面を
+// 残す。描画がその画面を置き換える。
 waitForLibrary().then(() => {
   createRoot(container).render(
     <React.StrictMode>

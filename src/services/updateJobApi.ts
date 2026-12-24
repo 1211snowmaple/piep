@@ -22,11 +22,11 @@ export interface StartUpdateJobRequest {
   mode: UpdateJobMode;
   workIds?: WorkId[] | null;
   targetIds?: WatchId[] | null;
-  /** Put every work this job saves under update watching. */
+  /** この job が保存する作品をすべて更新監視に入れる。 */
   watchSaved?: boolean | null;
   /** 作者とシリーズの新作だけを見る軽い確認にする。改稿は見ない。 */
   newWorksOnly?: boolean | null;
-  /** Authors or series to check once, without adding them to the watch list. */
+  /** 監視の一覧に加えず、1 回だけ確認する作者やシリーズ。 */
   adhocTargets?:
     | {
         targetType: "author" | "series";
@@ -43,12 +43,12 @@ export interface UpdateJobSummary {
   scope: UpdateJobScope;
   mode: UpdateJobMode;
   newWorksOnly?: boolean;
-  /** Filled by the history list when one author, series, or work was checked. */
+  /** 作者・シリーズ・作品を 1 つ確認したときに、履歴の一覧が入れる。 */
   subjectLabel?: string | null;
   subjectSource?: string | null;
   totals: number;
   processed: number;
-  /** Separate local job stages; older snapshots may omit these fields. */
+  /** 手元の段階ごとの job の値。古い snapshot にはないことがある。 */
   checkTotal?: number;
   checkProcessed?: number;
   saveTotal?: number;
@@ -96,9 +96,9 @@ export interface UpdateJobCandidate {
     | "held"
     | "skipped"
     | "done";
-  /** Why this is a candidate: a work we lack, a sequel, or a rewrite of one we have. */
+  /** 候補になった理由。持っていない作品、続編、持っている作品の改稿。 */
   kind: "new" | "sequel" | "revision";
-  /** Set when the candidate failed; carries the classified reason. */
+  /** 候補が失敗したときに入る。分類した理由を持つ。 */
   error?: string | null;
 }
 
@@ -175,13 +175,13 @@ export interface UpdateJobItemState {
   sourceId: string | null;
   status: string;
   error: string | null;
-  /** Included in explicit item lists; omitted from small progress events. */
+  /** 明示の項目一覧には含み、小さな進み具合のイベントでは省く。 */
   itemType?: string | null;
   title?: string | null;
   workId?: string | null;
 }
 
-/** Small event emitted for one live job transition. Full pages stay on getUpdateJob. */
+/** job の 1 回の状態変化を知らせる小さなイベント。全ページは getUpdateJob から取る。 */
 export interface UpdateJobProgressDelta {
   summary: UpdateJobSummary;
   changedItem: UpdateJobItemState | null;
@@ -194,7 +194,7 @@ export async function listUpdateJobItemStatesCommand(
   return getIpc().invoke<UpdateJobItemState[]>("list_update_job_item_states", { jobId });
 }
 
-/** Only held rows, for the live results panel of a large running job. */
+/** 保留の行だけ。実行中の大きな job の、途中の結果のパネル向け。 */
 export async function listUpdateJobHeldItemStatesCommand(
   jobId: string,
 ): Promise<UpdateJobItemState[]> {
@@ -247,7 +247,7 @@ export interface PendingRevision {
   foundAt: string;
 }
 
-/** A provider revision fetched for comparison but not accepted into history. */
+/** 比較のために取得したが、履歴には受け入れていない取得元の版。 */
 export interface PendingRevisionPreview {
   metadata?: import("./workInspectionApi").RevisionMetadata;
   work: string;
@@ -268,7 +268,7 @@ export async function listPendingRevisionsCommand(): Promise<
   return getIpc().invoke<PendingRevision[]>("list_pending_revisions");
 }
 
-/** Fetch the pending provider body without creating a saved version. */
+/** 保存した版を作らず、保留中の取得元の本文を取る。 */
 export async function previewPendingRevisionCommand(
   work: string,
 ): Promise<PendingRevisionPreview> {

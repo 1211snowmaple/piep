@@ -3,7 +3,7 @@
   --motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Navigation stays in place while only its associated content changes. */
+/* ナビゲーションは動かさず、対応する内容だけが変わる。 */
 .motion-tabs { position: relative; }
 .motion-tabs[data-indicator-ready] .mantine-Tabs-tab[data-active] { border-bottom-color: transparent; }
 .motion-tabs__indicator {
@@ -19,8 +19,8 @@
      ―― カーソルを当てたとき ―― に、その背景が下線を塗り潰しうる。
      並び順に頼らず、明示的に上へ置く。 */
   z-index: 1;
-  /* No long tail. An underline that covers most of the distance quickly and
-     then creeps the last few pixels reads as the page correcting itself. */
+  /* 尾を長く引かない。大半を素早く進んで最後の数 px がじわじわ動く下線は、ページが
+     自分を直しているように見える。 */
   transition: transform var(--motion-duration) var(--motion-ease), width var(--motion-duration) var(--motion-ease);
 }
 
@@ -59,9 +59,8 @@
 @keyframes content-out { to { opacity: 0; } }
 @keyframes content-in { from { opacity: 0; } to { opacity: 1; } }
 
-/* A completed route arrives quietly; typing and background refreshes do not
-   replay this animation. The height is held from the start, so a load that
-   answers quickly resolves without ever flashing a "loading" notice. */
+/* 読み込み終えた経路は静かに現れる。入力や背後の再取得ではやり直さない。高さは最初から
+   保つので、速く返る読み込みは「読み込み中」を一瞬も出さずに終わる。 */
 .page { animation: content-in 160ms ease-out; }
 .async-loader { animation: content-in 120ms ease-out 140ms backwards; }
 

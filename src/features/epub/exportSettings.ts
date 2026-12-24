@@ -59,7 +59,7 @@ export interface EpubExportSettings {
   compression: EpubCompressionSettings;
 }
 
-/** Picks the template that claims each work's source, per work. */
+/** 作品ごとに、その取得元を受け持つひな形を選ぶ。 */
 export const AUTO_TEMPLATE = "__auto__";
 
 const defaultCompression: EpubCompressionSettings = {

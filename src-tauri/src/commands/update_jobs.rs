@@ -109,9 +109,9 @@ struct FanboxListingEntry {
     is_restricted: bool,
 }
 
-/// One full creator listing is shared by the saved works in a one-off author
-/// check. Missing entries are never treated as unchanged: a removed post still
-/// needs its own detail result so the local copy can be marked as preserved.
+/// 単発の作者の確認では、作者の全件の一覧1つを保存済みの作品で共有する。
+/// 一覧に無いことを変化なしとは扱わない。消された投稿にも、手元の写しを
+/// 保全済みと印すための個別の結果が要る。
 #[derive(Default)]
 struct FanboxUpdateIndex {
     attempted_authors: HashSet<String>,
@@ -655,7 +655,8 @@ fn candidate_matches_scope(
             return true;
         }
     }
-    // Old candidates may lack originSourceKey. Match real provider IDs, never names.
+    // 古い候補には originSourceKey が無いことがある。名前ではなく、取得元の
+    // 実際の ID で突き合わせる。
     let author = string_at(
         &payload,
         &[
@@ -693,8 +694,8 @@ fn build_initial_items(
             .map(|t| t.id)
             .collect::<HashSet<_>>()
     });
-    // A one-off check from an entity page specifies its target by provider key.
-    // Its scope names the kind, not every saved watch target of that kind.
+    // 作者やシリーズの画面からの単発の確認は、対象を取得元のキーで指定する。
+    // scope は種類を表すだけで、その種類の登録済みの監視対象全部ではない。
     let include_registered_targets =
         target_filter.is_some() || request.adhoc_targets.as_ref().is_none_or(Vec::is_empty);
     let eligible_targets: HashSet<(String, String, String)> = registered_targets
@@ -996,12 +997,11 @@ async fn emit_snapshot(host: &JobHost, state: &Arc<AppState>, job_id: &str) {
     }
 }
 
-/// Emit the small, per-transition form of progress.
+/// 遷移ごとの小さい形の進捗を送る。
 ///
-/// A full snapshot contains up to 200 candidates and 300 logs. Sending that
-/// after every item made a long save repeatedly serialize the same pages and
-/// starved the WebView animation thread. Full snapshots are still used for
-/// explicit loads and terminal/control transitions.
+/// 全体の状態は候補を最大200件、ログを最大300件持つ。項目ごとに送ると、長い
+/// 保存で同じページを何度も直列化し、WebView のアニメーションのスレッドが
+/// 詰まった。全体の状態は、明示の読み込みと終了・操作の遷移では今も使う。
 async fn emit_progress_delta(
     host: &JobHost,
     state: &Arc<AppState>,
@@ -1043,18 +1043,17 @@ fn spawn_update_job(host: JobHost, job_id: String, credentials: UpdateCredential
         .map(|mut jobs| jobs.insert(job_id.clone()))
         .unwrap_or(false);
     if !inserted {
-        // A paused worker can still be unwinding an in-flight request when the
-        // user resumes. Remember the newest credentials and hand them to a new
-        // worker after the old one reaches its safe boundary; silently dropping
-        // this request used to leave a queued job with no worker.
+        // 一時停止した worker が、再開した時にまだ途中の要求を片付けていることが
+        // ある。最新の認証情報を覚えておき、古い worker が安全な区切りに着いたら
+        // 新しい worker に渡す。黙って捨てると、待ちのジョブに worker が付かなかった。
         if let Ok(mut pending) = pending_restarts().lock() {
             pending.insert(job_id, credentials);
         }
         return;
     }
     tauri::async_runtime::spawn(async move {
-        // Keep cleanup outside the worker task so a panic cannot strand the ID
-        // in ACTIVE_UPDATE_JOBS forever.
+        // 後始末は worker のタスクの外に置く。panic で ID が ACTIVE_UPDATE_JOBS に
+        // ずっと残らないようにするため。
         let worker_host = host.clone();
         let worker_job_id = job_id.clone();
         let worker = tauri::async_runtime::spawn(async move {
@@ -1075,12 +1074,12 @@ fn spawn_update_job(host: JobHost, job_id: String, credentials: UpdateCredential
                 log::error!("更新ジョブ {job_id} の失敗をDBへ記録できません: {log_error}");
             }
             if has_pending_restart(&job_id) {
-                // The replacement worker owns the queued state. A panic or
-                // late failure from the retired worker must not overwrite it.
+                // 待ちの状態は交代の worker のもの。退いた worker の panic や遅れた失敗で
+                // 上書きしない。
                 emit_snapshot(&host, &state, &job_id).await;
             } else {
-                // A late network/database error must not resurrect a job after the
-                // user canceled it while an item was in flight.
+                // 項目の処理中に利用者が中止した後で、遅れた通信や DB のエラーが
+                // ジョブを生き返らせてはいけない。
                 match state.jobs().update_job_status_value(&job_id).as_deref() {
                     Ok("canceling") => {
                         if let Err(cancel_error) =
@@ -1122,11 +1121,11 @@ fn spawn_update_job(host: JobHost, job_id: String, credentials: UpdateCredential
 
 fn canceled_status_for(current: &str) -> Result<Option<&'static str>, String> {
     match current {
-        // These states have no worker that can observe a cancellation request.
+        // これらの状態には、中止の依頼に気付ける worker がいない。
         "paused" | "auth_required" | "failed" => Ok(Some("canceled")),
-        // A queued/running worker will acknowledge the request at its next safe
-        // boundary. Keeping "canceling" visible also tells the UI why it has
-        // not stopped in the middle of an HTTP or file operation.
+        // 待ち・実行中の worker は、次の安全な区切りで依頼を受け付ける。
+        // "canceling" を見せ続けることで、HTTP やファイルの操作の途中で止まって
+        // いない理由も画面に伝わる。
         "queued" | "running" | "canceling" => Ok(Some("canceling")),
         "completed" | "canceled" => Ok(None),
         other => Err(format!("更新ジョブをキャンセルできない状態です: {other}")),
@@ -1149,8 +1148,8 @@ async fn finish_update_job_cancellation(
     Ok(())
 }
 
-/// A network failure may return after the user has paused or canceled the job.
-/// Preserve that control decision instead of reviving the old worker's status.
+/// 利用者が一時停止や中止をした後で、通信の失敗が返ることがある。
+/// 古い worker の状態を生き返らせず、その操作の結果を保つ。
 async fn transition_running_worker_status(
     host: &JobHost,
     state: &Arc<AppState>,
@@ -1426,9 +1425,9 @@ async fn start_save_job_with_items(
     let state = Arc::clone(&host.state);
     let request = save_request(watch_saved);
     let job_id = make_job_id();
-    // Saving outlives the page that launched it. After navigating away and
-    // back, a fresh SavePage can submit the same candidates again while the
-    // first worker is still running. The check and insert must be atomic.
+    // 保存は始めた画面より長く続く。画面を離れて戻ると、新しい SavePage は
+    // 最初の worker が動いている間に同じ候補をもう一度送れる。確認と挿入は
+    // 不可分にする。
     let snapshot = state
         .jobs()
         .create_update_job_if_idle(&job_id, &request, &items)?;
@@ -1585,9 +1584,9 @@ pub async fn cancel_update_job(
         }
         Some(_) | None => {}
     }
-    // Never spawn a new worker to cancel a paused job. The old implementation
-    // did so without credentials; that worker first changed the job back to
-    // running and then commonly stopped at auth_required instead of canceled.
+    // 一時停止中のジョブを中止するために、新しい worker を起こさない。以前は
+    // 認証情報なしで起こしていて、その worker はまずジョブを実行中に戻し、
+    // たいてい canceled ではなく auth_required で止まった。
     emit_snapshot(&host, &state, &job_id).await;
     state.jobs().update_job_snapshot(&job_id)
 }
@@ -1824,7 +1823,7 @@ pub(super) fn incomplete_save_repair_items(
         .collect()
 }
 
-/// Rechecks an explicit selection after permissions change, without saving or watching.
+/// 権限が変わった後に、明示的に選んだものを確かめ直す。保存も監視もしない。
 #[tauri::command]
 pub async fn recheck_deferred_update_candidates(
     app: tauri::AppHandle,
@@ -2170,9 +2169,9 @@ pub async fn list_pending_revisions(
     .map_err(|error| format!("改稿の一覧を読み取れません: {error}"))?
 }
 
-/// A provider revision fetched only for comparison. It is deliberately not
-/// written to `downloads` or `download_versions`; opening a diff must not
-/// silently accept the revision as a new saved version.
+/// 比較のためだけに取得した取得元の版。`downloads` や `download_versions` には
+/// わざと書かない。差分を開くだけで、その版を新しい保存済みの版として
+/// 黙って受け入れてはいけない。
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingRevisionPreview {
@@ -2270,7 +2269,7 @@ async fn run_update_job(
             return Ok(());
         }
         "queued" | "running" => {}
-        // A stale scheduled task must not revive a paused or terminal job.
+        // 予約済みの古いタスクで、一時停止や終了したジョブを生き返らせない。
         _ => return Ok(()),
     }
     if !state.jobs().transition_update_job_status(
@@ -2321,8 +2320,8 @@ async fn run_update_job(
         .unwrap_or_else(crate::advanced_settings::consecutive_error_limit);
     let auto_skip = crate::advanced_settings::skip_unconfirmed_watch_items();
     let mut processed_since_trim: u32 = 0;
-    // The save page uses each changed-item event to update its individual
-    // rows. Preserve that behavior for explicit save jobs.
+    // 保存の画面は、変わった項目ごとのイベントで各行を更新する。明示の
+    // 保存のジョブではその動きを保つ。
     let throttle_fast_progress = state.jobs().update_job_mode_value(&job_id)? != "save";
     let mut last_progress_emit = Instant::now() - FAST_PROGRESS_INTERVAL;
 
@@ -2373,9 +2372,9 @@ async fn run_update_job(
             // まとめ保存だけでなく、更新監視が新作を自動保存した場合にも
             // 作者・シリーズの簡易情報が生まれる。保存済み項目がある全ジョブで
             // 未完了だけを仕上げる。
-            // A worker can be replaced after an app restart or a rate-limit pause.
-            // Rebuild the complete saved set from durable items so profiles saved
-            // by an earlier worker are not omitted.
+            // アプリの再起動や取得制限の休止をまたぐと worker が替わることがある。
+            // 先の worker が保存した分が漏れないよう、保存済みの全体は
+            // 残っている項目から組み直す。
             if snapshot.saved_count > 0 {
                 refresh_profiles_for_saved_works(&host, &state, &job_id, &credentials).await;
                 // プロフィール取得中に停止要求が来た場合、仕上げを完了扱いに
@@ -2430,11 +2429,11 @@ async fn run_update_job(
             break;
         };
 
-        // Claiming the row already changed its state and active label. Tell the
-        // save screen which single row became active without shipping all rows.
-        // Cached author listings can settle many works without a network
-        // request. Keep the title responsive without flooding the WebView and
-        // repeating the summary query twice for every local-only item.
+        // 行の確保で、状態と実行中の表示名は既に変わっている。全行を送らず、
+        // どの1行が動き出したかだけを保存の画面に伝える。
+        // キャッシュした作者の一覧があると、通信なしで多くの作品が片付くことがある。
+        // WebView を溢れさせず、手元だけで済む項目ごとに集計の問い合わせを2回
+        // 繰り返さずに、題の表示を追従させる。
         if !throttle_fast_progress || last_progress_emit.elapsed() >= FAST_PROGRESS_INTERVAL {
             emit_progress_delta(&host, &state, &job_id, Some(item.id)).await;
             last_progress_emit = Instant::now();
@@ -2534,8 +2533,8 @@ async fn run_update_job(
                 }
             }
             Ok(ItemOutcome::PartialSaved(saved, message)) => {
-                // The novel body is usable, but the candidate must remain
-                // discoverable because its referenced illustrations are absent.
+                // 小説の本文は使えるが、参照する挿絵が欠けているので、候補は見つかる
+                // まま残す。
                 let reason = format!("[一部保存] {message}");
                 let known = is_known_hold(&state, &item, &reason)?;
                 if item.item_type != "target" {
@@ -2595,9 +2594,8 @@ async fn run_update_job(
             }
             Err(error) => {
                 if restart_pending {
-                    // Resume already reset the in-flight row to queued. Leave
-                    // it there so the replacement worker can retry with the
-                    // newly supplied credentials.
+                    // 再開が処理中の行を既に待ちへ戻している。そのまま残し、交代の worker が
+                    // 新しく渡された認証情報でやり直せるようにする。
                     break;
                 }
                 let control_status = state.jobs().update_job_status_value(&job_id)?;
@@ -2843,8 +2841,8 @@ async fn run_update_job(
             finish_update_job_cancellation(&host, &state, &job_id).await?;
             break;
         }
-        // A cached author listing answered this item without touching the
-        // provider. Its successor need not wait for a request that never ran.
+        // キャッシュした作者の一覧で、取得元に触れずに片付いた。行っていない
+        // 要求のために次の項目を待たせなくてよい。
         if local_only {
             continue;
         }
@@ -3175,8 +3173,8 @@ fn too_many_consecutive_errors(consecutive_errors: u32, limit: u32) -> bool {
     consecutive_errors >= limit
 }
 
-/// Long rate-limit waits must not make pause/cancel feel ignored. Wake in short
-/// intervals and return to the worker loop as soon as a control request lands.
+/// 取得制限の長い待ちで、一時停止や中止が無視されているように感じさせない。
+/// 短い間隔で起き、操作の依頼が来たらすぐ worker のループに戻る。
 async fn wait_for_retry_or_control(
     state: &Arc<AppState>,
     job_id: &str,
@@ -3262,8 +3260,8 @@ async fn process_update_job_item(
     }
 }
 
-/// A removed or private source post does not invalidate the copy already saved
-/// in the library. Other fetch failures must keep their normal retry behavior.
+/// 取得元の投稿が消えたり非公開になったりしても、ライブラリに保存済みの
+/// 写しは有効なまま。他の取得の失敗は、普通の再試行の動きを保つ。
 fn unavailable_saved_fanbox_post(
     title: &str,
     error: crate::fanbox_api::error::FanboxError,
@@ -3592,8 +3590,8 @@ async fn process_target_item(
         };
         if recorded {
             found += 1;
-            // A long listing can yield hundreds of candidates. Publish small
-            // batches from the local DB without another provider request.
+            // 長い一覧からは何百もの候補が出ることがある。取得元への追加の要求なしに、
+            // 手元の DB から小分けにして知らせる。
             if found == 1 || found % 10 == 0 {
                 emit_progress_delta(host, state, job_id, None).await;
             }
@@ -4107,8 +4105,8 @@ mod tests {
             .candidates()
             .upsert_update_candidate(&candidate("a-requested".into(), "requested"))
             .unwrap();
-        // More recent, unrelated candidates used to consume the entire global
-        // 2,000-row allowance before the requested author's scope was applied.
+        // 無関係な新しい候補が、指定した作者の scope を掛ける前に、全体の
+        // 2,000行の枠を使い切っていた。
         for index in 0..2_001 {
             state
                 .candidates()

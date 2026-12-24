@@ -14,8 +14,8 @@ if ($template -notmatch '(?m)^!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED\s*$')
 $create = [regex]::Match($template, '(?ms)^Function CreateOrUpdateDesktopShortcut\r?\n.*?^FunctionEnd').Value
 $automatic = [regex]::Match($template, '(?ms)^  ; Silent/passive installs.*?(?=^  !ifmacrodef NSIS_HOOK_POSTINSTALL)').Value
 if (-not $create -or -not $automatic) { throw 'Could not extract the production shortcut code' }
-# The same NSIS instructions run here, but the desktop variable points at a new
-# workspace directory. No real desktop, app installation, or registry is changed.
+# 同じ NSIS の命令をここで動かすが、デスクトップの変数は作業場所の中の新しい
+# ディレクトリを指す。本物のデスクトップ・インストール済みのアプリ・レジストリは変えない。
 $create = $create.Replace('$DESKTOP', '$FixtureDesktop')
 $automatic = $automatic.Replace('$DESKTOP', '$FixtureDesktop')
 $makensis = Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe'

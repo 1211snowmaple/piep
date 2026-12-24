@@ -21,7 +21,7 @@ use crate::work_url::{
 };
 
 // ---------------------------------------------------------------------------
-// Thread communication structures
+// スレッド間のやり取りに使う構造体
 // ---------------------------------------------------------------------------
 
 // セッションを持つので Debug は付けない（`PixivConnection` と同じ理由）。
@@ -60,21 +60,21 @@ impl BrowserHistoryDirection {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BrowserHistoryDispatchKind {
-    /// The destination is already in this WebView's own session history. This
-    /// is the fast path and lets WebView2 use its back/forward cache.
+    /// 行き先はこの WebView 自身のセッション履歴にある。これが速い経路で、
+    /// WebView2 の back/forward キャッシュを使える。
     Native,
-    /// The destination predates this renderer (small <-> large handover). It
-    /// has to be restored from the workspace history.
+    /// 行き先はこの描画側より前のもの（小さい窓と大きい窓の引き継ぎ）。
+    /// 作業場の履歴から復元する必要がある。
     Shared,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BrowserHistoryObservation {
-    /// A settled top-level navigation. It is safe to extend this renderer's
-    /// trusted native range.
+    /// 落ち着いた最上位の遷移。この描画側の信頼できるネイティブの範囲を
+    /// 広げてよい。
     Finished,
-    /// A URL read by the watchdog. It may be pushState *or* replaceState, so it
-    /// is recorded for handover but is not assumed to be a native entry.
+    /// 見張りが読んだ URL。pushState かもしれないし replaceState かもしれないので、
+    /// 引き継ぎ用に記録するが、ネイティブの項目とはみなさない。
     Snapshot,
 }
 
@@ -104,11 +104,11 @@ enum BrowserHistoryAction {
     Shared(String),
 }
 
-/// The save browser changes its native WebView when it moves between the app
-/// and the large window. WebView navigation history belongs to that renderer,
-/// so keeping it there made the small -> large handover forget every page even
-/// though the reverse handover appeared to keep working. This small model is
-/// the browser workspace's history and therefore survives either renderer.
+/// 保存用ブラウザは、アプリ内と大きい窓を行き来する時にネイティブの
+/// WebView が替わる。WebView の遷移履歴はその描画側のものなので、そこに
+/// 持たせていると、逆向きの引き継ぎは動いて見えるのに、小さい窓から大きい
+/// 窓への引き継ぎで全ページを忘れた。この小さなモデルがブラウザ作業場の
+/// 履歴で、どちらの描画側が替わっても残る。
 #[derive(Default)]
 struct BrowserNavigationHistory {
     entries: Vec<String>,
@@ -142,11 +142,10 @@ impl BrowserNavigationHistory {
             return;
         };
         if pending.kind == BrowserHistoryDispatchKind::Native {
-            // `eval()` only confirms that the JavaScript was accepted. The
-            // physical traversal can still be cancelled or be a no-op when a
-            // page used replaceState/location.replace. Do not retry that same
-            // unverified native edge forever; the next press restores it from
-            // the shared history instead.
+            // `eval()` は JavaScript が受け付けられたことしか示さない。実際の移動は、
+            // ページが replaceState や location.replace を使っていると、取り消されたり
+            // 何も起きなかったりする。同じ未確認のネイティブの移動を繰り返さず、
+            // 次の操作は共有の履歴から復元する。
             if let Some(renderer) = &mut self.renderer {
                 if renderer.id == pending.renderer_id {
                     renderer.min_index = pending.from_index;
@@ -157,9 +156,8 @@ impl BrowserNavigationHistory {
     }
 
     fn attach_renderer(&mut self, renderer_id: BrowserRendererId, url: &Url) {
-        // A renderer can disappear while its traversal is in flight. Commit a
-        // traversal that already reached its expected destination; roll it
-        // back only when the replacement still shows the page being left.
+        // 移動の途中で描画側が消えることがある。期待した行き先に着いていた移動は
+        // 確定し、代わりの描画側がまだ離れる前のページを出している時だけ戻す。
         if let Some(pending) = self.pending.take() {
             self.index = Some(if url.as_str() == pending.expected_url {
                 pending.target_index
@@ -201,10 +199,9 @@ impl BrowserNavigationHistory {
                 .is_some_and(|current| current == url.as_str())
         }) {
             if observation == BrowserHistoryObservation::Finished {
-                // Reload and a second physical entry with the same URL are
-                // indistinguishable here. Keeping the older native range can
-                // make Back land on the same URL and leave pending forever, so
-                // retain only the point we can prove.
+                // ここでは再読み込みと、同じ URL を持つ2つ目の実項目を区別できない。
+                // 古いネイティブの範囲を残すと、戻るが同じ URL に着いて保留がずっと
+                // 残ることがあるので、確かめられる地点だけを残す。
                 if let Some(renderer) = &mut self.renderer {
                     renderer.min_index = index;
                     renderer.max_index = index;
@@ -231,8 +228,8 @@ impl BrowserNavigationHistory {
                     ..renderer
                 }
             } else {
-                // A watchdog URL can be replaceState, for which WebView2 has no
-                // preceding native entry. Keep only the current point trusted.
+                // 見張りが読んだ URL は replaceState かもしれず、その場合 WebView2 に前の
+                // ネイティブの項目は無い。今の地点だけを信頼する。
                 BrowserRendererHistory {
                     id: renderer.id,
                     min_index: next_index,
@@ -264,9 +261,8 @@ impl BrowserNavigationHistory {
             .renderer
             .is_some_and(|renderer| renderer.id == renderer_id)
         {
-            // A closing renderer can report its final load after the other
-            // surface has taken ownership. Never let that stale callback alter
-            // the shared cursor.
+            // 閉じていく描画側が、もう一方が引き継いだ後に最後の読み込みを報告する
+            // ことがある。古いコールバックに共有の位置を変えさせない。
             return;
         }
 
@@ -275,9 +271,9 @@ impl BrowserNavigationHistory {
                 return;
             }
 
-            // A watchdog can race the dispatch and still see the page we are
-            // leaving. Likewise a late Finished event from that page must not
-            // turn the optimistic Back into a new forward entry.
+            // 見張りは指示の送出と競合して、まだ離れる前のページを見ることがある。
+            // 同じくそのページの遅れた Finished で、先に動かした「戻る」を新しい
+            // 前向きの項目にしない。
             if url.as_str() == pending.from_url && pending.expected_url != pending.from_url {
                 return;
             }
@@ -285,8 +281,8 @@ impl BrowserNavigationHistory {
             let target_index = pending.target_index;
             let kind = pending.kind;
             if let Some(entry) = self.entries.get_mut(target_index) {
-                // Redirects/canonicalisation settle the traversed slot. They are
-                // not an organic visit and must not truncate or append history.
+                // リダイレクトや正規化は、移動先の枠を確定させるだけ。利用者の訪問では
+                // ないので、履歴を切り詰めたり足したりしない。
                 if entry != url.as_str() {
                     *entry = url.to_string();
                 }
@@ -294,9 +290,8 @@ impl BrowserNavigationHistory {
             self.index = Some(target_index);
             self.pending = None;
             if kind == BrowserHistoryDispatchKind::Shared {
-                // location.replace keeps physical forward entries from the old
-                // native range. They no longer line up with the logical range,
-                // so only this point remains trustworthy.
+                // location.replace は古いネイティブ範囲の先の実項目を残す。それらは論理上の
+                // 範囲と並びが合わないので、信頼できるのはこの地点だけ。
                 self.renderer = Some(BrowserRendererHistory {
                     id: renderer_id,
                     min_index: target_index,
@@ -332,9 +327,9 @@ impl BrowserNavigationHistory {
             return BrowserHistoryAction::None;
         }
 
-        // This read also settles a fast same-document traversal before a
-        // second keypress. If the first action has not moved yet, observe()
-        // deliberately leaves it pending and this input becomes Busy.
+        // この読み取りで、速い同一文書内の移動も次の打鍵の前に確定する。最初の
+        // 操作でまだ動いていなければ、observe() はわざと保留のままにし、今回の
+        // 入力は Busy になる。
         self.observe(
             renderer_id,
             current_url,
@@ -349,9 +344,8 @@ impl BrowserNavigationHistory {
             return BrowserHistoryAction::None;
         };
         let Some(target_index) = direction.target(index, self.entries.len()) else {
-            // A shared-history boundary is a hard boundary. Falling through to
-            // WebView2 here would revisit synthetic entries and create an
-            // endless A -> B -> A loop.
+            // 共有の履歴の端は、そこで打ち止め。ここで WebView2 に任せると、
+            // 作り物の項目をたどって A -> B -> A の繰り返しが終わらなくなる。
             return BrowserHistoryAction::None;
         };
         let Some(target) = self.entries.get(target_index).cloned() else {
@@ -378,8 +372,8 @@ impl BrowserNavigationHistory {
             kind,
             started_at: now,
         });
-        // Move optimistically so every observer sees one coherent cursor. A
-        // synchronous dispatch failure restores from_index exactly.
+        // どこから見ても位置が一つになるよう、先に動かしておく。指示の送出が
+        // その場で失敗したら from_index をそのまま戻す。
         self.index = Some(target_index);
         if native {
             BrowserHistoryAction::Native
@@ -496,9 +490,8 @@ fn ensure_browser_renderer(
     let mut registry = BROWSER_NAVIGATION.lock();
     let registration = registry.renderers.get(label)?.clone();
     if registration.source != source {
-        // A renderer's callbacks permanently capture its creation id/source.
-        // Minting a replacement registration for the same physical WebView
-        // would leave it with no callback capable of settling its traversals.
+        // 描画側のコールバックは、作られた時の id と source をずっと持つ。
+        // 同じ WebView に登録を作り直すと、移動を確定できるコールバックが無くなる。
         return None;
     }
 
@@ -563,9 +556,9 @@ fn perform_browser_history_action(
     direction: BrowserHistoryDirection,
     current_url: Option<Url>,
 ) -> Result<(), String> {
-    // SPA navigation does not necessarily raise a native page-load callback.
-    // Capture the URL at the instant Back/Forward is pressed so a quick
-    // handover cannot skip the page currently on screen.
+    // SPA の遷移ではネイティブのページ読み込みのコールバックが来ないことがある。
+    // 戻る・進むを押した瞬間の URL を取り、素早い引き継ぎで今表示している
+    // ページを飛ばさないようにする。
     let current_url = current_url
         .map(Ok)
         .unwrap_or_else(|| webview.url().map_err(|error| error.to_string()))?;
@@ -589,10 +582,9 @@ fn perform_browser_history_action(
             BrowserHistoryDirection::Forward => "history.forward()",
         }),
         BrowserHistoryAction::Shared(target) => {
-            // A normal navigate() appends the Back target after the current
-            // page in WebView2's physical stack. At the shared boundary its own
-            // Back would then bounce forward forever. replace() moves the one
-            // handover slot without growing that synthetic stack.
+            // 普通の navigate() は、戻り先を WebView2 の実スタックの今のページの後ろに
+            // 足す。共有の履歴の端では、WebView2 自身の「戻る」がずっと先へ跳ね返る。
+            // replace() なら、作り物のスタックを増やさず引き継ぎの1枠を動かせる。
             let target = serde_json::to_string(&target).map_err(|error| error.to_string())?;
             webview.eval(format!("window.location.replace({target})"))
         }
@@ -740,16 +732,16 @@ fn emit_browser_accelerator(
     }
 }
 
-/// Runs in remote WebViews without exposing Tauri IPC to those origins. The
-/// custom-scheme navigation is cancelled by Rust and converted into a narrow,
-/// typed event for the trusted main window.
+/// Tauri の IPC を外の origin に見せずに、遠隔の WebView で動かす。
+/// 独自スキームへの遷移は Rust が取り消し、信頼できるメインの窓へ向けた
+/// 型の決まった狭いイベントに変える。
 const BROWSER_ACCELERATOR_SCRIPT: &str = r#"
     (function() {
         let lastHostAction = '';
         let lastHostActionAt = 0;
         const requestHostAction = (action) => {
-            // Some pointing devices report more than one DOM event for a
-            // single thumb-button press. Never traverse twice for one press.
+            // 親指ボタンを一度押しただけで DOM の event を複数出す機器がある。
+            // 一度の押下で二回は移動しない。
             const now = performance.now();
             if (action === lastHostAction && now - lastHostActionAt < 250) return;
             lastHostAction = action;
@@ -775,9 +767,8 @@ const BROWSER_ACCELERATOR_SCRIPT: &str = r#"
                 event.preventDefault(); event.stopImmediatePropagation(); requestHostAction('close');
             }
         }, true);
-        // The standalone window has no browser chrome, so mouse thumb buttons
-        // are its visible/physical Back and Forward controls. Route them to
-        // the history shared with the in-app WebView.
+        // 独立した窓にはブラウザの操作列が無いので、マウスの親指ボタンが
+        // 「戻る」「進む」になる。アプリ内の WebView と共有する履歴へ送る。
         window.addEventListener('mousedown', (event) => {
             if (event.button !== 3 && event.button !== 4) return;
             event.preventDefault(); event.stopImmediatePropagation();
@@ -817,8 +808,8 @@ fn perform_native_browser_action(
     renderer_id: BrowserRendererId,
     action: NativeBrowserAction,
 ) {
-    // Deferred work can outlive the WebView that scheduled it. A reused label
-    // must never let an old Back/Close action touch the replacement renderer.
+    // 後回しにした処理は、予約した WebView より長く残ることがある。使い回した
+    // ラベルで、古い戻る・閉じるが入れ替わった描画側に触れないようにする。
     if !browser_renderer_owns_history(label, source, renderer_id) {
         return;
     }
@@ -880,12 +871,12 @@ fn perform_native_browser_action(
     }
 }
 
-/// WebView2 blocks outgoing COM calls until an `AcceleratorKeyPressed`
-/// callback returns. Reading the URL or navigating inside that callback fails
-/// with `RPC_E_CANTCALLOUT_ININPUTSYNCCALL`, which made Back in the large
-/// window appear inert. `run_on_main_thread` is deliberately called from the
-/// blocking pool: Tauri executes it inline when its caller is already the UI
-/// thread, which would still be inside the forbidden WebView2 callback.
+/// WebView2 は `AcceleratorKeyPressed` のコールバックが返るまで、外向きの
+/// COM 呼び出しを止める。その中で URL を読んだり遷移したりすると
+/// `RPC_E_CANTCALLOUT_ININPUTSYNCCALL` で失敗し、大きい窓の「戻る」が効かない
+/// ように見えた。`run_on_main_thread` はわざと blocking のプールから呼ぶ。
+/// 呼び出し元が UI スレッドだと Tauri はその場で実行するので、禁じられた
+/// WebView2 のコールバックの中のままになる。
 fn queue_native_browser_action(
     app: &AppHandle,
     label: String,
@@ -1019,7 +1010,7 @@ fn validate_user_agent(user_agent: Option<String>) -> Result<Option<String>, Str
 }
 
 // ---------------------------------------------------------------------------
-// Pixiv OAuth Login (separate window)
+// pixiv の OAuth ログイン（別の窓）
 // ---------------------------------------------------------------------------
 
 /// WebView2 が持っている Cookie を、送れる1行にする。
@@ -1183,7 +1174,7 @@ pub async fn open_pixiv_login(app: AppHandle) -> Result<PixivConnection, String>
 }
 
 // ---------------------------------------------------------------------------
-// FANBOX Login (separate window)
+// FANBOX のログイン（別の窓）
 // ---------------------------------------------------------------------------
 
 pub async fn open_fanbox_login(app: AppHandle) -> Result<(String, FanboxUser, String), String> {
@@ -1240,7 +1231,7 @@ pub async fn open_fanbox_login(app: AppHandle) -> Result<(String, FanboxUser, St
                             window.location.href = 'fanbox-auth://callback?session=' + encodeURIComponent(sessid) + '&ua=' + encodeURIComponent(ua);
                         }
                     } catch (e) {
-                        // Not logged in yet
+                        // まだログインしていない
                     }
                 }, 2000);
             }
@@ -1306,9 +1297,8 @@ pub async fn open_fanbox_login(app: AppHandle) -> Result<(String, FanboxUser, St
         let fanbox_url: Url = "https://www.fanbox.cc/"
             .parse()
             .map_err(|e| format!("Failed to parse FANBOX base URL: {}", e))?;
-        // Close the native window even when cookie extraction fails. Leaving it
-        // alive retains the WebView2 profile and makes the next login race the
-        // stale window label.
+        // Cookie の取り出しに失敗してもネイティブの窓は閉じる。残すと WebView2 の
+        // プロファイルを掴んだままになり、次のログインが古い窓のラベルと競合する。
         let cookies_result = window_clone.cookies_for_url(fanbox_url);
         let close_result = window_clone.close();
         let cookies = cookies_result.map_err(|e| format!("Failed to get cookies: {e}"))?;
@@ -1337,7 +1327,7 @@ pub async fn open_fanbox_login(app: AppHandle) -> Result<(String, FanboxUser, St
 }
 
 // ---------------------------------------------------------------------------
-// Embedded browser (child webview inside main window)
+// 内蔵ブラウザ（メインの窓の中の子 WebView）
 // ---------------------------------------------------------------------------
 
 use tauri::{LogicalPosition, LogicalSize};
@@ -1364,8 +1354,8 @@ pub fn open_child_webview(
     height: f64,
     user_agent: Option<String>,
 ) -> Result<(), String> {
-    // Initial layout and ResizeObserver can request the child WebView at the
-    // same time. Serialize creation so both requests cannot add the same label.
+    // 最初の配置と ResizeObserver が同時に子 WebView を求めることがある。
+    // 作成を直列にし、両方が同じラベルを足せないようにする。
     let _open_guard = EMBEDDED_BROWSER_OPEN_LOCK.lock();
     validate_webview_bounds(x, y, width, height)?;
     let url_parsed = parse_browser_url(&url)?;
@@ -1390,8 +1380,8 @@ pub fn open_child_webview(
             return Ok(());
         }
 
-        // Callback closures permanently capture their renderer/source. A
-        // missing or mismatched registration cannot be repaired in place.
+        // コールバックのクロージャは描画側と source をずっと持つ。登録が無いか
+        // 食い違っていれば、その場では直せない。
         let stale_renderer = browser_renderer("embedded_browser");
         existing.close().map_err(|e| e.to_string())?;
         if let Some(stale_renderer) = stale_renderer {
@@ -1481,8 +1471,8 @@ pub fn open_child_webview(
                         _ => None,
                     };
                     if let Some(native_action) = native_action {
-                        // Like the accelerator callback, this is a WebView2
-                        // callback. Let it return before touching the WebView.
+                        // アクセラレーターのコールバックと同じく、これも WebView2 の
+                        // コールバック。WebView に触れる前に一度返させる。
                         queue_native_browser_action(
                             &navigation_app,
                             "embedded_browser".to_string(),
@@ -1502,7 +1492,7 @@ pub fn open_child_webview(
                         let _ = webview.navigate(url);
                     }
                 }
-                // Never let a remote origin create an unmanaged native window.
+                // 外の origin に、管理の外のネイティブの窓を作らせない。
                 tauri::webview::NewWindowResponse::Deny
             })
             .on_page_load(move |_webview, payload| {
@@ -1512,9 +1502,8 @@ pub fn open_child_webview(
                         let _ = main_window_clone.emit("url-changed", payload.url().to_string());
                     }
                     tauri::webview::PageLoadEvent::Finished => {
-                        // Redirect hops are not pages the user visited. Record
-                        // the settled destination, while still reporting both
-                        // phases to the address bar as before.
+                        // リダイレクトの途中は利用者が訪れたページではない。記録するのは落ち着いた
+                        // 行き先で、アドレス欄には今までどおり両方の段階を知らせる。
                         observe_browser_navigation(
                             &page_load_source,
                             renderer_id,
@@ -1556,7 +1545,7 @@ pub fn open_child_webview(
 }
 
 // ---------------------------------------------------------------------------
-// Standalone save browser window
+// 独立した窓の保存用ブラウザ
 // ---------------------------------------------------------------------------
 
 fn standalone_window_details(source: &str) -> Result<(&'static str, &'static str), String> {
@@ -1585,9 +1574,9 @@ fn standalone_window_size(app: &AppHandle) -> (f64, f64) {
         .unwrap_or((1360.0, 900.0))
 }
 
-/// Opens one large browser window per provider. Repeated requests reuse and
-/// focus that window instead of racing duplicate WebView2 profiles/windows.
-/// The return value is true when an existing window was reused.
+/// 取得元ごとに大きいブラウザの窓を1つ開く。繰り返し頼まれたら、WebView2 の
+/// プロファイルや窓を重ねて作り合わず、その窓を使い回して前に出す。
+/// 戻り値は、既にある窓を使い回した時に true。
 pub fn open_standalone_webview(
     app: AppHandle,
     url: String,
@@ -1692,16 +1681,15 @@ pub fn open_standalone_webview(
     }
     let window = builder.build().map_err(|e| e.to_string())?;
     register_browser_renderer(window_label, &source, renderer_id, &initial_url);
-    // The save workspace hands its browser pane over to this window while it is
-    // open, so it has to be told when the window goes away or the pane would
-    // stay disabled with nothing driving it.
+    // 保存の作業場は、この窓が開いている間ブラウザの欄をここへ渡している。
+    // 窓が無くなったことを知らせないと、欄は何にも動かされないまま無効で残る。
     let closed_app = app.clone();
     let closed_source = source.clone();
     let closed_label = window_label.to_string();
     window.on_window_event(move |event| {
-        // The title-bar path still has a live WebView, so capture its final SPA
-        // URL before detaching. Destroyed is a fallback for window-manager
-        // teardown; unregistering once also prevents duplicate close events.
+        // タイトルバーから閉じる経路ではまだ WebView が生きているので、切り離す前に
+        // SPA の最後の URL を取る。Destroyed はウィンドウマネージャー側で壊された
+        // 時の控え。登録の解除を一度にすることで、閉じるイベントの重複も防ぐ。
         if matches!(
             event,
             tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
@@ -1743,9 +1731,9 @@ pub fn open_standalone_webview(
         source,
         renderer_id,
     )?;
-    // Centering and sizing use logical units; WebView2/Tauri translate them at
-    // the target monitor's DPI. Focus after construction avoids a z-order race
-    // with the main window when the command was launched from the child view.
+    // 中央寄せと大きさは論理単位で指定し、移す先のモニターの DPI で
+    // WebView2・Tauri が変換する。作った後で focus することで、子のビューから
+    // コマンドを呼んだ時にメインの窓と重なり順を競わないようにする。
     window.set_focus().map_err(|e| e.to_string())?;
     Ok(false)
 }
@@ -1759,8 +1747,8 @@ pub fn close_standalone_webview(app: AppHandle, source: String) -> Result<bool, 
     Ok(true)
 }
 
-/// Lets the save workspace recover its handed-over state after being remounted
-/// while the large window is still open.
+/// 大きい窓が開いたまま保存の作業場が作り直された時に、引き継いだ状態を
+/// 取り戻せるようにする。
 pub fn standalone_webview_url(app: AppHandle, source: String) -> Result<Option<String>, String> {
     let (window_label, _) = standalone_window_details(&source)?;
     let Some(window) = app.get_webview_window(window_label) else {
@@ -2642,7 +2630,7 @@ mod tests {
         let large_renderer = 2;
         let mut history = three_page_history(small_renderer);
 
-        // Pages visited by one renderer retain the fast native Back path.
+        // 1つの描画側が訪れたページは、速いネイティブの「戻る」のまま。
         assert_eq!(
             history.begin(
                 small_renderer,
@@ -2657,8 +2645,8 @@ mod tests {
             BrowserHistoryObservation::Finished,
         );
 
-        // Return to the last page, then hand it to a brand-new renderer. The
-        // duplicate handover URL is not appended, but older entries are shared.
+        // 最後のページに戻してから、真新しい描画側へ引き継ぐ。引き継ぎで重なる
+        // URL は足さず、古い項目は共有される。
         assert_eq!(
             history.begin(
                 small_renderer,
@@ -2700,8 +2688,8 @@ mod tests {
         ));
         history.observe(2, &history_url(1), BrowserHistoryObservation::Finished);
 
-        // This must be a hard no-op. Falling through to native history here
-        // was the source of the endless first <-> second page loop.
+        // ここは何もしてはいけない。ネイティブの履歴に任せたことが、1ページ目と
+        // 2ページ目を際限なく往復する原因だった。
         let settled_entries = history.entries.clone();
         for _ in 0..5 {
             assert_eq!(
@@ -2728,8 +2716,8 @@ mod tests {
             BrowserHistoryAction::Shared(_)
         ));
 
-        // A poll before WebView2 moves still sees the page being left. It must
-        // neither settle the traversal nor create a fresh entry.
+        // WebView2 が動く前のポーリングは、まだ離れる前のページを見る。移動を
+        // 確定しても、新しい項目を作ってもいけない。
         history.observe(2, &history_url(3), BrowserHistoryObservation::Snapshot);
         assert_eq!(
             history.begin(2, BrowserHistoryDirection::Back, &history_url(3)),
@@ -2805,8 +2793,8 @@ mod tests {
         let spa_url = history_url(4);
         history.observe(1, &spa_url, BrowserHistoryObservation::Snapshot);
 
-        // A URL discovered by polling could have come from replaceState. It is
-        // transferable, but native Back is not assumed to exist for it.
+        // ポーリングで見つけた URL は replaceState 由来かもしれない。引き継げるが、
+        // ネイティブの「戻る」があるとはみなさない。
         assert_eq!(
             history.begin(1, BrowserHistoryDirection::Back, &spa_url),
             BrowserHistoryAction::Shared(history_url(3).to_string())
@@ -2882,7 +2870,7 @@ mod tests {
         let mut history = BrowserNavigationHistory::default();
         history.attach_renderer(1, &history_url(1));
         history.observe(1, &history_url(2), BrowserHistoryObservation::Finished);
-        // A reload or a second physical entry can finish at the same address.
+        // 再読み込みや2つ目の実項目も、同じアドレスで完了することがある。
         history.observe(1, &history_url(2), BrowserHistoryObservation::Finished);
 
         assert_eq!(

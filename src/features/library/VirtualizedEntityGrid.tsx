@@ -6,7 +6,7 @@ interface VirtualizedEntityGridProps {
   items: EntityFacet[];
   kind: "person" | "series";
   selectionMode?: boolean;
-  /** Keys of the selected entities, as `source:sourceKey`. */
+  /** 選んだ entity のキー。`source:sourceKey` の形。 */
   selected?: Set<string>;
   onSelect?: (entity: EntityFacet, selected: boolean) => void;
   /** 追いかけているかどうか。一覧を開くとき1回読んだ結果を渡す。 */
@@ -16,7 +16,7 @@ interface VirtualizedEntityGridProps {
   watchHint?: string;
 }
 
-/** One entity's identity across a list. Facets have no row id of their own. */
+/** 一覧をまたぐ 1 つの entity の識別子。facet には行の id がない。 */
 export function entityKey(entity: { source: string; sourceKey: string }): string {
   return `${entity.source}:${entity.sourceKey}`;
 }
@@ -29,7 +29,7 @@ export function entityGridColumnCount(width: number): number {
   return Math.max(1, Math.floor((Math.max(0, width) + GRID_GAP) / (MIN_COLUMN_WIDTH + GRID_GAP)));
 }
 
-/** Keep only entity rows close to AppFrame's scroll viewport in the DOM. */
+/** AppFrame のスクロール領域の近くにある entity の行だけを DOM に置く。 */
 export function VirtualizedEntityGrid({ items, kind, selectionMode = false, selected, onSelect, watchState, onToggleWatch, watchHint }: VirtualizedEntityGridProps) {
   const { listRef: gridRef, scrollElement, width, columns, scrollMargin, virtualizer } = useVirtualRows({
     widthKey: "entity",

@@ -1,4 +1,4 @@
-//! On-demand inspection of one work; list screens never read its JSON or image bytes.
+//! 1作品を求められた時に調べる。一覧の画面はその JSON や画像のバイト列を読まない。
 use crate::downloader::asset_downloader::{asset_source_identity, extract_download_targets};
 use crate::models::AssetEntry;
 use piep_reader_render::image_reference::image_references;

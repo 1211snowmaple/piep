@@ -82,7 +82,7 @@ export function useBookmarks(workId: number | string, version: number | null = n
 
   useEffect(() => {
     refresh();
-    // Keeps every reader instance (and a second window) in step.
+    // すべての読書画面 (2 つ目のウィンドウも) を揃える。
     window.addEventListener(CHANGED_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {

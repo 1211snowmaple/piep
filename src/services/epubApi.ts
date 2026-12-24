@@ -23,11 +23,11 @@ export function cancelEpubExport(operationId: string): Promise<void> {
   return getIpc().invoke<void>("cancel_epub_export", { operationId });
 }
 
-/** `skipMissing` lets a collection with deleted works still be exported, with
- *  those works left out, rather than the export refusing outright.
+/** `skipMissing` を使うと、削除された作品のあるコレクションも、出力を断らずに
+ * その作品を除いて書き出せる。
  *
- *  画像最適化と組み方も受け取る。渡す口が塞がっていたころは、シリーズを
- *  まとめた**いちばん大きな本だけ**が無圧縮・横書きで出ていた。 */
+ * 画像最適化と組み方も受け取る。渡す口が塞がっていたころは、シリーズを
+ * まとめた**いちばん大きな本だけ**が無圧縮・横書きで出ていた。 */
 export function exportCollectionEpub(
   collectionId: string,
   templateName: string,
@@ -61,7 +61,7 @@ export function saveTemplateFile(templateName: string, filename: string, content
   return getIpc().invoke<void>("save_template_file", { templateName, filename, content });
 }
 
-/** Returns the restored contents so the editor can show them without a reload. */
+/** 再読み込みせず編集画面に出せるよう、復元した内容を返す。 */
 export function resetTemplateFile(templateName: string, filename: string): Promise<string> {
   return getIpc().invoke<string>("reset_template_file", { templateName, filename });
 }

@@ -372,9 +372,8 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
         </>
       ) : (
         <>
-          {/* Given a size on purpose: a zero-area element is not reliably
-              reported as intersecting, and this one decides when the next
-              batch is fetched. */}
+          {/* わざと大きさを持たせる。面積 0 の要素は交差していると確実には通知されず、
+              次の分を読むかはこの要素で決まる。 */}
           <div ref={sentinelRef} aria-hidden style={{ width: "100%", height: 1 }} />
           <Button
             variant="default"

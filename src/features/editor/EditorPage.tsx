@@ -276,8 +276,8 @@ export default function EditorPage() {
     window.addEventListener("beforeunload", guard);
     return () => window.removeEventListener("beforeunload", guard);
   }, [dirty]);
-  // `beforeunload` never fires when the desktop window is closed, so the same
-  // state is registered with the native close guard as well.
+  // デスクトップのウィンドウを閉じても `beforeunload` は起きないので、同じ状態を
+  // ネイティブの閉じる前の guard にも登録する。
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => registerUnsavedGuard(() => dirtyRef.current), []);
@@ -690,9 +690,8 @@ export default function EditorPage() {
   const virtualItems = editorVirtualizer.getVirtualItems();
   const renderedEditorItems = virtualItems.length ? virtualItems : blocks.slice(0, 8).map((block, index) => ({ index, key: block.clientId, start: blocks.slice(0, index).reduce((sum, item) => sum + estimateEditorBlockSize(item.blockType), 0) }));
   const virtualHeight = editorVirtualizer.getTotalSize() || blocks.reduce((sum, block) => sum + estimateEditorBlockSize(block.blockType), 0);
-  // Returns to the detail screen the editor was opened from rather than
-  // pushing a second copy of it, which left the header's back button pointing
-  // at the editor the user had just closed.
+  // 詳細画面の 2 枚目を積まず、編集画面を開いた元の詳細画面へ戻る。積むと、ヘッダーの
+  // 戻るボタンがいま閉じた編集画面を指したままになった。
   // 訊くのはルータのガードに任せる。ここでも訊いていたとき、破棄を選んだ直後に
   // まだ dirty のまま navigate へ入るので、同じ問いがもう一枚開いていた。
   // 未保存の登録（177行）は既定スコープで navigate も見ているため、この一行で

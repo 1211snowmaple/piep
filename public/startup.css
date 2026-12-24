@@ -1,10 +1,10 @@
-/* The first thing the webview paints, before the app's own styles and script.
-   Colours follow `body` in src/styles/app.css and the window colour in
-   src-tauri/src/commands/startup.rs, so nothing shifts between the three.
+/* アプリ本体のスタイルやスクリプトより先に、webview が最初に描くもの。
+   色は src/styles/app.css の `body` と src-tauri/src/commands/startup.rs の
+   ウィンドウの色に合わせ、3 つの間で色が切り替わって見えないようにする。
 
-   This is a file rather than a <style> in index.html on purpose: Tauri adds a
-   nonce to style-src when the page has a <style>, which would turn off the
-   'unsafe-inline' that Mantine's runtime styles rely on. */
+   index.html の <style> ではなくファイルにしているのはわざと。ページに <style> があると
+   Tauri が style-src に nonce を足し、Mantine の実行時のスタイルが必要とする
+   'unsafe-inline' が無効になる。 */
 html {
   --startup-background: #f5f7fa;
   --startup-text: #4a5462;
@@ -33,12 +33,12 @@ html[data-mantine-color-scheme="dark"] {
   color: var(--startup-text);
   font: 400 15px/1.6 "Segoe UI", "Yu Gothic UI", Meiryo, "Hiragino Sans", system-ui, sans-serif;
   text-align: center;
-  /* A quick start should go straight to the app, without a flash of this. */
+  /* すぐに起動できたときは、この画面を一瞬も見せずにアプリへ進む。 */
   animation: startup-appear 160ms ease-out 180ms both;
 }
 
-/* The artwork fills only the middle half of its square, so crop the empty bands
-   instead of letting them push the status away. This shows it 132px wide. */
+/* 絵柄は正方形の中ほど半分しかないので、上下の余白で状態の表示が押し下げられないように
+   切り落とす。こうすると幅 132px で表示される。 */
 .startup-splash__mark {
   width: 160px;
   height: 88px;

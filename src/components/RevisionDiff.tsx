@@ -96,14 +96,14 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label }: { parts:
   const [marks, setMarks] = useState<OverviewMark[]>([]);
   const [viewport, setViewport] = useState<{ top: number; height: number } | null>(null);
   const [current, setCurrentState] = useState(-1);
-  // Read by key repeats that arrive before React re-renders.
+  // React が描き直す前に届く、キーの連続入力で読む。
   const currentRef = useRef(-1);
   const setCurrent = useCallback((index: number) => {
     currentRef.current = index;
     setCurrentState(index);
   }, []);
 
-  // A run of removed and added parts between unchanged text is one change.
+  // 変更のない文章に挟まれた、削除と追加の連なりを 1 つの変更とする。
   const { hunkOf, total } = useMemo(() => {
     let count = 0;
     let previous = false;

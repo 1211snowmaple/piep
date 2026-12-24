@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("./pcApi", async (original) => ({ ...await original<typeof import("./pcApi")>(), ...api }));
 vi.mock("./appHistory", () => ({ useAppNavigation: () => ({}) }));
-// JSDOM has no viewport. Render rows directly while exercising the real query and observer hooks.
+// JSDOM には表示領域がない。実際の問い合わせと observer の hook は通したまま、行を直接描く。
 vi.mock("./VirtualWorkList", () => ({
   VirtualWorkList: function Rows<T>({ items, renderItem }: { items: T[]; renderItem: (item: T) => ReactNode }) {
     return <>{items.map(renderItem)}</>;

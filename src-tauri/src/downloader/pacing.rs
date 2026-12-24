@@ -10,7 +10,7 @@ impl ApiGate {
     }
 
     pub async fn wait(&self) {
-        // Keep the lock while waiting: cancellation doesn't reserve future slots.
+        // ロックを持ったまま待つ。中止しても先の枠を予約したままにならない。
         let mut next = self.0.lock().await;
         tokio::time::sleep_until(*next).await;
         *next = Instant::now() + crate::advanced_settings::request_gap();

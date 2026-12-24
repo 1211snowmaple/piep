@@ -3,10 +3,9 @@ import { brandGlyphElement, externalBrand } from "@/lib/providers";
 
 type LocalAssetResolver = (path: string | null | undefined) => string | null;
 
-// `style`/`svg`/`math` are re-parsed differently when the sanitised string is
-// handed back to innerHTML, which is the classic mutation-XSS route, and a
-// `style` attribute alone is enough to stretch stored content over the whole
-// window. Saved documents are third-party HTML, so all of it is dropped.
+// `style`/`svg`/`math` は、サニタイズした文字列を innerHTML に戻すと解釈が変わる。これは
+// 典型的な mutation XSS の経路で、`style` 属性だけでも保存した内容をウィンドウ全体に
+// 広げられる。保存した文書は第三者の HTML なので、すべて落とす。
 const UNSAFE_ELEMENTS = "script, style, iframe, object, embed, form, link, base, meta, template, noscript, svg, math, portal, frame, frameset";
 const SAFE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 const MEDIA_ELEMENTS = new Set(["AUDIO", "VIDEO", "SOURCE", "TRACK"]);
@@ -27,36 +26,32 @@ function isLocalMediaSource(raw: string, tagName: string): boolean {
 
 interface PrepareDocumentOptions {
   /**
-   * Turn URLs written as plain text into links.
+   * 地の文で書かれた URL をリンクにする。
    *
-   * Whether a URL in a saved work is a link at all is decided by how its author
-   * wrote it: FANBOX only makes an embed of a URL that stands alone on its own
-   * line, so one written mid-sentence arrives as text and stays text. That is
-   * faithful to the source, which is what the work detail screen wants - but
-   * while reading, an address you cannot follow is just noise.
+   * 保存した作品の URL がそもそもリンクかは、作者の書き方で決まる。FANBOX は 1 行に単独で
+   * 書いた URL だけを埋め込みにするので、文中のものは文字として届き、文字のまま残る。
+   * 元に忠実なので作品の詳細画面はそれでよいが、読んでいるときにたどれないアドレスは
+   * 邪魔なだけ。
    */
   linkifyBareUrls?: boolean;
   /**
-   * Render every link as a run of text rather than as a card.
+   * リンクをすべてカードではなく文字の並びとして描く。
    *
-   * A card is a good way to show the one link a chapter ends with. A caption is
-   * mostly links - the series, the previous part, the author's other accounts -
-   * and a stack of cards there is taller than the caption itself, which is the
-   * thing the reader came to read.
+   * 章の最後の 1 本を見せるならカードがよい。説明文の大半はリンク (シリーズ・前の話・
+   * 作者のほかのアカウント) で、そこにカードを積むと、読みに来た説明文自体より背が高くなる。
    */
   inlineLinks?: boolean;
 }
 
 /**
- * Bare URLs in prose.
+ * 地の文の中の素の URL。
  *
- * Japanese punctuation cannot appear unencoded in an address, so the character
- * class stops at it - otherwise a URL followed by a comma swallows the rest of
- * the clause.
+ * 日本語の約物は符号化せずにアドレスに入れられないので、文字クラスはそこで止まる。
+ * そうしないと、読点が続く URL が文の残りを飲み込む。
  */
 const BARE_URL = /https?:\/\/[^\s<>"'`、。，；：！？「」『』【】〈〉《》（）()[\]{}]+/g;
 
-/** Text inside these carries no links: they are quoting, not addressing. */
+/** この中の文字にはリンクを付けない。引用であって、宛先ではない。 */
 const NO_LINKIFY_INSIDE = new Set(["A", "CODE", "PRE", "KBD", "SAMP", "TEXTAREA"]);
 
 function linkifyTextNodes(document: Document) {
@@ -79,7 +74,7 @@ function linkifyTextNodes(document: Document) {
     let lastIndex = 0;
     BARE_URL.lastIndex = 0;
     for (let match = BARE_URL.exec(text.data); match; match = BARE_URL.exec(text.data)) {
-      // Trailing sentence punctuation belongs to the prose, not the address.
+      // 末尾の文の区切り記号は地の文のもので、アドレスではない。
       const raw = match[0].replace(/[.,;:!?、。）)\]}>」』】]+$/, "");
       if (!raw) continue;
       let url: URL;
@@ -114,26 +109,24 @@ export function prepareDocumentHtml(
   document.body.querySelectorAll<HTMLElement>("*").forEach((node) => {
     for (const attribute of [...node.attributes]) {
       const name = attribute.name.toLowerCase();
-      // Media can retain app-local sources; a remote source would make a
-      // request merely by opening the saved work. Images are restored below
-      // only through the caller's asset resolver.
+      // メディアはアプリ内の参照元を残せる。遠隔の参照元は、保存した作品を開くだけで通信を
+      // 起こす。画像は下で、呼び出し側の asset の解決だけを通して戻す。
       if (name === "src") {
         if (!MEDIA_ELEMENTS.has(node.tagName) || !isLocalMediaSource(attribute.value, node.tagName)) {
           node.removeAttribute(attribute.name);
         }
         continue;
       }
-      // Only anchors pass through the URL validation below. Image-map areas
-      // can navigate too, so leaving their href unchecked would retain e.g.
-      // javascript: links. Stored attributes must not override a checked href
-      // through the delegated click handler either.
+      // 下の URL の検査を通るのは anchor だけ。画像マップの area も移動できるので、href を
+      // 検査せずに残すと javascript: のリンクなどが残る。保存された属性が、委譲した click
+      // の handler を通じて、検査済みの href を上書きしてもいけない。
       if ((name === "href" && node.tagName !== "A") || name === "data-content-href"
         || name.startsWith("on") || name === "srcdoc" || name === "style" || name === "srcset" || name === "formaction" || name === "xlink:href") {
         node.removeAttribute(attribute.name);
         continue;
       }
-      // Anything that resolves to a URL and is not an anchor href or an image
-      // source is dropped rather than protocol-checked one attribute at a time.
+      // URL に解決されるもので anchor の href でも画像の参照元でもないものは、属性ごとに
+      // protocol を検査せず、落とす。
       if (/^(?:data-)?(?:action|background|ping|poster|codebase)$/.test(name)) {
         node.removeAttribute(attribute.name);
       }
@@ -143,11 +136,10 @@ export function prepareDocumentHtml(
   if (options.linkifyBareUrls) linkifyTextNodes(document);
 
   document.body.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((anchor) => {
-    // pixiv writes its own captions with `pixiv://` deep links for its app. No
-    // browser can open one, so the protocol check used to strip the address and
-    // leave an anchor behind - text that is styled as a link, underlined and
-    // blue, and does nothing at all when clicked. They name a novel, a user or
-    // an illustration, so they become the ordinary address for the same thing.
+    // pixiv は自分の説明文に、アプリ向けの `pixiv://` の deep link を書く。ブラウザーは開けず、
+    // protocol の検査がアドレスを消して anchor だけを残していた。リンクの見た目 (下線と青)
+    // なのに、押しても何も起きない。指すのは小説・ユーザー・イラストなので、同じものの
+    // 普通のアドレスに置き換える。
     const raw = normalizeContentLinkUrl(anchor.getAttribute("href") ?? "");
     let url: URL | null = null;
     try {
@@ -156,9 +148,8 @@ export function prepareDocumentHtml(
       url = null;
     }
     if (!url || !SAFE_PROTOCOLS.has(url.protocol)) {
-      // Nothing followable is left. Unwrap it rather than removing the href and
-      // keeping the anchor: an address the reader cannot go to should not still
-      // look like one they can.
+      // たどれる先が残っていない。href だけ外して anchor を残すのではなく、ほどく。
+      // 行けないアドレスが、行けるように見えてはならない。
       anchor.replaceWith(...anchor.childNodes);
       return;
     }
@@ -192,7 +183,7 @@ export function prepareDocumentHtml(
   return document.body.innerHTML;
 }
 
-/** The mark for a link card, built from the same definition the screens use. */
+/** リンクカードの印。画面が使うのと同じ定義から作る。 */
 function linkCardBrand(document: Document, url: URL): HTMLElement {
   const brand = externalBrand(url.href);
   const host = document.createElement("span");

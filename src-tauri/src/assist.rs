@@ -233,9 +233,9 @@ pub fn generation_config_fingerprint(
     ]))
 }
 
-/// Recomputes the material fingerprint without requiring a model connection.
-/// Saved notes can therefore become stale as soon as a title, tag, body, or
-/// collection membership changes, even while the optional LLM is disabled.
+/// モデルへの接続なしで、材料の指紋を計算し直す。
+/// これで任意の LLM を切っていても、題・タグ・本文・コレクションの
+/// 所属が変わった時点で、保存したメモを古いと判断できる。
 pub fn generation_input_fingerprint<T: Serialize>(
     feature_id: &str,
     input: &T,
@@ -910,8 +910,8 @@ pub async fn runtime_profile(engine: &AssistEngine) -> Result<AssistRuntimeProfi
     } else {
         1
     };
-    // Register the detected ceiling before any parallel summary jobs start.
-    // Other assist commands using the same endpoint share these permits.
+    // 並列の要約が始まる前に、検出した上限を登録する。
+    // 同じ接続先を使う他の補助のコマンドも、この枠を分け合う。
     request_limiter(engine, Some(concurrent_requests));
     Ok(AssistRuntimeProfile {
         local_server,
@@ -1477,8 +1477,8 @@ pub struct WorkFacts {
     pub excerpt: Option<String>,
 }
 
-/// A saved member's index in the full collection, including unavailable members.
-/// Split suggestions must keep this index so the UI selects the works the model saw.
+/// 保存されたメンバーの、利用できないものも含めたコレクション全体での位置。
+/// 分割の提案はこの番号を保つ。そうすれば画面はモデルが見たとおりの作品を選ぶ。
 #[derive(Debug, Clone, Serialize)]
 pub struct SplitWork {
     pub position: i64,
@@ -1992,8 +1992,8 @@ fn validated_tag_decisions(
                 .ok_or("モデルが存在しない根拠文を選びました。もう一度提案を実行してください")?;
             result.push(TagProposal {
                 tag: tag.clone(),
-                // Keep the entire selected source sentence. Truncating here
-                // can hide a final negation or the scope needed for review.
+                // 選んだ原文の文は丸ごと残す。ここで切り詰めると、最後の否定や
+                // 確認に必要な範囲が隠れることがある。
                 reason: format!("根拠: {quote}"),
                 evidence_id,
             });
@@ -2591,8 +2591,8 @@ fn run_shelf_tool(
 #[serde(rename_all = "camelCase")]
 pub struct AssistNote {
     pub text: String,
-    /// App-selected original suffix, separate from model-selected excerpts.
-    /// Never infer this field by parsing labels inside the source text.
+    /// アプリが選んだ原文の末尾。モデルが選んだ抜粋とは別。
+    /// 原文の中の見出しを解析してこの欄を推し量らないこと。
     pub source_tail: Option<String>,
     /// 書き下ろしのあらすじの文ごとの根拠と照合結果。抽出方式と作風メモでは無い。
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2800,9 +2800,9 @@ pub async fn propose_splits(
     }
     let policy = input_policy(engine, FEATURE_COLLECTION_SPLIT)?;
     let runtime = runtime_profile(engine).await?;
-    // Large collections used to become one unbounded JSON request. Compact
-    // each item to the evidence this task needs, then size batches from the
-    // loaded context while retaining the original global positions.
+    // 大きいコレクションは、上限の無い1つの JSON の要求になっていた。
+    // 各項目をこの作業に要る根拠まで詰め、読み込んだ文脈長に合わせて
+    // まとまりの大きさを決める。全体での元の位置は保つ。
     let eligible = works
         .iter()
         .take(policy.max_items.unwrap_or(works.len()))
@@ -2843,9 +2843,8 @@ pub async fn propose_splits(
         .context_length
         .map(|tokens| tokens.saturating_sub(2_048) / 256)
         .unwrap_or(32)
-        // Each compact item is capped at roughly 580 Japanese characters;
-        // forty remain below the 128 KiB UTF-8 request ceiling even at three
-        // bytes per character, with room for schema and prompts.
+        // 詰めた1項目は日本語でおよそ580字が上限。40件なら、1文字3バイトでも
+        // 要求の上限 128 KiB（UTF-8）を下回り、スキーマとプロンプトの余地が残る。
         .clamp(4, 40);
     // 添字で切る。`chunks()` の `&[Value]` を受ける閉包にすると、返す Future が
     // その借用に縛られ、rustc が `for<'a>` の実装を導けずに
@@ -3160,16 +3159,15 @@ const MAX_SUMMARY_CHUNK_CHARS: usize = 24_000;
 const MAX_SUMMARY_MERGE_CHARS: usize = 16_000;
 const MAX_PARTIAL_SUMMARY_CHARS: usize = 520;
 const MAX_FINAL_SUMMARY_CHARS: usize = 300;
-/// system prompt, JSON schema and request framing that surround each excerpt.
+/// 抜粋を囲むシステムプロンプト・JSON スキーマ・要求の枠の分として空けるトークン数。
 const SUMMARY_PROMPT_RESERVE_TOKENS: usize = 1_536;
-/// Intermediate merging asks for the largest output budget in this pipeline.
+/// 途中のまとめは、この処理の中で最も大きい出力の枠を求める。
 const SUMMARY_MAX_REQUESTED_OUTPUT_TOKENS: u32 = 900;
-/// Below this input room, forcing even a tiny excerpt only produces repeated
-/// context errors. A known-small model should fail before sending any work.
+/// 入力の余地がこれを下回ると、小さな抜粋を無理に送っても文脈長の
+/// エラーが繰り返されるだけ。小さいと分かっているモデルは、何も送る前に失敗させる。
 const MIN_SUMMARY_INPUT_TOKENS: usize = 1_024;
-/// Two maximum-size partial notes (including their headings) must fit in one
-/// merge group. Otherwise every round can reproduce exactly the same number
-/// of notes and never converge.
+/// 最大の大きさの部分メモ2つ（見出しを含む）が、1つのまとめの組に
+/// 入らないといけない。そうでないと毎回同じ数のメモができて収束しないことがある。
 const MIN_SUMMARY_MERGE_CHARS: usize = (MAX_PARTIAL_SUMMARY_CHARS + 36) * 2;
 const MAX_SUMMARY_MERGE_ROUNDS: usize = 16;
 
@@ -3212,7 +3210,7 @@ fn summary_plan(context_length: Option<usize>, model: Option<&str>) -> SummaryPl
     }
 }
 
-/// Immutable original sentence IDs survive every selection and merge round.
+/// 原文の文に振った変わらない ID は、選択とまとめの全ての回を通して残る。
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SummaryUnit {
     id: usize,
@@ -3224,14 +3222,14 @@ struct PartialSummary {
     units: Vec<SummaryUnit>,
 }
 
-/// Split once and retain all whitespace, so adjacent units are an exact source span.
+/// 分割は一度だけで、空白は全部残す。隣り合う単位がそのまま原文の一続きになる。
 fn summary_source_units(body: &str) -> Vec<SummaryUnit> {
     let sentences = source_sentences(body);
     let mut cursor = 0;
     let mut units = Vec::with_capacity(sentences.len());
     for (id, sentence) in sentences.into_iter().enumerate() {
-        // source_sentences only omits whitespace-only boundaries. Each returned
-        // sentence therefore occurs after the preceding sentence in this body.
+        // source_sentences が省くのは空白だけの境目。そのため返る文は必ず、
+        // この本文の中で直前の文より後ろにある。
         let start = body[cursor..]
             .find(&sentence)
             .expect("source sentence must occur in the original body");
@@ -3248,8 +3246,8 @@ fn summary_source_units(body: &str) -> Vec<SummaryUnit> {
     units
 }
 
-/// Never split a quoted sentence at a request boundary. An oversized unit is
-/// rejected rather than silently changing its speaker or bracket context.
+/// 引用された文を要求の境目で割らない。大きすぎる単位は、話者や括弧の
+/// 文脈を黙って変えるより、断る。
 fn summary_unit_chunks(
     units: &[SummaryUnit],
     chunk_chars: usize,
@@ -3275,7 +3273,7 @@ fn summary_unit_chunks(
     Ok(chunks)
 }
 
-/// Preserve original IDs and bound both text and ID framing at each merge.
+/// 元の ID を保ち、まとめの回ごとに本文と ID の枠の両方を上限内に収める。
 fn group_partial_summaries(
     parts: &[PartialSummary],
     merge_chars: usize,
@@ -3309,7 +3307,7 @@ fn group_partial_summaries(
     groups
 }
 
-/// Available source spans are explicit input metadata, never selectable text.
+/// 使える原文の範囲は入力の明示的な付帯情報で、選べる本文には含めない。
 fn summary_contiguous_ranges(units: &[SummaryUnit]) -> Vec<Vec<usize>> {
     let mut ranges: Vec<Vec<usize>> = Vec::new();
     for unit in units {
@@ -3326,8 +3324,8 @@ fn summary_contiguous_ranges(units: &[SummaryUnit]) -> Vec<Vec<usize>> {
     ranges
 }
 
-/// A gap is never rendered as if two remote sentences were adjacent in source.
-/// Labels are app text and are outside the selected-source character budget.
+/// 抜けた所は、離れた2文が原文で隣り合っていたようには描かない。
+/// 見出しはアプリの文言で、選んだ原文の文字数の枠には数えない。
 fn render_source_note(units: &[SummaryUnit], original_count: usize) -> AssistNote {
     let mut blocks = Vec::new();
     if units.first().is_some_and(|unit| unit.id > 0) {
@@ -3359,9 +3357,9 @@ fn render_source_note(units: &[SummaryUnit], original_count: usize) -> AssistNot
     }
 }
 
-/// A bounded, contiguous source suffix for checking the last recorded actions.
-/// This is not a model-selected conclusion. Use original units even when a
-/// hierarchy discarded them, and never split a quoted unit to fit the budget.
+/// 最後に記録された行動を確かめるための、上限つきで一続きの原文の末尾。
+/// モデルが選んだ結論ではない。階層が捨てた単位でも元の単位を使い、
+/// 枠に収めるために引用の単位を割らない。
 fn summary_tail_context(original: &[SummaryUnit]) -> &[SummaryUnit] {
     let mut start = original.len();
     let mut chars = 0;
@@ -3478,7 +3476,7 @@ fn selected_source_units(
     Ok(selected)
 }
 
-/// Select whole groups by priority and return immutable original source units.
+/// 優先順にまとまりごと選び、書き換えない原文の単位を返す。
 fn budgeted_source_units(
     units: &[SummaryUnit],
     groups: Vec<Vec<usize>>,
@@ -4658,7 +4656,7 @@ mod tests {
             render_source_note(&selected, units.len()).text,
             "第一企画。目的は庭園の改修。\n\n［原文の途中を省略］\n\n目的は港の整備。"
         );
-        // A marker exposes the omission; it does not restore the third heading.
+        // 印は省略があることを示すだけで、3つ目の見出しは戻らない。
         let middle = budgeted_source_units(&units, vec![vec![2, 3]], 300, 8, None).unwrap();
         assert_eq!(
             render_source_note(&middle, units.len()).text,

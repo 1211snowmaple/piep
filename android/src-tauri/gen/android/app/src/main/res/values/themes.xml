@@ -1,5 +1,5 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
+    <!-- アプリの基本のテーマ。 -->
     <style name="Theme.piep_android" parent="Theme.Material3.DayNight.NoActionBar">
     </style>
 </resources>

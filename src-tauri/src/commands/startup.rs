@@ -48,8 +48,8 @@ fn os_prefers_dark() -> bool {
 
     let mut uses_light = 1u32;
     let mut size = std::mem::size_of::<u32>() as u32;
-    // SAFETY: both pointers refer to live locals, and `size` states the buffer's
-    // length. RRF_RT_REG_DWORD rejects any value that is not a 4-byte DWORD.
+    // SAFETY: どちらのポインタも生きているローカル変数を指し、`size` が領域の
+    // 長さを伝える。RRF_RT_REG_DWORD は4バイトの DWORD でない値を拒む。
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,

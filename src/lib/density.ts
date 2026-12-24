@@ -1,16 +1,15 @@
 const STORAGE_KEY = "piep.dense";
 
 /**
- * Display density is a root attribute the stylesheet reacts to. The settings
- * switch previously only wrote a flag that nothing read, so toggling it had no
- * visible effect at all.
+ * 表示の詰め具合は、スタイルシートが反応する root の属性。以前の設定の切り替えは
+ * 誰も読まない flag を書くだけで、切り替えても見た目は何も変わらなかった。
  */
 export function applyDensity(dense: boolean) {
   document.documentElement.dataset.density = dense ? "compact" : "comfortable";
   try {
     localStorage.setItem(STORAGE_KEY, String(dense));
   } catch {
-    /* Preference is best-effort; the current session still reflects the choice. */
+    /* 設定の保存はできる範囲でよい。いまのセッションには選択が反映されている。 */
   }
 }
 
@@ -22,7 +21,7 @@ export function isDense(): boolean {
   }
 }
 
-/** Applied once at start-up so the choice survives a restart. */
+/** 起動時に 1 回適用し、再起動しても選択が残るようにする。 */
 export function applyStoredDensity() {
   applyDensity(isDense());
 }

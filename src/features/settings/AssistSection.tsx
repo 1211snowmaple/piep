@@ -170,9 +170,9 @@ export function AssistSection() {
     mutationFn: async () => {
       const target = assistTarget(draft);
       if (!target) throw new Error("つなぎ先とモデルを指定してください");
-      // This button verifies the shared model. `toEngine` normally applies a
-      // feature override (collection naming by default), which could make a
-      // different model pass and incorrectly mark the shared target verified.
+      // このボタンが確かめるのは共有のモデル。`toEngine` は通常、機能ごとの上書き (既定では
+      // コレクションの命名) を適用するので、別のモデルが通って、共有の接続先が確認済みと
+      // 誤って記録されうる。
       const engine = toEngine(draft);
       return {
         target,
@@ -198,9 +198,8 @@ export function AssistSection() {
       const engine = toEngine(draft, featureId);
       const target = assistTarget({ baseUrl: engine.baseUrl, model: engine.model });
       if (!target) throw new Error("つなぎ先とモデルを指定してください");
-      // The connection trial checks structured output. The actual feature
-      // profile is intentionally omitted because the trial material is the
-      // small built-in naming sample, not library data.
+      // 接続の試しは構造化出力を確かめる。試す材料はライブラリのデータではなく組み込みの
+      // 小さな命名の見本なので、実際の機能の profile はわざと省く。
       const result = await tryAssistEngine({ ...engine, featureProfile: undefined });
       return { featureId, target, result };
     },

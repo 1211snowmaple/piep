@@ -31,7 +31,7 @@ export function readingSyncEnabled(): boolean {
 }
 
 export function setReadingSyncEnabled(enabled: boolean): void {
-  try { window.localStorage.setItem(settingKey, enabled ? "on" : "off"); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(settingKey, enabled ? "on" : "off"); } catch { /* ストレージが使えなくても続ける。 */ }
   window.dispatchEvent(new Event(readingSyncChangedEvent));
 }
 

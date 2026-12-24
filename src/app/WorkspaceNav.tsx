@@ -28,7 +28,7 @@ const SHELF_ICON: Record<LibraryShelf, LucideIcon> = {
 };
 
 
-/** Which groups are unfolded. Kept per install so the sidebar reopens as it was. */
+/** 開いているグループ。サイドバーが前のとおりに開くよう、インストールごとに保存する。 */
 type GroupId = "library" | "saved" | "collect" | "export";
 const DEFAULT_OPEN: Record<GroupId, boolean> = { library: true, saved: true, collect: false, export: false };
 
@@ -65,11 +65,11 @@ function Row({ label, icon: Icon, glyph, active, railed, count, onSelect }: RowP
 }
 
 /**
- * A group of destinations that can be folded away.
+ * 折りたためる行き先のグループ。
  *
- * Everything the app can do stays on the sidebar at once; a group only controls
- * how much of it is unfolded. A control that swapped the sidebar's contents
- * instead hid whole parts of the app behind a menu nobody had reason to open.
+ * アプリでできることはすべてサイドバーに載せたままにし、グループは開き具合だけを決める。
+ * サイドバーの中身を入れ替える操作は、開く理由のないメニューの裏にアプリの一部を
+ * 丸ごと隠してしまっていた。
  */
 function NavGroup({
   id, label, icon: Icon, open, onToggle, active, children,
@@ -93,8 +93,8 @@ function NavGroup({
       opened={open}
       aria-expanded={open}
       onChange={(next) => onToggle(id, next)}
-      // The heading folds; it does not navigate. A heading that also moved the
-      // reader would take them somewhere every time they tidied the sidebar.
+      // 見出しは折りたたむだけで、移動はしない。移動もする見出しは、サイドバーを片付けるたびに
+      // 利用者をどこかへ連れていってしまう。
       data-section-active={active || undefined}
     >
       {children}
@@ -143,8 +143,8 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
 
   const shelf = activeShelf(location.pathname, location.searchParams);
   const activeSavedId = location.searchParams.get("saved") || null;
-  // Collections are a library tab now, so a collection screen keeps the
-  // library section highlighted rather than needing an entry of its own.
+  // コレクションはライブラリのタブなので、コレクションの画面では専用の項目を作らず、
+  // ライブラリの節を強調したままにする。
   const onAttention = location.pathname === "/library" && Boolean(parseAcquisitionFilter(location.searchParams.get("acquisition")));
   const inLibrary = onAttention || location.pathname === "/library"
     || location.pathname.startsWith("/works/")
@@ -178,8 +178,8 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
       key={item.id}
       label={item.name}
       icon={Icons.savedSearchItem}
-      // In the rail a name cannot be shown, so each saved search takes its own
-      // first character; otherwise they would be identical bookmark icons.
+      // レールでは名前を出せないので、保存した検索はそれぞれ先頭の 1 文字を印にする。
+      // そうしないと同じしおりのアイコンが並ぶ。
       glyph={railed ? <SavedSearchMark name={item.name} /> : undefined}
       active={activeSavedId === item.id}
       railed={railed}
@@ -201,8 +201,7 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
       <Stack gap={2}>
         <Row label="ホーム" icon={Icons.home} active={location.pathname === "/"} railed={railed} onSelect={() => go("/")} />
 
-        {/* The rail has no room for headings, so everything is one flat column
-            of icons there, divided rather than folded. */}
+        {/* レールには見出しの場所がないので、折りたたまず、区切り線を入れたアイコンの 1 列にする。 */}
         {railed ? (
           <>
             <Divider my={5} />
@@ -238,12 +237,12 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
   );
 }
 
-/** A saved search's mark in the collapsed rail: its own first character. */
+/** たたんだレールでの保存した検索の印。名前の先頭の 1 文字。 */
 function SavedSearchMark({ name }: { name: string }) {
   return <span className="saved-search-mark" aria-hidden>{[...name.trim()][0] ?? "?"}</span>;
 }
 
-/** Always reachable, whichever part of the sidebar is unfolded. */
+/** サイドバーのどこが開いていても、いつでも届く。 */
 export function WorkspaceNavFooter({ railed, onNavigate }: { railed: boolean; onNavigate?: () => void }) {
   const navigate = useAppNavigate();
   const location = useAppRouter();

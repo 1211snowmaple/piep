@@ -14,14 +14,14 @@ export function openEmbeddedBrowser(url: string, bounds: EmbeddedBrowserBounds):
   return getIpc().invoke<void>("open_embedded_browser", { url, ...bounds, userAgent: bounds.userAgent });
 }
 
-/** Moves/resizes the child WebView without touching the page it is showing. */
+/** 表示中のページには触れず、子 WebView を移動・拡大縮小する。 */
 export function setEmbeddedBrowserBounds(bounds: Omit<EmbeddedBrowserBounds, "userAgent">): Promise<boolean> {
   return invoke<boolean>("set_embedded_browser_bounds", bounds);
 }
 
 /**
- * The child WebView is a native layer that always paints above the DOM, so it
- * has to be hidden while an overlay needs to draw over that area.
+ * 子 WebView は常に DOM の上に描くネイティブの層なので、overlay がその領域に
+ * 描く必要があるときは隠す。
  */
 export function setEmbeddedBrowserVisible(visible: boolean): Promise<boolean> {
   return invoke<boolean>("set_embedded_browser_visible", { visible });
@@ -85,9 +85,9 @@ interface StandaloneBrowserOptions {
 }
 
 /**
- * Opens a large native Tauri WebView window. One window is reused per source,
- * so repeated clicks focus/navigate it instead of producing duplicates.
- * Returns true when an existing window was reused.
+ * 大きなネイティブの Tauri の WebView ウィンドウを開く。取得元ごとに 1 つを使い回すので、
+ * 繰り返し押しても複製せず、前面に出して移動する。
+ * 既存のウィンドウを使い回したときは true を返す。
  */
 export function openStandaloneBrowser(url: string, options: StandaloneBrowserOptions): Promise<boolean> {
   return invoke<boolean>("open_standalone_browser", {
@@ -102,8 +102,8 @@ export function closeStandaloneBrowser(source: StandaloneBrowserOptions["source"
 }
 
 /**
- * The page the large window is showing, or null when it is not open. Lets the
- * save workspace pick the handover back up after being remounted.
+ * 大きなウィンドウが表示中のページ。開いていなければ null。保存の画面が作り直された後に
+ * 引き渡しを再開できる。
  */
 export function getStandaloneBrowserUrl(source: StandaloneBrowserOptions["source"]): Promise<string | null> {
   return getIpc().invoke<string | null>("get_standalone_browser_url", { source });
@@ -116,7 +116,7 @@ export interface StandaloneBrowserUrlEvent {
 
 export interface StandaloneBrowserClosedEvent {
   source: "pixiv" | "fanbox";
-  /** Last URL read directly from the closing renderer. */
+  /** 閉じる直前の renderer から直接読んだ最後の URL。 */
   url?: string | null;
 }
 

@@ -211,11 +211,9 @@ pub fn match_fields_and_score(
         .iter()
         .map(|(_, text, _)| normalize_search_text(text))
         .collect::<Vec<_>>();
-    // Reading/romaji analysis invokes the Japanese tokenizer and is orders of
-    // magnitude more expensive than a direct comparison. If a query term has
-    // an exact variant anywhere in the document, there is no need to run that
-    // fallback independently for every other metadata field merely to decorate
-    // a result that Tantivy has already ranked.
+    // 読みやローマ字の解析は日本語の形態素解析器を呼び、直接の比較より桁違いに
+    // 重い。検索語の完全一致の表記が文書のどこかにあれば、Tantivy が順位を付け
+    // 終えた結果を飾るためだけに、他の欄ごとにその代替を走らせる必要は無い。
     let term_has_direct_match = parsed
         .include
         .iter()
@@ -380,10 +378,9 @@ pub fn make_match_highlights(
     parsed: &ParsedSearchQuery,
 ) -> Vec<SearchHighlight> {
     let mut highlights = Vec::new();
-    // Prefer cheap literal/synonym spans across the whole document before
-    // invoking morphological tokenization. Previously, title/author/excerpt
-    // were tokenized for every result even when a direct body/tag match was
-    // available a few fields later in this loop.
+    // 形態素の分割を呼ぶ前に、安い文字通り・同義語の範囲を文書全体から探す。
+    // 以前は、本文やタグの直接の一致がこのループの少し後の欄にあっても、題・
+    // 作者・抜粋を結果ごとに分割していた。
     for (field, text, _) in doc.fields() {
         if text.is_empty() {
             continue;
@@ -427,8 +424,8 @@ pub fn make_match_highlights(
         return highlights;
     }
 
-    // No literal span exists, so the result likely came from a kana/romaji
-    // reading field in Tantivy. Only this case pays for token analysis.
+    // 文字通りの範囲が無いので、結果は Tantivy のかな・ローマ字の読みの欄から
+    // 来たと考えられる。語の解析の費用を払うのはこの場合だけ。
     for (field, text, _) in doc.fields() {
         if text.is_empty() || field == "body" {
             continue;

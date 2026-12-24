@@ -20,7 +20,7 @@ function remembered(): { at: number; info: AppUpdateInfo } | null {
 }
 
 function remember(info: AppUpdateInfo): void {
-  try { window.localStorage.setItem(checkKey, JSON.stringify({ at: Date.now(), info })); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(checkKey, JSON.stringify({ at: Date.now(), info })); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 /** 起動時に 1 日 1 回確かめる。圏外でも何も言わない。 */

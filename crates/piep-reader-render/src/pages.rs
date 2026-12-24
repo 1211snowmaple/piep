@@ -19,7 +19,7 @@ pub struct ReaderOutlineEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderSearchHit {
-    /// One-based transport/source page number for direct navigation.
+    /// 直接移動に使う、1から数えた送信単位・元のページの番号。
     pub page: usize,
     pub snippet: String,
     pub count: usize,
@@ -43,9 +43,9 @@ fn transport_len(html: &str) -> usize {
             .sum::<usize>()
 }
 
-/// Converts source-level boundaries into reasonably sized transport pages.
-/// Boundaries always sit between complete source blocks, so a page can be
-/// sanitized independently without producing malformed markup.
+/// 元の区切りを、ほどよい大きさの送信単位のページに直す。
+/// 区切りは必ず元のブロックの間に置くので、ページごとに無害化しても
+/// 壊れたマークアップにならない。
 pub fn paginate_reader_html(html: &str, source: &str) -> (Vec<String>, Vec<usize>) {
     if html.trim().is_empty() {
         return (Vec::new(), Vec::new());
@@ -67,10 +67,9 @@ pub fn paginate_reader_html(html: &str, source: &str) -> (Vec<String>, Vec<usize
     let mut current = String::new();
     let mut current_len = 0usize;
     for block in blocks {
-        // Pixiv's [newpage] is user-visible page semantics and must never be
-        // coalesced. A source page can nevertheless be several megabytes long;
-        // break that one transport response at generated line boundaries so a
-        // single IPC message does not have to carry the entire novel.
+        // pixiv の [newpage] は利用者に見えるページの区切りなので、まとめない。
+        // ただし元の1ページが数 MB になることもあるので、その送信だけは生成した
+        // 行の境目で割り、1回の IPC で小説全体を運ばずに済むようにする。
         if source.eq_ignore_ascii_case("pixiv") {
             source_page_starts.push(pages.len());
             let mut chunk = String::new();

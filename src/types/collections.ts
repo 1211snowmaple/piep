@@ -10,7 +10,7 @@ export interface WorkKey {
 
 export type CollectionKind = "ordered" | "unordered";
 
-/** Every measurable property exposed by a collection summary. */
+/** コレクションの要約が持つ、測れる値すべて。 */
 export type CollectionSortBy =
   | "created_at"
   | "updated_at"

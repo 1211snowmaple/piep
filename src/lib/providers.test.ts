@@ -4,8 +4,7 @@ import { cleanProfileLink, profileLinkList } from "@/features/library/EntityPage
 
 describe("service marks", () => {
   it("gives a provider one identity wherever its link appears", () => {
-    // FANBOX once had one colour on the save screen and another on a profile
-    // link, so the same service looked like two.
+    // FANBOX は以前、保存画面とプロフィールのリンクで色が違い、同じサービスが 2 つに見えた。
     for (const id of ["pixiv", "fanbox"]) {
       const provider = getProvider(id);
       const brand = externalBrand(`https://example.${id === "pixiv" ? "pixiv.net" : "fanbox.cc"}/whatever`);
@@ -61,8 +60,8 @@ describe("provider registry", () => {
 
 describe("profile links", () => {
   it("cuts the prose a link was written inside", () => {
-    // Profiles write links inline, and the extractor keeps going to the next
-    // space: `twitter【https://twitter.com/name】※進捗報告` came out as one URL.
+    // プロフィールはリンクを文中に書き、抽出は次の空白まで進む。
+    // `twitter【https://twitter.com/name】※進捗報告` が 1 つの URL になっていた。
     expect(cleanProfileLink("https://twitter.com/demo_author_002】※小説の進捗報告や個人的なこと"))
       .toBe("https://twitter.com/demo_author_002");
     expect(cleanProfileLink("https://peing.net/ja/demo_author_002】※匿名で直接質問できます"))
@@ -85,7 +84,7 @@ describe("profile links", () => {
       "https://skeb.jp/@demo_author_002】※リクエスト小説のメイン募集サイト",
     ], "https://www.pixiv.net/users/8000003");
 
-    // The clean form wins; the tailed copies collapse into it.
+    // きれいな形が残り、尾の付いた写しはそこにまとまる。
     expect(links).toEqual([
       "https://www.pixiv.net/users/8000003",
       "https://twitter.com/demo_author_002",

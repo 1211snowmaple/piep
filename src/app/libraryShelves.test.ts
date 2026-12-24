@@ -13,8 +13,8 @@ describe("active shelf detection", () => {
   });
 
   it("claims no shelf once the view has been narrowed further", () => {
-    // Highlighting "すべての作品" while a search is running would say the
-    // sidebar is showing something it is not.
+    // 検索中に「すべての作品」を強調すると、サイドバーが実際とは違うものを表示していると
+    // 言うことになる。
     expect(shelf("q=%E7%89%A9%E8%AA%9E")).toBeNull();
     expect(shelf("saved=3")).toBeNull();
     expect(shelf("favorite=1&watch=watched")).toBeNull();

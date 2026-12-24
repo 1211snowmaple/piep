@@ -29,7 +29,7 @@ interface ProviderDefinition {
   icon: ReactNode;
 }
 
-/** The glyph markup, for anywhere that builds DOM instead of React. */
+/** 図の markup。React ではなく DOM を組む場所で使う。 */
 export function brandGlyphElement(document: Document, glyph: BrandGlyph): HTMLElement {
   const host = document.createElement("span");
   host.className = "brand-word-glyph";
@@ -137,15 +137,12 @@ export function sourceUrl(source: string, sourceId: string, contentType?: string
 }
 
 /**
- * Every service the app puts a mark next to, in one list.
+ * アプリが印を添えるサービスをすべて、1 つの一覧にする。
  *
- * There used to be two: the providers above, for the services works are saved
- * from, and a separate table here for links found in a profile. pixiv and
- * FANBOX appeared in both, and FANBOX carried a different colour in each - the
- * same service wearing two identities depending on which screen you were on.
- * Anything that is already a provider now takes its label, colour and glyph
- * from that one definition, and only services that are not providers are
- * described here.
+ * 以前は 2 つあった。作品の保存元は上の provider、プロフィールで見つかるリンクは
+ * ここの別の表。pixiv と FANBOX は両方にあり、FANBOX は色が違って、同じサービスが
+ * 画面によって 2 つの顔を持っていた。すでに provider のものは、名前・色・図をその
+ * 定義から取り、provider でないサービスだけをここに書く。
  */
 const LINK_ONLY_BRANDS = [
   { hosts: ["x.com", "twitter.com"], label: "X", color: "#111111", glyph: "X" },
@@ -163,7 +160,7 @@ const LINK_ONLY_BRANDS = [
   { hosts: ["amazon.co.jp", "amazon.jp"], label: "ほしいものリスト", color: "#ff9900", glyph: "Az" },
 ] as const;
 
-/** Providers first, so a service that the app can save from keeps one identity. */
+/** provider を先にし、保存できるサービスは 1 つの顔を保つ。 */
 const PROVIDER_BRAND_HOSTS: Record<string, string[]> = {
   pixiv: ["pixiv.net"],
   fanbox: ["fanbox.cc"],
@@ -177,7 +174,7 @@ interface BrandMarkDefinition {
   label: string;
   color: string;
   glyph: string;
-  /** Set when this service is one the app can save from. */
+  /** アプリが保存できるサービスのときに入る。 */
   provider: string | null;
   /** 描く印。どの相手にも必ずある（知らない相手は「↗」）。 */
   brandGlyph: BrandGlyph;
@@ -197,7 +194,7 @@ export function externalBrand(url: string): BrandMarkDefinition {
   for (const [id, hosts] of Object.entries(PROVIDER_BRAND_HOSTS)) {
     if (!matchesHost(host, hosts)) continue;
     const provider = getProvider(id);
-    // One definition: the same label and colour the save screens use.
+    // 定義は 1 つ。保存画面と同じ名前と色。
     return {
       label: provider.label,
       color: provider.color,

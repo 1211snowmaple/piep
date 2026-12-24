@@ -3,18 +3,17 @@ import { hasUnsavedWork } from "@/lib/unsavedGuard";
 import { cancelContentTransition } from "@/lib/contentTransition";
 
 /**
- * How the current location was arrived at.
+ * いまの場所にどうやって来たか。
  *
- * Scroll handling depends on it: a new destination starts at the top, going
- * back returns you to where you were, and rewriting the query string - a tab,
- * a filter, a sort - must not move the page at all.
+ * スクロールの扱いはこれで決まる。新しい行き先は先頭から始め、戻れば元の位置に戻し、
+ * query 文字列の書き換え (タブ・絞り込み・並び順) ではページをまったく動かさない。
  */
 export type NavigationType = "push" | "replace" | "pop";
 export type NavigationScrollPolicy = "auto" | "top" | "preserve";
 
 export interface NavigationOptions {
   replace?: boolean;
-  /** Override the destination's default scroll handling. */
+  /** 行き先の既定のスクロールの扱いを上書きする。 */
   scroll?: Exclude<NavigationScrollPolicy, "auto">;
 }
 
@@ -24,20 +23,19 @@ interface RouterValue {
   searchParams: URLSearchParams;
   navigationType: NavigationType;
   navigationScroll: NavigationScrollPolicy;
-  /** Distinguishes repeated commands that intentionally keep the same URL. */
+  /** わざと同じ URL のままにする操作を、繰り返しても区別する。 */
   navigationId: number;
   /**
-   * Where this entry sits in the session's history.
+   * この項目がセッションの履歴の何番目にあるか。
    *
-   * Scroll positions hang off it rather than off the address: two visits to the
-   * same listing are two places the reader was standing, and a query string
-   * rewritten in place is still the one place they are standing now.
+   * スクロール位置はアドレスではなくこれに結び付ける。同じ一覧を 2 回訪れれば
+   * 立っていた場所は 2 つあり、その場で書き換えた query 文字列は今も 1 つの場所のまま。
    */
   historyIndex: number;
-  /** Whether the header's history controls have anywhere to go. */
+  /** ヘッダーの履歴の操作に、行き先があるか。 */
   canGoBack: boolean;
   canGoForward: boolean;
-  /** The address one step back, when this session is what put it there. */
+  /** 1 つ前のアドレス。このセッションがそこに積んだ場合だけ。 */
   previousEntry: string | null;
   navigate: (target: string | number, options?: NavigationOptions) => void;
 }
@@ -45,12 +43,11 @@ interface RouterValue {
 const RouterContext = createContext<RouterValue | null>(null);
 
 /**
- * Stamped onto every entry this session creates.
+ * このセッションが作るすべての項目に刻む。
  *
- * `history` can say how many entries exist but not which one is showing, and a
- * desktop window has no browser chrome to fall back on - so without a counter
- * of our own the forward button is permanently lit whether or not it does
- * anything, and every entry for one address shares one scroll position.
+ * `history` は項目の数は分かるが、どれを表示中かは分からない。デスクトップのウィンドウには
+ * 頼れるブラウザーの操作部もないので、自前の番号がないと、進むボタンは効くかどうかに
+ * かかわらず光り続け、同じアドレスの項目はすべて 1 つのスクロール位置を共有してしまう。
  */
 const HISTORY_INDEX_KEY = "piepHistoryIndex";
 
@@ -87,8 +84,8 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
   locationRef.current = location;
   const setNextLocation = useCallback((next: typeof location) => {
     if (next.pathname === locationRef.current.pathname) {
-      // Query-string changes drive tabs, filters and controlled inputs. They
-      // do not load a route bundle and must stay synchronous with the URL.
+      // query 文字列の変化はタブ・絞り込み・制御された入力を動かす。経路の bundle は読み込まないので、
+      // URL と同期したままにする。
       setLocation(next);
       return;
     }
@@ -107,15 +104,15 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
   } | null>(null);
   const indexRef = useRef(location.index);
   const navigationIdRef = useRef(location.navigationId);
-  /** The furthest entry reached, which is where "forward" runs out. */
+  /** 到達した一番先の項目。「進む」はここで尽きる。 */
   const furthestRef = useRef(location.index);
-  /** What each entry is showing, so a "back to X" control can tell whether back is X. */
+  /** 各項目が表示しているもの。「X へ戻る」の操作が、1 つ前が X かどうかを判断できる。 */
   const entriesRef = useRef(new Map<number, string>([[location.index, `${location.pathname}${location.search}`]]));
-  // One history step can raise both hashchange and popstate. Without this the
-  // second delivery re-runs the navigation and restores the wrong position.
-  // A URL is not a history entry's identity. A route-changing replace can leave
-  // two adjacent entries showing the same URL, and Back still has to deliver
-  // the earlier one's index (and scroll position).
+  // 履歴を 1 つ動くと hashchange と popstate の両方が上がることがある。これがないと
+  // 2 回目の通知で移動をやり直し、誤った位置を復元する。
+  // URL は履歴の項目の識別子ではない。経路を変える replace で隣り合う 2 つの項目が
+  // 同じ URL になることがあり、その場合も戻る操作は手前の項目の index
+  // (とスクロール位置) を届ける必要がある。
   const lastHandledEntry = useRef<{ href: string; index: number } | null>(null);
   useEffect(() => {
     if (!window.location.hash) {
@@ -124,18 +121,15 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       stampHistoryIndex(indexRef.current);
     }
     lastHandledEntry.current = { href: window.location.href, index: readHistoryIndex() ?? indexRef.current };
-    // pushState raises neither event, so everything arriving here is the user's
-    // own back or forward - or an address from outside the app, which lands
-    // after the current entry and discards whatever was ahead of it.
+    // pushState はどちらのイベントも上げないので、ここに来るのは利用者の戻る・進むか、
+    // アプリの外から来たアドレス。後者は現在の項目の後ろに入り、先にあった項目を捨てる。
     const applyPop = (index: number) => {
       const next = readLocation();
       indexRef.current = index;
       furthestRef.current = Math.max(furthestRef.current, index);
       entriesRef.current.set(index, `${next.pathname}${next.search}`);
-      // A route can suspend while its split bundle is evaluated. Treat the
-      // location change as a transition so React keeps the already-painted
-      // screen in place instead of replacing it with the route fallback for a
-      // frame or two.
+      // 経路は分割した bundle の評価中に suspend することがある。場所の変更を transition として扱い、
+      // 一瞬だけ経路の fallback に置き換えず、描き終えた画面を React に残させる。
       setNextLocation({ ...next, navigationType: "pop", navigationScroll: "auto", navigationId: ++navigationIdRef.current, index });
     };
     const finishPendingPop = () => {
@@ -144,9 +138,8 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       pendingPopRef.current = null;
       confirmationPending.current = false;
       if (!pending.decision) return;
-      // The rejected traversal has first been undone with a real history move.
-      // Confirming now replays that same move, preserving both physical entries
-      // and their state instead of rewriting either URL in place.
+      // 断った移動は、まず実際の履歴の移動で取り消してある。確定したら同じ移動をやり直す。
+      // どちらの URL もその場で書き換えず、2 つの項目とその state を保つ。
       authorizedPopIndexRef.current = pending.toIndex;
       window.history.go(pending.toIndex - pending.fromIndex);
     };
@@ -162,16 +155,16 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       const pending = pendingPopRef.current;
       if (pending && !pending.rollbackComplete) {
         if (index === pending.fromIndex) {
-          // The browser is physically back on the entry the app is still
-          // rendering. `href` can equal lastHandledHref here, so this must run
-          // before the duplicate hashchange/popstate check below.
+          // ブラウザーは、アプリがまだ描いている項目に実際に戻った。ここでは `href` が
+          // lastHandledHref と同じことがあるので、下の hashchange/popstate の重複の確認より
+          // 先に処理する必要がある。
           pending.rollbackComplete = true;
           lastHandledEntry.current = { href, index };
           finishPendingPop();
           return;
         }
-        // One traversal can emit both hashchange and popstate. Ignore every
-        // delivery from the rejected destination while the rollback is moving.
+        // 1 回の移動で hashchange と popstate の両方が出ることがある。巻き戻している間は、
+        // 断った行き先からの通知をすべて無視する。
         if (index === pending.toIndex) return;
       }
 
@@ -192,10 +185,9 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
         if (fromEntry && rollback !== 0 && !confirmationPending.current) {
           confirmationPending.current = true;
           const toIndex = index;
-          // The browser has already moved. Put the current app route back
-          // with a real traversal so neither the origin nor destination entry
-          // is overwritten. React keeps rendering the origin until that move
-          // and the user's decision have both completed.
+          // ブラウザーはもう移動している。出発点も行き先も上書きしないよう、実際の移動で
+          // 現在の経路に戻す。その移動と利用者の判断の両方が終わるまで、React は
+          // 出発点を描き続ける。
           pendingPopRef.current = {
             fromIndex,
             toIndex,
@@ -241,22 +233,21 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       entriesRef.current.set(indexRef.current, next);
       setNextLocation({ ...readLocation(), navigationType: "replace", navigationScroll: options.scroll ?? "auto", navigationId: ++navigationIdRef.current, index: indexRef.current });
     } else if (`#${next}` !== window.location.hash) {
-      // pushState rather than assigning the hash: an assigned entry carries no
-      // state, so nothing distinguishes it from the one before it afterwards.
+      // hash への代入ではなく pushState を使う。代入でできる項目には state がないので、
+      // 後から 1 つ前の項目と区別できない。
       const index = indexRef.current + 1;
       window.history.pushState({ [HISTORY_INDEX_KEY]: index }, "", href);
       indexRef.current = index;
-      // Pushing discards whatever was ahead.
+      // push すると、先にあった項目はすべて捨てられる。
       furthestRef.current = index;
       for (const known of [...entriesRef.current.keys()]) if (known > index) entriesRef.current.delete(known);
       entriesRef.current.set(index, next);
       lastHandledEntry.current = { href: window.location.href, index };
       setNextLocation({ ...readLocation(), navigationType: "push", navigationScroll: options?.scroll ?? "auto", navigationId: ++navigationIdRef.current, index });
     } else if (options?.scroll === "top") {
-      // Selecting the active shelf or choosing the current screen in Spotlight
-      // is still an explicit "take me to its beginning" command. Do not add a
-      // duplicate history entry, but do emit a fresh navigation operation so
-      // scroll restoration can honour repeated presses as well.
+      // 表示中の棚を選び直す、Spotlight でいまの画面を選ぶ、といった操作も「先頭へ連れていけ」という
+      // 指示。履歴の項目は重ねないが、何度押してもスクロールの復元が応えられるように、
+      // 移動としては新しく通知する。
       setNextLocation({ ...readLocation(), navigationType: "replace", navigationScroll: "top", navigationId: ++navigationIdRef.current, index: indexRef.current });
     }
   }, [setNextLocation]);
@@ -273,8 +264,7 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       commitNavigation(target, options);
       return;
     }
-    // Repeated clicks while the modal is opening used to stack confirmation
-    // dialogs. Keep the first requested destination authoritative.
+    // モーダルが開く途中の連打で、確認の画面が積み重なっていた。最初に指定した行き先を優先する。
     if (confirmationPending.current) return;
     confirmationPending.current = true;
     void confirmNavigation()
@@ -306,18 +296,17 @@ export function useAppRouter() {
 
 export function useAppNavigate() { return useAppRouter().navigate; }
 
-/** The same screen, whatever query string it happened to be wearing. */
+/** query 文字列がどうであれ、同じ画面かどうか。 */
 function sameScreen(a: string, b: string) {
   return a.split("?")[0] === b.split("?")[0];
 }
 
 /**
- * Returns to a screen, rather than opening a second copy of it.
+ * 画面の 2 枚目を開かずに、元の画面へ戻る。
  *
- * "作品詳細へ戻る" that pushes leaves the header's back button pointing at the
- * screen the reader has just closed, and the copy it opens has lost the tab,
- * the filter and the scroll position they left there. When the place a control
- * names is literally the previous entry, going back is what it means.
+ * 「作品詳細へ戻る」で push すると、ヘッダーの戻るボタンはいま閉じた画面を指し、
+ * 開いた複製には、残してきたタブ・絞り込み・スクロール位置がない。操作が指す場所が
+ * そのまま 1 つ前の項目なら、戻るのがその意味になる。
  */
 export function useReturnTo() {
   const { canGoBack, navigate, previousEntry } = useAppRouter();
@@ -352,8 +341,7 @@ export function matchPath(pattern: string, pathname: string): Record<string, str
         try {
           params[name] = decodeURIComponent(value);
         } catch {
-          // A malformed external hash should render the not-found route, not
-          // throw during the entire application render.
+          // 外から来た壊れた hash は、アプリ全体の描画で例外にせず、「見つからない」の経路を描く。
           return null;
         }
         pathIndex += 1;

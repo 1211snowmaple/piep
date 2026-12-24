@@ -12,10 +12,10 @@ use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::Path;
 
-// Validation is also exposed for user-selected EPUB files, so none of these
-// limits may rely on the archive having been produced by our own builder.
-// Kindle delivery is capped at 200 MiB compressed; 512 MiB expanded leaves
-// ample room for normal image compression while bounding validation memory.
+// 検査は利用者が選んだ EPUB にも使うので、どの上限も、その ZIP が自分の
+// 組み立て器で作られたことを当てにしてはいけない。
+// Kindle への送信は圧縮後 200 MiB まで。展開後 512 MiB なら、普通の画像圧縮に
+// 十分な余地を残しつつ、検査のメモリを抑えられる。
 const MAX_EPUB_ENTRIES: usize = 10_000;
 const MAX_EPUB_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_EPUB_EXPANDED_BYTES: u64 = 512 * 1024 * 1024;
@@ -81,9 +81,9 @@ pub fn validate_epub(path: &Path) -> Result<EpubValidationReport, String> {
                 "mimetype は無圧縮で格納しなければなりません",
             ));
         }
-        // Presence checks need every path, but validation only inspects
-        // container/package/document text. Keeping every JPEG/PNG payload in
-        // this map made image-heavy books consume their full expanded size.
+        // 存在の確認には全部のパスが要るが、中身を調べるのは container・package・
+        // 文書の本文だけ。JPEG や PNG の中身まで全部この map に持つと、画像の多い本は
+        // 展開後の全量を使った。
         let mut bytes = Vec::new();
         if retain_entry_contents(&name) {
             // 宣言されたサイズは信じない。書かれた値を超えて展開されるなら断る。
