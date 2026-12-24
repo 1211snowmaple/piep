@@ -154,8 +154,8 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 .continue-row { --continue-columns: 4; --continue-gap: 10px; --continue-inset: 13px; display: flex; gap: var(--continue-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px var(--continue-inset) 4px; scroll-padding-inline: var(--continue-inset); }
 .continue-row::-webkit-scrollbar { display: none; }
 .continue-item { flex: 0 0 calc((100% - (var(--continue-columns) - 1) * var(--continue-gap)) / var(--continue-columns)); display: block; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); text-align: left; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: transform 140ms ease, box-shadow 140ms ease; }
-.continue-item:active .continue-cover { transform: scale(.97); box-shadow: 0 1px 4px rgb(28 53 82 / 10%); }
+.continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: box-shadow 140ms ease; }
+.continue-item:active .continue-cover { box-shadow: 0 1px 4px rgb(28 53 82 / 10%); }
 /* 表紙の画像は z-index を持つので、表紙を一つの重なりに閉じ込めて、数字と棒が必ず上に出るようにする。 */
 .continue-cover .work-cover { width: 100%; height: auto; isolation: isolate; }
 /* 表紙のない作品は下に題名を刷っているので、数字と棒の分だけ題名を上へ逃がす。 */
