@@ -455,6 +455,8 @@ test("detail filters open as a search spotlight and keep author names readable",
  */
 test("link cards in the body keep their service marks inside the frame", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Card layout runs once per size/theme; DPI scaling is covered by the library shell matrix");
+  // 本文が窓より高いと、撮る範囲が読み終わりの欄の長さで変わり、札が切れる。
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 1000 });
   await page.goto("/#/reader/101");
   const cards = page.locator(".reader-content .novel-link-card");
   await expect(cards.first()).toBeAttached();
