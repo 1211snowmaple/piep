@@ -2005,6 +2005,27 @@ async fn people_series_and_collections_come_from_the_shelf() {
         .await;
     assert!(alone.is_empty());
 
+    // 次に読む作品の候補。前後の作品として案内する作品は入れない。
+    let next: Vec<piep_mobile_api::MobileNextReads> = server
+        .read(&format!("/works/{}/next-reads", works["w2"]), "fixture")
+        .await;
+    let offered: Vec<&str> = next
+        .iter()
+        .flat_map(|group| &group.works)
+        .map(|found| found.work.id.as_str())
+        .collect();
+    assert!(!offered.contains(&works["w1"].to_string().as_str()));
+    assert!(!offered.contains(&works["w2"].to_string().as_str()));
+    assert_eq!(
+        server
+            .get(&server.shelf(&format!("/works/{}/next-reads", uuid::Uuid::now_v7())))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
     // 棚に無いもの・知らない条件は断る。
     for (rest, status) in [
         (

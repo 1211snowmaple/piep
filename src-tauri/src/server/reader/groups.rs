@@ -8,7 +8,9 @@ use super::{
     internal, invalid, library_error, not_found, read_permit, ApiError, Context, Principal,
 };
 use crate::library::protocol::Id;
-use crate::library::{EntityKind, Fingerprint, LibraryId, WorkCard, WorkFilter};
+use crate::library::{
+    EntityKind, Fingerprint, Library, LibraryId, NextReadsKind, WorkCard, WorkFilter,
+};
 use crate::library_entity_list::{CollectionSummary, EntityRow, EntityScope};
 use axum::{
     extract::{Path, Query, State},
@@ -18,7 +20,8 @@ use axum::{
 use piep_mobile_api::{
     valid_entity_key, MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail,
     MobileCollectionMember, MobileCollectionPage, MobileEntity, MobileEntityDetail,
-    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet, MobileReadingOrder,
+    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet, MobileNextRead,
+    MobileNextReads, MobileReadingOrder, MobileWork,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -755,39 +758,20 @@ pub(super) async fn work_collections(
     Ok(super::representation(bytes, "application/json", false))
 }
 
-/// 読む順のある並びの中での位置と、前後の作品。作者の並びは読む順ではないので返さない。
+/// 読む順のある並びの中での位置と、前後の作品。
 pub(super) async fn work_neighbors(
     State(ctx): State<Arc<Context>>,
     Extension(principal): Extension<Principal>,
     path: PathResult<super::list::WorkLocation>,
     query: QueryResult<super::EmptyQuery>,
 ) -> Result<Response, ApiError> {
-    let Path(location) = path.map_err(|_| invalid())?;
-    query.map_err(|_| invalid())?;
-    this_library(&ctx, location.library)?;
-    let work: LibraryId = location.work.get();
-    let subject = principal.subject.get();
-    let permit = read_permit(&ctx, &principal.device).await?;
-    let bytes = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        let library = &ctx.library;
-        let mobile = |card: Option<WorkCard>| -> Result<_, ApiError> {
-            let Some(card) = card else { return Ok(None) };
-            let keys = library
-                .card_keys(std::slice::from_ref(&card))
-                .map_err(library_error)?
-                .pop()
-                .ok_or_else(internal)?;
-            let state = library
-                .user_state(card.id, subject)
-                .map_err(library_error)?;
-            Ok(Some(shelf_work(&card, keys, &state)))
+    around_work(ctx, principal, path, query, |library, work, subject| {
+        let mobile = |card: Option<WorkCard>| {
+            card.map(|card| mobile_card(library, &card, subject))
+                .transpose()
         };
         let mut items = Vec::new();
         for order in library.work_neighbors(work).map_err(library_error)? {
-            if !order.ordered {
-                continue;
-            }
             items.push(MobileReadingOrder {
                 title: order.title,
                 position: count(order.position as u64),
@@ -799,8 +783,82 @@ pub(super) async fn work_neighbors(
         json(&items)
     })
     .await
+}
+
+/// 読み終えたあとに選ぶ候補。読み終えた作品はその利用者のものだけを外す。
+pub(super) async fn work_next_reads(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: PathResult<super::list::WorkLocation>,
+    query: QueryResult<super::EmptyQuery>,
+) -> Result<Response, ApiError> {
+    around_work(ctx, principal, path, query, |library, work, subject| {
+        let mut items = Vec::new();
+        for group in library.next_reads(work, subject).map_err(library_error)? {
+            items.push(MobileNextReads {
+                kind: match group.kind {
+                    NextReadsKind::Collection => "collection",
+                    NextReadsKind::Author => "author",
+                    NextReadsKind::Similar => "similar",
+                }
+                .into(),
+                collection: group.collection.map(|id| id.to_string()),
+                title: group.title,
+                works: group
+                    .works
+                    .into_iter()
+                    .map(|found| {
+                        Ok(MobileNextRead {
+                            work: mobile_card(library, &found.card, subject)?,
+                            shared_tags: found.shared_tags,
+                        })
+                    })
+                    .collect::<Result<_, ApiError>>()?,
+            });
+        }
+        json(&items)
+    })
+    .await
+}
+
+/// 一つの作品のまわりの作品を、棚から読んで返す。
+async fn around_work(
+    ctx: Arc<Context>,
+    principal: Principal,
+    path: PathResult<super::list::WorkLocation>,
+    query: QueryResult<super::EmptyQuery>,
+    read: impl FnOnce(&Library, LibraryId, LibraryId) -> Result<Vec<u8>, ApiError> + Send + 'static,
+) -> Result<Response, ApiError> {
+    let Path(location) = path.map_err(|_| invalid())?;
+    query.map_err(|_| invalid())?;
+    this_library(&ctx, location.library)?;
+    let work: LibraryId = location.work.get();
+    let subject = principal.subject.get();
+    let permit = read_permit(&ctx, &principal.device).await?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        read(&ctx.library, work, subject)
+    })
+    .await
     .map_err(|_| internal())??;
     Ok(super::representation(bytes, "application/json", false))
+}
+
+/// 一覧の一件を、利用者のお気に入りを付けて携帯の形にする。
+fn mobile_card(
+    library: &Library,
+    card: &WorkCard,
+    subject: LibraryId,
+) -> Result<MobileWork, ApiError> {
+    let keys = library
+        .card_keys(std::slice::from_ref(card))
+        .map_err(library_error)?
+        .pop()
+        .ok_or_else(internal)?;
+    let state = library
+        .user_state(card.id, subject)
+        .map_err(library_error)?;
+    Ok(shelf_work(card, keys, &state))
 }
 
 #[cfg(test)]

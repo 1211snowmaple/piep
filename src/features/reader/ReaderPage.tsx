@@ -20,7 +20,6 @@ import {
   ScrollArea,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Slider,
   Stack,
   Text,
@@ -33,7 +32,7 @@ import { notifications } from "@mantine/notifications";
 import { Icons, IconSize } from "@/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@/features/reader/bookmarks";
-import { atFlowEdge, currentAnchor, flowLength, flowOffset, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@/features/reader/readerSearch";
 import { clearReadingPosition, readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
 import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
@@ -47,110 +46,7 @@ import { getIpc } from "@/services/ipc";
 import { shelfRouteWorkId } from "@/services/shelfApi";
 import { openExternalUrl } from "@/services/openerApi";
 import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSource";
-import { RecapPanel } from "@/features/assist/RecapPanel";
-import { NeighborPlaceholder, NeighborTile, formatReadingTime } from "@/features/reader/ReaderNextUp";
-import type { ShelfEntry } from "@/types/library";
-import { shelfNeighbors, type ShelfNeighbor, type ShelfNeighbors } from "@/services/shelfApi";
-import { shelfEntry } from "@/features/library/shelf";
-
-interface ReadingContextRow {
-  key: string;
-  label: string;
-  detail: string;
-  collectionId?: string;
-  /** 順序のあるコレクションと公式のシリーズには本当の読む順があるので、隣を 前 / 次 と
-   *  呼べる。順のないコレクションには表示上の並びしかなく、隣を続きと呼ぶと、
-   *  利用者が頼んでいない順序を作り出すことになる。 */
-  sequential: boolean;
-  previous: NeighborRef | null;
-  next: NeighborRef | null;
-  /** いま読んでいる作品。「前回のあらすじ」をここにぶら下げる。 */
-  currentId: ReaderWorkKey;
-}
-
-/** 前後の作品は棚の作品だけ（UUID）。 */
-type ReaderWorkKey = string;
-interface NeighborRef { id: ReaderWorkKey; title: string }
-type NeighborDetails = { work: ShelfEntry; reading: boolean };
-
-/**
- * 棚の前後の作品を、札の行にする。 * 隣の作品の詳しい情報（表紙・作者・字数）は、引いた並びにもう入っている。
- */
-function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorName: string) {
-  const neighbors = new Map<ReaderWorkKey, NeighborDetails>();
-  const ref = (card: ShelfNeighbor | null): NeighborRef | null => {
-    if (!card) return null;
-    neighbors.set(card.id, { work: shelfEntry(card), reading: card.reading });
-    return { id: card.id, title: card.title };
-  };
-  const contexts = rows.map((row): ReadingContextRow => {
-    const base = { key: `${row.kind}:${row.id}`, sequential: row.ordered, currentId, previous: ref(row.previous), next: ref(row.next) };
-    if (row.kind === "collection") {
-      const progress = row.ordered ? `${row.position} / ${row.total}` : `${row.total}作品`;
-      return {
-        ...base,
-        label: `コレクション「${row.title}」`,
-        detail: [progress, row.ordered ? "読む順あり" : "順序なし", row.missing > 0 ? `未保存${row.missing}作品は除外` : null].filter(Boolean).join(" · "),
-      };
-    }
-    if (row.kind === "series") {
-      return { ...base, label: row.title ? `公式シリーズ「${row.title}」` : "公式シリーズ", detail: `${row.position} / ${row.total} · 公式順` };
-    }
-    // 作者の投稿順は「物語の次」ではないため、続きとしては案内しない。
-    return { ...base, sequential: false, label: `${row.title || authorName}の作品`, detail: `${row.total}作品の公開順` };
-  });
-  return { contexts, neighbors };
-}
-
-/** 作品の終わりに示す、次への道の 1 つ。
- *
- * 順序のあるコレクションや公式のシリーズには本当に次の回があるので、前の作品 / 次の作品を
- * 出す。読む順のないもの (順のないコレクション、作者の投稿履歴) は同じ隣を出すが、
- * 続きとは呼ばない。テーマでまとめたものを連載のように見せるのは、この配置が招きやすい
- * 誤読そのもの。 */
-function ReadingContextCard({ context, neighbors, onOpen }: {
-  context: ReadingContextRow;
-  /** 隣の作品の詳しい情報。届くまでは題だけで描く。 */
-  neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails>;
-  onOpen: (path: string) => void;
-}) {
-  const href = (id: ReaderWorkKey) => `/reader/${id}${context.collectionId ? `?collection=${encodeURIComponent(context.collectionId)}` : ""}`;
-  const previousLabel = context.sequential ? "前の作品はありません" : "ほかの作品はありません";
-  const nextLabel = context.sequential ? "次の作品はありません" : "ほかの作品はありません";
-  // 順序のない並びは「前・次」と呼ばない。並べてあるだけで、読む順ではない。
-  const previousName = context.sequential ? "前の作品" : "並びの前";
-  const nextName = context.sequential ? "次の作品" : "並びの次";
-  return (
-    <Paper withBorder p="sm" radius="md">
-      <Stack gap="xs">
-        <Group justify="space-between">
-          <Box>
-            <Text size="sm" fw={700}>{context.label}</Text>
-            <Text size="xs" c="dimmed">{context.detail}</Text>
-          </Box>
-          {context.collectionId && <Button size="compact-xs" variant="subtle" onClick={() => onOpen(`/collections/${context.collectionId}`)}>一覧</Button>}
-        </Group>
-        {!context.sequential && <Text size="xs" c="dimmed">読む順は決まっていません。同じまとまりの作品です。</Text>}
-        {/* 読む順があって、前の話があるときだけ。順序なしのまとまりで
-            「前回のあらすじ」を出すと、無い連続性をあるように見せてしまう。 */}
-        {/* 前回のあらすじは、読む話と前の話が同じ棚の作品のときだけ（覚え書きはその棚に残る）。 */}
-        {context.sequential && context.previous && (
-          <RecapPanel currentId={context.currentId} previous={{ id: context.previous.id, title: context.previous.title }} />
-        )}
-        {/* 題だけのボタンだったころは、どれが何の話か、どれだけの長さか、
-            読みかけたものかが、押してみるまで分からなかった。 */}
-        <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="xs">
-          {context.previous
-            ? <NeighborTile role="previous" ordered={context.sequential} label={previousName} title={context.previous.title} {...neighbors.get(context.previous.id)} emphasized={false} onOpen={() => onOpen(href(context.previous!.id))} />
-            : <NeighborPlaceholder label={previousLabel} />}
-          {context.next
-            ? <NeighborTile role="next" ordered={context.sequential} label={nextName} title={context.next.title} {...neighbors.get(context.next.id)} emphasized={context.sequential} onOpen={() => onOpen(href(context.next!.id))} />
-            : <NeighborPlaceholder label={nextLabel} />}
-        </SimpleGrid>
-      </Stack>
-    </Paper>
-  );
-}
+import { ReaderNextUp, formatReadingTime } from "@/features/reader/ReaderNextUp";
 
 function BookmarkControls({ bookmarks, addDisabled, onAdd, onOpen, onRemove }: {
   bookmarks: Bookmark[];
@@ -295,6 +191,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const [settingsOpened, settingsDrawer] = useDisclosure(false);
   const [searchOpened, searchDrawer] = useDisclosure(false);
   const [outlineOpened, outlineDrawer] = useDisclosure(false);
+  const [nextOpened, nextDrawer] = useDisclosure(false);
   const [readerSearch, setReaderSearch] = useState("");
   const [debouncedReaderSearch] = useDebouncedValue(readerSearch, 180);
   // いま本文に印を入れている語。検索の窓を閉じても印は残す ―― 閉じた途端に
@@ -396,18 +293,6 @@ function Reader({ source }: { source: ReaderSource }) {
     () => (markedPagesQuery.data ?? []).map((hit) => hit.page).sort((a, b) => a - b),
     [markedPagesQuery.data],
   );
-  const shelfNeighborsQuery = useQuery({
-    queryKey: ["shelf-neighbors", id],
-    queryFn: () => shelfNeighbors(String(id)),
-    enabled: validId && Boolean(source.shelfReading),
-    staleTime: 60_000,
-  });
-  const shelfContexts = useMemo(
-    () => shelfNeighborsQuery.data ? shelfReadingContexts(shelfNeighborsQuery.data, String(id), metadataQuery.data?.head.authorName ?? "") : null,
-    [id, metadataQuery.data?.head.authorName, shelfNeighborsQuery.data],
-  );
-  const readingContexts = shelfContexts?.contexts ?? [];
-  const neighbors: ReadonlyMap<ReaderWorkKey, NeighborDetails> = shelfContexts?.neighbors ?? new Map();
   // 読書中は開けない宛先を隠す。詳細画面では作者が書いたとおりに表示する。
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === sourcePage - 1;
   const currentContent = contentReady ? contentQuery.data : null;
@@ -629,7 +514,7 @@ function Reader({ source }: { source: ReaderSource }) {
       if (cancelled) return;
       // ほかの端末の位置はページの中の割合。組み上がって長さが落ち着くまで寄せ直す。
       if (savedRatio !== null) {
-        const length = flowLength(viewport, vertical);
+        const length = readingLength(viewport, vertical);
         scrollToFlowOffset(viewport, vertical, savedRatio * length);
         const settled = length === lastLength && Math.abs(flowOffset(viewport, vertical) - savedRatio * Math.max(0, length)) < 2;
         if (settled || performance.now() >= deadline) {
@@ -652,7 +537,7 @@ function Reader({ source }: { source: ReaderSource }) {
         // 横幅が窓と同じで、「先頭」も 0 になってしまう。**幅が二フレーム続けて
         // 変わらなくなるまで**待つ ―― 一度で諦めていたころは、縦書きで開くと
         // 本の最後のページが出ていた。
-        const length = flowLength(viewport, true);
+        const length = readingLength(viewport, true);
         if (sameMode && savedTop > 0) scrollToFlowOffset(viewport, true, savedTop);
         else scrollToStart(viewport, true, false);
         const settled = length === lastLength
@@ -718,7 +603,7 @@ function Reader({ source }: { source: ReaderSource }) {
     let shelfDirty = false;
     let lastRatio = 0;
     let shelfWriteSequence = 0;
-    const finished = () => readingFinished(sourcePage - 1, pageCount, atFlowEdge(viewport, vertical, 1));
+    const finished = () => readingFinished(sourcePage - 1, pageCount, atReadingEnd(viewport, vertical));
     const toShelf = (finished: boolean, force: boolean) => {
       if (!shelfReading) return;
       if (finished && shelfWrite.finished) {
@@ -819,7 +704,7 @@ function Reader({ source }: { source: ReaderSource }) {
       progressFrame = null;
       // 縦書きは横に流れる。始まりがどちら端かは端末の取り決め次第なので、
       // 「どれだけ動いたか」の絶対値で測る。
-      const total = flowLength(viewport, vertical);
+      const total = readingLength(viewport, vertical);
       const offset = flowOffset(viewport, vertical);
       const pageProgress = total <= 0 ? 100 : Math.max(0, Math.min(100, offset / total * 100));
       const progress = hasSourcePages
@@ -961,7 +846,7 @@ function Reader({ source }: { source: ReaderSource }) {
     // どこに挟んでも「0%」のしおりばかりが並んでいた。
     const top = viewport ? Math.round(flowOffset(viewport, vertical)) : 0;
     // 進捗の状態は次のスクロールまで更新されないため、ここで現在位置を測る。
-    const scrollable = viewport ? flowLength(viewport, vertical) : 0;
+    const scrollable = viewport ? readingLength(viewport, vertical) : 0;
     const percent = scrollable > 0 ? Math.round(top / scrollable * 100) : 0;
     const label = `${hasSourcePages ? `${sourcePage}ページ · ` : ""}${percent}%`;
     const anchor = viewport && article ? currentAnchor(viewport, article, vertical) : null;
@@ -1016,6 +901,7 @@ function Reader({ source }: { source: ReaderSource }) {
     goToSourcePage(target);
   };
 
+  const nextUp = source.shelfReading && <ReaderNextUp key={work.id} workId={String(work.id)} authorPath={work.authorKey ? `/people/${encodeURIComponent(work.source)}/${encodeURIComponent(work.authorKey)}` : null} seriesPath={work.seriesKey ? `/series/${encodeURIComponent(work.source)}/${encodeURIComponent(work.seriesKey)}` : null} onOpen={(path) => { nextDrawer.close(); navigate(path); }} />;
   return (
     <div className={`reader-page reader-theme--${settings.theme}${vertical ? " reader-page--vertical" : ""}`}>
       <header className="reader-toolbar">
@@ -1049,6 +935,7 @@ function Reader({ source }: { source: ReaderSource }) {
               onRemove={removeBookmark}
             />
             {outlineQuery.data && outlineQuery.data.length > 0 && <Tooltip label="目次 (T)"><ActionIcon variant="subtle" color="gray" aria-label={`目次（${outlineQuery.data.length}章）`} onClick={outlineDrawer.open}><Icons.epubStructure size={IconSize.nav} /></ActionIcon></Tooltip>}
+            {source.shelfReading && <Tooltip label="次に読む作品"><ActionIcon variant="subtle" color="gray" aria-label="次に読む作品" onClick={nextDrawer.open}><Icons.nextReads size={IconSize.nav} /></ActionIcon></Tooltip>}
             <Tooltip label="本文内を検索 (Ctrl+F)"><ActionIcon variant="subtle" color="gray" aria-label="本文内を検索" onClick={searchDrawer.open}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>
             {/* 編集版はそれと名乗る。以前は反映中でも土台の版番号を出していた
                 ので、同じ番号を選び直すと黙って取り込んだ本文へ切り替わり、
@@ -1115,7 +1002,10 @@ function Reader({ source }: { source: ReaderSource }) {
                 <Text size="sm" c="dimmed">{sourcePage} / {pageCount} ページ</Text>
                 <Button variant="light" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => goToSourcePage(sourcePage + 1)}>次のページを読む</Button>
               </Box>}
-              {sourcePage === pageCount && <Box className="reader-finish"><Icons.read size={IconSize.hero} /><Text fw={700}>読了</Text>{readingContexts.length > 0 && <Stack gap="sm" w="100%" maw={620} mt="md">{readingContexts.map((context) => <ReadingContextCard key={context.key} context={context} neighbors={neighbors} onOpen={navigate} />)}</Stack>}<Button variant="light" mt="md" onClick={() => returnTo(`/works/${work.id}`)}>作品詳細へ戻る</Button></Box>}
+              {sourcePage === pageCount && <Box className="reader-finish">
+                <Box className="reader-finish__done"><Icons.success size={IconSize.action} /><Text fw={700}>読了</Text><Button variant="subtle" color="gray" size="compact-sm" onClick={() => returnTo(`/works/${work.id}`)}>作品詳細へ戻る</Button></Box>
+                {nextUp}
+              </Box>}
             </>}
           </Box>
         </Box>
@@ -1167,6 +1057,8 @@ function Reader({ source }: { source: ReaderSource }) {
           ))}
         </Stack>}
       </Drawer>
+
+      <Drawer opened={nextOpened} onClose={nextDrawer.close} position="right" title="次に読む作品" size={480} classNames={{ body: "reader-next-drawer" }}>{nextUp}</Drawer>
 
       <Drawer opened={settingsOpened} onClose={settingsDrawer.close} position="right" title="読書設定" size={360}>
         <Stack gap="xl">

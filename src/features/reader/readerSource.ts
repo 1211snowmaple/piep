@@ -12,6 +12,8 @@ interface ReaderHead {
   contentType: string;
   /** 取得元の作者の ID。元ページの URL に使う。 */
   authorKey: string;
+  /** 取得元のシリーズの ID。 */
+  seriesKey: string | null;
   sourceCreatedAt: string | null;
   textLength: number;
   currentVersion: number;
@@ -69,6 +71,7 @@ function shelfHead(work: ShelfWork): ReaderHead {
     sourceId: work.external_key,
     contentType: work.content_type,
     authorKey: work.authorKey ?? "",
+    seriesKey: work.seriesKey,
     sourceCreatedAt: work.published_at === null ? null : new Date(work.published_at).toISOString(),
     textLength: work.text_length,
     currentVersion: work.version_number,

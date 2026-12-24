@@ -245,6 +245,24 @@ export interface MobileReadingOrder {
   next: MobileWork | null;
 }
 
+/** 次に読む作品の候補の、一つのまとまり。 */
+export interface MobileNextReads {
+  /** `collection`（読む順のないコレクション）・`author`（同じ作者）・`similar`（似たタグの、ほかの作者）。 */
+  kind: string;
+  /** コレクションの棚の ID。ほかのまとまりにはない。 */
+  collection: string | null;
+  /** コレクションか作者の名前。似たタグのまとまりは空。 */
+  title: string;
+  works: MobileNextRead[];
+}
+
+/** 次に読む作品の候補の一件。 */
+export interface MobileNextRead {
+  work: MobileWork;
+  /** いま読んだ作品と共通する、棚で珍しいタグ。 */
+  sharedTags: string[];
+}
+
 /** 棚のコレクションの一覧の一ページ。 */
 export interface MobileCollectionPage {
   items: MobileCollection[];

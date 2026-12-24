@@ -308,6 +308,28 @@ pub struct MobileReadingOrder {
     pub next: Option<MobileWork>,
 }
 
+/// 次に読む作品の候補の、一つのまとまり。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileNextReads {
+    /// `collection`（読む順のないコレクション）・`author`（同じ作者）・`similar`（似たタグの、ほかの作者）。
+    pub kind: String,
+    /// コレクションの棚の ID。ほかのまとまりにはない。
+    pub collection: Option<String>,
+    /// コレクションか作者の名前。似たタグのまとまりは空。
+    pub title: String,
+    pub works: Vec<MobileNextRead>,
+}
+
+/// 次に読む作品の候補の一件。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileNextRead {
+    pub work: MobileWork,
+    /// いま読んだ作品と共通する、棚で珍しいタグ。
+    pub shared_tags: Vec<String>,
+}
+
 /// 棚のコレクションの一覧の一ページ。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

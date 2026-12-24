@@ -1,0 +1,36 @@
+import type { ShelfNeighbor, ShelfNeighbors, ShelfNextReads } from "@/services/shelfApi";
+import type { ShelfEntry } from "@/types/library";
+import { demoWorks, getDemoWork } from "./demoData";
+import { demoShelfCard } from "./demoShelfCollections";
+
+const neighbor = (work: ShelfEntry): ShelfNeighbor => ({ ...demoShelfCard(work), reading: work.id === "103" });
+
+/** 見本の作品の、シリーズの前後の話。公開日の順に並べる。 */
+export function demoNeighbors(id: string): ShelfNeighbors[] {
+  const work = getDemoWork(id);
+  if (!work.seriesId) return [];
+  const order = demoWorks
+    .filter((other) => other.source === work.source && other.seriesId === work.seriesId)
+    .sort((left, right) => (left.sourceCreatedAt ?? "").localeCompare(right.sourceCreatedAt ?? ""));
+  const index = order.findIndex((other) => other.id === id);
+  if (order.length < 2) return [];
+  return [{
+    kind: "series", id: `demo-series:${work.source}:${work.seriesId}`, title: work.seriesTitle ?? "", position: index + 1, total: order.length,
+    previous: index > 0 ? neighbor(order[index - 1]) : null,
+    next: index + 1 < order.length ? neighbor(order[index + 1]) : null,
+  }];
+}
+
+/** 見本の作品の、次に読む作品の候補。 */
+export function demoNextReads(id: string): ShelfNextReads[] {
+  const work = getDemoWork(id);
+  const offered = demoWorks.filter((other) => other.id !== id && !(work.seriesId && other.seriesId === work.seriesId));
+  const byAuthor = offered.filter((other) => other.authorId === work.authorId);
+  const similar = offered.filter((other) => other.authorId !== work.authorId);
+  const candidate = (other: ShelfEntry) => ({ ...neighbor(other), sharedTags: other.tags.filter((tag) => work.tags.includes(tag)).slice(0, 3) });
+  const groups: ShelfNextReads[] = [
+    { kind: "author", collection: null, title: work.authorName, works: byAuthor.map(candidate) },
+    { kind: "similar", collection: null, title: "", works: similar.map(candidate) },
+  ];
+  return groups.filter((group) => group.works.length > 0);
+}

@@ -1,13 +1,13 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READER_FONTS } from "@shared/readerType";
 import { AppRouter } from "@/app/router";
 import { getDemoReader } from "@/mocks/demoData";
 import type { ReaderContentPage } from "@/types/library";
 import { readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
-import type { ShelfNeighbor, ShelfNeighbors, ShelfWork } from "@/services/shelfApi";
+import type { ShelfNeighbor, ShelfNeighbors, ShelfNextRead, ShelfNextReads, ShelfWork } from "@/services/shelfApi";
 import ReaderPage from "./ReaderPage";
 import { READER_SETTINGS_KEY, READING_FONT_VARIABLE } from "./readingFont";
 
@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   shelfOutline: vi.fn(),
   shelfSearchContent: vi.fn(),
   shelfNeighbors: vi.fn(),
+  shelfNextReads: vi.fn(),
   shelfRenderPdfPage: vi.fn(),
   shelfReadingPosition: vi.fn(),
   shelfSetReadingPosition: vi.fn(),
@@ -101,6 +102,11 @@ const COVER = "ef".repeat(32);
 
 function card(id: string, title: string, extra: Partial<ShelfNeighbor> = {}): ShelfNeighbor {
   return { ...work, id, snapshot_id: id, title, text_length: 1100, excerpt: null, coverFile: null, reading: false, ...extra };
+}
+
+/** 次に読む作品の候補の一件。 */
+function offer(id: string, title: string, { sharedTags = [], ...extra }: Partial<ShelfNextRead> = {}): ShelfNextRead {
+  return { ...card(id, title, extra), sharedTags };
 }
 
 function deferred<T>() {
@@ -330,6 +336,7 @@ describe("ReaderPage library works", () => {
     api.shelfOutline.mockResolvedValue([]);
     api.shelfSearchContent.mockResolvedValue([]);
     api.shelfNeighbors.mockResolvedValue([]);
+    api.shelfNextReads.mockResolvedValue([]);
     api.shelfReadingPosition.mockResolvedValue({ generation: "0", position: null });
     api.shelfSetReadingPosition.mockResolvedValue("1");
   });
@@ -391,62 +398,67 @@ describe("ReaderPage library works", () => {
     expect(screen.queryByText(/基準）/)).toBeNull();
   });
 
-  it("offers the previous and next works of the series and the author from the library", async () => {
-    const rows: ShelfNeighbors[] = [
-      { kind: "series", id: "s", title: "続き物", ordered: true, position: 2, total: 3, missing: 0, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, author_name: "別名", excerpt: "一行目<br />二行目", reading: true }) },
-      { kind: "person", id: "p", title: "", ordered: false, position: 5, total: 9, missing: 0, previous: card(PREVIOUS, "前の回"), next: null },
-    ];
-    api.shelfNeighbors.mockResolvedValue(rows);
+  it("offers the previous and next instalments first and many other works below them", async () => {
+    api.shelfWork.mockResolvedValue({ ...work, seriesKey: "s1" });
+    const collection = "0195f1c2-0000-7000-8000-0000000000c0";
+    api.shelfNeighbors.mockResolvedValue([
+      { kind: "series", id: "s", title: "続き物", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, reading: true }) },
+      // 同じ作品がコレクションでも前後になっているとき、札は一組。
+      { kind: "collection", id: "c", title: "雨の記憶", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回") },
+    ] satisfies ShelfNeighbors[]);
+    api.shelfNextReads.mockResolvedValue([
+      { kind: "collection", collection, title: "夏の束", works: [offer("b1", "束の作品")] },
+      { kind: "author", collection: null, title: "作者", works: [offer("a1", "同じ作者の一作"), offer("a2", "同じ作者の二作", { reading: true })] },
+      { kind: "similar", collection: null, title: "", works: ["一", "二", "三", "四", "五", "六", "七", "八"].map((name) => offer(`t${name}`, `似た作品${name}`, { author_name: "別の作者", sharedTags: ["灯台", "海"] })) },
+    ] satisfies ShelfNextReads[]);
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByText("公式シリーズ「続き物」")).toBeInTheDocument();
+    const next = await screen.findByRole("button", { name: "次の話：次の回" });
     expect(api.shelfNeighbors).toHaveBeenCalledWith(WORK);
-    expect(screen.getByText("2 / 3 · 公式順")).toBeInTheDocument();
-    // 名前のない作者の並びは、作品の作者名で名乗る。読む順ではないので「前の作品」と呼ばない。
-    expect(screen.getByText("作者の作品")).toBeInTheDocument();
-    expect(screen.getByText("9作品の公開順")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "並びの前：前の回" })).toBeInTheDocument();
-    const next = screen.getByRole("button", { name: "次の作品：次の回" });
-    // 隣の作品の表紙・作者・字数は並びと一緒に届く。読みかけなら続きからと名乗る。
+    expect(api.shelfNextReads).toHaveBeenCalledWith(WORK);
+    expect(screen.getByRole("region", { name: "シリーズ「続き物」" })).toHaveTextContent("2 / 3");
     expect(next.querySelector("img")).toHaveAttribute("src", `http://piep-library.localhost/${COVER}`);
-    expect(next).toHaveTextContent("別名 · 1,100字 · 約2分");
     expect(next).toHaveTextContent("読みかけ・続きから");
-    // 説明の HTML は地の文にして見せる。
-    expect(next).toHaveTextContent("一行目 二行目");
-    expect(next).not.toHaveTextContent("<br />");
-    fireEvent.click(next);
+
+    const similar = within(screen.getByRole("region", { name: "タグが似ている作品" }));
+    expect(similar.getAllByRole("button", { name: /を読む$/ })).toHaveLength(6);
+    expect(similar.getByRole("button", { name: "似た作品一を読む" })).toHaveTextContent(/別の作者.*共通：灯台、海/);
+    // 入れ替えても数は変わらず、終わりまで来たら先頭へ回る。
+    fireEvent.click(similar.getByRole("button", { name: "タグが似ている作品のほかの候補" }));
+    expect(similar.getAllByRole("button", { name: /を読む$/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["七", "八", "一", "二", "三", "四"].map((name) => `似た作品${name}を読む`));
+    const author = within(screen.getByRole("region", { name: "作者の作品" }));
+    expect(author.getByRole("button", { name: "同じ作者の二作を読む" })).toHaveTextContent("読みかけ");
+    expect(author.getByRole("button", { name: "作者の作品をすべて見る" })).toBeInTheDocument();
+    expect(author.queryByRole("button", { name: /ほかの候補/ })).toBeNull();
+    expect(similar.queryByRole("button", { name: /すべて見る/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "前の話：前の回" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "シリーズ「続き物」をすべて見る" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "コレクション「夏の束」をすべて見る" }));
+    await waitFor(() => expect(window.location.hash).toBe(`#/collections/${collection}`));
+  });
+
+  it("opens the next works from the toolbar while still reading", async () => {
+    api.shelfNextReads.mockResolvedValue([
+      { kind: "similar", collection: null, title: "", works: [offer(NEXT, "似た作品")] },
+    ] satisfies ShelfNextReads[]);
+    renderReader(`#/reader/${WORK}`);
+    fireEvent.click(await screen.findByRole("button", { name: "次に読む作品" }));
+    const drawer = within(await screen.findByRole("dialog", { name: "次に読む作品" }));
+    fireEvent.click(await drawer.findByRole("button", { name: "似た作品を読む" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/reader/${NEXT}`));
   });
 
-  it("offers the next work only when the collection actually has a reading order", async () => {
+  it("opens a chosen work and says when the saved series ends", async () => {
     api.shelfNeighbors.mockResolvedValue([
-      { kind: "collection", id: "c", title: "雨の記憶", ordered: true, position: 1, total: 2, missing: 0, previous: null, next: card(NEXT, "となりの話", { author_name: "隣の作者", text_length: 11000, excerpt: "雨の夜に始まる話。" }) },
+      { kind: "series", id: "s", title: "続き物", position: 3, total: 3, previous: card(PREVIOUS, "前の回"), next: null },
     ] satisfies ShelfNeighbors[]);
+    api.shelfNextReads.mockResolvedValue([
+      { kind: "similar", collection: null, title: "", works: [offer(NEXT, "似た作品")] },
+    ] satisfies ShelfNextReads[]);
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByText("コレクション「雨の記憶」")).toBeInTheDocument();
-    // 順序付きなので現在位置と「読む順あり」を示し、次の作品へ進める。
-    expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument();
-    expect(screen.getByText(/読む順あり/)).toBeInTheDocument();
-    expect(screen.queryByText("読む順は決まっていません。同じまとまりの作品です。")).toBeNull();
-    // 題だけでは何の話か分からなかった。作者・分量・書き出しを札に載せる。
-    const next = screen.getByRole("button", { name: "次の作品：となりの話" });
-    expect(next).toHaveTextContent("隣の作者 · 11,000字 · 約20分");
-    expect(next).toHaveTextContent("雨の夜に始まる話。");
-  });
-
-  it("never presents an unordered collection as a serial", async () => {
-    api.shelfNeighbors.mockResolvedValue([
-      { kind: "collection", id: "c", title: "雨の記憶", ordered: false, position: 1, total: 2, missing: 0, previous: null, next: card(NEXT, "となりの話") },
-    ] satisfies ShelfNeighbors[]);
-    renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByText("コレクション「雨の記憶」")).toBeInTheDocument();
-    // 順序なしを「続編」として見せない。
-    await waitFor(() => expect(screen.getByText("読む順は決まっていません。同じまとまりの作品です。")).toBeInTheDocument());
-    expect(screen.getByText(/順序なし/)).toBeInTheDocument();
-    expect(screen.queryByText(/次の作品/)).toBeNull();
-    expect(screen.queryByText(/前の作品/)).toBeNull();
-    expect(screen.queryByText(/\d+ \/ \d+/)).toBeNull();
-    // 隣の作品自体は開ける。順序を主張しないだけである。
-    expect(screen.getByRole("button", { name: "並びの次：となりの話" })).toBeInTheDocument();
+    expect(await screen.findByText("保存済みの分ではここまでです")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /次の話/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "似た作品を読む" }));
+    await waitFor(() => expect(window.location.hash).toBe(`#/reader/${NEXT}`));
   });
 
   it("continues a work at the place and bookmarks kept on this device", async () => {
@@ -466,11 +478,11 @@ describe("ReaderPage library works", () => {
 
   it("omits the continuation badge when only a local scroll position remains", async () => {
     api.shelfNeighbors.mockResolvedValue([
-      { kind: "series", id: "s", title: "続き物", ordered: true, position: 1, total: 2, missing: 0, previous: null, next: card(NEXT, "次の回") },
+      { kind: "series", id: "s", title: "続き物", position: 1, total: 2, previous: null, next: card(NEXT, "次の回") },
     ] satisfies ShelfNeighbors[]);
     writeReadingPosition(NEXT, null, { page: 1, top: 40 });
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByRole("button", { name: "次の作品：次の回" })).not.toHaveTextContent("読みかけ・続きから");
+    expect(await screen.findByRole("button", { name: "次の話：次の回" })).not.toHaveTextContent("読みかけ・続きから");
   });
 
   it("reads a saved version by turning its number into that version's snapshot", async () => {

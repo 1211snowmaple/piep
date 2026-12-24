@@ -26,6 +26,7 @@ import {
   Braces,
   BookmarkPlus,
   BookCheck,
+  BookCopy,
   BookOpen,
   BookPlus,
   BookText,
@@ -168,6 +169,7 @@ export const Icons = {
   people: Users,
   /** 個別のシリーズとシリーズ一覧で同じ絵を使う。 */
   series: Library,
+  nextReads: BookCopy,
   library: LibraryBig,
   /** 取得元や公式シリーズをまたいで利用者がまとめた作品。 */
   collection: GalleryHorizontalEnd,

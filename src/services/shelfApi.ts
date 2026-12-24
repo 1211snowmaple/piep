@@ -324,27 +324,42 @@ export interface ShelfNeighbor extends ShelfCard {
   reading: boolean;
 }
 
-/** 作品が入っている一つの並び（コレクション・シリーズ・作者）での、位置と両隣。 */
+/** 作品が入っている、読む順のある並び（シリーズか、読む順ありのコレクション）での位置と両隣。 */
 export interface ShelfNeighbors {
-  kind: "collection" | "series" | "person";
-  /** コレクション・シリーズ・作者の棚の ID。 */
+  kind: "collection" | "series";
+  /** コレクション・シリーズの棚の ID。 */
   id: string;
-  /** コレクションの名前・シリーズの題・作者の名前。 */
+  /** コレクションの名前・シリーズの題。 */
   title: string;
-  /** 読む順のある並びか（シリーズと、読む順ありのコレクション）。 */
-  ordered: boolean;
-  /** 1 から。 */
+  /** 1 から。棚にある作品だけで数える。 */
   position: number;
   total: number;
-  /** 棚にない所属作品の数（コレクションだけ）。 */
-  missing: number;
   previous: ShelfNeighbor | null;
   next: ShelfNeighbor | null;
 }
 
-/** 読む画面の前後の作品。前も後もない並びは含まない。 */
+/** 前後の話。前も後もない並びは含まない。 */
 export function shelfNeighbors(work: string): Promise<ShelfNeighbors[]> {
   return getIpc().invoke<ShelfNeighbors[]>("shelf_neighbors", { work });
+}
+
+/** 次に読む作品の候補の、一つのまとまり。 */
+export interface ShelfNextReads {
+  /** 読む順のないコレクション・同じ作者・似たタグのほかの作者。 */
+  kind: "collection" | "author" | "similar";
+  /** コレクションの棚の ID。ほかのまとまりにはない。 */
+  collection: string | null;
+  /** コレクションか作者の名前。似たタグのまとまりは空。 */
+  title: string;
+  works: ShelfNextRead[];
+}
+
+/** 次に読む作品の候補の一件。`sharedTags` は、いま読んだ作品と共通する棚で珍しいタグ。 */
+export type ShelfNextRead = ShelfNeighbor & { sharedTags: string[] };
+
+/** 読み終えたあとに選ぶ候補。候補のないまとまりは含まない。 */
+export function shelfNextReads(work: string): Promise<ShelfNextReads[]> {
+  return getIpc().invoke<ShelfNextReads[]>("shelf_next_reads", { work });
 }
 
 export function shelfMedia(work: string, snapshot: string | null): Promise<ShelfMedia[]> {
