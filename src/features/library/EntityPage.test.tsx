@@ -252,8 +252,8 @@ describe("author page", () => {
     renderAuthor();
     fireEvent.click(await screen.findByText("ファンタジー"));
 
-    // The tag becomes part of the address, so it survives the back button and
-    // a filtered view of one author can be linked to.
+    // タグはアドレスの一部になるので、戻るボタンの後も残り、絞り込んだ作者の表示に
+    // リンクできる。
     await waitFor(() => expect(window.location.hash).toContain("tag=%E3%83%95%E3%82%A1%E3%83%B3%E3%82%BF%E3%82%B8%E3%83%BC"));
     await waitFor(() => expect(searchShelf).toHaveBeenCalledWith(
       expect.objectContaining({ tagsInclude: ["ファンタジー"] }),
@@ -330,8 +330,8 @@ describe("author page", () => {
 
     expect(await screen.findByText("保存シリーズ 1")).toBeInTheDocument();
     expect(screen.queryByText(/最大200件/)).toBeNull();
-    // Production may already prefetch when the pager sentinel enters the
-    // viewport; isolated DOM tests normally expose the explicit fallback.
+    // 本番では、ページ送りの sentinel が表示領域に入るとすでに先読みしていることがある。
+    // 単体の DOM の試験では、普通は明示の代替が出る。
     const loadMore = screen.queryByRole("button", { name: /さらに読み込む/ });
     if (loadMore) fireEvent.click(loadMore);
     expect(await screen.findByText("続きのシリーズ")).toBeInTheDocument();
@@ -413,7 +413,7 @@ describe("author page", () => {
     const search = await screen.findByLabelText("青葉しおりの作品を検索");
     fireEvent.change(search, { target: { value: "灯台" } });
     await waitFor(() => expect(searchShelf).toHaveBeenCalledWith(
-      // A text search inside an author ranks by relevance, as the library does.
+      // 作者の中の本文検索は、ライブラリと同じく関連度順になる。
       expect.objectContaining({ text: "灯台", sortBy: "relevance" }),
       { person: PERSON },
     ));
@@ -438,7 +438,7 @@ describe("author page", () => {
     api.shelfPersonSeries.mockResolvedValue({ items: [], next: null, total: 0 });
     api.shelfEntityTags.mockResolvedValue([]);
     renderAuthor();
-    // No tag bar rather than an empty one, and the series tab still opens.
+    // 空のタグのバーは出さずに何も出さない。シリーズのタブは開ける。
     expect(await screen.findByRole("tab", { name: /作品/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /シリーズ/ }));
     expect(await screen.findByText("シリーズはありません")).toBeInTheDocument();
@@ -447,7 +447,7 @@ describe("author page", () => {
 
 describe("EntityPage route handling", () => {
   it("accepts a literal percent sign in an already-decoded source key", async () => {
-    // The router decodes route params; decoding again crashes on a valid '%'.
+    // ルーターが経路の引数を decode する。もう一度 decode すると、正しい '%' で落ちる。
     api.shelfEntity.mockResolvedValue(head({ external_key: "creator%key" }));
     api.shelfPersonSeries.mockResolvedValue({ items: [], next: null, total: 0 });
     api.shelfEntityTags.mockResolvedValue([]);
@@ -502,7 +502,7 @@ describe("series page", () => {
   it("does not ask for author-only data", async () => {
     renderEntity("series", "#/series/pixiv/s1");
     await waitFor(() => expect(searchShelf).toHaveBeenCalledWith(expect.anything(), { series: SERIES }));
-    // A series has no list of series, but it does have tags worth narrowing by.
+    // シリーズにはシリーズの一覧はないが、絞り込む価値のあるタグはある。
     expect(api.shelfPersonSeries).not.toHaveBeenCalled();
     expect(api.shelfEntityTags).toHaveBeenCalledWith("series", SERIES);
     expect(within(document.body).queryByRole("tab", { name: /シリーズ/ })).toBeNull();

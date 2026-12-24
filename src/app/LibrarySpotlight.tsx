@@ -12,7 +12,7 @@ import { ProviderMark } from "@/lib/providers";
 import { formatDateNumeric, formatNumber } from "@/lib/format";
 import type { LibrarySearchMode, ShelfEntry } from "@/types/library";
 
-/** Library search comes first; commands have their own explicit mode. */
+/** まずライブラリの検索。コマンドは専用のモードに分ける。 */
 export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }) {
   const navigate = useAppNavigate();
   const [query, setQuery] = useState("");

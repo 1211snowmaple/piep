@@ -262,7 +262,7 @@ fn receiver_stops_reading_at_declared_payload_plus_one_byte() {
 #[test]
 fn decompression_limits_output_and_window_even_when_declared_original_is_small() {
     // https://github.com/facebook/zstd/blob/dev/doc/zstd_compression_format.md
-    // FHD=0, windowLog=10+(WD>>3), last raw block=(3<<3)|1, payload=abc.
+    // FHD=0、windowLog=10+(WD>>3)、最後の raw block=(3<<3)|1、payload=abc。
     let mut frame = vec![
         0x28, 0xb5, 0x2f, 0xfd, 0, 0x68, 0x19, 0, 0, b'a', b'b', b'c',
     ];
@@ -271,7 +271,7 @@ fn decompression_limits_output_and_window_even_when_declared_original_is_small()
         decode_chunk(&frame_object(&frame, b"abc"), &expected).unwrap(),
         b"abc"
     );
-    frame[5] = 0x70; // 16 MiB window; content itself remains valid.
+    frame[5] = 0x70; // 窓は 16 MiB。中身自体は有効なまま。
     assert!(zstd::stream::decode_all(Cursor::new(&frame)).is_ok());
     assert!(decode_chunk(&frame_object(&frame, b"abc"), &expected).is_err());
     let oversized = zstd::stream::encode_all(Cursor::new(vec![0; 100_000]), 3).unwrap();

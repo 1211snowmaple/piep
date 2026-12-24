@@ -51,7 +51,7 @@ export interface AssistFeatureProfile {
   enabled: boolean;
   /** 空なら共通モデルを使う。 */
   model: string;
-  /** Exact base URL + override model that passed a structured-output trial. */
+  /** 構造化出力の試しに通った、base URL と上書きモデルの組そのもの。 */
   verifiedTarget: string | null;
   additionalInstructions: string;
   /** タグ名：判定条件を一行ずつ。未指定ならタグ名から候補を探す。 */
@@ -415,7 +415,7 @@ export interface GroundedClaim {
 
 export interface AssistNote {
   text: string;
-  /** Original source suffix supplied by the app, independently of the note text. */
+  /** アプリが渡す元の末尾の文。メモの本文とは独立。 */
   sourceTail?: string | null;
   /** 書き下ろし方式（v12〜）のときだけある。 */
   claims?: GroundedClaim[] | null;
@@ -434,7 +434,7 @@ interface StoredNote {
   configFingerprint: string;
   promptStale: boolean;
   inputStale: boolean;
-  /** null means the current model settings were unavailable for comparison. */
+  /** null は、比べる相手の現在のモデル設定がなかったことを表す。 */
   configStale: boolean | null;
 }
 

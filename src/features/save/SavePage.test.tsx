@@ -7,9 +7,9 @@ import { initializeIpc } from "@/services/ipc";
 import SavePage from "./SavePage";
 import { resetSaveDraftsForTest } from "./saveDraft";
 
-// The handover between the in-app pane and the large window needs the Tauri
-// runtime mocked for the whole module, which would change what this preview
-// mode test exercises. It lives in SavePage.handover.test.tsx instead.
+// アプリ内の pane と大きなウィンドウの間の引き渡しは、モジュール全体で Tauri の実行環境を
+// mock する必要があり、この preview モードの試験が確かめるものが変わる。そのため
+// SavePage.handover.test.tsx に分けてある。
 describe("SavePage browser window affordance", () => {
   beforeEach(() => {
     initializeIpc(false);

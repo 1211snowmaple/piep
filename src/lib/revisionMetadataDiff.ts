@@ -4,7 +4,7 @@ import { parseDate } from "./format";
 export interface MetadataChange { label: string; before: string; after: string }
 interface AssetChange { key: string; kind: string; change: "added" | "removed" | "changed" | "availability"; before?: RevisionAsset; after?: RevisionAsset }
 
-/** Preserve link destinations as well as visible prose when comparing captions. */
+/** 説明文を比べるときは、見える文章だけでなくリンク先も残す。 */
 function captionText(html: string): string {
   if (typeof DOMParser === "undefined") return html;
   const document = new DOMParser().parseFromString(html, "text/html");

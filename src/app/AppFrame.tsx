@@ -280,7 +280,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <PageAssistProvider onChange={setPageAssist}>
       <>
-      {/* A normal #main-content link would replace this app's hash route. */}
+      {/* 普通の #main-content へのリンクは、このアプリの hash による経路を置き換えてしまう。 */}
       <button type="button" className="skip-link" onClick={() => mainRef.current?.focus()}>本文へ移動</button>
       <AppShell
         header={{ height: 48 }}
@@ -302,10 +302,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
                 aria-controls="app-navigation"
                 aria-expanded={mobileOpened}
               >{mobileOpened ? <Icons.sidebarClose size={IconSize.nav} /> : <Icons.sidebarOpen size={IconSize.nav} />}</ActionIcon>
-              {/* Sits exactly where the burger appears on a narrow window, so
-                  the control for the sidebar is always in the same place. A
-                  panel glyph rather than another set of bars, which would read
-                  as a second app menu. */}
+              {/* 狭いウィンドウでハンバーガーが出るのと同じ位置に置き、サイドバーの操作がいつも
+                  同じ場所にあるようにする。別の横線の図ではなくパネルの図にするのは、
+                  2 つ目のアプリのメニューに見えないようにするため。 */}
               <Tooltip label={effectiveRailed ? "サイドバーを開く" : "サイドバーをたたむ"}>
                 <ActionIcon
                   visibleFrom="md"
@@ -318,10 +317,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
                   {effectiveRailed ? <Icons.sidebarOpen size={IconSize.nav} /> : <Icons.sidebarClose size={IconSize.nav} />}
                 </ActionIcon>
               </Tooltip>
-              {/* A desktop window has no browser chrome, so hiding history
-                  controls on narrow widths left no way back at all. They are
-                  dimmed at the ends of the history: a lit control that does
-                  nothing when pressed reads as the app having hung. */}
+              {/* デスクトップのウィンドウにはブラウザーの操作部がないので、狭い幅で履歴の操作を
+                  隠すと戻る手段がなくなる。履歴の端では薄くする。押せそうに光っているのに
+                  何も起きないと、アプリが固まったように見える。 */}
               <Group gap={4} wrap="nowrap">
                 <Group gap={6} wrap="nowrap" className="app-history-controls">
                 <Tooltip label="戻る"><ActionIcon variant="subtle" color="gray" aria-label="前の画面へ戻る" disabled={!location.canGoBack} onClick={() => navigate(-1)}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
@@ -336,10 +334,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
             <Group gap={6} wrap="nowrap">
               <IndexingIndicator />
               <Tooltip label="検索または移動（Ctrl K）"><ActionIcon variant="subtle" color="gray" aria-label="検索または移動" onClick={() => spotlight.open()}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>
-              {/* Search stays first because it is the everyday action. The
-                  page-scoped AI tool sits beside it in the same fixed header;
-                  a disabled grey state explains configuration instead of
-                  vanishing. */}
+              {/* 毎日使うのは検索なので先頭に置く。ページごとの AI の道具は、同じ固定ヘッダーの隣に置き、
+                  使えないときは消さずに灰色で出して、設定が要ることを伝える。 */}
               {/* 並びの他の押しボタンと同じ大きさ。ここだけ一回り大きかった。 */}
               <AssistLauncher
                 placement="header"
@@ -356,7 +352,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
                 <Menu.Target>
                   <Tooltip label="メニュー"><ActionIcon variant="subtle" color="gray" aria-label="アプリメニュー"><Icons.appMenu size={IconSize.nav} /></ActionIcon></Tooltip>
                 </Menu.Target>
-                {/* Only what the navigation rail does not already offer. */}
+                {/* ナビゲーションにないものだけを置く。 */}
                 <Menu.Dropdown>
                   <Menu.Item leftSection={<Icons.settings size={IconSize.menu} />} onClick={() => navigate("/settings")}>設定</Menu.Item>
                   <Menu.Item leftSection={<Icons.help size={IconSize.menu} />} onClick={() => navigate("/settings?section=about")}>piepについて</Menu.Item>

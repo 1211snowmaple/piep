@@ -461,6 +461,9 @@ export function useUpdateJobs(
   const jobs = useUpdateJobSummaries(enabled);
   const [activeSnapshot, setActiveSnapshot] =
     useState<UpdateJobSnapshot | null>(null);
+  // 記録を読み終える前と読めなかったときに、「まだありません」と出さないための印。
+  const [load, setLoad] = useState<{ done: boolean; error: unknown }>({ done: false, error: null });
+  const loadRequestId = useRef(0);
   const lastEventAt = useRef(0);
   const [syncingCandidatesFor, setSyncingCandidatesFor] = useState<string | null>(null);
   const candidateSyncAttempt = useRef<string | null>(null);
@@ -498,20 +501,25 @@ export function useUpdateJobs(
       setActiveSnapshot(null);
       return;
     }
-    const nextJobs = await refreshUpdateJobSummaries(force);
-    if (!candidateSyncMounted.current || selectionRequestId.current !== requestId)
-      return;
-    const preferred = preferredVisibleUpdateJob(nextJobs);
-    if (preferred) {
-      const snapshot = await getUpdateJobCommand(preferred.jobId);
-      if (!candidateSyncMounted.current || selectionRequestId.current !== requestId)
-        return;
+    const loadId = ++loadRequestId.current;
+    const stale = () => !candidateSyncMounted.current || selectionRequestId.current !== requestId;
+    // 途中で別の回を選んでも、一覧を読めたかどうかは変わらない。
+    const settle = (error: unknown) => {
+      if (candidateSyncMounted.current && loadRequestId.current === loadId) setLoad({ done: true, error });
+    };
+    try {
+      const nextJobs = await refreshUpdateJobSummaries(force);
+      if (stale()) return settle(null);
+      const preferred = preferredVisibleUpdateJob(nextJobs);
+      const snapshot = preferred ? await getUpdateJobCommand(preferred.jobId) : null;
+      settle(null);
+      if (stale()) return;
       manuallySelectedJobId.current = null;
-      setActiveSnapshot((current) => mergeSnapshot(current, snapshot));
-      onSnapshot?.(snapshot);
-    } else {
-      manuallySelectedJobId.current = null;
-      setActiveSnapshot(null);
+      setActiveSnapshot((current) => snapshot && mergeSnapshot(current, snapshot));
+      if (snapshot) onSnapshot?.(snapshot);
+    } catch (error) {
+      settle(error);
+      throw error;
     }
   }, [enabled, onSnapshot]);
 
@@ -678,6 +686,8 @@ export function useUpdateJobs(
     () => ({
       jobs,
       activeSnapshot,
+      loading: enabled && !load.done,
+      loadError: load.error,
       loadJobs,
       selectJob,
       start: startUpdateJob,
@@ -691,7 +701,9 @@ export function useUpdateJobs(
     }),
     [
       activeSnapshot,
+      enabled,
       jobs,
+      load,
       loadJobs,
       loadMoreCandidates,
       loadOlderLogs,

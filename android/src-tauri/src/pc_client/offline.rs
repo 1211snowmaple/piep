@@ -1479,7 +1479,7 @@ pub(super) mod tests {
         )
         .unwrap();
 
-        // The reader has obtained A's HTML and will request its referenced asset later.
+        // 読む画面は A の HTML を受け取っていて、参照している画像はこの後で取りに来る。
         let page_a = read_offline_page(&state, &key(3), 0).unwrap();
         assert!(page_a.page.html.contains("generation-A"));
         write_fixture_snapshot(&work_dir, &generation_b, "generation-B", image_b);
@@ -1496,7 +1496,7 @@ pub(super) mod tests {
         assert_eq!(stale.code, "offline_snapshot_changed");
         assert!(!work_dir.join(&generation_a).exists());
 
-        // Reloading the page selects B, and B's matching image remains readable.
+        // ページを読み直すと B になり、B に対応する画像も読めるまま。
         let page_b = read_offline_page(&state, &key(3), 0).unwrap();
         assert!(page_b.page.html.contains("generation-B"));
         assert_eq!(

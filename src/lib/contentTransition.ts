@@ -12,10 +12,9 @@ interface PendingTransition {
 }
 
 let active: PendingTransition | null = null;
-/** An animation only advances while the window paints, and a minimised or
- * occluded one paints nothing: the press would sit behind a transition that
- * never starts. Skipping still runs the update, so the change arrives late
- * rather than never. Well past the quarter-second the crossfade takes. */
+/** アニメーションはウィンドウが描く間しか進まず、最小化されたり隠れたウィンドウは何も
+ * 描かない。操作は始まらない transition の後ろで待たされる。飛ばしても更新は走るので、
+ * 変化は来ないのではなく遅れて来る。crossfade の 1/4 秒より十分長くする。 */
 const STALL_LIMIT = 600;
 
 function clear(request: PendingTransition) {
@@ -42,8 +41,8 @@ function name(element: HTMLElement, value: string, request: PendingTransition) {
   request.restore.push(() => { element.style.viewTransitionName = previous; });
 }
 
-/** Give a fast cache/IPC response time to replace its loading placeholder.
- * Slow requests still reveal their loading state after a bounded wait. */
+/** 速いキャッシュや IPC の応答には、読み込み中の表示を置き換える時間を与える。
+ * 遅い要求は、上限まで待ったら読み込みの状態を見せる。 */
 function waitForContent(content: HTMLElement | null, signal: AbortSignal): Promise<void> {
   if (!content?.querySelector("[data-motion-pending]") || signal.aborted) return Promise.resolve();
   return new Promise((resolve) => {
@@ -62,7 +61,7 @@ function waitForContent(content: HTMLElement | null, signal: AbortSignal): Promi
   });
 }
 
-/** Animate the changed content, leaving navigation and controls live. */
+/** 変わった内容をアニメーションする。ナビゲーションと操作部は生かしたまま。 */
 export function transitionContent(update: () => void, options: ContentTransitionOptions) {
   cancelContentTransition();
   const before = options.content();
@@ -76,16 +75,14 @@ export function transitionContent(update: () => void, options: ContentTransition
   const href = window.location.href;
   active = request;
   document.documentElement.dataset.contentTransition = "";
-  // Only the region is named. Carrying the cards inside it across was tried and
-  // was wrong twice over: between tabs, the first card of one listing and the
-  // first of the next are different works, so pairing them joins things that
-  // have nothing to do with each other; and both listings use the same grid, so
-  // each frame travelled a few pixels and arrived *after* the text had finished
-  // fading in - read as the finished screen nudging itself into place.
+  // 名前を付けるのは領域だけ。中のカードも持ち越す方法は試したが、二重に誤りだった。
+  // タブの間では、ある一覧の最初のカードと次の一覧の最初のカードは別の作品なので、対にすると
+  // 無関係なものがつながる。また両方の一覧は同じ格子を使うので、各枠が数 px 動いて、
+  // 文字がフェードし終わった「後」に着き、完成した画面が自分で位置を直すように見えた。
   name(before, "piep-content", request);
   const transition = document.startViewTransition(async () => {
-    // skipTransition still invokes its callback. A newer press, URL, or page
-    // takes precedence, even while a lazy route keeps the old page mounted.
+    // skipTransition も callback を呼ぶ。遅延読み込みの経路が古いページを残している間でも、
+    // 新しい操作・URL・ページが優先される。
     if (active !== request || window.location.href !== href || !before.isConnected) return;
     flushSync(update);
     const after = options.content();

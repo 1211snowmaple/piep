@@ -11,11 +11,10 @@ export function parseWorkTab(value: string | null): WorkTab {
 }
 
 /**
- * The same controls the reader moves between source pages with.
+ * 読書画面が元のページ間を移るのと同じ操作部。
  *
- * It is the same act on the same document, so it should not be a different
- * shape here - two wide buttons that could only step one page at a time, in a
- * novel that has forty of them.
+ * 同じ文書に対する同じ操作なので、ここで違う形にしない。40 ページある小説で、
+ * 1 ページずつしか進めない大きなボタン 2 つでは足りない。
  */
 export function ContentPagination({ current, total, onChange }: { current: number; total: number; onChange: (page: number) => void }) {
   if (total <= 1) return null;

@@ -3,12 +3,11 @@ import { Pill } from "@mantine/core";
 type FilterTokenTone = "include" | "exclude";
 
 /**
- * A selected filter has one visual language everywhere it appears.
+ * 選んだ絞り込み条件は、どこに出ても同じ見た目にする。
  *
- * The filter drawer used to render Mantine's neutral Pill while the applied
- * condition row rendered a blue Badge. They represented the same state but
- * looked unrelated. Keeping both uses on Pill also preserves the compact
- * remove-button behaviour inside PillsInput.
+ * 以前は絞り込みの引き出しが Mantine の灰色の Pill、適用中の条件の行が青い Badge で、
+ * 同じ状態なのに無関係に見えた。両方を Pill にすると、PillsInput の中の小さな
+ * 削除ボタンの動きも保てる。
  */
 export function FilterToken({
   label,

@@ -706,8 +706,8 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                         }
                     }
 
-                    // FANBOX sometimes returns the creator-only management URL in an
-                    // embed. Saved documents must always point at the public post URL.
+                    // FANBOX は埋め込みに、作者専用の管理画面の URL を返すことがある。
+                    // 保存する文書は必ず公開の投稿 URL を指すようにする。
                     if url.contains(".fanbox.cc/manage/posts/") {
                         url = url.replace(".fanbox.cc/manage/posts/", ".fanbox.cc/posts/");
                     }
@@ -909,9 +909,9 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
         }
     }
 
-    // The marker is an internal transport boundary and disappears when the
-    // HTML is paged.  It lets the reader request one bounded set of complete
-    // FANBOX blocks instead of receiving the entire post through one IPC call.
+    // この印は送信を区切るための内部のもので、HTML をページに分けると消える。
+    // これで読む画面は、投稿全体を1回の IPC で受け取らず、まとまった数の
+    // FANBOX のブロックだけを要求できる。
     html_parts.join("\n<!-- content-block -->\n")
 }
 

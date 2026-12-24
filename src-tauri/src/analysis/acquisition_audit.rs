@@ -2,10 +2,9 @@ use piep_reader_render::image_reference::{image_references, ImageTarget};
 use serde_json::Value;
 use std::collections::HashSet;
 
-/// Fields the App API blanked when it gated an R-18 novel. The age-gate cover
-/// is the evidence: an empty caption on its own is an ordinary author choice.
-/// Once the web detail has been consulted, a blank field is what the source
-/// really holds and is no longer reported.
+/// App API が R-18 の小説を伏せた時に空にした項目。年齢確認の表紙が
+/// その証拠になる。あらすじが空なだけなら、作者がそうしたのが普通。
+/// Web の詳細を引いた後の空欄は取得元の本当の中身なので、もう報告しない。
 pub(crate) fn masked_pixiv_metadata(value: &Value) -> Vec<&'static str> {
     crate::library::masked_pixiv_metadata(value)
 }

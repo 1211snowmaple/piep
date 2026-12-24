@@ -120,9 +120,8 @@ export default function SettingsPage() {
   const [searchParams] = useAppSearchParams();
   const navigate = useAppNavigate();
   const requestedSection = searchParams.get("section");
-  // Derived from the URL rather than mirrored into state, so "piepについて" in
-  // the header switches sections even when Settings is already open, and the
-  // history buttons move between sections.
+  // state に写さず URL から導く。設定を開いたままでもヘッダーの「piepについて」で節が
+  // 切り替わり、履歴のボタンで節の間を移れる。
   const section: Section = isSection(requestedSection) ? requestedSection : "connections";
   const setSection = (next: Section) => {
     const params = new URLSearchParams(searchParams);
@@ -138,9 +137,8 @@ export default function SettingsPage() {
     (job.kind === "backup" || job.kind === "maintenance" || job.kind === "restore") &&
     (job.status === "queued" || job.status === "running" || job.status === "canceling"),
   );
-  // Read from the shared store rather than only tracking runs this page
-  // started: the app catches the index up on its own at launch, and this screen
-  // has to show that run too.
+  // このページが始めた実行だけを追うのではなく、共有の store から読む。アプリは起動時に
+  // 自分で索引を追いつかせるので、この画面はその実行も見せる必要がある。
   const rebuild = useSearchIndexProgress();
   const rebuildOperationRef = useRef<OperationController | null>(null);
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -285,16 +283,15 @@ export default function SettingsPage() {
     },
     onError: (error) => notifications.show({ color: "red", title: "再構築を開始できません", message: errorMessage(error) }),
   });
-  // Only runs started here get an entry in the operation history and a toast.
-  // An automatic catch-up at launch is reported by the header indicator; it
-  // needs no announcement and certainly no notification every time.
+  // 操作の履歴と通知に載せるのは、ここから始めた実行だけ。起動時の自動の追いつきは
+  // ヘッダーの表示が知らせるので、告知は要らず、毎回の通知はなおさら要らない。
   useEffect(() => {
     if (!rebuild || rebuild.status === "running") return;
     rebuildOperationRef.current = null;
     queryClient.invalidateQueries({ queryKey: ["search-index-status"] });
     void queryClient.invalidateQueries({ queryKey: ["shelf-diagnostics"] });
   }, [queryClient, rebuild]);
-  // An automatic run still changes the numbers this page shows.
+  // 自動の実行でも、このページの数字は変わる。
   const automaticFinished = rebuild && rebuild.origin === "automatic" && rebuild.status === "completed";
   useEffect(() => {
     if (automaticFinished) queryClient.invalidateQueries({ queryKey: ["search-index-status"] });

@@ -47,15 +47,15 @@ describe("showStartupFailure", () => {
     const splash = document.querySelector(".startup-splash");
     expect(splash).toHaveAttribute("data-failed");
     expect(splash).toHaveTextContent("piepを起動できませんでした");
-    // The detail comes from the backend and may hold anything, so it stays text.
+    // detail は backend から来て何でも入りうるので、文字のまま扱う。
     expect(splash?.querySelector(".startup-splash__detail")?.textContent).toBe("<b>Failed</b> to open database");
     expect(splash?.querySelector("b")).toBeNull();
   });
 });
 
 describe("startup colours", () => {
-  // The window, the startup screen and the app are three separate definitions. A
-  // mismatch shows as a flash at each hand-over.
+  // ウィンドウ・起動画面・アプリの色は別々の 3 つの定義。食い違うと、受け渡しのたびに
+  // ちらつきが見える。
   it.each([
     { name: "light", hex: "#f5f7fa", rust: "LIGHT_BACKGROUND: Color = Color(0xF5, 0xF7, 0xFA, 0xFF)" },
     { name: "dark", hex: "#0d1117", rust: "DARK_BACKGROUND: Color = Color(0x0D, 0x11, 0x17, 0xFF)" },

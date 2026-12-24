@@ -1,6 +1,6 @@
 //! APIパラメータの列挙型（filter, restrict, sort など）。
 
-// we consider fields in these structs self-descriptive enough
+// これらの構造体のフィールドは、名前で十分に分かるとみなす
 #![allow(missing_docs)]
 
 use kv_pairs::impl_into_value_by_into_str_ref;

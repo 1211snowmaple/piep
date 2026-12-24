@@ -138,9 +138,9 @@ pub struct SearchRebuildJobOptions {
 #[serde(rename_all = "camelCase")]
 pub struct SearchRebuildProgress {
     job_id: String,
-    /// "manual" when someone pressed the button, "automatic" when the app
-    /// noticed the index was behind and caught it up on its own. The wording
-    /// the UI uses differs, and an automatic run must not read as an error.
+    /// ボタンが押されたなら "manual"、索引の遅れにアプリが気付いて自分で
+    /// 追いついたなら "automatic"。画面の言い方が違い、自動の実行がエラーの
+    /// ように読めてはいけない。
     origin: String,
     status: String,
     total_works: i64,
@@ -148,9 +148,9 @@ pub struct SearchRebuildProgress {
     pending_works: i64,
     is_complete: bool,
     phase: String,
-    /// Documents handled by this run, which is what the progress bar tracks.
-    /// `indexed_works` counts the whole library and moves in commit-sized
-    /// steps, so on its own it looks stalled for minutes at a time.
+    /// 今回の実行で処理した文書の数で、進捗の棒はこれを追う。
+    /// `indexed_works` はライブラリ全体を数え、コミット単位でしか動かないので、
+    /// それだけだと数分ずつ止まって見える。
     processed: i64,
     processed_total: i64,
     failed: i64,
@@ -188,8 +188,8 @@ pub async fn search_rebuild_index(
     spawn_shelf_index_job(app, library, "manual")
 }
 
-/// Persistent capability switch shared by manual rebuilds, automatic
-/// maintenance, and every incremental work update.
+/// 手動の作り直し・自動の手入れ・作品ごとの差分更新が共通で見る、
+/// 保存される機能の切り替え。
 #[tauri::command]
 pub async fn search_set_semantic_enabled(
     app: tauri::AppHandle,

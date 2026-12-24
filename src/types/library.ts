@@ -1,4 +1,4 @@
-/** Known providers, while still allowing plugins to add a named provider. */
+/** 既知の取得元。plugin が名前付きの取得元を足すこともできる。 */
 export type SourceKind = "pixiv" | "fanbox" | (string & {});
 
 /**
@@ -27,7 +27,7 @@ export interface ShelfEntry {
   favorite: boolean;
   personId?: string | null;
   personName?: string | null;
-  /** Creator avatar shown beside the author name on cards. */
+  /** カードで作者名の横に出す、作者のアバター。 */
   personIconPath?: string | null;
   seriesId?: string | null;
   seriesTitle?: string | null;
@@ -36,9 +36,9 @@ export interface ShelfEntry {
   scoreReasons?: ScoreReason[];
   matchHighlights?: SearchHighlight[];
   sortKey?: string | null;
-  /** The saved revision that matched when only an older version contained the query. */
+  /** 以前の版だけが検索語を含むときの、一致した保存版。 */
   matchedVersion?: number | null;
-  /** Number of older saved revisions that also matched the query. */
+  /** 一致した、それ以外の以前の保存版の数。 */
   historicalMatchCount?: number;
 }
 
@@ -180,7 +180,7 @@ export interface SearchIndexStatus {
   semanticIndexedWorks: number;
   /** 意味索引がまだ追いついていない作品数。 */
   semanticPendingWorks: number;
-  /** Persistent policy shared by rebuilds and incremental updates. */
+  /** 作り直しと差分更新で共通の、保存される方針。 */
   semanticEnabled: boolean;
   semanticModelReady: boolean;
   embeddingProvider: string;
@@ -225,7 +225,7 @@ export interface ShelfStats {
 export interface FacetCount {
   name: string;
   count: number;
-  /** Sources that use this exact facet name. Present for author candidates. */
+  /** この facet 名をそのまま使う取得元。作者の候補にある。 */
   sources?: string[];
 }
 
@@ -360,9 +360,9 @@ export interface UpdateTarget {
   metadataJson: string | null;
   createdAt: string;
   updatedAt: string;
-  /** When this target last turned up something. Null means it never has. */
+  /** この対象で最後に何か見つかった時刻。null は一度もない。 */
   lastHitAt?: string | null;
-  /** Failures in a row. Reset to zero by any successful check. */
+  /** 連続した失敗の回数。確認が 1 回成功すれば 0 に戻る。 */
   consecutiveErrors?: number;
   /** 入っている監視グループの名前。一覧の問い合わせだけが埋める。 */
   watchGroups?: string[];
@@ -433,18 +433,18 @@ export type LibrarySortBy =
   | "media"
   | "version"
   | "series_order"
-  /** Score ranking. Only meaningful together with a text query, where it is the
-   *  default; any other key makes the backend order the matches by that column. */
+  /** 点数の順。本文の検索語があるときだけ意味を持ち、そのときの既定。ほかのキーでは、
+   * backend が一致をその列で並べる。 */
   | "relevance";
 
 export type LibraryWatchFilter = "watched" | "unwatched";
 
-/** Counts shown beside each shelf in the library sidebar. */
+/** ライブラリのサイドバーで各棚の横に出す件数。 */
 export interface LibraryShelfCounts {
   total: number;
   favorite: number;
   watched: number;
-  /** Works with a recorded reading position that still exist in the library. */
+  /** 読書位置が記録されていて、ライブラリにまだある作品の数。 */
   reading: number;
   /** 取り込んでいない改稿がある作品の数。 */
   revised: number;
@@ -461,7 +461,7 @@ export interface SavedSearchRecord {
 }
 
 export interface SavedSearchInput {
-  /** Omitted for a new entry; reusing a name replaces that entry. */
+  /** 新しい項目では省く。同じ名前を使うと、その項目を置き換える。 */
   id?: string | null;
   name: string;
   query?: string | null;
@@ -518,8 +518,7 @@ export interface SearchParams {
   seriesKey?: string | null;
   /** 読みかけの作品だけ（棚が読書位置から選ぶ）。 */
   readingOnly?: boolean | null;
-  /** Jumps to a numbered page. Ignored for relevance ordering, which is walked
-   *  with a score cursor and has no nth page. */
+  /** 番号のページへ飛ぶ。関連度順は点数の cursor でたどり n ページ目がないので、無視される。 */
   offset?: number | null;
   viewMode?: LibraryViewMode;
   projection?: LibraryProjection | null;
@@ -566,7 +565,7 @@ export interface SearchSuggestResult {
 
 export interface SearchRebuildProgress {
   jobId: string;
-  /** "automatic" when the app caught its own index up at launch. */
+  /** アプリが起動時に自分で索引を追いつかせたときは "automatic"。 */
   origin?: "manual" | "automatic" | string;
   status: "running" | "completed" | "canceled" | "failed" | string;
   totalWorks: number;
@@ -574,8 +573,8 @@ export interface SearchRebuildProgress {
   pendingWorks: number;
   isComplete: boolean;
   phase?: string;
-  /** Documents handled by this run. The bar tracks these, not the library-wide
-   *  counts, which only move when a batch is committed. */
+  /** この実行で処理した文書数。バーが追うのはこれで、batch の確定時にしか動かない
+   * ライブラリ全体の件数ではない。 */
   processed?: number;
   processedTotal?: number;
   failed?: number;

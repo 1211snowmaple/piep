@@ -11,8 +11,8 @@ export const queryClient = new QueryClient({
   },
 });
 
-// Search-as-you-type creates many short-lived keys; retaining them for the
-// global five-minute window needlessly keeps every suggestion payload alive.
+// 入力しながらの検索は短命なキーを多く作る。全体の 5 分の枠まで残すと、候補の
+// 中身がすべて無駄に生き続ける。
 queryClient.setQueryDefaults(["search-suggest"], {
   staleTime: 5 * 60_000,
   gcTime: 60_000,
@@ -24,17 +24,15 @@ queryClient.setQueryDefaults(["filter-facet-search"], {
   retry: false,
 });
 
-// Each search/filter combination owns an infinite-page cache. A short GC
-// window prevents several fully scrolled large-library searches from being
-// retained together after the user changes filters.
+// 検索と絞り込みの組ごとに無限ページのキャッシュを持つ。GC の時間を短くし、条件を
+// 変えた後に、大きなライブラリを最後までスクロールした検索がいくつも残らないようにする。
 queryClient.setQueryDefaults(["library"], {
   staleTime: 30_000,
   gcTime: 2 * 60_000,
 });
 
-// Facets change only after a library mutation, where callers explicitly
-// invalidate them. Avoid repeating their aggregate queries on ordinary tab
-// navigation.
+// facet が変わるのはライブラリを変更した後だけで、そのときは呼び出し側が明示的に無効化する。
+// 普通のタブ移動で集計の問い合わせを繰り返さない。
 queryClient.setQueryDefaults(["library-facets"], {
   staleTime: 5 * 60_000,
   gcTime: 10 * 60_000,

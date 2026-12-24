@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { setEmbeddedBrowserVisible } from "@/services/browserApi";
 
-/** Fractions of the pane that get hit-tested, including the very edges. */
+/** pane の中で当たり判定をする位置の割合。端も含む。 */
 const SAMPLE_FRACTIONS = [0.02, 0.25, 0.5, 0.75, 0.98];
 
 function overlaps(a: DOMRect, b: DOMRect) {
@@ -9,19 +9,18 @@ function overlaps(a: DOMRect, b: DOMRect) {
 }
 
 /**
- * Mantine puts floating surfaces under a shared portal node. Some components
- * add zero-sized wrappers, so measure every visible descendant rather than
- * assuming the first child is the painted surface. This catches small and
- * pointer-events:none overlays — notably tooltips — that point sampling can
- * never see reliably.
+ * Mantine は浮かぶ面を共通の portal のノードの下に置く。大きさ 0 の wrapper を足す
+ * 部品もあるので、最初の子が描かれた面だと決めつけず、見える子孫をすべて測る。
+ * こうすると、点の当たり判定では捉えられない小さな overlay や pointer-events:none の
+ * overlay (特にツールチップ) も拾える。
  */
 function portalOverlaps(bounds: DOMRect) {
   const surfaces = document.querySelectorAll<HTMLElement>("[data-portal] *");
   for (const surface of surfaces) {
     const rect = surface.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0 || !overlaps(bounds, rect)) continue;
-    // Computed style can force layout in a large menu. Only ask for it after
-    // the cheap geometry check says the node could cover the native view.
+    // computed style を読むと、大きなメニューではレイアウトが強制されることがある。
+    // 軽い形の判定で、ネイティブの表示に重なりうると分かってから読む。
     const style = window.getComputedStyle(surface);
     if (style.display !== "none" && style.visibility !== "hidden") return true;
   }
@@ -29,17 +28,15 @@ function portalOverlaps(bounds: DOMRect) {
 }
 
 /**
- * The embedded browser is a native child WebView. On every platform it
- * composites above the main WebView, so anything the DOM draws over that
- * rectangle - modals, dropdowns, toasts, the command palette - is painted
- * behind it and becomes both invisible and unclickable. No z-index can fix
- * that from CSS, so the child WebView is hidden while something covers it.
+ * 内蔵ブラウザーはネイティブの子 WebView。どの OS でも本体の WebView より上に合成される
+ * ので、その矩形に DOM が重ねて描くもの (モーダル・ドロップダウン・通知・コマンドパレット)
+ * は後ろに描かれ、見えず押せなくなる。CSS の z-index では直せないので、何かが覆う間は
+ * 子 WebView を隠す。
  *
- * Portaled surfaces are checked by rectangle intersection, including small
- * pointer-transparent tooltips. A point hit-test remains as a fallback for
- * inline overlays. Mantine often mounts a zero-height portal wrapper and puts
- * the visible rectangle on a descendant, so the geometry pass measures those
- * descendants instead of the wrapper itself.
+ * portal の面は、pointer を通す小さなツールチップも含め、矩形の重なりで判定する。
+ * inline の overlay には、予備として点の当たり判定を残す。Mantine は高さ 0 の portal の
+ * wrapper を置き、見える矩形を子孫に持たせることが多いので、形の判定では wrapper ではなく
+ * 子孫を測る。
  */
 export function useEmbeddedBrowserOverlay(viewportRef: RefObject<HTMLElement | null>, enabled: boolean) {
   const visibleRef = useRef(true);
@@ -60,10 +57,9 @@ export function useEmbeddedBrowserOverlay(viewportRef: RefObject<HTMLElement | n
       if (!viewport) return;
       const bounds = viewport.getBoundingClientRect();
       if (bounds.width < 1 || bounds.height < 1) return;
-      // Portaled surfaces are measured exactly. This includes non-interactive
-      // visual overlays such as Tooltip, whose pointer-events:none otherwise
-      // makes it invisible to elementFromPoint even while the native WebView
-      // paints over it.
+      // portal の面は正確に測る。Tooltip のような操作できない見た目だけの overlay も含む。
+      // pointer-events:none のものは elementFromPoint に見えないのに、ネイティブの WebView は
+      // その上に描いてしまう。
       if (portalOverlaps(bounds)) {
         apply(false);
         return;
@@ -73,9 +69,8 @@ export function useEmbeddedBrowserOverlay(viewportRef: RefObject<HTMLElement | n
           const x = bounds.left + bounds.width * fx;
           const y = bounds.top + bounds.height * fy;
           const top = document.elementFromPoint(x, y);
-          // Anything that is not the placeholder itself is drawn over the pane.
-          // Non-portaled inline overlays are still caught here. Portaled
-          // pointer-events:none surfaces were handled geometrically above.
+          // placeholder 自身でないものは pane の上に描かれている。portal を使わない inline の
+          // overlay はここで拾う。portal の pointer-events:none の面は、上の矩形の判定で扱った。
           if (top && top !== viewport && !viewport.contains(top)) {
             apply(false);
             return;
@@ -99,8 +94,8 @@ export function useEmbeddedBrowserOverlay(viewportRef: RefObject<HTMLElement | n
     });
     window.addEventListener("resize", schedule);
     window.addEventListener("scroll", schedule, true);
-    // Overlays animate open and closed, so a low-rate poll catches the frames
-    // where the mutation has already been applied but layout has not settled.
+    // overlay は開閉がアニメーションするので、低い頻度の poll で、変更は反映されたが
+    // レイアウトが落ち着いていないフレームを拾う。
     const timer = window.setInterval(schedule, 250);
     schedule();
 

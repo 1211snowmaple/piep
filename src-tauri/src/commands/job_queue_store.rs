@@ -263,8 +263,8 @@ impl Queue<'_> {
         let mut jobs = Vec::new();
         for row in rows {
             let mut job = row.map_err(|e| format!("Failed to read update job: {}", e))?;
-            // History needs a subject, while live progress events must stay cheap.
-            // An ad hoc author check can contain many works but one target.
+            // 履歴には主語が要り、進行中のイベントは軽くないといけない。
+            // 単発の作者の確認は、作品が多くても対象は1つ。
             let subject =
                 |item_type: &str| -> Result<(Option<String>, Option<String>, i64), String> {
                     conn.query_row(
@@ -838,10 +838,9 @@ impl Queue<'_> {
 
     pub fn next_update_job_item(&self, job_id: &str) -> Result<Option<UpdateJobItem>, String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
-        // Claiming an item and deciding whether the worker may still run are
-        // one operation. A pause/cancel can arrive after the worker's outer
-        // status check, so checking only there would let one fresh network or
-        // save operation start after the stop request was already recorded.
+        // 項目の確保と、worker がまだ動いてよいかの判断は1つの操作。一時停止や
+        // 中止は worker の外側の状態確認の後にも届くので、そこだけで確かめると、
+        // 停止が記録された後に通信や保存が1つ新しく始まってしまう。
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| format!("Failed to begin update item claim: {e}"))?;
@@ -925,10 +924,9 @@ impl Queue<'_> {
             )
             .map_err(|e| format!("Update job not found: {e}"))?;
 
-        // A paused or canceled worker leaves unfinished items queued so an
-        // explicit resume can continue where it stopped. Saving selected
-        // candidates instead replaces that queue with only this selection.
-        // Unselected candidates remain available for a later choice.
+        // 一時停止・中止した worker は、明示の再開で続きから進めるよう、未完了の
+        // 項目を待ちのまま残す。選んだ候補を保存する場合は、その代わりに列を
+        // 選んだものだけに置き換える。選ばなかった候補は後で選べるまま残る。
         if matches!(job_status.as_str(), "paused" | "canceled") {
             let mut has_selected_candidate = false;
             for id in candidate_ids {
@@ -944,9 +942,8 @@ impl Queue<'_> {
                     )
                     .map_err(|e| format!("Failed to validate update candidate: {e}"))?;
             }
-            // Preserve the existing no-op guarantee for stale or foreign IDs.
-            // In particular, an invalid save request must not discard the
-            // queue which an explicit resume could still continue.
+            // 古い ID や他のジョブの ID では何もしない、という保証を保つ。特に、
+            // 無効な保存の依頼で、明示の再開で続けられる列を捨ててはいけない。
             if !has_selected_candidate {
                 tx.commit()
                     .map_err(|e| format!("Failed to finish empty candidate queue: {e}"))?;

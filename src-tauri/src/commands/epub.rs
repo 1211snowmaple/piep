@@ -309,9 +309,9 @@ fn remap_page_jump_targets(html: &str, mapping: &HashMap<u32, u32>) -> String {
         .into_owned()
 }
 
-/// One source manifest becomes one or more chapters in a collection EPUB.
-/// Image references and chapter anchors are namespaced before concatenation so
-/// two posts that both contain `image-0` or `chapter-001` cannot cross-link.
+/// 元の manifest 1つが、コレクションの EPUB では1つ以上の章になる。
+/// つなげる前に画像の参照と章のアンカーに名前空間を付け、どちらも
+/// `image-0` や `chapter-001` を持つ2つの投稿が交差してリンクしないようにする。
 fn namespace_manifest_for_collection(
     manifest: &mut EpubManifest,
     work_index: usize,
@@ -682,8 +682,8 @@ fn validate_and_collect(
     }
 }
 
-/// A same-directory staging file. Dropping it after any build/validation error
-/// removes the partial EPUB and leaves an existing destination untouched.
+/// 同じディレクトリに置く一時ファイル。組み立てや検査のエラーで drop すると、
+/// 作りかけの EPUB は消え、既にある出力先は手つかずで残る。
 struct StagedEpub {
     path: PathBuf,
     published: bool,
@@ -1032,10 +1032,9 @@ pub async fn export_collection_epub(
 // バッチエクスポート
 // ============================================================
 
-/// Image decoding/compression and validation both have a large per-book peak.
-/// Run one book at a time: parallel books made batch export compete with the
-/// UI for RAM and CPU even though each individual build is already parallel
-/// where the image codec benefits from it.
+/// 画像の復号・圧縮と検査は、どちらも1冊あたりの山が大きい。
+/// 1冊ずつ実行する。画像の処理は1冊の中で効く所は既に並列で、冊を並列に
+/// すると、まとめ書き出しが画面と RAM や CPU を奪い合った。
 const MAX_CONCURRENT_EPUB_BUILDS: usize = 1;
 
 enum BatchItemStatus {
@@ -1052,8 +1051,8 @@ struct BatchItemResult {
 }
 
 fn aggregate_batch_results(mut completed: Vec<BatchItemResult>) -> ExportBatchResult {
-    // Completion order is intentionally concurrent; result arrays retain the
-    // caller's order so retry queues and file lists remain deterministic.
+    // 完了の順は並行のためばらつく。結果の配列は呼び出し元の順にして、
+    // 再試行の列とファイルの一覧を決定的に保つ。
     completed.sort_by_key(|item| item.index);
     let mut result = ExportBatchResult {
         success_count: 0,
@@ -1079,8 +1078,8 @@ fn aggregate_batch_results(mut completed: Vec<BatchItemResult>) -> ExportBatchRe
                 result.output_files.push(path);
             }
             BatchItemStatus::Invalid => {
-                // Invalid is a failure (and a more specific subset of it), not
-                // a successful output with a warning. No file was published.
+                // invalid は失敗の一種（より細かい区分）で、警告つきの成功ではない。
+                // ファイルは公開されていない。
                 result.failed_count += 1;
                 result.invalid_count += 1;
                 result.invalid_ids.push(item.work_id);

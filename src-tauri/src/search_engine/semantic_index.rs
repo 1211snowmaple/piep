@@ -27,8 +27,8 @@ const CHUNK_TARGET_CHARS: usize = 620;
 const CHUNK_OVERLAP_CHARS: usize = 80;
 
 #[cfg(not(test))]
-// Only successful initialization is cached. A transient download/runtime
-// failure must not poison semantic search until the whole app is restarted.
+// 成功した初期化だけをキャッシュする。ダウンロードや実行環境の一時的な
+// 失敗で、アプリを再起動するまで意味検索が使えなくなってはいけない。
 static MODEL: OnceLock<Mutex<EmbeddingRuntimeSlot>> = OnceLock::new();
 #[cfg(not(test))]
 static MODEL_REAPER_STARTED: OnceLock<()> = OnceLock::new();
@@ -36,8 +36,8 @@ static MODEL_CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
 #[cfg(not(test))]
 const MODEL_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 #[cfg(not(test))]
-// Fastembed's default is 256 passages. A small DirectML batch leaves room for
-// the local LLM and desktop while preserving the input order and embeddings.
+// fastembed の既定は256件。DirectML のまとまりを小さくすると、入力の順と
+// 埋め込みを変えずに、手元の LLM とデスクトップの余地が残る。
 const GPU_EMBEDDING_BATCH_SIZE: usize = 16;
 /// fastembed が指定なしのときに使う置き場。**現在の作業ディレクトリ相対**。
 #[cfg(not(test))]
@@ -93,7 +93,7 @@ pub struct SemanticSearchHit {
 
 #[derive(Debug, Clone, Default)]
 pub struct SemanticIndexStatus {
-    /// Number of searchable works.  One row is always one library work.
+    /// 検索できる作品の数。1行は必ずライブラリの1作品。
     pub indexed_works: i64,
     pub model_ready: bool,
     pub provider: String,
@@ -160,9 +160,9 @@ pub fn upsert_documents_reusing(
         return Ok(report);
     }
 
-    // Keep the chunks grouped by work. Rebuilding every work's chunks again
-    // after inference doubled the text scanning and allocations for long
-    // documents, precisely while a large-library rebuild is already busy.
+    // 断片は作品ごとにまとめて持つ。推論の後で全作品の断片を作り直すと、
+    // 長い文書の本文の走査と確保が、大きいライブラリの作り直しで忙しい最中に
+    // 倍になった。
     let chunks_by_doc = docs.iter().map(build_chunks).collect::<Vec<_>>();
     let previous = match &reuse {
         Some(reuse) => previous_vectors(reuse, docs, &chunks_by_doc)?,
@@ -428,7 +428,7 @@ impl Ord for RankedSemanticCandidate {
     fn cmp(&self, other: &Self) -> Ordering {
         self.score
             .total_cmp(&other.score)
-            // At an equal score the smaller id is the stable better result.
+            // 点が同じなら、id の小さい方を安定した上位にする。
             .then_with(|| other.work_id.cmp(&self.work_id))
     }
 }

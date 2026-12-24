@@ -73,6 +73,18 @@ export interface RemoteServerStatus {
   shelfPending?: boolean;
   shipment?: { state: string; restarting?: boolean | null };
   updates?: RemoteServerUpdates;
+  /** 棚を配っているサーバーにだけある。 */
+  backup?: RemoteServerBackup;
+}
+
+/** サーバーが作る、配信中のライブラリのバックアップ。 */
+export interface RemoteServerBackup {
+  /** 毎日始める時刻（`04:00`）。毎日は作らない設定なら null。 */
+  time: string | null;
+  running: boolean;
+  lastAt: string | null;
+  copies: number;
+  failed: boolean;
 }
 
 /** サーバーが行う、監視している作品の定期の確認と保存。 */
@@ -87,8 +99,10 @@ export interface RemoteServerUpdates {
   lastRun: {
     day: string;
     /** 取得元ごとの結果。 */
-    runs: { source: string; status: string | null; processed: number; totals: number; saved: number; errors: number }[];
+    runs: { source: string; status: string | null; processed: number; totals: number; saved: number; errors: number; held: number }[];
   } | null;
+  /** 次に始める日。切っていれば null。 */
+  nextDay: string | null;
 }
 
 interface RemoteServerUpdate {
@@ -122,6 +136,8 @@ export const serverSetRemoteCredentials = (source: string, share: boolean) =>
   invoke<void>("server_set_remote_credentials", { source, share });
 export const serverSetRemoteUpdates = (enabled: boolean, time: string) =>
   invoke<void>("server_set_remote_updates", { enabled, time });
+/** 配信中のライブラリのバックアップを、サーバーに今すぐ作ってもらう。 */
+export const serverBackUpRemote = () => invoke<void>("server_back_up_remote");
 export const serverRemoteStatus = () => invoke<RemoteServerStatus>("server_remote_status");
 export const serverUpdateRemote = () => invoke<void>("server_update_remote");
 export const serverCheckRemoteUpdate = () => invoke<unknown>("server_check_remote_update");

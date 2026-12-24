@@ -83,8 +83,8 @@ export function suggestionNameOverride(proposedName: string, selectedName: strin
   return selectedName === proposedName ? undefined : selectedName;
 }
 
-/** `memberKeys` limits the negative feedback to the works the reader left
- *  ticked, so unticking the ones that do belong keeps them eligible later. */
+/** `memberKeys` は、否定の反応を利用者がチェックを残した作品に限る。外した作品は、
+ * 後でまた候補になれる。 */
 export function rejectCollectionSuggestion(suggestionId: string, memberKeys?: WorkKey[]): Promise<boolean> {
   return invoke<boolean>("reject_collection_suggestion", { suggestionId, memberKeys: memberKeys ?? null });
 }

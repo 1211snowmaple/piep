@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   serverSetRemoteShelfReader: vi.fn(),
   serverSetRemoteCredentials: vi.fn(),
   serverSetRemoteUpdates: vi.fn(),
+  serverBackUpRemote: vi.fn(),
 }));
 vi.mock("@/services/serverApi", () => api);
 const opener = vi.hoisted(() => ({ openExternalUrl: vi.fn() }));
@@ -264,14 +265,16 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue(remote({
       updates: {
         available: true, enabled: false, time: "03:00", credentials: ["fanbox"],
-        lastRun: { day: "2026-12-22", runs: [{ source: "fanbox", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1 }] },
+        lastRun: { day: "2026-12-22", runs: [{ source: "fanbox", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1, held: 2 }] },
+        nextDay: "2026-12-23",
       },
     }));
     renderSection();
     fireEvent.click(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ }));
     await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith(true, "03:00"));
     expect(screen.getByText("前回の確認（12月22日）")).toBeTruthy();
-    expect(screen.getByText(/完了（40 \/ 40 件を確認・保存 3 件・失敗 1 件）/)).toBeTruthy();
+    expect(screen.getByText(/完了（40 \/ 40 件を確認・保存 3 件・保留 2 件・失敗 1 件）/)).toBeTruthy();
+    expect(screen.getByText(/12月23日 03:00 から/)).toBeTruthy();
 
     const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
     await waitFor(() => expect(share).toBeEnabled());
@@ -288,11 +291,34 @@ describe("ServerSection", () => {
   it("棚を送る前は定期保存を入れられない", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
-      updates: { available: false, enabled: false, time: "03:00", credentials: [], lastRun: null },
+      updates: { available: false, enabled: false, time: "03:00", credentials: [], lastRun: null, nextDay: null },
     }));
     renderSection();
     expect(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ })).toBeDisabled();
     expect(screen.getByText("ライブラリを送ると使えます")).toBeTruthy();
+  });
+
+  it("サーバーのバックアップの様子を見て、今すぐ作るよう頼める", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      backup: { time: "04:00", running: false, lastAt: null, copies: 0, failed: true },
+    }));
+    api.serverBackUpRemote.mockResolvedValue(undefined);
+    renderSection();
+    const card = await screen.findByRole("region", { name: "サーバーのバックアップ" });
+    expect(within(card).getByText("配信中のライブラリを毎日 04:00 に写します")).toBeTruthy();
+    expect(within(card).getByText("まだ作っていません")).toBeTruthy();
+    expect(within(card).getByText(/前回は作れませんでした/)).toBeTruthy();
+    const ask = within(card).getByRole("button", { name: "今すぐバックアップ" });
+    await waitFor(() => expect(ask).toBeEnabled());
+
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      backup: { time: null, running: true, lastAt: new Date().toISOString(), copies: 3, failed: false },
+    }));
+    fireEvent.click(ask);
+    await waitFor(() => expect(api.serverBackUpRemote).toHaveBeenCalled());
+    expect(await within(card).findByText("作っています")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "今すぐバックアップ" })).toBeDisabled();
   });
 
   it("checks for an update without applying it", async () => {

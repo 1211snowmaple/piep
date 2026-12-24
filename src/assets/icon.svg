@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  piep app icon.
+  piep のアプリのアイコン。
 
-  The artwork is a landscape book (about 1.59:1), so centring it untouched in a
-  square left a wide empty border and made the icon read as small. It now sits
-  on a full-bleed rounded tile. The unchanged book artwork is scaled slightly
-  within the tile so the Windows taskbar silhouette remains legible at 16px.
+  絵柄は横長の本 (約 1.59:1) なので、正方形の中央にそのまま置くと広い余白ができ、
+  アイコンが小さく見えた。いまは端まで塗った角丸のタイルに載せている。本の絵柄は
+  変えずにタイルの中で少し拡大し、Windows のタスクバーで 16px でも形が分かるようにしている。
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="piep">
   <title>piep</title>

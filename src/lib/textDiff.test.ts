@@ -15,8 +15,8 @@ describe("createTextDiff", () => {
   });
 
   it("keeps a revision swept across every paragraph as local edits", () => {
-    // Thousands of small edits spread over the work exceed one global edit
-    // budget; they must not collapse into "the whole work was replaced".
+    // 作品中に散らばった何千もの小さな編集は、全体の編集の上限 1 つを超える。それを
+    // 「作品全体が置き換わった」にまとめてはならない。
     const paragraphs = Array.from({ length: 3_000 }, (_, index) => `第${index}段落、彼女は振り返って……そう言った。`);
     const before = paragraphs.join("\n\n");
     const after = paragraphs.map((line) => line.replace("……", "......")).join("\n\n");

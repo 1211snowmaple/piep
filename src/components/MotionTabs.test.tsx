@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MotionTabs } from "@/components/MotionTabs";
 
-/** jsdom measures everything as zero, and an unmeasurable tab grows no underline. */
+/** jsdom はすべてを 0 と測り、測れないタブには下線が付かない。 */
 function stubRects(box: (element: Element) => Partial<DOMRect> | null) {
   const original = Element.prototype.getBoundingClientRect;
   Element.prototype.getBoundingClientRect = function (this: Element) {

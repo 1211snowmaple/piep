@@ -4,21 +4,18 @@ import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 
 interface NoteProps {
   children: ReactNode;
-  /** Names what the note is about, when the first line is not enough. */
+  /** 最初の行だけでは足りないときに、何についての注記かを示す。 */
   title?: string;
   icon?: LucideIcon;
   mt?: string | number;
 }
 
 /**
- * Prose that explains how something works.
+ * 仕組みを説明する文章。
  *
- * These used to be `Alert`s, and every one of them picked its own colour: the
- * same kind of sentence appeared on blue, on green and on grey across the
- * settings screens, which made the colour look like it meant something when it
- * did not. An explanation is not a state - nothing has succeeded, failed or
- * needs attention - so it carries no colour at all, and `Alert` is left to the
- * cases that genuinely have one.
+ * 以前はすべて `Alert` で、それぞれが色を選んでいた。同じ種類の文が設定画面で青・緑・灰色に
+ * 分かれ、意味のない色に意味があるように見えた。説明は状態ではない (成功も失敗も
+ * 注意もない) ので色を付けず、`Alert` は本当に状態がある場合に残す。
  */
 export function Note({ children, title, icon: Icon = Icons.help, mt }: NoteProps) {
   return (

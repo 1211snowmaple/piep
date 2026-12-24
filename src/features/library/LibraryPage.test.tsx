@@ -98,8 +98,7 @@ describe("LibraryPage search", () => {
     expect(input).toHaveValue("日本");
     await waitFor(() => expect(window.location.hash).toContain("q=%E6%97%A5%E6%9C%AC"));
     expect(screen.getByLabelText("ライブラリを検索")).toBe(input);
-    // Searching defaults to relevance, but the control stays usable so the
-    // results can be reordered by any library column.
+    // 検索中の既定は関連度だが、結果をどの列でも並べ直せるよう、操作は使えるままにする。
     const sort = screen.getByRole("combobox", { name: "並び順" });
     expect(sort).toBeEnabled();
     await waitFor(() => expect(sort).toHaveValue("関連度：高い順"));
@@ -208,7 +207,7 @@ describe("LibraryPage search", () => {
     const input = screen.getByLabelText("ライブラリを検索");
     fireEvent.change(input, { target: { value: "" } });
     await waitFor(() => expect(window.location.hash).not.toContain("q="));
-    // Relevance has no meaning without a query, but an explicit column sort does.
+    // 検索語がないと関連度は意味を持たないが、明示した列の並び順は意味を持つ。
     expect(screen.getByRole("combobox", { name: "並び順" })).toHaveValue("タイトル：昇順（あ→ん）");
   });
 
@@ -496,8 +495,8 @@ describe("LibraryPage search", () => {
     const spotlight = await screen.findByRole("dialog", { name: "詳細フィルター" });
     await waitFor(() => expect(client.getQueryData(["library-facets"])).toBeDefined());
     fireEvent.change(within(spotlight).getByRole("textbox", { name: "条件を検索" }), { target: { value: "青葉" } });
-    // jsdom cannot position the non-portaled dropdown, so Mantine keeps its
-    // options hidden even though the same store is open in a real window.
+    // jsdom は portal を使わないドロップダウンを配置できないので、本物のウィンドウでは
+    // 開いている store でも、Mantine は選択肢を隠したままにする。
     const authorOptions = await screen.findAllByRole("option", { name: /青葉しおり/, hidden: true });
     expect(within(authorOptions[0]).getByLabelText("pixiv")).toBeInTheDocument();
     expect(within(authorOptions[0]).getByLabelText("FANBOX")).toBeInTheDocument();
@@ -585,22 +584,21 @@ describe("LibraryPage search", () => {
   });
 
   it("offers the paging switch beside the count, not only past the end", async () => {
-    // With scrolling turned on and a few thousand works there is no end of the
-    // list to reach, so controls that live only under it cannot be got back to.
+    // スクロール読み込みで数千作品あると一覧の終わりに着かないので、その下にしかない操作には
+    // 戻れない。
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
-    // Both states are visible at once and the one in force is marked, so the
-    // way back out of a mode never depends on reaching the end of the list.
+    // 両方の状態が同時に見え、有効なほうに印が付くので、モードから抜けるのに一覧の
+    // 終わりまで行く必要がない。
     const toggle = await screen.findByRole("radiogroup", { name: "一覧の読み込み方" });
     expect(within(toggle).getByRole("radio", { name: /自動/ })).toBeChecked();
     expect(within(toggle).getByRole("radio", { name: /ページ番号/ })).toBeInTheDocument();
   });
 
   it("keeps every filter in the address so it survives leaving the page", async () => {
-    // Opening a work unmounts the library. Anything the drawer had put in
-    // component state was gone by the time the back button brought it back,
-    // which read as the app having silently dropped the narrowing.
+    // 作品を開くとライブラリは unmount される。引き出しが部品の state に持っていたものは
+    // 戻るボタンで戻るころには消えていて、絞り込みが黙って外れたように見えた。
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
@@ -641,8 +639,7 @@ describe("LibraryPage search", () => {
         });
       expect(query).toBeDefined();
     });
-    // And the drawer opens onto the conditions actually in force, rather than
-    // an empty form that disagrees with the results behind it.
+    // 引き出しは実際に効いている条件で開く。背後の結果と食い違う空のフォームではなく。
     fireEvent.click(screen.getByRole("button", { name: "絞り込み" }));
     const spotlight = await screen.findByRole("dialog", { name: "詳細フィルター" });
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^基本/ }));
@@ -749,7 +746,7 @@ describe("remembered library order", () => {
 describe("library entity paging", () => {
   beforeEach(() => {
     window.localStorage.clear();
-    // Small enough that the six demo authors do not fit on one page.
+    // 見本の作者 6 人が 1 ページに収まらない程度に小さくする。
     window.localStorage.setItem("piep.page-size", JSON.stringify(5));
     window.location.hash = "#/library?tab=people";
   });
@@ -789,8 +786,8 @@ describe("library entity paging", () => {
       .some((query) => query.queryKey.includes("asc"))).toBe(true));
   });
 
-  // The drawer is on screen for every tab, so it has to mean something on
-  // every tab. It used to narrow the works and leave the creators untouched.
+  // 引き出しはどのタブでも画面にあるので、どのタブでも意味を持つ必要がある。
+  // 以前は作品だけを絞り込み、作者はそのままだった。
   it("narrows the creator tab by the library filter", async () => {
     window.location.hash = "#/library?tab=people&source=fanbox";
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -801,9 +798,9 @@ describe("library entity paging", () => {
     expect(screen.queryByLabelText("青葉しおりを開く")).not.toBeInTheDocument();
   });
 
-  // Scrolling and page one both start at offset zero, so the two modes used to
-  // share a cache entry: turning on page numbers after a long scroll kept every
-  // row that had been loaded and called it page one.
+  // スクロールと 1 ページ目はどちらも offset 0 から始まるので、以前は 2 つのモードが
+  // キャッシュの項目を共有していた。長くスクロールした後でページ番号に切り替えると、
+  // 読み込んだ行がすべて残り、それを 1 ページ目と呼んでいた。
   it("starts numbered paging at the first page rather than keeping the scrolled rows", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);

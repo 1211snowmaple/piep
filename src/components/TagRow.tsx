@@ -10,10 +10,9 @@ function tagHref(tag: string) {
 }
 
 /**
- * Shows as many tags as the row can actually hold, with the remainder behind a
- * "+N" chip. A fixed cap wasted the space left over on wide cards and clipped
- * tags on narrow ones, so the count is measured from the rendered widths and
- * re-measured whenever the row resizes.
+ * 行に実際に収まるだけタグを出し、残りは "+N" の chip にまとめる。固定の上限では、
+ * 広いカードで空きが余り、狭いカードでタグが切れたので、描画後の幅を測って数を決め、
+ * 行の幅が変わるたびに測り直す。
  */
 export function TagRow({ tags, interactive = true }: { tags: string[]; interactive?: boolean }) {
   const navigate = useAppNavigate();

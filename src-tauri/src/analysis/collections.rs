@@ -155,10 +155,10 @@ pub(crate) fn seed_suggestion_plan(
         if seeds.len() != seed_ids.len() {
             return Err("もとにする作品の一部が棚にありません".to_string());
         }
-        // Do not cap this query before scoring: a busy author's arbitrary
-        // row order can otherwise hide a strong title or series match.
-        // rusqlite streams rows into the deduplicating ID set, keeping the
-        // query result itself bounded to one row at a time.
+        // 採点の前にこの問い合わせの件数を絞らない。作品の多い作者では、行の順が
+        // 任意なせいで題やシリーズの強い一致が隠れることがある。
+        // rusqlite は行を重複を除く ID の集合へ流し込むので、問い合わせの結果自体は
+        // 一度に1行に収まる。
         let mut stmt = conn
             .prepare(
                 "SELECT DISTINCT candidate.id

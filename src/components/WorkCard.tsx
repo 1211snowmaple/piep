@@ -24,8 +24,8 @@ import { DANGER_CONFIRM } from "@/components/DangerButton";
 
 interface WorkCardProps {
   work: ShelfEntry;
-  /** Lists that already loaded the revision set pass the membership result so
-   * hundreds of cards do not each subscribe to and scan the same query. */
+  /** 改稿の一覧を読み込み済みの側が、含まれるかどうかを渡す。何百枚ものカードが
+   * それぞれ同じ問い合わせを購読して走査しないようにする。 */
   revised?: boolean;
   selected?: boolean;
   selectionMode?: boolean;
@@ -43,9 +43,8 @@ function isCardControl(target: EventTarget | null) {
 }
 
 /**
- * "v1" told the reader nothing and could not be acted on. The chip now appears
- * only once a work has actually been re-saved, and opens the history tab where
- * the earlier revisions can be read and restored.
+ * "v1" は利用者に何も伝えず、操作もできなかった。chip は作品を実際に保存し直した
+ * ときだけ出し、履歴のタブを開く。以前の版はそこで読んで復元できる。
  */
 function VersionChip({ work, interactive = true }: { work: ShelfEntry; interactive?: boolean }) {
   const navigate = useAppNavigate();
@@ -71,7 +70,7 @@ function VersionChip({ work, interactive = true }: { work: ShelfEntry; interacti
   );
 }
 
-/** A provider rewrite that has been found but is not one of the saved versions. */
+/** 取得元での書き換えが見つかったが、まだ保存した版になっていないもの。 */
 function PendingRevisionChip({ work, visible, interactive = true }: { work: ShelfEntry; visible: boolean; interactive?: boolean }) {
   const navigate = useAppNavigate();
   if (!visible) return null;
@@ -98,7 +97,7 @@ function PendingRevisionChip({ work, visible, interactive = true }: { work: Shel
   );
 }
 
-/** The series above the title doubles as the link to it. */
+/** タイトルの上のシリーズ名は、シリーズへのリンクを兼ねる。 */
 function SeriesLink({ work, className, interactive = true }: { work: ShelfEntry; className?: string; interactive?: boolean }) {
   const navigate = useAppNavigate();
   if (!work.seriesTitle) return null;
@@ -296,8 +295,8 @@ export const WorkCard = memo(function WorkCard({
   const openFromCardSurface = (event: React.MouseEvent<HTMLElement>) => {
     if (!isCardControl(event.target)) open();
   };
-  // Selection mode is modal: every part of the card selects the work instead
-  // of unexpectedly following an author, series, tag, or action link.
+  // 選択モードは排他。カードのどこを押しても作品を選び、作者・シリーズ・タグ・操作の
+  // リンクを不意にたどらない。
   const selectFromCardCapture = (event: React.MouseEvent<HTMLElement>) => {
     if (!selectionMode || (event.target instanceof Element && event.target.closest(".work-row__select"))) return;
     event.preventDefault();
@@ -322,9 +321,8 @@ export const WorkCard = memo(function WorkCard({
   );
 
   if (compact) {
-    // A table, not a shrunken card: the columns line up down the list so the
-    // eye can scan one attribute at a time, and the extra width on a wide
-    // window goes to tags rather than to a title stretched across the screen.
+    // 縮めたカードではなく表。列が一覧の上から下まで揃うので、属性を 1 つずつ目で追える。
+    // 広いウィンドウで増えた幅は、画面いっぱいに伸びたタイトルではなくタグに使う。
     return (
       <Card className="work-row surface--interactive" padding={0} onClick={openFromCardSurface} onClickCapture={selectFromCardCapture} onKeyDownCapture={selectFromKeyboardCapture} data-selection-mode={selectionMode || undefined} data-selected={selectionMode && selected || undefined}>
         <div className="work-row__grid">

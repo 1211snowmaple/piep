@@ -1,4 +1,4 @@
-/// Provider timestamps may describe the same instant with different offsets or precision.
+/// 取得元の時刻は、同じ瞬間を違うオフセットや精度で表すことがある。
 pub(crate) fn same_instant(left: Option<&str>, right: Option<&str>) -> bool {
     match (left, right) {
         (None, None) => true,

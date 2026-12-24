@@ -23,7 +23,7 @@ interface PageAssistContextValue {
 
 const PageAssistContext = createContext<PageAssistContextValue | null>(null);
 
-/** Owns the one page-scoped AI entry rendered by AppFrame's header. */
+/** AppFrame のヘッダーが描く、ページごとの AI の入口を 1 つだけ持つ。 */
 export function PageAssistProvider({
   children,
   onChange,
@@ -56,9 +56,9 @@ export function PageAssistProvider({
 }
 
 /**
- * Registers page-wide actions without making every screen know AppFrame.
- * Callbacks stay live through a ref; the header only re-renders when visible
- * menu state changes, not whenever a page creates a new closure.
+ * 各画面が AppFrame を知らなくても、ページ全体の操作を登録できるようにする。
+ * callback は ref を通して常に最新のものを呼ぶ。ヘッダーが描き直すのはメニューに
+ * 見える状態が変わったときだけで、ページが closure を作り直すたびではない。
  */
 export function usePageAssist(
   key: string,

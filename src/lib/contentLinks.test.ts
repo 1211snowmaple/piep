@@ -32,8 +32,8 @@ it.each(workUrls as [string, ["pixiv" | "fanbox", "novel" | "post", string] | nu
 
 describe("what a link inside saved text names", () => {
   it("reads pixiv's own app scheme, which is what its captions are written with", () => {
-    // These carry no protocol a browser accepts, so they used to be stripped
-    // entirely - leaving underlined blue text that did nothing when clicked.
+    // ブラウザーが受け付ける protocol を持たないので、以前は丸ごと消され、押しても何も
+    // 起きない下線付きの青い文字が残った。
     expect(contentLinkTarget("pixiv://novels/90000004")).toEqual({ kind: "work", source: "pixiv", sourceId: "90000004" });
     expect(contentLinkTarget("pixiv://users/8001234")).toEqual({ kind: "person", source: "pixiv", sourceKey: "8001234" });
   });

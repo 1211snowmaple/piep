@@ -31,10 +31,9 @@ use super::text::{parse_search_query, ParsedSearchQuery, SearchDocument, SearchT
 const INDEX_DIR_NAME: &str = "search-index";
 const META_FILE_NAME: &str = "meta.json";
 const MARKER: &str = "library-generation";
-// v4 drops the body field that duplicated the body n-grams verbatim, stops
-// storing the derived forms that are only ever matched against, and no longer
-// folds the readings into the n-gram field. Existing v3 directories are left
-// alone; the app rebuilds into the new one.
+// v4 は、本文の n-gram をそのまま重ねていた本文の欄を外し、照合にしか使わない
+// 派生の形を保存するのをやめ、読みを n-gram の欄に畳み込むのもやめた。
+// 既にある v3 のディレクトリはそのままで、アプリは新しい方へ作り直す。
 // v5: lindera 6 で未知語の梯子が入り、切れ方が変わった（`search_normalization`
 // の `tokenizer()` に測った結果がある）。索引は前の切り方で書かれているので、
 // ここを上げて作り直しへ回す。上げないと、既にある作品と今から入る作品で語が
@@ -181,18 +180,16 @@ struct TantivyFields {
     text_length: Field,
 }
 
-/// The on-disk index format. Bookkeeping in SQLite is keyed to this, so that a
-/// format change forces a rebuild instead of leaving the app searching an index
-/// that no longer holds anything.
+/// ディスク上の索引の形式。SQLite の記録はこれに紐づくので、形式が変わると、
+/// もう何も持たない索引をアプリが検索し続けず、作り直しになる。
 pub fn index_format_version() -> &'static str {
     INDEX_VERSION_DIR
 }
 
-/// Removes index directories left behind by older formats.
+/// 古い形式が残した索引のディレクトリを消す。
 ///
-/// The index is entirely derived from the library, so an obsolete copy is dead
-/// weight - and at several times the size of the current one, it is worth
-/// reclaiming rather than leaving on disk forever.
+/// 索引は全てライブラリから作れるので、古い写しは無駄な重り。今の索引の
+/// 何倍もの大きさがあり、ディスクに置き続けず回収する価値がある。
 fn remove_obsolete_index_versions(index_root: &Path) {
     let Ok(entries) = std::fs::read_dir(index_root) else {
         return;
@@ -208,7 +205,7 @@ fn remove_obsolete_index_versions(index_root: &Path) {
         if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
             match std::fs::remove_dir_all(entry.path()) {
                 Ok(()) => log::info!("Removed obsolete search index format {name}"),
-                // Windows can hold an mmap open; a later run collects it.
+                // Windows では mmap が開いたままのことがある。後の実行で回収する。
                 Err(error) => log::warn!("Could not remove obsolete search index {name}: {error}"),
             }
         }
@@ -272,13 +269,12 @@ fn reset_index_dir(
         .map_err(|error| format!("全文索引を作成できません: {error}"))
 }
 
-/// Windows error 5, `ERROR_ACCESS_DENIED`.
+/// Windows のエラー5、`ERROR_ACCESS_DENIED`。
 const ERROR_ACCESS_DENIED: i32 = 5;
-/// Windows error 32, `ERROR_SHARING_VIOLATION`.
+/// Windows のエラー32、`ERROR_SHARING_VIOLATION`。
 ///
-/// The observed failures were all error 5, but Windows reports the same
-/// "someone else has this open" condition either way depending on which handle
-/// conflicts, so both are treated alike.
+/// 観測した失敗は全てエラー5だったが、Windows は同じ「他の誰かが開いている」
+/// 状況を、どのハンドルとぶつかるかでどちらでも返すので、同じに扱う。
 const ERROR_SHARING_VIOLATION: i32 = 32;
 
 /// Windows が断った名前の付け替えを、`atomic_write` が再試行し続ける長さ。
@@ -290,27 +286,23 @@ const ERROR_SHARING_VIOLATION: i32 = 32;
 /// PC に合わせる。
 const ATOMIC_WRITE_RETRY_BUDGET: Duration = Duration::from_secs(5);
 
-/// `MmapDirectory` that retries an `atomic_write` the filesystem refuses.
+/// ファイルシステムに断られた `atomic_write` をやり直す `MmapDirectory`。
 ///
-/// `atomic_write` writes a temp file next to the target and renames it over
-/// the target, and that rename is how every Tantivy commit publishes
-/// `meta.json` and `.managed.json`. On Windows the rename fails with
-/// `ERROR_ACCESS_DENIED` while any other process holds a handle on either
-/// file, and an on-access virus scanner takes exactly such a handle on files
-/// that were just written - which these were, microseconds earlier.
+/// `atomic_write` は行き先の隣に一時ファイルを書いて、行き先へ rename する。
+/// Tantivy のコミットは毎回この rename で `meta.json` と `.managed.json` を公開する。
+/// Windows では、他のプロセスがどちらかのハンドルを持っている間、rename が
+/// `ERROR_ACCESS_DENIED` で失敗する。常時監視のウイルス対策は、書かれたばかりの
+/// ファイルにまさにそのハンドルを持つ。この2つは数マイクロ秒前に書かれたもの。
 ///
-/// Measured on this repository's suite the rename failed on roughly one full
-/// `cargo test` run in six, always inside the committing test's own intact
-/// directory, and always succeeded when retried a millisecond later. No
-/// in-process handle explains it: readers and concurrent renames were both
-/// ruled out experimentally, and releasing the runtimes the suite used to leak
-/// did not change the rate.
+/// このリポジトリの試験で測ると、`cargo test` の全実行のおよそ6回に1回失敗し、
+/// 常にコミットする試験自身の無傷のディレクトリの中で起き、1ミリ秒後の再試行は
+/// 必ず成功した。プロセス内のハンドルでは説明できない。読み手と並行する rename は
+/// 実験で除外し、試験が漏らしていた runtime を解放しても率は変わらなかった。
 ///
-/// Retrying here rather than around `commit()` keeps the scope honest. A failed
-/// `atomic_write` leaves the old file untouched - that is the whole point of
-/// writing through a rename - so a retry either publishes the same bytes or
-/// fails again, whereas re-running a commit would re-enter indexing state that
-/// is not idempotent.
+/// `commit()` の外側ではなくここで再試行するのは、範囲を正直に保つため。失敗した
+/// `atomic_write` は古いファイルに手を付けない（rename を介して書く意味はそこ）。
+/// だから再試行は同じバイト列を公開するか、また失敗するかのどちらか。コミットの
+/// やり直しは、冪等でない索引作りの状態に入り直すことになる。
 #[derive(Clone, Debug)]
 struct ScanTolerantDirectory {
     inner: MmapDirectory,
@@ -328,10 +320,10 @@ impl ScanTolerantDirectory {
     }
 }
 
-/// Whether a failed rename is worth another attempt.
+/// 失敗した rename をもう一度試す価値があるか。
 ///
-/// Only on Windows: elsewhere a rename does not fail because someone else has
-/// the file open, and error 5 there means `EIO`, which retrying would not fix.
+/// Windows だけ。他の OS では、誰かが開いているせいで rename が失敗することは
+/// なく、エラー5は `EIO` で、再試行しても直らない。
 fn is_transient_sharing_failure(error: &std::io::Error) -> bool {
     cfg!(windows)
         && matches!(
@@ -410,12 +402,11 @@ fn runtime(storage_dir: &Path) -> Result<Arc<TantivyRuntime>, String> {
     start_writer_reaper();
     let key = storage_dir.join(INDEX_DIR_NAME).join(INDEX_VERSION_DIR);
     let runtimes = RUNTIMES.get_or_init(|| Mutex::new(HashMap::new()));
-    // The map stays locked across the open below. Releasing it first let two
-    // callers - `prepare_search_index_chunk` fans `prepare_document` out over
-    // rayon - both miss the entry and both run `ensure_index`, whose
-    // `reset_index_dir` deletes the directory the other one is creating its
-    // index in. Opening an index is a few milliseconds, so serializing the
-    // first open per directory costs nothing worth measuring.
+    // 下で開く間も map のロックは持ったままにする。先に放すと、2つの呼び出し元
+    // （`prepare_search_index_chunk` は `prepare_document` を rayon に分ける）が
+    // 両方とも項目を見つけられずに `ensure_index` を走らせ、その `reset_index_dir` が
+    // もう一方が索引を作っているディレクトリを消した。索引を開くのは数ミリ秒なので、
+    // ディレクトリごとの初回を直列にしても、測れる費用はない。
     let mut runtimes = runtimes.lock();
     if let Some(runtime) = runtimes.get(&key).cloned() {
         return Ok(runtime);
@@ -595,8 +586,8 @@ fn exclusive_writer(
         runtime.writer_available.wait(&mut state);
     }
     state.exclusive = true;
-    // Tantivy permits one IndexWriter per directory. Release the cached
-    // ordinary writer before creating a rebuild/merge writer. 統合を待つあいだは
+    // tantivy はディレクトリごとに IndexWriter を1つしか許さない。作り直しや統合の
+    // 書き手を作る前に、持っている普段の書き手を放す。統合を待つあいだは
     // 排他の印だけを立てて WriterState を放す（ほかの書き手は印を見て待つ）。
     let ordinary = state.ordinary.take();
     drop(state);
@@ -639,7 +630,7 @@ impl std::ops::DerefMut for ExclusiveWriter {
 
 impl Drop for ExclusiveWriter {
     fn drop(&mut self) {
-        // Drop the Tantivy filesystem lock before waking an ordinary writer.
+        // 普段の書き手を起こす前に、tantivy のファイルのロックを放す。
         // 走っている統合があれば終わるのを待つ（`retire_writer`）。tantivy の書き手は
         // Drop で統合を止めるよう印を立てるだけで、統合のスレッドは待たない。
         if let Some(writer) = self.writer.take() {
@@ -651,11 +642,10 @@ impl Drop for ExclusiveWriter {
     }
 }
 
-/// Turns a source document into its indexable form without touching the index.
+/// 元の文書を、索引に触れずに索引に入れる形へ変える。
 ///
-/// This is the expensive half of indexing - morphological analysis of the whole
-/// body - and it is pure, so a rebuild can run it across every core and hand
-/// the writer nothing but finished documents.
+/// 本文全体の形態素解析で、索引作りの重い方の半分。副作用が無いので、作り直しは
+/// 全コアで走らせ、書き手には出来上がった文書だけを渡せる。
 pub fn prepare_document(
     storage_dir: &Path,
     doc: &TantivyIndexDocument,
@@ -672,11 +662,11 @@ pub struct Prepared {
     document: TantivyDocument,
 }
 
-/// A writer held open for the length of a rebuild.
+/// 作り直しの間ずっと開いておく書き手。
 ///
-/// Creating one costs a thread pool and a memory arena, and every commit ends a
-/// segment, so doing both once per small batch was most of the cost of a
-/// rebuild and left the index split into hundreds of segments.
+/// 作るにはスレッドプールとメモリの領域が要り、コミットのたびに segment が
+/// 1つ閉じる。小さいまとまりごとに両方をすると、作り直しの費用の大半になり、
+/// 索引は何百もの segment に分かれた。
 pub struct BulkWriter {
     runtime: Arc<TantivyRuntime>,
     /// 手放しているあいだだけ `None` になる。`yield_now` の途中でしか空かない。
@@ -687,8 +677,8 @@ pub struct BulkWriter {
 pub fn bulk_writer(storage_dir: &Path) -> Result<BulkWriter, String> {
     let runtime = runtime(storage_dir)?;
     let memory_budget = crate::resource_budget::tantivy_writer_bytes();
-    // Keep at least 48 MiB per indexing worker. The old fixed 900 MB arena
-    // could exhaust a small machine before a single document was committed.
+    // 索引作りの worker ごとに少なくとも 48 MiB を確保する。以前の固定 900 MB の
+    // 領域は、小さい PC を文書が1つもコミットされる前に使い果たすことがあった。
     let memory_threads = (memory_budget / (48 * 1024 * 1024)).max(1);
     let threads = std::thread::available_parallelism()
         .map(|value| value.get())
@@ -820,9 +810,8 @@ impl BulkWriter {
         Ok(())
     }
 
-    /// Abandons everything added since the last commit. Used when a rebuild is
-    /// cancelled, so the index keeps the last consistent state instead of a
-    /// half-written batch.
+    /// 前のコミットの後に足したものを全部捨てる。作り直しを中止した時に使い、
+    /// 書きかけのまとまりではなく、最後に整合していた状態を索引に残す。
     pub fn rollback(&mut self) -> Result<(), String> {
         self.writer()?
             .rollback()
@@ -868,9 +857,9 @@ pub fn upsert_prepared(storage_dir: &Path, docs: Vec<Prepared>) -> Result<(), St
     })
 }
 
-/// Deletes a group of works with one writer commit and one reader reload.
-/// Tantivy commits are intentionally expensive durability boundaries, so they
-/// must not be paid once per item by bulk library operations.
+/// 複数の作品を、書き手のコミット1回と読み手の再読み込み1回で消す。
+/// tantivy のコミットは意図して重い永続化の区切りなので、まとめ操作で
+/// 項目ごとに払ってはいけない。
 pub fn delete_documents(storage_dir: &Path, work_ids: &[i64]) -> Result<(), String> {
     if work_ids.is_empty() {
         return Ok(());
@@ -965,9 +954,9 @@ fn merge_down(
         runtime
             .refresh_reader()
             .map_err(|e| format!("Tantivy reader reload before collection failed: {e}"))?;
-        // A prior merge can leave obsolete files temporarily undeletable on
-        // Windows while another reader still owns an mmap. Even when no merge
-        // is needed, an explicit optimization must retry that safe cleanup.
+        // Windows では、別の読み手が mmap を持つ間、前の統合の古いファイルが一時的に
+        // 消せないことがある。統合が不要でも、明示の最適化ではその安全な掃除を
+        // やり直す。
         if let Err(error) = optimizing_writer(&mut writer)?
             .garbage_collect_files()
             .wait()
@@ -1059,9 +1048,9 @@ fn merge_down(
         .garbage_collect_files()
         .wait()
     {
-        // The merged index is already committed and searchable. On Windows an
-        // in-flight reader may keep an obsolete mmap alive; a later writer or
-        // optimization run can safely retry collecting those files.
+        // 統合した索引は、もうコミットされ検索できる。Windows では処理中の読み手が
+        // 古い mmap を保つことがあり、後の書き手か最適化がそのファイルの回収を安全に
+        // やり直せる。
         log::warn!("Tantivy obsolete file collection deferred: {error}");
     }
     let after = runtime
@@ -1072,11 +1061,10 @@ fn merge_down(
     Ok((before, after))
 }
 
-/// Streams every matching id to a bounded callback batch.
+/// 一致した全 id を、大きさに上限のあるまとまりでコールバックへ流す。
 ///
-/// This is used by column-sorted full-text search. Keeping the callback in the
-/// collector avoids constructing both a million-element Vec and its much
-/// larger JSON representation before SQLite can start filtering.
+/// 列で並べる全文検索が使う。コールバックを collector の中に置くので、
+/// SQLite が絞り込む前に、百万要素の Vec やさらに大きい JSON を作らずに済む。
 /// 索引にあって、棚に無い作品を落とす。
 ///
 /// 削除の掃除は「作品を消したときに索引からも消す」で足りるはずだが、その
@@ -1146,9 +1134,9 @@ pub fn prune_missing_documents(
 
 const MATCH_SCORE_BATCH_SIZE: usize = 256;
 
-/// Streams every lexical match with its BM25 score. Segment collectors emit
-/// bounded, unsorted batches; callers persist them and add the final
-/// `(score DESC, stable work_id ASC)` ordering on disk.
+/// 字句の一致を全て、BM25 の点と一緒に流す。segment の collector は上限のある
+/// 並べていないまとまりを出し、呼び出し側が保存して、最後の
+/// `(score DESC, stable work_id ASC)` の順はディスク上で付ける。
 pub fn visit_matching_work_scores<F>(
     storage_dir: &Path,
     query: &str,
@@ -1601,9 +1589,8 @@ fn tantivy_document(fields: &TantivyFields, doc: &TantivyIndexDocument) -> Tanti
         fields.excerpt_reading_romaji,
         &doc.excerpt,
     );
-    // The body is stored for snippets but never matched whole, so it gets no
-    // exact/lower term of its own - one term the length of a novel only bloats
-    // the dictionary.
+    // 本文はスニペットのために保存するが、丸ごと照合することは無いので、専用の
+    // exact・lower の語は作らない。小説1本分の長さの語は辞書を膨らませるだけ。
     tantivy_doc.add_text(fields.body_exact, &doc.body);
     let body = index_text(&doc.body);
     tantivy_doc.add_text(fields.body_ngram, body.surface);
@@ -1620,9 +1607,9 @@ fn tantivy_document(fields: &TantivyFields, doc: &TantivyIndexDocument) -> Tanti
 
 fn build_schema() -> Schema {
     let mut builder = Schema::builder();
-    // FAST as well as stored: sorting a text search by a library column needs
-    // the id of every match, and reading that from a fast field costs a column
-    // lookup instead of loading each stored document (body included).
+    // 保存に加えて FAST にする。全文検索をライブラリの列で並べるには一致した
+    // 全件の id が要り、fast field なら保存した文書（本文ごと）を読まず、列の
+    // 参照で済む。
     builder.add_u64_field("work_id", INDEXED | STORED | FAST);
     builder.add_text_field("source_exact", STRING);
     add_text_family(&mut builder, "source_id");
@@ -1633,8 +1620,8 @@ fn build_schema() -> Schema {
     add_text_family(&mut builder, "tags");
     add_text_family(&mut builder, "series_title");
     add_text_family(&mut builder, "excerpt");
-    // The body is read back for snippets and matched through its derived
-    // forms, never as one term of its own.
+    // 本文はスニペットのために読み返し、派生の形を通して照合する。本文そのものを
+    // 1つの語にはしない。
     builder.add_text_field("body_exact", STORED);
     builder.add_text_field("body_ngram", TEXT);
     builder.add_text_field("body_reading_kana", TEXT);
@@ -1648,9 +1635,8 @@ fn build_schema() -> Schema {
     builder.build()
 }
 
-/// Only the verbatim value is stored: the derived forms exist to be matched
-/// against and are never read back, so storing them doubled the index for
-/// nothing.
+/// 保存するのは元のままの値だけ。派生の形は照合のためにあって読み返さない
+/// ので、保存すると索引が無駄に倍になった。
 fn add_text_family(builder: &mut tantivy::schema::SchemaBuilder, name: &str) {
     builder.add_text_field(&format!("{}_exact", name), STRING | STORED);
     builder.add_text_field(&format!("{}_lower", name), STRING);
@@ -1847,14 +1833,13 @@ fn fields(schema: &Schema) -> Result<TantivyFields, String> {
     })
 }
 
-/// Indexes a work's source URL by what identifies it, not by its boilerplate.
+/// 作品の取得元 URL は、定型の部分ではなく、作品を特定する部分で索引に入れる。
 ///
-/// Every pixiv novel URL contains the path segment "novel", and the synonym
-/// table expands 物語 to "novel" - so searching 物語 matched the entire pixiv
-/// library through their URLs. Only the host and the id-bearing segments carry
-/// identifying information; the fixed path words carry none and are the only
-/// part that ever produced a false match. The verbatim URL is still indexed
-/// exactly, so pasting a full URL still finds its work.
+/// pixiv の小説の URL はどれも "novel" の区切りを含み、同義語の表は 物語 を
+/// "novel" に広げる。そのため 物語 で検索すると、URL を通じて pixiv の全作品に
+/// 一致した。特定に役立つのはホストと ID を含む区切りだけで、固定の語は何も
+/// 特定せず、誤った一致を生んだのはそこだけ。元の URL は今も完全一致で索引に
+/// 入るので、URL を丸ごと貼れば作品は見つかる。
 fn add_url_text(doc: &mut TantivyDocument, fields: &TantivyFields, url: &str) {
     let identity = url_identity_text(url);
     let indexed = index_text(&identity);
@@ -1865,9 +1850,9 @@ fn add_url_text(doc: &mut TantivyDocument, fields: &TantivyFields, url: &str) {
     doc.add_text(fields.source_url_reading_romaji, indexed.reading_romaji);
 }
 
-/// The host plus every path or query value carrying a digit - which is where
-/// work, post and creator ids live. Fixed words like "novel", "show.php" and
-/// "posts" are the same on every URL and identify nothing.
+/// ホストと、数字を含むパスやクエリの値。作品・投稿・作者の ID はそこにある。
+/// "novel"、"show.php"、"posts" のような固定の語はどの URL も同じで、何も特定
+/// しない。
 fn url_identity_text(url: &str) -> String {
     let Ok(parsed) = Url::parse(url) else {
         return url.to_string();
@@ -1890,8 +1875,8 @@ fn url_identity_text(url: &str) -> String {
     parts.join(" ")
 }
 
-/// One morphological pass feeds all four derived fields. Deriving them with
-/// separate helper calls re-analysed the same text once per field.
+/// 1回の形態素解析で、派生の4つの欄を全部埋める。別々の補助の呼び出しで
+/// 作ると、同じ本文を欄ごとに解析し直していた。
 fn add_search_text(
     doc: &mut TantivyDocument,
     exact: Field,

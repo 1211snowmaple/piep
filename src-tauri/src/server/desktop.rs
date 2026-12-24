@@ -610,6 +610,25 @@ impl DesktopServer {
         admin_put(&self.clients, &remote, &token, "settings/updates", &body).await
     }
 
+    /// 配信中の棚のバックアップを、サーバーに今すぐ一つ作ってもらう。
+    pub async fn back_up_remote(&self) -> Result<(), String> {
+        let remote = self
+            .settings()
+            .remote
+            .ok_or("単独サーバーにつないでいません")?;
+        let token = credential::load(&remote.url)?
+            .ok_or("サーバーの鍵がありません。登録し直してください")?;
+        admin_post(
+            &self.clients,
+            &remote,
+            &token,
+            "backup",
+            &serde_json::json!({}),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// 単独サーバーの携帯に、棚を読む許可を付け外しする。
     pub async fn set_remote_shelf_reader(&self, device_id: &str, read: bool) -> Result<(), String> {
         self.set_remote_device(device_id, "shelf", serde_json::json!({ "read": read }))

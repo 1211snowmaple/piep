@@ -49,7 +49,7 @@ vi.mock("@/features/search/searchIndexProgress", async (importOriginal) => ({
 
 const counts: LibraryShelfCounts = { total: 2237, favorite: 84, watched: 7, reading: 3, revised: 5 };
 
-/** The shell rails only on a wide window, which jsdom never reports. */
+/** レールになるのは広いウィンドウだけで、jsdom は広いと答えることがない。 */
 let matchMediaMatches = false;
 Object.defineProperty(window, "matchMedia", {
   writable: true,
@@ -105,7 +105,7 @@ function nav() {
   return within(document.getElementById("app-navigation") as HTMLElement);
 }
 
-/** A sidebar destination by its visible label. */
+/** 表示名で指定した、サイドバーの行き先。 */
 async function row(label: string | RegExp): Promise<HTMLElement> {
   const text = await nav().findByText(label);
   const element = text.closest(".app-nav__link");
@@ -113,7 +113,7 @@ async function row(label: string | RegExp): Promise<HTMLElement> {
   return element as HTMLElement;
 }
 
-/** The persisted fold state, which is what survives a restart. */
+/** 保存されている開閉の状態。再起動しても残るのはこれ。 */
 function foldState(): Record<string, boolean> {
   try {
     return JSON.parse(window.localStorage.getItem("piep.nav-groups") ?? "{}") as Record<string, boolean>;
@@ -165,7 +165,7 @@ describe("library sidebar", () => {
   });
 
   it("marks no shelf once a search narrows the view", async () => {
-    // The listing is no longer "all works", so saying it is would be wrong.
+    // もう「すべての作品」の一覧ではないので、そう示すと誤りになる。
     renderApp("#/library?q=%E7%89%A9%E8%AA%9E");
     await row("すべて");
     rows().forEach((item) => expect(item).not.toHaveAttribute("aria-current", "page"));
@@ -185,14 +185,13 @@ describe("library sidebar", () => {
   it("keeps an overlong saved-search name from stretching the sidebar", async () => {
     shelfApi.listSavedSearches.mockResolvedValue([saved({ name: "あ".repeat(80) })]);
     renderApp("#/library");
-    // Truncation is the sidebar's job, not the name's: the row still exists and
-    // is still clickable at any length.
+    // 切り詰めるのはサイドバーの役目で、名前の役目ではない。どんな長さでも行はあり、押せる。
     expect(await row("あ".repeat(80))).toBeInTheDocument();
   });
 
   it("carries every section at once rather than swapping them", async () => {
-    // Nothing the app can do is hidden behind a control that has to be found
-    // first: the groups only decide how much is unfolded.
+    // アプリでできることは、先に見つけないと使えない操作の裏に隠さない。
+    // グループが決めるのは、どこまで開いておくかだけ。
     renderApp("#/library");
     expect(await nav().findByText("すべて")).toBeInTheDocument();
     expect(nav().getByText("ライブラリ")).toBeInTheDocument();
@@ -226,7 +225,7 @@ describe("library sidebar", () => {
     await user.click(heading);
 
     await waitFor(() => expect(foldState().collect).toBe(true));
-    // Folding is tidying, not travelling.
+    // 折りたたむのは片付けで、移動ではない。
     expect(window.location.hash).toBe("#/library");
   });
 
@@ -238,7 +237,7 @@ describe("library sidebar", () => {
     await waitFor(() => expect(foldState().export).toBe(true));
     first.unmount();
 
-    // A sidebar that refolds itself on every visit is a sidebar being fought.
+    // 開くたびにたたみ直るサイドバーは、使う人と争っているのと同じ。
     renderApp("#/library");
     await nav().findByText("書き出し");
     expect(foldState().export).toBe(true);
@@ -385,7 +384,7 @@ describe("library sidebar", () => {
     shelfCounts.mockRejectedValue(new Error("database is busy"));
     shelfApi.listSavedSearches.mockRejectedValue(new Error("database is busy"));
     renderApp("#/library");
-    // The shelves are still navigable; only their counts are unknown.
+    // 件数が分からないだけで、棚へは移動できる。
     expect(await nav().findByText("すべて")).toBeInTheDocument();
     expect(nav().queryByText("2,237")).toBeNull();
   });
@@ -395,7 +394,7 @@ describe("library sidebar", () => {
     shelfApi.listSavedSearches.mockResolvedValue([]);
     renderApp("#/library");
     await waitFor(() => expect(nav().getAllByText("0").length).toBeGreaterThan(0));
-    // Zero is a fact worth stating; a blank where a number goes is not.
+    // 0 件は伝える価値のある事実。数字の場所が空白なのは違う。
     expect(await row("すべて")).toHaveAttribute("aria-current", "page");
   });
 
@@ -410,13 +409,11 @@ describe("library sidebar", () => {
 });
 
 /**
- * The collapsed rail is 62px wide: no labels fit, and a list of saved searches
- * certainly does not.
+ * たたんだレールは幅 62px で、ラベルは入らず、保存した検索の一覧ももちろん入らない。
  *
- * jsdom reports every media query as unmatched, so the shell would never
- * consider the window wide enough to rail. The width query is answered here
- * instead, which keeps the rail inside the real shell rather than testing a
- * detached copy of the sidebar.
+ * jsdom はどの media query にも一致しないと答えるので、そのままではレールにするほど
+ * 広いとみなされない。ここでは幅の問い合わせにだけ答え、サイドバーを切り離した複製ではなく
+ * 本物の外枠の中でレールを試す。
  */
 describe("collapsed rail", () => {
   beforeEach(() => {
@@ -433,7 +430,7 @@ describe("collapsed rail", () => {
   it("drops the labels but keeps every shelf reachable and named", async () => {
     renderRail("#/library");
     await waitFor(() => expect(nav().queryByText("すべて")).toBeNull());
-    // The name survives for assistive technology and for the tooltip.
+    // 名前は支援技術とツールチップのために残る。
     expect(nav().getByLabelText("すべて")).toBeInTheDocument();
     expect(nav().getByLabelText("お気に入り")).toBeInTheDocument();
     expect(nav().getByLabelText("読みかけ")).toBeInTheDocument();
@@ -442,8 +439,8 @@ describe("collapsed rail", () => {
 
   it("keeps every saved search one click away, told apart by its initial", async () => {
     renderRail("#/library");
-    // Each keeps its name for assistive technology and the tooltip; the visible
-    // mark is its own first character, so they are not four identical icons.
+    // 支援技術とツールチップには名前がそのまま残る。見える印はそれぞれの先頭の 1 文字なので、
+    // 同じアイコンが 4 つ並ぶことはない。
     const fantasy = await nav().findByLabelText("長編ファンタジー");
     expect(nav().getByLabelText("青葉しおり 全作")).toBeInTheDocument();
     expect(fantasy.textContent).toBe("長");
@@ -457,7 +454,7 @@ describe("collapsed rail", () => {
     shelfApi.listSavedSearches.mockResolvedValue([]);
     renderRail("#/library");
     await waitFor(() => expect(nav().getByLabelText("すべて")).toBeInTheDocument());
-    // The rail has no room for an explanation, so it simply says nothing.
+    // レールには説明を置く場所がないので、何も言わない。
     expect(nav().queryByText("検索条件を保存すると、ここから開けます。")).toBeNull();
   });
 

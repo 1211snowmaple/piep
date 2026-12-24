@@ -84,8 +84,8 @@ export function AssistPanel({
     <AssistLauncher size="lg" label={`${title}の手伝い`} items={launcherItems} />
   );
 
-  // Before a result exists, the feature occupies one icon only. Availability,
-  // the explanation, and the settings link all live in its menu.
+  // 結果が出る前は、この機能はアイコン 1 つだけを占める。使えるかどうか、説明、
+  // 設定へのリンクはすべてそのメニューの中に置く。
   if (!children && !busy) return headerHosted && placement === "header" ? null : <ActionRow>{launcher}</ActionRow>;
 
   return (

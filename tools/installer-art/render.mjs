@@ -40,7 +40,7 @@ function inline(svg, width) {
     .trim();
 }
 
-// This value is inserted into a double-quoted HTML style attribute.
+// この値は、二重引用符で囲んだ HTML の style 属性に差し込む。
 const FONT = `'Yu Gothic UI', 'Meiryo', system-ui, sans-serif`;
 
 const pages = [

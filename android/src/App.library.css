@@ -365,7 +365,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .icon-button--large, .card-saved--large { width: 46px; height: 46px; }
 }
 @media (max-height: 520px) and (min-width: 600px) {
-  .work-detail-overlay { padding: 8px 20px; }
+  .work-detail-overlay { padding: max(8px, var(--piep-safe-top)) 20px max(8px, var(--piep-safe-bottom)); }
   .detail-layout { grid-template-columns: 120px minmax(0, 1fr); }
   .detail-cover { width: 120px; }
   .detail-heading h1 { font-size: 19px; }

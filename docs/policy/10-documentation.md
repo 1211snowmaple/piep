@@ -74,7 +74,7 @@ npm --prefix docs-tools run docs:build
 だから数の置き場を一つにする。文の中では次のように書く。
 
 ```markdown
-コマンドは <!--stat:commands.total-->187<!--/stat--> 個ある
+コマンドは <!--stat:commands.total-->188<!--/stat--> 個ある
 ```
 
 HTML コメントは GitHub でも VitePress でも描画されないので、読む人には数字しか
@@ -173,22 +173,18 @@ HTML コメントは GitHub でも VitePress でも描画されないので、�
 **連続した `/** */` を1つの宣言の上に置かない。** TypeScript は両方を同じ宣言に
 紐付けるので、別の関数の説明が混ざって表示される。
 
-### 移行
+### 英語だけの行
 
-英語で書かれた既存のコメントは**一括では翻訳しない**。
+英語だけのコメントは 2026-12 にまとめて日本語へ直した。新しく書き足さない。
 
 | | 残り |
 |---|---:|
-| Rust の `///` `//!` | <!--stat:comments.rust.english-->288<!--/stat--> 行 |
-| TS の JSDoc | <!--stat:comments.ts.english-->239<!--/stat--> 行 |
+| Rust の `///` `//!` | <!--stat:comments.rust.english-->8<!--/stat--> 行 |
+| TS の JSDoc | <!--stat:comments.ts.english-->0<!--/stat--> 行 |
 
 この数は日本語の文字を含まない説明コメントの行数で、目安である（URL だけの行や
 `# Errors` のような見出しも混ざる）。厳密ではないが、**手で書いた見積もりが古く
 なるよりは正しい**。
-
-モジュール見出し（`//!` と各ファイル冒頭）から先に日本語化し、残りは触った
-ファイルから直す。生成されるサイトは日英が混ざっていても壊れないので、
-段階移行で困らない。
 
 ## 説明はソースに書く。文書には書かない
 
@@ -211,8 +207,8 @@ HTML コメントは GitHub でも VitePress でも描画されないので、�
 
 | | |
 |---|---:|
-| コマンド | <!--stat:commands.total-->187<!--/stat--> |
-| `///` があるもの | <!--stat:commands.documented-->187<!--/stat--> |
+| コマンド | <!--stat:commands.total-->188<!--/stat--> |
+| `///` があるもの | <!--stat:commands.documented-->188<!--/stat--> |
 | 節の前書き（`//!`）があるモジュール | <!--stat:modules.documented-->33<!--/stat--> / <!--stat:modules.total-->40<!--/stat--> |
 
 **全部埋まっている。** `///` の無いコマンドを足すと CI が落ちる

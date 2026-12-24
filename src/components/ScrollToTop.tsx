@@ -2,16 +2,15 @@ import { useEffect, useState } from "react";
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 
-/** Far enough down that the button is wanted, not in the way. */
+/** 邪魔にならず、ボタンが欲しくなる程度に下。 */
 const REVEAL_AFTER_PX = 900;
 
 /**
- * Returns to the top of a long listing.
+ * 長い一覧の先頭へ戻る。
  *
- * A library of a few thousand works is many screens tall, and the scroll bar is
- * a poor target after paging through it. The button only exists once there is
- * something to come back from, and it sits bottom-right, clear of the selection
- * bar that centres itself along the bottom edge.
+ * 数千作品のライブラリは何画面分もの高さになり、ページをたどった後でスクロールバーを
+ * 狙うのは難しい。ボタンは戻る先ができてから現れる。位置は右下で、下端の中央に出る
+ * 選択バーを避ける。
  */
 export function ScrollToTop({ containerId = "main-content", offsetBottom }: { containerId?: string; offsetBottom?: number }) {
   const [visible, setVisible] = useState(false);

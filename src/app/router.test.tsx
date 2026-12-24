@@ -100,8 +100,8 @@ describe("AppRouter", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/editor/101"));
     expect(result.current.pathname).toBe("/editor/101");
 
-    // Canceling must not overwrite the physical entry we tried to visit.
-    // Once the guard is gone, Back reaches that same library entry normally.
+    // 取りやめても、行こうとした履歴の項目は上書きしてはならない。
+    // guard がなくなれば、戻る操作で同じライブラリの項目に普通に着く。
     unregister();
     act(() => window.history.back());
     await waitFor(() => expect(window.location.hash).toBe("#/library"));
@@ -122,7 +122,7 @@ describe("AppRouter", () => {
     await waitFor(() => expect(confirmNavigation).toHaveBeenCalledOnce());
     await waitFor(() => expect(result.current.pathname).toBe("/library"));
 
-    // The editor entry remains in front of the library entry after confirming.
+    // 確定した後も、編集画面の項目はライブラリの項目の手前に残る。
     unregister();
     act(() => window.history.forward());
     await waitFor(() => expect(result.current.pathname).toBe("/editor/101"));
@@ -175,12 +175,12 @@ describe("navigation type", () => {
   it("tells a new destination from a rewritten query string and from going back", async () => {
     window.location.hash = "#/";
     render(<AppRouter><Probe /></AppRouter>);
-    // jsdom delivers a hashchange for the assignment above after mount; let it
-    // land before measuring, or it lands in the middle of the first click.
+    // jsdom は上の代入の hashchange を mount の後に届ける。測る前に届かせておかないと、
+    // 最初のクリックの途中に割り込む。
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
-    // Scroll handling depends on this: only a push starts at the top, only a
-    // pop restores, and a replace must not move the page at all.
+    // スクロールの扱いはこれに依存する。先頭から始めるのは push だけ、位置を戻すのは
+    // pop だけで、replace はページをまったく動かしてはならない。
     fireEvent.click(screen.getByRole("button", { name: "push" }));
     await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent("/library"));
     expect(screen.getByTestId("type")).toHaveTextContent("push");
@@ -193,7 +193,7 @@ describe("navigation type", () => {
     await waitFor(() => expect(screen.getByTestId("type")).toHaveTextContent("push"));
     expect(screen.getByTestId("scroll-policy")).toHaveTextContent("top");
 
-    // A hash change the app did not make is the user's back or forward button.
+    // アプリが起こしていない hash の変化は、利用者の戻る・進む操作。
     window.location.hash = "#/";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
     await waitFor(() => expect(screen.getByTestId("type")).toHaveTextContent("pop"));
@@ -241,15 +241,15 @@ describe("history position", () => {
     render(<AppRouter><Probe /></AppRouter>);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
-    // Nothing has been visited yet, so both controls would do nothing - and a
-    // desktop window has no browser chrome to make that obvious.
+    // まだどこへも移動していないので、どちらの操作も何もしない。デスクトップのウィンドウには
+    // それを示すブラウザーの操作部がない。
     expect(screen.getByTestId("back")).toHaveTextContent("false");
     expect(screen.getByTestId("forward")).toHaveTextContent("false");
 
     fireEvent.click(screen.getByRole("button", { name: "work" }));
     await waitFor(() => expect(screen.getByTestId("index")).toHaveTextContent("1"));
     expect(screen.getByTestId("back")).toHaveTextContent("true");
-    // Pushing discards whatever was ahead.
+    // push すると、先にあった項目はすべて捨てられる。
     expect(screen.getByTestId("forward")).toHaveTextContent("false");
   });
 
@@ -262,8 +262,8 @@ describe("history position", () => {
     fireEvent.click(screen.getByRole("button", { name: "work" }));
     await waitFor(() => expect(screen.getByTestId("previous")).toHaveTextContent("/library?q=%E5%89%B5%E4%BD%9C"));
 
-    // So that a "back to the work" control can go back to the copy that still
-    // has the reader's tab and scroll position, rather than pushing a new one.
+    // 「作品へ戻る」の操作が、新しい項目を積まずに、読書のタブとスクロール位置を
+    // 保っている項目へ戻れるようにするため。
     fireEvent.click(screen.getByRole("button", { name: "reader" }));
     await waitFor(() => expect(screen.getByTestId("previous")).toHaveTextContent("/works/7"));
   });
@@ -277,9 +277,8 @@ describe("history position", () => {
     fireEvent.click(screen.getByRole("button", { name: "work" }));
     await waitFor(() => expect(screen.getByTestId("index")).toHaveTextContent("1"));
 
-    // A route-changing replace can make the current entry display the same URL
-    // as the entry behind it. The two pop deliveries are distinct by index even
-    // though comparing href alone says that nothing changed.
+    // 経路を変える replace で、現在の項目が 1 つ前の項目と同じ URL を表示することがある。
+    // href を比べるだけでは何も変わっていないように見えるが、2 回の pop は index で区別できる。
     act(() => {
       window.history.replaceState({ piepHistoryIndex: 1 }, "", window.location.href.replace("#/works/7", "#/library"));
       window.dispatchEvent(new PopStateEvent("popstate", { state: { piepHistoryIndex: 1 } }));

@@ -31,9 +31,9 @@ pub struct AiNote {
     pub created_at: String,
     /// 固定promptの版が現在と異なる。入力・設定のstale判定には各fingerprintを使う。
     pub prompt_stale: bool,
-    /// Title, tags, body, or other feature input changed after generation.
+    /// 題・タグ・本文など、この機能の入力が生成の後に変わった。
     pub input_stale: bool,
-    /// None when settings were not supplied; otherwise whether the model or
-    /// feature-specific settings differ from those used for generation.
+    /// 設定が渡されなければ None。渡されれば、モデルか機能ごとの設定が
+    /// 生成に使ったものと違うかどうか。
     pub config_stale: Option<bool>,
 }

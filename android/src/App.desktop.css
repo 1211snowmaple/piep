@@ -54,7 +54,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .connected .status-dot { background: #36ac78; }
 .main-content { max-width: 1560px; padding: 25px clamp(18px, 2.4vw, 32px) 65px; }
 .connection-badge{ border-color: var(--piep-line); border-radius: 7px; background: var(--piep-surface); color: var(--piep-muted); font-weight: 550; }
-.connection-badge.connected { color: #23865f; border-color: #a8ddc4; background: #f0fbf5; }
+.connection-badge.connected { color: light-dark(#23865f, #69db7c); border-color: light-dark(#a8ddc4, #2b5a44); background: light-dark(#f0fbf5, #13291f); }
 
  .empty-card, .settings-card {
   border: 1px solid var(--piep-line);

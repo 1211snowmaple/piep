@@ -90,11 +90,10 @@ import type { CollectionSortBy } from "@/types/collections";
 import type { EntityFacet, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, ShelfEntry, PersonEntry, SeriesEntry, UpdateTarget } from "@/types/library";
 
 /**
- * Every option says both what it sorts by and which way round.
+ * どの選択肢も、何で並べるかと向きの両方を言う。
  *
- * "タイトル" alone does not tell you whether あ or ん comes first, and "文字数"
- * does not say whether the long ones are at the top. Naming the direction in
- * the option removes the guess.
+ * 「タイトル」だけでは あ と ん のどちらが先かが分からず、「文字数」では長いものが上か
+ * どうかが分からない。選択肢に向きを書けば、推測しなくて済む。
  */
 const ENTITY_WORK_SORT_VALUES = sortKeys([
   ...WORK_SORT_OPTIONS,
@@ -102,14 +101,14 @@ const ENTITY_WORK_SORT_VALUES = sortKeys([
   RELEVANCE_SORT_OPTION,
 ]);
 
-/** Chips for the tags this author actually uses, with the rest behind a popover. */
+/** この作者が実際に使うタグの chip。残りは popover に入れる。 */
 const VISIBLE_TAG_CHIPS = 10;
 
 
 export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const { source = "", sourceKey = "" } = useRouteParams(kind === "person" ? "/people/:source/:sourceKey" : "/series/:source/:sourceKey");
-  // Route params are decoded by the router. Decoding a second time crashes on
-  // a valid literal '%' and corrupts keys containing encoded delimiters.
+  // 経路の引数はルーターが decode している。もう一度 decode すると、正しい '%' で落ち、
+  // 符号化された区切り文字を含むキーが壊れる。
   const key = sourceKey;
   const navigate = useAppNavigate();
   const returnTo = useReturnTo();
@@ -123,23 +122,20 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const seriesCoverRef = useRef<HTMLDivElement>(null);
   const pageScroll = usePendingPageScroll();
   const armPendingPageScroll = pageScroll.arm;
-  // Switching tabs does not move the page: a tab changes what is listed, not
-  // where the reader is standing. Rewriting the query string cannot move it -
-  // the navigation is a replace, which scroll restoration leaves alone - but the
-  // panels themselves can: the incoming one has not fetched its rows yet, so the
-  // page collapses to a fraction of its height and the browser clamps the
-  // reader's offset away. Holding the tabs where they are outlasts that.
+  // タブの切り替えでページは動かさない。タブが変えるのは一覧の中身で、利用者のいる場所
+  // ではない。query 文字列の書き換えでは動かない (移動は replace で、スクロールの復元は
+  // 何もしない) が、パネル自体は動かしうる。切り替わる先はまだ行を取得していないので、
+  // ページの高さが一気に縮み、ブラウザーが位置を詰めてしまう。タブの位置を保てばそれを
+  // しのげる。
   const setTab = (value: string | null) => {
     holdRegionInPlace(tabsRef.current);
     const next = new URLSearchParams(urlParams);
     if (value && value !== "works") next.set("tab", value); else next.delete("tab");
     setUrlParams(next, { replace: true });
   };
-  // Narrowing lives in the URL so it survives leaving the page - the back
-  // button from a work returns to the filtered listing rather than to an
-  // unfiltered one - and so a narrowed view of an author can be linked to. It
-  // is written with `replace`, so the narrowing itself is not a history step:
-  // one entry per keystroke in the search box would bury everything else.
+  // 絞り込みは URL に置くので、ページを離れても残る。作品から戻ると絞り込んだ一覧に戻り、
+  // 絞り込んだ作者の表示にリンクもできる。`replace` で書くので、絞り込み自体は履歴の
+  // 段にならない。検索欄の打鍵ごとに項目を積むと、ほかがすべて埋もれる。
   const workQuery = (urlParams.get("q") ?? "").slice(0, 200);
   const activeTags = urlParams.getAll("tag").slice(0, 20);
   const builtInWorkSort: LibrarySortBy = kind === "series" ? "series_order" : "published";
@@ -163,8 +159,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       : defaultSortOrderFor(sortBy),
   );
   const workSortOptions = useMemo<SortOption[]>(() => {
-    // Inside one author every row has that author's name, so that key cannot
-    // move anything. Series can contain works from multiple authors.
+    // 1 人の作者の中では全行がその作者名なので、作者順のキーでは何も動かない。
+    // シリーズには複数の作者の作品が入りうる。
     const workOptions = kind === "person"
       ? WORK_SORT_OPTIONS.filter((option) => !option.value.startsWith("author:"))
       : WORK_SORT_OPTIONS;
@@ -190,14 +186,14 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       patch.tags.forEach((tag) => next.append("tag", tag));
     }
     if (patch.sortBy !== undefined) {
-      // An explicit default stays explicit, so beginning a text search does
-      // not silently replace the requested column with relevance.
+      // 明示した既定値は明示のままにし、本文検索を始めても、指定した列が黙って
+      // 関連度に置き換わらないようにする。
       next.set("sort", patch.sortBy);
       const order = patch.sortOrder ?? defaultSortOrderFor(patch.sortBy);
       if (order === defaultSortOrderFor(patch.sortBy)) next.delete("order");
       else next.set("order", order);
     }
-    // Page 7 of one filter is not page 7 of another.
+    // ある条件の 7 ページ目は、別の条件の 7 ページ目ではない。
     next.delete("page");
     if (next.toString() === urlParams.toString()) return;
     armPendingPageScroll(next);
@@ -233,8 +229,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   );
   const entity = { data: shelfEntityEntry, isLoading: shelfHead.isLoading, error: shelfHead.error, refetch: shelfHead.refetch };
   const assetUrl = shelfFileUrl;
-  // Prolific authors have more works than any single request should return, so
-  // this pages through them instead of silently stopping at a fixed slab.
+  // 多作の作者は 1 回の要求で返せる数より多くの作品を持つので、固定の枠で黙って
+  // 打ち切らず、ページを分けてたどる。
   const works = useInfiniteQuery({
     ...boundedInfiniteListOptions,
     queryKey: ["entity-works", kind, source, key, workQuery, activeTags, sortBy, sortOrder, pageSize, numberedPages ? pageParam : 0, shelfId],
@@ -252,16 +248,14 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       const cursor = lastPage.items.length ? lastPage.nextCursor : null;
       return cursor && !allPages.slice(0, -1).some((page) => page.nextCursor === cursor) ? cursor : undefined;
     },
-    // Replacing the whole list with a spinner collapsed the page to a fraction
-    // of its height, and the browser clamped the scroll position away with it -
-    // which is what dropped the reader at the top of the profile on every page
-    // change. Holding the previous page keeps the geometry still.
+    // 一覧全体を spinner に置き換えると、ページの高さが一気に縮み、ブラウザーがスクロール位置を
+    // 一緒に詰めていた。そのためページを変えるたびにプロフィールの先頭へ落とされていた。
+    // 前のページを残せば形が動かない。
     placeholderData: keepPreviousData,
     enabled: tab === "works" && Boolean(shelfId),
   });
-  // Series search has its own URL key: `q` already belongs to the works tab.
-  // Keeping the two separate means following a filtered-series link does not
-  // unexpectedly turn the author's works into a relevance search as well.
+  // シリーズの検索には専用の URL のキーを使う。`q` は作品のタブのもの。分けておけば、
+  // 絞り込んだシリーズのリンクをたどっても、作者の作品が関連度の検索に変わらない。
   const rawSeriesQuery = urlParams.get("series_q");
   const seriesQuery = (rawSeriesQuery ?? "").trim().slice(0, 200);
   const serverSeriesQuery = seriesQuery;
@@ -358,7 +352,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   useEffect(() => {
     cancelSeriesWrite();
     setSeriesInput((current) => current === seriesQuery ? current : seriesQuery);
-    // Canonicalize overlong and empty deep links without adding a history step.
+    // 長すぎる・空の deep link は、履歴の段を増やさずに正規の形にする。
     const canonical = seriesQuery || null;
     if (rawSeriesQuery === canonical) return;
     const next = new URLSearchParams(latestParams.current);
@@ -372,10 +366,9 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     if (workWriteTimer.current === null && !workComposing.current) setWorkInput(workQuery);
   }, [workQuery]);
 
-  // What this author writes, and who they write it with: the two things a flat
-  // list of works cannot tell you. Every continuation is an opaque keyset
-  // cursor; prolific authors can move beyond the old 200-result slab, up to
-  // the same explicit in-memory safety stop used by other infinite listings.
+  // この作者が何を書き、誰と書いているか。平らな作品一覧では分からない 2 つのこと。
+  // 続きはすべて中身を問わない keyset の cursor で読む。多作の作者は以前の 200 件の枠を
+  // 超えて進め、上限はほかの無限一覧と同じ、メモリ上の安全のための明示の打ち切り。
   const authorSeries = useInfiniteQuery({
     ...boundedInfiniteListOptions,
     queryKey: ["entity-series", source, key, serverSeriesQuery, seriesSortBy, seriesSortOrder, shelfId],
@@ -397,9 +390,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       const cursor = lastPage.nextCursor;
       return cursor && !allPages.slice(0, -1).some((page) => page.nextCursor === cursor) ? cursor : undefined;
     },
-    // A debounced search changes the query key. Keep the list that is already
-    // painted until the replacement arrives instead of flashing a full-height
-    // loading state between keystrokes.
+    // debounce した検索は query key を変える。打鍵の合間に全高の読み込み表示を挟まず、
+    // 代わりが届くまで描いてある一覧を残す。
     placeholderData: keepPreviousData,
     // **タブを開くまで待たない。** 見出しの件数はこの問い合わせの `total` から
     // 出しているので、開いてから取りに行くと数字が遅れて現れる。1ページ分
@@ -469,9 +461,9 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     enabled: Boolean(entity.data),
   });
   const target = useQuery({
-    // Same namespace as the shelf and the update centre. A singular key looked
-    // tidier but shares no prefix with ["update-targets"], so turning watching
-    // on here left those screens showing the old state, and vice versa.
+    // 棚と更新の画面と同じ名前空間にする。単数形のキーは見た目は整うが ["update-targets"] と
+    // 前方一致しないので、ここで監視を入れても、それらの画面は古い状態のままになった
+    // (逆も同じ)。
     queryKey: ["update-targets", kind, source, key, shelfId],
     queryFn: () => getUpdateTarget<UpdateTarget>(kind === "person" ? "author" : "series", source, key),
     enabled: Boolean(shelfId),
@@ -525,12 +517,10 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const authorSeriesAtCacheLimit = (authorSeries.data?.pages.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(authorSeries.hasNextPage);
 
-  // The one movement, made when the rows for the page that was asked for have
-  // arrived, in the frame they are painted in.
+  // 動かすのはこの 1 回だけ。指定したページの行が届き、描かれたのと同じフレームで行う。
   const showingRequestedPage = !works.isPlaceholderData && !works.isFetching;
-  // `pageParam` is in the dependencies as well as the settled flag: a page that
-  // is already cached settles in the same render it was asked for, so the flag
-  // never changes and an effect watching only it would never run.
+  // `pageParam` は、落ち着いたかの flag とともに依存に入れる。キャッシュ済みのページは
+  // 要求したのと同じ描画で落ち着くので flag が変わらず、flag だけを見る effect は走らない。
   const listIdentity = `${kind}\0${source}\0${key}\0${urlParams.toString()}`;
   const scrollToTabs = useCallback(() => scrollRegionIntoView(tabsRef.current), []);
   useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollToTabs);
@@ -543,9 +533,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     const cover = seriesCoverRef.current;
     if (!hero || !marks || !cover || !entity.data) return;
     const align = () => {
-      // The cover already carries the previous measurement as margin. Remove
-      // that value from its rendered position so repeated ResizeObserver runs
-      // keep measuring the same, unshifted origin instead of toggling to zero.
+      // 表紙には前回の測定値が margin として入っている。描画位置からその値を引き、
+      // ResizeObserver が繰り返し走っても 0 との間で行き来せず、ずらしていない原点を測り続ける。
       const appliedMargin = Number.parseFloat(getComputedStyle(cover).marginTop) || 0;
       const coverOrigin = cover.getBoundingClientRect().top - appliedMargin;
       const offset = Math.max(0, marks.getBoundingClientRect().top - coverOrigin);
@@ -616,9 +605,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
 
   return (
     <div className="page page--contained entity-page">
-      {/* Returns to the listing rather than opening a bare one: the search, the
-          sort and the row the reader came from are all still on the entry
-          behind this one, and pushing a clean copy throws them away. */}
+      {/* 素の一覧を開くのではなく、一覧へ戻る。検索・並び順・来た行はすべて 1 つ前の項目に
+          残っていて、まっさらな複製を push すると捨ててしまう。 */}
       <Breadcrumbs mb="md"><Anchor component="button" type="button" size="sm" onClick={() => returnTo(`/library?tab=${kind === "person" ? "people" : "series"}`)}>{kind === "person" ? "作者・クリエイター" : "シリーズ"}</Anchor><Text size="sm" c="dimmed">{displayName}</Text></Breadcrumbs>
       <Card ref={entityHeroRef} className="entity-hero" data-kind={kind} padding={0}>
         {kind === "person" && coverPath && <Box className="entity-hero__banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box>}
@@ -645,9 +633,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
             </Group>
           </Box>
           <Stack gap="md" mt="lg">
-            {/* Profiles run from one line to several screens of release notes
-                and shop links; unfolded, the long ones pushed the works this
-                page exists for off the bottom of the window. */}
+            {/* プロフィールは 1 行のものから、更新履歴や販売先のリンクが何画面も続くものまである。
+                開いたままだと長いものは、このページの目的である作品を画面の下へ追いやっていた。 */}
             {entry.description && <ExpandableText className="entity-description" maw={860} lines={4} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
             {profileLinks.length > 0 && <Group gap="xs" className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => openExternalUrl(url)}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text><Icons.externalLink size={IconSize.inline} className="profile-link__out" aria-hidden /></Button>; })}</Group>}
           </Stack>
@@ -656,11 +643,9 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
 
       <Grid gap="lg" mt="lg">
         <Grid.Col span={{ base: 12, lg: 9 }} ref={tabsRef}>
-          {/* The panels are torn down rather than hidden. A kept-mounted panel
-              still holds a virtualiser bound to the page's own scroller, and
-              revealing it re-attaches that virtualiser and drags the page to
-              whatever offset it was left holding - which, since it was hidden
-              while the page was at its shortest, is the top. */}
+          {/* パネルは隠すのではなく取り外す。mount したままのパネルは、ページのスクロール要素に
+              結び付いた virtualizer を持ち続ける。表示すると virtualizer が付き直り、持っていた
+              位置へページを引きずる。隠れていたのはページが一番短いときなので、その位置は先頭。 */}
           <Tabs value={tab} onChange={setTab} keepMounted={false}>
             <Tabs.List>
               <Tabs.Tab value="works" leftSection={<Icons.read size={IconSize.inline} />}>作品</Tabs.Tab>
@@ -904,7 +889,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
           </Stack>
         </Grid.Col>
       </Grid>
-      {/* A prolific author's works list is as long as the library's own. */}
+      {/* 多作の作者の作品一覧は、ライブラリの一覧と同じくらい長い。 */}
       <ScrollToTop />
     </div>
   );
@@ -931,11 +916,10 @@ function parseEntityWorkSort(
 }
 
 /**
- * The tags this author uses, as filters rather than decoration.
+ * この作者が使うタグを、飾りではなく絞り込みにする。
  *
- * A prolific author's page is unusable as one flat list; their own tags are the
- * dimension that actually divides their work, so they narrow it in place
- * instead of sending the reader off to the library with a query.
+ * 多作の作者のページは 1 本の平らな一覧では使えない。作品を実際に分けている軸は
+ * 本人のタグなので、query を持たせてライブラリへ送らず、その場で絞り込む。
  */
 function TagFilterBar({ tags, active, onToggle, onClear }: {
   tags: FacetCount[];
@@ -943,8 +927,8 @@ function TagFilterBar({ tags, active, onToggle, onClear }: {
   onToggle: (tag: string) => void;
   onClear: () => void;
 }) {
-  // A selected tag stays visible even when it is not among the most used, or
-  // the control that switched it on would vanish under the reader's cursor.
+  // よく使うタグに入らなくても、選んだタグは見せ続ける。そうしないと、オンにした操作が
+  // カーソルの下から消える。
   const visible = tags.slice(0, VISIBLE_TAG_CHIPS);
   const shown = [...visible, ...tags.filter((tag) => active.includes(tag.name) && !visible.includes(tag))];
   const rest = tags.filter((tag) => !shown.includes(tag));
@@ -1003,21 +987,19 @@ function Meta({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Trims the prose a profile link was extracted from.
+ * プロフィールのリンクから、抜き出し元の地の文を削る。
  *
- * Profiles write links inline - `twitter【https://twitter.com/name】※進捗報告`
- * - and the extractor keeps everything up to the next space, so the bracket and
- * the sentence after it end up inside the URL. The same account then appears
- * twice, once clean and once with a tail, because the two strings differ.
+ * プロフィールはリンクを文中に書く (`twitter【https://twitter.com/name】※進捗報告`)。
+ * 抽出は次の空白までを取るので、かっこと後の文が URL に入る。文字列が違うため、
+ * 同じアカウントがそのままのものと尾の付いたものの 2 回出る。
  */
 export function cleanProfileLink(raw: string): string | null {
   const match = /^https?:\/\/\S+/.exec(raw.trim());
   if (!match) return null;
-  // Cut at the first character that cannot be part of a URL. Full-width
-  // brackets and CJK text are prose that ran into it.
+  // URL に含まれえない最初の文字で切る。全角かっこや日本語の文字は、地の文が
+  // 続いたもの。
   let url = match[0].split(/[】【〕〔）（＞＜「」『』、。※\s]/)[0];
-  // A closing bracket or sentence punctuation at the very end is never part of
-  // the address either.
+  // 末尾の閉じかっこや文の区切り記号も、アドレスの一部ではない。
   url = url.replace(/[)\]}>,.;:!?'"｝］〉》]+$/, "");
   try {
     const parsed = new URL(url);
@@ -1028,7 +1010,7 @@ export function cleanProfileLink(raw: string): string | null {
   }
 }
 
-/** Two links are the same account however they were written down. */
+/** 書き方が違っても、同じアカウントなら同じリンク。 */
 function profileLinkIdentity(url: string): string {
   try {
     const parsed = new URL(url);
@@ -1040,14 +1022,14 @@ function profileLinkIdentity(url: string): string {
   }
 }
 
-/** Distinct profile links, cleaned of the prose they were written in. */
+/** 地の文を取り除いた、重複のないプロフィールのリンク。 */
 export function profileLinkList(rawLinks: string[], extra: string | null): string[] {
   const seen = new Map<string, string>();
   for (const candidate of [...rawLinks, ...(extra ? [extra] : [])]) {
     const url = cleanProfileLink(candidate);
     if (!url) continue;
     const identity = profileLinkIdentity(url);
-    // Keep the first, shortest form: a later copy is the one with a tail.
+    // 最初の短い形を残す。後から出るのは尾の付いたほう。
     const existing = seen.get(identity);
     if (!existing || url.length < existing.length) seen.set(identity, url);
   }

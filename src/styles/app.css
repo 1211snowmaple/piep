@@ -2,8 +2,7 @@
   color-scheme: light dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  /* Overridden on the app shell to follow the rail; this is only the fallback
-     for anything rendered outside it. */
+  /* 外枠でレールに合わせて上書きする。これは外枠の外で描くもののための代替値。 */
   --piep-sidebar-width: 194px;
   --piep-header-height: 48px;
   --piep-dialog-gutter: 24px;
@@ -134,11 +133,10 @@ select {
   min-width: 0;
   height: calc(100dvh - var(--app-shell-header-height));
   overflow: auto;
-  /* The browser's own anchoring competes with this app's: a listing that is
-     replaced wholesale has no anchor worth keeping, and its correction landed
-     after the deliberate scroll, which is what put the reader back at the
-     bottom of the page they had just left. Restoring a remembered position and
-     revealing a new page are both done explicitly here. */
+  /* ブラウザー独自の scroll anchoring は、このアプリのものと競合する。丸ごと置き換える一覧には
+     残す価値のある anchor がなく、その補正が意図したスクロールの後に入って、離れたばかりの
+     ページの下へ利用者を戻していた。覚えた位置の復元と新しいページの表示は、ここでは
+     どちらも明示的に行う。 */
   overflow-anchor: none;
   background: var(--piep-bg);
 }
@@ -205,10 +203,6 @@ textarea { scrollbar-gutter: stable; }
   transition: background-color 120ms ease;
 }
 
-/* Proportions taken from the supplied lockup: the wordmark is 0.8x the height
-   of the book, which puts the mark at about twice the type size, with a gap
-   of roughly a quarter of it. Driving all three from one variable keeps that
-   relationship at any size. */
 /* ロゴの組み方は shared/brand/lockup.css（PiepLockup が読み込む）。 */
 .app-brand__mark { width: 30px; height: 30px; }
 
@@ -216,16 +210,16 @@ textarea { scrollbar-gutter: stable; }
 .app-nav[data-railed] .app-nav__brand { display: grid; place-items: center; padding: 12px 6px; }
 .app-nav[data-railed] .app-brand { width: auto; }
 .app-nav__link { border-radius: var(--mantine-radius-md); }
-/* In the rail the icon is the whole control, so it centres rather than sitting
-   in a left slot sized for a label that is no longer there. */
+/* レールではアイコンが操作部のすべてなので、なくなったラベル向けの左の枠に寄せず、
+   中央に置く。 */
 .app-nav[data-railed] .app-nav__link {
   display: flex;
   justify-content: center;
   padding: 10px 0;
 }
 .app-nav[data-railed] .app-nav__link .mantine-NavLink-body { display: none; }
-/* Mantine reserves a gap beside the icon slot for the label; with the label
-   gone that gap is what pushed the glyph off centre. */
+/* Mantine はアイコンの枠の横にラベル用の間隔を取る。ラベルがないと、その間隔が
+   図を中心からずらしていた。 */
 .app-nav[data-railed] .app-nav__link .mantine-NavLink-section { margin: 0; }
 .app-nav[data-railed] .app-nav__link > * { margin-inline: 0; }
 .app-brand:hover { background: light-dark(#eef3f7, #1a222d); }
@@ -249,7 +243,7 @@ textarea { scrollbar-gutter: stable; }
   margin-inline: auto;
 }
 
-/* Set from the appearance settings; see lib/density.ts. */
+/* 外観の設定から入る。lib/density.ts を参照。 */
 :root[data-density="compact"] .page { --page-padding: clamp(12px, 1.2vw, 18px); }
 :root[data-density="compact"] .library-grid,
 :root[data-density="compact"] .work-grid { gap: 10px; }
@@ -286,9 +280,8 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 10px 32px rgb(28 53 82 / 9%);
 }
 
-/* One badge shape for every provider. pixiv used a rounded square and FANBOX a
-   circle, which read as two unrelated systems; the surrounding chip now shares
-   the same corner treatment so the pair looks fitted rather than pasted on. */
+/* どの取得元も同じ形のバッジにする。pixiv は角丸の四角、FANBOX は丸で、無関係な 2 つの
+   仕組みに見えた。周りの chip も同じ角の扱いにして、貼り合わせではなく揃った対に見せる。 */
 .provider-mark {
   display: inline-flex;
   min-height: 24px;
@@ -301,8 +294,7 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(var(--provider-soft), color-mix(in srgb, var(--provider-color) 14%, transparent));
   vertical-align: middle;
 }
-/* With no label the chip is square, so it hugs the glyph instead of stretching
-   into a lozenge. */
+/* ラベルがないと chip は正方形なので、菱形に伸びず図に沿わせる。 */
 .provider-mark:not(:has(.mantine-Text-root)) { padding: 2px; }
 
 .provider-mark__icon {
@@ -412,9 +404,8 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#f6f6f4, #11171e);
 }
 
-/* A shelf of covers is only useful if the ones without an image are still
-   distinguishable. The mark is unique per work, its colour shared per author,
-   and the title carries the meaning at any size that can hold it. */
+/* 表紙の棚は、画像のないものも見分けられて初めて役に立つ。印は作品ごとに固有、色は
+   作者ごとに共通で、文字が入る大きさならタイトルが意味を伝える。 */
 .work-cover__empty {
   --work-cover-ink: hsl(var(--work-cover-hue) 42% 30%);
   position: relative;
@@ -458,7 +449,7 @@ textarea { scrollbar-gutter: stable; }
 .work-cover__empty-title[data-scale="lg"] { font-size: 15px; -webkit-line-clamp: 3; }
 .work-cover__empty-title[data-scale="sm"] { font-size: 11px; -webkit-line-clamp: 5; }
 
-/* At 46px nothing but the mark survives, so it fills the tile. */
+/* 46px では印しか残らないので、タイルいっぱいに描く。 */
 .work-cover--compact { width: 46px; height: 58px; flex: 0 0 46px; border-radius: 6px; }
 .work-cover--compact .work-cover__empty { padding: 7px 5px 5px; place-items: center; }
 .work-cover--compact .work-cover__sigil { width: 76%; min-width: 0; margin: auto; }
@@ -503,10 +494,8 @@ textarea { scrollbar-gutter: stable; }
 }
 .line-clamp-2 { -webkit-line-clamp: 2; }
 
-/* Folded prose. The clamp is an attribute rather than a class so the same
-   element can carry a caption's own styling and be expanded in place, and the
-   line count is a variable because a profile and a caption want different
-   amounts of it. */
+/* 折りたたんだ文章。同じ要素が説明文のスタイルを持ったままその場で開けるよう、切り詰めは
+   class ではなく属性で指定する。行数は、プロフィールと説明文で欲しい量が違うので変数にする。 */
 .expandable-text[data-collapsed] {
   display: -webkit-box;
   overflow: hidden;
@@ -515,9 +504,8 @@ textarea { scrollbar-gutter: stable; }
 }
 .expandable__toggle { font-weight: 600; }
 
-/* The detail filter is a foreground search surface. Its frame deliberately
-   keeps one size while sections change: only the editing canvas scrolls, so
-   the title, search, navigation and Apply button never jump under the cursor. */
+/* 詳細の絞り込みは前面に出る検索の画面。節を切り替えても枠の大きさは変えず、編集する
+   面だけがスクロールする。タイトル・検索・移動・適用ボタンがカーソルの下で跳ばない。 */
 .filter-spotlight {
   display: flex;
   height: min(660px, calc(100dvh - 32px));
@@ -876,12 +864,11 @@ textarea { scrollbar-gutter: stable; }
   background: currentColor;
 }
 
-/* The track count comes from the data rather than being fixed at six, so a
-   short history is not stretched across empty columns. */
+/* 列の数は 6 に固定せずデータから決める。短い履歴を空の列に引き伸ばさない。 */
 .download-trend {
   display: grid;
-  /* Capped so a library with one or two months shows bars, not slabs; the
-     whole run centres in the card whatever the count. */
+  /* 1〜2 か月しかないライブラリでも板にならず棒に見えるよう上限を付ける。件数に
+     かかわらず、全体はカードの中央に置く。 */
   grid-template-columns: repeat(var(--trend-columns, 6), minmax(0, 84px));
   align-items: end;
   justify-content: center;
@@ -903,17 +890,15 @@ textarea { scrollbar-gutter: stable; }
   content: "";
 }
 .download-trend__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* With many months on a narrow card the labels collide, so every other one is
-   dropped. A short run has room for all of them whatever the width. */
+/* 月が多いと狭いカードではラベルがぶつかるので 1 つおきに省く。短い並びはどの幅でも
+   全部入る。 */
 @container (max-width: 560px) {
   .download-trend[data-dense] .download-trend__column:nth-child(even) .download-trend__label { visibility: hidden; }
 }
 
-/* Stacked beside the trend; once the column spans the page they sit side by
-   side rather than becoming two full-width strips. */
-/* Both cards keep their natural height and the spare room falls between them,
-   so the tag card's bottom edge still lines up with the chart beside it without
-   its rows being stretched apart to fill a height they cannot earn. */
+/* グラフの横に縦に積む。列がページ幅になったら、全幅の帯 2 本にせず横に並べる。 */
+/* 2 枚のカードは自然な高さのままにし、余りは間に置く。タグのカードの下端は隣の
+   グラフと揃い、稼げない高さを埋めるために行を引き伸ばすこともない。 */
 .dashboard-side { display: grid; height: 100%; gap: var(--mantine-spacing-lg); grid-template-rows: auto auto; align-content: space-between; }
 @media (max-width: 61.99em) {
   .dashboard-side { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
@@ -922,8 +907,8 @@ textarea { scrollbar-gutter: stable; }
   .dashboard-side { grid-template-columns: 1fr; }
 }
 
-/* The chart sits above the composition bar and the card fills the column, so
-   the trend takes the slack instead of leaving a void under the legend. */
+/* グラフは内訳のバーの上にあり、カードは列いっぱいになるので、凡例の下に空白を残さず
+   余りをグラフが取る。 */
 .dashboard-trend-card { display: flex; flex-direction: column; }
 .dashboard-trend-card .download-trend { flex: 1 1 auto; min-height: 180px; height: auto; }
 .dashboard-trend-card .source-summary { margin-top: var(--mantine-spacing-md); }
@@ -958,8 +943,7 @@ textarea { scrollbar-gutter: stable; }
   transition: opacity 160ms ease;
 }
 .download-trend__column:focus-visible { outline: 2px solid var(--mantine-color-piep-6); outline-offset: 3px; }
-/* The month whose breakdown is shown below stays full strength; the rest
-   step back so it is clear which one the numbers belong to. */
+/* 下に内訳を出している月は濃いままにし、ほかは引いて、数字がどの月のものか分かるようにする。 */
 .download-trend[data-active] .download-trend__column:not([data-active]) { opacity: 0.45; }
 .download-trend__column[aria-pressed="true"] .download-trend__label { color: var(--mantine-color-text); font-weight: 700; }
 
@@ -986,9 +970,8 @@ textarea { scrollbar-gutter: stable; }
 .download-trend__segment { min-height: 2px; }
 .download-trend__segment[data-source="other"] { background: light-dark(#aeb6c0, #626d79); }
 
-/* Cards stretch to the tallest in their grid row instead of being pinned to a
-   fixed pixel height, so a narrower window (or denser mode) reflows rather
-   than clipping. */
+/* カードは固定の px の高さではなく、格子の行で一番高いものに合わせて伸びる。狭いウィンドウ
+   (や詰めた表示) では切れずに組み直る。 */
 .work-card {
   min-width: 0;
   height: 100%;
@@ -1049,9 +1032,8 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 8px;
 }
 
-/* Spacing is set per pair rather than by one uniform gap: the series and the
-   title belong together, the facts and the actions do not. A single gap made
-   every relationship read as equally distant and padded the card out. */
+/* 間隔は一律ではなく組ごとに決める。シリーズとタイトルはひとまとまりで、情報と操作は違う。
+   一律の間隔では、どの関係も同じ遠さに見え、カードが間延びした。 */
 .work-card__body {
   display: flex;
   grid-column: 2;
@@ -1154,15 +1136,15 @@ textarea { scrollbar-gutter: stable; }
 .work-card__footer > .work-card__facts { flex: 1 1 auto; }
 .work-card__actions { flex: 0 0 auto; }
 .work-card__actions .mantine-ActionIcon-root { flex: 0 0 auto; }
-/* Only as wide as the avatar and the name: stretching to the row made the
-   whole line clickable, which gave no clue where the link actually was. */
+/* アバターと名前の幅だけにする。行いっぱいに伸ばすと行全体が押せて、リンクがどこか
+   分からなかった。 */
 .work-card__author { display: inline-flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 28px; padding-block: 3px; cursor: pointer; border-radius: 999px; align-items: flex-start; }
 .work-card__author:hover .mantine-Text-root { color: var(--mantine-color-piep-7); }
 .work-card__author:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .work-card__identity,
 .work-row__identity,
 .work-row__byline { display: flex; min-width: 0; min-height: 22px; align-items: center; gap: 8px; flex-wrap: nowrap; }
-/* Names use the actual available width and wrap beside the provider mark. */
+/* 名前は実際に使える幅を使い、取得元の印の横で折り返す。 */
 .work-card__identity .work-card__author,
 .work-row__identity .work-card__author { flex: 0 1 auto; max-width: 100%; }
 .identity-name { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
@@ -1171,7 +1153,7 @@ textarea { scrollbar-gutter: stable; }
 .work-row__identity .work-card__provider { flex: 0 0 auto; }
 .work-card__identity-divider { width: 1px; height: 18px; flex: 0 0 auto; background: light-dark(#d5dae0, #38414c); }
 
-/* The series line above the title is the link to the series. */
+/* タイトルの上のシリーズの行は、シリーズへのリンク。 */
 .work-card__series-link { display: inline-flex; width: fit-content; max-width: 100%; min-height: 20px; align-items: center; gap: 5px; padding: 0; border: 0; cursor: pointer; background: none; }
 .work-card__series-link:hover .work-card__series { color: var(--mantine-color-piep-7); }
 .work-card__series-link:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; border-radius: 4px; }
@@ -1181,7 +1163,7 @@ textarea { scrollbar-gutter: stable; }
 .work-card__search-reason .mantine-Badge-root { flex: 0 0 auto; }
 .work-card__version { display: inline-flex; min-height: 24px; flex: 0 0 auto; align-items: center; cursor: pointer; font-variant-numeric: tabular-nums; }
 
-/* Very narrow columns drop the cover rail's chrome so the text keeps room. */
+/* ごく狭い列では表紙の欄の飾りを落とし、文字の場所を残す。 */
 @container (max-width: 300px) {
   .work-card__excerpt { display: none; }
 }
@@ -1193,9 +1175,8 @@ textarea { scrollbar-gutter: stable; }
   line-height: 1.25;
   letter-spacing: 0.02em;
 }
-/* Series and title use their natural combined height. A series + one-line
-   title therefore occupies the same space as a two-line title without a
-   series, without leaving a visibly empty reserved row between elements. */
+/* シリーズとタイトルは合わせた自然な高さにする。シリーズ + 1 行のタイトルは、シリーズのない
+   2 行のタイトルと同じ高さになり、間に空の行が予約されて見えることもない。 */
 .work-card__title { font-size: 0.9rem; }
 /* 幅は題名の分だけ。行いっぱいに広げると、押した合図の枠も、切れた題名を
    読ませる吹き出しも、文字ではなく箱の中央——何も無い右方——に出る。
@@ -1207,8 +1188,8 @@ textarea { scrollbar-gutter: stable; }
 .work-row__open:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 3px; border-radius: var(--mantine-radius-sm); }
 .work-card__cover-rail { cursor: pointer; }
 
-/* Measured by TagRow: every tag is rendered, and the ones that do not fit are
-   marked hidden so the "+N" chip can report an accurate remainder. */
+/* TagRow が測る。タグはすべて描き、収まらないものは hidden にして、"+N" の chip が
+   正確な残りを出せるようにする。 */
 .work-card__tags {
   display: flex;
   min-width: 0;
@@ -1229,9 +1210,8 @@ textarea { scrollbar-gutter: stable; }
 .work-card__tag { height: 26px; min-height: 26px; flex: 0 0 auto; max-width: 100%; text-decoration: none; cursor: pointer; }
 .work-card__tag .mantine-Badge-label { overflow: hidden; text-overflow: ellipsis; }
 .work-card__tag:hover { background: light-dark(var(--mantine-color-piep-0), var(--mantine-color-dark-5)); color: var(--mantine-color-piep-7); }
-/* A fixed footprint keeps the measurement in TagRow stable: if the chip grew
-   with its own label ("+3" then "+12") it would no longer fit the space that
-   was reserved for it and got clipped to a bare "+". */
+/* 大きさを固定して、TagRow の測定を安定させる。chip が自分のラベルで伸びる ("+3" の次が
+   "+12") と、予約した場所に収まらず、"+" だけに切れた。 */
 .work-card__tag-overflow {
   height: 26px;
   min-height: 26px;
@@ -1244,16 +1224,16 @@ textarea { scrollbar-gutter: stable; }
 .work-card__tag-overflow:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .work-card__tag-popover { border-color: light-dark(#d5e9f8, #29485f); background: light-dark(#fbfdff, #121c25); }
 .work-card__tag-popover .mantine-Badge-root { cursor: pointer; }
-/* The facts row must never force the card wider than its grid column: extra
-   items wrap onto a hidden second line instead of clipping mid-glyph. */
+/* 情報の行がカードを格子の列より広くしてはならない。はみ出す項目は、字の途中で切らず
+   隠れた 2 行目へ折り返す。 */
 .work-card__facts {
   min-width: 0;
   height: 26px;
   align-items: center;
   overflow: hidden;
   flex-wrap: wrap;
-  /* A large row gap parks any wrapped item well below the clip, so a second
-     line never peeks through as a sliver under the first. */
+  /* 行間を大きく取り、折り返した項目を切り抜きより十分下に置く。2 行目が 1 行目の下に
+     細くのぞかない。 */
   row-gap: 31px;
 }
 .work-card__facts > .mantine-Text-root { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; white-space: nowrap; }
@@ -1340,9 +1320,8 @@ textarea { scrollbar-gutter: stable; }
   .work-row__summary { display: none; }
 }
 
-/* A phone-sized list has no room for metadata and five actions on one line.
-   Keep the title and tags wide, place the footer on two deliberate rows, and
-   remove only the redundant "read" action (the title/card already opens it). */
+/* 携帯の幅の一覧には、情報と 5 つの操作を 1 行に置く場所がない。タイトルとタグは広く保ち、
+   下段は意図して 2 行にし、重複する「読む」だけを外す (タイトルやカードで開ける)。 */
 @container (max-width: 480px) {
   .work-row__grid {
     min-height: 184px;
@@ -1374,28 +1353,18 @@ textarea { scrollbar-gutter: stable; }
 .dashboard-page,
 .dashboard-page > * { min-width: 0; }
 .dashboard-page .page-header h1 { font-size: clamp(26px, 2vw, 30px); }
-/* These are filters, so they behave like buttons: a real hit area, a hover
-   that reads as clickable, and a press state. */
-/* Chips of different widths wrapped in a narrow column leave a ragged right
-   edge and, with one long tag, most of a row empty. Letting every chip grow
-   into the space left on its row fills each row exactly, so the block has a
-   straight edge instead of a series of holes. */
-/* Chips used to stretch to fill the line, so a row often held one or two and
-   the list ran long.
- *
- * Three is the floor rather than a consequence of a minimum track width: the
- * card is narrow enough that any min wide enough to look right also drops the
- * count to two. Columns are added from the card's own width, not the window's,
- * because this card sits in a grid column and the two do not move together.
- * Without container query support the base rule still gives the intended three. */
+/* これは絞り込みなので、ボタンのように振る舞う。押せる大きさ、押せると分かる hover、
+   押した状態を持つ。 */
+/* chip を行いっぱいに伸ばすと 1 行に 1〜2 個しか入らないことが多く、一覧が長くなる。
+   3 列は最小の列幅の結果ではなく下限。カードは狭く、見た目のよい最小幅にすると
+   数が 2 に落ちる。列はウィンドウではなくカード自身の幅で増やす。このカードは格子の列の
+   中にあり、両者は連動しない。container query がなくても、基本の規則で 3 列になる。 */
 .dashboard-tags-card { container-type: inline-size; container-name: dashboard-tags; --dashboard-tag-height: 30px; }
 .dashboard-tags {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  /* Four rows whatever the column count. Rows are a fixed height and the box is
-     sized to exactly four of them, so the tags that do not fit fall outside it
-     and are clipped whole - a wider card shows more tags rather than fewer
-     rows. */
+  /* 列数にかかわらず 4 行。行の高さは固定で、箱はちょうど 4 行分なので、収まらないタグは
+     外に出て丸ごと切れる。広いカードでは行が減るのではなくタグが増える。 */
   grid-auto-rows: var(--dashboard-tag-height);
   height: calc(4 * var(--dashboard-tag-height) + 3 * 6px);
   overflow: hidden;
@@ -1427,8 +1396,8 @@ textarea { scrollbar-gutter: stable; }
 }
 .dashboard-tag:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .dashboard-tag .mantine-Badge-label { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 7px; }
-/* The name gives way before the count does: a trimmed name still reads, a
-   trimmed number does not. The full name stays in the tooltip. */
+/* 件数より先に名前が譲る。切り詰めた名前は読めるが、切り詰めた数字は読めない。
+   全体の名前はツールチップに残る。 */
 .dashboard-tag__name { overflow: hidden; min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-tag__count { flex: 0 0 auto; display: inline-grid; min-width: 18px; height: 18px; padding-inline: 4px; place-items: center; border-radius: 999px; background: light-dark(#e4e8ec, #2b323c); color: var(--mantine-color-dimmed); font-size: 10px; font-variant-numeric: tabular-nums; }
 
@@ -1450,8 +1419,8 @@ textarea { scrollbar-gutter: stable; }
 
 .quick-save-input--error { border-color: var(--mantine-color-red-6); }
 
-/* Fixed column counts clipped the card contents on narrow windows, so the
-   dashboard grid tracks the same intrinsic card width as the library grid. */
+/* 固定の列数では狭いウィンドウでカードの中身が切れたので、dashboard の格子は
+   ライブラリの格子と同じ固有のカード幅に合わせる。 */
 .work-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -1474,8 +1443,8 @@ textarea { scrollbar-gutter: stable; }
 
 .library-grid {
   display: grid;
-  /* Must match VirtualizedWorkList's measured threshold. This also governs the
-     non-virtualized first paint, so both layouts change columns at 672px. */
+  /* VirtualizedWorkList が測るしきい値と一致させる。仮想化しない最初の描画もこれで決まるので、
+     両方の並べ方が 672px で列を変える。 */
   grid-template-columns: repeat(auto-fill, minmax(328px, 1fr));
   gap: 16px;
 }
@@ -1513,9 +1482,8 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 0 0 3px light-dark(rgb(13 134 244 / 13%), rgb(73 169 238 / 17%)), 0 18px 44px rgb(18 47 70 / 24%);
   backdrop-filter: blur(18px);
 }
-/* Bottom-right, out of the way of the selection bar, which centres itself
-   along the bottom edge and can reach the right margin on a narrow window. The
-   page raises this button while that bar is up rather than letting them stack. */
+/* 右下に置く。下端の中央の選択バーは、狭いウィンドウでは右の端まで届く。バーが出ている
+   間は、重ならないようページがこのボタンを持ち上げる。 */
 .scroll-to-top {
   position: fixed;
   z-index: 190;
@@ -1534,9 +1502,8 @@ textarea { scrollbar-gutter: stable; }
   .scroll-to-top { transition: none; }
 }
 
-/* The pager is the control a hundred-page listing is driven by, so its targets
-   are sized to be hit rather than to be tidy, and the run of numbers is allowed
-   the full width of the listing above it. */
+/* ページ送りは 100 ページの一覧を動かす操作部なので、見た目の整いより押せる大きさを
+   優先し、数字の並びは上の一覧の全幅を使えるようにする。 */
 .list-pager__pages { max-width: 100%; }
 .list-pager__page {
   min-width: 44px;
@@ -1673,8 +1640,7 @@ textarea { scrollbar-gutter: stable; }
   border-top: 1px solid light-dark(#e3e7ec, #303945);
 }
 .work-hero__actions { min-width: 0; flex: 0 1 auto; margin-left: auto; }
-/* Same place and same weight as the author page's row, so the two detail
-   screens read as one design. */
+/* 作者ページの行と同じ位置と重さにし、2 つの詳細画面を 1 つの設計に見せる。 */
 .work-hero__utility { flex: 0 0 auto; }
 /* 印と操作の段。印は左から流れ、増えたら印の中で折り返す。操作は右上から動かない。
    1行のときは操作の高さの中で中央に置き、2行になったら下へ伸びる。 */
@@ -1720,11 +1686,10 @@ textarea { scrollbar-gutter: stable; }
 .content-preview code { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .content-preview--paged { min-height: min(58vh, 660px); }
 
-/* The body reads inside a frame of its own rather than running down the page.
-   A forty-thousand character chapter laid out in the document pushed the tabs,
-   the pager and the rest of the screen far above the window - the same reason
-   the JSON view has been bounded all along. The pager below it therefore stays
-   on screen, and turning a page scrolls this rather than the app. */
+/* 本文はページに流さず、専用の枠の中で読む。4 万字の章を文書に置くと、タブ・ページ送り・
+   画面の残りがウィンドウのはるか上に押し出された (JSON の表示を最初から範囲で区切って
+   いるのと同じ理由)。下のページ送りは画面に残り、ページを変えるとアプリではなく
+   この枠がスクロールする。 */
 .content-frame {
   --frame-padding: clamp(20px, 2.4vw, 40px);
   max-width: 100%;
@@ -1737,7 +1702,7 @@ textarea { scrollbar-gutter: stable; }
 }
 .content-frame .content-preview { margin-inline: auto; }
 
-/* The same controls, at the same size, as the reader's own page bar. */
+/* 読書画面のページのバーと同じ大きさの、同じ操作部。 */
 .content-pagination .mantine-Pagination-control { min-width: 30px; height: 30px; border-radius: 7px; }
 .content-preview blockquote {
   margin: 1.5em 0;
@@ -1768,8 +1733,8 @@ textarea { scrollbar-gutter: stable; }
 }
 .novel-link-card:hover { border-color: light-dark(#b9c9d8, #455363); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); }
 .novel-link-card--fanbox { border-color: light-dark(#e6dca7, #554a20); }
-/* The colour comes from the one service definition, the same one the author
-   and save screens use, so a link card and a profile link wear the same mark. */
+/* 色は作者や保存の画面と同じ 1 つのサービス定義から取り、リンクカードとプロフィールの
+   リンクの印を揃える。 */
 .link-card-brand {
   display: inline-grid;
   width: 38px;
@@ -1946,7 +1911,7 @@ textarea { scrollbar-gutter: stable; }
 }
 .revision-diff__position { min-width: 88px; justify-content: center; font-variant-numeric: tabular-nums; color: var(--mantine-color-dimmed); cursor: default; }
 .revision-diff__frame[data-overview] { display: grid; grid-template-columns: minmax(0, 1fr) 12px; gap: 6px; }
-/* Removed edits on the left lane, added on the right, like an editor's overview ruler. */
+/* 削除は左、追加は右の列。エディタの全体表示の目盛りのように。 */
 .revision-diff__overview {
   position: relative;
   border-radius: 4px;
@@ -2235,10 +2200,8 @@ textarea { scrollbar-gutter: stable; }
 /* 区切り線は Mantine が要素そのものに色を置くので、上の置き換えが届かない。 */
 .reader-page .reader-stage .mantine-Divider-root { --divider-color: var(--reader-line); }
 
-/* The title page follows the reading column rather than being centred inside
-   it: the source opens the block on the left, the author closes it on the
-   right, and the title gets the full measure instead of being squeezed by
-   balanced wrapping. */
+/* 題のページは中央寄せにせず、読む列に沿わせる。出典は左に始め、作者は右で閉じ、
+   タイトルは釣り合いを取る折り返しで狭めず、全幅を使う。 */
 .reader-title-page {
   padding-block: 22px 16px;
   text-align: left;
@@ -2258,8 +2221,7 @@ textarea { scrollbar-gutter: stable; }
 .reader-title-page__meta { text-align: right; }
 .reader-title-page__meta { margin-top: 3px; }
 
-/* The count is drawn inside the button so it cannot be clipped, and the button
-   itself stays the same shape as every other control in the bar. */
+/* 件数は切れないようボタンの中に描き、ボタンはバーのほかの操作部と同じ形を保つ。 */
 .reader-bookmark { overflow: visible; }
 .reader-bookmark__count {
   position: absolute;
@@ -2472,10 +2434,8 @@ textarea { scrollbar-gutter: stable; }
 
 .reader-page--vertical .reader-content img { max-height: 68%; }
 .reader-page--vertical .reader-finish { writing-mode: horizontal-tb; width: min(70vw, 640px); }
-/* Centred by an auto margin between both edges rather than by offsetting the
-   left edge to the middle: with only `left` set, the control's available width
-   was just the half of the screen to its right, so the pager wrapped onto a
-   second line long before it needed to. */
+/* 左端を中央へずらすのではなく、両端の間の auto margin で中央に置く。`left` だけでは
+   使える幅が右半分になり、ページ送りがずっと早く 2 行に折り返した。 */
 .reader-page-controls {
   position: fixed;
   z-index: 110;
@@ -2706,9 +2666,9 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#fff, #11161e);
 }
 
-/* The candidate column is capped as a share of this grid, not of the viewport.
-   Sizing it against 100vw ignored the sidebar and pushed the pane (and its
-   save button) outside the clipped, unscrollable page. */
+/* 候補の列の上限は、viewport ではなくこの格子に対する割合にする。100vw 基準では
+   サイドバーを無視して、pane (と保存ボタン) が、切り抜かれてスクロールできないページの
+   外へ押し出された。 */
 .save-layout {
   display: grid;
   min-width: 0;
@@ -2751,8 +2711,7 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#f4f6f8, #0d1117);
 }
 
-/* Shelf counts sit at the end of their row and must not shove the label out of
-   the way, so they stay quiet and keep their digits aligned. */
+/* 棚の件数は行の末尾に置き、ラベルを押し出さないよう、控えめにして数字の桁を揃える。 */
 .app-nav__count {
   flex: none;
   font-variant-numeric: tabular-nums;
@@ -2761,13 +2720,13 @@ textarea { scrollbar-gutter: stable; }
   opacity: 0.75;
 }
 
-/* Custom shelf names wrap in the available sidebar width. */
+/* 利用者が付けた棚の名前は、サイドバーの幅で折り返す。 */
 .app-nav__link .mantine-NavLink-label { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 
 .app-nav__link .mantine-NavLink-body { min-width: 0; }
 
-/* A count of two or more digits does not fit inside a circle. Mantine's circle
-   badge clips it; these stay pill-shaped and grow with their contents. */
+/* 2 桁以上の件数は円に入らない。Mantine の円の badge は切るので、楕円の形にして
+   中身に合わせて伸ばす。 */
 .app-nav__link .mantine-Badge-root,
 .app-nav__group .mantine-Badge-root {
   min-width: 20px;
@@ -2775,8 +2734,8 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 999px;
 }
 
-/* In the rail every saved search would otherwise wear the same bookmark icon.
-   Its initial is the only thing at 18px that tells them apart. */
+/* レールでは保存した検索がすべて同じしおりのアイコンになる。18px で区別できるのは
+   頭文字だけ。 */
 .saved-search-mark {
   display: inline-grid;
   width: 18px;
@@ -2790,8 +2749,8 @@ textarea { scrollbar-gutter: stable; }
   opacity: 0.85;
 }
 
-/* Background indexing is reported in the header rather than in a dialog: it
-   needs no decision, but search is incomplete until it finishes. */
+/* 背後の索引作りは、ダイアログではなくヘッダーで知らせる。判断は要らないが、終わるまで
+   検索は不完全。 */
 .indexing-chip {
   display: flex;
   align-items: center;
@@ -2806,9 +2765,8 @@ textarea { scrollbar-gutter: stable; }
 .indexing-chip:hover { background: light-dark(#e2f0fd, #142b3f); }
 .indexing-chip:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 
-/* While the large window holds the session, the pane is a placeholder for a
-   view that is not there. Dimming it says "handed over", not "broken", and the
-   dashed edge distinguishes it from a pane that simply failed to load. */
+/* 大きなウィンドウがセッションを持つ間、pane はそこにない表示の代わり。薄くして
+   「壊れた」ではなく「引き渡した」と示し、破線の縁で、読み込みに失敗した pane と区別する。 */
 .browser-viewport[data-detached] {
   background: light-dark(#eef2f6, #0b1016);
   outline: 1px dashed light-dark(#c4ced9, #2c3644);
@@ -2838,8 +2796,7 @@ textarea { scrollbar-gutter: stable; }
   color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-3));
   background: light-dark(#eaf5ff, #13283a);
 }
-/* The grip is the whole column, so it centres in the gap rather than hugging
-   one side of it. */
+/* つまみは列全体なので、片側に寄せず隙間の中央に置く。 */
 .save-resizer { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; color: var(--mantine-color-dimmed); cursor: col-resize; touch-action: none; border-radius: var(--mantine-radius-sm); }
 .save-resizer > svg { display: block; width: 18px; height: 18px; flex: none; }
 .save-resizer:hover { color: var(--mantine-color-piep-6); background: light-dark(#e8f3fc, #162b3d); }
@@ -2994,18 +2951,16 @@ textarea { scrollbar-gutter: stable; }
   .editor-toolbar__actions .mantine-Button-root { padding-inline: 10px; }
 }
 
-/* The controls keep one line at every width: the search field gives up space
-   first, and the sort menu narrows with the window. Wrapping put the view
-   switches on a row of their own, which read as a second toolbar. */
+/* 操作部はどの幅でも 1 行。先に検索欄が場所を譲り、並び順のメニューはウィンドウに合わせて
+   狭くなる。折り返すと表示の切り替えが別の行になり、2 つ目の操作バーに見えた。 */
 .library-toolbar__search { min-width: 0; flex: 1 1 auto; }
 .library-search__suggestion-label { min-width: 0; flex: 1 1 0; }
 .library-search__suggestion-meta { flex: 0 0 auto; white-space: nowrap; }
 .library-search__suggestion-meta .mantine-Badge-root { flex: 0 0 auto; max-width: none; }
 .library-toolbar__sort { width: clamp(176px, 20vw, 230px); }
 
-/* A chosen tag is the same object in the drawer and in the applied-filter
-   summary. The previous grey input pill looked like inert text while the blue
-   summary badge looked clickable, even though both removed the same filter. */
+/* 選んだタグは、引き出しでも適用中の条件の表示でも同じもの。以前の灰色の入力 pill は
+   反応しない文字に見え、青い badge は押せそうに見えたが、どちらも同じ条件を外した。 */
 .filter-token {
   border: 1px solid light-dark(var(--mantine-color-piep-2), var(--mantine-color-piep-8));
   background: light-dark(var(--mantine-color-piep-1), rgb(22 66 101 / 72%));
@@ -3087,26 +3042,21 @@ textarea { scrollbar-gutter: stable; }
   }
 }
 
-/* A flag on a card is drawn in the glyph rather than behind it, so the glyph
-   has to carry the colour people recognise. Mantine picks a shade for contrast
-   against the current ground, which turns the heart maroon on white and washes
-   every flag out to near-white on black - so both ends are chosen here instead.
-   The components hand these to Mantine as `--ai-color`, which it writes inline
-   and a stylesheet therefore cannot reach.
+/* カードの印は背景ではなく図に描くので、図が見慣れた色を持つ必要がある。Mantine は
+   下地との対比で濃さを選ぶため、白ではハートが栗色に、黒ではどの印も白っぽくなる。
+   そのため両端をここで決める。部品はこれを `--ai-color` として Mantine に渡し、Mantine は
+   inline に書くので、スタイルシートからは直接届かない。
 
-   Switched on Mantine's own scheme attribute rather than with light-dark():
-   these are read through an inline var() on a deep element, where light-dark()
-   silently resolves to its light branch. */
+   light-dark() ではなく Mantine の配色の属性で切り替える。深い要素の inline の var() を
+   通して読むと、light-dark() は黙って明るいほうになる。 */
 :root {
   --flag-off: #868e96;      /* gray 6 */
   --flag-favorite: #fa5252; /* red 6 */
   --flag-watch: var(--piep-blue-7);
   --flag-epub: var(--piep-leaf-6);
 
-  /* A glyph on its own is a thin mark against white, and a row of them is easy
-     to miss. On a light ground the flag that is on sits on a wash of its own
-     colour, which reads at a glance without going back to the solid chip that
-     made the listing shout. */
+  /* 白地では図だけだと細い印で、並ぶと見落としやすい。明るい下地では、オンの印を自分の色の
+     薄い地に置く。一覧が騒がしかった塗りの chip に戻らずに、一目で読める。 */
   --flag-favorite-bg: rgb(250 82 82 / 13%);
   --flag-watch-bg: rgb(8 114 211 / 11%);
   --flag-epub-bg: rgb(114 159 18 / 15%);
@@ -3117,8 +3067,7 @@ textarea { scrollbar-gutter: stable; }
   --flag-watch: var(--piep-blue-3);
   --flag-epub: var(--piep-leaf-4);
 
-  /* Nothing behind the glyph here: a bright mark on a dark ground already
-     carries, and a wash under it only muddies the row. */
+  /* ここでは図の後ろに何も置かない。暗い地では明るい印で十分で、下の薄い地は行を濁すだけ。 */
   --flag-favorite-bg: transparent;
   --flag-watch-bg: transparent;
   --flag-epub-bg: transparent;
@@ -3127,10 +3076,9 @@ textarea { scrollbar-gutter: stable; }
 /* 診断の数値は省略せず、狭い列では折り返して全桁を表示する。 */
 .metric-card__value { overflow-wrap: anywhere; line-height: 1.25; font-size: clamp(1.05rem, 2.1vw, 1.35rem); }
 
-/* An explanation is not a state. These used to be Alerts, and each one picked
-   its own colour - the same kind of sentence sat on blue, on green and on grey
-   across the settings screens, which made the colour look meaningful when it
-   was not. A rule rather than a hue: no fill, one hairline, dimmed prose. */
+/* 説明は状態ではない。以前は Alert で、それぞれが色を選んでいた。同じ種類の文が
+   設定画面で青・緑・灰色に分かれ、意味のない色に意味があるように見えた。色ではなく
+   線にする。塗りなし、細線 1 本、薄い文字。 */
 .note {
   padding: 12px 14px;
   border: 1px solid var(--app-shell-border-color, light-dark(#e3e8ee, #232a35));
@@ -3503,13 +3451,13 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#f7f4fd, #1e1930);
 }
 
-/* Revision information uses the same additions/removals convention as prose. */
+/* 改稿の情報は、本文と同じ追加・削除の表し方にする。 */
 .revision-metadata-value { padding: 8px 0 8px 8px; border: 1px solid var(--mantine-color-default-border); border-radius: var(--mantine-radius-sm); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
 .revision-metadata-value[data-kind="added"] { background: light-dark(var(--mantine-color-green-0), var(--mantine-color-green-9)); }
 .revision-metadata-value[data-kind="removed"] { background: light-dark(var(--mantine-color-red-0), var(--mantine-color-red-9)); }
 [data-image-target="true"] { outline: 2px solid var(--mantine-color-orange-6); outline-offset: 4px; scroll-margin: 24px; }
 
-/* Header actions keep their background transparent in every interaction state. */
+/* ヘッダーの操作は、どの操作状態でも背景を透明のままにする。 */
 .app-history-controls { padding: 0; background: transparent; }
 .app-history-controls .mantine-ActionIcon-root { background: transparent !important; border-color: transparent; }
 /* 窓の上端の押しボタンは、左の戻る・進むも右の検索やメニューも同じ大きさにする。
@@ -3616,8 +3564,8 @@ textarea { scrollbar-gutter: stable; }
 .library-toolbar .mantine-Input-input { min-height: 36px; height: 36px; font-size: var(--mantine-font-size-sm); }
 .library-toolbar__search .mantine-Input-input { min-height: 40px; height: 40px; }
 
-/* Mantine stretches an invisible input across the Switch's root, so the empty
-   space to the right of a setting toggled it too. */
+/* Mantine は見えない input を Switch の根全体に広げるので、設定の右の空白を押しても
+   切り替わった。 */
 .mantine-Switch-root { width: fit-content; }
 
 /* 解除と削除。白地に赤枠と赤文字で、地を赤く塗らない。乗せたときだけ薄く色を付ける。 */

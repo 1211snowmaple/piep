@@ -185,8 +185,7 @@ function entityScopeCount(scope: EntityScopeFilters): number {
 /** 一括で EPUB キューへ送るとき、1つの作者・シリーズから取る作品数の上限。 */
 const ENTITY_BULK_WORK_LIMIT = 500;
 const MAX_SEARCH_LENGTH = 512;
-/** Only offered while searching, where it is the default and the backend ranks
- *  by score instead of by a column. */
+/** 検索中だけ出す。検索中はこれが既定で、backend は列ではなく点数で並べる。 */
 const SORT_VALUES = sortKeys(SEARCH_SORT_OPTIONS);
 
 function parseLibraryTab(value: string | null): LibraryTab {
@@ -246,14 +245,12 @@ function parseSortBy(value: unknown): LibrarySortBy {
 
 
 /**
- * Relevance is the default while searching and is not offered otherwise, so the
- * default sort depends on whether there is a query. Clearing the search box
- * therefore has to fall back rather than ask for a ranking that has no meaning.
+ * 関連度は検索中の既定で、それ以外では出さないので、既定の並び順は検索語の有無で決まる。
+ * そのため検索欄を空にしたら、意味のない順位を要求せずに既定へ戻る必要がある。
  *
- * `preferred` is the order this reader last chose. It stands in for the built-in
- * default when nothing in the address says otherwise, which is what makes the
- * choice survive closing the app. It never applies to a search: ranking by
- * relevance is the point of typing a query.
+ * `preferred` は利用者が最後に選んだ順。アドレスに指定がないとき、組み込みの既定の代わりに
+ * なるので、アプリを閉じても選択が残る。検索には適用しない。関連度順にすることが
+ * 検索語を打つ目的だから。
  */
 export function resolveSortBy(raw: string | null, hasQuery: boolean, preferred: LibrarySortBy = "saved"): LibrarySortBy {
   const parsed = typeof raw === "string" && SORT_VALUES.has(raw as LibrarySortBy) ? raw as LibrarySortBy : null;
@@ -346,13 +343,12 @@ function normalizeFilters(value: unknown): Filters {
 }
 
 /**
- * Every condition lives in the address.
+ * 条件はすべてアドレスに置く。
  *
- * The drawer's filters used to be component state, so opening a work unmounted
- * them and the back button returned to a library that had quietly forgotten
- * what it was showing. They are also what a link to a narrowed library has to
- * carry, and what the entity screens already did. `favorite` and `watch` keep
- * the names the home tiles deep-link with.
+ * 引き出しの条件は以前は部品の state だったので、作品を開くと unmount され、戻るボタンで
+ * 戻ったライブラリは何を表示していたかを黙って忘れていた。絞り込んだライブラリへの
+ * リンクが持つべきものでもあり、作者やシリーズの画面はすでにそうしている。
+ * `favorite` と `watch` は、ホームのタイルが deep link に使う名前のままにする。
  */
 function readFilters(params: URLSearchParams): Filters {
   return normalizeFilters({
@@ -428,7 +424,7 @@ function writeFilters(params: URLSearchParams, filters: Filters) {
   for (const [key, value] of single) { if (value) params.set(key, value); else params.delete(key); }
 }
 
-/** Reads back the conditions stored with a saved search, however old they are. */
+/** 保存した検索に入っている条件を読み戻す。どれだけ古いものでも読む。 */
 export function parseSavedParams(json: string): {
   tab: LibraryTab;
   filters: Filters;
@@ -479,8 +475,8 @@ export function parseSavedParams(json: string): {
       membershipShelf: raw.membershipShelf === "reading" || raw.membershipShelf === "revised" ? raw.membershipShelf : null,
     };
   } catch {
-    // A saved search whose conditions cannot be read still opens the library,
-    // just unfiltered - better than an error where a list of works should be.
+    // 条件が読めない保存した検索でも、絞り込みなしでライブラリを開く。作品の一覧が
+    // あるはずの場所にエラーを出すよりよい。
     return {
       tab: "works",
       filters: initialFilters,
@@ -578,17 +574,15 @@ export default function LibraryPage() {
   const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
   const [urlParams, setUrlParams] = useAppSearchParams();
-  // Query, tab and the favourite flag live in the URL so history navigation and
-  // deep links such as /library?favorite=1 actually change what is shown.
-  // Mirroring them into state as well would let the writer and the reader
-  // overwrite each other on every change.
+  // 検索語・タブ・お気に入りの指定は URL に置くので、履歴の移動や
+  // /library?favorite=1 のような deep link で表示が実際に変わる。state にも写すと、
+  // 書く側と読む側が変化のたびに互いを上書きする。
   const searchText = (urlParams.get("q") ?? "").slice(0, MAX_SEARCH_LENGTH);
   const tab = parseLibraryTab(urlParams.get("tab"));
   const versionScope: LibraryVersionScope = urlParams.get("versions") === "all" ? "all" : "current";
   const pageScroll = usePendingPageScroll();
   const armPendingPageScroll = pageScroll.arm;
-  // Natural-language assist is the only library entry that asks the work
-  // semantic index. Ordinary typing always stays lexical.
+  // 作品の意味索引を使う入口は、自然言語の補助だけ。普通の入力は常に字句検索。
   const [defaultSearchMode] = useDefaultSearchMode();
   const requestedSearchMode = urlParams.has("intent") ? parseSearchMode(urlParams.get("intent")) : defaultSearchMode;
   const resolvedSearchMode = versionScope === "all" && requestedSearchMode === "semantic" ? "smart" : requestedSearchMode;
@@ -618,16 +612,16 @@ export default function LibraryPage() {
     const nextSort = patch.sortBy === null
       ? resolveSortBy(null, Boolean(q), preferredSortRef.current)
       : patch.sortBy ?? resolveSortBy(urlParams.get("sort"), Boolean(q), preferredSortRef.current);
-    // Changing anything means this is no longer the saved search it started
-    // from, so the marker is dropped unless the caller is the one applying it.
+    // 何か変えれば、元の保存した検索ではなくなる。呼び出し側が適用している場合を除き、
+    // 印を外す。
     if (patch.saved) next.set("saved", String(patch.saved)); else next.delete("saved");
     if (q) next.set("q", q); else next.delete("q");
     if (patch.searchMode !== undefined) next.set("intent", patch.searchMode ?? "smart");
     const nextVersionScope = patch.versionScope ?? versionScope;
     if (nextVersionScope === "all") {
       next.set("versions", "all");
-      // Saved revisions have no semantic vectors; this scope is an explicit
-      // lexical search and the URL must say the same thing as the control.
+      // 以前の版には意味ベクトルがない。この範囲は明示の字句検索なので、URL も操作部と
+      // 同じことを示す必要がある。
       if (next.get("intent") === "semantic") next.set("intent", "smart");
     } else {
       next.delete("versions");
@@ -655,8 +649,8 @@ export default function LibraryPage() {
       next.delete("eorder");
     } else if (patch.entitySortBy) {
       const order = patch.entitySortOrder ?? defaultSortOrderFor(patch.entitySortBy);
-      // A non-default direction without its key is ambiguous on a device whose
-      // remembered key differs. Keep the key whenever the direction is written.
+      // キーのない既定以外の向きは、覚えているキーが違う端末では曖昧になる。
+      // 向きを書くときはキーも必ず残す。
       if (patch.entitySortBy !== "work_count" || order !== defaultSortOrderFor(patch.entitySortBy)) next.set("esort", patch.entitySortBy);
       else next.delete("esort");
       if (order !== defaultSortOrderFor(patch.entitySortBy)) next.set("eorder", order);
@@ -672,8 +666,8 @@ export default function LibraryPage() {
       if (order !== defaultSortOrderFor(patch.collectionSortBy)) next.set("corder", order);
       else next.delete("corder");
     }
-    // The default depends on whether a query is active, so the parameter is
-    // only written when the choice differs from the default for this state.
+    // 既定は検索語の有無で変わるので、いまの状態の既定と違う選択のときだけ
+    // 引数を書く。
     if (patch.sortBy === null) {
       next.delete("sort");
       next.delete("order");
@@ -685,7 +679,7 @@ export default function LibraryPage() {
         next.set("order", order);
       } else next.delete("order");
     }
-    // Page 7 of one set of conditions is not page 7 of another.
+    // ある条件の 7 ページ目は、別の条件の 7 ページ目ではない。
     next.delete("page");
     if (next.toString() === urlParams.toString()) return;
     // **一覧が総入れ替えになる操作は、先頭へ戻す。**
@@ -715,17 +709,13 @@ export default function LibraryPage() {
     if (patch.versionScope !== undefined || replacesTheList) armPendingPageScroll(next);
     setUrlParams(next, { replace: true });
   }, [armPendingPageScroll, searchText, setUrlParams, tab, urlParams, versionScope]);
-  // Switching tabs does not move the page. Whatever the reader was looking at
-  // stays where it is - a tab is a filter on the same screen, and having the
-  // ground move under a press that was only meant to change what is listed is
-  // worse than any position the move could have chosen.
+  // タブの切り替えでページは動かさない。見ていたものはその場に残る。タブは同じ画面の
+  // 絞り込みで、一覧の中身を変えるための操作で画面が動くのは、どの位置へ動くよりも悪い。
   const setTab = useCallback((next: LibraryTab) => writeUrl({ tab: next }), [writeUrl]);
 
-  // The input keeps its own value so typing stays responsive, and settles into
-  // the URL once the user pauses. Only typing writes: deriving the write from a
-  // debounced value let a stale keystroke overwrite a URL that had meanwhile
-  // changed underneath it (back button, deep link), which flipped the two
-  // writers into a loop.
+  // 入力欄は打鍵が軽いよう自分の値を持ち、手が止まったら URL に反映する。書くのは入力だけ。
+  // debounce した値から書き込みを導くと、その間に下で変わった URL (戻るボタン・deep link)
+  // を古い打鍵が上書きし、2 つの書き手が繰り返し始めた。
   const [query, setQuery] = useState(searchText);
   const writeUrlRef = useRef(writeUrl);
   writeUrlRef.current = writeUrl;
@@ -772,17 +762,16 @@ export default function LibraryPage() {
   useEffect(() => setSortByState((current) => current === urlSortBy ? current : urlSortBy), [urlSortBy]);
   const sortOrder = parseSortOrder(
     urlParams.get("order"),
-    // An explicit sort key in a shared URL owns its natural direction too.
-    // Otherwise a device whose remembered preference happens to use the same
-    // key could silently reverse that URL when `order` is omitted because it
-    // is the key's default direction.
+    // 共有された URL で明示した並びのキーは、その自然な向きも持つ。そうしないと、覚えている
+    // 好みがたまたま同じキーの端末では、キーの既定の向きなので `order` を省いた URL が
+    // 黙って逆順になりうる。
     !urlParams.has("sort") && !searchText && sortBy === preferredSort
       ? preferredSortOrder
       : defaultSortOrderFor(sortBy),
   );
-  // Works ranked by relevance have only a score cursor. Entity tabs and
-  // explicitly sorted works can use a bounded direct page; everything else
-  // drops a stale page parameter rather than silently ignoring it.
+  // 関連度順の作品には点数の cursor しかない。entity のタブと、順を明示した作品は、
+  // 範囲の決まったページを直接取れる。それ以外では、古い page の引数を黙って無視せず
+  // 取り除く。
   const numberedPageEnabled = pagingMode === "pages" && (tab !== "works" || sortBy !== "relevance");
   const {
     page: pageParam,
@@ -851,8 +840,8 @@ export default function LibraryPage() {
     return scope.watch || scope.minWorkCount || scope.concluded !== null ? scope : null;
   }, [entityScope, tab]);
   const [view, setView] = useViewMode("library-works");
-  // Saved searches are part of the library now, not per-install browser state,
-  // so the sidebar can list them and they survive a reinstall.
+  // 保存した検索は、インストールごとのブラウザーの状態ではなくライブラリの一部。
+  // サイドバーに並べられ、入れ直しても残る。
   const savedSearchesQuery = useQuery({
     queryKey: ["saved-searches"],
     queryFn: listSavedSearches,
@@ -888,15 +877,13 @@ export default function LibraryPage() {
   }, []);
   const { addToEpubQueue } = useWorkspace();
 
-  // Owned outright by the URL. Falling back to a state copy when a parameter is
-  // removed makes Back navigation unable to clear the filter - and keeping a
-  // second copy at all is what made the drawer's filters vanish on the way back
-  // from a work, since only the URL survives the page being unmounted.
+  // 持ち主は URL だけ。引数が消えたときに state の写しへ逃げると、戻る操作で絞り込みが
+  // 外れなくなる。写しを持つこと自体が、作品から戻ると引き出しの条件が消える原因だった。
+  // ページが unmount されても残るのは URL だけ。
   const filters = useMemo<Filters>(() => readFilters(urlParams), [urlParams]);
   const setFilters = useCallback((next: Filters) => writeUrl({ filters: next }), [writeUrl]);
-  // Compared by value: the parameters object is new on every navigation, and
-  // clearing the selection whenever any of them changed threw away a selection
-  // the moment the reader turned the page.
+  // 値で比べる。引数のオブジェクトは移動のたびに新しくなり、変化のたびに選択を消すと、
+  // ページを送った瞬間に選択が捨てられた。
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
   const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
   useEffect(() => { setSelectedWorks([]); setSelectedEntities([]); }, [searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
@@ -920,14 +907,13 @@ export default function LibraryPage() {
     [pendingRevisions.data],
   );
 
-  // Relevance is walked with a score cursor and has no nth page, so numbers
-  // are only offered once an ordering has been chosen.
+  // 関連度順は点数の cursor でたどり n ページ目がないので、番号は順を選んでからだけ出す。
   const numberedPages = numberedPageEnabled && tab === "works";
   const params = useMemo<SearchParams>(() => ({
     readingOnly: filters.readingOnly || null,
     text: searchText || null,
-    // Selecting both providers is the same as no provider filter; the backend
-    // takes a single source, and post-filtering a page would break paging.
+    // 取得元を両方選ぶのは指定なしと同じ。backend は取得元を 1 つしか受けず、ページを
+    // 後から絞るとページ送りが壊れる。
     source: filters.sources.length === 1 ? filters.sources[0] : null,
     contentType: filters.contentType,
     favorite: filters.favorite ? true : filters.excludeFavorite ? false : null,
@@ -957,19 +943,18 @@ export default function LibraryPage() {
     sortBy,
     sortOrder,
     limit: pageSize,
-    // Numbered pages fetch one page outright; scrolling walks with a cursor.
+    // 番号ページは 1 ページを直接取り、スクロールは cursor でたどる。
     offset: numberedPages ? (pageParam - 1) * pageSize : null,
-    // Both card layouts consume the same ShelfEntry fields, and the backend
-    // currently produces the same SELECT for both projections. Keeping the
-    // data shape stable means a presentation-only switch does not create a new
-    // query, repeat IPC, or replace the infinite-query observer.
+    // どちらのカードの並べ方も同じ ShelfEntry の項目を使う。値を固定してデータの形を
+    // 保てば、表示だけの切り替えで新しい問い合わせや IPC の繰り返しが起きず、
+    // 無限一覧の observer も作り直されない。
     projection: "libraryGallery",
     searchMode: resolvedSearchMode,
     versionScope,
   }), [searchText, filters, sortBy, sortOrder, numberedPages, pageParam, pageSize, resolvedSearchMode, versionScope]);
 
-  // Keyset pagination: fetching a fixed slab and paging it in the browser
-  // capped the library at that slab and reported the wrong total.
+  // keyset でページを送る。固定の枠を取ってブラウザーで分けると、ライブラリがその枠で
+  // 頭打ちになり、総数も誤って表示された。
   // プレビューでは見本の作品を同じ形で返す。
   const listing = useInfiniteQuery({
     ...boundedInfiniteListOptions,
@@ -980,10 +965,8 @@ export default function LibraryPage() {
       const cursor = lastPage.items.length ? lastPage.nextCursor : null;
       return cursor && !allPages.slice(0, -1).some((page) => page.nextCursor === cursor) ? cursor : undefined;
     },
-    // Swapping the list for a spinner collapses the page to a fraction of its
-    // height, and the browser clamps the scroll position away with it. Holding
-    // the page that is already on screen keeps the geometry - and the reader's
-    // place in it - still while the next one is fetched.
+    // 一覧を spinner に差し替えると、ページの高さが一気に縮み、ブラウザーがスクロール位置を
+    // 一緒に詰める。次を取る間、表示中のページを残せば、形も利用者のいる場所も動かない。
     placeholderData: keepPreviousData,
     enabled: tab === "works",
     // 使えない条件は何度引いても使えない。
@@ -1009,9 +992,8 @@ export default function LibraryPage() {
     ...entityScope,
     concluded: tab === "series" ? entityScope.concluded : null,
   });
-  // Collection results currently own only their name search and ordering.
-  // Do not claim that retained work/entity filters affect them while keeping
-  // those conditions available when the reader returns to another tab.
+  // コレクションの結果が持つのは、いまは名前の検索と並び順だけ。残している作品や
+  // entity の条件が効いているとは言わず、ほかのタブに戻ったときのために条件は保つ。
   const activeFilterCount = tab === "collections"
     ? 0
     : workFilterCount + (tab === "works" ? Number(versionScope === "all") : visibleEntityScopeCount);
@@ -1033,8 +1015,8 @@ export default function LibraryPage() {
     onSettled: () => { void invalidateShelf(queryClient); },
   });
   const selectionMutation = useMutation({
-    // One bulk command instead of one call per selected work: a large
-    // selection previously fired thousands of concurrent invokes.
+    // 選んだ作品ごとではなく、まとめて 1 回の command にする。大きな選択では、以前は
+    // 何千もの invoke が同時に飛んだ。
     mutationFn: async ({ action }: { action: "favorite" | "watch" | "unwatch" }) => {
       if (!runtime) return workSelectionCount;
       // 棚の利用者の状態は作品ごとの書き込み。順に書き、途中で失敗したらそこで止める。
@@ -1132,9 +1114,8 @@ export default function LibraryPage() {
     });
   }, [writeUrl]);
 
-  // A saved search reached by URL - from the sidebar, a deep link or the back
-  // button - is expanded into the visible conditions once, so what is on screen
-  // always matches what the controls say.
+  // URL から開いた保存した検索 (サイドバー・deep link・戻るボタン) は、見える条件に 1 回
+  // 展開する。画面の内容と操作部の表示が必ず一致する。
   const savedIdParam = urlParams.get("saved") || null;
   const appliedSavedRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1146,14 +1127,13 @@ export default function LibraryPage() {
     if (!savedSearchesQuery.isSuccess) return;
     const record = savedSearches.find((item) => item.id === savedIdParam);
     appliedSavedRef.current = savedIdParam;
-    // Deleted elsewhere: drop the marker rather than highlighting a search that
-    // no longer exists, and leave the results the reader is looking at alone.
+    // ほかで削除された。存在しない検索を強調せず印を外し、見ている結果はそのままにする。
     if (!record) writeUrl({ saved: null });
     else applySavedSearch(record);
   }, [applySavedSearch, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, writeUrl]);
 
-  // Stable across renders so the memoised cards are not all invalidated by a
-  // fresh closure every time the list re-renders.
+  // 描画をまたいで安定させ、一覧の描き直しのたびに新しい closure で memo 化した
+  // カードが全部無効にならないようにする。
   const toggleVisibleWorkSelection = () => setSelectedWorks((current) => {
     if (allLoadedSelected) {
       const loaded = new Set(listedItems.map((work) => work.id));
@@ -1204,12 +1184,11 @@ export default function LibraryPage() {
     setSelectedWorks([]); setSelectionMode(false);
   };
   /**
-   * What a selection of authors or series can be asked to do.
+   * 作者やシリーズの選択に対してできること。
    *
-   * Watching is registered here because the reader asked for it by selecting
-   * and pressing - the rule the update centre keeps is that nothing registers
-   * itself. Sending works to the EPUB queue resolves each entity to its works,
-   * which is the only way a queue of works can be filled from a queue of names.
+   * 監視の登録は、利用者が選んで押して頼んだのでここで行う。更新の画面が守る決まりは
+   * 「勝手に登録するものはない」こと。EPUB の待ち行列へ送るときは、各 entity をその
+   * 作品に解決する。名前の並びから作品の並びを作る手段はこれしかない。
    */
   const entitySelectionMutation = useMutation({
     mutationFn: async (action: "epub" | "watch" | "unwatch" | "archive") => {
@@ -1290,23 +1269,19 @@ export default function LibraryPage() {
     onError: (error) => notifications.show({ color: "red", title: "一括操作に失敗しました", message: errorMessage(error) }),
   });
 
-  // Authors and series are searched and paged in SQLite. Filtering the
-  // dashboard facets in the browser only ever saw their top 60 rows, so most
-  // of a large library was unreachable from these tabs.
+  // 作者とシリーズは SQLite で検索し、ページに分ける。dashboard の facet をブラウザーで
+  // 絞ると上位 60 行しか見えず、大きなライブラリの大部分にこれらのタブから届かなかった。
   const entityKind = tab === "people" ? "person" : "series";
-  // Authors and series are paged by offset, so the numbered mode applies here
-  // exactly as it does to the works. It used to be ignored on these two tabs -
-  // the preference said page numbers and the list still grew as you scrolled,
-  // with nothing on screen to say why.
-  // Not `numberedPages`, which also asks whether the works are ranked by
-  // relevance - a question these two tabs do not have.
+  // 作者とシリーズは offset でページに分けるので、番号のモードは作品と同じくここでも効く。
+  // 以前はこの 2 つのタブで無視され、設定はページ番号なのに、理由の表示もなくスクロールで
+  // 一覧が伸びていた。
+  // `numberedPages` は使わない。あれは作品が関連度順かも見るが、この 2 つのタブに
+  // その問いはない。
   const entityOffset = numberedPageEnabled ? (pageParam - 1) * pageSize : 0;
-  // Authors and series are groupings of works, so the drawer narrows them by
-  // the same conditions it narrows the works by: an author appears when they
-  // have a work that passes, and their count is how many of theirs do. Taken
-  // from the works parameters rather than rebuilt, so the two tabs cannot drift
-  // into two readings of the same filter. Text, ordering and paging belong to
-  // the listing, not to the filter, and are left behind.
+  // 作者とシリーズは作品のまとまりなので、引き出しは作品と同じ条件で絞る。条件を通る
+  // 作品を持つ作者が現れ、件数はそのうち通る作品の数。組み直さず作品の引数から取るので、
+  // 2 つのタブが同じ条件を別々に解釈しない。本文・並び順・ページは絞り込みではなく
+  // 一覧のものなので、持ち込まない。
   const entityFilters = useMemo<SearchParams | null>(() => {
     const narrowed: SearchParams = {
       readingOnly: params.readingOnly,
@@ -1317,9 +1292,8 @@ export default function LibraryPage() {
       tagsExclude: params.tagsExclude,
       authorsInclude: params.authorsInclude,
       authorsExclude: params.authorsExclude,
-      // Only meaningful alongside the tags it applies to, and it always has a
-      // value - so carrying it unconditionally would make every listing look
-      // filtered to the check below.
+      // 適用先のタグがあるときだけ意味を持ち、値は常にある。無条件に持ち込むと、下の判定で
+      // すべての一覧が絞り込まれているように見える。
       tagFilterMode: params.tagsInclude ? params.tagFilterMode : null,
       minCharCount: params.minCharCount,
       maxCharCount: params.maxCharCount,
@@ -1343,10 +1317,10 @@ export default function LibraryPage() {
     return Object.values(narrowed).some((value) => value !== null && value !== undefined) ? narrowed : null;
   }, [params]);
   // 集計は棚の側が条件ごとに覚えているので、ページをめくる・件数を聞くたびに集め直さない。
-  // The mode belongs in the key, not just the offset it produces. Scrolling
-  // and page one both start at offset zero, so the two modes shared one cache
-  // entry - and switching to page numbers after scrolling a long way redrew
-  // every accumulated page as "page 1" instead of the first pageSize rows.
+  // モードは、そこから出る offset だけでなくキーにも含める。スクロールと 1 ページ目は
+  // どちらも offset 0 から始まるので、2 つのモードがキャッシュの項目を共有し、長く
+  // スクロールした後でページ番号に切り替えると、最初の pageSize 件ではなく積み上がった
+  // 全ページが「1 ページ目」として描かれていた。
   const entities = useInfiniteQuery({
     ...boundedInfiniteListOptions,
     queryKey: ["library-entities", entityKind, searchText, pageSize, entityOffset, numberedPageEnabled, entityFilters, entitySortBy, entitySortOrder, entityScopeParam],
@@ -1360,9 +1334,8 @@ export default function LibraryPage() {
     enabled: tab === "people" || tab === "series",
     retry: (failures, error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
   });
-  // One pass over the same grouping, per set of conditions rather than per page
-  // turned. Without it the pager cannot name a last page, and the count beside
-  // the tabs had to hedge with "以上".
+  // ページをめくるたびではなく条件の組ごとに、同じまとまりを 1 回数える。これがないと
+  // ページ送りは最後のページを示せず、タブの横の件数は「以上」と濁すしかなかった。
   const entityTotal = useQuery({
     queryKey: ["library-entity-count", entityKind, searchText, entityFilters, entityScopeParam],
     queryFn: () => searchShelfEntities(entityKind, searchText || null, 1, 0, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
@@ -1434,17 +1407,15 @@ export default function LibraryPage() {
     && (entities.data?.pages.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(entities.hasNextPage);
 
-  // The one movement, made when the rows for the page that was asked for have
-  // arrived. A layout effect so it lands in the same frame the new rows are
-  // painted in, rather than a frame after them.
+  // 動かすのはこの 1 回だけ。指定したページの行が届いたら行う。layout effect なので、
+  // 1 フレーム後ではなく新しい行が描かれるのと同じフレームになる。
   const showingRequestedPage = tab === "works"
     ? !listing.isPlaceholderData && !listing.isFetching
     : tab === "people" || tab === "series"
       ? !entities.isPlaceholderData && !entities.isFetching
       : true;
-  // `pageParam` is in the dependencies as well as the settled flag: a page that
-  // is already cached settles in the same render it was asked for, so the flag
-  // never changes and an effect watching only it would never run.
+  // `pageParam` は、落ち着いたかの flag とともに依存に入れる。キャッシュ済みのページは
+  // 要求したのと同じ描画で落ち着くので flag が変わらず、flag だけを見る effect は走らない。
   const listIdentity = `${tab}\0${urlParams.toString()}`;
   const scrollListToTop = useCallback(() => scrollViewportToTop(document.getElementById("main-content")), []);
   useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollListToTop);
@@ -1470,9 +1441,8 @@ export default function LibraryPage() {
           このタブで意味を持つものだけを残す。 */}
       <Paper p="md" className="library-toolbar" withBorder>
         <Stack gap="sm">
-          {/* Centred, not top-aligned: the search field is taller than every
-              control beside it, so aligning tops left them all sitting three
-              pixels high against it. */}
+          {/* 上揃えではなく中央揃え。検索欄は隣の操作部より背が高く、上で揃えるとほかがすべて
+              3px 高い位置になった。 */}
           <Group wrap="nowrap" align="center" gap="sm" className="library-toolbar__row">
             <LibraryShelfMenu />
             <Box className="library-toolbar__search"><LibrarySearch value={query} onChange={onQueryChange} versionScope={versionScope} method={tab === "works" ? resolvedSearchMode : undefined} onMethodChange={(mode) => writeUrl({ searchMode: mode })} /></Box><Group wrap="nowrap" align="center" gap="xs" className="library-toolbar__options">
@@ -1730,7 +1700,7 @@ export default function LibraryPage() {
         />
       </Modal>
 
-      {/* Raised while the selection bar is up so the two never stack. */}
+      {/* 選択バーが出ている間は持ち上げ、2 つが重ならないようにする。 */}
       <ScrollToTop offsetBottom={selectionMode ? 104 : undefined} />
 
       <AddToCollectionModal opened={collectOpened} onClose={collectModal.close} works={selectedWorks.map((work) => ({ source: work.source, sourceId: work.sourceId }))} />
@@ -1738,9 +1708,8 @@ export default function LibraryPage() {
         opened={searchAssistOpened}
         onClose={searchAssist.close}
         onApply={(intent) => {
-          // Existing filters and AI suggestions are separate conditions. A
-          // single tagMode cannot represent two OR groups, so refuse a merge
-          // that would widen or narrow the user's existing filter silently.
+          // 既存の絞り込みと AI の提案は別の条件。1 つの tagMode では OR の組を 2 つ表せないので、
+          // 利用者の絞り込みを黙って広げたり狭めたりする結合は断る。
           const aiIncludes = [...new Set(intent.includeTags)];
           const aiExcludes = [...new Set(intent.excludeTags)];
           const aiTagMode = intent.includeTagMode === "or" ? "or" : "and";
@@ -1844,12 +1813,10 @@ export default function LibraryPage() {
 }
 
 /**
- * How the search was read, on one line.
+ * 検索がどう解釈されたかを 1 行で示す。
  *
- * This used to be a full-width alert above the results, which pushed the works
- * themselves below the fold on every search. The first line is the part worth
- * reading at a glance; the rest is a click away for when the results are not
- * what was expected.
+ * 以前は結果の上の全幅の alert で、検索のたびに作品が画面の下へ押し出されていた。
+ * ざっと読む価値があるのは 1 行目で、残りは結果が思ったものと違うときに 1 回押せば読める。
  */
 function SearchInterpretation({ meta }: { meta: SearchResult["searchMeta"] }) {
   const explanations = meta.explanations ?? [];
@@ -1893,8 +1860,8 @@ type SearchSuggestionAction =
   | { kind: "query"; query: string };
 
 function quotedFilterValue(value: string) {
-  // The backend query grammar intentionally has no escape syntax. Removing a
-  // literal quote is safer than producing a token that swallows the remainder.
+  // backend の検索文法には、わざと escape を設けていない。残り全部を飲み込む token を
+  // 作るより、文字としての引用符を取り除くほうが安全。
   return `"${value.split('"').join("").trim()}"`;
 }
 
@@ -1929,8 +1896,7 @@ function LibrarySearch({ value, onChange, versionScope, method, onMethodChange }
   const [composing, setComposing] = useState(false);
   const [debounced] = useDebouncedValue(value, 180);
   const suggestionText = debounced.trim();
-  // Keep a slower query's suggestions from being selected during the debounce
-  // window after the text has already changed.
+  // 本文が変わった後の debounce の間に、遅れた問い合わせの候補が選ばれないようにする。
   const suggestionQueryCurrent = suggestionText === value.trim();
   const combobox = useCombobox({ onDropdownClose: () => combobox.resetSelectedOption(), onDropdownOpen: () => combobox.resetSelectedOption() });
   const suggestions = useQuery({
@@ -2340,8 +2306,8 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
   const searchCombobox = useCombobox({
     onDropdownClose: () => searchCombobox.resetSelectedOption(),
   });
-  // Compared by value: the applied filters are rebuilt from the address on
-  // every navigation, and a fresh object each time reset the half-filled form.
+  // 値で比べる。適用中の条件は移動のたびにアドレスから組み直され、毎回新しいオブジェクトに
+  // なると、入力途中のフォームがリセットされた。
   const applied = JSON.stringify(value);
   useEffect(() => setDraft(normalizeFilters(JSON.parse(applied) as Filters)), [applied]);
   const appliedScope = JSON.stringify(scope);

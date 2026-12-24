@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { holdRegionInPlace, scrollRegionIntoView, scrollViewportToTop } from "@/lib/scroll";
 
 /**
- * jsdom lays nothing out, so the geometry is supplied: a viewport 800 tall that
- * is currently scrolled 4000 down, holding a region whose top is 600 below the
- * viewport's own.
+ * jsdom は何もレイアウトしないので、形はこちらで与える。高さ 800 の表示領域が
+ * いま 4000 までスクロールされ、対象の領域の上端は表示領域の上端の 600 下にある。
  */
 function mountRegion() {
   const viewport = document.createElement("div");
@@ -24,13 +23,12 @@ function mountRegion() {
   return { region, scrolled };
 }
 
-/** The viewport height the clamp below is measured against. */
+/** 下の詰め込みの基準になる表示領域の高さ。 */
 const CLIENT_HEIGHT = 800;
 
 /**
- * The same geometry, but with the browser's own behaviour modelled: a document
- * that can change height, and a scroll position clamped to whatever height it
- * currently has. This is what a tab switch does to the page.
+ * 同じ形に、ブラウザー自身の挙動を加える。高さの変わる文書と、いまの高さに詰められる
+ * スクロール位置。タブの切り替えがページに起こすのはこれ。
  */
 function mountCollapsingRegion() {
   const viewport = document.createElement("div");
@@ -48,26 +46,24 @@ function mountCollapsingRegion() {
   });
   viewport.scrollTo = ((options: ScrollToOptions) => { viewport.scrollTop = options.top ?? 0; }) as typeof viewport.scrollTo;
   viewport.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-  // The region sits 4600 down the document, so at a scroll of 4000 its top is
-  // the same 600 below the viewport's as in mountRegion.
+  // 領域は文書の 4600 の位置にあるので、スクロールが 4000 なら、上端は mountRegion と
+  // 同じく表示領域の 600 下になる。
   region.getBoundingClientRect = () => ({ top: 4600 - state.top }) as DOMRect;
-  /** Replacing the panel below the region with one of a different height. */
+  /** 領域の下のパネルを、高さの違うものに置き換える。 */
   const resizeTo = (height: number) => { state.height = height; clamp(); };
   return { region, state, resizeTo };
 }
 
 describe("moving the page in response to a press", () => {
-  // performance is faked alongside the frames because holding an offset gives up
-  // on a clock rather than on a frame count.
+  // 位置の保持はフレーム数ではなく時計で諦めるので、フレームとともに performance も偽物にする。
   beforeEach(() => { vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] }); });
   afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ""; });
 
   it("brings the top of a region under the header", () => {
     const { region, scrolled } = mountRegion();
     scrollRegionIntoView(region);
-    // 4000 down + 600 to the region's top, less the gap that keeps it clear of
-    // the header. This is what the next page of an author's works lands on:
-    // their tabs, rather than the top of the profile they have already read.
+    // 4000 + 領域の上端までの 600 から、ヘッダーに重ならない余白を引く。作者の作品の次の
+    // ページが着くのはここ。読み終えたプロフィールの先頭ではなく、タブの位置。
     expect(scrolled[scrolled.length - 1]).toBe(4588);
   });
 
@@ -80,16 +76,14 @@ describe("moving the page in response to a press", () => {
   it("puts the reader back once a tab's new panel has filled out", () => {
     const { region, state, resizeTo } = mountCollapsingRegion();
     const stop = holdRegionInPlace(region);
-    // The panel that was open unmounts before the one being opened has its
-    // rows, so the page is briefly a quarter of its height and the browser
-    // clamps the offset to fit. This is the jump to the top the reader sees.
-    // It then sits on a loading state, perfectly still and far longer than a
-    // settled page would be: height alone cannot tell the two apart.
+    // 開いていたパネルは、開くほうが行を持つ前に unmount されるので、ページは一時的に
+    // 高さが 1/4 になり、ブラウザーが収まるように位置を詰める。これが利用者に見える
+    // 先頭への跳び。その後は読み込み中のまま、落ち着いたページより長くまったく動かない。
+    // 高さだけでは区別できない。
     resizeTo(3000);
     vi.advanceTimersByTime(600);
     expect(state.top).toBe(2200);
-    // The rows land, the page is tall enough to hold the offset again, and the
-    // reader is standing where they were before the press.
+    // 行が届き、ページがまた位置を保てる高さになると、利用者は押す前の場所に立っている。
     resizeTo(9000);
     vi.advanceTimersByTime(32);
     expect(state.top).toBe(4000);
@@ -110,8 +104,8 @@ describe("moving the page in response to a press", () => {
     vi.advanceTimersByTime(16);
     expect(state.top).toBe(2200);
 
-    // The fixed Back button is outside `.app-main`. A listener on the viewport
-    // never saw this PageDown and used to pull the reader back afterwards.
+    // 固定の「戻る」ボタンは `.app-main` の外にある。表示領域の listener にはこの PageDown が
+    // 見えず、後から利用者を引き戻していた。
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }));
     resizeTo(9000);
     vi.advanceTimersByTime(600);
@@ -127,8 +121,8 @@ describe("moving the page in response to a press", () => {
     vi.advanceTimersByTime(16);
     expect(state.top).toBe(2200);
 
-    // Opening the mobile navigation and pressing a non-scrolling key do not
-    // express any intent to move the main pane.
+    // モバイルのナビゲーションを開くことや、スクロールしないキーを押すことは、
+    // 本体の pane を動かす意図を示さない。
     headerButton.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     headerButton.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     resizeTo(9000);

@@ -131,7 +131,7 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
         <Group gap="xs" wrap="nowrap">
           {/* 棚と同じ並び。読み込み方が先、件数が後。 */}
           <PagingModeToggle scope="library-collections" />
-          <Text size="sm" c="dimmed">{formatNumber(collections.length)}件</Text>
+          {collectionsQuery.data && <Text size="sm" c="dimmed">{formatNumber(collections.length)}件</Text>}
         </Group>
         <Group gap="xs" wrap="nowrap">
           <Button

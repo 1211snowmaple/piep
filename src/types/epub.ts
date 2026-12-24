@@ -1,4 +1,4 @@
-/** Types shared with the Rust EPUB pipeline. Field names mirror the serde output. */
+/** Rust の EPUB の処理と共有する型。項目名は serde の出力に合わせる。 */
 
 export interface InfoField {
   key: string;
@@ -9,7 +9,7 @@ export interface InfoField {
 export interface TemplateSettings {
   label: string;
   description: string;
-  /** Sources this template volunteers for when the export picks automatically. */
+  /** 出力で自動選択するとき、このひな形が受け持つと申し出る取得元。 */
   appliesTo: string[];
   language: string;
   pageProgression: "ltr" | "rtl";
@@ -32,7 +32,7 @@ export interface TemplateInfo {
 export interface TemplateFile {
   filename: string;
   sizeBytes: number;
-  /** Whether the file still matches the copy the app ships. */
+  /** ファイルが、アプリに同梱した写しのままかどうか。 */
   customized: boolean;
 }
 
@@ -42,7 +42,7 @@ export interface TemplateFileKind {
   language: "css" | "xml";
 }
 
-/** One value a template can place, with what it holds for the previewed work. */
+/** ひな形が置ける値の 1 つと、プレビュー中の作品でのその中身。 */
 export interface DataField {
   path: string;
   group: string;
@@ -85,7 +85,7 @@ export interface ExportBatchResult {
   failedCount: number;
   /** 棚の作品の ID。 */
   failedIds: string[];
-  /** Generated but not validated; these works remain in the export queue. */
+  /** 生成したが検証していない。これらの作品は出力の待ち行列に残る。 */
   invalidIds: Array<number | string>;
   outputFiles: string[];
   invalidCount: number;

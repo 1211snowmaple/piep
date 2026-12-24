@@ -383,8 +383,8 @@ function main() {
   if (opt.check) {
     for (const [name, body] of Object.entries(files)) {
       const path = resolve(opt.out, name);
-      // Generated references are gitignored and absent in a fresh CI checkout.
-      // Compare only copies that exist; --check must never create them.
+      // 生成した参照は gitignore してあり、CI の新しい checkout には無い。
+      // あるものだけを比べる。--check が作ってはいけない。
       if (existsSync(path) && readFileSync(path, "utf8") !== body) {
         findings.push({
           level: "error",

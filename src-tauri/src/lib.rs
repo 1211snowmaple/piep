@@ -52,12 +52,11 @@ const LIBRARY_LOCK_FILENAME: &str = ".piep-library.lock";
 /// 起動時の準備（台帳の更新・後始末）を走らせるスレッドの余裕。既定の 2MB では足りない。
 const STARTUP_THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
 
-/// Process-wide ownership of one library directory.
+/// 1つのライブラリのディレクトリを、プロセス全体で専有する。
 ///
-/// The empty lock file deliberately remains on disk after shutdown. Deleting it
-/// would allow another process to create and lock a different inode while an
-/// existing process still holds the old one. The operating system releases the
-/// advisory lock when this handle is dropped or its process terminates.
+/// 空のロックファイルは、終了後もわざとディスクに残す。消すと、古い inode を
+/// 掴んだプロセスがあるのに、別のプロセスが別の inode を作ってロックできる。
+/// OS はこのハンドルが drop されるかプロセスが終わると、助言ロックを解放する。
 #[derive(Debug)]
 struct LibraryProcessLock {
     _file: std::fs::File,
@@ -101,11 +100,11 @@ pub struct AppState {
     /// 起動時に開いた棚。取得ワーカーも同じ口から参照する。
     pub(crate) shelf: Arc<commands::shelf::Shelf>,
     pub(crate) fetch_work_root: std::path::PathBuf,
-    /// Export holds a read guard while every library mutation holds a write
-    /// guard, giving backups one coherent DB/filesystem generation.
+    /// 書き出しは読みのガードを、ライブラリを変える操作は書きのガードを持つ。
+    /// これでバックアップは、DB とファイルが揃った1世代になる。
     pub library_gate: Arc<tokio::sync::RwLock<()>>,
-    // Keep this last: struct fields are dropped in declaration order, so the
-    // library and its workers are gone before process ownership is released.
+    // これは最後に置く。構造体のフィールドは宣言の順に drop されるので、
+    // ライブラリとその worker が無くなってからプロセスの専有が解ける。
     _library_process_lock: Option<LibraryProcessLock>,
 }
 
@@ -217,7 +216,7 @@ fn prepare_library(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() -> tauri::Result<()> {
-    // Set the identifier before plugins and webviews resolve any application paths.
+    // プラグインや WebView がアプリのパスを解決する前に identifier を決める。
     let mut context = tauri::generate_context!();
     let smoke_run_id = std::env::var(smoke_test::RUN_ID_ENV).ok();
     smoke_test::configure(context.config_mut(), smoke_run_id.as_deref())?;
@@ -260,8 +259,8 @@ pub fn run() -> tauri::Result<()> {
             // どれも失敗しうるのに、失敗したことがどこにも残らなかった。
             logging::install(&app_data);
 
-            // Claim the whole library before SQLite, restore recovery, search
-            // sidecars, or downloaded files can be opened by this process.
+            // このプロセスが SQLite・復元の回復・検索の付属ファイル・ダウンロードした
+            // ファイルを開く前に、ライブラリ全体を確保する。
             let library_process_lock = LibraryProcessLock::acquire(&app_data)
                 .map_err(|e| std::io::Error::other(e.to_string()))?;
 
@@ -359,6 +358,7 @@ pub fn run() -> tauri::Result<()> {
             commands::server::server_list_remote_devices,
             commands::server::server_set_remote_credentials,
             commands::server::server_set_remote_updates,
+            commands::server::server_back_up_remote,
             commands::server::server_set_remote_shelf_reader,
             commands::server::server_set_remote_save_requests,
             commands::server::server_remote_status,
