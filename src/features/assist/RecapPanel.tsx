@@ -1,11 +1,12 @@
 import { notifications } from "@mantine/notifications";
-import { Alert } from "@mantine/core";
+import { Alert, Box } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage } from "@/lib/format";
 import { AssistNoteBody, AssistPanel } from "@/features/assist/AssistPanel";
 import { AssistProgressLine } from "@/features/assist/AssistProgress";
 import { useAssist } from "@/features/assist/useAssist";
 import { deleteNote, loadNote, recapPrevious, toEngine, type AssistWork } from "@/services/assistApi";
+import { shelfNeighbors } from "@/services/shelfApi";
 
 /**
  * 前の話の要点を、読み始める前に出す。
@@ -20,6 +21,15 @@ type RecapProps = {
   currentId: AssistWork;
   previous: { id: AssistWork; title: string };
 };
+
+/** 作品の画面に置く、前の話のあらすじ。読む順のある並びで前の話があり、モデルを使えるときだけ出す。 */
+export function WorkRecap({ workId }: { workId: AssistWork }) {
+  const { engine } = useAssist("reader_recap");
+  const orders = useQuery({ queryKey: ["shelf-neighbors", workId], queryFn: () => shelfNeighbors(workId), enabled: Boolean(engine), staleTime: 60_000 });
+  const previous = orders.data?.find((order) => order.previous)?.previous;
+  if (!engine || !previous) return null;
+  return <Box mt="lg"><RecapPanel currentId={workId} previous={{ id: previous.id, title: previous.title }} /></Box>;
+}
 
 export function RecapPanel(props: RecapProps) {
   return <RecapForPair key={`${props.currentId}:${props.previous.id}`} {...props} />;

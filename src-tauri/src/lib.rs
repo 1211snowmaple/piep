@@ -326,6 +326,7 @@ pub fn run() -> tauri::Result<()> {
             commands::shelf::shelf_outline,
             commands::shelf::shelf_search_content,
             commands::shelf::shelf_neighbors,
+            commands::shelf::shelf_next_reads,
             commands::shelf::shelf_media,
             commands::shelf::shelf_render_pdf_page,
             commands::shelf::shelf_entity,

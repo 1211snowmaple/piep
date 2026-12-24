@@ -1,6 +1,7 @@
 import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { WorkRecap } from "@/features/assist/RecapPanel";
 import { WorkAssist } from "@/features/assist/WorkAssist";
 import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import {
@@ -481,6 +482,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
               </Stack>
             </Grid.Col>
           </Grid>
+          <WorkRecap workId={workId} />
         </Tabs.Panel>
         <Tabs.Panel value="content" pt="lg">
           {contentQuery.isLoading ? <LoadingState label="本文を読み込んでいます" /> : contentQuery.error ? <ErrorState error={contentQuery.error} retry={() => contentQuery.refetch()} /> : !contentReady ? <LoadingState label="本文を読み込んでいます" /> : <Stack gap="sm">

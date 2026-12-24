@@ -9,7 +9,7 @@
 
 use crate::analysis::{reader_outline, search_reader_pages};
 use crate::library::{
-    Fingerprint, Library, LibraryId, NeighborKind, ResourceScope, WorkCard, WorkFilter,
+    Fingerprint, Library, LibraryId, NextReadsKind, OrderKind, ResourceScope, WorkCard, WorkFilter,
     WorkListQuery,
 };
 use crate::library_entity::{EntityHead, SeriesFacetPage, TagCount};
@@ -867,23 +867,40 @@ fn neighbor_card(library: &Library, card: &WorkCard) -> Result<NeighborCardView,
     })
 }
 
-/// 読む画面の前後の作品の、一つの並び。両隣には今読む本文の読書状態も入れる。
+/// 読む順のある、一つの並び。両隣には今読む本文の読書状態も入れる。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NeighborsView {
-    pub kind: NeighborKind,
+    pub kind: OrderKind,
     pub id: LibraryId,
     pub title: String,
-    pub ordered: bool,
     pub position: usize,
     pub total: usize,
-    pub missing: usize,
     pub previous: Option<NeighborCardView>,
     pub next: Option<NeighborCardView>,
 }
 
-/// 作品が入っているコレクション・シリーズ・作者ごとの、前後の作品。並びを丸ごと返さず、
-/// 位置と両隣だけを返す（長いシリーズや作者でも一往復で済む）。
+/// 次に読む作品の候補の、一つのまとまり。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextReadsView {
+    pub kind: NextReadsKind,
+    pub collection: Option<LibraryId>,
+    pub title: String,
+    pub works: Vec<NextReadView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextReadView {
+    #[serde(flatten)]
+    pub card: NeighborCardView,
+    /// いま読んだ作品と共通する、棚で珍しいタグ。
+    pub shared_tags: Vec<String>,
+}
+
+/// 作品が入っている読む順のある並び（シリーズと、読む順ありのコレクション）ごとの、前後の作品。
+/// 並びを丸ごと返さず、位置と両隣だけを返す（長いシリーズでも一往復で済む）。
 #[tauri::command]
 pub async fn shelf_neighbors(
     state: State<'_, Arc<Shelf>>,
@@ -893,24 +910,55 @@ pub async fn shelf_neighbors(
     tauri::async_runtime::spawn_blocking(move || {
         let library = state.library()?;
         let found = library.work_neighbors(work).map_err(|e| e.to_string())?;
-        let view = |card: &Option<WorkCard>| {
-            card.as_ref()
-                .map(|card| neighbor_card(&library, card))
-                .transpose()
-        };
+        let view =
+            |card: Option<WorkCard>| card.map(|card| neighbor_card(&library, &card)).transpose();
         found
-            .iter()
+            .into_iter()
             .map(|row| {
                 Ok(NeighborsView {
                     kind: row.kind,
                     id: row.id,
-                    title: row.title.clone(),
-                    ordered: row.ordered,
+                    title: row.title,
                     position: row.position,
                     total: row.total,
-                    missing: row.missing,
-                    previous: view(&row.previous)?,
-                    next: view(&row.next)?,
+                    previous: view(row.previous)?,
+                    next: view(row.next)?,
+                })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに返す。
+#[tauri::command]
+pub async fn shelf_next_reads(
+    state: State<'_, Arc<Shelf>>,
+    work: LibraryId,
+) -> Result<Vec<NextReadsView>, String> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = state.library()?;
+        library
+            .next_reads(work, library.id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|group| {
+                Ok(NextReadsView {
+                    kind: group.kind,
+                    collection: group.collection,
+                    title: group.title,
+                    works: group
+                        .works
+                        .into_iter()
+                        .map(|found| {
+                            Ok(NextReadView {
+                                card: neighbor_card(&library, &found.card)?,
+                                shared_tags: found.shared_tags,
+                            })
+                        })
+                        .collect::<Result<_, String>>()?,
                 })
             })
             .collect()

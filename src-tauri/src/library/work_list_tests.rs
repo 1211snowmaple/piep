@@ -1256,79 +1256,110 @@ fn a_rare_tag_collects_works_through_the_snapshot_index_and_both_ways_agree() {
 }
 
 /// 並びの種類・名前・読む順・位置・数・前の作品・次の作品（取得元のキー）。
-type NeighborRow = (
-    NeighborKind,
-    String,
-    bool,
-    usize,
-    usize,
-    Option<String>,
-    Option<String>,
-);
-
-#[test]
-fn neighbors_follow_each_collection_series_and_author_in_reading_order() {
-    let temp = Temp::new();
-    let library = Library::create(&temp.0).unwrap();
-    let make = |key: &str, author: &str, created: &str, series: Option<Option<i64>>| {
-        let mut c = capture(&Work {
-            provider: "pixiv",
-            key,
-            title: key,
-            author,
-            created: Some(created),
-            updated: None,
-            acquired: 1_000,
-            body: "本文",
-        });
-        c.metadata.insert("author_key".into(), json!(author));
-        if let Some(position) = series {
-            c.metadata.insert("series_id".into(), json!("s1"));
-            c.metadata.insert("series_title".into(), json!("続き物"));
-            if let Some(position) = position {
-                c.metadata.insert("series_position".into(), json!(position));
+/// 続き物（s1）の w1〜w3、同じ作者（p1）の w5、ほかの作者の w4・w6 が入った棚。
+fn reading_shelf(library: &Library) -> BTreeMap<&'static str, LibraryId> {
+    let make =
+        |key: &str, author: &str, created: &str, series: Option<Option<i64>>, tags: Vec<&str>| {
+            let mut c = capture(&Work {
+                provider: "pixiv",
+                key,
+                title: key,
+                author,
+                created: Some(created),
+                updated: None,
+                acquired: 1_000,
+                body: "本文",
+            });
+            c.metadata.insert("author_key".into(), json!(author));
+            if let Some(position) = series {
+                c.metadata.insert("series_id".into(), json!("s1"));
+                c.metadata.insert("series_title".into(), json!("続き物"));
+                if let Some(position) = position {
+                    c.metadata.insert("series_position".into(), json!(position));
+                }
             }
-        }
-        c
-    };
+            c.metadata.insert("tags".into(), json!(tags));
+            c
+        };
     let mut ids = BTreeMap::new();
-    for (key, author, created, series) in [
-        ("w1", "p1", "2024-01-01T00:00:00Z", Some(Some(2))),
-        ("w2", "p1", "2025-01-01T00:00:00Z", Some(Some(1))),
+    for (key, author, created, series, tags) in [
+        (
+            "w1",
+            "p1",
+            "2024-01-01T00:00:00Z",
+            Some(Some(2)),
+            vec!["小説", "図書室", "雨"],
+        ),
+        (
+            "w2",
+            "p1",
+            "2025-01-01T00:00:00Z",
+            Some(Some(1)),
+            vec!["小説"],
+        ),
         // 話数のない回は、話数のある回の後ろ。
-        ("w3", "p1", "2023-01-01T00:00:00Z", Some(None)),
-        ("w4", "p2", "2021-01-01T00:00:00Z", None),
-        ("w5", "p1", "2022-01-01T00:00:00Z", None),
-        ("w6", "p3", "2020-01-01T00:00:00Z", None),
+        ("w3", "p1", "2023-01-01T00:00:00Z", Some(None), vec!["小説"]),
+        (
+            "w4",
+            "p2",
+            "2021-01-01T00:00:00Z",
+            None,
+            vec!["小説", "図書室", "雨"],
+        ),
+        ("w5", "p1", "2022-01-01T00:00:00Z", None, vec!["小説", "雨"]),
+        (
+            "w6",
+            "p3",
+            "2020-01-01T00:00:00Z",
+            None,
+            vec!["小説", "図書室"],
+        ),
     ] {
         let id = library
-            .capture(make(key, author, created, series))
+            .capture(make(key, author, created, series, tags))
             .unwrap()
             .entity_id;
         ids.insert(key, id);
     }
-    let member = |key: &str| CollectionMember {
-        work_id: ids[key],
-        title_at_add: key.into(),
-        author_at_add: String::new(),
-        role: "main".into(),
-        added_by: "manual".into(),
-        pinned: false,
-        note: None,
-    };
+    ids
+}
+
+fn save_members(library: &Library, title: &str, ordered: bool, works: &[LibraryId]) -> LibraryId {
+    let id = LibraryId::now_v7();
     library
         .save_collection(CollectionSave {
             request_id: LibraryId::now_v7(),
-            id: LibraryId::now_v7(),
+            id,
             expected_generation: 0,
-            title: "束".into(),
+            title: title.into(),
             description: None,
-            ordered: false,
-            members: vec![member("w4"), member("w1"), member("w5")],
+            ordered,
+            members: works
+                .iter()
+                .map(|work| CollectionMember {
+                    work_id: *work,
+                    title_at_add: String::new(),
+                    author_at_add: String::new(),
+                    role: "main".into(),
+                    added_by: "manual".into(),
+                    pinned: false,
+                    note: None,
+                })
+                .collect(),
         })
         .unwrap();
+    id
+}
+
+#[test]
+fn neighbors_follow_ordered_collections_and_series_in_reading_order() {
+    let temp = Temp::new();
+    let library = Library::create(&temp.0).unwrap();
+    let ids = reading_shelf(&library);
+    save_members(&library, "順番", true, &[ids["w4"], ids["w1"], ids["w5"]]);
+    save_members(&library, "束", false, &[ids["w6"], ids["w1"]]);
     let key_of = |card: &Option<WorkCard>| card.as_ref().map(|card| card.external_key.clone());
-    let rows = |key: &str| -> Vec<NeighborRow> {
+    let rows = |key: &str| -> Vec<_> {
         library
             .work_neighbors(ids[key])
             .unwrap()
@@ -1337,9 +1368,7 @@ fn neighbors_follow_each_collection_series_and_author_in_reading_order() {
                 (
                     row.kind,
                     row.title,
-                    row.ordered,
-                    row.position,
-                    row.total,
+                    (row.position, row.total),
                     key_of(&row.previous),
                     key_of(&row.next),
                 )
@@ -1351,71 +1380,21 @@ fn neighbors_follow_each_collection_series_and_author_in_reading_order() {
         rows("w1"),
         vec![
             (
-                NeighborKind::Collection,
-                "束".into(),
-                false,
-                2,
-                3,
+                OrderKind::Collection,
+                "順番".into(),
+                (2, 3),
                 s("w4"),
                 s("w5")
             ),
-            (
-                NeighborKind::Series,
-                "続き物".into(),
-                true,
-                2,
-                3,
-                s("w2"),
-                s("w3")
-            ),
-            (
-                NeighborKind::Person,
-                "p1".into(),
-                false,
-                3,
-                4,
-                s("w3"),
-                s("w2")
-            ),
+            (OrderKind::Series, "続き物".into(), (2, 3), s("w2"), s("w3")),
         ]
     );
-    // 一人きりの作者（p2）の並びは出さない。
+    // 話数のない回は、話数のある回の後ろ。
     assert_eq!(
-        rows("w4"),
-        vec![(
-            NeighborKind::Collection,
-            "束".into(),
-            false,
-            1,
-            3,
-            None,
-            s("w1")
-        )]
+        rows("w3"),
+        vec![(OrderKind::Series, "続き物".into(), (3, 3), s("w1"), None)]
     );
-    assert_eq!(
-        rows("w2"),
-        vec![
-            (
-                NeighborKind::Series,
-                "続き物".into(),
-                true,
-                1,
-                3,
-                None,
-                s("w1")
-            ),
-            (
-                NeighborKind::Person,
-                "p1".into(),
-                false,
-                4,
-                4,
-                s("w1"),
-                None
-            ),
-        ]
-    );
-    // どの並びにも隣がいない作品には、何も出さない。
+    // 読む順のない束だけにいる作品には、前後を出さない。
     assert!(rows("w6").is_empty());
     // 前後の作品は一覧の一件と同じ中身。
     let first = library.work_neighbors(ids["w1"]).unwrap();
@@ -1423,6 +1402,162 @@ fn neighbors_follow_each_collection_series_and_author_in_reading_order() {
         first[1].previous.as_ref(),
         Some(&library.work_card(ids["w2"]).unwrap())
     );
+}
+
+#[test]
+fn next_reads_offer_unread_works_once_by_collection_author_and_shared_tags() {
+    use crate::library::{ReadingAnchor, ReadingLocation, ReadingUpdate};
+
+    let temp = Temp::new();
+    let library = Library::create(&temp.0).unwrap();
+    let ids = reading_shelf(&library);
+    let rows = |key: &str| -> Vec<(NextReadsKind, String, Vec<String>)> {
+        library
+            .next_reads(ids[key], library.id)
+            .unwrap()
+            .into_iter()
+            .map(|group| {
+                let works = group.works.into_iter().map(|found| found.card.external_key);
+                (group.kind, group.title, works.collect())
+            })
+            .collect()
+    };
+    let row = |kind, title: &str, works: &[&str]| {
+        let works = works.iter().map(|work| work.to_string()).collect();
+        (kind, title.to_string(), works)
+    };
+    // シリーズの回は前後の作品として案内するので入れない。共有するタグが多い作品から並べる。
+    assert_eq!(
+        rows("w1"),
+        vec![
+            row(NextReadsKind::Author, "p1", &["w5"]),
+            row(NextReadsKind::Similar, "", &["w4", "w6"]),
+        ]
+    );
+    // どの作品にもあるタグだけが同じ作品は、似た作品に数えない。
+    assert_eq!(rows("w2"), vec![row(NextReadsKind::Author, "p1", &["w5"])]);
+
+    // 近い理由は、棚で珍しいタグから見せる。どの作品にもあるタグは出さない。
+    let shared: Vec<Vec<String>> = library
+        .next_reads(ids["w1"], library.id)
+        .unwrap()
+        .remove(1)
+        .works
+        .into_iter()
+        .map(|found| found.shared_tags)
+        .collect();
+    assert_eq!(shared[0].len(), 2);
+    assert_eq!(shared[1], ["図書室"]);
+
+    // 束は、いま読んだ作品の後ろから。ここで出した作品は、ほかのまとまりに重ねない。
+    let bundle = save_members(&library, "束", false, &[ids["w6"], ids["w1"], ids["w5"]]);
+    assert_eq!(
+        rows("w1"),
+        vec![
+            row(NextReadsKind::Collection, "束", &["w5", "w6"]),
+            row(NextReadsKind::Similar, "", &["w4"]),
+        ]
+    );
+    assert_eq!(
+        library.next_reads(ids["w1"], library.id).unwrap()[0].collection,
+        Some(bundle)
+    );
+
+    // 読み終えた作品は、読んだ本人にだけ出さない。
+    library
+        .set_reading_position(ReadingUpdate {
+            request: LibraryId::now_v7(),
+            work: ids["w4"],
+            user: library.id,
+            device: LibraryId::now_v7(),
+            expected: 0,
+            location: Some(ReadingLocation::Source {
+                snapshot: library.work_card(ids["w4"]).unwrap().snapshot_id,
+                anchor: ReadingAnchor::Page {
+                    page: 0,
+                    ratio_ppm: 1_000_000,
+                },
+            }),
+            finished: true,
+            reader_pages: Some(1),
+        })
+        .unwrap();
+    assert_eq!(
+        rows("w1"),
+        vec![row(NextReadsKind::Collection, "束", &["w5", "w6"])]
+    );
+    let other = library.next_reads(ids["w1"], LibraryId::now_v7()).unwrap();
+    assert_eq!(other.last().unwrap().kind, NextReadsKind::Similar);
+    assert!(library.next_reads(LibraryId::now_v7(), library.id).is_err());
+}
+
+#[test]
+fn next_reads_offer_the_first_unread_part_of_each_series() {
+    use crate::library::{ReadingAnchor, ReadingLocation, ReadingUpdate};
+
+    let temp = Temp::new();
+    let library = Library::create(&temp.0).unwrap();
+    let mut ids = BTreeMap::new();
+    let mut add = |key: &str, author: &str, series: Option<(&str, i64)>, tags: Vec<&str>| {
+        let mut c = capture(&Work {
+            provider: "pixiv",
+            key,
+            title: key,
+            author,
+            created: Some("2024-01-01T00:00:00Z"),
+            updated: None,
+            acquired: 1_000,
+            body: "本文",
+        });
+        c.metadata.insert("author_key".into(), json!(author));
+        if let Some((series, position)) = series {
+            c.metadata.insert("series_id".into(), json!(series));
+            c.metadata.insert("series_title".into(), json!(series));
+            c.metadata.insert("series_position".into(), json!(position));
+        }
+        c.metadata.insert("tags".into(), json!(tags));
+        ids.insert(key.to_string(), library.capture(c).unwrap().entity_id);
+    };
+    add("now", "a", None, vec!["海", "灯台"]);
+    // 同じシリーズの三話。いちばん近いのは三話目。
+    add("s1", "b", Some(("s", 1)), vec!["海"]);
+    add("s2", "b", Some(("s", 2)), vec!["海"]);
+    add("s3", "b", Some(("s", 3)), vec!["海", "灯台"]);
+    // 一人の作者から出すのは二件まで。
+    for key in ["c1", "c2", "c3"] {
+        add(key, "c", None, vec!["海"]);
+    }
+    add("other", "d", None, vec!["山"]);
+    let offered = || -> Vec<String> {
+        let groups = library.next_reads(ids["now"], library.id).unwrap();
+        assert_eq!(groups.len(), 1);
+        let works = groups.into_iter().flat_map(|group| group.works);
+        works.map(|found| found.card.external_key).collect()
+    };
+    let first = offered();
+    assert_eq!(first[0], "s1");
+    assert_eq!(first.len(), 3);
+    assert!(first[1..].iter().all(|key| key.starts_with('c')));
+
+    library
+        .set_reading_position(ReadingUpdate {
+            request: LibraryId::now_v7(),
+            work: ids["s1"],
+            user: library.id,
+            device: LibraryId::now_v7(),
+            expected: 0,
+            location: Some(ReadingLocation::Source {
+                snapshot: library.work_card(ids["s1"]).unwrap().snapshot_id,
+                anchor: ReadingAnchor::Page {
+                    page: 0,
+                    ratio_ppm: 1_000_000,
+                },
+            }),
+            finished: true,
+            reader_pages: Some(1),
+        })
+        .unwrap();
+    assert_eq!(offered()[0], "s2");
 }
 
 #[test]

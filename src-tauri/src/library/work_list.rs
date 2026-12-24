@@ -5,7 +5,7 @@ use super::{Error, Fingerprint, Library, LibraryId, Result};
 use piep_mobile_api::MobileWorkSort;
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 一覧の行の作り方の版。変えたら、書き込みで開いたときに全行を作り直す。
 pub(super) const RECIPE: i64 = 5;
@@ -343,37 +343,192 @@ pub struct WorkCard {
 /// 前後の作品を引いた並びの種類。
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum NeighborKind {
+pub enum OrderKind {
     Collection,
     Series,
-    Person,
 }
 
-/// 一つの並びの中での、ある作品の位置と前後の作品（`Library::work_neighbors`）。
+/// 読む順のある並びの中での、ある作品の位置と前後の作品（`Library::work_neighbors`）。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct WorkNeighbors {
-    pub kind: NeighborKind,
-    /// コレクション・シリーズ・作者の棚の ID。
+    pub kind: OrderKind,
+    /// コレクション・シリーズの棚の ID。
     pub id: LibraryId,
-    /// コレクションの名前・シリーズの題・作者の名前。
+    /// コレクションの名前・シリーズの題。
     pub title: String,
-    /// 読む順のある並びか（シリーズと、読む順ありのコレクション）。作者の公開順は読む順ではない。
-    pub ordered: bool,
     /// 1 から。
     pub position: usize,
     /// 棚にある作品の数。
     pub total: usize,
-    /// 棚にない所属作品の数（コレクションだけ）。
-    pub missing: usize,
     pub previous: Option<WorkCard>,
     pub next: Option<WorkCard>,
 }
+
+/// 読む順のある一つの並びと、その順に並べた棚の作品。
+struct ReadingOrder {
+    kind: OrderKind,
+    id: LibraryId,
+    title: String,
+    works: Vec<Vec<u8>>,
+}
+
+/// 次に読む作品の候補の、まとまりの種類。
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NextReadsKind {
+    /// 読む順のないコレクション。
+    Collection,
+    /// 同じ作者。
+    Author,
+    /// 似たタグの、ほかの作者。
+    Similar,
+}
+
+/// 次に読む作品の候補の、一つのまとまり（`Library::next_reads`）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct NextReads {
+    pub kind: NextReadsKind,
+    /// コレクションの棚の ID。ほかのまとまりにはない。
+    pub collection: Option<LibraryId>,
+    /// コレクションか作者の名前。似たタグのまとまりは空。
+    pub title: String,
+    pub works: Vec<NextRead>,
+}
+
+/// 次に読む作品の候補の一件。
+#[derive(Clone, Debug, PartialEq)]
+pub struct NextRead {
+    pub card: WorkCard,
+    /// いま読んだ作品と共通するタグを、棚で珍しい順に `SHARED_TAGS_LIMIT` 個まで。
+    pub shared_tags: Vec<String>,
+}
+
+/// 一つのまとまりで返す候補の数。画面は少しずつ入れ替えて見せる。
+pub const NEXT_READS_LIMIT: usize = 18;
+const SHARED_TAGS_LIMIT: usize = 3;
+/// 似たタグのまとまりで、一人の作者から出す作品の数。
+const SIMILAR_PER_AUTHOR: usize = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WorkListPage {
     pub items: Vec<WorkCard>,
     pub next: Option<WorkCursor>,
     pub total: Option<u64>,
+}
+
+/// 次に読む作品の候補を選ぶあいだ、もう出した作品とシリーズを覚えておく。
+struct Offers<'a> {
+    conn: &'a Connection,
+    /// 出した作品と、はじめから出さない作品。
+    used: HashSet<Vec<u8>>,
+    series: HashSet<Vec<u8>>,
+}
+
+impl Offers<'_> {
+    /// 近い順の作品から選ぶ。`per_author` は一人の作者から出す数の上限。
+    fn pick<'w>(
+        &mut self,
+        works: impl Iterator<Item = &'w Vec<u8>>,
+        per_author: Option<usize>,
+    ) -> Result<Vec<Vec<u8>>> {
+        let mut authors: HashMap<Vec<u8>, usize> = HashMap::new();
+        let mut picked = Vec::new();
+        for work in works {
+            if picked.len() == NEXT_READS_LIMIT {
+                break;
+            }
+            if self.used.contains(work) {
+                continue;
+            }
+            let series: Vec<Vec<u8>> = self
+                .conn
+                .prepare_cached("SELECT s.series_id FROM work_current_projection p JOIN snapshot_series s ON s.snapshot_id=p.snapshot_id WHERE p.work_id=?1 ORDER BY s.series_id")?
+                .query_map([work], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
+            if series.iter().any(|one| self.series.contains(one)) {
+                continue;
+            }
+            if let Some(limit) = per_author {
+                let author: Option<Vec<u8>> = self
+                    .conn
+                    .prepare_cached("SELECT s.person_id FROM work_current_projection p JOIN snapshot_people s ON s.snapshot_id=p.snapshot_id WHERE p.work_id=?1 AND s.role IN ('author','creator') ORDER BY s.person_id LIMIT 1")?
+                    .query_row([work], |r| r.get(0))
+                    .optional()?;
+                if let Some(author) = author {
+                    let count = authors.entry(author).or_insert(0);
+                    if *count == limit {
+                        continue;
+                    }
+                    *count += 1;
+                }
+            }
+            let first = match series.first() {
+                Some(series) => Library::series_order(self.conn, series)?
+                    .into_iter()
+                    .find(|other| !self.used.contains(other)),
+                None => None,
+            };
+            let chosen = first.unwrap_or_else(|| work.clone());
+            self.series.extend(series);
+            self.used.insert(chosen.clone());
+            picked.push(chosen);
+        }
+        Ok(picked)
+    }
+}
+
+/// ある写しとの、タグの近さ。
+struct TagCloseness {
+    /// 作品ごとの、共有するタグの重みの合計。
+    scores: HashMap<Vec<u8>, f64>,
+    /// 写しのタグの名前を重い順に。どの作品にもあるタグは入れない。
+    tags: Vec<String>,
+}
+
+impl TagCloseness {
+    /// タグの重みは珍しさ（棚の作品数 ÷ そのタグの作品数の対数）。
+    fn of(conn: &Connection, snapshot: &[u8]) -> Result<Self> {
+        let total: i64 = conn
+            .prepare_cached("SELECT count(*) FROM work_current_projection")?
+            .query_row([], |r| r.get(0))?;
+        let tags: Vec<(Vec<u8>, String)> = conn
+            .prepare_cached("SELECT t.id,t.name FROM snapshot_tags s JOIN tags t ON t.id=s.tag_id WHERE s.snapshot_id=?1 ORDER BY t.id")?
+            .query_map([snapshot], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        let mut statement = conn.prepare_cached("SELECT p.work_id FROM snapshot_tags t JOIN work_current_projection p ON p.snapshot_id=t.snapshot_id WHERE t.tag_id=?1")?;
+        let mut scores = HashMap::new();
+        let mut names = Vec::new();
+        for (tag, name) in tags {
+            let works: Vec<Vec<u8>> = statement
+                .query_map([&tag], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
+            let weight = (total as f64 / works.len().max(1) as f64).ln();
+            if weight > 0.0 {
+                names.push((weight, name));
+            }
+            for work in works {
+                *scores.entry(work).or_insert(0.0) += weight;
+            }
+        }
+        names.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(Self {
+            scores,
+            tags: names.into_iter().map(|(_, name)| name).collect(),
+        })
+    }
+
+    fn score(&self, work: &[u8]) -> f64 {
+        self.scores.get(work).copied().unwrap_or(0.0)
+    }
+
+    fn shared(&self, tags: &[String]) -> Vec<String> {
+        self.tags
+            .iter()
+            .filter(|tag| tags.contains(tag))
+            .take(SHARED_TAGS_LIMIT)
+            .cloned()
+            .collect()
+    }
 }
 
 fn id(bytes: Vec<u8>) -> Result<LibraryId> {
@@ -1100,107 +1255,213 @@ impl Library {
         Self::work_card_from_conn(conn, owner, card(row)?)
     }
 
-    /// 読む画面の「前後の作品」。作品が入っているコレクション・シリーズ・作者ごとに、並びの中の
-    /// 位置と前後の作品を返す。前も後もない並び（その作品だけ）は返さない。
+    /// 読む順のある並び（読む順ありのコレクションとシリーズ）ごとの、位置と前後の作品。
+    /// 前も後もない並び（その作品だけ）は返さない。
     ///
-    /// 並べ方は読む画面と同じ。コレクションは並べた順、シリーズは取得元の話数（ないものは
-    /// 後ろ）から公開日、作者は公開日の古い順。公開日のない作品は保存日で並べる。どれも今の版の
-    /// 所属で引く（古い版でだけシリーズにいた作品は入れない）。
+    /// コレクションは並べた順、シリーズは取得元の話数（ないものは後ろ）から公開日で並べる。
+    /// 公開日のない作品は保存日で並べる。どれも今の版の所属で引く（古い版でだけシリーズに
+    /// いた作品は入れない）。
     pub fn work_neighbors(&self, work: LibraryId) -> Result<Vec<WorkNeighbors>> {
         let conn = self.reader()?;
         let current = work.as_bytes().as_slice();
-        let snapshot: Vec<u8> = conn
-            .prepare_cached("SELECT snapshot_id FROM work_current_projection WHERE work_id=?1")?
-            .query_row([current], |r| r.get(0))
-            .optional()?
-            .ok_or(Error::ResourceUnavailable)?;
+        let snapshot = Self::listed_snapshot(&conn, current)?;
         let mut found = Vec::new();
-
-        let collections: Vec<(Vec<u8>, String, bool)> = conn
-            .prepare_cached("SELECT c.id,c.title,c.ordered FROM collection_members m JOIN collections c ON c.id=m.collection_id WHERE m.work_id=?1 ORDER BY c.title,c.id")?
-            .query_map([current], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-            .collect::<std::result::Result<_, _>>()?;
-        for (collection, title, ordered) in collections {
-            // 棚にない所属（移行で引けなかった作品）は並びから外し、数だけ伝える。
-            let members: Vec<(Vec<u8>, bool)> = conn
-                .prepare_cached("SELECT m.work_id,p.work_id IS NOT NULL FROM collection_members m LEFT JOIN work_current_projection p ON p.work_id=m.work_id WHERE m.collection_id=?1 ORDER BY m.position,m.work_id")?
-                .query_map([&collection], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<std::result::Result<_, _>>()?;
-            let missing = members.iter().filter(|(_, present)| !present).count();
-            let order: Vec<Vec<u8>> = members
-                .into_iter()
-                .filter_map(|(member, present)| present.then_some(member))
-                .collect();
-            let context = (NeighborKind::Collection, id(collection)?, title, ordered);
-            Self::push_neighbors(
-                &conn, self.id, &mut found, context, &order, current, missing,
-            )?;
-        }
-
-        let series: Vec<(Vec<u8>, String)> = conn
-            .prepare_cached("SELECT series_id,title FROM snapshot_series WHERE snapshot_id=?1 ORDER BY series_id")?
-            .query_map([&snapshot], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<std::result::Result<_, _>>()?;
-        for (series, title) in series {
-            let order: Vec<Vec<u8>> = conn
-                .prepare_cached("SELECT p.work_id FROM snapshot_series s JOIN revision_snapshots v ON v.id=s.snapshot_id JOIN work_current_projection p ON p.work_id=v.entity_id AND p.snapshot_id=s.snapshot_id WHERE s.series_id=?1 ORDER BY s.position IS NULL,s.position,coalesce(p.published_at,p.saved_at),p.work_id")?
-                .query_map([&series], |r| r.get(0))?
-                .collect::<std::result::Result<_, _>>()?;
-            let context = (NeighborKind::Series, id(series)?, title, true);
-            Self::push_neighbors(&conn, self.id, &mut found, context, &order, current, 0)?;
-        }
-
-        // 一人が二つの役で載っていても、作者の並びは一つ。
-        let people: Vec<(Vec<u8>, String)> = conn
-            .prepare_cached("SELECT person_id,min(display_name) FROM snapshot_people WHERE snapshot_id=?1 GROUP BY person_id ORDER BY min(role NOT IN ('author','creator')),person_id")?
-            .query_map([&snapshot], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<std::result::Result<_, _>>()?;
-        for (person, name) in people {
-            let order: Vec<Vec<u8>> = conn
-                .prepare_cached("SELECT p.work_id FROM snapshot_people s JOIN revision_snapshots v ON v.id=s.snapshot_id JOIN work_current_projection p ON p.work_id=v.entity_id AND p.snapshot_id=s.snapshot_id WHERE s.person_id=?1 GROUP BY p.work_id ORDER BY coalesce(p.published_at,p.saved_at),p.work_id")?
-                .query_map([&person], |r| r.get(0))?
-                .collect::<std::result::Result<_, _>>()?;
-            let context = (NeighborKind::Person, id(person)?, name, false);
-            Self::push_neighbors(&conn, self.id, &mut found, context, &order, current, 0)?;
+        for ReadingOrder {
+            kind,
+            id,
+            title,
+            works: order,
+        } in Self::reading_orders(&conn, current, &snapshot)?
+        {
+            let Some(index) = order.iter().position(|work| work.as_slice() == current) else {
+                continue;
+            };
+            if order.len() < 2 {
+                continue;
+            }
+            let card = |place: Option<usize>| {
+                place
+                    .and_then(|place| order.get(place))
+                    .map(|work| Self::card_of(&conn, self.id, work))
+                    .transpose()
+            };
+            found.push(WorkNeighbors {
+                kind,
+                id,
+                title,
+                position: index + 1,
+                total: order.len(),
+                previous: card(index.checked_sub(1))?,
+                next: card(Some(index + 1))?,
+            });
         }
         Ok(found)
     }
 
-    fn push_neighbors(
-        conn: &Connection,
-        owner: LibraryId,
-        found: &mut Vec<WorkNeighbors>,
-        (kind, context, title, ordered): (NeighborKind, LibraryId, String, bool),
-        order: &[Vec<u8>],
-        current: &[u8],
-        missing: usize,
-    ) -> Result<()> {
-        let Some(index) = order.iter().position(|work| work.as_slice() == current) else {
-            return Ok(());
+    /// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに、
+    /// それぞれ `NEXT_READS_LIMIT` 件まで返す。候補のないまとまりは返さない。
+    ///
+    /// 同じ作品は一度だけ出す。読む順のある並びの作品（`work_neighbors` が案内する）と、`user` が
+    /// 読み終えた作品は入れない。作者とタグのまとまりは、共通するタグの近さで並べる。棚に少ない
+    /// タグほど重く数えるので、どの作品にも付くタグだけの一致は上に来ない。
+    ///
+    /// 作者とタグのまとまりでは、一つのシリーズから一件だけ出し、読み終えていない最初の話にする。
+    /// 続き物の各話はタグがそろうので、そのまま近い順に並べると同じシリーズで埋まる。
+    pub fn next_reads(&self, work: LibraryId, user: LibraryId) -> Result<Vec<NextReads>> {
+        let conn = self.reader()?;
+        let current = work.as_bytes().as_slice();
+        let snapshot = Self::listed_snapshot(&conn, current)?;
+        let mut offers = Offers {
+            conn: &conn,
+            used: conn
+                .prepare_cached(
+                    "SELECT work_id FROM reading_positions WHERE user_id=?1 AND finished=1",
+                )?
+                .query_map([user.as_bytes().as_slice()], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?,
+            series: HashSet::new(),
         };
-        if order.len() < 2 {
-            return Ok(());
+        offers.used.insert(current.to_vec());
+        for order in Self::reading_orders(&conn, current, &snapshot)? {
+            offers.used.extend(order.works);
         }
-        let previous = match index.checked_sub(1) {
-            Some(before) => Some(Self::card_of(conn, owner, &order[before])?),
-            None => None,
+        let closeness = TagCloseness::of(&conn, &snapshot)?;
+
+        let mut found = Vec::new();
+        let mut push = |kind, collection, title: String, picked: Vec<Vec<u8>>| -> Result<()> {
+            if picked.is_empty() {
+                return Ok(());
+            }
+            let works = picked
+                .iter()
+                .map(|work| {
+                    let card = Self::card_of(&conn, self.id, work)?;
+                    let shared_tags = closeness.shared(&card.tags);
+                    Ok(NextRead { card, shared_tags })
+                })
+                .collect::<Result<_>>()?;
+            found.push(NextReads {
+                kind,
+                collection,
+                title,
+                works,
+            });
+            Ok(())
         };
-        let next = match order.get(index + 1) {
-            Some(after) => Some(Self::card_of(conn, owner, after)?),
-            None => None,
-        };
-        found.push(WorkNeighbors {
-            kind,
-            id: context,
-            title,
-            ordered,
-            position: index + 1,
-            total: order.len(),
-            missing,
-            previous,
-            next,
-        });
-        Ok(())
+
+        let collections: Vec<(Vec<u8>, String)> = conn
+            .prepare_cached("SELECT c.id,c.title FROM collection_members m JOIN collections c ON c.id=m.collection_id WHERE m.work_id=?1 AND c.ordered=0 ORDER BY c.title,c.id")?
+            .query_map([current], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        for (collection, title) in collections {
+            let mut members = Self::collection_order(&conn, &collection)?;
+            // いま読んだ作品の後ろから順に出し、終わりまで来たら先頭へ回る。
+            if let Some(index) = members.iter().position(|member| member == current) {
+                members.rotate_left(index);
+            }
+            // 人が選んで入れた作品なので、シリーズでまとめずそのまま出す。
+            let picked = members
+                .into_iter()
+                .filter(|member| offers.used.insert(member.clone()))
+                .take(NEXT_READS_LIMIT)
+                .collect();
+            push(
+                NextReadsKind::Collection,
+                Some(id(collection)?),
+                title,
+                picked,
+            )?;
+        }
+
+        let author: Option<(Vec<u8>, String)> = conn
+            .prepare_cached("SELECT person_id,display_name FROM snapshot_people WHERE snapshot_id=?1 AND role IN ('author','creator') ORDER BY person_id LIMIT 1")?
+            .query_row([&snapshot], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        if let Some((person, name)) = author {
+            // 近さが同じ作品は新しい順。
+            let mut works: Vec<Vec<u8>> = conn
+                .prepare_cached("SELECT p.work_id FROM snapshot_people s JOIN work_current_projection p ON p.snapshot_id=s.snapshot_id WHERE s.person_id=?1 GROUP BY p.work_id ORDER BY coalesce(p.published_at,p.saved_at) DESC,p.work_id")?
+                .query_map([&person], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?;
+            works.sort_by(|a, b| closeness.score(b).total_cmp(&closeness.score(a)));
+            let picked = offers.pick(works.iter(), None)?;
+            offers.used.extend(works);
+            push(NextReadsKind::Author, None, name, picked)?;
+        }
+
+        let mut similar: Vec<(&Vec<u8>, f64)> = closeness
+            .scores
+            .iter()
+            .filter(|(work, score)| **score > 0.0 && !offers.used.contains(*work))
+            .map(|(work, score)| (work, *score))
+            .collect();
+        similar.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        let picked = offers.pick(
+            similar.into_iter().map(|(work, _)| work),
+            Some(SIMILAR_PER_AUTHOR),
+        )?;
+        push(NextReadsKind::Similar, None, String::new(), picked)?;
+        Ok(found)
+    }
+
+    /// 一覧に出ている作品の、いまの写し。
+    fn listed_snapshot(conn: &Connection, work: &[u8]) -> Result<Vec<u8>> {
+        conn.prepare_cached("SELECT snapshot_id FROM work_current_projection WHERE work_id=?1")?
+            .query_row([work], |r| r.get(0))
+            .optional()?
+            .ok_or(Error::ResourceUnavailable)
+    }
+
+    /// 作品が入っている、読む順のある並び。
+    fn reading_orders(
+        conn: &Connection,
+        work: &[u8],
+        snapshot: &[u8],
+    ) -> Result<Vec<ReadingOrder>> {
+        let mut found = Vec::new();
+        let collections: Vec<(Vec<u8>, String)> = conn
+            .prepare_cached("SELECT c.id,c.title FROM collection_members m JOIN collections c ON c.id=m.collection_id WHERE m.work_id=?1 AND c.ordered=1 ORDER BY c.title,c.id")?
+            .query_map([work], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        for (collection, title) in collections {
+            let order = Self::collection_order(conn, &collection)?;
+            found.push(ReadingOrder {
+                kind: OrderKind::Collection,
+                id: id(collection)?,
+                title,
+                works: order,
+            });
+        }
+        let series: Vec<(Vec<u8>, String)> = conn
+            .prepare_cached("SELECT series_id,title FROM snapshot_series WHERE snapshot_id=?1 ORDER BY series_id")?
+            .query_map([snapshot], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        for (series, title) in series {
+            let order = Self::series_order(conn, &series)?;
+            found.push(ReadingOrder {
+                kind: OrderKind::Series,
+                id: id(series)?,
+                title,
+                works: order,
+            });
+        }
+        Ok(found)
+    }
+
+    /// シリーズの、棚にある作品を読む順に返す。
+    fn series_order(conn: &Connection, series: &[u8]) -> Result<Vec<Vec<u8>>> {
+        Ok(conn
+            .prepare_cached("SELECT p.work_id FROM snapshot_series s JOIN revision_snapshots v ON v.id=s.snapshot_id JOIN work_current_projection p ON p.work_id=v.entity_id AND p.snapshot_id=s.snapshot_id WHERE s.series_id=?1 ORDER BY s.position IS NULL,s.position,coalesce(p.published_at,p.saved_at),p.work_id")?
+            .query_map([series], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// コレクションの、棚にある作品を並べた順に返す。
+    fn collection_order(conn: &Connection, collection: &[u8]) -> Result<Vec<Vec<u8>>> {
+        Ok(conn
+            .prepare_cached("SELECT m.work_id FROM collection_members m JOIN work_current_projection p ON p.work_id=m.work_id WHERE m.collection_id=?1 ORDER BY m.position,m.work_id")?
+            .query_map([collection], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?)
     }
 
     /// 取得元の ID から、棚の作品・作者・シリーズの ID を引く。作者やシリーズで絞るときに使う。

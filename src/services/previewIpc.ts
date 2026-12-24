@@ -1,4 +1,5 @@
 import { demoAdvancedSettings, demoIndexStatus, demoServerStatus, updateDemoAdvancedSettings } from "@/mocks/demoSettings";
+import { demoNeighbors, demoNextReads } from "@/mocks/demoNextReads";
 import { demoShelfSearch } from "@/mocks/demoShelfSearch";
 import { demoEntities, demoEntityCollections, demoEntityHead, demoEntityTags, demoPersonSeries } from "@/mocks/demoShelfEntities";
 import type { SearchSuggestion } from "@/types/library";
@@ -263,7 +264,11 @@ export const previewIpc = {
         }
         break;
       case "shelf_neighbors":
-        return [] as T;
+        if (work !== null) return demoNeighbors(work) as T;
+        break;
+      case "shelf_next_reads":
+        if (work !== null) return demoNextReads(work) as T;
+        break;
       case "shelf_media":
         if (work !== null) return demoShelfMedia(demoShelfDocument(work, snapshot)) as T;
         break;

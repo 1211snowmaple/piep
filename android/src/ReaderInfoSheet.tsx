@@ -2,6 +2,7 @@ import { CONTENT_TYPE_LABELS } from "@shared/format";
 import { Icons } from "./icons";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ProviderMark } from "./ProviderMark";
+import { ReaderContinuation } from "./ReaderContinuation";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkFacts, workFacts } from "./WorkFacts";
 import { AuthorAvatar } from "./WorkCard";
@@ -9,7 +10,7 @@ import type { PcMetadata, PcCollection, PcOutlineEntry, PcWork } from "./pcApi";
 import { useAppNavigation } from "./appHistory";
 import { plainText, progressLabel, readingPercent } from "./workText";
 
-export type InfoTab = "outline" | "info";
+export type InfoTab = "outline" | "info" | "next";
 
 export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVersion, tab, onTabChange, onClose, work, isEdited, offline, offlineAuthorCover, snapshotGeneration, outline, currentPage, pageCount, progress, collections, saving, saveMessage, saved, onSave, onOutline }: {
   versions: PcMetadata["versions"];
@@ -46,7 +47,7 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   const navigation = useAppNavigation();
   const percent = readingPercent(progress, pageCount);
   const hasOutline = outline.length > 0;
-  const activeTab = hasOutline ? tab : "info";
+  const activeTab = tab === "outline" && !hasOutline ? "info" : tab;
   // 版を選んだときは、その版の UUID が分かってから表紙の有無をサーバーへ問い合わせる。
   const hasCover = selectedVersion === null
     ? work.hasCover
@@ -65,10 +66,11 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
     <aside className="reader-sheet reader-info-sheet" role="dialog" aria-modal="true" aria-label={hasOutline ? "目次と作品情報" : "作品情報"}>
       <span className="reader-sheet-grab" aria-hidden="true" />
       <header className="reader-sheet-header">
-        {hasOutline ? <div className="reader-sheet-tabs" role="tablist" aria-label="表示する内容">
-          <button type="button" role="tab" aria-selected={activeTab === "outline"} onClick={() => onTabChange("outline")}>目次</button>
+        <div className="reader-sheet-tabs" role="tablist" aria-label="表示する内容">
+          {hasOutline && <button type="button" role="tab" aria-selected={activeTab === "outline"} onClick={() => onTabChange("outline")}>目次</button>}
           <button type="button" role="tab" aria-selected={activeTab === "info"} onClick={() => onTabChange("info")}>作品情報</button>
-        </div> : <h2>作品情報</h2>}
+          <button type="button" role="tab" aria-selected={activeTab === "next"} onClick={() => onTabChange("next")}>次に読む</button>
+        </div>
         <button type="button" className="reader-icon-button" onClick={onClose} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button>
       </header>
       <div className="reader-sheet-body">
@@ -77,7 +79,7 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
             const current = entry === currentEntry;
             return <li key={`${entry.page}:${entry.index}`}><button type="button" aria-current={current ? "true" : undefined} onClick={() => onOutline(entry)}><span className="reader-toc-title">{entry.title}</span>{pageCount > 1 && <span className="reader-toc-page">{entry.page}</span>}</button></li>;
           })}
-        </ol> : <>
+        </ol> : activeTab === "next" ? <ReaderContinuation work={work} /> : <>
           {/* 作品の詳細と同じ組み立て。ラベル、シリーズ、題名、作者、事実の一行。 */}
           <div className="reader-info-hero">
             <span className="reader-info-cover"><WorkThumbnail work={work} hasCover={hasCover} offline={offline} snapshotGeneration={snapshotGeneration} variant="detail" /></span>

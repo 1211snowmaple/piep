@@ -81,6 +81,26 @@ export function flowLength(viewport: HTMLElement, vertical: boolean): number {
     : viewport.scrollHeight - viewport.clientHeight;
 }
 
+/**
+ * 本文を読み切るまでの長さ。読み終わりの欄（次に読む作品）は本文に数えない。
+ *
+ * 欄まで数えていたころは、本文を読み切っても残りの割合が出たままで、候補の下まで送らないと
+ * 読了にならなかった。
+ */
+export function readingLength(viewport: HTMLElement, vertical: boolean): number {
+  const whole = flowLength(viewport, vertical);
+  const finish = viewport.querySelector(".reader-finish")?.getBoundingClientRect();
+  if (!finish?.width || !finish.height) return whole;
+  const frame = viewport.getBoundingClientRect();
+  const ahead = vertical ? frame.left - finish.right : finish.top - frame.bottom;
+  return Math.max(0, Math.min(whole, flowOffset(viewport, vertical) + ahead));
+}
+
+/** 本文を読み切ったか。 */
+export function atReadingEnd(viewport: HTMLElement, vertical: boolean): boolean {
+  return flowOffset(viewport, vertical) >= readingLength(viewport, vertical) - 2;
+}
+
 /** 本文の先頭へ戻す。 */
 export function scrollToStart(viewport: HTMLElement, vertical: boolean, smooth = true): void {
   viewport.scrollTo({

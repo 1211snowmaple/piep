@@ -53,13 +53,17 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
     }
     if (command === "pc_page") return { page: args.page, pageCount: 2, html: `<p>本文 ${args.page}</p>` };
     if (command === "pc_work_neighbors") return [{ title: "連載", position: 1, total: 3, previous: null, next: { ...work, id: "next-work", title: "二話" } }];
+    if (command === "pc_work_next_reads") return [
+      { kind: "author", collection: null, title: "作者", works: [{ work: { ...work, id: "author-work", title: "同じ作者の作品" }, sharedTags: ["タグ"] }] },
+      { kind: "similar", collection: null, title: "", works: [{ work: { ...work, id: "similar-work", title: "似た作品", authorName: "別の作者" }, sharedTags: ["灯台", "海"] }] },
+    ];
     if (command === "reading_local_put") return null;
     throw new Error(command);
   });
   const reader = <OnlineReader work={work} type={{ fontSize: 16, lineHeight: 1.8, readerWidth: 600, fontFamily: "sans", readerTheme: "white" }} behavior={defaultReaderBehavior} onBack={() => {}} onTypeChange={() => {}} onBehaviorChange={() => {}} />;
   const { rerender } = render(reader);
   await screen.findByText("本文 0");
-  expect(screen.queryByRole("region", { name: "次に読む作品を探す" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "次に読む作品" })).toBeNull();
   connect(nextScope);
   rerender(reader);
   expect(screen.getByText("本文 0")).toBeTruthy();
@@ -68,14 +72,15 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   expect(api.invoke).toHaveBeenCalledWith("pc_open", { scope: nextScope, work: work.id, view: { kind: "snapshot", id: work.snapshotId } });
   expect(api.invoke).toHaveBeenCalledWith("pc_page", { key: "after", page: 1 });
   expect(api.invoke.mock.calls.filter(([command]) => command === "pc_work")).toHaveLength(1);
-  fireEvent.click(await screen.findByRole("button", { name: /次の話 · 連載 2 \/ 3\s*二話/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /次の話\s*二話/ }));
   expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: expect.objectContaining({ id: "next-work" }) }, detail: null });
-  fireEvent.click(screen.getByRole("button", { name: "シリーズの作品" }));
-  fireEvent.click(screen.getByRole("button", { name: "同じ作者の作品" }));
-  fireEvent.click(screen.getByRole("button", { name: "同じタグ「冒険」" }));
+  fireEvent.click(await screen.findByRole("button", { name: /似た作品\s*別の作者 · 10字\s*共通：灯台、海/ }));
+  expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "online", work: expect.objectContaining({ id: "similar-work" }) }, detail: null });
+  expect(screen.getByRole("button", { name: /同じ作者の作品\s*10字/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "連載をすべて見る" }));
+  fireEvent.click(screen.getByRole("button", { name: "作者の作品をすべて見る" }));
   expect(api.openEntity).toHaveBeenCalledWith("series", "pixiv", "3", "連載");
   expect(api.openEntity).toHaveBeenCalledWith("person", "pixiv", "7", "作者");
-  expect(api.openTag).toHaveBeenCalledWith("冒険");
   unavailable = true;
   connect({ ...nextScope, syncEpoch: "removed" });
   fireEvent.click(screen.getByRole("button", { name: "前のページ" }));
@@ -100,7 +105,7 @@ it("作品情報で版を確定してから本文を開き、食い違ったら�
   let opens = 0;
   api.invoke.mockImplementation(async (command: string, args: unknown) => {
     // 本文を開く順番には関わらない。
-    if (command === "pc_work_neighbors") return [];
+    if (command === "pc_work_neighbors" || command === "pc_work_next_reads") return [];
     calls.push([command, args]);
     if (command === "pc_work") return ++requests === 1 ? first : metadata("newest");
     if (command === "pc_open") {

@@ -1,7 +1,13 @@
-import { useAppNavigation } from "./appHistory";
-import { sameReadingScope, type PcWork } from "./pcApi";
-import { neighborWorks, useReadingOrder } from "./readingOrder";
-import { connectedShelf } from "./shelf";
+import { candidatesAt, CANDIDATES_SHOWN } from "@shared/nextReads";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { homePage, useAppNavigation } from "./appHistory";
+import { Icons } from "./icons";
+import { hasLocalPosition, localFinished } from "./localReading";
+import { defaultPcSearch, getPcNextReads, listOfflineWorks, sameReadingScope, sameWork, type OfflineWork, type PcNextReads, type PcWork } from "./pcApi";
+import { useReadingOrder } from "./readingOrder";
+import { connectedShelf, connectedShelfKey } from "./shelf";
+import { WorkThumbnail } from "./WorkThumbnail";
 
 /** 案内があるときは、案内の手前までを本文の末尾とする。 */
 export function readerContentEnd(viewport: HTMLElement): number {
@@ -12,21 +18,129 @@ export function readerContentEnd(viewport: HTMLElement): number {
   return Math.max(0, end - viewport.clientHeight);
 }
 
+const length = (work: PcWork) => work.textLength > 0 ? `${work.textLength.toLocaleString("ja-JP")}字` : null;
+
+interface Neighbor { work: PcWork; saved?: OfflineWork; onOpen: () => void }
+
+/** 前後の一話。前と次は同じ大きさの札にする。 */
+function NeighborWork({ side, work, saved, onOpen }: Neighbor & { side: "previous" | "next" }) {
+  return <button type="button" className={`reader-neighbor reader-neighbor--${side}`} onClick={onOpen}>
+    <WorkThumbnail work={work} offline={Boolean(saved)} snapshotGeneration={saved?.savedAtMs} />
+    <span className="reader-next-text">
+      <small>{side === "previous" && <Icons.previous aria-hidden="true" />}{side === "next" ? "次の話" : "前の話"}{side === "next" && <Icons.next aria-hidden="true" />}</small>
+      <strong>{work.title}</strong>
+      <span>{hasLocalPosition(work) ? "読みかけ・続きから" : length(work)}</span>
+    </span>
+  </button>;
+}
+
+/** 読む順のある並びの、前と次。広ければ左右に、狭ければ次を上にして並べる。 */
+function OrderGroup({ title, note, onAll, previous, next }: { title: string; note?: string; onAll?: () => void; previous: Neighbor | null; next: Neighbor | null }) {
+  return <section className="reader-order" aria-label={title}>
+    <Heading title={title} note={note} onAll={onAll} />
+    <div className="reader-order-pair">
+      {previous && <NeighborWork side="previous" {...previous} />}
+      {next ? <NeighborWork side="next" {...next} /> : <p className="reader-order-end">保存済みの分ではここまでです</p>}
+    </div>
+  </section>;
+}
+
+function Candidate({ work, saved, showAuthor, sharedTags = [], onOpen }: { work: PcWork; saved?: OfflineWork; showAuthor: boolean; sharedTags?: string[]; onOpen: () => void }) {
+  const facts = [showAuthor ? work.authorName : null, hasLocalPosition(work) ? "読みかけ" : length(work)].filter(Boolean).join(" · ");
+  return <button type="button" className="reader-candidate" onClick={onOpen}>
+    <WorkThumbnail work={work} offline={Boolean(saved)} snapshotGeneration={saved?.savedAtMs} />
+    <span className="reader-next-text"><strong>{work.title}</strong><span>{facts}</span>{sharedTags.length > 0 && <span>共通：{sharedTags.join("、")}</span>}</span>
+  </button>;
+}
+
+function Heading({ title, note, onAll, onTurn }: { title: string; note?: string; onAll?: () => void; onTurn?: () => void }) {
+  return <div className="reader-continuation-heading"><h2>{title}{note && <small>{note}</small>}</h2>{onTurn && <button type="button" aria-label={`${title}のほかの候補`} onClick={onTurn}>ほかの候補</button>}{onAll && <button type="button" aria-label={`${title}をすべて見る`} onClick={onAll}>すべて見る</button>}</div>;
+}
+
+/** 候補の一つのまとまり。多いときは同じ場所で入れ替え、下の物を動かさない。 */
+function CandidateGroup({ group, title, onAll, onRead }: { group: PcNextReads; title: string; onAll?: () => void; onRead: (work: PcWork) => void }) {
+  const [turn, setTurn] = useState(0);
+  return <section aria-label={title}>
+    <Heading title={title} onAll={onAll} onTurn={group.works.length > CANDIDATES_SHOWN ? () => setTurn((value) => value + 1) : undefined} />
+    <div className="reader-candidates">{candidatesAt(group.works, turn).map(({ work, sharedTags }) => <Candidate key={work.id} work={work} showAuthor={group.kind !== "author"} sharedTags={group.kind === "similar" ? sharedTags : []} onOpen={() => onRead(work)} />)}</div>
+  </section>;
+}
+
+/** 棚につながっているときの案内。続きの話を一番上に出し、その下で同じ作者や似たタグの作品を選べる。 */
+function ShelfContinuation({ work }: { work: PcWork }) {
+  const navigation = useAppNavigation();
+  const orders = useReadingOrder(work, true);
+  // シリーズとコレクションで前後が同じ作品になったら、先の並びだけに出す。
+  const shown = orders.filter((order, index) => !orders.slice(0, index).some((other) => other.next?.id === order.next?.id && other.previous?.id === order.previous?.id));
+  const groups = useQuery({ queryKey: ["work-next-reads", work.id, connectedShelfKey()], queryFn: () => getPcNextReads(work.id) }).data ?? [];
+  const { seriesId, authorId } = work;
+  if (!shown.length && !groups.length) return null;
+  const read = (chosen: PcWork) => navigation.push({ reader: { kind: "online", work: chosen }, detail: null });
+  const heading = (group: PcNextReads) => group.kind === "collection" ? `コレクション「${group.title}」` : group.kind === "author" ? `${group.title || "同じ作者"}の作品` : "タグが似ている作品";
+  const all = (group: PcNextReads) => group.collection
+    ? () => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: group.collection }, detail: null, reader: null })
+    : group.kind === "author" && authorId ? () => navigation.openEntity("person", work.source, authorId, work.authorName) : undefined;
+  return <section className="reader-continuation" aria-label="次に読む作品">
+    {shown.map((order) => <OrderGroup
+      key={order.title}
+      title={order.title}
+      note={`${order.position} / ${order.total}`}
+      onAll={seriesId && order.title === work.seriesTitle ? () => navigation.openEntity("series", work.source, seriesId, order.title) : undefined}
+      previous={order.previous && { work: order.previous, onOpen: () => read(order.previous!) }}
+      next={order.next && { work: order.next, onOpen: () => read(order.next!) }}
+    />)}
+    {groups.map((group) => <CandidateGroup key={`${group.kind}:${group.collection ?? ""}`} group={group} title={heading(group)} onAll={all(group)} onRead={read} />)}
+  </section>;
+}
+
+type SavedNeighbor = { work: OfflineWork; title: string; order: number };
+
+/** 端末に保存した同じシリーズの、いちばん近い前後の話。話数は保存したときのもの。 */
+export function savedNeighborInSeries(work: PcWork, saved: readonly OfflineWork[], side: "next" | "previous"): SavedNeighbor | null {
+  const direction = side === "next" ? 1 : -1;
+  const current = saved.find((item) => sameWork(item.work, work));
+  let best: { found: SavedNeighbor; distance: number } | null = null;
+  for (const here of current?.series ?? []) {
+    if (here.contentOrder === null) continue;
+    for (const item of saved) {
+      const order = item.series?.find((entry) => entry.source === here.source && entry.key === here.key)?.contentOrder;
+      if (order == null) continue;
+      const distance = (order - here.contentOrder) * direction;
+      if (distance > 0 && (!best || distance < best.distance)) best = { found: { work: item, title: here.title, order }, distance };
+    }
+  }
+  return best?.found ?? null;
+}
+
+/** つながっていないときの案内。端末に保存した作品だけから選ぶ。 */
+function SavedContinuation({ work }: { work: PcWork }) {
+  const navigation = useAppNavigation();
+  const saved = useQuery({ queryKey: ["offline-works", "continuation"], queryFn: listOfflineWorks }).data ?? [];
+  const next = savedNeighborInSeries(work, saved, "next");
+  const previous = savedNeighborInSeries(work, saved, "previous");
+  const others = saved.filter((item) => !sameWork(item.work, work) && item !== next?.work && item !== previous?.work && !localFinished(item.work));
+  const byAuthor = others.filter((item) => work.authorId && item.work.source === work.source && item.work.authorId === work.authorId);
+  const picked = [...byAuthor, ...others.filter((item) => !byAuthor.includes(item))].slice(0, CANDIDATES_SHOWN);
+  if (!next && !previous && !picked.length) return null;
+  const read = (chosen: OfflineWork) => navigation.push({ reader: { kind: "offline", work: chosen }, detail: null });
+  return <section className="reader-continuation" aria-label="次に読む作品">
+    {(next || previous) && <OrderGroup
+      title={(next ?? previous)!.title}
+      previous={previous && { work: previous.work.work, saved: previous.work, onOpen: () => read(previous.work) }}
+      next={next && { work: next.work.work, saved: next.work, onOpen: () => read(next.work) }}
+    />}
+    {picked.length > 0 && <section aria-label="端末に保存した作品">
+      <Heading title="端末に保存した作品" />
+      <div className="reader-candidates">{picked.map((item) => <Candidate key={item.work.id} work={item.work} saved={item} showAuthor onOpen={() => read(item)} />)}</div>
+    </section>}
+  </section>;
+}
+
+/** 次に読む作品。本文の末尾と、読んでいる途中でも開ける作品情報の面に置く。 */
 export function ReaderContinuation({ work }: { work: PcWork }) {
   const navigation = useAppNavigation();
   const shelf = connectedShelf();
-  const next = neighborWorks(useReadingOrder(work, navigation.canBrowseServer), "next");
-  if (!navigation.canBrowseServer || !shelf || !sameReadingScope(work.readingScope, shelf)) return null;
-  const { seriesId, authorId } = work;
-  const tags = [...new Set(work.tags)].slice(0, 3);
-  if (!seriesId && !authorId && !tags.length && !next.length) return null;
-  return <section className="reader-continuation" aria-label="次に読む作品を探す">
-    <h2>次に読む作品を探す</h2>
-    {next.map(({ work: following, label, place }) => <button type="button" className="reader-continuation-next" key={following.id} onClick={() => navigation.push({ reader: { kind: "online", work: following }, detail: null })}><small>{label} · {place}</small><span>{following.title}</span></button>)}
-    <div className="reader-continuation-links">
-      {seriesId && <button type="button" onClick={() => navigation.openEntity("series", work.source, seriesId, work.seriesTitle ?? "シリーズ")}>シリーズの作品</button>}
-      {authorId && <button type="button" onClick={() => navigation.openEntity("person", work.source, authorId, work.authorName)}>同じ作者の作品</button>}
-      {tags.map((tag) => <button type="button" key={tag} onClick={() => navigation.openTag(tag)}>同じタグ「{tag}」</button>)}
-    </div>
-  </section>;
+  return navigation.canBrowseServer && shelf && sameReadingScope(work.readingScope, shelf)
+    ? <ShelfContinuation work={work} />
+    : <SavedContinuation work={work} />;
 }

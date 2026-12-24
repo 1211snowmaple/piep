@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { atFlowEdge, currentAnchor, flowOffset, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
 
 /** 縦書き・横書きの箱を、寸法だけ本物らしく作る。jsdom は組版をしない。 */
 function viewportWith(box: { top: number; right: number }, size: { width: number; height: number }) {
@@ -85,6 +85,21 @@ describe("読み進む向きの送り", () => {
     expect(atFlowEdge(horizontal, false, -1)).toBe(true);
     horizontal.scrollTop = 3_000 - 600;
     expect(atFlowEdge(horizontal, false, 1)).toBe(true);
+  });
+
+  it("読み終わりの欄は本文の長さに数えない", () => {
+    const viewport = scrollable(false);
+    viewport.scrollTop = 1_000;
+    // 全体は 2,400 まで送れる。欄の頭は、いまの画面の下端から 500 先にある。
+    const finish = document.createElement("div");
+    finish.className = "reader-finish";
+    viewport.append(finish);
+    viewport.getBoundingClientRect = () => ({ bottom: 600, left: 0 }) as DOMRect;
+    finish.getBoundingClientRect = () => ({ top: 1_100, right: 0, width: 400, height: 900 }) as DOMRect;
+    expect(readingLength(viewport, false)).toBe(1_500);
+    expect(atReadingEnd(viewport, false)).toBe(false);
+    finish.getBoundingClientRect = () => ({ top: 600, right: 0, width: 400, height: 900 }) as DOMRect;
+    expect(atReadingEnd(viewport, false)).toBe(true);
   });
 
   it("読み始めからの距離で寄せられる", () => {
