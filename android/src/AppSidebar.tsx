@@ -71,7 +71,7 @@ function ShelfItem({ icon, label, count, active, buttonRef, onClick }: { icon: R
  * その下に保存した検索を置く。条件の入力は絞り込みの面へ移し、ここは行き先だけにする。
  * 下メニューのある幅では、端末内と設定は下メニューに任せて二重に置かない。
  */
-export function AppSidebar({ open, section, page, status, savedConditions, firstControlRef, onSection, onShelf, onBrowse, onSaves, onCondition, onRemoveCondition }: {
+export function AppSidebar({ open, section, page, status, savedConditions, firstControlRef, onSection, onShelf, onBrowse, onUpdates, onSaves, onCondition, onRemoveCondition }: {
   open: boolean;
   section: Section;
   page: AppPage;
@@ -81,6 +81,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
   onSection: (section: Section) => void;
   onShelf: (shelf: Shelf) => void;
   onBrowse: (source: BrowserSource) => void;
+  onUpdates: () => void;
   onSaves: () => void;
   onCondition: (condition: SavedCondition) => void;
   onRemoveCondition: (condition: SavedCondition) => void;
@@ -113,6 +114,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
       {status?.paired && <div className="saved-search">
         <span className="sidebar-group-label">保存</span>
         {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark source={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
+        <ShelfItem icon={<Icons.updates aria-hidden="true" />} label="新作・改稿" count={null} active={page.name === "updates"} onClick={onUpdates} />
         <ShelfItem icon={<Icons.collect aria-hidden="true" />} label="頼んだ作品" count={null} active={page.name === "saves"} onClick={onSaves} />
       </div>}
       <div className="saved-search">

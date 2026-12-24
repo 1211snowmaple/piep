@@ -39,6 +39,9 @@ export function openSource(source: BrowserSource): void {
   if (shownUrl !== url) nativeBrowser()?.open(url);
 }
 
+/** 次にこの取得元を開いたときに出すページを決める。 */
+export function setSourcePage(source: BrowserSource, url: string): void { lastUrl[source] = url; }
+
 export const nativeBrowser = () => browserWindow.piepAndroidBrowser ?? null;
 
 export const sourceHome: Record<BrowserSource, string> = {

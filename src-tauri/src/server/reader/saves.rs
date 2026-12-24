@@ -1,4 +1,4 @@
-//! 携帯から作品の保存を頼む口。棚を読む許可とは別に、端末ごとの許可が要る。
+//! 携帯から作品の保存と、新作・改稿の確認を頼む口。棚を読む許可とは別に、端末ごとの許可が要る。
 //!
 //! 受け付けた依頼はサーバーが順に片付けるので、携帯は閉じてよく、あとで一覧から結果を見る。
 //! 理由は決まった符号だけで返し、取得元の認証情報や内部の誤りの文は出さない。
@@ -14,7 +14,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Extension, Json,
 };
-use piep_mobile_api::{MobileSaveRequest, MobileSaveRequests, MobileWorkKeys, MAX_WORK_KEYS};
+use piep_mobile_api::{
+    MobileSaveRequest, MobileSaveRequests, MobileUpdateCheck, MobileUpdateOrder, MobileWorkKeys,
+    MAX_WORK_KEYS,
+};
 use std::sync::Arc;
 
 const MAX_URL_BYTES: usize = 2048;
@@ -128,4 +131,43 @@ pub(super) async fn post(
             ErrorCode::TooManySaveRequests,
         )),
     }
+}
+
+/// 新作・改稿の確認の様子。
+pub(super) async fn update_check(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+) -> Result<Json<MobileUpdateCheck>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
+    run(move || updates.phone_status(desk.allowed(&principal.device)?))
+        .await
+        .map(Json)
+}
+
+/// 予定を待たずに確認を始める。待っているか動いていれば、その様子を返すだけなので、送り直しても重ならない。
+pub(super) async fn start_update_check(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    headers: HeaderMap,
+    body: Result<Json<MobileUpdateOrder>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<MobileUpdateCheck>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
+    let Json(order) = body.map_err(|_| invalid())?;
+    check_write_scope(&headers, &principal, &ctx)?;
+    let started = run(move || {
+        if !desk.allowed(&principal.device)? {
+            return Ok(None);
+        }
+        updates.ask(order.new_works_only)?;
+        desk.arrived.notify_one();
+        updates.phone_status(true).map(Some)
+    });
+    started
+        .await?
+        .map(Json)
+        .ok_or(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed))
 }

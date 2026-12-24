@@ -396,6 +396,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/works/{work}/favorite",put(favorite::put))
         .route("/api/libraries/{library}/works/{work}/reading",put(reading::put))
         .route("/api/libraries/{library}/reading",get(reading::list))
+        .route("/api/libraries/{library}/update-check",get(saves::update_check).post(saves::start_update_check))
         .route("/api/libraries/{library}/save-requests",get(saves::list).post(saves::post))
         .route("/api/libraries/{library}/works/{work}/collections",get(groups::work_collections))
         .route("/api/libraries/{library}/works/{work}/neighbors",get(groups::work_neighbors))

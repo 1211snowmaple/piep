@@ -39,7 +39,7 @@ export type OfflinePageState = { name: "offline"; tab: OfflineTab; groupId: stri
 export type SavesPageState = { name: "saves"; shared: { text: string; at: number } | null };
 /** 取得元のページをアプリの中で開き、作品を選んで保存を頼む画面。 */
 export type BrowsePageState = { name: "browse"; source: "pixiv" | "fanbox" };
-export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "settings" };
+export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "updates" } | { name: "settings" };
 type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
 type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
 type EntryPatch = Partial<Omit<AppEntry, "id">>;
@@ -62,7 +62,7 @@ function placeOf(page: AppPage): string {
 const MAX_ENTRIES = 60;
 const RESTORE_LIMIT_MS = 1500;
 const SAVED_PLACE_KEY = "piep.place";
-const PAGE_NAMES = new Set(["library", "entity", "offline", "saves", "browse", "settings"]);
+const PAGE_NAMES = new Set(["library", "entity", "offline", "saves", "browse", "updates", "settings"]);
 
 type SavedPlace = { stack: AppEntry[]; positions: [number, number][] };
 

@@ -284,6 +284,15 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 .save-list .save-note { margin-top: 6px; font-size: var(--fs-small); }
 .save-list .settings-actions { margin-top: 10px; }
 
+/* ---- 新作・改稿 ---- */
+.update-choice { margin-top: 14px; }
+.update-blocked { margin-top: 12px; }
+.update-sources { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
+.update-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 0; }
+.update-sources .save-note { margin-top: 6px; font-size: var(--fs-small); }
+.update-counts dt { color: var(--piep-muted); font-size: var(--fs-tiny); }
+.update-counts dd { margin: 2px 0 0; color: var(--piep-text); font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+
 /* ---- 取得元のページから保存 ----
    ページはアプリの画面に重ねた別の面に出る。.source-view は、その場所を取っておく枠。 */
 .main-content.main-content--browser { max-width: none; margin: 0; padding: 0; overflow: hidden; }

@@ -1297,6 +1297,56 @@ async fn a_phone_asks_for_a_save_only_with_its_own_permission() {
 }
 
 #[tokio::test]
+async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
+    let server = Server::start().await;
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    let store = Arc::new(store);
+    let desk = server.context.take_saves(Arc::clone(&store));
+    let path = server.shelf("/update-check");
+    // 起動の確認が済むまでは、確かめる係が居ない。
+    let missing = server.get(&path).send().await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let state = server.temp.0.join("updates");
+    std::fs::create_dir(&state).unwrap();
+    let updates = crate::server::standalone::ScheduledUpdates::new(
+        Arc::clone(&server.library),
+        &state,
+        &state,
+        Default::default(),
+        Arc::new(crate::auth::saved::Vault::server()),
+    );
+    assert!(desk.updates.set(Arc::new(updates)).is_ok());
+    let ask = |epoch: String| {
+        let request = server
+            .client
+            .post(format!("{}{path}", server.base))
+            .bearer_auth("fixture")
+            .header(
+                "x-piep-subject-id",
+                server.authority.subject.get().to_string(),
+            )
+            .header("x-piep-sync-epoch", epoch)
+            .json(&json!({"newWorksOnly": true}));
+        async move {
+            let response = request.send().await.unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<serde_json::Value>().await.unwrap())
+        }
+    };
+    let epoch = server.context.sync_epoch.get().to_string();
+    let idle = json!({"allowed": false, "sources": [], "checking": false, "last": null});
+    let seen = server.get(&path).send().await.unwrap();
+    assert_eq!(seen.json::<serde_json::Value>().await.unwrap(), idle);
+    let refused = ask(epoch.clone()).await;
+    assert_eq!(refused, (403, json!({"code": "save_not_allowed"})));
+    store.allow_saves("phone", true).unwrap();
+    let stale = ask(uuid::Uuid::now_v7().to_string()).await;
+    assert_eq!(stale, (409, json!({"code": "library_changed"})));
+    let (status, started) = ask(epoch).await;
+    assert_eq!((status, &started["checking"]), (200, &json!(true)));
+}
+
+#[tokio::test]
 async fn a_phone_learns_which_works_of_a_list_are_already_on_the_shelf() {
     let server = Server::start().await;
     save(&server.library, capture("12", None));
