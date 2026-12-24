@@ -1,4 +1,5 @@
 import { MantineProvider } from "@mantine/core";
+import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   clearCompleted: vi.fn(),
   pause: vi.fn(),
   jobs: null as UpdateJobSnapshot[] | null,
+  loading: false,
+  loadError: null as unknown,
 }));
 
 const latest: UpdateJobSnapshot = {
@@ -50,6 +53,8 @@ vi.mock("@/features/updates/updateJobs", async (importOriginal) => ({
   useUpdateJobs: () => ({
     jobs: mocks.jobs ?? [latest],
     activeSnapshot: null,
+    loading: mocks.loading,
+    loadError: mocks.loadError,
     loadJobs: mocks.loadJobs,
     selectJob: mocks.selectJob,
     pause: mocks.pause,
@@ -110,10 +115,32 @@ describe("OperationsPage update-job logs", () => {
 
   it("keeps local history when deleting persistent jobs fails", async () => {
     mocks.clearFinished.mockRejectedValueOnce(new Error("database unavailable"));
+    mocks.clearFinished.mockClear();
     mocks.clearCompleted.mockClear();
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
+    render(
+      <MantineProvider>
+        <ModalsProvider>
+          <QueryClientProvider client={client}>
+            <OperationsPage />
+          </QueryClientProvider>
+        </ModalsProvider>
+      </MantineProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "完了履歴を消去" }));
+    expect(mocks.clearFinished).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
+    await waitFor(() => expect(mocks.clearFinished).toHaveBeenCalled());
+    expect(mocks.clearCompleted).not.toHaveBeenCalled();
+  });
+
+  it("記録を読めないときは、理由を出して件数を言わない", () => {
+    mocks.jobs = [];
+    mocks.loadError = new Error("database unavailable");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <MantineProvider>
         <QueryClientProvider client={client}>
@@ -121,10 +148,13 @@ describe("OperationsPage update-job logs", () => {
         </QueryClientProvider>
       </MantineProvider>,
     );
-
-    fireEvent.click(screen.getByRole("button", { name: "完了履歴を消去" }));
-    await waitFor(() => expect(mocks.clearFinished).toHaveBeenCalled());
-    expect(mocks.clearCompleted).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("database unavailable");
+    expect(screen.getAllByText("—")).toHaveLength(3);
+    mocks.loadJobs.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(mocks.loadJobs).toHaveBeenCalled();
+    mocks.jobs = null;
+    mocks.loadError = null;
   });
 
   it("shows active maintenance before older persisted save jobs", () => {

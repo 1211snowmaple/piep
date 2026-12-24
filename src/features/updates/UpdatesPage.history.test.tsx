@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   loadJobs: vi.fn().mockResolvedValue(undefined),
   shelfReady: false,
   emptyQueue: false,
+  loadError: null as unknown,
 }));
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tauri-apps/api/core")>(),
@@ -43,6 +44,7 @@ vi.mock("@/features/updates/updateJobs", async (importOriginal) => {
     activeSnapshot: mocks.emptyQueue ? null : { ...summary, logs: [], candidates: [], nextCandidateCursor: null, previousLogCursor: null },
     selectJob: mocks.select,
     loadJobs: mocks.loadJobs,
+    loadError: mocks.loadError,
   }) };
 });
 vi.mock("@/features/updates/useUpdateScheduler", async (importOriginal) => ({
@@ -69,6 +71,23 @@ it("棚を開いたら現在の履歴を読み直し、空の履歴をすぐ表�
   } finally {
     mocks.shelfReady = false;
     mocks.emptyQueue = false;
+  }
+});
+
+it("実行記録を読めないときは、無いと言わずに理由と再試行を出す", async () => {
+  mocks.emptyQueue = true;
+  mocks.loadError = new Error("棚を読めません");
+  window.location.hash = "#/updates";
+  try {
+    render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><UpdatesPage /></AppRouter></QueryClientProvider></MantineProvider>);
+    expect(screen.getByRole("alert")).toHaveTextContent("棚を読めません");
+    expect(screen.queryByText("更新ジョブはまだありません")).toBeNull();
+    mocks.loadJobs.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(mocks.loadJobs).toHaveBeenCalled();
+  } finally {
+    mocks.emptyQueue = false;
+    mocks.loadError = null;
   }
 });
 

@@ -1,6 +1,6 @@
 import { getIpc } from "@/services/ipc";
 import { UpdateWorkMetadata } from "./UpdateWorkMetadata";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { parseUpdateCheckChoices, useUpdateCheckChoices } from "./updateCheckChoices";
 import { transitionContent } from "@/lib/contentTransition";
 import {
@@ -94,6 +94,11 @@ export default function UpdatesPage() {
   useEffect(() => {
     if (shelfReady) void loadJobs().catch((error) => console.error("現在の実行記録を読み直せません", error));
   }, [shelfReady, loadJobs]);
+  const reloadJobs = () => reportJobAction(loadJobs(), "実行記録を読み直せません");
+  // 記録が無いと言ってよいのは、読み終えて無かったときだけ。
+  const noJob = (empty: ReactNode) => updateJobs.loadError
+    ? <ErrorState error={updateJobs.loadError} retry={reloadJobs} />
+    : updateJobs.loading ? <LoadingState label="実行記録を読み込んでいます" /> : empty;
   // 確認が終わったら OS の通知で知らせる。画面を見ていないときのための足。
   const { activeSnapshot, jobs } = updateJobs;
   useUpdateJobNotifications(activeSnapshot, nativeNotifications);
@@ -582,9 +587,7 @@ export default function UpdatesPage() {
               onLoadMore={() => updateJobs.loadMoreCandidates()}
               onDismiss={(candidate) => dismissMutation.mutate(candidate)}
             />
-          ) : (
-            <EmptyState icon={Icons.versionHistory} title="更新ジョブはまだありません" description="上の対象と方法を選び、「確認を開始」を押してください。" />
-          )}
+          ) : noJob(<EmptyState icon={Icons.versionHistory} title="更新ジョブはまだありません" description="上の対象と方法を選び、「確認を開始」を押してください。" />)}
         </Tabs.Panel>
 
         <Tabs.Panel value="results" pt="lg">
@@ -600,7 +603,7 @@ export default function UpdatesPage() {
               onShowLogs={() => selectTab("logs")}
               onShowDeferred={() => selectTab("deferred")}
             />
-          ) : <EmptyState icon={Icons.confirm} title="結果はまだありません" description="確認を開始すると、処理結果をここで確認できます。" />}
+          ) : noJob(<EmptyState icon={Icons.confirm} title="結果はまだありません" description="確認を開始すると、処理結果をここで確認できます。" />)}
         </Tabs.Panel>
 
         <Tabs.Panel value="deferred" pt="lg">
@@ -613,9 +616,7 @@ export default function UpdatesPage() {
               {activeSnapshot.previousLogCursor && <Button mb="md" variant="default" onClick={() => updateJobs.loadOlderLogs()}>以前のログを読み込む</Button>}
               <Timeline active={activeSnapshot.logs.length}>{activeSnapshot.logs.map((log) => <Timeline.Item key={log.id} color={log.logType === "error" ? "red" : log.logType === "success" ? "green" : log.logType === "warn" ? "yellow" : "piep"} title={log.logType === "error" ? errorMessage(log.message) : log.message}><Text size="xs" c="dimmed">{formatDate(log.createdAt, true)}</Text></Timeline.Item>)}</Timeline>
             </Card>
-          ) : (
-            <EmptyState icon={Icons.pending} title="ログはまだありません" description="確認を開始すると、ここに1件ずつの結果が並びます。" />
-          )}
+          ) : noJob(<EmptyState icon={Icons.pending} title="ログはまだありません" description="確認を開始すると、ここに1件ずつの結果が並びます。" />)}
         </Tabs.Panel>
 
         <Tabs.Panel value="targets" pt="lg">
@@ -648,6 +649,7 @@ export default function UpdatesPage() {
         <Tabs.Panel value="history" pt="lg">
           <JobHistoryPanel
             jobs={jobs}
+            empty={noJob(<EmptyState icon={Icons.versionHistory} title="履歴はまだありません" description="確認を開始すると、実行した記録がここに残ります。" />)}
             activeJobId={activeSnapshot?.jobId ?? null}
             finishedCount={finishedJobCount}
             clearingAll={clearFinishedJobsMutation.isPending}
@@ -735,8 +737,9 @@ export function JobResultsPanel({ job, subject, items, loading, error, onRetry, 
  * 残すためのものだが、消せないままでは溜まる一方になる。走っているものには
  * 消す口を出さない - 消せば、進んでいるものの行き先が画面から無くなる。
  */
-function JobHistoryPanel({ jobs, activeJobId, finishedCount, clearingAll, clearingJobId, onSelect, onClear, onClearFinished }: {
+function JobHistoryPanel({ jobs, empty, activeJobId, finishedCount, clearingAll, clearingJobId, onSelect, onClear, onClearFinished }: {
   jobs: UpdateJobSummary[];
+  empty: ReactNode;
   activeJobId: string | null;
   finishedCount: number;
   clearingAll: boolean;
@@ -745,9 +748,7 @@ function JobHistoryPanel({ jobs, activeJobId, finishedCount, clearingAll, cleari
   onClear: (jobId: string) => void;
   onClearFinished: () => void;
 }) {
-  if (!jobs.length) {
-    return <EmptyState icon={Icons.versionHistory} title="履歴はまだありません" description="確認を開始すると、実行した記録がここに残ります。" />;
-  }
+  if (!jobs.length) return empty;
   return (
     <Card p={0}>
       <Group justify="space-between" p="md" wrap="nowrap">
