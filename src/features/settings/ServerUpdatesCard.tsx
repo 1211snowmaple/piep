@@ -22,11 +22,12 @@ const STATUS: Record<string, string> = {
 type LastRun = NonNullable<RemoteServerUpdates["lastRun"]>;
 
 /** 取得元ひとつの前回の結果。確かめたことだけを書く。 */
-function runText({ status, processed, totals, saved, errors }: LastRun["runs"][number]): string {
+function runText({ status, processed, totals, saved, errors, held }: LastRun["runs"][number]): string {
   if (!status) return "確認した記録がありません";
   const counts = `${formatNumber(processed)} / ${formatNumber(totals)} 件を確認・保存 ${formatNumber(saved)} 件`;
+  const waiting = held > 0 ? `・保留 ${formatNumber(held)} 件` : "";
   const failed = errors > 0 ? `・失敗 ${formatNumber(errors)} 件` : "";
-  return `${STATUS[status] ?? status}（${counts}${failed}）`;
+  return `${STATUS[status] ?? status}（${counts}${waiting}${failed}）`;
 }
 
 function dayText(day: string): string {
@@ -103,6 +104,7 @@ export function ServerUpdatesCard({ updates, disabled, active, perform }: Props)
           );
         })}
       </Stack>
+      {updates.nextDay && <Text size="sm" mt="md"><Text span size="sm" fw={650}>次回の予定</Text>・{dayText(updates.nextDay)} {updates.time} から</Text>}
       <LastRunFacts last={updates.lastRun} />
     </section>
   );

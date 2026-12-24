@@ -32,6 +32,7 @@ import {
 } from "@/services/serverApi";
 import "@/styles/server.css";
 import { SectionIntro } from "./SectionIntro";
+import { ServerBackupCard } from "./ServerBackupCard";
 import { ServerUpdatesCard } from "./ServerUpdatesCard";
 
 // 単独サーバーも Android 版も、デスクトップ版と同じリリースに載る。
@@ -281,7 +282,7 @@ function ConnectedRemote(props: CardProps) {
     queryKey: [REMOTE_STATUS_KEY, remote?.url],
     queryFn: serverRemoteStatus,
     enabled: Boolean(remote),
-    refetchInterval: (query) => (query.state.data?.update?.phase.state === "applying" ? 2_000 : 15_000),
+    refetchInterval: (query) => (query.state.data?.update?.phase.state === "applying" || query.state.data?.backup?.running ? 2_000 : 15_000),
     retry: false,
   });
   const remoteDevices = useQuery({
@@ -505,6 +506,9 @@ function ConnectedRemote(props: CardProps) {
 
       {data?.updates && (
         <ServerUpdatesCard updates={data.updates} disabled={pending || offline} active={active} perform={perform} />
+      )}
+      {data?.backup && (
+        <ServerBackupCard backup={data.backup} disabled={pending || offline} active={active} perform={perform} />
       )}
 
       <Modal opened={adding} onClose={() => setAdding(false)} title="携帯を追加" centered>

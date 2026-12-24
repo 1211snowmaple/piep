@@ -71,6 +71,8 @@ pub struct ServerContext {
     pub(super) vault: Arc<crate::auth::saved::Vault>,
     /// 定期の更新確認。設定に書いた単独サーバーにだけある。
     updates: OnceLock<Arc<super::standalone::ScheduledUpdates>>,
+    /// 配信中の棚のバックアップ。棚を配っている単独サーバーにだけある。
+    backups: OnceLock<Arc<super::standalone::Backups>>,
 }
 
 impl ServerContext {
@@ -96,7 +98,12 @@ impl ServerContext {
             paths: OnceLock::new(),
             vault: Arc::new(crate::auth::saved::Vault::server()),
             updates: OnceLock::new(),
+            backups: OnceLock::new(),
         })
+    }
+
+    pub(super) fn set_backups(&self, backups: Arc<super::standalone::Backups>) {
+        let _ = self.backups.set(backups);
     }
 
     pub(super) fn set_updates(&self, updates: Arc<super::standalone::ScheduledUpdates>) {
@@ -310,6 +317,7 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/settings/updates",
             put(updates_admin::put_schedule),
         )
+        .route("/api/admin/backup", post(admin_backup))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
         .route("/api/admin/shelf/captures", get(shelf_admin::captures))
@@ -635,6 +643,9 @@ struct AdminStatus {
     /// 定期の更新確認（単独サーバーだけ）。
     #[serde(skip_serializing_if = "Option::is_none")]
     updates: Option<super::standalone::UpdatesStatus>,
+    /// 配信中の棚のバックアップ（棚を配っている単独サーバーだけ）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup: Option<super::standalone::BackupStatus>,
 }
 
 async fn admin_status(
@@ -692,6 +703,7 @@ async fn admin_status(
         shelf_pending: ctx.shipments.get().map(|shipments| shipments.pending()),
         shipment: ctx.shipments.get().map(|shipments| shipments.status()),
         updates,
+        backup: ctx.backups.get().map(|backups| backups.status()),
     }))
 }
 
@@ -759,6 +771,21 @@ async fn admin_update_scheduled(
         "このサーバーは自分では更新できません。piep-server install で置いてください",
     ))?;
     controller.request_in_window();
+    Ok(Json(serde_json::json!({ "accepted": true })))
+}
+
+/// 配信中の棚のバックアップを今すぐ一つ作るよう頼む。出来たかは `status` の `backup` で見る。
+async fn admin_backup(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let backups = ctx.backups.get().ok_or(ApiError::new(
+        StatusCode::CONFLICT,
+        "no_shelf",
+        "先にライブラリを送ってください",
+    ))?;
+    backups.ask();
     Ok(Json(serde_json::json!({ "accepted": true })))
 }
 

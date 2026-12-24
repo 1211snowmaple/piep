@@ -209,6 +209,8 @@ pub(crate) struct UpdatesStatus {
     /// 預かっている取得元。
     credentials: Vec<&'static str>,
     last_run: Option<LastRunStatus>,
+    /// 次に始める日。切っているときは無い。
+    next_day: Option<NaiveDate>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -228,6 +230,8 @@ struct SourceStatus {
     totals: i64,
     saved: i64,
     errors: i64,
+    /// 今の接続では読めないなどで、取りに行くのを見合わせている件数。前の回から続くものも含む。
+    held: i64,
 }
 
 fn held_sources(vault: &Vault) -> Vec<&'static str> {
@@ -256,18 +260,32 @@ fn check_everything() -> StartUpdateJobRequest {
 
 pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) -> UpdatesStatus {
     let schedule = updates.map(ScheduledUpdates::schedule).unwrap_or_default();
+    let last_run = updates.and_then(|updates| {
+        updates
+            .last_status()
+            .inspect_err(|error| log::warn!("{error}"))
+            .ok()
+            .flatten()
+    });
+    let today = Local::now().date_naive();
     UpdatesStatus {
         available: updates.is_some(),
         enabled: schedule.enabled,
         time: schedule.at.format("%H:%M").to_string(),
         credentials: held_sources(vault),
-        last_run: updates.and_then(|updates| {
-            updates
-                .last_status()
-                .inspect_err(|error| log::warn!("{error}"))
-                .ok()
-                .flatten()
-        }),
+        next_day: schedule
+            .enabled
+            .then(|| next_day(today, last_run.as_ref().map(|run| run.day))),
+        last_run,
+    }
+}
+
+/// 次に始める日。今日の分をもう始めていれば明日になる。
+fn next_day(today: NaiveDate, last: Option<NaiveDate>) -> NaiveDate {
+    if last.is_some_and(|last| last >= today) {
+        today + chrono::Days::new(1)
+    } else {
+        today
     }
 }
 
@@ -367,6 +385,9 @@ impl ScheduledUpdates {
                     totals: job.as_ref().map_or(0, |job| job.totals),
                     saved: job.as_ref().map_or(0, |job| job.saved_count),
                     errors: job.as_ref().map_or(0, |job| job.error_count),
+                    held: job
+                        .as_ref()
+                        .map_or(0, |job| job.held_count + job.known_held_count),
                     status: job.map(|job| job.status),
                 }
             })
@@ -797,6 +818,15 @@ mod tests {
         let (_root, updates) = fixture();
         remember(&updates, &LibraryId::now_v7().to_string(), true);
         updates.resume().await.unwrap();
+    }
+
+    #[test]
+    fn the_next_run_is_tomorrow_once_todays_has_started() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let tomorrow = today.succ_opt().unwrap();
+        assert_eq!(next_day(today, None), today);
+        assert_eq!(next_day(today, today.pred_opt()), today);
+        assert_eq!(next_day(today, Some(today)), tomorrow);
     }
 
     #[tokio::test]

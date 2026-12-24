@@ -8,6 +8,7 @@ mod generations;
 pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
+pub(crate) use backup::{BackupStatus, Backups};
 pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
 
 use super::admin_assets::ADMIN_ASSETS;
@@ -512,6 +513,7 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # [backup]                   # この節を書くと、配信中の棚を毎日バックアップする
 # time = "04:00"             # この機械の時刻
 # keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
+# weekly = 4                 # それより古い分から、週ごとに一つ残す数（0〜52）
 
 # [updates]                  # この節を書くと、監視している作品の更新を毎日確かめて保存する
 # enabled = true             # false なら時刻を残したまま止める
@@ -1121,12 +1123,17 @@ async fn run_locked(
                         log::error!("接続設定の試行を確定できません: {error}");
                     }
                     note_started(&paths, &parts.context.store);
-                    if let (Some((at, keep)), Some(library), Some(stop)) =
-                        (backup_schedule, &served, backup_stopped.take())
-                    {
-                        backup_task = Some(tokio::spawn(backup::run(
-                            Arc::clone(library), paths.root.clone(), at, keep, stop,
-                        )));
+                    if let (Some(library), Some(stop)) = (&served, backup_stopped.take()) {
+                        match Backups::new(
+                            Arc::clone(library), paths.root.clone(), backup_schedule,
+                        ) {
+                            Ok(backups) => {
+                                let backups = Arc::new(backups);
+                                parts.context.set_backups(Arc::clone(&backups));
+                                backup_task = Some(tokio::spawn(backup::run(backups, stop)));
+                            }
+                            Err(error) => log::error!("バックアップを始められません: {error}"),
+                        }
                     }
                     if let (Some(library), Some(desk), Some(stop)) =
                         (&served, saves.take(), updates_stopped.take())
