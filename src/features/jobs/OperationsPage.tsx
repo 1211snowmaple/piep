@@ -21,10 +21,14 @@ import {
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { PageHeader } from "@/components/PageHeader";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
-import { errorMessage } from "@/lib/format";
+import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { errorMessage, formatNumber } from "@/lib/format";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import {
   clearCompletedOperations,
+  reportJobAction,
   requestOperationCancel,
   retryOperation,
   type OperationJob,
@@ -43,6 +47,7 @@ import {
   useUpdateJobs,
   type UpdateJobLog,
 } from "@/features/updates/updateJobs";
+import { updateJobSubject } from "@/features/updates/updateJobOutcome";
 import {
   clearFinishedUpdateJobsCommand,
   getUpdateJobCommand,
@@ -266,6 +271,13 @@ export default function OperationsPage() {
       setClearing(false);
     }
   };
+  const confirmClearHistory = () => modals.openConfirmModal({
+    title: "完了した操作の履歴を消しますか？",
+    children: <Text size="sm">終わった操作の記録とログを、失敗した分も含めて消します。保存した作品には触れません。実行中の操作は残ります。</Text>,
+    labels: { confirm: "消す", cancel: "キャンセル" },
+    confirmProps: DANGER_CONFIRM,
+    onConfirm: () => void clearHistory(),
+  });
   const runUpdateJobAction = async (action: Promise<unknown>, failureTitle: string) => {
     try {
       await action;
@@ -312,6 +324,9 @@ export default function OperationsPage() {
     ].sort((a, b) => compareActivityOrder(a.job, b.job)),
     [visibleLocal, visibleUpdates],
   );
+  // 更新確認の記録は棚から読む。読めるまでは、足りない数を件数として出さない。
+  const recordsUnknown = Boolean(updateJobs.loading || updateJobs.loadError) && !updateJobs.jobs.length;
+  const countText = (count: number) => recordsUnknown ? "—" : formatNumber(count);
   const activeCount = countActiveActivities(localJobs, updateJobs.jobs);
   const failedCount =
     localJobsForDisplay.filter((job) =>
@@ -324,14 +339,13 @@ export default function OperationsPage() {
         title="操作履歴"
         description="保存、更新、EPUB、バックアップ、検索保守の進行状況とログを一か所で確認します。"
         actions={
-          <Button
-            variant="default"
+          <DangerButton
             leftSection={<Icons.delete size={IconSize.menu} />}
             loading={clearing}
-            onClick={clearHistory}
+            onClick={confirmClearHistory}
           >
             完了履歴を消去
-          </Button>
+          </DangerButton>
         }
       />
       <RuntimeNotice />
@@ -346,7 +360,7 @@ export default function OperationsPage() {
                 実行中
               </Text>
               <Text size="xl" fw={750}>
-                {activeCount}
+                {countText(activeCount)}
               </Text>
             </Box>
           </Group>
@@ -361,7 +375,7 @@ export default function OperationsPage() {
                 記録済み
               </Text>
               <Text size="xl" fw={750}>
-                {localJobsForDisplay.length + updateJobs.jobs.length}
+                {countText(localJobsForDisplay.length + updateJobs.jobs.length)}
               </Text>
             </Box>
           </Group>
@@ -376,7 +390,7 @@ export default function OperationsPage() {
                 要確認
               </Text>
               <Text size="xl" fw={750}>
-                {failedCount}
+                {countText(failedCount)}
               </Text>
             </Box>
           </Group>
@@ -400,6 +414,8 @@ export default function OperationsPage() {
         </Text>
       </Group>
       <Stack gap="md" mt="md" className="operations-results">
+        {updateJobs.loadError ? <ErrorState error={updateJobs.loadError} retry={() => reportJobAction(updateJobs.loadJobs(), "実行記録を読み直せません")} /> : null}
+        {recordsUnknown && !updateJobs.loadError && <LoadingState label="実行記録を読み込んでいます" />}
         {visibleActivities.map((activity) => {
           if (activity.type === "local") {
             return <OperationCard key={`local-${activity.job.id}`} job={activity.job} />;
@@ -413,7 +429,7 @@ export default function OperationsPage() {
           const label =
             job.mode === "save"
               ? `${job.totals}件をライブラリに保存`
-              : `更新確認 · ${job.scope}`;
+              : updateJobSubject(job);
           const loadOlder = async () => {
             setLoadingUpdateLogs(true);
             try {
@@ -620,7 +636,7 @@ export default function OperationsPage() {
             </Card>
           );
         })}
-        {!visibleActivities.length && (
+        {!visibleActivities.length && !recordsUnknown && (
           <Card p="xl">
             <Stack align="center" gap="xs">
               <ThemeIcon size={48} variant="light" color="gray">

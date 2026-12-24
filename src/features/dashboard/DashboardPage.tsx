@@ -182,6 +182,7 @@ export default function DashboardPage() {
               </Card>
               <Card p="lg" className="dashboard-tags-card">
                 <Text fw={700} mb="sm">よく使うタグ</Text>
+                {data.topTags.length === 0 && <Text size="sm" c="dimmed">作品を保存すると、付いているタグが多い順に並びます。</Text>}
                 <div className="dashboard-tags">{data.topTags.slice(0, TOP_TAG_COUNT).map((tag) => <Badge className="dashboard-tag" key={tag.name} variant="light" color="gray" component="button" title={`${tag.name}（${formatNumber(tag.count)}件）`} onClick={() => navigate(`/library?q=${encodeURIComponent(tag.name)}`)}><span className="dashboard-tag__name">{tag.name}</span><span className="dashboard-tag__count">{formatNumber(tag.count)}</span></Badge>)}</div>
               </Card>
             </div>
