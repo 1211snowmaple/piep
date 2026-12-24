@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
+import { useSystemBars } from "./systemBars";
 import "./App.css";
 import "./App.desktop.css";
 import "./App.reader.css";
@@ -591,15 +592,8 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.piepAppearance = appearance;
     try { window.localStorage.setItem(appearanceKey, appearance); } catch { /* ストレージが使えなくても続ける。 */ }
-    const deviceTheme = window.matchMedia("(prefers-color-scheme: dark)");
-    const syncSystemBars = () => {
-      const nativeAppearance = (window as Window & { piepAndroidAppearance?: { setDark: (dark: boolean) => void } }).piepAndroidAppearance;
-      nativeAppearance?.setDark(appearance === "dark" || (appearance === "auto" && deviceTheme.matches));
-    };
-    syncSystemBars();
-    deviceTheme.addEventListener("change", syncSystemBars);
-    return () => deviceTheme.removeEventListener("change", syncSystemBars);
   }, [appearance]);
+  useSystemBars(appearance, readerOpen ? readerTheme : null);
 
   useEffect(() => {
     if (!isTauri() || !pcConnection?.paired || section !== "offline") return;
