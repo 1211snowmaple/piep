@@ -138,9 +138,7 @@ select {
      ページの下へ利用者を戻していた。覚えた位置の復元と新しいページの表示は、ここでは
      どちらも明示的に行う。 */
   overflow-anchor: none;
-  background:
-    radial-gradient(circle at 85% -10%, light-dark(rgb(13 134 244 / 7%), rgb(39 156 255 / 9%)), transparent 32rem),
-    var(--piep-bg);
+  background: var(--piep-bg);
 }
 
 /* スクロールバーはアプリ全体で一つに決める。
@@ -202,7 +200,7 @@ textarea { scrollbar-gutter: stable; }
   padding: 4px;
   place-items: center;
   border-radius: var(--mantine-radius-md);
-  transition: background-color 120ms ease, transform 120ms ease;
+  transition: background-color 120ms ease;
 }
 
 /* ロゴの組み方は shared/brand/lockup.css（PiepLockup が読み込む）。 */
@@ -225,7 +223,6 @@ textarea { scrollbar-gutter: stable; }
 .app-nav[data-railed] .app-nav__link .mantine-NavLink-section { margin: 0; }
 .app-nav[data-railed] .app-nav__link > * { margin-inline: 0; }
 .app-brand:hover { background: light-dark(#eef3f7, #1a222d); }
-.app-brand:active { transform: translateY(1px); }
 .app-brand:focus-visible {
   outline: 2px solid var(--mantine-color-piep-5);
   outline-offset: 2px;
@@ -347,14 +344,14 @@ textarea { scrollbar-gutter: stable; }
   cursor: pointer;
   background: var(--mantine-color-body);
   border: 1px solid light-dark(#e2e7ed, #252c37);
-  transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
-.stat-card:hover { border-color: color-mix(in srgb, var(--stat-accent) 36%, light-dark(#d8dfe7, #303944)); box-shadow: 0 8px 24px rgb(28 53 82 / 8%); transform: translateY(-1px); }
+.stat-card:hover { border-color: color-mix(in srgb, var(--stat-accent) 36%, light-dark(#d8dfe7, #303944)); box-shadow: 0 8px 24px rgb(28 53 82 / 8%); }
 .stat-card__value { font-variant-numeric: tabular-nums; }
 .stat-card__hint-row { position: relative; }
-.stat-card__arrow { position: absolute; right: 0; top: 50%; color: var(--stat-accent); opacity: 0; transform: translate(-4px, -50%); transition: opacity 140ms ease, transform 140ms ease; }
+.stat-card__arrow { position: absolute; right: 0; top: 50%; color: var(--stat-accent); opacity: 0; transform: translateY(-50%); transition: opacity 140ms ease; }
 .stat-card:hover .stat-card__arrow,
-.stat-card:focus-visible .stat-card__arrow { opacity: 1; transform: translate(0, -50%); }
+.stat-card:focus-visible .stat-card__arrow { opacity: 1; }
 
 .stat-card::after {
   position: absolute;
@@ -987,7 +984,7 @@ textarea { scrollbar-gutter: stable; }
 
 .work-card[data-selection-mode],
 .work-row[data-selection-mode] {
-  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 120ms ease;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 .work-card[data-selection-mode]:hover,
 .work-row[data-selection-mode]:hover {
@@ -1084,7 +1081,7 @@ textarea { scrollbar-gutter: stable; }
   color: transparent;
   background: light-dark(rgb(255 255 255 / 94%), rgb(24 31 41 / 94%));
   box-shadow: 0 6px 18px rgb(20 31 43 / 18%);
-  transition: transform 110ms ease, background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .entity-card:hover .card-select__ring,
 .work-card:hover .card-select__ring { border-color: var(--mantine-color-piep-5); color: light-dark(#b6c1cd, #55606d); }
@@ -1093,7 +1090,6 @@ textarea { scrollbar-gutter: stable; }
   border-color: var(--mantine-color-piep-6);
   color: #fff;
   background: var(--mantine-color-piep-6);
-  transform: scale(1.04);
 }
 .entity-card[data-selection-mode],
 .work-card[data-selection-mode] { cursor: pointer; }
@@ -1111,10 +1107,9 @@ textarea { scrollbar-gutter: stable; }
   color: light-dark(#3f4c59, #d7e0e8);
   background: light-dark(rgb(255 255 255 / 96%), rgb(25 32 42 / 96%));
   box-shadow: 0 4px 12px rgb(20 31 43 / 18%);
-  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, transform 100ms ease;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
-.work-row__select:hover { border-color: var(--mantine-color-piep-5); box-shadow: 0 6px 16px rgb(20 71 110 / 22%); transform: translateY(-1px); }
-.work-row__select:active { transform: translateY(0); }
+.work-row__select:hover { border-color: var(--mantine-color-piep-5); box-shadow: 0 6px 16px rgb(20 71 110 / 22%); }
 .work-row__select:focus-visible { outline: 3px solid rgb(13 134 244 / 24%); outline-offset: 2px; }
 .work-row__select[data-checked] { border-color: var(--mantine-color-piep-6); color: white; background: var(--mantine-color-piep-6); }
 .work-selection-toggle__indicator {
@@ -1345,8 +1340,7 @@ textarea { scrollbar-gutter: stable; }
 .dashboard-hero {
   overflow: hidden;
   border-color: light-dark(#cfe5f7, #284562);
-  background:
-    linear-gradient(120deg, light-dark(rgb(255 255 255 / 98%), rgb(18 25 35 / 98%)) 15%, light-dark(rgb(237 248 255 / 94%), rgb(13 39 59 / 88%)) 100%);
+  background: light-dark(#f7fbff, #121d29);
 }
 
 .dashboard-quick-save__logo {
@@ -1393,14 +1387,13 @@ textarea { scrollbar-gutter: stable; }
   padding-inline: 10px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 .dashboard-tag:hover {
   border-color: light-dark(var(--mantine-color-piep-3), var(--mantine-color-piep-8));
   background: light-dark(var(--mantine-color-piep-0), var(--mantine-color-dark-5));
   color: var(--mantine-color-piep-7);
 }
-.dashboard-tag:active { transform: translateY(1px); }
 .dashboard-tag:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .dashboard-tag .mantine-Badge-label { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 7px; }
 /* 件数より先に名前が譲る。切り詰めた名前は読めるが、切り詰めた数字は読めない。
@@ -1462,7 +1455,7 @@ textarea { scrollbar-gutter: stable; }
 .entity-card__banner { position: absolute; inset: 0; overflow: hidden; background: light-dark(#e9eef3, #1c242e); }
 .entity-card__banner > *:first-child { filter: saturate(0.92); opacity: 0.34; transform: scale(1.01); }
 .entity-card__banner > img { width: 100%; height: 100%; object-fit: cover; }
-.entity-card__wash { position: absolute; inset: 0; background: linear-gradient(90deg, light-dark(rgb(255 255 255 / 96%), rgb(17 22 30 / 96%)) 25%, light-dark(rgb(255 255 255 / 84%), rgb(17 22 30 / 84%))); }
+.entity-card__wash { position: absolute; inset: 0; background: light-dark(rgb(255 255 255 / 92%), rgb(17 22 30 / 92%)); }
 .entity-card__content { position: relative; min-height: 138px; }
 .entity-card__series-cover { display: grid; width: 72px; aspect-ratio: var(--work-cover-shape); flex: 0 0 72px; place-items: center; overflow: hidden; border: 1px solid light-dark(rgb(255 255 255 / 72%), rgb(255 255 255 / 14%)); border-radius: 7px; color: var(--mantine-color-dimmed); background: light-dark(#f5f1ec, #202832); box-shadow: 0 8px 20px rgb(28 34 43 / 16%); }
 .entity-card__series-cover img { width: 100%; height: 100%; object-fit: contain; }
@@ -1500,14 +1493,13 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(rgb(255 255 255 / 94%), rgb(22 29 38 / 94%));
   box-shadow: 0 6px 20px rgb(18 47 70 / 18%);
   backdrop-filter: blur(10px);
-  transition: bottom 160ms ease, transform 120ms ease;
+  transition: bottom 160ms ease;
 }
 
-.scroll-to-top:hover { transform: translateY(-2px); }
+.scroll-to-top:hover { box-shadow: 0 12px 28px rgb(20 40 64 / 26%); }
 
 @media (prefers-reduced-motion: reduce) {
   .scroll-to-top { transition: none; }
-  .scroll-to-top:hover { transform: none; }
 }
 
 /* ページ送りは 100 ページの一覧を動かす操作部なので、見た目の整いより押せる大きさを
@@ -1622,14 +1614,13 @@ textarea { scrollbar-gutter: stable; }
   cursor: pointer;
   border: 1px solid transparent;
   text-decoration: none;
-  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease, transform 90ms ease;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
 }
 .work-hero__tag:hover {
   border-color: light-dark(var(--mantine-color-piep-3), var(--mantine-color-piep-8));
   color: var(--mantine-color-piep-7);
   background: light-dark(var(--mantine-color-piep-0), var(--mantine-color-dark-5));
 }
-.work-hero__tag:active { transform: translateY(1px); }
 .work-hero__tag:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 
 /* 操作と同じ行の左に置く。入りきらなければ先に事実の側を折り、それでも
@@ -1670,10 +1661,10 @@ textarea { scrollbar-gutter: stable; }
   min-height: 38px;
   padding-inline: 10px;
   box-shadow: 0 1px 2px rgb(20 32 45 / 5%);
-  transition: transform 90ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .work-hero__action:hover { border-color: light-dark(#bdcddd, #465567); box-shadow: 0 5px 14px rgb(20 32 45 / 9%); }
-.work-hero__action:active { transform: translateY(1px); box-shadow: none; }
+.work-hero__action:active { box-shadow: none; }
 /* 列の中でいちばん横長にして、どこを押せば読み始められるかを探させない。 */
 .work-hero__read { min-width: 136px; }
 
@@ -1738,10 +1729,10 @@ textarea { scrollbar-gutter: stable; }
   text-decoration: none !important;
   font-family: var(--mantine-font-family);
   line-height: 1.45;
-  transition: border-color 130ms ease, box-shadow 130ms ease, transform 130ms ease;
+  transition: border-color 130ms ease, box-shadow 130ms ease;
 }
-.novel-link-card:hover { border-color: light-dark(#b9c9d8, #455363); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); transform: translateY(-1px); }
-.novel-link-card--fanbox { border-color: light-dark(#e6dca7, #554a20); background: light-dark(linear-gradient(120deg, #fff, #fffdf4), linear-gradient(120deg, #191d24, #29230f)); }
+.novel-link-card:hover { border-color: light-dark(#b9c9d8, #455363); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); }
+.novel-link-card--fanbox { border-color: light-dark(#e6dca7, #554a20); }
 /* 色は作者や保存の画面と同じ 1 つのサービス定義から取り、リンクカードとプロフィールの
    リンクの印を揃える。 */
 .link-card-brand {
@@ -1772,7 +1763,7 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: none;
   cursor: default;
 }
-.novel-link-card--plain:hover { border-color: light-dark(#dce2e8, #303944); box-shadow: none; transform: none; }
+.novel-link-card--plain:hover { border-color: light-dark(#dce2e8, #303944); box-shadow: none; }
 
 /* 取得元が新しい種類のブロックを増やしたとき。文字を持つものは本文として
    出すので、ここへ落ちるのは中身の無いブロックだけ。 */
@@ -1995,9 +1986,6 @@ textarea { scrollbar-gutter: stable; }
   border: 4px solid light-dark(#fff, #141a22);
   background: light-dark(#f3f5f7, #1d2630);
   box-shadow: 0 12px 30px rgb(20 31 44 / 18%);
-}
-.entity-hero[data-kind="series"] {
-  background: light-dark(linear-gradient(135deg, #fff 45%, #f1f7fc), linear-gradient(135deg, #141a22 45%, #14293a));
 }
 .entity-hero__series-cover {
   display: grid;
@@ -2326,7 +2314,7 @@ textarea { scrollbar-gutter: stable; }
   background: var(--mantine-color-body);
   color: inherit;
   text-align: left;
-  transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 .reader-neighbor:hover { border-color: var(--mantine-color-piep-4); box-shadow: 0 6px 18px light-dark(rgb(30 42 55 / 8%), rgb(0 0 0 / 28%)); }
 .reader-neighbor:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
@@ -2720,9 +2708,7 @@ textarea { scrollbar-gutter: stable; }
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background:
-    radial-gradient(circle at 50% 38%, light-dark(rgb(13 134 244 / 10%), rgb(39 156 255 / 10%)), transparent 22rem),
-    light-dark(#f4f6f8, #0d1117);
+  background: light-dark(#f4f6f8, #0d1117);
 }
 
 /* 棚の件数は行の末尾に置き、ラベルを押し出さないよう、控えめにして数字の桁を揃える。 */
@@ -2844,7 +2830,6 @@ textarea { scrollbar-gutter: stable; }
   position: sticky;
   top: 18px;
   border-color: light-dark(#cfe1f0, #2c4660);
-  background: light-dark(linear-gradient(145deg, #fff, #f2f9ff), linear-gradient(145deg, #151b23, #102235));
 }
 /* --- テンプレートスタジオ --- */
 

@@ -38,7 +38,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
 .section-heading h2 { font-size: 17px; margin: 0; }
 .inline-alert { margin: 0 0 20px; padding: 13px 16px; border: 1px solid #f0b9b6; border-radius: 10px; background: #fff3f2; color: #a42e2a; font-size: var(--fs-control); line-height: 1.6; }
 .work-list { display: grid; gap: 11px; }
-.work-cover { flex: none; width: 57px; height: 76px; border-radius: 7px; background: linear-gradient(155deg, #dcecf8, #c3dded); color: #4584ac; display: grid; place-items: center; font-family: Georgia, serif; font-size: 27px; font-weight: 700; }
+.work-cover { flex: none; width: 57px; height: 76px; border-radius: 7px; background: #d2e5f3; color: #4584ac; display: grid; place-items: center; font-family: Georgia, serif; font-size: 27px; font-weight: 700; }
 .load-more { text-align: center; margin: 22px 0; }
 
 .empty-card { text-align: center; padding: 43px 24px; }
