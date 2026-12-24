@@ -156,6 +156,9 @@
 .reader-next-text em { font-size: 12px; font-style: normal; font-weight: 650; }
 /* この大きさでは、表紙のない作品の印の下に題が入りきらない。題は横に出ている。 */
 .reader-candidate .cover-caption, .reader-neighbor .cover-caption { display: none; }
+.reader-candidate .work-cover, .reader-neighbor .work-cover { border-color: var(--reader-line); }
+.reader-candidate .work-cover[data-image], .reader-neighbor .work-cover[data-image] { background: transparent; }
+.reader-candidate .work-cover-image, .reader-neighbor .work-cover-image { background: transparent; }
 
 @keyframes reader-enter-next { from { opacity: .35; transform: translateX(26px); } }
 @keyframes reader-enter-prev { from { opacity: .35; transform: translateX(-26px); } }
