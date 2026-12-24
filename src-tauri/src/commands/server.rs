@@ -73,6 +73,12 @@ pub async fn server_set_remote_updates(
     controller(&app)?.set_remote_updates(enabled, &time).await
 }
 
+/// 配信中のライブラリのバックアップを、サーバーに今すぐ作ってもらう。
+#[tauri::command]
+pub async fn server_back_up_remote(app: tauri::AppHandle) -> Result<(), String> {
+    controller(&app)?.back_up_remote().await
+}
+
 /// 単独サーバーに登録されている端末の一覧を返す。
 #[tauri::command]
 pub async fn server_list_remote_devices(
