@@ -102,10 +102,10 @@ fn short_url_digest(url: &str) -> String {
         .collect()
 }
 
-/// Authentication is supplied manually rather than through a cookie jar, so
-/// it must never follow an arbitrary asset URL from post JSON. Keep this list
-/// exact: creator subdomains and lookalike suffixes are not authentication
-/// endpoints and do not need the account session.
+/// 認証は Cookie の保管庫ではなく手で付けるので、投稿の JSON にある任意の
+/// 資産の URL には付けてはいけない。この一覧は完全一致に保つ。作者の
+/// サブドメインや末尾が似た名前は認証の口ではなく、アカウントのセッションは
+/// 要らない。
 fn may_send_fanbox_cookie(url: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
@@ -210,8 +210,8 @@ struct PendingAssetFile {
 
 impl Drop for PendingAssetFile {
     fn drop(&mut self) {
-        // Close the handle before removal so cancellation and panic cleanup also
-        // works on Windows, where an open file cannot normally be deleted.
+        // 消す前にハンドルを閉じる。開いたファイルは普通は消せない Windows でも、
+        // 中止や panic の後始末が効くようにするため。
         self.file.take();
         if !self.published {
             let _ = std::fs::remove_file(&self.path);
@@ -246,8 +246,8 @@ async fn create_unique_part_file(destination: &Path) -> Result<PendingAssetFile,
     Err("Failed to allocate a unique asset part file".to_string())
 }
 
-/// Streams a response into a unique file beside the destination and publishes
-/// it with one rename only after size and format validation succeeds.
+/// 応答を行き先の隣の一意なファイルへ流し込み、大きさと形式の検査が
+/// 通ってから、1回の rename で公開する。
 pub(crate) async fn save_response_atomically(
     mut response: reqwest::Response,
     destination: &Path,
@@ -328,7 +328,7 @@ pub(crate) async fn save_response_atomically(
                     if asset_file_is_valid(destination, destination, max_bytes, require_image)
                         .await =>
                 {
-                    // Another concurrent download published a complete copy first.
+                    // 並行する別のダウンロードが、完全な写しを先に公開した。
                     let _ = fs::remove_file(&part_path).await;
                     pending.published = true;
                     Ok(validated_bytes)

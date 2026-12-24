@@ -19,9 +19,8 @@ use std::path::Path;
 use zip::write::SimpleFileOptions;
 use zip::CompressionMethod;
 
-// Images are still owned while references and the OPF are assembled. Keep a
-// strict upper bound so an EPUB with thousands of assets cannot exhaust the
-// process before the bytes are streamed into the ZIP.
+// 参照と OPF を組み立てる間も画像はメモリに持つ。何千もの資産を持つ EPUB が、
+// ZIP へ流し込む前にプロセスを使い果たさないよう、厳しい上限を置く。
 const MAX_SOURCE_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_TOTAL_PACKAGED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
@@ -385,10 +384,9 @@ impl EpubBuilder {
                 .and_then(|value| value.to_str())
                 .unwrap_or("image");
 
-            // A merged collection can contain files with the same original
-            // stem (for example every FANBOX post may have `image-0`).  The
-            // manifest image id is namespaced by the collection merger and is
-            // therefore the authoritative packaged name.
+            // まとめたコレクションには、元の stem が同じファイルがあり得る（例えば
+            // FANBOX のどの投稿にも `image-0` がある）。manifest の画像 ID はコレクションの
+            // まとめ役が名前空間を付けているので、梱包する名前はこれを正とする。
             let base = if is_cover { "cover" } else { image.id.as_str() };
             let filename = unique_name(base, extension, &mut used_names);
             let id = unique_id(
@@ -751,7 +749,7 @@ fn image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         .ok()
 }
 
-/// Decode-free dimension check used before allocating pixels for compression.
+/// 圧縮のためのピクセルを確保する前に使う、復号しない寸法の確認。
 fn image_dimensions_from_path(path: &Path) -> Option<(u32, u32)> {
     image::ImageReader::open(path)
         .ok()?

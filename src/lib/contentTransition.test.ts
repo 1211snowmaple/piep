@@ -7,11 +7,10 @@ interface FakeTransition {
 }
 
 /**
- * jsdom has no view transitions. Stand in for one so the naming can be observed.
+ * jsdom には view transition がないので、名前付けを観察できる代役を置く。
  *
- * `stall` is the window that has stopped painting: a real transition needs
- * frames to reach its update callback, and one that never paints never gets
- * there on its own.
+ * `stall` は描画が止まったウィンドウ。本物の transition は update callback に達するのに
+ * フレームが必要で、一度も描かないウィンドウは自力でそこに着かない。
  */
 function installViewTransitions(options: { stall?: boolean } = {}) {
   const transitions: FakeTransition[] = [];
@@ -24,11 +23,11 @@ function installViewTransitions(options: { stall?: boolean } = {}) {
     transitions.push(entry);
     return {
       ready: Promise.resolve(),
-      // The browser runs the callback a frame later, once the old frame is captured.
+      // ブラウザーは古いフレームを取り込んだ後、1 フレーム遅れて callback を走らせる。
       updateCallbackDone: options.stall ? new Promise<void>(() => undefined) : Promise.resolve().then(run),
       finished,
-      // Skipping a transition still runs its callback, so the change it carries
-      // is not lost along with the animation.
+      // transition を飛ばしても callback は走るので、それが運ぶ変化はアニメーションと
+      // 一緒に失われない。
       skipTransition: () => { entry.skipped += 1; void run(); },
     };
   };
@@ -36,7 +35,7 @@ function installViewTransitions(options: { stall?: boolean } = {}) {
   return transitions;
 }
 
-/** Let the update callback and both of its awaits settle. */
+/** update callback と、その 2 つの await を終わらせる。 */
 const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 function region(className = "region") {
@@ -95,8 +94,8 @@ describe("content transitions", () => {
     expect(document.documentElement.dataset.contentTransition).toBe("");
 
     await settle();
-    // Two elements may never hold one name at the same time, or the browser
-    // drops the whole transition.
+    // 2 つの要素が同時に同じ名前を持ってはならない。持つとブラウザーが transition
+    // 全体を捨てる。
     expect(before.style.viewTransitionName).toBe("");
     expect(after.style.viewTransitionName).toBe("piep-content");
 
@@ -109,8 +108,8 @@ describe("content transitions", () => {
   it("names the region and nothing inside it", () => {
     installViewTransitions();
     const content = region();
-    // Naming the cards too paired unrelated works and left the finished screen
-    // creeping the last few pixels after the text had settled.
+    // カードにも名前を付けると、無関係な作品どうしが対になり、文字が落ち着いた後も
+    // 完成した画面が数 px じわじわ動いた。
     const cards = Array.from({ length: 3 }, () => {
       const element = document.createElement("div");
       element.className = "work-card";
@@ -138,7 +137,7 @@ describe("content transitions", () => {
     expect(content.style.viewTransitionName).toBe("");
     expect(document.documentElement.dataset.contentTransition).toBeUndefined();
 
-    // The rest of the cancelled callback must not name anything again.
+    // 取り消した callback の残りは、もう何にも名前を付けてはならない。
     await settle();
     expect(content.style.viewTransitionName).toBe("");
   });

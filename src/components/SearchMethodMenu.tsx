@@ -3,7 +3,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { searchModes } from "@/lib/searchPreferences";
 import type { LibrarySearchMode } from "@/types/library";
 
-/** The method belongs to the search field, including inside a dialog. */
+/** 検索の方式は検索欄の一部。ダイアログの中でも同じ。 */
 export function SearchMethodMenu({ value, onChange, includeHistory, onHistoryChange }: {
   value: LibrarySearchMode;
   onChange: (value: LibrarySearchMode) => void;

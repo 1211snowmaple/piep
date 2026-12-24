@@ -1833,10 +1833,10 @@ impl AppPixivAPI {
     }
 }
 
-/// Non-structured API calls (port of `AppPixivAPI` methods).
+/// 構造化しない API 呼び出し（`AppPixivAPI` のメソッドの移植）。
 impl AppPixivAPI {
-    // ---------- Illust (manual: URL by with_auth) ----------
-    /// Recommended illusts. Port of `illust_recommended`. Python defaults: content_type="illust", include_ranking_label=True, filter="for_ios".
+    // ---------- Illust（手書き: URL は with_auth） ----------
+    /// おすすめのイラスト。`illust_recommended` の移植。Python の既定値は content_type="illust"、include_ranking_label=True、filter="for_ios"。
     ///
     pub async fn illust_recommended(
         &self,
@@ -1892,7 +1892,7 @@ impl AppPixivAPI {
         parse_response_into(r).await
     }
 
-    /// Novel via webview, raw HTML. Port of `webview_novel(raw=True)`.
+    /// webview 経由の小説の生の HTML。`webview_novel(raw=True)` の移植。
     ///
     pub async fn webview_novel_raw(
         &self,
@@ -1930,7 +1930,7 @@ impl AppPixivAPI {
         }
     }
 
-    /// Novel via webview. Port of `webview_novel(raw=False)`.
+    /// webview 経由の小説。`webview_novel(raw=False)` の移植。
     ///
     pub async fn webview_novel(
         &self,
@@ -1956,7 +1956,7 @@ impl AppPixivAPI {
         }
     }
 
-    /// Showcase article detail (no login required). Port of `showcase_article`. Manual: custom headers / host.
+    /// ショーケースの記事の詳細（ログイン不要）。`showcase_article` の移植。ヘッダーとホストが独自なので手書き。
     ///
     pub async fn showcase_article(&self, showcase_id: u64) -> Result<ParsedJson, PixivError> {
         let url = "https://www.pixiv.net/ajax/showcase/article";
@@ -2011,9 +2011,9 @@ fn allowed_next_url(raw: &str, api_base: &str) -> Result<(), PixivError> {
     }
 }
 
-/// Paged API calls (NOT port of `AppPixivAPI` methods).
+/// ページ送りの API 呼び出し（`AppPixivAPI` のメソッドの移植ではない）。
 impl AppPixivAPI {
-    /// Fetch the next page of results from a paged API response. The URL is typically from `next_url` in the previous response.
+    /// ページ送りの応答の次のページを取る。URL はふつう、前の応答の `next_url`。
     ///
     pub async fn visit_next_url<T: DeserializeOwned>(
         &self,

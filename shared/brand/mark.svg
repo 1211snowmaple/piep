@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The piep book on its own, cropped to the artwork.
-  icon.svg is the tiled app icon; this is the mark used inside the interface.
+  piep の本の図だけを、絵柄に合わせて切り抜いたもの。
+  icon.svg はタイルに載せたアプリのアイコンで、こちらは画面の中で使う図。
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="33 98.5 434 273" role="img" aria-label="piep">
   <title>piep</title>

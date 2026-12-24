@@ -2,27 +2,26 @@ import { Box, Group, Progress, Text, Tooltip } from "@mantine/core";
 import { formatDuration, formatNumber, formatRate } from "@/lib/format";
 
 interface JobProgressProps {
-  /** Short description of the step running right now. */
+  /** いま動いている段階の短い説明。 */
   phase: string;
   processed?: number | null;
   total?: number | null;
-  /** Items per second, when the job can measure it. */
+  /** 1 秒あたりの件数。処理が測れる場合。 */
   rate?: number | null;
   etaSeconds?: number | null;
   elapsedSeconds?: number | null;
   unit?: string;
   color?: string;
-  /** Extra line under the bar, e.g. a count of items that could not be handled. */
+  /** バーの下の追加の行。扱えなかった件数など。 */
   note?: string | null;
   active?: boolean;
 }
 
 /**
- * The single progress readout for every long operation in the app.
+ * アプリの長い処理すべてで使う、唯一の進み具合の表示。
  *
- * A job that cannot say how much is left still says what it is doing and how
- * long it has been doing it: an indeterminate bar on its own is the thing that
- * makes people wonder whether the app has stopped responding.
+ * 残り量が分からない処理でも、何をしていて、どれくらい続けているかは示す。
+ * 不定のバーだけでは、アプリが応答しなくなったのかと思わせる。
  */
 export function JobProgress({
   phase,

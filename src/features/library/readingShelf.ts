@@ -90,7 +90,7 @@ function isPartRead(position: ReadingPosition | null): boolean {
 }
 
 function announcePositionChange(): void {
-  try { window.dispatchEvent(new Event(POSITION_CHANGE_EVENT)); } catch { /* No browser event target. */ }
+  try { window.dispatchEvent(new Event(POSITION_CHANGE_EVENT)); } catch { /* ブラウザーのイベントの送り先がない。 */ }
 }
 
 export function readReadingPosition(workId: ReadingWorkKey, version: number | null): ReadingPosition | null {
@@ -103,7 +103,7 @@ export function readReadingPosition(workId: ReadingWorkKey, version: number | nu
   }
 }
 
-/** Writes the single schema consumed by both the reader and the shelf. */
+/** 読書画面と棚の両方が読む、唯一の形式を書く。 */
 export function writeReadingPosition(workId: ReadingWorkKey, version: number | null, position: ReadingPosition): void {
   if (!validKey(workId)) return;
   const normalized = normalizePosition(position.page, position.top, position.anchor, position.mode, Date.now());
@@ -115,11 +115,11 @@ export function writeReadingPosition(workId: ReadingWorkKey, version: number | n
     store.setItem(key, JSON.stringify(normalized));
     if (wasPartRead !== isPartRead(normalized)) announcePositionChange();
   } catch {
-    // Reading must remain usable when storage is blocked or full.
+    // ストレージが塞がれたり満杯でも、読むことは続けられる必要がある。
   }
 }
 
-/** Notifies the persistent sidebar when a work enters or leaves the shelf. */
+/** 作品が棚に入る・出るときに、常駐するサイドバーへ知らせる。 */
 export function subscribeReadingPositions(listener: () => void): () => void {
   if (typeof window === "undefined") return () => undefined;
   window.addEventListener(POSITION_CHANGE_EVENT, listener);

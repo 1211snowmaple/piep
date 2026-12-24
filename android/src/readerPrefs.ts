@@ -83,5 +83,5 @@ export function loadReaderBehavior(): ReaderBehavior {
 }
 
 export function saveReaderBehavior(behavior: ReaderBehavior): void {
-  try { window.localStorage.setItem(behaviorKey, JSON.stringify(behavior)); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(behaviorKey, JSON.stringify(behavior)); } catch { /* ストレージが使えなくても続ける。 */ }
 }

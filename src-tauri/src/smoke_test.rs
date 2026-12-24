@@ -1,5 +1,5 @@
-//! Give native smoke tests their own Tauri paths, including Store and WebView2.
-//! Windows Known Folders do not follow APPDATA/LOCALAPPDATA environment changes.
+//! 実窓の試験には、Store と WebView2 も含めた専用の Tauri のパスを与える。
+//! Windows の Known Folders は APPDATA/LOCALAPPDATA の環境変数の変更に従わない。
 
 pub const RUN_ID_ENV: &str = "PIEP_SMOKE_TEST_ID";
 

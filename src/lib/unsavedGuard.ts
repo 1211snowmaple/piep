@@ -17,8 +17,8 @@ const ALL_SCOPES: readonly UnsavedGuardScope[] = ["close", "navigate"];
 const guards = new Map<Guard, readonly UnsavedGuardScope[]>();
 
 /**
- * Registers a check for work that would be lost now.
- * Returns the unregister function.
+ * いま失われる作業があるかの確認を登録する。
+ * 登録を解除する関数を返す。
  */
 export function registerUnsavedGuard(guard: Guard, scopes: readonly UnsavedGuardScope[] = ALL_SCOPES): () => void {
   guards.set(guard, scopes);
@@ -31,19 +31,18 @@ export function hasUnsavedWork(scope: UnsavedGuardScope = "close"): boolean {
     try {
       if (guard()) return true;
     } catch {
-      /* A broken guard must not be able to block the window from closing. */
+      /* 壊れた guard のせいでウィンドウが閉じられなくなってはならない。 */
     }
   }
   return false;
 }
 
 /**
- * `beforeunload` is a browser-only contract: closing the Tauri window never
- * fires it, so unsaved edits vanished without a prompt. This hooks the native
- * close request instead.
+ * `beforeunload` はブラウザーだけの約束事。Tauri のウィンドウを閉じても起きないので、
+ * 未保存の編集が確認もなく消えていた。これはネイティブの閉じる要求に取り付ける。
  *
- * Every failure path lets the window close. Trapping the user in an app they
- * cannot quit would be far worse than losing a draft.
+ * どの失敗の経路でも、ウィンドウは閉じられる。終了できないアプリに利用者を閉じ込めるのは、
+ * 下書きを失うよりずっと悪い。
  */
 export async function installCloseGuard(confirmDiscard: () => Promise<boolean>) {
   if (!isTauriRuntime()) return () => undefined;
@@ -71,8 +70,8 @@ export async function installCloseGuard(confirmDiscard: () => Promise<boolean>) 
       try {
         await appWindow.destroy();
       } catch {
-        // `closing` lets the fallback close request through without disabling
-        // navigation guards if the native window cannot be closed at all.
+        // `closing` は、ネイティブのウィンドウがどうしても閉じられないときに移動の guard を
+        // 無効にせず、代わりの閉じる要求を通すためのもの。
         await appWindow.close().catch(() => { closing = false; });
       } finally {
         confirmationPending = false;

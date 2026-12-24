@@ -173,16 +173,16 @@ pub struct ImageCompressOptions {
     pub max_height: Option<u32>,
     pub output_format: Option<String>,
 
-    // --- JPEG (zenjpeg) options ---
+    // --- JPEG (zenjpeg) の設定 ---
     pub jpeg_quality: u8,
     pub jpeg_progressive: bool,
     pub jpeg_chroma_subsampling: String, // "4:2:0" | "4:2:2" | "4:4:4"
-    pub jpeg_auto_optimize: bool,        // trellis quantization
-    pub jpeg_deringing: bool,            // overshoot deringing
+    pub jpeg_auto_optimize: bool,        // trellis 量子化
+    pub jpeg_deringing: bool,            // オーバーシュートのリンギング除去
     pub jpeg_separate_chroma_tables: bool,
-    pub jpeg_sharp_yuv: bool, // SharpYUV chroma downsampling
+    pub jpeg_sharp_yuv: bool, // SharpYUV の色差の間引き
 
-    // --- PNG (oxipng) options ---
+    // --- PNG (oxipng) の設定 ---
     pub png_compression: Option<String>,
     pub png_interlace: bool,
     pub png_strip: bool,
@@ -196,7 +196,7 @@ pub struct ImageCompressOptions {
     pub png_force: bool,
     pub png_fix_errors: bool,
 
-    // --- WebP options ---
+    // --- WebP の設定 ---
     pub webp_quality: u8,
     pub webp_lossless: bool,
     pub webp_method: i32,           // 0 to 6

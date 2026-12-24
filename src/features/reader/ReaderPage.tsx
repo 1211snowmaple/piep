@@ -58,10 +58,9 @@ interface ReadingContextRow {
   label: string;
   detail: string;
   collectionId?: string;
-  /** Ordered collections and official series have a real reading order, so the
-   *  neighbours can be called 前 / 次. An unordered collection only has a
-   *  display arrangement: calling its neighbours 続き would invent a sequence
-   *  the reader never asked for. */
+  /** 順序のあるコレクションと公式のシリーズには本当の読む順があるので、隣を 前 / 次 と
+   *  呼べる。順のないコレクションには表示上の並びしかなく、隣を続きと呼ぶと、
+   *  利用者が頼んでいない順序を作り出すことになる。 */
   sequential: boolean;
   previous: NeighborRef | null;
   next: NeighborRef | null;
@@ -103,13 +102,12 @@ function shelfReadingContexts(rows: ShelfNeighbors[], currentId: string, authorN
   return { contexts, neighbors };
 }
 
-/** One continuation route offered at the end of a work.
+/** 作品の終わりに示す、次への道の 1 つ。
  *
- *  An ordered collection or an official series really does have a next
- *  instalment, so it gets 前の作品 / 次の作品. Anything without a reading order
- *  — an unordered collection, an author's posting history — offers the same
- *  neighbours but never calls them the continuation, because presenting a
- *  themed set as a serial is exactly the misreading the arrangement invites. */
+ * 順序のあるコレクションや公式のシリーズには本当に次の回があるので、前の作品 / 次の作品を
+ * 出す。読む順のないもの (順のないコレクション、作者の投稿履歴) は同じ隣を出すが、
+ * 続きとは呼ばない。テーマでまとめたものを連載のように見せるのは、この配置が招きやすい
+ * 誤読そのもの。 */
 function ReadingContextCard({ context, neighbors, onOpen }: {
   context: ReadingContextRow;
   /** 隣の作品の詳しい情報。届くまでは題だけで描く。 */
@@ -170,9 +168,8 @@ function BookmarkControls({ bookmarks, addDisabled, onAdd, onOpen, onRemove }: {
       <Popover opened={opened} onChange={setOpened} position="bottom-end" withArrow shadow="md" width={280}>
         <Popover.Target>
           <Tooltip label="しおり一覧">
-            {/* A plain icon button like its neighbour, with the count drawn by
-                us: Mantine's Indicator both clipped the number and shifted the
-                glyph out of line with the rest of the bar. */}
+            {/* 隣と同じ素のアイコンボタンにし、件数は自分で描く。Mantine の Indicator は数字を切り、
+                図もバーのほかの部分からずれた。 */}
             <ActionIcon className="reader-bookmark" variant="subtle" color="gray" aria-label={`しおり一覧（${bookmarks.length}件）`} onClick={() => setOpened((value) => !value)}>
               <Icons.savedSearch size={IconSize.nav} />
               {bookmarks.length > 0 && <span className="reader-bookmark__count">{bookmarks.length}</span>}
@@ -1026,8 +1023,7 @@ function Reader({ source }: { source: ReaderSource }) {
           <Group wrap="nowrap" miw={0}>
             <Tooltip label="作品詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品詳細へ戻る" onClick={() => returnTo(`/works/${work.id}`)}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
             <Divider orientation="vertical" h={24} />
-            {/* Title only: the provider and author already head the document
-                itself, and repeating them here just crowded the bar. */}
+            {/* タイトルだけにする。取得元と作者は文書の先頭にあり、ここで繰り返すとバーが混むだけ。 */}
             <Text size="sm" fw={700} className="line-clamp-1">{work.title}</Text>
             <Text component="span" ref={progressTextRef} size="xs" c="dimmed" className="reader-progress-text" aria-live="off" />
           </Group>
@@ -1100,8 +1096,7 @@ function Reader({ source }: { source: ReaderSource }) {
           >
             {!contentReady ? <LoadingState label="読書位置のページを読み込んでいます" /> : <>
               {sourcePage === 1 && <Box className="reader-title-page">
-              {/* Source on the left, the source page on the right, all on one
-                  line above the title. */}
+              {/* タイトルの上の 1 行に、左に取得元の印、右に元のページ。 */}
               <Group justify="space-between" align="center" gap="sm" wrap="nowrap" className="reader-title-page__head">
                 <ProviderMark provider={work.source} />
                 <Group gap={2} wrap="nowrap">

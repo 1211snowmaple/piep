@@ -55,7 +55,7 @@ pub struct SearchHighlightSegment {
     pub matched: bool,
 }
 
-/// Input shape for saving editor blocks from the frontend.
+/// 画面から編集のブロックを保存する時の入力の形。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkBlockInput {
@@ -93,16 +93,15 @@ pub struct EditedSourceForm {
     pub added_images: Vec<AssetEntry>,
 }
 
-/// Runtime measurements used by the large-library diagnostics screen.  The
-/// benchmark values are measured on demand against the user's real database;
-/// they are not synthetic estimates.
+/// 大きいライブラリの診断の画面が使う実測値。計測の値は利用者の本物の
+/// データベースで求められた時に測るもので、作り物の推定ではない。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryFileIssue {
-    /// Stable machine-readable value: missing, unsafe, unreadable, empty,
-    /// size_mismatch, or transient.
+    /// 機械が読む安定した値: missing、unsafe、unreadable、empty、
+    /// size_mismatch、transient のいずれか。
     pub issue_type: String,
-    /// work_json, work_asset, profile, entity_json, or transient.
+    /// work_json、work_asset、profile、entity_json、transient のいずれか。
     pub category: String,
     pub path: String,
     pub label: Option<String>,
@@ -333,19 +332,18 @@ pub struct AcceptCollectionSuggestionInput {
     pub member_keys: Option<Vec<WorkKey>>,
 }
 
-/// The counts the library sidebar shows next to each shelf.
+/// ライブラリの横の欄で、各棚の隣に出す件数。
 ///
-/// Kept separate from the dashboard summary, which also computes tag, author
-/// and trend data: the sidebar is on screen the whole time and must not pay for
-/// any of that.
+/// タグ・作者・推移も計算するダッシュボードの集計とは分けている。横の欄は
+/// 常に画面にあるので、そのどれの費用も払わせられない。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryShelfCounts {
     pub total: i64,
     pub favorite: i64,
     pub watched: i64,
-    /// How many of the supplied works still exist. Reading positions are kept
-    /// per device and outlive the works they point at.
+    /// 渡した作品のうち、まだあるものの数。読書位置は端末ごとに持ち、指す作品
+    /// より長く残る。
     pub reading: i64,
     /// 取り込んでいない改稿がある作品の数。
     pub revised: i64,
@@ -645,7 +643,7 @@ pub struct UpdateJobItemState {
     pub source_id: Option<String>,
     pub status: String,
     pub error: Option<String>,
-    /// Present for explicit item lists; progress deltas stay small.
+    /// 項目を明示して並べる時にある。進捗の差分は小さく保つ。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -654,11 +652,11 @@ pub struct UpdateJobItemState {
     pub work_id: Option<crate::library::LibraryId>,
 }
 
-/// A small progress notification for a running update/save job.
+/// 実行中の更新・保存のジョブの、小さい進捗の知らせ。
 ///
-/// Full snapshots carry candidate and log pages and are intentionally kept for
-/// explicit screen loads. Per-item worker events use this delta so an 800-item
-/// save does not serialize the same hundreds of rows after every item.
+/// 全体の状態は候補とログのページを持ち、画面が明示して読む時のために残して
+/// いる。worker の項目ごとのイベントはこの差分を使うので、800件の保存でも
+/// 項目のたびに同じ何百行も直列化しない。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateJobProgressDelta {
@@ -696,8 +694,8 @@ pub struct UpdateCandidateRow {
     pub updated_at: String,
 }
 
-/// Display metadata comes from the saved row or the already recorded provider
-/// payload. Listing candidates must not open thousands of saved JSON files.
+/// 表示の情報は、保存した行か、記録済みの取得元の payload から取る。候補の
+/// 一覧で、保存した JSON を何千も開いてはいけない。
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateWorkMetadata {

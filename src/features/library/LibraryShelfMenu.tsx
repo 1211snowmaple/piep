@@ -4,7 +4,7 @@ import { LIBRARY_SHELVES } from "@/app/libraryShelves";
 import { useAppNavigate } from "@/app/router";
 import { Icons, IconSize } from "@/lib/icons";
 
-/** Hidden sidebar shortcuts remain reachable without changing the setting. */
+/** サイドバーで隠した項目へも、設定を変えずに行けるようにする。 */
 export function LibraryShelfMenu() {
   const [visible] = useLibrarySidebarVisibility();
   const navigate = useAppNavigate();

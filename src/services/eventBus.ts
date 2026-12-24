@@ -6,12 +6,11 @@ export function onTauriEvent<T>(event: string, handler: EventCallback<T>): Promi
 }
 
 /**
- * Installs an async Tauri listener while exposing a synchronous React cleanup.
+ * 非同期の Tauri の listener を取り付けつつ、React 向けに同期の後始末を返す。
  *
- * Tauri resolves `listen` asynchronously. A component can unmount before that
- * happens; assigning the resolved unlisten function to a local variable then
- * leaks the native listener forever. This wrapper immediately records the
- * disposal request and invokes a late unlisten as soon as it arrives.
+ * Tauri の `listen` は非同期に解決する。解決の前に部品が unmount されることがあり、
+ * 解決した解除関数をその後でローカル変数に入れると、ネイティブの listener が永久に漏れる。
+ * この wrapper は破棄の要求をすぐに記録し、遅れて届いた解除関数をその場で呼ぶ。
  */
 export function subscribeTauriEvent<T>(event: string, handler: EventCallback<T>): UnlistenFn {
   let disposed = false;

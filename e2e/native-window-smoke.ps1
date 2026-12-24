@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory = $true)][string]$Executable,
   [string]$ArtifactDirectory = "test-results/native"
 )
@@ -12,12 +12,12 @@ if (-not $resolvedExecutable.StartsWith($resolvedWorkspace + [System.IO.Path]::D
 
 New-Item -ItemType Directory -Force -Path $ArtifactDirectory | Out-Null
 $resolvedArtifacts = (Resolve-Path -LiteralPath $ArtifactDirectory).Path
-# A smoke test must never open or migrate the developer/runner's real library.
-# Windows Known Folders ignore APPDATA/LOCALAPPDATA overrides. The app changes
-# its Tauri identifier before initializing plugins, the library, or WebView2.
+# 実窓の試験は、開発者や実行役の本物のライブラリを開いたり移行したりしてはいけない。
+# Windows の Known Folders は APPDATA/LOCALAPPDATA の上書きを無視する。アプリは
+# プラグイン・ライブラリ・WebView2 を初期化する前に Tauri の identifier を変える。
 $previousRunId = $env:PIEP_SMOKE_TEST_ID
 $env:PIEP_SMOKE_TEST_ID = [guid]::NewGuid().ToString('N')
-# The shelf's own override would send the run to whatever library it names.
+# 棚の置き場の上書きが残っていると、その指す先のライブラリで走ってしまう。
 $previousLibraryDir = $env:PIEP_SHELF_DIR
 $env:PIEP_SHELF_DIR = $null
 $identifier = "io.github.u1211snowmaple.piep.smoke.$($env:PIEP_SMOKE_TEST_ID)"
@@ -25,7 +25,7 @@ $appDataRoot = [System.IO.Path]::GetFullPath([Environment]::GetFolderPath('Appli
 $localAppDataRoot = [System.IO.Path]::GetFullPath([Environment]::GetFolderPath('LocalApplicationData'))
 $appData = [System.IO.Path]::GetFullPath((Join-Path $appDataRoot $identifier))
 $localAppData = [System.IO.Path]::GetFullPath((Join-Path $localAppDataRoot $identifier))
-# These exact, newly named children are the only directories the cleanup may remove.
+# 後始末で消してよいのは、新しい名前を付けたこの直下の2つのディレクトリだけ。
 if (-not [System.IO.Path]::GetDirectoryName($appData).Equals($appDataRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
     -not [System.IO.Path]::GetDirectoryName($localAppData).Equals($localAppDataRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
     -not [System.IO.Path]::GetFileName($appData).Equals($identifier, [System.StringComparison]::OrdinalIgnoreCase) -or
@@ -69,8 +69,8 @@ public static class PiepNativeWindow {
   if ($process.MainWindowHandle -eq 0) { throw "piep did not create a main window" }
   if ($width -lt 900 -or $height -lt 600) { throw "Initial window is smaller than 900x600: ${width}x${height}" }
 
-  # Do not send global keystrokes: focus can belong to the user's normal app.
-  # A fresh shelf writes its manifest when it is created on the way up.
+  # 全体へのキー送信はしない。focus が利用者の普段のアプリにあるかもしれない。
+  # 新しい棚は、起動の途中で作られる時に manifest を書く。
   $manifest = Join-Path (Join-Path $appData 'library') 'library.json'
   while (-not (Test-Path -LiteralPath $manifest)) {
     if ($process.HasExited -or [DateTime]::UtcNow -gt $deadline) {
@@ -95,19 +95,18 @@ public static class PiepNativeWindow {
 }
 finally {
   if ($null -ne $process -and -not $process.HasExited) { Stop-Process -Id $process.Id -Force }
-  # The library must be released before its files can be removed.
+  # ファイルを消すには、先にライブラリが放されていないといけない。
   if ($null -ne $process) { [void]$process.WaitForExit(10000) }
-  # Keep the log: the run's own directories are about to go, and a failure here
-  # is usually explained by what the app wrote on the way up.
+  # ログは残す。この回のディレクトリはこれから消すが、ここでの失敗は、
+  # 起動の途中にアプリが書いた内容で分かることが多い。
   $log = Join-Path $appData "logs"
   if (Test-Path -LiteralPath $log) {
     Copy-Item -LiteralPath $log -Destination (Join-Path $ArtifactDirectory "logs") -Recurse -Force -ErrorAction SilentlyContinue
   }
-  # Each run invents a fresh identifier, so these directories belong to this run
-  # alone. Leaving them behind puts a throwaway library beside the real one in
-  # the developer's AppData, once per run.
-  # WebView2 keeps its own processes a moment longer than the host, and holds
-  # EBWebView open while they go. Retry rather than leave the directory behind.
+  # 回ごとに新しい identifier を作るので、これらのディレクトリはこの回だけのもの。
+  # 残すと、開発者の AppData の本物の隣に使い捨てのライブラリが毎回増える。
+  # WebView2 は自分のプロセスを本体より少し長く残し、その間 EBWebView を
+  # 開いたままにする。残さず、やり直して消す。
   foreach ($directory in @($appData, $localAppData)) {
     for ($attempt = 0; $attempt -lt 20 -and $directory -and (Test-Path -LiteralPath $directory); $attempt++) {
       Remove-Item -LiteralPath $directory -Recurse -Force -ErrorAction SilentlyContinue

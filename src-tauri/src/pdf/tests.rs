@@ -173,8 +173,8 @@ fn extraction_bounds_page_count_and_expanded_text() {
     let pages = pdf.reserve();
     let page = pdf.reserve();
     let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
-    // Pdfium caps a single text object's character count at 32,767. Separate
-    // objects exercise the page budget rather than that unrelated parser cap.
+    // Pdfium は1つのテキストオブジェクトの文字数を 32,767 までにする。その
+    // 無関係な解析器の上限ではなくページの予算を試すため、オブジェクトを分ける。
     let text = "x".repeat(30_000);
     let content = pdf.stream(
         &(0..=super::extract::MAX_PAGE_CHARS / text.len())

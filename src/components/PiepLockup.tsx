@@ -2,14 +2,13 @@ import piepMark from "@shared/brand/mark.svg";
 import "@shared/brand/lockup.css";
 
 /**
- * The lockup is laid out in HTML rather than shipped as one SVG.
+ * ロゴの組は 1 つの SVG にせず、HTML でレイアウトする。
  *
- * An SVG has to declare a fixed viewBox, and the wordmark's width depends on
- * which font actually resolves, so the box always carried dead space on one
- * side - which made the brand sit off-centre in the rail no matter how it was
- * aligned. Composed here, the box is exactly as wide as its contents.
+ * SVG は固定の viewBox を宣言する必要があるが、文字の幅は実際に使われるフォントで変わる。
+ * そのため箱の片側にいつも余白ができ、どう揃えてもレールの中で中心からずれて見えた。
+ * ここで組めば、箱は中身とちょうど同じ幅になる。
  */
-/** `size` is the wordmark's type size; the mark and gap scale from it. */
+/** `size` は文字の大きさ。図と間隔はこれに合わせて決まる。 */
 export function PiepLockup({ size = 26, className }: { size?: number; className?: string }) {
   return (
     <span className={["piep-lockup", className].filter(Boolean).join(" ")} style={{ "--lockup-size": `${size}px` } as React.CSSProperties} aria-label="piep">

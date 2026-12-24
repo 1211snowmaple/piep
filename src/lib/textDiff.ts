@@ -69,8 +69,8 @@ export function createTextDiff(beforeText: string, afterText: string): TextDiffR
     added = [];
   };
   for (const part of lineParts) {
-    // A removed line after added ones starts the next edit, so lines paired
-    // one by one are refined pair by pair rather than as one oversized block.
+    // 追加の後の削除行は次の編集の始まり。1 行ずつ対になった行は、大きすぎる 1 つの
+    // 塊ではなく、対ごとに細かく比べる。
     if (part.kind === "removed" && added.length) flush();
     if (part.kind === "removed") removed.push(part.value);
     else if (part.kind === "added") added.push(part.value);
@@ -225,8 +225,8 @@ function diffLines(before: string[], after: string[]): TextDiffPart[] {
       const parts = oldLines.length && newLines.length ? myers(oldLines, newLines, MAX_LINE_EDIT_DISTANCE) : null;
       if (parts) output.push(...parts);
       else if (oldLines.length === newLines.length) {
-        // Every paragraph edited in place (an indent added throughout, say)
-        // leaves only repeated blank lines to anchor on; pair lines by position.
+        // 全段落がその場で編集されると (字下げを一律に足したなど)、基準にできるのは繰り返しの
+        // 空行だけになる。行は位置で対にする。
         oldLines.forEach((value, index) => {
           if (value === newLines[index]) output.push({ kind: "equal", value });
           else output.push({ kind: "removed", value }, { kind: "added", value: newLines[index] });
@@ -262,7 +262,7 @@ function uniqueCommonLines(before: string[], beforeStart: number, beforeEnd: num
     .map((entry): [number, number] => [entry.beforeIndex, entry.afterIndex])
     .sort((left, right) => left[0] - right[0]);
 
-  // Patience sorting finds the longest increasing run of after-indices.
+  // patience sorting で、after の index の最長増加列を求める。
   const tails: number[] = [];
   const previous = Array.from({ length: pairs.length }, () => -1);
   pairs.forEach(([, afterIndex], index) => {

@@ -1,8 +1,8 @@
 const MIB: u64 = 1024 * 1024;
 
-/// A single application-wide memory envelope shared by SQLite, Tantivy and
-/// in-process caches. `PIEP_MEMORY_BUDGET_MB` is intentionally supported for
-/// constrained machines and deterministic performance tests.
+/// SQLite・Tantivy・プロセス内のキャッシュで分け合う、アプリ全体で1つのメモリの枠。
+/// メモリの少ない PC と決定的な性能の試験のために、`PIEP_MEMORY_BUDGET_MB` を
+/// 意図して受け付ける。
 fn application_memory_budget_bytes() -> u64 {
     if let Some(configured) = std::env::var("PIEP_MEMORY_BUDGET_MB")
         .ok()
@@ -51,8 +51,8 @@ pub(crate) fn available_memory_bytes() -> Option<u64> {
         avail_virtual: 0,
         avail_extended_virtual: 0,
     };
-    // SAFETY: `status` is initialized and writable and Win32 receives its
-    // exact structure size in the first field.
+    // SAFETY: `status` は初期化済みで書き込め、Win32 は先頭のフィールドで
+    // 構造体の正確な大きさを受け取る。
     let success = unsafe { GlobalMemoryStatusEx(&mut status) };
     (success != 0).then_some(status.avail_phys)
 }
@@ -121,8 +121,8 @@ pub(crate) fn available_memory_bytes() -> Option<u64> {
 
     let host = unsafe { mach_host_self() };
     let mut page_size = 0u32;
-    // SAFETY: both functions receive writable pointers to correctly sized C
-    // layouts. The count is expressed in `integer_t` units, as Mach expects.
+    // SAFETY: どちらの関数にも、大きさの合った C レイアウトへの書き込めるポインタを
+    // 渡す。数は Mach の期待どおり `integer_t` 単位で表す。
     if unsafe { host_page_size(host, &mut page_size) } != 0 || page_size == 0 {
         return None;
     }
@@ -139,9 +139,9 @@ pub(crate) fn available_memory_bytes() -> Option<u64> {
     {
         return None;
     }
-    // XNU documents speculative pages as already included in `free_count`.
-    // Keep this estimate conservative and avoid counting either speculative or
-    // purgeable pages twice through another VM bucket.
+    // XNU の文書では、投機的なページは `free_count` に含まれる。見積もりは
+    // 控えめにし、投機的なページも purgeable なページも、別の VM の区分で
+    // 二重に数えない。
     let reclaimable_pages =
         u64::from(stats.free_count).saturating_add(u64::from(stats.inactive_count));
     Some(reclaimable_pages.saturating_mul(u64::from(page_size)))

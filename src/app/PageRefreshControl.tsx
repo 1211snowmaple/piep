@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icons, IconSize } from "@/lib/icons";
 import { errorMessage } from "@/lib/format";
 
-/** Re-read visible data without discarding forms, scroll or native jobs. */
+/** 入力中のフォーム・スクロール位置・ネイティブの処理を捨てずに、表示中のデータを読み直す。 */
 export function PageRefreshControl() {
   const client = useQueryClient();
   const running = useRef(false);

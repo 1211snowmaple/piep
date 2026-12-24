@@ -64,9 +64,9 @@ fn embed_admin_ui() {
 
 fn main() {
     embed_admin_ui();
-    // Tauri embeds the Windows icon in the executable at build time. Watching
-    // the config alone leaves `tauri dev` running an old debug executable after
-    // icon.ico changes, even though a release build shows the new artwork.
+    // Tauri は組み立ての時に Windows のアイコンを実行ファイルに埋め込む。
+    // 設定だけを監視していると、icon.ico を変えても `tauri dev` は古いデバッグ版を
+    // 動かし続ける（リリース版には新しい絵が出るのに）。
     for icon in [
         "icons/icon.ico",
         "icons/32x32.png",

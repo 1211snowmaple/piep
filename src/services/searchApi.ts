@@ -5,10 +5,10 @@ import type {
 } from "@/types/library";
 
 interface SearchRebuildOptions {
-  /** Documents read and analysed together. Larger keeps more cores busy. */
+  /** まとめて読んで解析する文書数。大きいほど多くのコアが働く。 */
   batchSize?: number;
-  /** Also build the semantic vectors. This is the GPU-accelerated part and is
-   *  far slower than the lexical pass, so it is opt-in. */
+  /** 意味ベクトルも作る。GPU で加速する部分で、字句の走査よりずっと遅いので、指定した
+   * ときだけ。 */
   includeSemantic?: boolean;
 }
 

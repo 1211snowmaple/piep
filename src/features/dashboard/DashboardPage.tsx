@@ -73,9 +73,8 @@ export function searchIndexNote(status: SearchIndexNoteInput | undefined): strin
   return "全文・意味検索は最新です";
 }
 
-/** Enough to keep four rows however many columns the card's width allows: six
- *  columns of four at the widest. The card shows the first four rows and clips
- *  the rest, so the count only has to be generous, not exact. */
+/** カードの幅で列数が何になっても 4 行を埋められる数。最も広いときで 6 列×4。カードは
+ * 最初の 4 行だけを見せて残りを切るので、数は余裕があればよく、正確でなくてよい。 */
 const TOP_TAG_COUNT = 24;
 
 export default function DashboardPage() {
@@ -123,9 +122,8 @@ export default function DashboardPage() {
           <Group wrap="nowrap" align="center" gap="lg">
             <ThemeIcon size={52} radius="lg" variant="light" className="dashboard-quick-save__logo"><Icons.collect size={IconSize.feature} /></ThemeIcon>
             <Stack gap="sm" flex={1} miw={0}>
-              {/* The status chips have a fixed intrinsic width; letting them
-                  shrink cut their labels in half on a narrow window. The
-                  description truncates instead. */}
+              {/* 状態の chip は固有の幅が決まっている。縮むのを許すと、狭いウィンドウでラベルが半分に
+                  切れた。代わりに説明文のほうを切り詰める。 */}
               <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm"><Box miw={0}><Text size="sm" fw={750} c="piep.6">Webから保存</Text><Text size="sm" c="dimmed" className="line-clamp-2">URLを貼るだけで作品・シリーズ・作者を判定します</Text></Box><Group gap="xs" wrap="nowrap" visibleFrom="sm" style={{ flex: "0 0 auto" }}><ConnectionBadge label="pixiv" connected={auth.isError ? null : auth.data?.pixiv} /><ConnectionBadge label="FANBOX" connected={auth.isError ? null : auth.data?.fanbox} /></Group></Group>
               <form onSubmit={quickSave.onSubmit(({ url }) => { const source = quickSaveSource(url); if (source) navigate(`/save/${source}?url=${encodeURIComponent(url.trim())}`); })}>
                 <Group align="flex-start" wrap="nowrap">
@@ -139,21 +137,18 @@ export default function DashboardPage() {
           </Group>
         </Card>
 
-        {/* Each tile opens the library already filtered to what it counts, so
-            the number and its destination agree. */}
+        {/* 各タイルは、数えた内容で絞り込んだライブラリを開く。数字と行き先が一致する。 */}
         <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
           <StatCard icon={Icons.database} label="保存作品" value={formatNumber(data.stats.totalWorks)} hint={`pixiv ${formatNumber(data.stats.pixivCount)} · FANBOX ${formatNumber(data.stats.fanboxCount)}`} color="#0d86f4" onClick={() => navigate("/library")} />
           <StatCard icon={Icons.storage} label="使用容量" value={formatBytes(data.stats.totalSizeBytes)} hint={`${formatNumber(data.stats.totalAssets)}件の画像・添付`} color="#31b497" onClick={() => navigate("/library?sort=size")} />
           <StatCard icon={Icons.favorite} label="お気に入り" value={formatNumber(data.favoriteCount)} hint="すぐ読み返せる作品" color="#ef5b78" onClick={() => navigate("/library?favorite=1")} />
-          {/* Watching is done per author and series, not per work, so the
-              per-work flag this tile used to count is almost always 0 (the
-              library shelf was dropped for the same reason). */}
+          {/* 監視は作品ではなく作者とシリーズ単位なので、このタイルが以前数えていた作品ごとの
+              印はほぼ常に 0 になる (ライブラリの棚を外したのも同じ理由)。 */}
           <StatCard icon={Icons.updates} label="更新監視" value={formatNumber(data.updateTargetCount)} hint="作者・シリーズを監視中" color="#86b918" onClick={() => navigate("/updates")} />
         </SimpleGrid>
 
-        {/* Two columns from the medium breakpoint rather than the large one:
-            at ordinary window widths everything used to stack, leaving three
-            full-width strips down the page. */}
+        {/* 2 列にするのは大ではなく中の breakpoint から。普通のウィンドウ幅ではすべてが縦に積まれ、
+            全幅の帯が 3 本ページに並んでいた。 */}
         <Grid gap="lg" align="stretch">
           <Grid.Col span={{ base: 12, md: 6, lg: 7 }}>
             <Card p="lg" h="100%" className="dashboard-trend-card">
@@ -173,8 +168,7 @@ export default function DashboardPage() {
             </Card>
           </Grid.Col>
           <Grid.Col span={{ base: 12, md: 6, lg: 5 }}>
-            {/* Side by side once the column is full width, so neither ends up
-                as a lonely strip. */}
+            {/* 列が全幅になったら横に並べ、どちらも孤立した帯にならないようにする。 */}
             <div className="dashboard-side">
               <Card p="lg">
                 <Group justify="space-between" mb="sm"><Group gap="xs"><Icons.search size={IconSize.action} /><Text fw={700}>検索インデックス</Text></Group><Badge color={index.isError ? "red" : indexProgress === 100 ? "green" : "yellow"}>{index.isError ? "取得失敗" : `${indexProgress}%`}</Badge></Group>
@@ -215,11 +209,9 @@ function StatCard({ icon: Icon, label, value, hint, color, onClick }: { icon: Lu
 interface TrendMonth { key: string; label: string; total: number; pixiv: number; fanbox: number; other: number }
 
 /**
- * The API returns only the months that have saves, so feeding it straight into
- * a fixed grid left a lone bar stranded in an empty chart. This rebuilds a
- * continuous run of months instead: it starts at the first month with a save,
- * never reaches back further than twelve months, and always ends at the
- * current month, so empty months read as genuine gaps.
+ * API は保存のある月だけを返すので、固定の格子にそのまま入れると、空のグラフに棒が
+ * 1 本だけ取り残された。代わりに連続した月の並びを組み直す。最初に保存のある月から始め、
+ * 12 か月より前には遡らず、必ず今月で終える。空の月は本当の空白として読める。
  */
 function buildTrend(points: { bucket: string; count: number; pixivCount: number; fanboxCount: number }[]): TrendMonth[] {
   if (!points.length) return [];
@@ -341,19 +333,16 @@ function DownloadTrend({ data, activeKey, pinnedKey, onHover, onPin }: {
 }
 
 /**
- * With one or two months on record there is no trend to draw, so the card
- * shows what the library is actually made of instead of a single bar sitting
- * in an otherwise empty axis.
+ * 記録が 1〜2 か月では傾向を描けないので、空の軸に棒を 1 本置くのではなく、
+ * ライブラリの実際の内訳を見せる。
  */
 function SourceComposition({ month, breakdown, total }: { month: string | null; breakdown: { source: string; count: number }[]; total: number }) {
-  // A selected month keeps its zero rows; the library as a whole lists only
-  // the sources it actually has.
+  // 月を選んでいるときは 0 の行も残し、ライブラリ全体では持っている取得元だけを並べる。
   const items = month ? breakdown : breakdown.filter((item) => item.count > 0);
   if (!items.length) return <Alert color="gray">まだ保存された作品がありません。</Alert>;
   return (
     <Stack gap="sm" className="source-summary">
-      {/* Always present, on its own line, so switching between the whole
-          library and one month never changes the card's height. */}
+      {/* 常に専用の行に出す。ライブラリ全体と 1 か月を切り替えてもカードの高さが変わらない。 */}
       <Text size="xs" c="dimmed" ta="center" aria-live="polite">{month ?? "全期間の内訳"}</Text>
       <Box className="source-composition" role="img" aria-label={items.map((item) => `${item.source} ${item.count}件`).join("、")}>
         {items.filter((item) => item.count > 0).map((item) => (

@@ -115,7 +115,7 @@ fn diagnostic_file_identity(path: &Path, _metadata: &std::fs::Metadata) -> Optio
         .open(path)
         .ok()?;
     let mut info = BY_HANDLE_FILE_INFORMATION::default();
-    // The std file owns the handle for the whole query, including error paths.
+    // エラーの経路も含め、問い合わせの間は std の File がハンドルを持つ。
     unsafe {
         GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info).ok()?;
     }
@@ -360,8 +360,8 @@ pub(crate) fn available_space_bytes(path: &Path) -> Option<u64> {
     let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     wide.push(0);
     let mut available = 0u64;
-    // SAFETY: `wide` is a NUL-terminated immutable UTF-16 path and the output
-    // pointer is valid for a u64 for the duration of the call.
+    // SAFETY: `wide` は NUL 終端の書き換えない UTF-16 パスで、出力の
+    // ポインタは呼び出しの間、u64 として有効。
     let success = unsafe {
         GetDiskFreeSpaceExW(
             wide.as_ptr(),
@@ -396,8 +396,8 @@ pub(crate) fn available_space_bytes(path: &Path) -> Option<u64> {
     }
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut output = std::mem::MaybeUninit::<Statvfs>::uninit();
-    // SAFETY: the C string is NUL terminated and statvfs initializes the
-    // output struct when it returns zero.
+    // SAFETY: C 文字列は NUL 終端で、statvfs は 0 を返した時には
+    // 出力の構造体を初期化している。
     let success = unsafe { statvfs(path.as_ptr(), output.as_mut_ptr()) };
     if success != 0 {
         return None;
@@ -452,8 +452,8 @@ fn current_process_memory_bytes() -> Option<u64> {
         peak_pagefile_usage: 0,
         private_usage: 0,
     };
-    // SAFETY: both functions are stable Win32 APIs. `counters` is initialized,
-    // writable and its exact byte size is passed to the operating system.
+    // SAFETY: どちらも安定した Win32 API。`counters` は初期化済みで書き込めて、
+    // その正確なバイト数を OS に渡している。
     let success = unsafe {
         GetProcessMemoryInfo(
             GetCurrentProcess(),
@@ -515,11 +515,11 @@ fn current_process_memory_bytes() -> Option<u64> {
     }
 
     let mut info = MachTaskBasicInfo::default();
-    // Mach reports the count in 32-bit `natural_t` units rather than bytes.
+    // Mach は数をバイトではなく32ビットの `natural_t` 単位で返す。
     let mut count =
         (std::mem::size_of::<MachTaskBasicInfo>() / std::mem::size_of::<i32>()) as MachCount;
-    // SAFETY: `mach_task_self_` is the task send right exported by libSystem;
-    // `info` is a writable C-layout buffer and `count` describes its size.
+    // SAFETY: `mach_task_self_` は libSystem が公開するタスクの送信権。
+    // `info` は書き込める C レイアウトの領域で、`count` がその大きさを表す。
     let success = unsafe {
         task_info(
             mach_task_self_,
@@ -969,10 +969,9 @@ fn load_link_edges_touching(
     Ok(edges)
 }
 
-/// Build the connected component around the selected works before considering
-/// fuzzy title or semantic matches. Links are walked in both directions: an
-/// end chapter can therefore find a previous chapter that links to it, and
-/// that previous chapter becomes a new starting point for the next hop.
+/// 曖昧な題や意味の一致を考える前に、選んだ作品を囲む連結成分を作る。
+/// リンクは両方向にたどる。終章からは自分へリンクしている前の章が見つかり、
+/// その章が次の一歩の起点になる。
 fn discover_linked_collection_component(
     src: &dyn SuggestionSource,
     seeds: &[SuggestionWork],
@@ -1117,8 +1116,8 @@ fn assign_link_graph_order(
             ready.sort_by(compare_ids);
         }
     }
-    // A malformed cycle must not make ordering nondeterministic. Put the
-    // remaining linked works after the acyclic prefix in a stable fallback.
+    // 壊れた循環があっても並び順が非決定的にならないようにする。残った
+    // リンク済みの作品は、循環の無い部分の後ろに安定した順で置く。
     let mut remaining = indegree
         .keys()
         .filter(|id| !ordered.contains(id))
@@ -1186,10 +1185,10 @@ fn strongest_link_with_seeds(
             let from_id = row.get::<_, Option<i64>>(2)?;
             let to_id = row.get::<_, Option<i64>>(3)?;
             let relative_order = match relation.as_str() {
-                // A --continues_to--> B means A precedes B.
+                // A --continues_to--> B は、A が B より前という意味。
                 "continues_to" if from_id == Some(candidate_id) => Some(-1),
                 "continues_to" if to_id == Some(candidate_id) => Some(1),
-                // A --continues_from--> B means B precedes A.
+                // A --continues_from--> B は、B が A より前という意味。
                 "continues_from" if from_id == Some(candidate_id) => Some(1),
                 "continues_from" if to_id == Some(candidate_id) => Some(-1),
                 _ => None,

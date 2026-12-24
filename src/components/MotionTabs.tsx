@@ -4,7 +4,7 @@ import { transitionContent } from "@/lib/contentTransition";
 import { holdRegionInPlace } from "@/lib/scroll";
 
 interface MotionTabsProps extends TabsProps {
-  /** Library results live below the tabs; ordinary tabs own their panels. */
+  /** ライブラリの結果はタブの下にある。普通のタブは自分でパネルを持つ。 */
   contentSelector?: string;
 }
 
@@ -37,8 +37,8 @@ function MotionTabsRoot({ value, onChange, children, className, contentSelector,
   const change = (next: string | null) => {
     if (next === value) return;
     transitionContent(() => {
-      // Incoming rows can briefly collapse the page before they are measured.
-      // Keep the tabs in place, yielding as soon as the reader scrolls again.
+      // 届いた行は、測り終わるまでページを一時的に縮めることがある。タブの位置は保ち、
+      // 利用者がまたスクロールしたらすぐに譲る。
       stopHolding.current();
       stopHolding.current = holdRegionInPlace(root.current);
       onChange?.(next);
@@ -58,5 +58,5 @@ function MotionTabsRoot({ value, onChange, children, className, contentSelector,
   </Tabs>;
 }
 
-/** Retain Mantine's tab roles, panel lifecycle, and arrow-key navigation. */
+/** Mantine のタブの role、パネルの生存期間、矢印キーでの移動はそのまま使う。 */
 export const MotionTabs = Object.assign(MotionTabsRoot, { List: Tabs.List, Tab: Tabs.Tab, Panel: Tabs.Panel });

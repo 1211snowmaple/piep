@@ -22,28 +22,26 @@ struct AnalyzedToken {
     pub byte_end: usize,
 }
 
-/// Every indexable form of one field value.
+/// 1つの欄の値の、索引に入れる全ての形。
 ///
-/// Producing these together matters: each form needs the same morphological
-/// analysis, and analysing a novel-length body is by far the most expensive
-/// step in building the index. Deriving them one call at a time re-ran that
-/// analysis about a dozen times per document.
+/// まとめて作るのが大事。どの形にも同じ形態素解析が要り、小説1本分の本文の
+/// 解析は索引作りで飛び抜けて重い。1つずつ作ると、文書ごとに解析を十数回
+/// やり直していた。
 #[derive(Debug, Clone, Default)]
 pub struct IndexedText {
-    /// NFKC-folded, lowercased, kana-unified surface text, still contiguous so
-    /// that n-grams spanning word boundaries survive.
+    /// NFKC で畳み、小文字にし、かなを揃えた表記の本文。単語の境目をまたぐ
+    /// n-gram が残るよう、一続きのまま持つ。
     pub normalized: String,
-    /// What the n-gram field indexes: the contiguous normalized text plus the
-    /// dictionary base forms that differ from the surface, so conjugated verbs
-    /// stay reachable. Readings are deliberately absent - they have their own
-    /// fields and the query is expanded across all of them anyway.
+    /// n-gram の欄に入れるもの。一続きの正規化した本文に、表記と違う辞書の
+    /// 基本形を足し、活用した動詞にも届くようにする。読みはわざと入れない。
+    /// 専用の欄があり、検索語はどちらにせよ全ての欄へ展開する。
     pub surface: String,
     pub reading_kana: String,
     pub reading_romaji: String,
 }
 
-/// Collects strings in insertion order while rejecting duplicates in constant
-/// time. The linear scan this replaces turned long documents quadratic.
+/// 重複を定数時間で弾きながら、挿入の順で文字列を集める。置き換える前の
+/// 線形の走査は、長い文書で二乗の時間になった。
 #[derive(Default)]
 struct UniqueValues {
     values: Vec<String>,
@@ -100,8 +98,8 @@ const SYNONYM_GROUPS: &[&[&str]] = &[
     &["恋愛", "ラブ", "love", "romance"],
 ];
 
-/// The synonym table is fixed, so its readings are analysed once per process
-/// instead of on every field and every query.
+/// 同義語の表は固定なので、読みの解析は欄や検索のたびではなく、プロセスで
+/// 一度だけする。
 fn synonym_readings() -> &'static [Vec<SynonymEntry>] {
     SYNONYM_READINGS.get_or_init(|| {
         SYNONYM_GROUPS
@@ -124,7 +122,7 @@ fn synonym_readings() -> &'static [Vec<SynonymEntry>] {
     })
 }
 
-/// Derives every indexable form of `input` from a single morphological pass.
+/// 1回の形態素解析から、`input` の索引に入れる全ての形を作る。
 pub fn index_text(input: &str) -> IndexedText {
     let normalized = normalize_for_search(input);
     if input.trim().is_empty() {
@@ -133,8 +131,8 @@ pub fn index_text(input: &str) -> IndexedText {
 
     let tokens = analyze_text(input);
     let mut surface = UniqueValues::with_capacity(tokens.len() + 1);
-    // The contiguous text goes in first: n-grams that straddle two tokens can
-    // only be produced from text that has not been split apart.
+    // 一続きの本文を先に入れる。2つの語にまたがる n-gram は、分割していない
+    // 本文からしか作れない。
     surface.push(normalized.as_str());
     let mut reading_kana = Vec::with_capacity(tokens.len());
     let mut reading_romaji = Vec::with_capacity(tokens.len());
@@ -242,9 +240,9 @@ pub fn reading_romaji_text(input: &str) -> String {
     index_text(input).reading_romaji
 }
 
-/// The query-side expansion: every written form a term might have been indexed
-/// under. Field values use [`index_text`] instead, which keeps the readings in
-/// their own fields rather than repeating them here.
+/// 検索側の展開。語が索引に入ったかもしれない全ての表記を返す。
+/// 欄の値には [`index_text`] を使う。そちらは読みをここで繰り返さず、専用の
+/// 欄に持つ。
 pub fn search_index_text(input: &str) -> String {
     let indexed = index_text(input);
     let mut values = UniqueValues::with_capacity(8);
@@ -573,16 +571,16 @@ mod tests {
         assert_eq!(indexed.normalized, normalize_for_search(text));
         assert_eq!(indexed.reading_kana, reading_kana_text(text));
         assert_eq!(indexed.reading_romaji, reading_romaji_text(text));
-        // The n-gram field keeps the text contiguous so matches can span two
-        // tokens, which per-token values alone would break.
+        // n-gram の欄は本文を一続きのまま持ち、一致が2つの語にまたがれる。語ごとの
+        // 値だけだと、それが崩れる。
         assert!(indexed.surface.starts_with(&indexed.normalized));
     }
 
     #[test]
     fn repeated_wording_does_not_grow_the_indexed_payload() {
-        // The n-gram field is the contiguous text plus the base forms that
-        // differ from the surface. The text has to grow with the document; the
-        // base forms must not, however often the same wording comes back.
+        // n-gram の欄は、一続きの本文に、表記と違う基本形を足したもの。本文の分は
+        // 文書に合わせて増えるが、基本形は同じ言い回しが何度出ても増えては
+        // いけない。
         let phrase = "走った猫と歩いた犬を見た。";
         let once = index_text(phrase);
         let repeated = index_text(&phrase.repeat(50));
@@ -602,9 +600,9 @@ mod tests {
     #[ignore = "合成本文の前処理時間を測る（辞書を組み込んだビルドで --ignored --nocapture を指定）"]
     fn measure_body_preparation() {
         use std::time::Instant;
-        // Real prose keeps introducing new vocabulary, so the deduplication set
-        // grows with the document. Repeating one sentence would keep it tiny and
-        // hide exactly the cost this harness exists to measure.
+        // 本物の文章は新しい語彙が出続けるので、重複を除く集合は文書に合わせて
+        // 大きくなる。1文を繰り返すと集合が小さいままで、この計測で測りたい費用
+        // がそのまま隠れる。
         let nouns = [
             "教室",
             "図書館",

@@ -91,10 +91,10 @@ describe("SavePage handover to the large window", () => {
     fireEvent.click(await screen.findByRole("button", { name: "大きいウィンドウで開く" }));
 
     await waitFor(() => expect(browserApi.openStandaloneBrowser).toHaveBeenCalled());
-    // The standalone view owns the page; do not retain a second renderer.
+    // 別ウィンドウの表示がページを持つ。2 つ目の描画は残さない。
     await waitFor(() => expect(browserApi.destroyEmbeddedBrowser).toHaveBeenCalled());
     expect(await screen.findByText("大きいウィンドウで表示中")).toBeInTheDocument();
-    // The candidate sidebar is the whole point of the handover, so it stays.
+    // 候補のサイドバーは引き渡しの目的そのものなので、残る。
     expect(screen.getByRole("button", { name: "このページから読み取る" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "大きいウィンドウで開く" })).toBeNull();
   });
@@ -201,7 +201,7 @@ describe("SavePage handover to the large window", () => {
 
     fireEvent.click(screen.getByText("FANBOX"));
     await waitFor(() => expect(window.location.hash).toBe("#/save/fanbox"));
-    // The second provider waits for the non-cancellable first IPC to settle.
+    // 2 つ目の取得元は、取り消せない最初の IPC が終わるのを待つ。
     expect(browserApi.openEmbeddedBrowser).toHaveBeenCalledTimes(1);
 
     firstOpen.resolve();

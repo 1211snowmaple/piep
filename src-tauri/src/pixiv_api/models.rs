@@ -3,7 +3,7 @@
 //! すべての型は Serde を使用して JSON のシリアライズ/デシリアライズを行います。
 //! Pixiv API は snake_case を返しますが、`WebviewNovel` のみ camelCase を使用します（HTML埋め込み由来）。
 
-// we consider fields in these structs self-descriptive enough
+// これらの構造体のフィールドは、名前で十分に分かるとみなす
 #![allow(missing_docs)]
 
 use chrono::{DateTime, FixedOffset};
@@ -22,7 +22,7 @@ pub struct PixivUser {
 }
 
 // ----------------------------------------------------------------------------
-// User & profile
+// ユーザーとプロフィール
 // ----------------------------------------------------------------------------
 
 /// プロフィール画像のURL（中サイズ）。
@@ -50,7 +50,7 @@ pub struct UserInfo {
     pub is_accept_request: Option<bool>,
 }
 
-/// User info as shown in comments.
+/// コメントに表示されるユーザーの情報。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CommentUser {
@@ -60,7 +60,7 @@ pub struct CommentUser {
     pub profile_image_urls: ProfileImageUrls,
 }
 
-/// User profile (detailed).
+/// ユーザーのプロフィール（詳細）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Profile {
@@ -114,7 +114,7 @@ pub struct Profile {
     pub is_using_custom_profile_image: Option<bool>,
 }
 
-/// Profile publicity settings.
+/// プロフィールの公開設定。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProfilePublicity {
@@ -132,7 +132,7 @@ pub struct ProfilePublicity {
     pub pawoo: Option<bool>,
 }
 
-/// User workspace info (tools, desk, etc.).
+/// ユーザーの作業環境（ツール、机など）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workspace {
@@ -175,7 +175,7 @@ pub struct UserInfoDetailed {
 }
 
 // ----------------------------------------------------------------------------
-// Illust / image
+// イラストと画像
 // ----------------------------------------------------------------------------
 
 /// イラストの画像URL（正方形、中、大）。
@@ -190,7 +190,7 @@ pub struct ImageUrls {
     pub original: Option<String>,
 }
 
-/// Tag on an illustration.
+/// イラストのタグ。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IllustrationTag {
@@ -198,7 +198,7 @@ pub struct IllustrationTag {
     pub translated_name: Option<String>,
 }
 
-/// Series info (id and title).
+/// シリーズの情報（ID と題）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Series {
@@ -206,13 +206,13 @@ pub struct Series {
     pub title: String,
 }
 
-/// Pixiv returns `{}` instead of `null` for empty objects.
+/// pixiv は空のオブジェクトを `null` ではなく `{}` で返す。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmptyObject {}
 
-/// Series or empty object (Pixiv uses `{}` for "no series").
+/// シリーズか空のオブジェクト（pixiv は「シリーズなし」に `{}` を使う）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -221,14 +221,14 @@ pub enum SeriesOrEmpty {
     Empty(EmptyObject),
 }
 
-/// Single-page illust meta (original image URL).
+/// 1ページのイラストの付帯情報（原寸の画像の URL）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MetaSinglePage {
     pub original_image_url: Option<String>,
 }
 
-/// One page of a multi-page illust (image URLs).
+/// 複数ページのイラストの1ページ（画像の URL）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MetaPage {
@@ -271,14 +271,14 @@ pub struct IllustrationInfo {
     pub restriction_attributes: Vec<String>,
 }
 
-/// Illust detail response (wraps single illust).
+/// イラストの詳細の応答（1件のイラストを包む）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IllustDetail {
     pub illust: IllustrationInfo,
 }
 
-/// Novel detail response (wraps single novel).
+/// 小説の詳細の応答（1件の小説を包む）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NovelDetail {
@@ -286,10 +286,10 @@ pub struct NovelDetail {
 }
 
 // ----------------------------------------------------------------------------
-// Novel
+// 小説
 // ----------------------------------------------------------------------------
 
-/// Tag on a novel.
+/// 小説のタグ。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NovelTag {
@@ -330,7 +330,7 @@ pub struct NovelInfo {
     pub series_navigation: Option<SeriesNavigationOrEmpty>,
 }
 
-/// Recursive: comment or empty object (Pixiv uses `{}` for no parent).
+/// 再帰: コメントか空のオブジェクト（pixiv は親が無いと `{}` を返す）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -339,7 +339,7 @@ pub enum CommentOrEmpty {
     Empty(EmptyObject),
 }
 
-/// A single comment (illust or novel).
+/// 1件のコメント（イラストか小説）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Comment {
@@ -350,7 +350,7 @@ pub struct Comment {
     pub parent_comment: CommentOrEmpty,
 }
 
-/// Novel comments list with pagination.
+/// 小説のコメントの一覧（ページ送りつき）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NovelComments {
@@ -360,7 +360,7 @@ pub struct NovelComments {
     pub comment_access_control: i32,
 }
 
-/// Novel stats (like, bookmark, view counts).
+/// 小説の数値（いいね、ブックマーク、閲覧数）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NovelRating {
@@ -369,7 +369,7 @@ pub struct NovelRating {
     pub view: i64,
 }
 
-/// Novel navigation entry in a series (order, title, cover).
+/// シリーズ内で隣の話を指す項目（順番、題、表紙）。
 ///
 /// 隣の話は、読めるとは限らない。
 ///
@@ -387,7 +387,7 @@ pub struct NovelNavigationInfo {
     pub viewable_message: Option<String>,
 }
 
-/// Series navigation。
+/// シリーズ内の前後の話。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -396,7 +396,7 @@ pub struct SeriesNavigation {
     pub next_novel: Option<NovelNavigationInfo>,
 }
 
-/// Series navigation or empty (Pixiv uses `{}` for none).
+/// シリーズ内の前後の話か、空（pixiv は無い時に `{}` を使う）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -461,10 +461,10 @@ pub struct WebviewNovel {
 }
 
 // ----------------------------------------------------------------------------
-// Response wrappers (illust/user/novel lists)
+// 応答の包み（イラスト・ユーザー・小説の一覧）
 // ----------------------------------------------------------------------------
 
-/// User bookmarked novels (paged).
+/// ユーザーがブックマークした小説（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserBookmarksNovel {
@@ -472,7 +472,7 @@ pub struct UserBookmarksNovel {
     pub next_url: Option<String>,
 }
 
-/// User novels list (paged).
+/// ユーザーの小説の一覧（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserNovels {
@@ -481,7 +481,7 @@ pub struct UserNovels {
     pub next_url: Option<String>,
 }
 
-/// Novel search result (paged).
+/// 小説の検索結果（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchNovel {
@@ -491,7 +491,7 @@ pub struct SearchNovel {
     pub show_ai: bool,
 }
 
-/// Illust search result (paged).
+/// イラストの検索結果（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SearchIllustrations {
@@ -501,7 +501,7 @@ pub struct SearchIllustrations {
     pub show_ai: bool,
 }
 
-/// User bookmarked illusts (paged).
+/// ユーザーがブックマークしたイラスト（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserBookmarksIllustrations {
@@ -509,7 +509,7 @@ pub struct UserBookmarksIllustrations {
     pub next_url: Option<String>,
 }
 
-/// User preview (user + sample illusts/novels) in following/follower lists.
+/// フォロー・フォロワーの一覧にあるユーザーの概要（ユーザーと見本のイラスト・小説）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserPreview {
@@ -519,7 +519,7 @@ pub struct UserPreview {
     pub is_muted: bool,
 }
 
-/// User following list (paged).
+/// ユーザーのフォローの一覧（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserFollowing {
@@ -527,7 +527,7 @@ pub struct UserFollowing {
     pub next_url: Option<String>,
 }
 
-/// User illusts list (paged).
+/// ユーザーのイラストの一覧（ページ送り）。
 ///
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserIllustrations {
@@ -536,7 +536,7 @@ pub struct UserIllustrations {
     pub next_url: Option<String>,
 }
 
-/// OAuth token refresh response (access_token, expires_in, etc.).
+/// OAuth のトークン更新の応答（access_token、expires_in など）。
 ///
 // **Debug を付けない。** トークンを持つので、`{:?}` 一つでログへ落ちる。
 #[derive(Clone, Serialize, Deserialize)]
@@ -547,11 +547,11 @@ pub struct TokenRefreshResult {
 }
 
 // ----------------------------------------------------------------------------
-// Utils
+// 補助
 // ----------------------------------------------------------------------------
 
-/// Parsed JSON response from API (same as Python `ParsedJson` / `JsonDict`).
-/// In Rust we use `serde_json::Value` for attribute-like access via indexing.
+/// API の応答を解析した JSON（Python の `ParsedJson` / `JsonDict` と同じ）。
+/// Rust では添字で属性のように引くため `serde_json::Value` を使う。
 ///
 pub type ParsedJson = serde_json::Value;
 
@@ -563,7 +563,7 @@ pub(crate) const MAX_PIXIV_JSON_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) const MAX_PIXIV_WEBVIEW_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 
 // ----------------------------------------------------------------------------
-// Parsing
+// 解析
 // ----------------------------------------------------------------------------
 
 /// レスポンスボディが `"error"` キーを持つ JSON オブジェクトである場合に true を返します。

@@ -386,11 +386,10 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
     title: "コレクションを削除しますか？",
     children: <Text size="sm">作品そのものは削除されません。「{collection.name}」というまとまりと並びだけを削除します。</Text>,
     labels: { confirm: "削除する", cancel: "キャンセル" }, confirmProps: DANGER_CONFIRM,
-    // Deleting touches the same caches every other edit on this screen does.
-    // Invalidating only the list left the work and author pages still counting
-    // this collection in their 所属 menus. The deleted collection's own entry is
-    // removed rather than invalidated: refetching it would only ask for a row
-    // that is gone.
+    // 削除は、この画面のほかの編集と同じキャッシュに影響する。一覧だけを無効化すると、
+    // 作品と作者のページの所属メニューはこのコレクションを数えたままになった。削除した
+    // コレクション自身の項目は無効化ではなく取り除く。取り直しても、もうない行を
+    // 求めるだけになる。
     onConfirm: async () => {
       try {
         await editShelfCollection(collection.id, { kind: "delete" });

@@ -134,9 +134,9 @@ fn token_cache_seconds(expires_in: Option<i64>) -> u64 {
         Some(seconds) if seconds > 0 => seconds as u64,
         _ => DEFAULT_EXPIRES_IN,
     };
-    // A token whose advertised lifetime is shorter than the safety margin is
-    // still usable for the request that obtained it, but must not be cached for
-    // a later request. `saturating_sub` also avoids a debug panic/release wrap.
+    // 告げられた有効期間が安全の余裕より短いトークンも、それを取った要求には
+    // 使えるが、後の要求のためにキャッシュしてはいけない。`saturating_sub` は
+    // デバッグ版の panic やリリース版の桁の回り込みも防ぐ。
     advertised_seconds.saturating_sub(TOKEN_REFRESH_SAFE_MARGIN)
 }
 

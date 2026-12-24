@@ -37,7 +37,7 @@ export function loadRememberedSort(): FixedSort {
 }
 
 export function saveRememberedSort(sort: FixedSort): void {
-  try { window.localStorage.setItem(rememberedKey, sort); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(rememberedKey, sort); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 /**
@@ -79,7 +79,7 @@ export function loadSavedConditions(): SavedCondition[] {
 }
 
 export function saveSavedConditions(conditions: SavedCondition[]): void {
-  try { window.localStorage.setItem(savedConditionsKey, JSON.stringify(conditions)); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(savedConditionsKey, JSON.stringify(conditions)); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 /** 名前を入れなかったときの呼び名。何の条件か一目で分かるものを並べる。 */
@@ -137,7 +137,7 @@ export function loadEntitySort(kind: "people" | "series" | typeof entitySeriesKe
 }
 
 export function saveEntitySort(kind: "people" | "series" | typeof entitySeriesKey, sort: EntitySort): void {
-  try { window.localStorage.setItem(entitySortKey(kind), sort); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(entitySortKey(kind), sort); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 // ---- 作者・シリーズの中の作品の順。
@@ -176,5 +176,5 @@ export function loadEntityWorkSort(kind: "person" | "series"): EntityWorkSort {
 }
 
 export function saveEntityWorkSort(kind: "person" | "series", sort: EntityWorkSort): void {
-  try { window.localStorage.setItem(entityWorkSortKey(kind), sort); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(entityWorkSortKey(kind), sort); } catch { /* ストレージが使えなくても続ける。 */ }
 }

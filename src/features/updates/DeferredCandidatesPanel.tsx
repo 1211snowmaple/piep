@@ -21,7 +21,7 @@ function candidateReason(row: DeferredUpdateCandidate): { reason: string; catego
     const payload = JSON.parse(row.payloadJson);
     reason = payload.holdReason || reason;
     if (row.status === "held") category = payload.holdKind || "held";
-  } catch { /* Older metadata may not be JSON. */ }
+  } catch { /* 古い metadata は JSON でないことがある。 */ }
   return { reason, category };
 }
 

@@ -23,8 +23,9 @@ static BINDINGS: OnceLock<Result<Bindings, String>> = OnceLock::new();
 
 pub(crate) const MAX_PDF_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Restored/local attachments need the same size limit as network downloads.
-/// Bound the read itself as well, so a growing file cannot evade the check.
+/// 復元した添付や手元の添付にも、通信でのダウンロードと同じ大きさの上限が要る。
+/// 読み込み自体にも上限を掛け、大きくなり続けるファイルが確認をすり抜け
+/// ないようにする。
 pub(super) fn read_pdf_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let file = std::fs::File::open(path).map_err(|error| format!("PDF を読めません: {error}"))?;
     let metadata = file

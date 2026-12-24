@@ -1,5 +1,6 @@
-//! Clients live for one worker, never in a process-wide credential cache.
-//! The task-local scope includes pagination, detail/text and profile requests.
+//! クライアントは1つの worker の間だけ生き、プロセス全体の認証情報の
+//! キャッシュには置かない。タスクローカルの scope には、ページ送り・詳細や
+//! 本文・プロフィールの要求が含まれる。
 use std::{cell::RefCell, future::Future, sync::Arc};
 
 use crate::{

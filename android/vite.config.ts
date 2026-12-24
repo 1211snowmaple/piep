@@ -19,11 +19,11 @@ export default defineConfig(() => ({
     },
   },
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
+  // Tauri の開発向けの Vite の設定。`tauri dev` と `tauri build` でだけ効く。
   //
-  // 1. prevent Vite from obscuring rust errors
+  // 1. Rust のエラーが Vite の表示に埋もれないようにする
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
+  // 2. Tauri は固定のポートを前提にするので、使えないときは失敗させる
   server: {
     port: 1420,
     strictPort: true,
@@ -37,7 +37,7 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
+      // 3. `src-tauri` は Vite の監視から外す
       ignored: ["**/src-tauri/**"],
     },
   },

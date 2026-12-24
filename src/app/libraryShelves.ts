@@ -1,10 +1,10 @@
-/** The shelves of the library, in the order the sidebar lists them. */
+/** ライブラリの棚。サイドバーに並ぶ順。 */
 export type LibraryShelf = "all" | "favorite" | "reading" | "revised";
 
 interface LibraryShelfDefinition {
   value: LibraryShelf;
   label: string;
-  /** The library URL this shelf corresponds to. */
+  /** この棚に対応するライブラリの URL。 */
   search: string;
 }
 
@@ -20,11 +20,10 @@ export const LIBRARY_SHELVES: LibraryShelfDefinition[] = [
 ];
 
 /**
- * Which shelf a library URL is showing.
+ * ライブラリの URL が、どの棚を表示しているか。
  *
- * Only an otherwise unfiltered listing counts as a shelf: once a search term or
- * a filter is added the view is no longer that shelf, and highlighting it in
- * the sidebar would be a lie.
+ * ほかに絞り込みのない一覧だけを棚とみなす。検索語や条件を足した時点で
+ * もうその棚ではないので、サイドバーで強調すると嘘になる。
  */
 export function activeShelf(pathname: string, params: URLSearchParams): LibraryShelf | null {
   if (pathname !== "/library") return null;

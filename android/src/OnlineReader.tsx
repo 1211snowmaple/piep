@@ -370,9 +370,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       : null;
     const saved = pendingRestore.current?.page === pageIndex ? pendingRestore.current : null;
     const threshold = (saved?.top ?? 0) + viewport.clientHeight;
-    // Only images before the restored reading position (or outline heading)
-    // need to settle, and only when their height is unknown. The server sends
-    // width and height, so sized images already hold their final space.
+    // 落ち着くのを待つのは、復元する読書位置 (または目次の見出し) より前にあり、
+    // 高さが分からない画像だけでよい。サーバーは幅と高さを送るので、寸法のある画像は
+    // はじめから最終的な場所を取っている。
     const critical = images.filter((image) => !image.hasAttribute("width")).filter((image) => outlineTarget
       ? Boolean(image.compareDocumentPosition(outlineTarget) & Node.DOCUMENT_POSITION_FOLLOWING)
       : image.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop <= threshold);
@@ -634,7 +634,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         const clean = safePageHtml(next.html);
         setHtml(clean);
         setLoading(false);
-        // Let React mount the sanitized document before filling its images.
+        // 画像を埋める前に、React にサニタイズ済みの文書を差し込ませる。
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         if (cancelled) return;
         const viewport = scrollRef.current;

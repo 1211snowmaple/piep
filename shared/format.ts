@@ -136,7 +136,7 @@ export function errorMessage(error: unknown): string {
     const parsed = JSON.parse(message) as { message?: unknown; error?: unknown };
     if (typeof parsed.message === "string") message = parsed.message;
     else if (typeof parsed.error === "string") message = parsed.error;
-  } catch { /* Tauri errors are usually plain strings. */ }
+  } catch { /* Tauri のエラーはたいてい素の文字列。 */ }
   message = message
     .replace(/(?:,?\s*)body:\s*[\s\S]*$/i, "")
     .replace(/\s+/g, " ")

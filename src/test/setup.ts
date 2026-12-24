@@ -2,14 +2,13 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
-// One storage implementation on every Node version, installed unconditionally.
+// どの Node の版でも 1 つの保存領域の実装を、無条件に入れる。
 //
-// Two different ones used to be in play: Node 26 exposes an unusable
-// `localStorage` placeholder unless a backing file is configured, so this shim
-// took over locally, while on the LTS that CI runs jsdom's own Storage was left
-// in place. That one is a Proxy, and `vi.spyOn` cannot attach to it - the spy
-// silently records nothing - so tests that assert on writes passed here and
-// failed there. A plain object behaves the same everywhere and can be spied on.
+// 以前は 2 つが混在していた。Node 26 は保存先のファイルを指定しないと使えない
+// `localStorage` の仮の物を出すので、手元ではこの代用が使われ、CI の LTS では jsdom 自身の
+// Storage が残っていた。後者は Proxy で `vi.spyOn` が取り付けられず、spy は黙って何も
+// 記録しないので、書き込みを確かめる試験が手元で通り、CI で落ちた。素のオブジェクトなら
+// どこでも同じに振る舞い、spy できる。
 {
   let values = new Map<string, string>();
   Object.defineProperty(window, "localStorage", {
@@ -48,8 +47,8 @@ Object.defineProperty(window, "matchMedia", {
   }),
 });
 
-// jsdom implements no scrolling at all, so the app shell's "return to the top
-// on navigation" effect throws instead of being a no-op.
+// jsdom はスクロールをまったく実装していないので、外枠の「移動したら先頭へ戻る」effect が
+// 何もしないのではなく例外を投げる。
 if (!Element.prototype.scrollTo) {
   Object.defineProperty(Element.prototype, "scrollTo", { writable: true, value: () => undefined });
 }

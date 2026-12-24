@@ -20,7 +20,7 @@ pub struct PixivNovelDetail {
     pub text_length: u32,
     pub series_id: Option<String>,
     pub series_title: Option<String>,
-    /// Highest resolution cover URL exposed by the App API.
+    /// App API が公開する中で最も解像度の高い表紙の URL。
     pub cover_url: Option<String>,
 }
 
@@ -331,13 +331,13 @@ fn best_novel_cover(webview_url: String, app_large_url: Option<&str>) -> String 
     }
 }
 
-/// Pixiv returns this age-gate icon as a cover URL for some R-18 novels.
-/// It is valid image data, so asset validation alone cannot reject it.
+/// pixiv は一部の R-18 の小説で、表紙の URL にこの年齢確認のアイコンを返す。
+/// 画像としては正しいので、資産の検査だけでは弾けない。
 fn is_placeholder_cover(url: &str) -> bool {
     crate::source_assets::is_pixiv_placeholder_image(url)
 }
 
-/// Fetch the real web cover only when both regular API responses were gated.
+/// 通常の API の応答が両方とも伏せられた時だけ、Web の本当の表紙を取る。
 async fn recover_novel_cover(novel_id: &str, selected: String) -> Option<String> {
     if !selected.is_empty() {
         return Some(selected);
@@ -468,7 +468,7 @@ async fn resolve_web_novel_illusts(
     let mut illusts = serde_json::Map::new();
     for (id, required_page) in references {
         let response = api.illust_detail(id.parse()?, true).await;
-        // Space consecutive illustration requests even when one returns 404.
+        // 挿絵の要求は、404 が返っても間隔を空ける。
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         let value = match response {
             Ok(detail) if detail.illust.visible => illust_pages(&id, required_page, &detail.illust)

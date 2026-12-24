@@ -70,16 +70,15 @@ async function resolveInApp(target: ContentLinkTarget, workRoute: (id: number | 
 }
 
 /**
- * Follows a link inside saved text.
+ * 保存した文章の中のリンクをたどる。
  *
- * Attached to the container rather than to each anchor, because the markup is
- * set as HTML and has no React handlers of its own.
+ * markup は HTML として差し込み、React の handler を持たないので、各 anchor ではなく
+ * 容器に取り付ける。
  */
 export function useContentLinkNavigation(options: {
   /**
-   * Which screen a saved work opens on. The reader stays in the reader: someone
-   * following "前編はこちら" mid-chapter wants to keep reading, not to be handed
-   * a detail screen.
+   * 保存した作品をどの画面で開くか。読書画面からは読書画面に留まる。章の途中で
+   * 「前編はこちら」をたどる人は読み続けたいのであって、詳細画面を渡されたいのではない。
    */
   workRoute?: (id: number | string) => string;
 } = {}) {
@@ -92,8 +91,8 @@ export function useContentLinkNavigation(options: {
   return useCallback(async (event: MouseEvent<HTMLElement>) => {
     const anchor = (event.target as HTMLElement).closest<HTMLAnchorElement>("a[href], a[data-content-href]");
     if (!anchor) return;
-    // pixiv's own deep links cannot be given an href - no browser would accept
-    // the scheme - so the address they carry is kept beside it.
+    // pixiv の独自の deep link には href を与えられない (ブラウザーが scheme を受け付けない)
+    // ので、アドレスは横に持っている。
     const raw = anchor.dataset.contentHref ?? anchor.href;
     if (!raw) return;
     event.preventDefault();

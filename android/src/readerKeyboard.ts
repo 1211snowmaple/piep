@@ -11,7 +11,7 @@ export function readerKeyDirection(event: KeyboardEvent<HTMLElement>): -1 | 0 | 
       : 0;
 }
 
-/** Move within a long transfer page before turning to the next one. */
+/** 次のページへ移る前に、長い転送ページの中を進む。 */
 export function handleReaderKeyboard(
   event: KeyboardEvent<HTMLElement>,
   page: number,

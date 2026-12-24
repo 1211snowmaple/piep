@@ -158,7 +158,7 @@ export async function setWatchGroupMembers(groupId: WatchId, targetIds: WatchId[
   return getIpc().invoke<number>("set_watch_group_members", { groupId: group?.id ?? groupId, targetIds, add, requestId: crypto.randomUUID(), expectedGeneration: group?.watchGeneration ?? null });
 }
 
-/** Fetch one target without transferring every watched entity over IPC. */
+/** 監視中の entity をすべて IPC で送らず、1 件だけ取る。 */
 export async function getUpdateTarget<T = UpdateTarget>(targetType: string, source: string, sourceKey: string): Promise<T | null> {
   return getIpc().invoke<T | null>("get_update_target", { targetType, source, sourceKey });
 }

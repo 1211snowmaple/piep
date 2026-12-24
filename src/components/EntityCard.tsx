@@ -37,7 +37,7 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   kind: "person" | "series";
   selectionMode?: boolean;
   selected?: boolean;
-  /** Receives the entity so the list can keep one handler for every card. */
+  /** entity を受け取るので、一覧は全カードで 1 つの handler を使い回せる。 */
   onSelect?: (entity: EntityFacet, selected: boolean) => void;
   watch?: EntityWatchState;
   /** 追いかけるかどうかを、その場で切り替える。 */
@@ -68,8 +68,8 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   // 人物の banner はアバターとは別のプロフィール背景なので、そちらは残す。
   const banner = kind === "person" ? asset(entity.bannerPath) : null;
   const open = () => navigate(`/${route}/${encodeURIComponent(entity.source)}/${encodeURIComponent(entity.sourceKey)}`);
-  // Selection mode is modal, as it is on works: the whole card picks instead of
-  // following the link, so a press can never do the thing you did not mean.
+  // 作品と同じく選択モードは排他。カード全体がリンクをたどらず選択になるので、
+  // 押して意図しないことが起きない。
   const activate = () => selectionMode ? onSelect?.(entity, !selected) : open();
   const description = entity.description || entity.sampleTitle || (kind === "person" ? "保存作品の作者" : "保存作品のシリーズ");
   return (

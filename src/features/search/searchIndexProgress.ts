@@ -4,13 +4,11 @@ import { onTauriEvent } from "@/services/eventBus";
 import type { SearchRebuildProgress } from "@/types/library";
 
 /**
- * The state of whichever search index run is happening right now, wherever it
- * was started.
+ * どこから始めたかを問わず、いま走っている検索索引の処理の状態。
  *
- * The app catches its own index up in the background at launch, so the screen
- * that needs to report progress is usually not the screen that asked for it.
- * Keeping this outside React lets the header, the settings page and anything
- * else read the same run.
+ * アプリは起動時に背後で索引を追いつかせるので、進み具合を出す画面は、たいてい
+ * 処理を頼んだ画面ではない。React の外に持てば、ヘッダー・設定画面などが同じ実行を
+ * 読める。
  */
 let current: SearchRebuildProgress | null = null;
 const listeners = new Set<() => void>();
@@ -18,7 +16,7 @@ let subscribed = false;
 let clearTimer: number | undefined;
 let retryTimer: number | undefined;
 
-/** How long a finished run stays visible, so it is seen and not just guessed at. */
+/** 終わった実行を見せておく時間。推測させず、目に入るようにする。 */
 const SETTLE_MS = 4_000;
 
 function emit() {
@@ -74,7 +72,7 @@ export function isRebuildRunning(progress: SearchRebuildProgress | null): boolea
   return progress?.status === "running";
 }
 
-/** Fraction 0–100 of the run in progress, or null when it cannot be known yet. */
+/** 進行中の実行の 0〜100 の割合。まだ分からないときは null。 */
 export function rebuildPercent(progress: SearchRebuildProgress | null): number | null {
   if (!progress?.processedTotal) return null;
   return Math.min(100, (progress.processed ?? 0) / progress.processedTotal * 100);

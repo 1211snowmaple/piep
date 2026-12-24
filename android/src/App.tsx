@@ -90,7 +90,7 @@ function storedNumber(key: string, fallback: number, minimum: number, maximum: n
 }
 
 function storeSetting(key: string, value: string): void {
-  try { window.localStorage.setItem(key, value); } catch { /* storage unavailable */ }
+  try { window.localStorage.setItem(key, value); } catch { /* ストレージが使えなくても続ける。 */ }
 }
 
 function Icon({ name }: { name: IconName }) {
@@ -468,7 +468,7 @@ function App() {
   const resetReaderSettings = () => {
     const defaults = defaultReaderType();
     for (const key of [fontKey, lineHeightKey, readerWidthKey, fontFamilyKey, readerThemeKey]) {
-      try { window.localStorage.removeItem(key); } catch { /* storage unavailable */ }
+      try { window.localStorage.removeItem(key); } catch { /* ストレージが使えなくても続ける。 */ }
     }
     setReaderType(defaults);
     setReaderBehavior(defaultReaderBehavior);
@@ -543,12 +543,12 @@ function App() {
     document.addEventListener("visibilitychange", deliver);
     return () => document.removeEventListener("visibilitychange", deliver);
   }, []);
-  useEffect(() => { try { window.localStorage.setItem(positionKey, String(page)); } catch { /* storage unavailable */ } }, [page]);
-  useEffect(() => { try { window.localStorage.setItem(pagingModeKey, pagingMode); } catch { /* storage unavailable */ } }, [pagingMode]);
-  useEffect(() => { try { window.localStorage.setItem(continueShelfKey, continueShelf); } catch { /* storage unavailable */ } }, [continueShelf]);
+  useEffect(() => { try { window.localStorage.setItem(positionKey, String(page)); } catch { /* ストレージが使えなくても続ける。 */ } }, [page]);
+  useEffect(() => { try { window.localStorage.setItem(pagingModeKey, pagingMode); } catch { /* ストレージが使えなくても続ける。 */ } }, [pagingMode]);
+  useEffect(() => { try { window.localStorage.setItem(continueShelfKey, continueShelf); } catch { /* ストレージが使えなくても続ける。 */ } }, [continueShelf]);
   useEffect(() => {
     document.documentElement.dataset.piepAppearance = appearance;
-    try { window.localStorage.setItem(appearanceKey, appearance); } catch { /* storage unavailable */ }
+    try { window.localStorage.setItem(appearanceKey, appearance); } catch { /* ストレージが使えなくても続ける。 */ }
     const deviceTheme = window.matchMedia("(prefers-color-scheme: dark)");
     const syncSystemBars = () => {
       const nativeAppearance = (window as Window & { piepAndroidAppearance?: { setDark: (dark: boolean) => void } }).piepAndroidAppearance;

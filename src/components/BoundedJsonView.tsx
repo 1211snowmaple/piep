@@ -15,9 +15,8 @@ function stringifyJson(value: unknown): string {
 }
 
 /**
- * Stringifies once, then places only a bounded prefix in the DOM. The full
- * value stays available through copy without making the browser lay out a
- * multi-megabyte <pre> node.
+ * 文字列化は 1 回だけ行い、先頭の上限分だけを DOM に置く。数 MB の <pre> を
+ * ブラウザーにレイアウトさせずに、コピーでは全文を取れる。
  */
 export function BoundedJsonView({
   value,
@@ -26,7 +25,7 @@ export function BoundedJsonView({
   actions,
 }: {
   value?: unknown;
-  /** Already serialized JSON. It is deliberately not parsed/stringified again. */
+  /** 直列化済みの JSON。わざと parse や stringify をやり直さない。 */
   jsonText?: string;
   description?: string;
   actions?: ReactNode;

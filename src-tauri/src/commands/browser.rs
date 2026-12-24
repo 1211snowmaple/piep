@@ -254,7 +254,7 @@ pub async fn close_standalone_browser(
     close_standalone_webview(app, source)
 }
 
-/// Returns the page the large window is showing, or null when it is not open.
+/// 大きい窓が表示しているページを返す。開いていなければ null。
 #[tauri::command]
 pub async fn get_standalone_browser_url(
     app: tauri::AppHandle,
