@@ -37,7 +37,16 @@ foreach ($name in $companions) {
     Copy-Item (Join-Path $env:SystemRoot "System32/$name") (Join-Path $stage $name)
 }
 # 添付 PDF の本文を読むのに要る。読み込みは実行時なので、上の DLL の検査では気づけない。
-Copy-Item 'src-tauri/vendor/pdfium/pdfium.dll' (Join-Path $stage 'pdfium.dll')
+$pdfium = 'src-tauri/vendor/pdfium'
+Copy-Item (Join-Path $pdfium 'pdfium.dll') (Join-Path $stage 'pdfium.dll')
+# 更新は平らな決まった名前しか受け取らないので、許諾の文は一つのファイルにまとめる。
+$licenses = @(Get-Item (Join-Path $pdfium 'LICENSE')) +
+    @(Get-ChildItem -File (Join-Path $pdfium 'BUILD_LICENSES') | Sort-Object Name)
+if ($licenses.Count -lt 2) { throw 'pdfium の許諾の文が見つかりません' }
+$sections = foreach ($license in $licenses) {
+    "==== $($license.Name) ====`n`n" + (Get-Content -LiteralPath $license.FullName -Raw).Trim() + "`n"
+}
+Set-Content -LiteralPath (Join-Path $stage 'pdfium-licenses.txt') -Value ($sections -join "`n") -Encoding utf8NoBOM
 $zip = Join-Path $OutputDir "piep-server-$Version-windows-x64.zip"
 Remove-Item -Force $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
@@ -47,7 +56,11 @@ $trial = Join-Path ([System.IO.Path]::GetTempPath()) ("piep-server-trial-" + [gu
 Expand-Archive -Path $zip -DestinationPath $trial
 $program = Join-Path $trial 'piep-server.exe'
 $data = Join-Path $trial 'data'
+$expected = @('piep-server.exe', 'pdfium.dll', 'pdfium-licenses.txt') + $companions | Sort-Object
 try {
+    # 知らない名前が一つでもあると、動いているサーバーの更新が zip を丸ごと断る。
+    $packed = Get-ChildItem -LiteralPath $trial -Name | Sort-Object
+    if (Compare-Object $expected $packed) { throw "配布物の中身が違います: $($packed -join ', ')" }
     $reported = (& $program --version).Trim()
     if ($reported -ne $Version) { throw "版が違います: $reported（期待は $Version）" }
     # 登録文字列を画面に出さない。
