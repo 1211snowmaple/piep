@@ -1711,6 +1711,8 @@ textarea { scrollbar-gutter: stable; }
   color: var(--mantine-color-dimmed);
 }
 .novel-inline-link { color: var(--mantine-color-piep-7); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+/* 本文の紙はアプリの明暗と別に選べる。`light-dark()` はアプリの明暗で決まり、紙の上の文字色と
+   食い違って題が読めなくなるので、色は置かれた場所の文字色から作る。 */
 .novel-link-card {
   display: flex;
   width: min(100%, 680px);
@@ -1721,18 +1723,18 @@ textarea { scrollbar-gutter: stable; }
   margin: 1.25em 0;
   padding: 13px 14px;
   overflow: hidden;
-  border: 1px solid light-dark(#dce2e8, #303944);
+  border: 1px solid color-mix(in srgb, var(--mantine-color-text) 16%, transparent);
   border-radius: 12px;
   color: inherit !important;
-  background: light-dark(#fff, #171d25);
+  background: color-mix(in srgb, var(--mantine-color-text) 3%, transparent);
   box-shadow: 0 5px 18px rgb(25 37 51 / 6%);
   text-decoration: none !important;
   font-family: var(--mantine-font-family);
   line-height: 1.45;
   transition: border-color 130ms ease, box-shadow 130ms ease;
 }
-.novel-link-card:hover { border-color: light-dark(#b9c9d8, #455363); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); }
-.novel-link-card--fanbox { border-color: light-dark(#e6dca7, #554a20); }
+.novel-link-card:hover { border-color: color-mix(in srgb, var(--mantine-color-text) 32%, transparent); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); }
+.novel-link-card--fanbox { border-color: color-mix(in srgb, #c9a400 45%, transparent); }
 /* 色は作者や保存の画面と同じ 1 つのサービス定義から取り、リンクカードとプロフィールの
    リンクの印を揃える。 */
 .link-card-brand {
@@ -1742,7 +1744,7 @@ textarea { scrollbar-gutter: stable; }
   flex: 0 0 38px;
   place-items: center;
   border-radius: 50%;
-  color: var(--link-card-brand, #68707a);
+  color: color-mix(in srgb, var(--link-card-brand, #68707a) 75%, var(--mantine-color-text));
   background: color-mix(in srgb, var(--link-card-brand, #68707a) 16%, transparent);
   font-size: 14px;
   font-weight: 850;
@@ -1751,7 +1753,7 @@ textarea { scrollbar-gutter: stable; }
 /* 寸法は印そのものの決め（`.brand-word-glyph`）に任せる。ここで別の寸法を
    重ねていたので、同じ印がカードの中だけ違う形になっていた。 */
 .link-card-info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
-.link-card-kicker { color: #8a6b00; font-size: 10px; font-weight: 800; letter-spacing: 0.04em; }
+.link-card-kicker { color: color-mix(in srgb, #b98f00 65%, var(--mantine-color-text)); font-size: 10px; font-weight: 800; letter-spacing: 0.04em; }
 .link-card-title { overflow: hidden; color: var(--mantine-color-text); font-size: 0.88rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-host { overflow: hidden; color: var(--mantine-color-dimmed); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-arrow { flex: 0 0 auto; color: var(--mantine-color-dimmed); font-family: inherit; font-size: 14px; }
@@ -1763,7 +1765,7 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: none;
   cursor: default;
 }
-.novel-link-card--plain:hover { border-color: light-dark(#dce2e8, #303944); box-shadow: none; }
+.novel-link-card--plain:hover { border-color: color-mix(in srgb, var(--mantine-color-text) 16%, transparent); box-shadow: none; }
 
 /* 取得元が新しい種類のブロックを増やしたとき。文字を持つものは本文として
    出すので、ここへ落ちるのは中身の無いブロックだけ。 */
@@ -1861,7 +1863,7 @@ textarea { scrollbar-gutter: stable; }
 }
 .link-card-saved { align-self: flex-start; margin-top: 2px; }
 .novel-inline-link--saved::after { content: "ライブラリ"; margin-left: 4px; transform: translateY(-1px); }
-.novel-link-card[data-in-library] { border-color: light-dark(#a8d8bd, #2f6b48); }
+.novel-link-card[data-in-library] { border-color: color-mix(in srgb, #2f9e63 45%, transparent); }
 .content-pagination { min-height: 32px; }
 
 .asset-card { overflow: hidden; cursor: pointer; }
