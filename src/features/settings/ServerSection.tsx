@@ -18,6 +18,7 @@ import {
   serverDisconnectRemote,
   serverRemoteDevices,
   serverRemoteStatus,
+  serverSetRemoteSaveRequests,
   serverSetRemoteShelfReader,
   serverSendNow,
   serverSendStop,
@@ -308,6 +309,7 @@ function ConnectedRemote(props: CardProps) {
   const phones = (data?.devices ?? []).filter((device) => device.role === "reader");
   // 棚を配っているサーバーだけ、携帯ごとに棚を読む許可を付け外しできる。
   const shelfPhones = phones.filter((phone) => phone.readsShelf !== undefined);
+  const savePhones = phones.filter((phone) => phone.requestsSaves !== undefined);
   const next = offline ? null : nextAction(data, phones.length);
   const update = data?.update;
   const fresh = data ? hasNewVersion(data) : false;
@@ -419,6 +421,27 @@ function ConnectedRemote(props: CardProps) {
                 onChange={(event) => {
                   const read = event.currentTarget.checked;
                   void perform(async () => { await serverSetRemoteShelfReader(phone.id, read); await refetchDetails(); });
+                }}
+              />
+            ))}
+          </Stack>
+        )}
+        {savePhones.length > 0 && (
+          <Stack gap={6} mt="md" role="group" aria-label="作品の保存を頼める携帯">
+            <div>
+              <Text size="sm" fw={650}>作品の保存を頼める携帯</Text>
+              <Text size="xs" c="dimmed">携帯から作品の URL を送ると、サーバーが保存します。ライブラリを読める携帯で使えます。</Text>
+            </div>
+            {savePhones.map((phone) => (
+              <Switch
+                key={phone.id}
+                size="sm"
+                label={phone.name}
+                checked={phone.requestsSaves === true}
+                disabled={pending || offline || !phone.readsShelf}
+                onChange={(event) => {
+                  const allow = event.currentTarget.checked;
+                  void perform(async () => { await serverSetRemoteSaveRequests(phone.id, allow); await refetchDetails(); });
                 }}
               />
             ))}

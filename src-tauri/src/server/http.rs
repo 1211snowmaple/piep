@@ -340,6 +340,7 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/devices/{id}/shelf",
             put(shelf_admin::set_reader),
         )
+        .route("/api/admin/devices/{id}/saves", put(shelf_admin::set_saves))
         .layer(DefaultBodyLimit::max(MAX_ADMIN_BYTES))
         .layer(middleware::from_fn(admin_timeout))
         // 認証のない要求のために、本文を受信しない。
@@ -877,7 +878,7 @@ async fn admin_devices(
     .map_err(|_| ApiError::internal())?
 }
 
-/// 端末の一覧。棚を配っているサーバーだけ、携帯ごとに棚を読めるかを添える。
+/// 端末の一覧。棚を配っているサーバーだけ、携帯ごとに棚を読めるかと保存を頼めるかを添える。
 fn device_rows(ctx: &ServerContext) -> Result<Vec<serde_json::Value>, ApiError> {
     let devices = ctx.store.list_devices().map_err(|_| ApiError::internal())?;
     let shelf = ctx.reader_shelf.get().cloned();
@@ -885,9 +886,13 @@ fn device_rows(ctx: &ServerContext) -> Result<Vec<serde_json::Value>, ApiError> 
     for device in devices {
         let reads = shelf.as_ref().map(|shelf| shelf.reads(&device.id));
         let mut row = serde_json::to_value(&device).map_err(|_| ApiError::internal())?;
-        // 棚を配っているサーバーだけ、携帯ごとに棚を読めるかを添える。
         if let (Some(reads), Some(object)) = (reads, row.as_object_mut()) {
-            object.insert("readsShelf".into(), serde_json::Value::Bool(reads));
+            let saves = ctx
+                .store
+                .may_request_saves(&device.id)
+                .map_err(|_| ApiError::internal())?;
+            object.insert("readsShelf".into(), reads.into());
+            object.insert("requestsSaves".into(), saves.into());
         }
         rows.push(row);
     }

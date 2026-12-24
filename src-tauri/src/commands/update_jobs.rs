@@ -1308,13 +1308,120 @@ pub async fn start_save_job(
     if items.is_empty() {
         return Err("保存する作品が選ばれていません".to_string());
     }
-    start_save_job_with_items(JobHost::for_window(&app), items, watch_saved).await
+    start_save_job_with_items(
+        JobHost::for_window(&app),
+        items,
+        watch_saved,
+        saved_credentials(),
+    )
+    .await
+}
+
+/// 一つの作品の保存を頼まれたときの結果。
+#[derive(Debug, PartialEq)]
+pub(crate) enum SaveResult {
+    /// `complete` でなければ、一部の画像などが欠けている。
+    Saved {
+        title: Option<String>,
+        complete: bool,
+    },
+    Attention(SaveTrouble),
+}
+
+/// 保存できなかった理由。頼んだ人が次に何をすればよいかで分ける。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum SaveTrouble {
+    AuthRequired,
+    Restricted,
+    Missing,
+    /// 取得制限か通信の失敗。時間をおけば通ることがある。
+    SourceBusy,
+    Failed,
+}
+
+/// 頼まれた一つの作品の保存を始め、仕事の番号を返す。
+pub(crate) async fn start_requested_save(
+    host: &JobHost,
+    source: &str,
+    source_id: &str,
+    credentials: UpdateCredentials,
+) -> Result<String, String> {
+    // 前の失敗で保留になっていても、名指しで頼まれたら取りに行く。
+    let candidates = host.state.candidates();
+    if candidates.candidate_acquisition_blocked(source, source_id, true)? {
+        candidates.clear_update_candidate(source, source_id)?;
+    }
+    let items = build_save_items(&[SaveJobWork {
+        source: source.into(),
+        source_id: source_id.into(),
+        title: String::new(),
+        fanbox_access: None,
+    }]);
+    start_save_job_with_items(host.clone(), items, None, credentials)
+        .await
+        .map(|snapshot| snapshot.job_id)
+}
+
+/// 止まった仕事の結果を読む。人が続けることはないので、途中で止まった仕事はここで閉じる。
+pub(crate) fn requested_save_result(host: &JobHost, job_id: &str) -> Result<SaveResult, String> {
+    let jobs = host.state.jobs();
+    let status = jobs.update_job_status_value(job_id)?;
+    let item = jobs
+        .list_update_job_item_states(job_id)?
+        .pop()
+        .ok_or("保存の項目がありません")?;
+    if matches!(status.as_str(), "paused" | "auth_required") {
+        jobs.set_update_job_status(job_id, "canceled", None)?;
+    }
+    let error = item.error.unwrap_or_default();
+    let incomplete = error.starts_with("[一部保存]");
+    if matches!(item.status.as_str(), "saved" | "skipped") || incomplete {
+        let library = host.state.shelf.library()?;
+        let (source, key) = (item.source.as_deref(), item.source_id.as_deref());
+        let card = shelf::saved_card(
+            &library,
+            source.unwrap_or_default(),
+            key.unwrap_or_default(),
+        )?;
+        return Ok(SaveResult::Saved {
+            title: card.map(|card| card.title),
+            complete: !incomplete,
+        });
+    }
+    Ok(SaveResult::Attention(if status == "auth_required" {
+        SaveTrouble::AuthRequired
+    } else {
+        save_trouble(&error)
+    }))
+}
+
+fn save_trouble(error: &str) -> SaveTrouble {
+    // 項目の文には、分類の短い名前が入っている。
+    let kind = [
+        FailureKind::Auth,
+        FailureKind::RateLimited,
+        FailureKind::Restricted,
+        FailureKind::Missing,
+        FailureKind::Network,
+    ]
+    .into_iter()
+    .find(|kind| error.contains(kind.label()))
+    .unwrap_or_else(|| classify_failure(error));
+    match kind {
+        FailureKind::Auth => SaveTrouble::AuthRequired,
+        FailureKind::Restricted => SaveTrouble::Restricted,
+        FailureKind::Missing => SaveTrouble::Missing,
+        FailureKind::RateLimited | FailureKind::Network => SaveTrouble::SourceBusy,
+        _ if error.contains("アクセス確認が必要") => SaveTrouble::SourceBusy,
+        FailureKind::Verification | FailureKind::Other => SaveTrouble::Failed,
+    }
 }
 
 async fn start_save_job_with_items(
     host: JobHost,
     items: Vec<UpdateJobItemInput>,
     watch_saved: Option<bool>,
+    credentials: UpdateCredentials,
 ) -> Result<UpdateJobSnapshot, String> {
     let state = Arc::clone(&host.state);
     let request = save_request(watch_saved);
@@ -1330,7 +1437,7 @@ async fn start_save_job_with_items(
         "info",
         &format!("{}件の保存を受け付けました", items.len()),
     )?;
-    spawn_update_job(host.clone(), job_id.clone(), saved_credentials());
+    spawn_update_job(host.clone(), job_id.clone(), credentials);
     emit_snapshot(&host, &state, &job_id).await;
     Ok(snapshot)
 }
@@ -1683,9 +1790,14 @@ pub async fn start_incomplete_save_repair(
     if items.is_empty() {
         return Ok(None);
     }
-    start_save_job_with_items(JobHost::for_window(&app), items, Some(false))
-        .await
-        .map(Some)
+    start_save_job_with_items(
+        JobHost::for_window(&app),
+        items,
+        Some(false),
+        saved_credentials(),
+    )
+    .await
+    .map(Some)
 }
 
 pub(super) fn incomplete_save_repair_items(
@@ -4430,6 +4542,35 @@ mod tests {
     /// FANBOX 側は元から日本語だけで知らせていたため、英語の目印しか
     /// 見ていなかったころは「その他のエラー」に落ち、間を空ければ通る
     /// はずの対象がそのまま失敗として捨てられていた。
+    #[test]
+    fn a_requested_save_says_what_to_do_next() {
+        use super::{save_trouble, SaveTrouble};
+        for (error, expected) in [
+            ("[見つからない] HTTP 404", SaveTrouble::Missing),
+            ("[閲覧制限] 支援プランが足りない", SaveTrouble::Restricted),
+            (
+                "支援プランが足りないため閲覧できません",
+                SaveTrouble::Restricted,
+            ),
+            (
+                "取得制限が続いているため一時停止しました。「1」は再開時に再試行します",
+                SaveTrouble::SourceBusy,
+            ),
+            (
+                "通信エラーが続いているため一時停止しました。「1」は再開時に再試行します",
+                SaveTrouble::SourceBusy,
+            ),
+            (
+                "FANBOXのアクセス確認が必要なため一時停止しました。",
+                SaveTrouble::SourceBusy,
+            ),
+            ("[エラー] disk full", SaveTrouble::Failed),
+            ("", SaveTrouble::Failed),
+        ] {
+            assert_eq!(save_trouble(error), expected, "{error}");
+        }
+    }
+
     #[test]
     fn a_japanese_rate_limit_message_is_still_read_as_a_rate_limit() {
         for message in [

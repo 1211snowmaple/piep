@@ -1226,6 +1226,77 @@ impl Server {
 }
 
 #[tokio::test]
+async fn a_phone_asks_for_a_save_only_with_its_own_permission() {
+    let server = Server::start().await;
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    let store = Arc::new(store);
+    let path = server.shelf("/save-requests");
+    // 依頼を片付ける係が居ないサーバーでは受け付けない。
+    let missing = server.get(&path).send().await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let desk = server.context.take_saves(Arc::clone(&store));
+    let subject = server.authority.subject.get().to_string();
+    let epoch = server.context.sync_epoch.get().to_string();
+    let post = |body: serde_json::Value, epoch: &str| {
+        let request = server
+            .client
+            .post(format!("{}{path}", server.base))
+            .bearer_auth("fixture")
+            .header("x-piep-subject-id", &subject)
+            .header("x-piep-sync-epoch", epoch)
+            .json(&body);
+        async move {
+            let response = request.send().await.unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<serde_json::Value>().await.unwrap())
+        }
+    };
+    let id = uuid::Uuid::now_v7().to_string();
+    let url = "https://www.pixiv.net/novel/show.php?id=12";
+    let order = json!({"requestId": id, "url": url});
+    let (status, body) = post(order.clone(), &epoch).await;
+    assert_eq!((status, body), (403, json!({"code": "save_not_allowed"})));
+
+    store.allow_saves("phone", true).unwrap();
+    let stale = uuid::Uuid::now_v7().to_string();
+    let (status, body) = post(order.clone(), &stale).await;
+    assert_eq!((status, body), (409, json!({"code": "library_changed"})));
+    for url in [
+        "https://www.pixiv.net/users/1",
+        "http://www.pixiv.net/novel/show.php?id=12",
+        "https://example.com/novel/show.php?id=12",
+    ] {
+        let (status, body) = post(json!({"requestId": id, "url": url}), &epoch).await;
+        assert_eq!(
+            (status, body),
+            (400, json!({"code": "unsupported_work_url"}))
+        );
+    }
+    let (status, first) = post(order.clone(), &epoch).await;
+    assert_eq!((status, &first["status"]), (200, &json!("accepted")));
+    assert_eq!(post(order, &epoch).await, (200, first.clone()));
+    let other = json!({"requestId": id, "url": "https://www.pixiv.net/novel/show.php?id=13"});
+    let (status, body) = post(other, &epoch).await;
+    assert_eq!((status, body), (400, json!({"code": "request_id_reused"})));
+
+    let listed = |token: &'static str| {
+        let request = server.get_as(&path, token);
+        async move {
+            let response = request.send().await.unwrap();
+            response.json::<serde_json::Value>().await.unwrap()
+        }
+    };
+    let mine = listed("fixture").await;
+    assert_eq!(mine, json!({"allowed": true, "items": [first]}));
+    // ほかの端末には、許可も依頼も見せない。
+    assert_eq!(
+        listed("second").await,
+        json!({"allowed": false, "items": []})
+    );
+    assert!(desk.next().unwrap().is_some());
+}
+
+#[tokio::test]
 async fn favorite_write_from_another_scope_cannot_change_the_shelf() {
     let server = Server::start().await;
     let work = save(&server.library, capture("stale-favorite", None));

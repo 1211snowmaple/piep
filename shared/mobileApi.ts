@@ -258,6 +258,34 @@ export interface MobileCollectionDetail extends MobileCollection {
   nextCursor: string | null;
 }
 
+/** 作品の保存をサーバーに頼む。`request_id` は送り直しでも変えない。 */
+export interface MobileSaveOrder {
+  requestId: string;
+  url: string;
+}
+
+/** 受け付けた保存の依頼。時刻は UNIX 時刻のミリ秒。 */
+export interface MobileSaveRequest {
+  requestId: string;
+  source: string;
+  sourceId: string;
+  /** `accepted`（受付済み）・`saving`（保存中）・`saved`（保存済み）・`attention`（要対応）。 */
+  status: string;
+  /** `saved` では `incomplete`（一部の画像などが欠けた）だけ。`attention` では `auth_required`・`restricted`・`missing`・`source_busy`・`failed`。 */
+  reason: string | null;
+  /** 保存できた作品の題。 */
+  title: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** この端末の保存の依頼。新しい順。 */
+export interface MobileSaveRequests {
+  /** この端末から頼めるか。 */
+  allowed: boolean;
+  items: MobileSaveRequest[];
+}
+
 /** 番号のページで飛べる先の上限。デスクトップの画面と同じ。 */
 export const MAX_NUMBERED_OFFSET = 5000;
 

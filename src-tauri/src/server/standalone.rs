@@ -980,9 +980,11 @@ async fn run_locked(
     let parts = assemble(&paths, config.public_url(), material.as_ref())?;
     let tls_config = material.map(|material| material.config);
     let mut served = None;
+    let mut saves = None;
     if let Some(settings) = &config.shelf {
         let shelf = settings.open(&paths, Arc::clone(&parts.context.store))?;
         served = Some(Arc::clone(shelf.library()));
+        saves = Some(shelf.take_saves(Arc::clone(&parts.context.store)));
         parts.context.set_reader_shelf(shelf)?;
     }
     let shipments = Arc::new(shipment::ShelfShipments::new(paths.clone(), served.clone()));
@@ -1126,7 +1128,8 @@ async fn run_locked(
                             Arc::clone(library), paths.root.clone(), at, keep, stop,
                         )));
                     }
-                    if let (Some(library), Some(stop)) = (&served, updates_stopped.take())
+                    if let (Some(library), Some(desk), Some(stop)) =
+                        (&served, saves.take(), updates_stopped.take())
                     {
                         let scheduled = Arc::new(ScheduledUpdates::new(
                             Arc::clone(library),
@@ -1136,7 +1139,7 @@ async fn run_locked(
                             Arc::clone(&parts.context.vault),
                         ));
                         parts.context.set_updates(Arc::clone(&scheduled));
-                        updates_task = Some(tokio::spawn(updates::run(scheduled, stop)));
+                        updates_task = Some(tokio::spawn(updates::run(scheduled, desk, stop)));
                     }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。
                     if let Some(controller) = &updates {

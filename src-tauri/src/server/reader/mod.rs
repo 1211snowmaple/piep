@@ -4,6 +4,7 @@ mod favorite;
 mod groups;
 mod list;
 mod reading;
+mod saves;
 pub use auth::{Authority, DeviceAuthority, Grant};
 
 use crate::library::{
@@ -26,7 +27,7 @@ use std::{
     collections::HashMap,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     time::Duration,
 };
@@ -60,6 +61,8 @@ pub struct Context {
     suggestions: crate::library_suggest::SuggestionPool,
     /// 読書位置のページ番号を確かめるための、読む画面のページ数。
     page_counts: crate::library_view::ReaderPageCounts,
+    /// 保存の依頼の窓口。単独サーバーにだけある。
+    saves: OnceLock<Arc<super::save_requests::SaveDesk>>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -91,11 +94,24 @@ impl Context {
             entity_rows: Mutex::new(groups::EntityRows::default()),
             suggestions: Default::default(),
             page_counts: Default::default(),
+            saves: OnceLock::new(),
         })
     }
 
     pub(crate) fn sync_epoch(&self) -> Id {
         self.sync_epoch
+    }
+
+    /// 携帯からの保存の依頼を受け付ける。
+    pub(super) fn take_saves(
+        &self,
+        store: Arc<super::store::ServerStore>,
+    ) -> Arc<super::save_requests::SaveDesk> {
+        Arc::clone(
+            self.saves.get_or_init(|| {
+                Arc::new(super::save_requests::SaveDesk::new(store, self.library_id))
+            }),
+        )
     }
 
     /// 本文の検索の索引を棚に合わせる（初めては数分かかる）。済むまで語の検索は 503 で断り、
@@ -379,6 +395,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/works/{work}/favorite",put(favorite::put))
         .route("/api/libraries/{library}/works/{work}/reading",put(reading::put))
         .route("/api/libraries/{library}/reading",get(reading::list))
+        .route("/api/libraries/{library}/save-requests",get(saves::list).post(saves::post))
         .route("/api/libraries/{library}/works/{work}/collections",get(groups::work_collections))
         .route("/api/libraries/{library}/works/{work}/neighbors",get(groups::work_neighbors))
         .route("/api/libraries/{library}/people",get(groups::people))

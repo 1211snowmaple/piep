@@ -52,7 +52,7 @@ it("携帯ごとに本棚を読む許可を表示する", async () => {
     return Response.json({
       devices: [
         { id: "admin", name: "試験 PC", role: "admin", createdAt, readsShelf: false },
-        { id: "first", name: "一台目", role: "reader", createdAt, readsShelf: true },
+        { id: "first", name: "一台目", role: "reader", createdAt, readsShelf: true, requestsSaves: true },
         { id: "second", name: "二台目", role: "reader", createdAt, readsShelf: false },
       ],
     });
@@ -61,6 +61,7 @@ it("携帯ごとに本棚を読む許可を表示する", async () => {
 
   const first = await screen.findByRole("row", { name: /一台目/ });
   expect(within(first).getByText("本棚：許可あり")).toBeInTheDocument();
+  expect(within(first).getByText("保存の依頼：許可あり")).toBeInTheDocument();
   const second = screen.getByRole("row", { name: /二台目/ });
   expect(within(second).getByText("本棚：許可なし")).toBeInTheDocument();
   const admin = screen.getByRole("row", { name: /試験 PC/ });

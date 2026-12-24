@@ -1,0 +1,98 @@
+//! 携帯から作品の保存を頼む口。棚を読む許可とは別に、端末ごとの許可が要る。
+//!
+//! 受け付けた依頼はサーバーが順に片付けるので、携帯は閉じてよく、あとで一覧から結果を見る。
+//! 理由は決まった符号だけで返し、取得元の認証情報や内部の誤りの文は出さない。
+
+use super::{
+    check_write_scope, internal, invalid, not_found, request_id_reused, ApiError, Context,
+    ErrorCode, Principal,
+};
+use crate::library::protocol::Id;
+use crate::server::save_requests::{Accepted, SaveDesk, Work};
+use axum::{
+    extract::{Path, State},
+    http::{HeaderMap, StatusCode},
+    Extension, Json,
+};
+use piep_mobile_api::{MobileSaveRequest, MobileSaveRequests};
+use std::sync::Arc;
+
+const MAX_URL_BYTES: usize = 2048;
+
+type LibraryPath = Result<Path<Id>, axum::extract::rejection::PathRejection>;
+
+fn desk(ctx: &Context, path: LibraryPath) -> Result<Arc<SaveDesk>, ApiError> {
+    let Path(library) = path.map_err(|_| invalid())?;
+    if library != ctx.library_id {
+        return Err(not_found());
+    }
+    ctx.saves.get().cloned().ok_or_else(not_found)
+}
+
+async fn run<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| internal())?
+        .map_err(|error| {
+            log::error!("保存の依頼を読み書きできません: {error}");
+            internal()
+        })
+}
+
+pub(super) async fn list(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+) -> Result<Json<MobileSaveRequests>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    run(move || {
+        Ok(MobileSaveRequests {
+            allowed: desk.allowed(&principal.device)?,
+            items: desk.list(&principal.device)?,
+        })
+    })
+    .await
+    .map(Json)
+}
+
+/// `MobileSaveOrder` と同じ形。知らない項目は断る。
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Order {
+    request_id: String,
+    url: String,
+}
+
+pub(super) async fn post(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    headers: HeaderMap,
+    body: Result<Json<Order>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<MobileSaveRequest>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let Json(order) = body.map_err(|_| invalid())?;
+    check_write_scope(&headers, &principal, &ctx)?;
+    let request = uuid::Uuid::parse_str(&order.request_id)
+        .ok()
+        .filter(|id| !id.is_nil())
+        .ok_or_else(invalid)?;
+    let work = (order.url.len() <= MAX_URL_BYTES)
+        .then(|| Work::from_url(&order.url))
+        .flatten()
+        .ok_or(ApiError(
+            StatusCode::BAD_REQUEST,
+            ErrorCode::UnsupportedWorkUrl,
+        ))?;
+    match run(move || desk.accept(&principal.device, request, &work)).await? {
+        Accepted::Request(request) => Ok(Json(request)),
+        Accepted::NotAllowed => Err(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed)),
+        Accepted::Reused => Err(request_id_reused()),
+        Accepted::TooMany => Err(ApiError(
+            StatusCode::CONFLICT,
+            ErrorCode::TooManySaveRequests,
+        )),
+    }
+}

@@ -9,6 +9,8 @@ export interface ServerDevice {
   lastSeenAt: string | null;
   /** 棚を配っているサーバーだけにある。この携帯が棚を読めるか。 */
   readsShelf?: boolean;
+  /** この携帯から作品の保存を頼めるか。 */
+  requestsSaves?: boolean;
 }
 
 interface RemoteServerInfo {
@@ -112,6 +114,9 @@ export const serverRemoteDevices = () => invoke<ServerDevice[]>("server_list_rem
 /** 単独サーバーの携帯に、棚を読む許可を付け外しする。 */
 export const serverSetRemoteShelfReader = (deviceId: string, read: boolean) =>
   invoke<void>("server_set_remote_shelf_reader", { deviceId, read });
+/** 単独サーバーの携帯に、作品の保存を頼む許可を付け外しする。 */
+export const serverSetRemoteSaveRequests = (deviceId: string, allow: boolean) =>
+  invoke<void>("server_set_remote_save_requests", { deviceId, allow });
 /** 取得元の接続を、サーバーに渡す・サーバーから消す。 */
 export const serverSetRemoteCredentials = (source: string, share: boolean) =>
   invoke<void>("server_set_remote_credentials", { source, share });

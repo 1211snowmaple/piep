@@ -78,7 +78,7 @@
 
 ### 書く口
 
-携帯が棚へ書けるのは、お気に入りと読書位置だけ。サーバーは `GET /api/identity` の `capabilities.mutations` に `true` を返す。携帯は送信前に同じ棚・利用者・同期 epoch の応答で `true` を確認する。値が `false` か省略なら PUT を送らず、未送信の読書位置を端末に置いたまま棚の位置を取得する。どちらの PUT も要求 UUID と期待する更新世代を添え、端末の時刻で勝者を決めない。
+携帯が棚へ直接書けるのは、お気に入りと読書位置だけ（作品の保存は「保存を頼む口」でサーバーに頼む）。サーバーは `GET /api/identity` の `capabilities.mutations` に `true` を返す。携帯は送信前に同じ棚・利用者・同期 epoch の応答で `true` を確認する。値が `false` か省略なら PUT を送らず、未送信の読書位置を端末に置いたまま棚の位置を取得する。どちらの PUT も要求 UUID と期待する更新世代を添え、端末の時刻で勝者を決めない。
 要求には、開いている棚の `x-piep-subject-id` と `x-piep-sync-epoch` を一つずつ付ける。サーバーは書き込む前に、
 認証済みの利用者と配信中の同期世代に照合する。値の食い違い・欠落・重複があれば、書き込まず 409 `{"code": "library_changed"}` を返す。
 
@@ -98,6 +98,25 @@
 - 一覧は `cursor` を空で始めると利用者の位置を全部返し、返し終えると変わった分の印になる。印は棚の変更の記録の番号で、返し始める前に控えるので、途中で変わった位置も次で届く。印には同期の世代が入り、別の写しの印は 400 `reading_cursor_expired`（端末は空から取り直す）
 
 デスクトップ版は、棚の持ち主の位置とお気に入りを `/api/admin/shelf/reading`・`/api/admin/shelf/favorites` から取り込む。
+
+### 保存を頼む口
+
+デスクトップ版で「作品の保存を頼める携帯」に入れた端末だけが頼める。棚を読む許可とは別に付ける。
+
+| 口 | 用途 |
+| --- | --- |
+| `GET …/save-requests` | `{"allowed", "items"}`。この端末から頼めるかと、この端末が出した依頼（新しい順に 50 件まで） |
+| `POST …/save-requests` | 作品の保存を一件頼む。本文は `{"requestId": "<UUID>", "url": "…"}`、応答は受け付けた依頼 |
+
+依頼は `{"requestId", "source", "sourceId", "status", "reason", "title", "createdAt", "updatedAt"}`。時刻は UNIX 時刻のミリ秒。
+
+- `status` は `accepted`（受付済み）・`saving`（保存中）・`saved`（保存済み）・`attention`（要対応）
+- `reason` は `attention` のとき `auth_required`（取得元の接続が無いか切れた）・`restricted`（今の接続では読めない）・`missing`（取得元に無い）・`source_busy`（取得制限か通信の失敗。時間をおいて頼み直す）・`failed`。`saved` では一部の画像などが欠けたときだけ `incomplete`
+- 送るときは「書く口」と同じ `x-piep-subject-id` と `x-piep-sync-epoch` を付ける。食い違えば 409 `library_changed`
+- 応答が届かなければ同じ `requestId` で送り直す。同じ依頼として今の様子が返る。別の作品に使うと 400 `request_id_reused`
+- 頼み直すときは新しい `requestId` を使う。同じ作品の前の依頼と置き換わり、一覧は一作品一行のまま
+- 対応する作品のページの URL（https）でなければ 400 `unsupported_work_url`、許可が無ければ 403 `save_not_allowed`、終わっていない依頼が 20 件あれば 409 `too_many_save_requests`
+- 保存できた作品は `GET …/works/lookup?provider&key` に `source` と `sourceId` を渡して開く
 
 ## 読み込みの方針
 

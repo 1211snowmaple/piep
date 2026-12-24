@@ -59,6 +59,7 @@ function DeviceTable({ devices, onReplace, onRevoke }: { devices: Device[]; onRe
                 <td data-label="種類" className="adm-nowrap">
                   {admin ? "管理者（デスクトップ版）" : "携帯"}
                   {!admin && <div className="adm-cell-sub">本棚：{shelf}</div>}
+                  {!admin && device.requestsSaves !== undefined && <div className="adm-cell-sub">保存の依頼：{device.requestsSaves ? "許可あり" : "許可なし"}</div>}
                 </td>
                 <td data-label="登録" className="adm-num">{dayTime(new Date(device.createdAt))}</td>
                 <td data-label="最後の接続" className="adm-num">{device.lastSeenAt ? relativeTime(device.lastSeenAt) : "まだ接続していません"}</td>

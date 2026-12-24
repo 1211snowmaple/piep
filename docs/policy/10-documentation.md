@@ -74,7 +74,7 @@ npm --prefix docs-tools run docs:build
 だから数の置き場を一つにする。文の中では次のように書く。
 
 ```markdown
-コマンドは <!--stat:commands.total-->186<!--/stat--> 個ある
+コマンドは <!--stat:commands.total-->187<!--/stat--> 個ある
 ```
 
 HTML コメントは GitHub でも VitePress でも描画されないので、読む人には数字しか
@@ -211,8 +211,8 @@ HTML コメントは GitHub でも VitePress でも描画されないので、�
 
 | | |
 |---|---:|
-| コマンド | <!--stat:commands.total-->186<!--/stat--> |
-| `///` があるもの | <!--stat:commands.documented-->186<!--/stat--> |
+| コマンド | <!--stat:commands.total-->187<!--/stat--> |
+| `///` があるもの | <!--stat:commands.documented-->187<!--/stat--> |
 | 節の前書き（`//!`）があるモジュール | <!--stat:modules.documented-->33<!--/stat--> / <!--stat:modules.total-->40<!--/stat--> |
 
 **全部埋まっている。** `///` の無いコマンドを足すと CI が落ちる
