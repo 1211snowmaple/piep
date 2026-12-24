@@ -35,7 +35,11 @@ export type EntityPageState = {
 
 export type OfflineTab = "works" | "people" | "series" | "collections";
 export type OfflinePageState = { name: "offline"; tab: OfflineTab; groupId: string | null };
-export type AppPage = LibraryPage | EntityPageState | OfflinePageState | { name: "settings" };
+/** 作品の保存をサーバーに頼む画面。`shared` は共有で受け取った文字列と、受け取った時刻。 */
+export type SavesPageState = { name: "saves"; shared: { text: string; at: number } | null };
+/** 取得元のページをアプリの中で開き、作品を選んで保存を頼む画面。 */
+export type BrowsePageState = { name: "browse"; source: "pixiv" | "fanbox" };
+export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "settings" };
 type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
 type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
 type EntryPatch = Partial<Omit<AppEntry, "id">>;
@@ -51,13 +55,14 @@ function placeOf(page: AppPage): string {
   if (page.name === "library") return `library:${page.shelf ?? ""}:${page.tab}:${page.collectionId ?? ""}:${page.listPage}:${JSON.stringify(page.criteria)}:${JSON.stringify(page.queries)}`;
   if (page.name === "offline") return `offline:${page.tab}:${page.groupId ?? ""}`;
   if (page.name === "entity") return `entity:${page.kind}:${page.source}:${page.key}:${page.tab}:${page.listPage}`;
+  if (page.name === "browse") return `browse:${page.source}`;
   return page.name;
 }
 
 const MAX_ENTRIES = 60;
 const RESTORE_LIMIT_MS = 1500;
 const SAVED_PLACE_KEY = "piep.place";
-const PAGE_NAMES = new Set(["library", "entity", "offline", "settings"]);
+const PAGE_NAMES = new Set(["library", "entity", "offline", "saves", "browse", "settings"]);
 
 type SavedPlace = { stack: AppEntry[]; positions: [number, number][] };
 

@@ -1297,6 +1297,33 @@ async fn a_phone_asks_for_a_save_only_with_its_own_permission() {
 }
 
 #[tokio::test]
+async fn a_phone_learns_which_works_of_a_list_are_already_on_the_shelf() {
+    let server = Server::start().await;
+    save(&server.library, capture("12", None));
+    let post = |body: serde_json::Value| {
+        let request = server
+            .client
+            .post(format!("{}{}", server.base, server.shelf("/works/saved")))
+            .bearer_auth("fixture")
+            .json(&body);
+        async move { request.send().await.unwrap() }
+    };
+    let found = post(json!({"source": "pixiv", "ids": ["11", "12", "13"]})).await;
+    assert_eq!(
+        found.json::<serde_json::Value>().await.unwrap(),
+        json!({"source": "pixiv", "ids": ["12"]})
+    );
+    let other = post(json!({"source": "fanbox", "ids": ["12"]})).await;
+    assert_eq!(
+        other.json::<serde_json::Value>().await.unwrap()["ids"],
+        json!([])
+    );
+    let many: Vec<_> = (0..301).map(|id| id.to_string()).collect();
+    let refused = post(json!({"source": "pixiv", "ids": many})).await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn favorite_write_from_another_scope_cannot_change_the_shelf() {
     let server = Server::start().await;
     let work = save(&server.library, capture("stale-favorite", None));

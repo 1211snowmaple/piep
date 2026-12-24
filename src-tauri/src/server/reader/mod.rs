@@ -388,6 +388,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
     Router::new()
         .route("/api/identity",get(identity))
         .route("/api/libraries/{library}/works/lookup",get(work_lookup))
+        .route("/api/libraries/{library}/works/saved",axum::routing::post(saves::saved))
         .route("/api/libraries/{library}/works/search",post(list::search))
         .route("/api/libraries/{library}/works/suggest",get(list::suggest))
         .route("/api/libraries/{library}/works/{work}",get(list::work))

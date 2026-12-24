@@ -333,7 +333,20 @@ pub struct MobileCollectionDetail {
 pub struct MobileSaveOrder {
     pub request_id: String,
     pub url: String,
+    /// 一覧で見えていた題。保存できるまで、依頼の一覧に出す。
+    pub title: Option<String>,
 }
+
+/// 一つの取得元の作品 ID の並び。棚にあるかを照らす要求と、あったものだけを返す応答の両方に使う。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileWorkKeys {
+    pub source: String,
+    pub ids: Vec<String>,
+}
+
+/// 携帯が一度に頼める・照らせる作品の数。一つの一覧から読み取る上限と同じ。
+pub const MAX_WORK_KEYS: usize = 300;
 
 /// 受け付けた保存の依頼。時刻は UNIX 時刻のミリ秒。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,7 +359,7 @@ pub struct MobileSaveRequest {
     pub status: String,
     /// `saved` では `incomplete`（一部の画像などが欠けた）だけ。`attention` では `auth_required`・`restricted`・`missing`・`source_busy`・`failed`。
     pub reason: Option<String>,
-    /// 保存できた作品の題。
+    /// 保存した作品の題。保存できるまでは、頼んだときの題。
     pub title: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,

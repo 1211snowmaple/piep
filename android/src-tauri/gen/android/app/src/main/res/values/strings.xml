@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">"piep"</string>
     <string name="main_activity_title">"piep"</string>
+    <string name="share_save_request">"保存を頼む"</string>
 </resources>

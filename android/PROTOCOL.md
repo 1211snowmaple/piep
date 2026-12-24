@@ -105,8 +105,9 @@
 
 | 口 | 用途 |
 | --- | --- |
-| `GET …/save-requests` | `{"allowed", "items"}`。この端末から頼めるかと、この端末が出した依頼（新しい順に 50 件まで） |
-| `POST …/save-requests` | 作品の保存を一件頼む。本文は `{"requestId": "<UUID>", "url": "…"}`、応答は受け付けた依頼 |
+| `GET …/save-requests` | `{"allowed", "items"}`。この端末から頼めるかと、この端末が出した依頼（終わっていないものを先に、新しい順に 300 件まで） |
+| `POST …/save-requests` | 作品の保存を一件頼む。本文は `{"requestId": "<UUID>", "url": "…", "title": "…"}`、応答は受け付けた依頼。`title` は省いてよく、保存できるまで一覧に出す（200 字まで） |
+| `POST …/works/saved` | 本文 `{"source", "ids"}`（300 件まで）のうち、棚にある作品の ID を同じ形で返す。棚を読む許可だけで使える |
 
 依頼は `{"requestId", "source", "sourceId", "status", "reason", "title", "createdAt", "updatedAt"}`。時刻は UNIX 時刻のミリ秒。
 
@@ -115,8 +116,17 @@
 - 送るときは「書く口」と同じ `x-piep-subject-id` と `x-piep-sync-epoch` を付ける。食い違えば 409 `library_changed`
 - 応答が届かなければ同じ `requestId` で送り直す。同じ依頼として今の様子が返る。別の作品に使うと 400 `request_id_reused`
 - 頼み直すときは新しい `requestId` を使う。同じ作品の前の依頼と置き換わり、一覧は一作品一行のまま
-- 対応する作品のページの URL（https）でなければ 400 `unsupported_work_url`、許可が無ければ 403 `save_not_allowed`、終わっていない依頼が 20 件あれば 409 `too_many_save_requests`
+- 対応する作品のページの URL（https）でなければ 400 `unsupported_work_url`、許可が無ければ 403 `save_not_allowed`、終わっていない依頼が 300 件あれば 409 `too_many_save_requests`
 - 保存できた作品は `GET …/works/lookup?provider&key` に `source` と `sourceId` を渡して開く
+
+携帯の送り方：
+
+- 画面は取得元・作品 ID・題だけを Rust に渡し、URL は Rust が組む。共有された文字列そのものは送らない
+- まとめて頼むときは、全部を一度に控えてから順に送る。届かなくなったら残りは送り直しに回し、許可が無いか上限に達した断りなら、残りも同じ理由で断られたことにして控えを消す
+- 一覧から選ぶ画面は、取得元のページを専用の WebView（`SourceBrowser.kt`）で開き、押されたときに表示中の文書からリンクを読む。ページにはアプリの口を渡さず、戻った値は取得元の作品の URL と文字だけに絞る（`sourceBrowser.ts`）。読み取りで取得元への通信は増えない
+- `requestId` は送る前に、棚と利用者ごとに `save_orders` へ控える。受け付けたか断られたかが決まったら消す。応答が無い、503 などの一時的な失敗、`library_changed` では残し、次に一覧を読むときに同じ `requestId` で送り直す
+- 断りは、棚・利用者・同期世代の揃った応答だけを信じる。途中の機器が返した 403 などでは控えを消さない
+- 一覧は、画面を開いている間だけ、終わっていない依頼があれば 4 秒ごとに読む
 
 ## 読み込みの方針
 
@@ -147,13 +157,14 @@
 
 ## 端末の記録
 
-端末に残す記録は、アプリのデータ領域の `piep.sqlite3` ひとつにまとめる。`PRAGMA user_version` で版を持ち（今は 10）、表を作るときは一つのトランザクションで確定する。アプリより新しい版のファイルは開かず、`device_records` を返す。
+端末に残す記録は、アプリのデータ領域の `piep.sqlite3` ひとつにまとめる。`PRAGMA user_version` で版を持ち（今は 11）、表を作るときは一つのトランザクションで確定する。アプリより新しい版のファイルは開かず、`device_records` を返す。
 
 | 表 | 中身 | 正 |
 |---|---|---|
 | `shelf_positions`・`shelf_reading_cursors` | 棚から受け取った読書位置と差分の印 | SQLite |
 | `shelf_pending` | 未送信の読書位置 | SQLite |
 | `readings` | この端末で読んだ位置・時刻・進み具合と「続きを読む」 | SQLite |
+| `save_orders` | サーバーの答えを受け取っていない保存の依頼 | SQLite |
 | `offline_catalog`・`offline_text` | 保存した作品の本文の索引（FTS5 trigram） | 保存した本文のファイル |
 
 - **読書位置と「続きを読む」:** `readings` の主キーは棚・利用者・作品の UUID（`library_id`、`subject_id`、`work_id`）。位置を戻すのは、保存版の UUID（`snapshot_id`）と編集の UUID（`edit_id`。未編集なら空）が両方一致するとき。作品を開く前に記録を読み終えてから画面を出すので、開く位置や「続きから読む」が後から変わらない。アプリを離れるときと読書画面を閉じるときは、書きかけの記録を送り終える。

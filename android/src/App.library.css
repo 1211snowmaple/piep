@@ -211,13 +211,22 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 
 /* ---- サイドバー ---- */
 /* 高さが足りないとき（スマホの横向きなど）は中身を縮めず、サイドバーごと縦に送る。縮めると下の接続表示に字が重なった。 */
-.side-nav { display: flex; flex-direction: column; flex: 1 0 auto; }
+/* 高さが足りないときは、行き先の途中だけを送る。端末内・設定とつながり方は、いつも同じ場所に見せる。 */
+.sidebar { overflow: hidden; }
+.side-nav { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.side-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .side-destination { display: grid; gap: 4px; }
-.side-destination--end { margin-top: auto; padding-top: 12px; }
+.side-destination--end { flex: none; margin-top: auto; padding-top: 12px; }
+@media (max-height: 480px) {
+  .side-nav { overflow-y: auto; }
+  .side-scroll { flex: none; }
+}
 .shelf-list { display: grid; gap: 2px; margin: 2px 0 0; padding-left: 16px; }
 .shelf-item { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 42px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); font-size: var(--fs-body); text-align: left; }
 .shelf-item svg { flex: none; width: 16px; height: 16px; color: var(--piep-muted); }
-.shelf-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-item > span:not(.provider-mark) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 印は枠つきで大きいので、ほかの行の絵と同じ幅に数える。 */
+.shelf-item .provider-mark { margin: 0 -4px; }
 .shelf-item small { flex: none; color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .shelf-item.active { background: var(--piep-active); color: var(--piep-active-text); font-weight: 650; }
 .shelf-item.active svg, .shelf-item.active small { color: inherit; }
@@ -238,7 +247,6 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
   /* 下メニューのある幅では、行き先は下メニューに任せる。棚と保存した検索だけを置く。 */
   .side-destination { display: none; }
   .shelf-list { padding-left: 0; margin-top: 0; }
-  .side-nav { flex: 0 0 auto; }
   .sidebar-bottom { margin-top: auto; }
 }
 
@@ -256,6 +264,65 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 .connection-registration .primary-button, .connection-registration .secondary-button { justify-self: end; }
 .connection-forget { display: block; margin-left: auto; }
 .offline-retry { display: block; margin-left: auto; }
+
+/* ---- 保存を頼む ---- */
+.save-note { margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.7; }
+.save-form label { display: grid; gap: 7px; color: var(--piep-muted); font-size: var(--fs-body); font-weight: 700; }
+.save-form textarea { width: 100%; min-width: 0; border: 1px solid var(--piep-line); border-radius: 10px; padding: 12px 13px; background: var(--piep-control); color: var(--piep-text); font-size: 14px; resize: none; overflow-wrap: anywhere; }
+.save-form .save-note { margin-top: 8px; }
+.save-confirm { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; font-size: var(--fs-body); line-height: 1.6; }
+.save-confirm dt { color: var(--piep-muted); }
+.save-confirm dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.save-confirm .provider-mark { margin-right: 7px; vertical-align: -3px; }
+.save-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.save-list .settings-card { padding: 14px 16px; }
+.save-row { display: flex; align-items: baseline; gap: 9px; }
+.save-row .provider-mark { flex: none; align-self: center; }
+.save-row strong { flex: 1; min-width: 0; color: var(--piep-text); font-size: var(--fs-body); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.save-state { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
+.save-state--attention { color: light-dark(#e8590c, #ffa94d); }
+.save-list .save-note { margin-top: 6px; font-size: var(--fs-small); }
+.save-list .settings-actions { margin-top: 10px; }
+
+/* ---- 取得元のページから保存 ----
+   ページはアプリの画面に重ねた別の面に出る。.source-view は、その場所を取っておく枠。 */
+.main-content.main-content--browser { max-width: none; margin: 0; padding: 0; overflow: hidden; }
+.source-page { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--piep-surface); }
+.source-bar { flex: none; display: flex; align-items: center; gap: 2px; height: 48px; padding: 0 8px; border-bottom: 1px solid var(--piep-line); }
+.source-icon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); }
+.source-icon svg { width: 19px; height: 19px; }
+.source-icon:disabled { color: var(--piep-muted); opacity: .45; }
+.source-host { flex: 1; min-width: 0; padding: 0 8px; overflow: hidden; color: var(--piep-muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.source-switch { flex: none; display: flex; border: 1px solid var(--piep-line); border-radius: 8px; overflow: hidden; }
+.source-switch button { display: grid; place-items: center; width: 44px; height: 38px; padding: 0; border: 0; background: var(--piep-control); }
+.source-switch button.selected { background: var(--piep-active); }
+.source-body { flex: 1; min-height: 0; display: flex; }
+.source-view { flex: 1; min-width: 0; min-height: 0; }
+.source-failed { display: grid; justify-items: center; align-content: center; gap: 14px; height: 100%; }
+.source-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.source-view:not([hidden]) + .source-panel { flex: 0 0 clamp(300px, 36%, 420px); border-left: 1px solid var(--piep-line); }
+.source-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 8px 14px; border-bottom: 1px solid var(--piep-line); }
+.source-panel-head h2 { margin: 0; font-size: var(--fs-control); font-weight: 680; }
+.source-panel-head span { color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.source-panel-actions { flex: none; display: flex; gap: 6px; }
+.source-panel-actions button { min-height: 38px; padding: 6px 11px; font-size: var(--fs-small); }
+.source-works { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.source-works li { border-bottom: 1px solid var(--piep-line); }
+.source-work { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 9px 14px; }
+.source-work.selected { background: color-mix(in srgb, var(--piep-active) 55%, var(--piep-surface)); }
+.source-work input { flex: none; width: 20px; height: 20px; margin: 0; }
+.source-work-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.source-work-text strong { color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.source-work-text small { color: var(--piep-muted); font-size: var(--fs-tiny); overflow-wrap: anywhere; }
+.source-state { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
+.source-state--attention { color: light-dark(#e8590c, #ffa94d); }
+.source-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--piep-line); }
+.source-notice { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.55; }
+.source-notice.problem { color: light-dark(#a42e2a, #ffa8a8); }
+.source-foot-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.source-foot-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 7px 14px; font-size: var(--fs-body); white-space: nowrap; }
+.source-foot-actions svg { width: 17px; height: 17px; }
+.source-blocked { padding: 19px 16px 30px; }
 
 .virtual-work-cell { display: block; min-width: 0; }
 .scroll-top-anchor { position: relative; z-index: 28; flex: none; height: 0; }

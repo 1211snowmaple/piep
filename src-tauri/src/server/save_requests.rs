@@ -29,10 +29,12 @@ pub(super) const SAVE_TABLES: &str = "
         UNIQUE (device_id, request_id)
     );";
 
-/// 一台が終わりを待てる依頼の数。
-const MAX_WAITING: i64 = 20;
-/// 一度に返す依頼の数。
-const LISTED: i64 = 50;
+/// 一台が終わりを待てる依頼の数。一つの一覧を丸ごと頼める。
+const MAX_WAITING: i64 = piep_mobile_api::MAX_WORK_KEYS as i64;
+/// 一度に返す依頼の数。待っている分はいつも全部入る。
+const LISTED: i64 = MAX_WAITING;
+/// 携帯が付けた題を覚える長さ。
+const MAX_TITLE_CHARS: usize = 200;
 /// 終わった依頼を残す長さ。
 const KEEP_FINISHED_MS: i64 = 30 * 24 * 60 * 60 * 1_000;
 
@@ -149,9 +151,19 @@ impl SaveDesk {
         device: &str,
         request_id: uuid::Uuid,
         work: &Work,
+        title: Option<&str>,
     ) -> Result<Accepted, String> {
+        let title = title
+            .map(|title| {
+                let words: Vec<_> = title
+                    .split(|c: char| c.is_whitespace() || c.is_control())
+                    .filter(|word| !word.is_empty())
+                    .collect();
+                words.join(" ").chars().take(MAX_TITLE_CHARS).collect()
+            })
+            .filter(|title: &String| !title.is_empty());
         let accepted = self
-            .record(device, &request_id.to_string(), work)
+            .record(device, &request_id.to_string(), work, title.as_deref())
             .map_err(db_error)?;
         if matches!(accepted, Accepted::Request(_)) {
             self.arrived.notify_one();
@@ -159,7 +171,13 @@ impl SaveDesk {
         Ok(accepted)
     }
 
-    fn record(&self, device: &str, request_id: &str, work: &Work) -> rusqlite::Result<Accepted> {
+    fn record(
+        &self,
+        device: &str,
+        request_id: &str,
+        work: &Work,
+        title: Option<&str>,
+    ) -> rusqlite::Result<Accepted> {
         let mut conn = self
             .store
             .connection()
@@ -209,30 +227,32 @@ impl SaveDesk {
         let accepted = tx.query_row(
             &format!(
                 "INSERT INTO save_requests
-                   (device_id, library_id, source, source_id, request_id, status, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'accepted', ?6, ?6)
+                   (device_id, library_id, source, source_id, request_id, status, title, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 'accepted', ?7, ?6, ?6)
                  ON CONFLICT (device_id, library_id, source, source_id) DO UPDATE SET
                    request_id = excluded.request_id,
                    status = CASE status WHEN 'saving' THEN 'saving' ELSE 'accepted' END,
                    reason = NULL,
+                   title = COALESCE(title, excluded.title),
                    created_at = excluded.created_at,
                    updated_at = excluded.updated_at
                  RETURNING {COLUMNS}"
             ),
-            params![device, self.library, work.source, work.source_id, request_id, now],
+            params![device, self.library, work.source, work.source_id, request_id, now, title],
             request,
         )?;
         tx.commit()?;
         Ok(Accepted::Request(accepted))
     }
 
-    /// この端末がこの棚に出した依頼を、新しい順に返す。
+    /// この端末がこの棚に出した依頼を、待っているものを先に、新しい順に返す。
     pub(super) fn list(&self, device: &str) -> Result<Vec<MobileSaveRequest>, String> {
         let conn = self.store.connection()?;
         let mut statement = conn
             .prepare(&format!(
                 "SELECT {COLUMNS} FROM save_requests WHERE device_id = ?1 AND library_id = ?2
-                 ORDER BY created_at DESC, rowid DESC LIMIT {LISTED}"
+                 ORDER BY status IN ('accepted', 'saving') DESC, created_at DESC, rowid DESC
+                 LIMIT {LISTED}"
             ))
             .map_err(db_error)?;
         let rows = statement
@@ -326,7 +346,7 @@ mod tests {
     }
 
     fn accept(desk: &SaveDesk, device: &str, id: uuid::Uuid, key: &str) -> MobileSaveRequest {
-        match desk.accept(device, id, &work(key)).unwrap() {
+        match desk.accept(device, id, &work(key), None).unwrap() {
             Accepted::Request(request) => request,
             other => panic!("{other:?}"),
         }
@@ -348,13 +368,38 @@ mod tests {
         );
         assert_eq!(desk.next().unwrap(), None);
         assert_eq!(
-            desk.accept("phone", id, &work("2")).unwrap(),
+            desk.accept("phone", id, &work("2"), None).unwrap(),
             Accepted::Reused
         );
         // 新しい依頼 ID なら頼み直しで、行は増えない。
         let retry = accept(&desk, "phone", uuid::Uuid::now_v7(), "1");
         assert_eq!(retry.status, "accepted");
         assert_eq!(desk.list("phone").unwrap(), [retry]);
+    }
+
+    #[test]
+    fn the_title_seen_on_the_phone_stands_in_until_the_work_is_saved() {
+        let (_root, desk) = desk();
+        let ask = |key: &str, title: &str| {
+            desk.accept("phone", uuid::Uuid::now_v7(), &work(key), Some(title))
+                .unwrap();
+        };
+        ask("1", " 一覧の\n題 ");
+        ask("2", &"長".repeat(500));
+        ask("3", " ");
+        let titles = || {
+            let listed = desk.list("phone").unwrap().into_iter();
+            listed.map(|item| item.title).collect::<Vec<_>>()
+        };
+        let long = "長".repeat(MAX_TITLE_CHARS);
+        assert_eq!(titles(), [None, Some(long), Some("一覧の 題".into())]);
+        desk.begin(&work("1")).unwrap();
+        desk.finish(&work("1"), "saved", None, Some("正しい題"))
+            .unwrap();
+        // 待っているものを先に並べる。頼み直しても、棚の題を一覧の題で上書きしない。
+        assert_eq!(titles()[2].as_deref(), Some("正しい題"));
+        ask("1", "一覧の題");
+        assert_eq!(titles()[0].as_deref(), Some("正しい題"));
     }
 
     #[test]
@@ -388,7 +433,7 @@ mod tests {
         assert_eq!(desk.next().unwrap(), None);
         assert_eq!(desk.list("phone").unwrap().len(), 1);
         assert_eq!(
-            desk.accept("phone", uuid::Uuid::now_v7(), &work("3"))
+            desk.accept("phone", uuid::Uuid::now_v7(), &work("3"), None)
                 .unwrap(),
             Accepted::NotAllowed
         );
@@ -401,7 +446,7 @@ mod tests {
             accept(&desk, "phone", uuid::Uuid::now_v7(), &key.to_string());
         }
         assert_eq!(
-            desk.accept("phone", uuid::Uuid::now_v7(), &work("99"))
+            desk.accept("phone", uuid::Uuid::now_v7(), &work("999"), None)
                 .unwrap(),
             Accepted::TooMany
         );

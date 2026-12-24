@@ -26,6 +26,7 @@ pub(crate) mod device_db;
 mod image_validation;
 pub(crate) mod local_reading;
 pub(crate) mod offline;
+pub(crate) mod save_requests;
 pub(crate) mod shelf;
 pub(crate) mod shelf_reader;
 pub(crate) mod shelf_reading;

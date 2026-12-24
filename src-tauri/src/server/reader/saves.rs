@@ -4,8 +4,8 @@
 //! 理由は決まった符号だけで返し、取得元の認証情報や内部の誤りの文は出さない。
 
 use super::{
-    check_write_scope, internal, invalid, not_found, request_id_reused, ApiError, Context,
-    ErrorCode, Principal,
+    check_write_scope, internal, invalid, library_error, not_found, read_permit, request_id_reused,
+    ApiError, Context, ErrorCode, Principal,
 };
 use crate::library::protocol::Id;
 use crate::server::save_requests::{Accepted, SaveDesk, Work};
@@ -14,7 +14,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Extension, Json,
 };
-use piep_mobile_api::{MobileSaveRequest, MobileSaveRequests};
+use piep_mobile_api::{MobileSaveRequest, MobileSaveRequests, MobileWorkKeys, MAX_WORK_KEYS};
 use std::sync::Arc;
 
 const MAX_URL_BYTES: usize = 2048;
@@ -63,6 +63,37 @@ pub(super) async fn list(
 pub(super) struct Order {
     request_id: String,
     url: String,
+    title: Option<String>,
+}
+
+/// 渡された作品のうち、棚にあるものを返す。一覧から選ぶ画面が「保存した」と示すのに使う。
+pub(super) async fn saved(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    body: Result<Json<MobileWorkKeys>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<MobileWorkKeys>, ApiError> {
+    let Path(library) = path.map_err(|_| invalid())?;
+    if library != ctx.library_id {
+        return Err(not_found());
+    }
+    let Json(MobileWorkKeys { source, ids }) = body.map_err(|_| invalid())?;
+    if source.len() > 128 || ids.len() > MAX_WORK_KEYS || ids.iter().any(|id| id.len() > 128) {
+        return Err(invalid());
+    }
+    let permit = read_permit(&ctx, &principal.device).await?;
+    let ids = tokio::task::spawn_blocking({
+        let source = source.clone();
+        move || {
+            let _permit = permit;
+            ctx.library
+                .saved_work_keys(&source, &ids)
+                .map_err(library_error)
+        }
+    })
+    .await
+    .map_err(|_| internal())??;
+    Ok(Json(MobileWorkKeys { source, ids }))
 }
 
 pub(super) async fn post(
@@ -86,7 +117,9 @@ pub(super) async fn post(
             StatusCode::BAD_REQUEST,
             ErrorCode::UnsupportedWorkUrl,
         ))?;
-    match run(move || desk.accept(&principal.device, request, &work)).await? {
+    match run(move || desk.accept(&principal.device, request, &work, order.title.as_deref()))
+        .await?
+    {
         Accepted::Request(request) => Ok(Json(request)),
         Accepted::NotAllowed => Err(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed)),
         Accepted::Reused => Err(request_id_reused()),
