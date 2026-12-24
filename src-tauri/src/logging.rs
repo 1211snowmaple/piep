@@ -176,19 +176,7 @@ pub fn install(app_data: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    fn temp_dir(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "piep-logging-{label}-{}-{}",
-            std::process::id(),
-            COUNTER.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
+    use crate::test_root::TestRoot;
 
     fn logger_at(dir: &Path) -> FileLogger {
         let path = dir.join("piep.log");
@@ -209,7 +197,8 @@ mod tests {
     #[test]
     fn only_our_own_chatter_survives_at_debug_level() {
         use log::Log;
-        let logger = logger_at(&temp_dir("filter"));
+        let root = TestRoot::created("logging-filter");
+        let logger = logger_at(&root.0);
         let allowed = |level: log::Level, target: &str| {
             logger.enabled(&log::Metadata::builder().level(level).target(target).build())
         };
@@ -234,8 +223,9 @@ mod tests {
     #[test]
     fn a_record_reaches_the_file() {
         use log::Log;
-        let dir = temp_dir("write");
-        let logger = logger_at(&dir);
+        let root = TestRoot::created("logging-write");
+        let dir = &root.0;
+        let logger = logger_at(dir);
         logger.log(
             &log::Record::builder()
                 .args(format_args!("取り込みに失敗しました"))
@@ -255,10 +245,11 @@ mod tests {
     #[test]
     fn the_file_is_replaced_once_it_grows_past_the_cap() {
         use log::Log;
-        let dir = temp_dir("rotate");
+        let root = TestRoot::created("logging-rotate");
+        let dir = &root.0;
         let path = dir.join("piep.log");
         std::fs::write(&path, vec![b'x'; (MAX_BYTES + 1) as usize]).unwrap();
-        let logger = logger_at(&dir);
+        let logger = logger_at(dir);
 
         logger.log(
             &log::Record::builder()
@@ -283,9 +274,9 @@ mod tests {
     #[test]
     fn a_broken_destination_does_not_take_the_app_down() {
         use log::Log;
-        let dir = temp_dir("broken");
+        let root = TestRoot::created("logging-broken");
         let logger = FileLogger {
-            path: dir.join("piep.log"),
+            path: root.0.join("piep.log"),
             file: Mutex::new(None),
         };
         logger.log(

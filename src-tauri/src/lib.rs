@@ -42,6 +42,8 @@ pub mod server;
 mod smoke_test;
 mod source_assets;
 mod source_time;
+#[cfg(test)]
+mod test_root;
 mod work_url;
 
 use std::path::Path;

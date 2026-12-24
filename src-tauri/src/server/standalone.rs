@@ -1733,14 +1733,7 @@ mod tests {
         use crate::library::protocol::{Id, LibraryIdentity, ReaderBundle};
         use reqwest::{header, StatusCode};
 
-        struct Temp(PathBuf);
-        impl Drop for Temp {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-        let temp =
-            Temp(std::env::temp_dir().join(format!("piep-server-v2-{}", uuid::Uuid::now_v7())));
+        let temp = TestRoot::new("configured-shelf");
         let paths = ServerPaths::new(&temp.0).unwrap();
         fs::create_dir_all(paths.state()).unwrap();
         let library = crate::library::Library::create(&paths.shelf()).unwrap();

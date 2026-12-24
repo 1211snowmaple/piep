@@ -1,24 +1,13 @@
 use super::*;
 use crate::library::{Capture, CapturedMedia, EntityKind};
+use crate::test_root::TestRoot;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
     fs,
-    path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
 };
 
-struct Temp(PathBuf);
-impl Temp {
-    fn new() -> Self {
-        Self(std::env::temp_dir().join(format!("piep-v2-http-{}", uuid::Uuid::now_v7())))
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 struct TestAuthority {
     library: Id,
     subject: Id,
@@ -59,7 +48,7 @@ async fn reader_auth_leaves_runtime_free_while_state_db_is_locked() {
         }
     }
 
-    let temp = Temp::new();
+    let temp = TestRoot::new("reader");
     let library = Arc::new(Library::create(&temp.0).unwrap());
     let library_id = Id::new(library.id).unwrap();
     let subject = Id::new(uuid::Uuid::now_v7()).unwrap();
@@ -120,7 +109,7 @@ struct Server {
     authority: Arc<TestAuthority>,
     library: Arc<Library>,
     context: Arc<Context>,
-    temp: Temp,
+    temp: TestRoot,
 }
 impl Drop for Server {
     fn drop(&mut self) {
@@ -129,7 +118,7 @@ impl Drop for Server {
 }
 impl Server {
     async fn start() -> Self {
-        let temp = Temp::new();
+        let temp = TestRoot::new("reader");
         let library = Arc::new(Library::create(&temp.0).unwrap());
         let authority = Arc::new(TestAuthority {
             library: Id::new(library.id).unwrap(),
@@ -2567,7 +2556,7 @@ async fn phone_positions_and_favorites_on_the_served_copy_come_back_to_the_deskt
     use crate::commands::shelf::adopt_remote_reading;
     use crate::library::{ReadingAnchor, ReadingLocation, ReadingPosition, ReadingUpdate};
     // デスクトップの棚と、その写しを配るサーバーの棚（同じ棚の ID・同じ作品の ID）。
-    let desktop_dir = Temp::new();
+    let desktop_dir = TestRoot::new("reader");
     let desktop = Library::create(&desktop_dir.0).unwrap();
     let mut paged = capture("north", None);
     paged.body = Some(crate::library::SourceBody::PixivText(
@@ -2575,7 +2564,7 @@ async fn phone_positions_and_favorites_on_the_served_copy_come_back_to_the_deskt
     ));
     let north = save(&desktop, paged);
     let south = save(&desktop, capture("south", None));
-    let served_dir = Temp::new();
+    let served_dir = TestRoot::new("reader");
     fs::create_dir_all(&served_dir.0).unwrap();
     desktop.backup(&served_dir.0.join("shelf")).unwrap();
     let served = Arc::new(Library::open(&served_dir.0.join("shelf")).unwrap());

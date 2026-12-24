@@ -7,41 +7,18 @@ use super::http::{
 use super::standalone::{
     assemble, command_admin_pair, command_init, run_listener, ServerPaths, StandaloneParts,
 };
-use super::store::{random_token, Role, ServerStore};
+use super::store::{Role, ServerStore};
 use super::sync_send::{admin_delete, admin_put, pair_admin, ClientCache, RemoteServer};
 use super::API_VERSION;
 use reqwest::{header, StatusCode};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub(super) struct TestRoot(pub(super) PathBuf);
-
-impl TestRoot {
-    pub(super) fn new(label: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("piep_server_{label}_{}", random_token(9))))
-    }
-
-    pub(super) fn created(label: &str) -> Self {
-        let root = Self::new(label);
-        fs::create_dir_all(&root.0).expect("test root");
-        root
-    }
-}
-
-impl Drop for TestRoot {
-    fn drop(&mut self) {
-        for attempt in 0..6 {
-            if fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(5 << attempt));
-        }
-    }
-}
+pub(super) use crate::test_root::TestRoot;
 
 async fn pair_with(client: &reqwest::Client, url: &str, secret: &str) -> serde_json::Value {
     let paired = client
