@@ -1146,6 +1146,7 @@ async fn run_locked(
                             Arc::clone(&parts.context.vault),
                         ));
                         parts.context.set_updates(Arc::clone(&scheduled));
+                        let _ = desk.updates.set(Arc::clone(&scheduled));
                         updates_task = Some(tokio::spawn(updates::run(scheduled, desk, stop)));
                     }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。

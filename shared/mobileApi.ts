@@ -294,6 +294,42 @@ export interface MobileSaveRequests {
   items: MobileSaveRequest[];
 }
 
+/** 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。 */
+export interface MobileUpdateOrder {
+  /** 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。 */
+  newWorksOnly: boolean;
+}
+
+/** サーバーの新作・改稿の確認の様子。 */
+export interface MobileUpdateCheck {
+  /** この端末から始められるか。作品の保存と同じ許可。 */
+  allowed: boolean;
+  /** サーバーが接続を預かっている取得元。無ければ確かめられない。 */
+  sources: string[];
+  /** 頼んだ確認か定期の確認が、待っているか動いている。 */
+  checking: boolean;
+  /** いちばん新しく始めた確認。 */
+  last: MobileUpdateRun | null;
+}
+
+export interface MobileUpdateRun {
+  /** UNIX 時刻のミリ秒。 */
+  startedAt: number;
+  newWorksOnly: boolean;
+  /** 始めた取得元から順に並ぶ。 */
+  runs: MobileUpdateSource[];
+}
+
+export interface MobileUpdateSource {
+  source: string;
+  /** 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。 */
+  status: string | null;
+  processed: number;
+  totals: number;
+  saved: number;
+  errors: number;
+}
+
 /** 番号のページで飛べる先の上限。デスクトップの画面と同じ。 */
 export const MAX_NUMBERED_OFFSET = 5000;
 

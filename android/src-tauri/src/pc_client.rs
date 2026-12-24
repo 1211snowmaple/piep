@@ -30,6 +30,7 @@ pub(crate) mod save_requests;
 pub(crate) mod shelf;
 pub(crate) mod shelf_reader;
 pub(crate) mod shelf_reading;
+pub(crate) mod update_check;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const ASSET_TIMEOUT: Duration = Duration::from_secs(60);

@@ -20,7 +20,8 @@ import { WorkDetail } from "./WorkDetail";
 import { EntityPage } from "./EntityPage";
 import { SaveRequestsPage } from "./SaveRequestsPage";
 import { SourceSavePage } from "./SourceSavePage";
-import type { BrowserSource } from "./sourceBrowser";
+import { setSourcePage, type BrowserSource } from "./sourceBrowser";
+import { UpdateCheckPage } from "./UpdateCheckPage";
 import { homePage, NavigationProvider, useAppHistory, type LibraryPage } from "./appHistory";
 import { forgetServerImages } from "./images";
 import { flushLocalReading, localReadingKey, setReadingScope } from "./localReading";
@@ -456,6 +457,11 @@ function App() {
     else push({ page, detail: null, reader: null });
   };
 
+  const showUpdates = () => {
+    setSidebarOpen(false);
+    push({ page: { name: "updates" }, detail: null, reader: null });
+  };
+
   const showSaves = () => {
     setSidebarOpen(false);
     push({ page: { name: "saves", shared: null }, detail: null, reader: null });
@@ -562,7 +568,7 @@ function App() {
   const closeDetail = () => { back(); };
   const savedWorkChanged = () => setSavedRevision((revision) => revision + 1);
   // 一覧の一番上で下へ引くと読み込み直す。サーバーの一覧は接続の確認ごと取り直し、端末内は保存の一覧を読み直す。
-  const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves"
+  const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves" || currentPage.name === "updates"
     ? () => queryClient.refetchQueries({ type: "active" })
     : currentPage.name === "offline" ? savedWorkChanged : null;
   const listPull = usePullToRefresh(mainRef, mainRef, readerOpen || detailOpen ? null : refreshList);
@@ -640,7 +646,7 @@ function App() {
   return (
     <NavigationProvider value={navigation}>
     <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen || detailOpen} inert={readerOpen || detailOpen}>
-      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onSaves={showSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
+      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onSaves={showSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
       <div className="main-column">
         <header className="mobile-header"><button ref={sidebarToggleRef} className="sidebar-toggle" type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"} aria-expanded={sidebarOpen} aria-controls="app-navigation"><Icon name="menu" /></button><PiepLockup size={22} /></header>
         {sidebarOpen && <button className="mobile-sidebar-scrim" type="button" onClick={() => setSidebarOpen(false)} aria-label="サイドバーを閉じる" />}
@@ -652,6 +658,7 @@ function App() {
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
           {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
+          {currentPage.name === "updates" && <UpdateCheckPage onShowWorks={() => showShelf("all")} onOpenList={(url) => { setSourcePage("pixiv", url); showBrowser("pixiv"); }} />}
           {currentPage.name === "saves" && <SaveRequestsPage page={currentPage} status={pcConnection} onSent={() => replace({ page: { name: "saves", shared: null } })} onOpenDetail={openOnlineDetail} />}
           {currentPage.name === "settings" && <>
             <div className="settings-page">

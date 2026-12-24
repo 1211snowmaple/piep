@@ -374,6 +374,50 @@ pub struct MobileSaveRequests {
     pub items: Vec<MobileSaveRequest>,
 }
 
+/// 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileUpdateOrder {
+    /// 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。
+    pub new_works_only: bool,
+}
+
+/// サーバーの新作・改稿の確認の様子。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileUpdateCheck {
+    /// この端末から始められるか。作品の保存と同じ許可。
+    pub allowed: bool,
+    /// サーバーが接続を預かっている取得元。無ければ確かめられない。
+    pub sources: Vec<String>,
+    /// 頼んだ確認か定期の確認が、待っているか動いている。
+    pub checking: bool,
+    /// いちばん新しく始めた確認。
+    pub last: Option<MobileUpdateRun>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileUpdateRun {
+    /// UNIX 時刻のミリ秒。
+    pub started_at: i64,
+    pub new_works_only: bool,
+    /// 始めた取得元から順に並ぶ。
+    pub runs: Vec<MobileUpdateSource>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileUpdateSource {
+    pub source: String,
+    /// 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。
+    pub status: Option<String>,
+    pub processed: i64,
+    pub totals: i64,
+    pub saved: i64,
+    pub errors: i64,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

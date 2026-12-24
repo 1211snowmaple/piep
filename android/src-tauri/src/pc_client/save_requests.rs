@@ -202,7 +202,7 @@ fn valid_request(request: &MobileSaveRequest) -> bool {
 }
 
 /// 断りの答えを、利用者が次にすることの分かる文にする。答えと決められなければ `None`。
-fn refusal(status: StatusCode, code: Option<ErrorCode>) -> Option<ClientError> {
+pub(super) fn refusal(status: StatusCode, code: Option<ErrorCode>) -> Option<ClientError> {
     match (status, code) {
         (StatusCode::BAD_REQUEST, Some(ErrorCode::UnsupportedWorkUrl)) => Some(unsupported_url()),
         (StatusCode::FORBIDDEN, Some(ErrorCode::SaveNotAllowed)) => Some(ClientError {
@@ -278,7 +278,7 @@ fn endpoint(saved: &SavedConnection, library: ShelfScope) -> String {
     )
 }
 
-fn connection(
+pub(super) fn connection(
     state: &PcClientState,
     library: ShelfScope,
 ) -> Result<(reqwest::Client, SavedConnection), ClientError> {

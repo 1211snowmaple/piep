@@ -3,12 +3,13 @@
 //! 棚の写しは送信のたびに入れ替わるので、依頼は棚の外（サーバーの状態の DB）に置く。
 //! 依頼は端末と棚に結び、同じ端末が同じ作品を頼み直したら一つの行にまとめる。
 
+use super::standalone::ScheduledUpdates;
 use super::store::{db_error, now_ms, ServerStore};
 use crate::library::protocol::Id;
 use crate::work_url::WorkUrl;
 use piep_mobile_api::MobileSaveRequest;
 use rusqlite::{params, Connection, OptionalExtension, Row};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub(super) const SAVE_TABLES: &str = "
     CREATE TABLE IF NOT EXISTS save_grants (
@@ -131,6 +132,8 @@ pub(crate) struct SaveDesk {
     library: String,
     /// 新しい依頼が届いた知らせ。
     pub(super) arrived: tokio::sync::Notify,
+    /// 同じ係が行う更新確認。起動の確認が済むまでは無い。
+    pub(super) updates: OnceLock<Arc<ScheduledUpdates>>,
 }
 
 impl SaveDesk {
@@ -139,6 +142,7 @@ impl SaveDesk {
             store,
             library: library.get().to_string(),
             arrived: tokio::sync::Notify::new(),
+            updates: OnceLock::new(),
         }
     }
 

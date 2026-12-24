@@ -79,6 +79,8 @@ pub fn run() {
             pc_client::save_requests::pc_request_saves,
             pc_client::save_requests::pc_saved_works,
             pc_client::save_requests::pc_save_requests,
+            pc_client::update_check::pc_update_check,
+            pc_client::update_check::pc_start_update_check,
             pc_client::shelf_reader::pc_open,
             pc_client::shelf_reader::pc_page,
             pc_client::shelf_reading::pc_reading_record,

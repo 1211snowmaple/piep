@@ -3,6 +3,8 @@
 //! 仕事の記録は棚の中にあり、デスクトップ版から届く棚にはデスクトップ版の仕事も載っている。
 //! 取り違えて続けないように、サーバーが始めた仕事は棚の外に控え、それだけを再開する。
 //!
+//! 携帯からは、予定を待たずに確認を始められる。頼まれた確認は棚の外に控え、予定の有無に関わらず最後まで行う。
+//!
 //! 携帯から頼まれた保存も、同じ係が一つずつ片付ける。待っている人がいるので定期の確認を区切って
 //! 先に行い、済んだら続きに戻る。
 
@@ -18,6 +20,7 @@ use crate::models::{
 };
 use crate::AppState;
 use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime};
+use piep_mobile_api::{MobileUpdateCheck, MobileUpdateRun, MobileUpdateSource};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +34,9 @@ const CATCH_UP_DELAY: chrono::Duration = chrono::Duration::minutes(5);
 const SPREAD_SECONDS: u128 = 30 * 60;
 /// 停止のとき、取得中の作品が区切れるのを待つ上限。過ぎても、次の起動でその作品からやり直す。
 const STOP_LIMIT: Duration = Duration::from_secs(60);
+
+/// 頼まれた確認が動いている間に、次の取得元へ進めるかを見る間隔。
+const ASKED_POLL: Duration = Duration::from_secs(2);
 
 /// 取得元ごとに、一回に確かめる数。残りは次の回に回す。
 const CHECK_LIMIT: usize = 2_000;
@@ -82,12 +88,26 @@ impl Default for Schedule {
     }
 }
 
+/// 携帯から頼まれて、まだ始めていない確認。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Asked {
+    new_works_only: bool,
+}
+
 /// サーバーが最後に行った確認。取得元ごとに一つの仕事に分け、順に動かす。
 /// 片方の取得元が応えなくても、もう片方は続けられる。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LastRun {
     day: NaiveDate,
+    /// UNIX 時刻のミリ秒。
+    started_at: i64,
+    /// 最後に定期の確認を始めた日。
+    scheduled: Option<NaiveDate>,
+    /// 携帯から頼まれて始めた。
+    asked: bool,
+    new_works_only: bool,
     runs: Vec<SourceRun>,
     /// まだ始めていない取得元。
     remaining: Vec<String>,
@@ -245,15 +265,15 @@ fn held_sources(vault: &Vault) -> Vec<&'static str> {
         .collect()
 }
 
-/// 監視している作品・作者・シリーズを全部確かめ、見つけた分を保存する依頼。
-fn check_everything() -> StartUpdateJobRequest {
+/// 監視している相手を全部確かめ、見つけた分を保存する依頼。
+fn check_everything(new_works_only: bool) -> StartUpdateJobRequest {
     StartUpdateJobRequest {
         scope: "all".into(),
         mode: "auto_save".into(),
         work_ids: None,
         target_ids: None,
         watch_saved: Some(false),
-        new_works_only: None,
+        new_works_only: Some(new_works_only),
         adhoc_targets: None,
     }
 }
@@ -293,13 +313,14 @@ pub(crate) struct ScheduledUpdates {
     host: JobHost,
     schedule: Mutex<Schedule>,
     record: PathBuf,
+    asked: PathBuf,
     vault: Arc<Vault>,
     /// 頼まれて保存している最中の仕事。
     saving: Mutex<Option<String>>,
 }
 
 impl ScheduledUpdates {
-    pub(super) fn new(
+    pub(crate) fn new(
         library: Arc<Library>,
         root: &Path,
         state: &Path,
@@ -319,6 +340,7 @@ impl ScheduledUpdates {
             },
             schedule: Mutex::new(schedule),
             record: state.join("scheduled-updates.json"),
+            asked: state.join("asked-update-check.json"),
             vault,
             saving: Mutex::new(None),
         }
@@ -368,12 +390,15 @@ impl ScheduledUpdates {
     }
 
     fn last_status(&self) -> Result<Option<LastRunStatus>, String> {
-        let Some(run) = self.last_run()? else {
-            return Ok(None);
-        };
-        let runs = run
-            .runs
-            .into_iter()
+        let run = self.last_run()?;
+        Ok(run.map(|run| LastRunStatus {
+            day: run.day,
+            runs: self.source_statuses(run.runs),
+        }))
+    }
+
+    fn source_statuses(&self, runs: Vec<SourceRun>) -> Vec<SourceStatus> {
+        runs.into_iter()
             .map(|run| {
                 // 棚が入れ替わると、前の棚の仕事の記録は無い。
                 let job = run
@@ -391,8 +416,64 @@ impl ScheduledUpdates {
                     status: job.map(|job| job.status),
                 }
             })
-            .collect();
-        Ok(Some(LastRunStatus { day: run.day, runs }))
+            .collect()
+    }
+
+    /// 携帯から頼まれた、まだ始めていない確認。
+    fn asked(&self) -> Result<Option<Asked>, String> {
+        match std::fs::read(&self.asked) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes).ok()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(format!("頼まれた確認の控えを読めません: {error}")),
+        }
+    }
+
+    /// 予定を待たずに確かめるよう頼む。待っているか動いている間は、それで足りるので重ねない。
+    pub(crate) fn ask(&self, new_works_only: bool) -> Result<(), String> {
+        if self.checking(self.last_run()?.as_ref())? {
+            return Ok(());
+        }
+        let bytes =
+            serde_json::to_vec(&Asked { new_works_only }).map_err(|error| error.to_string())?;
+        write_atomic(&self.asked, &bytes)
+    }
+
+    fn checking(&self, last: Option<&LastRun>) -> Result<bool, String> {
+        Ok(self.asked()?.is_some()
+            || last.is_some_and(|run| {
+                run.interrupted
+                    || run.asked && !run.remaining.is_empty()
+                    || run.current().is_some_and(update_jobs::is_running)
+            }))
+    }
+
+    /// 携帯に見せる様子。
+    pub(crate) fn phone_status(&self, allowed: bool) -> Result<MobileUpdateCheck, String> {
+        let last = self.last_run()?;
+        Ok(MobileUpdateCheck {
+            allowed,
+            sources: held_sources(&self.vault)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            checking: self.checking(last.as_ref())?,
+            last: last.map(|run| MobileUpdateRun {
+                started_at: run.started_at,
+                new_works_only: run.new_works_only,
+                runs: self
+                    .source_statuses(run.runs)
+                    .into_iter()
+                    .map(|run| MobileUpdateSource {
+                        source: run.source,
+                        status: run.status,
+                        processed: run.processed,
+                        totals: run.totals,
+                        saved: run.saved,
+                        errors: run.errors,
+                    })
+                    .collect(),
+            }),
+        })
     }
 
     fn remember(&self, run: &LastRun) -> Result<(), String> {
@@ -417,13 +498,19 @@ impl ScheduledUpdates {
         };
         // 届いた棚に載っていたデスクトップ版の仕事が「実行中」のままだと、新しい仕事を始められない。
         self.host.state.jobs().recover_update_jobs_on_startup()?;
-        let (Some(mut run), Some(job), true) = (last, job, unfinished && self.schedule().enabled)
-        else {
+        let Some(mut run) = last else {
             return Ok(());
         };
-        update_jobs::resume_job(&self.host, &job, false, self.vault.update_credentials()).await?;
-        run.interrupted = false;
-        self.remember(&run)
+        let interrupted = std::mem::take(&mut run.interrupted);
+        let goes_on = unfinished && (run.asked || self.schedule().enabled);
+        if let Some(job) = job.filter(|_| goes_on) {
+            update_jobs::resume_job(&self.host, &job, false, self.vault.update_credentials())
+                .await?;
+        }
+        if interrupted {
+            self.remember(&run)?;
+        }
+        Ok(())
     }
 
     /// 終わった仕事がどこまで進んだかを控える。棚が入れ替わって記録が無ければ、同じ所からやり直す。
@@ -453,29 +540,54 @@ impl ScheduledUpdates {
                 }
             }
         }
-        run.cursors.insert(last.source.clone(), next);
+        // 新作だけの確認は相手の並びが違うので、全部の確認の続きの位置に触れない。
+        if !run.new_works_only {
+            run.cursors.insert(last.source.clone(), next);
+        }
         Ok(())
     }
 
-    /// `day` の分で、まだ始めていない取得元があれば一つ始める。前の仕事が動いていれば待つ。
-    /// すべて終わっていれば `true`。
-    async fn advance(&self, day: NaiveDate) -> Result<bool, String> {
+    /// 頼まれた確認か、`due` の日の定期の確認で、まだ始めていない取得元があれば一つ始める。
+    /// 前の仕事が動いていれば待つ。
+    async fn advance(&self, due: Option<NaiveDate>) -> Result<Progress, String> {
         let mut last = self.last_run()?;
         if let Some(run) = &mut last {
             if run.current().is_some_and(update_jobs::is_running) {
-                return Ok(false);
+                return Ok(Progress::working(run));
             }
+            let before = run.clone();
             self.settle(run)?;
+            if *run != before {
+                self.remember(run)?;
+            }
         }
+        let asked = self.asked()?;
+        let scheduled = last.as_ref().and_then(|run| run.scheduled);
+        // 切ったあとや日付が変わったあとの、途中の定期の確認は続けない。
         let mut run = match last {
-            Some(run) if run.day >= day => run,
+            Some(run)
+                if !run.remaining.is_empty()
+                    && (run.asked || due.is_some_and(|day| scheduled >= Some(day))) =>
+            {
+                run
+            }
             last => {
+                let now = Local::now();
+                let (day, scheduled) = match (asked, due) {
+                    (Some(_), _) => (now.date_naive(), scheduled),
+                    (None, Some(day)) if scheduled < Some(day) => (day, Some(day)),
+                    _ => return Ok(Progress::Idle),
+                };
                 let remaining = held_sources(&self.vault);
                 if remaining.is_empty() {
                     log::warn!("取得元の接続を預かっていないため、定期の更新確認を行えません");
                 }
                 LastRun {
                     day,
+                    started_at: now.timestamp_millis(),
+                    scheduled,
+                    asked: asked.is_some(),
+                    new_works_only: asked.is_some_and(|asked| asked.new_works_only),
                     runs: Vec::new(),
                     remaining: remaining.into_iter().map(str::to_owned).collect(),
                     cursors: last.map(|run| run.cursors).unwrap_or_default(),
@@ -485,13 +597,17 @@ impl ScheduledUpdates {
         };
         let Some(source) = run.remaining.first().cloned() else {
             self.remember(&run)?;
-            return Ok(true);
+            self.forget_asked()?;
+            return Ok(Progress::Idle);
         };
-        let after = run.cursors.get(&source).cloned().unwrap_or_default();
+        let after = match run.new_works_only {
+            true => Cursor::default(),
+            false => run.cursors.get(&source).cloned().unwrap_or_default(),
+        };
         let mut next = Cursor::default();
         let started = update_jobs::start_check(
             &self.host,
-            check_everything(),
+            check_everything(run.new_works_only),
             self.vault.update_credentials(),
             |items| {
                 let (items, cursor) = portion(items, &source, &after, CHECK_LIMIT);
@@ -508,7 +624,18 @@ impl ScheduledUpdates {
         });
         run.interrupted = false;
         self.remember(&run)?;
-        Ok(false)
+        self.forget_asked()?;
+        Ok(Progress::working(&run))
+    }
+
+    /// 頼まれた確認を記録に移したので、控えを消す。
+    fn forget_asked(&self) -> Result<(), String> {
+        match std::fs::remove_file(&self.asked) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                Err(format!("頼まれた確認の控えを消せません: {error}"))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// 定期の確認を、取得中の作品で区切って止める。止めたら `true`。
@@ -615,6 +742,24 @@ impl ScheduledUpdates {
     }
 }
 
+/// 確認の進み。頼まれた確認は人が待っているので、次の取得元を早く始める。
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Progress {
+    Idle,
+    Scheduled,
+    Asked,
+}
+
+impl Progress {
+    fn working(run: &LastRun) -> Self {
+        if run.asked {
+            Self::Asked
+        } else {
+            Self::Scheduled
+        }
+    }
+}
+
 /// 始める時刻が来ていれば、どの日の分かを返す。
 ///
 /// ずらした分だけ時計を戻して見るので、夜遅い予定が翌日へまたがっても、その日の分として始まる。
@@ -643,13 +788,14 @@ pub(super) async fn run(
     let mut tick = tokio::time::interval(Duration::from_secs(60));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut retry_at = None;
-    let mut done = None;
+    let mut progress = Progress::Idle;
     loop {
         tokio::select! {
             biased;
             _ = &mut stop => break,
             _ = desk.arrived.notified() => {}
             _ = tick.tick() => {}
+            _ = tokio::time::sleep(ASKED_POLL), if progress == Progress::Asked => {}
         }
         tokio::select! {
             biased;
@@ -662,20 +808,13 @@ pub(super) async fn run(
             continue;
         }
         let schedule = updates.schedule();
-        let due = due_day(Local::now().naive_local(), schedule.at, spread, started);
-        let Some(day) = due.filter(|_| schedule.enabled) else {
-            continue;
-        };
-        if done == Some(day) {
-            continue;
-        }
-        let result = updates.advance(day).await;
-        if matches!(result, Ok(true)) {
-            done = Some(day);
-        }
-        retry_at = result.err().map(|error| {
-            log::error!("定期の更新確認を始められません: {error}");
-            tokio::time::Instant::now() + Duration::from_secs(15 * 60)
+        let due = due_day(Local::now().naive_local(), schedule.at, spread, started)
+            .filter(|_| schedule.enabled);
+        retry_at = None;
+        progress = updates.advance(due).await.unwrap_or_else(|error| {
+            log::error!("更新確認を始められません: {error}");
+            retry_at = Some(tokio::time::Instant::now() + Duration::from_secs(15 * 60));
+            Progress::Idle
         });
     }
     // 頼まれた保存は「保存中」のまま残り、次の起動でその作品からやり直す。
@@ -761,6 +900,10 @@ mod tests {
         updates
             .remember(&LastRun {
                 day: NaiveDate::from_ymd_opt(2026, 12, 23).unwrap(),
+                started_at: 0,
+                scheduled: NaiveDate::from_ymd_opt(2026, 12, 23),
+                asked: false,
+                new_works_only: false,
                 runs: vec![SourceRun {
                     source: "pixiv".into(),
                     job: Some(job.into()),
@@ -833,7 +976,7 @@ mod tests {
     async fn each_source_held_is_checked_once_a_day_and_the_others_are_left_out() {
         let (_root, updates) = fixture();
         let day = NaiveDate::from_ymd_opt(2026, 12, 23).unwrap();
-        assert!(updates.advance(day).await.unwrap());
+        assert_eq!(updates.advance(Some(day)).await.unwrap(), Progress::Idle);
         assert!(updates.last_run().unwrap().unwrap().runs.is_empty());
 
         let account = crate::auth::saved::PixivAccount {
@@ -843,8 +986,9 @@ mod tests {
         };
         updates.vault.add_pixiv("1", &account).unwrap();
         let next = day.succ_opt().unwrap();
-        assert!(!updates.advance(next).await.unwrap());
-        assert!(updates.advance(next).await.unwrap());
+        let ran = updates.advance(Some(next)).await.unwrap();
+        assert_eq!(ran, Progress::Scheduled);
+        assert_eq!(updates.advance(Some(next)).await.unwrap(), Progress::Idle);
         let last = updates.last_run().unwrap().unwrap();
         // 監視している相手が居ないので、仕事は作らない。
         let expected = SourceRun {
@@ -858,6 +1002,66 @@ mod tests {
         assert_eq!(status.credentials, ["pixiv"]);
         assert_eq!(status.last_run.unwrap().runs[0].status, None);
         updates.stop().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_check_asked_from_a_phone_runs_once_without_the_schedule() {
+        let (root, updates) = fixture();
+        let account = crate::auth::saved::PixivAccount {
+            refresh_token: "token".into(),
+            web_session: None,
+            user_name: "利用者".into(),
+        };
+        updates.vault.add_pixiv("1", &account).unwrap();
+        // 前の全部の確認が途中で止まった所。新作だけの確認は、続きの位置を動かさない。
+        let own = job(&updates, "paused");
+        remember(&updates, &own, false);
+        updates.advance(None).await.unwrap();
+        let cursors = updates.last_run().unwrap().unwrap().cursors;
+        assert!(cursors["pixiv"].candidates.is_some());
+
+        updates.ask(true).unwrap();
+        assert!(updates.phone_status(true).unwrap().checking);
+        // 待っている間に頼み直しても、内容を差し替えない。
+        updates.ask(false).unwrap();
+        // 頼まれた確認は棚の外にあり、再起動しても残る。
+        let updates = ScheduledUpdates::new(
+            updates.host.state.shelf.library().unwrap(),
+            root.path(),
+            root.path(),
+            Schedule::default(),
+            Arc::clone(&updates.vault),
+        );
+        assert_eq!(updates.advance(None).await.unwrap(), Progress::Asked);
+        assert_eq!(updates.advance(None).await.unwrap(), Progress::Idle);
+        let status = updates.phone_status(false).unwrap();
+        assert_eq!((status.allowed, status.checking), (false, false));
+        assert_eq!(status.sources, ["pixiv"]);
+        let last = status.last.unwrap();
+        assert!(last.new_works_only && last.started_at > 0);
+        assert_eq!(last.runs.len(), 1);
+        let run = updates.last_run().unwrap().unwrap();
+        assert_eq!(run.cursors, cursors);
+        // 頼まれた確認は、その日の定期の確認の代わりにしない。
+        let day = NaiveDate::from_ymd_opt(2026, 12, 24);
+        assert!(run.scheduled < day);
+        assert_eq!(updates.advance(day).await.unwrap(), Progress::Scheduled);
+        assert!(!updates.last_run().unwrap().unwrap().new_works_only);
+    }
+
+    #[tokio::test]
+    async fn an_asked_check_cut_by_a_restart_continues_with_the_schedule_off() {
+        let (_root, updates) = fixture();
+        *updates.schedule.lock().unwrap() = Schedule::default();
+        let own = job(&updates, "paused");
+        remember(&updates, &own, true);
+        let mut run = updates.last_run().unwrap().unwrap();
+        run.asked = true;
+        updates.remember(&run).unwrap();
+        assert!(updates.phone_status(true).unwrap().checking);
+        updates.resume().await.unwrap();
+        finished(&updates, &own).await;
+        assert!(!updates.phone_status(true).unwrap().checking);
     }
 
     #[tokio::test]
@@ -956,13 +1160,13 @@ mod tests {
         let cursor = || updates.last_run().unwrap().unwrap().cursors["pixiv"].clone();
         let own = job(&updates, "paused");
         remember(&updates, &own, false);
-        assert!(updates.advance(day).await.unwrap());
+        updates.advance(Some(day)).await.unwrap();
         assert_eq!(cursor().candidates.as_deref(), Some("candidate:work:1"));
         assert_eq!(cursor().checks, None);
         // 最後まで進んだら、続きは無い。
         let jobs = updates.host.state.jobs();
         jobs.set_update_job_status(&own, "completed", None).unwrap();
-        assert!(updates.advance(day).await.unwrap());
+        updates.advance(Some(day)).await.unwrap();
         assert_eq!(cursor(), Cursor::default());
     }
 
