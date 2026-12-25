@@ -73,6 +73,7 @@ pub struct ServerContext {
     updates: OnceLock<Arc<super::standalone::ScheduledUpdates>>,
     /// 配信中の棚のバックアップ。棚を配っている単独サーバーにだけある。
     backups: OnceLock<Arc<super::standalone::Backups>>,
+    notifier: OnceLock<Arc<super::standalone::Notifier>>,
 }
 
 impl ServerContext {
@@ -99,7 +100,12 @@ impl ServerContext {
             vault: Arc::new(crate::auth::saved::Vault::server()),
             updates: OnceLock::new(),
             backups: OnceLock::new(),
+            notifier: OnceLock::new(),
         })
+    }
+
+    pub(super) fn set_notifier(&self, notifier: Arc<super::standalone::Notifier>) {
+        let _ = self.notifier.set(notifier);
     }
 
     pub(super) fn set_backups(&self, backups: Arc<super::standalone::Backups>) {
@@ -646,6 +652,9 @@ struct AdminStatus {
     /// 配信中の棚のバックアップ（棚を配っている単独サーバーだけ）。
     #[serde(skip_serializing_if = "Option::is_none")]
     backup: Option<super::standalone::BackupStatus>,
+    /// 通知の送り先ごとの様子。URL には鍵が入りうるので、ホスト名だけを載せる。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notify: Vec<super::standalone::NotifyStatus>,
 }
 
 async fn admin_status(
@@ -704,6 +713,11 @@ async fn admin_status(
         shipment: ctx.shipments.get().map(|shipments| shipments.status()),
         updates,
         backup: ctx.backups.get().map(|backups| backups.status()),
+        notify: ctx
+            .notifier
+            .get()
+            .map(|notifier| notifier.status())
+            .unwrap_or_default(),
     }))
 }
 

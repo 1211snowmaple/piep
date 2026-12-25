@@ -3,7 +3,7 @@
 //! 機能を持たないのは、自分自身はすぐには置き換えられないからである。
 
 use super::durable::write_atomic;
-use super::standalone::ServerPaths;
+use super::standalone::{tell_from_watchdog, Event, ServerPaths};
 use super::update::{
     self, current_version, read_version_file, restore_databases, UpdateRecord, EXIT_APPLY_UPDATE,
     EXIT_RESTART, VERSION,
@@ -90,6 +90,11 @@ impl Backoff {
         }
         let index = (self.failures as usize - 1).min(BACKOFF.len() - 1);
         BACKOFF[index]
+    }
+
+    /// 一度の不調で知らせるのは一度だけにする。
+    fn just_went_down(&self) -> bool {
+        self.failures == FAILURES_BEFORE_DOWN
     }
 
     fn is_down(&self) -> bool {
@@ -546,6 +551,13 @@ fn run_watchdog(
                 note(paths, &message);
                 if backoff.is_down() {
                     note(paths, "server_down: 続けて起動に失敗しています");
+                    if backoff.just_went_down() {
+                        tell_from_watchdog(
+                            paths,
+                            Event::ServerDown,
+                            "続けて起動に失敗しています。サーバーの PC の記録を確かめてください",
+                        );
+                    }
                 }
                 std::thread::sleep(wait);
             }
@@ -674,8 +686,9 @@ mod tests {
         assert_eq!(backoff.after_exit(seconds(1)), seconds(120));
         assert!(!backoff.is_down());
         assert_eq!(backoff.after_exit(seconds(1)), seconds(120));
-        assert!(backoff.is_down());
+        assert!(backoff.is_down() && backoff.just_went_down());
         assert_eq!(backoff.after_exit(seconds(1)), DOWN_RETRY);
+        assert!(!backoff.just_went_down());
         // 10 分動けば数え直す。
         assert_eq!(backoff.after_exit(STABLE_AFTER), seconds(5));
         assert!(!backoff.is_down());

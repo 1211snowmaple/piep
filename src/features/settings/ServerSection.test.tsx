@@ -321,6 +321,16 @@ describe("ServerSection", () => {
     expect(within(card).getByRole("button", { name: "今すぐバックアップ" })).toBeDisabled();
   });
 
+  it("届いていない通知の送り先だけを知らせる", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      notify: [{ host: "ok.example.com", failed: false }, { host: "lost.example.com", failed: true }],
+    }));
+    renderSection();
+    expect(await screen.findByText(/通知が届いていません（lost\.example\.com）/)).toBeTruthy();
+    expect(screen.queryByText(/ok\.example\.com/)).toBeNull();
+  });
+
   it.each([
     [{ state: "exited", code: 3 }, /後のコマンドが失敗しました（終了コード 3）/],
     [{ state: "failed" }, /後のコマンドを終えられませんでした/],

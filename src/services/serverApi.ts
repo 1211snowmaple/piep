@@ -75,6 +75,8 @@ export interface RemoteServerStatus {
   updates?: RemoteServerUpdates;
   /** 棚を配っているサーバーにだけある。 */
   backup?: RemoteServerBackup;
+  /** 通知の送り先。設定が無ければ届かない。 */
+  notify?: { host: string; failed: boolean }[];
 }
 
 /** サーバーが作る、配信中のライブラリのバックアップ。 */

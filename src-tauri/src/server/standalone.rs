@@ -4,11 +4,14 @@
 mod backup;
 #[path = "standalone_generations.rs"]
 mod generations;
+#[path = "standalone_notify.rs"]
+mod notify;
 #[path = "standalone_shipment.rs"]
 pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
 pub(crate) use backup::{BackupStatus, Backups};
+pub(crate) use notify::{tell_from_watchdog, Event, Notifier, NotifyStatus};
 pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
 
 use super::admin_assets::ADMIN_ASSETS;
@@ -68,6 +71,16 @@ pub struct ServerConfig {
     backup: Option<backup::BackupConfig>,
     /// 監視している作品・作者・シリーズの定期の確認。
     updates: Option<updates::UpdatesConfig>,
+    /// 出来事を知らせる先。
+    #[serde(default)]
+    notify: Vec<notify::NotifyConfig>,
+    /// 置き場の空きがこれを下回ったら知らせる（GB）。0 なら見ない。
+    #[serde(default = "default_disk_low")]
+    disk_low_gb: u64,
+}
+
+fn default_disk_low() -> u64 {
+    10
 }
 
 /// サーバーの置き場にある棚と、そこを読める端末を明示する。
@@ -184,6 +197,7 @@ impl ServerConfig {
         if let Some(updates) = &self.updates {
             updates.schedule()?;
         }
+        notify::validate(&self.notify)?;
         public_url_of(&self.public_url)
             .map_err(|error| format!("{CONFIG_FILE} の public_url: {error}"))
     }
@@ -371,6 +385,8 @@ pub(crate) async fn next_connection(
         update: current.update.clone(),
         backup: current.backup.clone(),
         updates: current.updates.clone(),
+        notify: current.notify.clone(),
+        disk_low_gb: current.disk_low_gb,
     }
     .normalized()?;
     if let Some(TlsSetting::Files { cert, key }) = &next.tls {
@@ -505,6 +521,7 @@ const CONFIG_TEMPLATE: &str = r#"# piep-server の設定。説明は docs/guide/
 listen = "127.0.0.1:38777"   # 読み手（携帯）。これ以外のアドレスには tls が要る
 # admin_listen = "127.0.0.1:38778"   # 管理者を別の口に分ける。外へ公開するなら分ける
 public_url = ""              # 携帯の登録文字列に載せる https の URL。空なら管理者が登録した URL
+# disk_low_gb = 10           # 置き場の空きがこれを下回ったら [[notify]] へ知らせる
 # tls = "self-signed"        # または { cert = "...", key = "..." }
 
 # [update]                   # install で置いたときの自己更新
@@ -520,6 +537,10 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # [updates]                  # この節を書くと、監視している作品の更新を毎日確かめて保存する
 # enabled = true             # false なら時刻を残したまま止める
 # time = "03:00"             # この機械の時刻。毎回 0〜30 分ずらして始める
+
+# [[notify]]                 # 問題が起きたら知らせる。いくつでも書ける
+# kind = "ntfy"              # または "json"、"uptime-kuma"
+# url = "https://..."
 "#;
 
 /// 登録文字列を作って返す。
@@ -848,12 +869,12 @@ fn check_database(path: &Path) -> Result<(), String> {
 }
 
 /// 起動が確定したら、前回との違いを更新の履歴と記録に足す。
-fn note_started(paths: &ServerPaths, store: &ServerStore) {
+fn note_started(paths: &ServerPaths, store: &ServerStore) -> Option<(Event, String)> {
     if !UpdateHistory::reconcile(paths, update::VERSION, chrono::Utc::now()) {
-        return;
+        return None;
     }
     let history = UpdateHistory::load(paths);
-    if let Some(entry) = history.entries.first() {
+    history.entries.first().map(|entry| {
         let detail = format!("{} → {}", entry.from.as_deref().unwrap_or("不明"), entry.to);
         store.audit(
             "update",
@@ -867,7 +888,15 @@ fn note_started(paths: &ServerPaths, store: &ServerStore) {
             entry.result != "failed",
             Some(&detail),
         );
-    }
+        if entry.result == "failed" {
+            (
+                Event::SelfUpdateFailed,
+                format!("{detail}。前の版で動いています"),
+            )
+        } else {
+            (Event::SelfUpdated, detail)
+        }
+    })
 }
 
 pub(crate) fn connection_info(config: &ServerConfig) -> ConnectionInfo {
@@ -1008,15 +1037,12 @@ async fn run_locked(
     let update_trial =
         update::read_version_file(&paths.pending_version()).as_deref() == Some(update::VERSION);
     // 送られた棚を組み終えていれば、設定を読む前に配る棚をそれへ切り替える。
-    {
+    let published = {
         let paths = paths.clone();
-        tokio::task::spawn_blocking(move || {
-            shipment::apply_pending(&paths);
-            Ok::<(), String>(())
-        })
-        .await
-        .map_err(|error| error.to_string())??;
-    }
+        tokio::task::spawn_blocking(move || shipment::apply_pending(&paths))
+            .await
+            .map_err(|error| error.to_string())?
+    };
     let config = load_config(&paths)?;
     let backup_plan = backup::Plan::from_config(config.backup.as_ref())?;
     let update_schedule = config
@@ -1036,7 +1062,11 @@ async fn run_locked(
         saves = Some(shelf.take_saves(Arc::clone(&parts.context.store)));
         parts.context.set_reader_shelf(shelf)?;
     }
+    let store = Arc::clone(&parts.context.store);
+    let notifier = Notifier::start(&config.notify, Box::new(move || store.server_name()))?;
+    parts.context.set_notifier(Arc::clone(&notifier));
     let shipments = Arc::new(shipment::ShelfShipments::new(paths.clone(), served.clone()));
+    shipments.set_notifier(Arc::clone(&notifier));
     parts
         .context
         .set_shipments(paths.clone(), Arc::clone(&shipments));
@@ -1169,10 +1199,15 @@ async fn run_locked(
                     if let Err(error) = confirm_config_trial(&paths, &config) {
                         log::error!("接続設定の試行を確定できません: {error}");
                     }
-                    note_started(&paths, &parts.context.store);
+                    let updated = note_started(&paths, &parts.context.store);
+                    notifier.tell(Event::ServerStarted, format!("版 {}", update::VERSION));
+                    for (event, text) in published.clone().into_iter().chain(updated) {
+                        notifier.tell(event, text);
+                    }
+                    notifier.watch_space(&paths, config.disk_low_gb);
                     if let (Some(library), Some(stop)) = (&served, backup_stopped.take()) {
                         let backups = Arc::new(Backups::new(
-                            Arc::clone(library), paths.clone(), backup_plan.clone(),
+                            Arc::clone(library), paths.clone(), backup_plan.clone(), Arc::clone(&notifier),
                         ));
                         parts.context.set_backups(Arc::clone(&backups));
                         backup_task = Some(tokio::spawn(backup::run(backups, stop)));
@@ -1189,7 +1224,7 @@ async fn run_locked(
                         ));
                         parts.context.set_updates(Arc::clone(&scheduled));
                         let _ = desk.updates.set(Arc::clone(&scheduled));
-                        updates_task = Some(tokio::spawn(updates::run(scheduled, desk, stop)));
+                        updates_task = Some(tokio::spawn(updates::run(scheduled, desk, Arc::clone(&notifier), stop)));
                     }
                     // 起動試行中は、次の更新を準備して待機中の印を書き換えない。
                     if let Some(controller) = &updates {
@@ -1287,6 +1322,7 @@ const USAGE: &str = "piep-server <command>
   restore --data <dir> [--snapshot <名前か場所>] [--skip-backup]
                                          停止中のサーバーで、配信する棚をバックアップの時点に戻す。
                                          --snapshot を省くと、残っているバックアップの名前を出す
+  test-notify --data <dir>               [[notify]] のすべての送り先へ、試しの通知を送る
   stage-library --data <dir> --shelf <dir>
                                          検証済みの棚の写しを用意し、世代の UUID を出す
   activate-library --data <dir> --generation <UUID>
@@ -1499,6 +1535,12 @@ pub async fn main_from_args(args: Vec<String>) -> i32 {
                 }
                 println!("{text}");
                 Ok(0)
+            }
+            "test-notify" => {
+                let paths = ServerPaths::new(required_data(&parsed)?)?;
+                let (text, ok) = notify::command_test(&paths).await?;
+                println!("{text}");
+                Ok(i32::from(!ok))
             }
             "restore" => {
                 let paths = ServerPaths::new(required_data(&parsed)?)?;
@@ -2280,6 +2322,8 @@ auto = false
             update: UpdateConfig::default(),
             backup: None,
             updates: None,
+            notify: Vec::new(),
+            disk_low_gb: 0,
         };
         let written = connection_text(&text, &next).expect("written");
         assert!(written.contains("# piep-server の設定"));
@@ -2303,6 +2347,8 @@ auto = false
             update: UpdateConfig::default(),
             backup: None,
             updates: None,
+            notify: Vec::new(),
+            disk_low_gb: 0,
         };
         let written = connection_text(&written, &back).expect("written again");
         let parsed = config(&written);
