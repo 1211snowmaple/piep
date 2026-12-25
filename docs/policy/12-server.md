@@ -2,8 +2,8 @@
 
 **本棚を携帯で読むときは、いつも一つの単独サーバー（`piep-server`）を通す。** デスクトップ版が棚の
 写しを送り、サーバーがそれを携帯へ配る。使い方は [サーバーの使い方](../guide/05-server.md)、携帯との
-口は [携帯の契約](https://github.com/1211snowmaple/piep/blob/main/android/PROTOCOL.md) にある。まだ作っていない段階（通知・
-携帯からの保存依頼など）は [サーバーモード](../plan/server-mode.md) にある。
+口は [携帯の契約](https://github.com/1211snowmaple/piep/blob/main/android/PROTOCOL.md) にある。まだ作っていない段階は
+[サーバーモード](../plan/server-mode.md) にある。
 
 ## 一般性
 
@@ -113,6 +113,7 @@ API の版と自分の役割（携帯は `reader`、デスクトップ版は `ad
 | `piep-server status --data <dir>` | 状態を出す |
 | `piep-server backup --data <dir>` | 配信中の棚のバックアップを今すぐ作る。動いているサーバーにも頼める |
 | `piep-server restore --data <dir> [--snapshot <名前か場所>] [--skip-backup]` | 停止中に、配信する棚をバックアップの時点に戻す |
+| `piep-server test-notify --data <dir>` | `[[notify]]` のすべての送り先へ試しの通知を送り、届いたかを出す |
 | `piep-server stage-library`・`activate-library` | 手で運んだ棚の写しを置いて選ぶ（下の「手で写しを置く」） |
 
 値を取る引数（`--data`、`--url`、`--expose`、`--shelf`、`--snapshot`、`--generation`）は、指定する場合は値と組にして一度だけ書く。
@@ -252,6 +253,33 @@ UUID・同期の世代・作品数（十進の文字列）を返す。管理の�
 戻す前に今の棚を写し、その回は古い写しを整理しない（戻す元を消さないため）。今の棚を写せなければ何も変えずに止まり、
 `--skip-backup` を付けたときだけ進める。名前の代わりに場所を渡せば、外へ送ってあった写しからも戻せる。
 棚の UUID が違う写しは断る。
+
+### 通知
+
+`server.toml` の `[[notify]]` に書いた先へ、出来事を知らせる。管理 API と画面からは変えられない。
+
+| 形式（`kind`） | 送り方 |
+| --- | --- |
+| `json` | `POST`。本文は `{event, title, message, at, server}` |
+| `ntfy` | `POST`。本文は文、`Title`・`Priority`・`Tags` の見出しを付ける |
+| `uptime-kuma` | push の URL に `GET`（`status=up\|down&msg=…`）。`heartbeat_minutes`（既定 5）ごとにも送るので、止まったことに相手が気づける |
+
+| 出来事 | いつ |
+| --- | --- |
+| `sync_applied`・`sync_failed` | 送られた棚を配り始めた、組めないか切り替えられなかった |
+| `backup_finished`・`backup_failed` | バックアップが終わった、写しか `after` が失敗した |
+| `check_finished`・`check_failed`・`auth_expired` | 更新の確認が終わった、途中で止まった、取得元の接続が切れていた |
+| `disk_low` | 置き場の空きが `disk_low_gb`（既定 10、0 なら見ない）を下回った |
+| `self_updated`・`self_update_failed` | 本体を更新した、起動せず前の版に戻った |
+| `server_started`・`server_down` | 動き始めた、続けて起動に失敗している（見張り役が送る） |
+
+- `json` と `ntfy` は `events` に書いた出来事だけを送る。書かなければ問題だけを送る。`uptime-kuma` はいつも問題だけを `down` にする。
+- バックアップ・更新の確認・空き容量の問題は、直るまで続くものとして覚える。`uptime-kuma` には直るまで `down` を送り、
+  ほかの先には同じ問題を 20 時間たつまで繰り返さない（バックアップは失敗すると 15 分ごとにやり直すため）。
+- 送れなければ 10 秒後と 60 秒後に送り直す。それでもだめなら、管理の状態の `notify` に送り先のホスト名と失敗を載せ、
+  デスクトップ版の設定に出す。通知の失敗で本来の仕事は止めない。
+- URL には鍵が入りうる。記録・状態・誤りの文にはホスト名だけを出し、転送先は追わない。
+- 知らせる文に、作品の題やファイルの場所、失敗の詳しい理由は載せない。
 
 ### 監視している作品の定期の確認と保存
 

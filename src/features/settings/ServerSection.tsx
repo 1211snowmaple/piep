@@ -307,6 +307,7 @@ function ConnectedRemote(props: CardProps) {
   const last = status.lastSend;
   const received = status.lastReceived;
   const view = remoteView({ name, details: data, offline, registrationLost, sending: send.running, checkedAt: details.dataUpdatedAt });
+  const unreachedHosts = (data?.notify ?? []).filter((target) => target.failed).map((target) => target.host);
   const phones = (data?.devices ?? []).filter((device) => device.role === "reader");
   // 棚を配っているサーバーだけ、携帯ごとに棚を読む許可を付け外しできる。
   const shelfPhones = phones.filter((phone) => phone.readsShelf !== undefined);
@@ -509,6 +510,9 @@ function ConnectedRemote(props: CardProps) {
       )}
       {data?.backup && (
         <ServerBackupCard backup={data.backup} disabled={pending || offline} active={active} perform={perform} />
+      )}
+      {unreachedHosts.length > 0 && (
+        <Text size="sm" c="red" role="status">サーバーからの通知が届いていません（{unreachedHosts.join("、")}）。通知の設定を確かめてください</Text>
       )}
 
       <Modal opened={adding} onClose={() => setAdding(false)} title="携帯を追加" centered>

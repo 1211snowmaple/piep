@@ -11,6 +11,7 @@
 //! 携帯が棚を読む許可（`shelf.readers`）は、管理者が端末ごとに付け外しする。
 
 use super::generations::{activate_locked, generation_path, generations};
+use super::notify::{Event, Notifier};
 use super::{edit_config, load_config, ReaderShelfConfig, ServerConfig, ServerPaths};
 use crate::library::{
     protocol::Id, ContentFile, FileChunk, Fingerprint, Library, LibraryId, ObjectStore,
@@ -221,6 +222,7 @@ pub struct ShelfShipments {
     held: Mutex<Option<(String, Arc<Held>)>>,
     captures: CaptureOffers,
     restart: OnceLock<Restart>,
+    notifier: OnceLock<Arc<Notifier>>,
 }
 
 fn incoming(paths: &ServerPaths) -> PathBuf {
@@ -302,6 +304,7 @@ impl ShelfShipments {
             last_receive_activity: Mutex::new(None),
             held: Mutex::new(None),
             restart: OnceLock::new(),
+            notifier: OnceLock::new(),
         }
     }
 
@@ -319,6 +322,11 @@ impl ShelfShipments {
     /// 組み終えたあとに立ち上げ直す口（見張り役のいるサーバーだけ）。
     pub fn set_restart(&self, restart: Restart) {
         let _ = self.restart.set(restart);
+    }
+
+    /// 組めなかったことを知らせる口。
+    pub(super) fn set_notifier(&self, notifier: Arc<Notifier>) {
+        let _ = self.notifier.set(notifier);
     }
 
     /// 組み終えた棚が、次の起動で配られるのを待っているか。
@@ -719,6 +727,7 @@ impl ShelfShipments {
                 works,
             })
         };
+        let notifier = self.notifier.get().cloned();
         if let Err(error) = std::thread::Builder::new()
             .name("piep-shelf-assembly".into())
             .spawn(move || {
@@ -758,6 +767,9 @@ impl ShelfShipments {
                         log::error!("送られた棚を組めません: {error}");
                         if let Err(error) = reject(&paths, &shipment, Rejection::AssemblyFailed) {
                             log::error!("送られた棚の結果を記録できません: {error:?}");
+                        }
+                        if let Some(notifier) = &notifier {
+                            notifier.tell(Event::SyncFailed, Rejection::AssemblyFailed.text());
                         }
                         ShipmentStatus {
                             state: "failed".into(),
@@ -854,25 +866,30 @@ fn prune_parts(paths: &ServerPaths, keep: &HashSet<Fingerprint>) -> Result<(), S
 }
 
 /// 起動のとき、置き場の錠を持ったまま呼ぶ。引き継ぎを済ませてから棚と同期の世代を切り替える。
-pub fn apply_pending(paths: &ServerPaths) {
-    record_outcome(paths, apply_pending_with(paths, |_| {}));
+/// 知らせることがあれば返す（通知の係はまだ動いていない）。
+pub(super) fn apply_pending(paths: &ServerPaths) -> Option<(Event, String)> {
+    record_outcome(paths, apply_pending_with(paths, |_| {}))
 }
 
 /// 起動時の切り替えの結果を、操作の記録に残す。
-fn record_outcome(paths: &ServerPaths, outcome: Result<Option<Publication>, String>) {
+fn record_outcome(
+    paths: &ServerPaths,
+    outcome: Result<Option<Publication>, String>,
+) -> Option<(Event, String)> {
     let store = super::super::store::ServerStore::open(&paths.store());
     let audit = |action: &str, ok: bool, detail: &str| match &store {
         Ok(store) => store.audit("library", action, "サーバー", None, ok, Some(detail)),
         Err(error) => log::warn!("棚の公開を記録できません: {error}"),
     };
     match outcome {
-        Ok(None) => {}
+        Ok(None) => None,
         Ok(Some(Publication::Published { shipment_id, works })) => {
             audit(
                 "棚を公開",
                 true,
                 &format!("送信 ID {shipment_id}・{works} 作品"),
             );
+            Some((Event::SyncApplied, format!("{works} 作品を配っています")))
         }
         Ok(Some(Publication::Rejected {
             shipment_id,
@@ -883,15 +900,14 @@ fn record_outcome(paths: &ServerPaths, outcome: Result<Option<Publication>, Stri
                 false,
                 &format!("送信 ID {shipment_id}・{}", reason.text()),
             );
+            Some((Event::SyncFailed, reason.text().into()))
         }
         Err(error) => {
             log::error!("送られた棚の切り替え処理を完了できません。予約を残します: {error}");
             // 中身のエラーにはパスが入りうるので、記録には決まった文だけを残す。
-            audit(
-                "棚の公開に失敗",
-                false,
-                "棚の切り替え処理を完了できませんでした。次の起動で再試行します",
-            );
+            let detail = "棚の切り替え処理を完了できませんでした。次の起動で再試行します";
+            audit("棚の公開に失敗", false, detail);
+            Some((Event::SyncFailed, detail.into()))
         }
     }
 }

@@ -11,6 +11,7 @@
 use super::super::durable::write_atomic;
 use super::super::save_requests::{SaveDesk, Work};
 use super::super::update::set_value_kept;
+use super::notify::{Event, Notifier};
 use super::{edit_config, ServerPaths};
 use crate::auth::saved::{Vault, SOURCES};
 use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace, SaveResult, SaveTrouble};
@@ -115,6 +116,9 @@ struct LastRun {
     cursors: BTreeMap<String, Cursor>,
     /// サーバーの停止で区切った。次の起動で続ける。
     interrupted: bool,
+    /// 終わったことを知らせた。
+    #[serde(default)]
+    reported: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -592,6 +596,7 @@ impl ScheduledUpdates {
                     remaining: remaining.into_iter().map(str::to_owned).collect(),
                     cursors: last.map(|run| run.cursors).unwrap_or_default(),
                     interrupted: false,
+                    reported: false,
                 }
             }
         };
@@ -626,6 +631,26 @@ impl ScheduledUpdates {
         self.remember(&run)?;
         self.forget_asked()?;
         Ok(Progress::working(&run))
+    }
+
+    /// 全部の取得元を終えた確認の結果を、一度だけ知らせる。
+    fn report(&self, notifier: &Notifier) -> Result<(), String> {
+        let Some(mut run) = self.last_run()? else {
+            return Ok(());
+        };
+        if run.reported
+            || run.interrupted
+            || !run.remaining.is_empty()
+            || run.current().is_some_and(update_jobs::is_running)
+        {
+            return Ok(());
+        }
+        run.reported = true;
+        self.remember(&run)?;
+        if let Some((event, text)) = summary(&self.source_statuses(run.runs)) {
+            notifier.tell(event, text);
+        }
+        Ok(())
     }
 
     /// 頼まれた確認を記録に移したので、控えを消す。
@@ -742,6 +767,43 @@ impl ScheduledUpdates {
     }
 }
 
+/// 確認の結果を知らせる文。確かめた相手が無ければ無い。
+fn summary(runs: &[SourceStatus]) -> Option<(Event, String)> {
+    let names = |wanted: &[&str]| {
+        runs.iter()
+            .filter(|run| {
+                run.status
+                    .as_deref()
+                    .is_some_and(|status| wanted.contains(&status))
+            })
+            .map(|run| run.source.as_str())
+            .collect::<Vec<_>>()
+            .join("・")
+    };
+    let expired = names(&["auth_required"]);
+    if !expired.is_empty() {
+        let text = format!("{expired}: デスクトップ版で接続し直し、サーバーへ渡し直してください");
+        return Some((Event::AuthExpired, text));
+    }
+    let stopped = names(&["paused", "failed"]);
+    if !stopped.is_empty() {
+        let text = format!("{stopped}: 次の予定で、続きから確かめます");
+        return Some((Event::CheckFailed, text));
+    }
+    let sum = |count: fn(&SourceStatus) -> i64| runs.iter().map(count).sum::<i64>();
+    runs.iter().any(|run| run.status.is_some()).then(|| {
+        (
+            Event::CheckFinished,
+            format!(
+                "{} 件を確かめ、{} 件を保存しました（失敗 {} 件）",
+                sum(|run| run.processed),
+                sum(|run| run.saved),
+                sum(|run| run.errors)
+            ),
+        )
+    })
+}
+
 /// 確認の進み。頼まれた確認は人が待っているので、次の取得元を早く始める。
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Progress {
@@ -776,6 +838,7 @@ fn due_day(
 pub(super) async fn run(
     updates: Arc<ScheduledUpdates>,
     desk: Arc<SaveDesk>,
+    notifier: Arc<Notifier>,
     mut stop: tokio::sync::oneshot::Receiver<()>,
 ) {
     let started = Local::now().naive_local();
@@ -816,6 +879,11 @@ pub(super) async fn run(
             retry_at = Some(tokio::time::Instant::now() + Duration::from_secs(15 * 60));
             Progress::Idle
         });
+        if progress == Progress::Idle {
+            if let Err(error) = updates.report(&notifier) {
+                log::warn!("更新確認の結果を知らせられません: {error}");
+            }
+        }
     }
     // 頼まれた保存は「保存中」のまま残り、次の起動でその作品からやり直す。
     if let Err(error) = updates.stop_saving().await {
@@ -912,6 +980,7 @@ mod tests {
                 remaining: vec![],
                 cursors: BTreeMap::new(),
                 interrupted,
+                reported: false,
             })
             .unwrap();
     }
@@ -1225,5 +1294,48 @@ mod tests {
             due_day(day.and_time(at(9, 5)), at(3, 0), spread, started),
             Some(day)
         );
+    }
+
+    #[test]
+    fn a_finished_check_is_summed_up_by_what_needs_attention() {
+        let run = |source: &str, status: Option<&str>| SourceStatus {
+            source: source.into(),
+            status: status.map(Into::into),
+            processed: 10,
+            totals: 10,
+            saved: 2,
+            errors: 1,
+            held: 0,
+        };
+        let done = run("pixiv", Some("completed"));
+        assert_eq!(summary(&[]), None);
+        assert_eq!(summary(&[run("pixiv", None)]), None);
+        let (event, text) = summary(&[done, run("fanbox", Some("completed"))]).unwrap();
+        assert_eq!(event, Event::CheckFinished);
+        assert_eq!(text, "20 件を確かめ、4 件を保存しました（失敗 2 件）");
+        let (event, text) = summary(&[
+            run("pixiv", Some("paused")),
+            run("fanbox", Some("auth_required")),
+        ])
+        .unwrap();
+        assert_eq!(event, Event::AuthExpired);
+        assert!(text.starts_with("fanbox:"));
+        let (event, _) = summary(&[run("pixiv", Some("paused"))]).unwrap();
+        assert_eq!(event, Event::CheckFailed);
+    }
+
+    #[tokio::test]
+    async fn a_finished_check_is_reported_once() {
+        let (_root, updates) = fixture();
+        let job = job(&updates, "running");
+        remember(&updates, &job, true);
+        let notifier = Notifier::start(&[], Box::new(String::new)).unwrap();
+        let reported = || updates.last_run().unwrap().unwrap().reported;
+        // 区切った確認は、続きを終えてから知らせる。
+        updates.report(&notifier).unwrap();
+        assert!(!reported());
+        remember(&updates, &job, false);
+        updates.report(&notifier).unwrap();
+        assert!(reported());
     }
 }

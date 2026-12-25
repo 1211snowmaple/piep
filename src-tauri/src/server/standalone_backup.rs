@@ -2,6 +2,7 @@
 
 use super::super::durable::write_atomic;
 use super::super::watchdog::JobGuard;
+use super::notify::{Event, Notifier};
 use super::{ReaderShelfConfig, ServerPaths};
 use crate::library::{Library, LibraryId};
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
@@ -171,6 +172,26 @@ impl Attempt {
     }
 }
 
+/// 知らせる出来事と文。失敗の理由にはパスが入りうるので載せない。
+fn report(attempt: &Attempt) -> (Event, String) {
+    let problem = match attempt.after {
+        _ if attempt.error.is_some() => "写しを作れませんでした",
+        Some(AfterResult::Failed) => "バックアップ後のコマンドを終えられませんでした",
+        Some(AfterResult::Exited { code }) if code != 0 => {
+            let text = format!("バックアップ後のコマンドが終了コード {code} で失敗しました");
+            return (Event::BackupFailed, text);
+        }
+        _ => {
+            let text = format!("{} 秒で作りました", attempt.seconds);
+            return (Event::BackupFinished, text);
+        }
+    };
+    (
+        Event::BackupFailed,
+        format!("{problem}。サーバーの記録を確かめてください"),
+    )
+}
+
 fn record_path(paths: &ServerPaths) -> PathBuf {
     paths.state().join("backup.json")
 }
@@ -215,17 +236,24 @@ pub(crate) struct Backups {
     library: Arc<Library>,
     paths: ServerPaths,
     plan: Plan,
+    notifier: Arc<Notifier>,
     asked: Notify,
     progress: Mutex<Progress>,
 }
 
 impl Backups {
-    pub(super) fn new(library: Arc<Library>, paths: ServerPaths, plan: Plan) -> Self {
+    pub(super) fn new(
+        library: Arc<Library>,
+        paths: ServerPaths,
+        plan: Plan,
+        notifier: Arc<Notifier>,
+    ) -> Self {
         let attempt = Attempt::load(&paths).filter(|attempt| attempt.library == library.id);
         Self {
             library,
             paths,
             plan,
+            notifier,
             asked: Notify::new(),
             progress: Mutex::new(Progress {
                 attempt,
@@ -298,6 +326,7 @@ impl Backups {
             },
         )?;
         let failed = attempt.error.is_some();
+        self.tell(&attempt);
         self.progress().attempt = Some(attempt);
         let last = self
             .refresh()
@@ -305,6 +334,11 @@ impl Backups {
             .ok()
             .flatten();
         Some((failed, last))
+    }
+
+    fn tell(&self, attempt: &Attempt) {
+        let (event, text) = report(attempt);
+        self.notifier.tell(event, text);
     }
 
     /// 前の起動で終わらなかった後のコマンドを、その写しが残っていればやり直す。
@@ -330,6 +364,7 @@ impl Backups {
             _ => None,
         };
         log_attempt(&attempt);
+        self.tell(&attempt);
         if let Err(error) = attempt.save(&self.paths) {
             log::error!("バックアップの結果を控えられません: {error}");
         }
@@ -767,6 +802,10 @@ mod tests {
         root.join("shelf-backups").join(library.id.to_string())
     }
 
+    fn silent() -> Arc<Notifier> {
+        Notifier::start(&[], Box::new(String::new)).unwrap()
+    }
+
     fn paths(root: &Path) -> ServerPaths {
         let paths = ServerPaths::new(root).unwrap();
         fs::create_dir_all(paths.state()).unwrap();
@@ -805,6 +844,7 @@ mod tests {
             Arc::clone(&library),
             paths(root.path()),
             plan(Some(NaiveTime::MIN), None),
+            silent(),
         ));
         assert_eq!(backups.status().time.as_deref(), Some("00:00"));
         let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -836,6 +876,7 @@ mod tests {
             Arc::clone(&library),
             paths(root.path()),
             plan(None, None),
+            silent(),
         ));
         backups.ask();
         let (stop, stopped) = tokio::sync::oneshot::channel();
@@ -998,7 +1039,7 @@ mod tests {
         assert_eq!(Attempt::load(&paths), Some(made));
         // 再起動の後も、失敗したことが見える。写し自体は作れている。
         let library = Arc::new(library);
-        let status = Backups::new(library, paths, plan(None, None)).status();
+        let status = Backups::new(library, paths, plan(None, None), silent()).status();
         assert_eq!(status.after, Some(AfterResult::Exited { code: 7 }));
         assert!(!status.failed);
     }
@@ -1049,6 +1090,7 @@ mod tests {
             Arc::clone(&library),
             paths.clone(),
             plan(None, Some(&["cmd", "/c", "exit 0"])),
+            silent(),
         );
         next.resume_after(&|| false);
         let done = Attempt::load(&paths).unwrap();
@@ -1077,6 +1119,7 @@ mod tests {
             Arc::clone(&library),
             paths.clone(),
             plan(None, None),
+            silent(),
         ));
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(run(Arc::clone(&backups), stopped));
