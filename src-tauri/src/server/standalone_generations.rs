@@ -1,6 +1,7 @@
 //! 単独サーバーへ検証済みの棚の写しを置き、停止中に配信する世代を選ぶ。
 use super::{
-    edit_config, load_config, lock_server, shipment, ReaderShelfConfig, ServerConfig, ServerPaths,
+    backup, edit_config, load_config, lock_server, shipment, ReaderShelfConfig, ServerConfig,
+    ServerPaths,
 };
 use crate::library::{protocol::Id, Library};
 use crate::server::durable::write_atomic;
@@ -49,12 +50,54 @@ pub(super) fn stage(paths: &ServerPaths, source: &Path) -> Result<Id, String> {
 pub(super) fn activate(paths: &ServerPaths, generation: Id) -> Result<(), String> {
     let _lock = lock_server(paths)?;
     shipment::check_manual_activation(paths, generation)?;
+    activate_verified(paths, generation)
+}
+
+fn activate_verified(paths: &ServerPaths, generation: Id) -> Result<(), String> {
     activate_locked(paths, generation, |_, library| {
         library
             .verify()
             .map_err(|error| format!("選んだ棚を検証できません: {error}"))?;
         Ok(())
     })
+}
+
+/// 停止中のサーバーで、写し `snapshot` を新しい世代として置き、配る棚に選ぶ。元の写しには触れない。
+/// 今の棚は先に控える。壊れていて控えられないときだけ `skip_backup` で進める。
+pub(super) fn restore(
+    paths: &ServerPaths,
+    snapshot: &Path,
+    skip_backup: bool,
+) -> Result<Restored, String> {
+    let _lock = lock_server(paths)?;
+    check_no_trial(paths)?;
+    let shelf = load_config(paths)?.shelf;
+    let library = shelf.as_ref().map(|shelf| shelf.library_id.get());
+    let source = backup::locate(paths, library, snapshot);
+    let id = Library::backup_identity(&source)
+        .map_err(|error| format!("{} を写しとして読めません: {error}", source.display()))?;
+    if library.is_some_and(|library| library != id) {
+        return Err("別のライブラリの写しなので戻せません".into());
+    }
+    let kept = match &shelf {
+        Some(shelf) if !skip_backup => Some(backup::before_restore(paths, shelf).map_err(
+            |error| {
+                format!(
+                    "今の棚を控えられないため、何も変えていません: {error}。今の棚が壊れているなら --skip-backup を付けてください"
+                )
+            },
+        )?),
+        _ => None,
+    };
+    let generation = stage(paths, &source)?;
+    activate_verified(paths, generation)?;
+    Ok(Restored { source, kept })
+}
+
+/// 戻した写しと、戻す前の棚の控え。
+pub(super) struct Restored {
+    pub(super) source: PathBuf,
+    pub(super) kept: Option<PathBuf>,
 }
 
 fn check_no_trial(paths: &ServerPaths) -> Result<(), String> {
@@ -263,5 +306,52 @@ mod tests {
         assert!(config.shelf.is_none());
         assert!(config.update.auto);
         assert_eq!(config.update.window, "01:30-02:30");
+    }
+
+    #[test]
+    fn restoring_a_backup_keeps_the_replaced_shelf_and_the_backup() {
+        let (_temp, paths, source) = fixture();
+        activate(&paths, stage(&paths, &source).unwrap()).unwrap();
+        let empty = load_config(&paths).unwrap().shelf.unwrap();
+        // 作品の無いうちの写し。同じ日に控えを足しても、戻す元は消えない。
+        let old = backup::before_restore(&paths, &empty).unwrap();
+        add_work(&source);
+        activate(&paths, stage(&paths, &source).unwrap()).unwrap();
+        let served = load_config(&paths).unwrap().shelf.unwrap();
+        let works = |root: &Path| {
+            let copy = Library::open_backup(root).unwrap();
+            let count: i64 = copy
+                .reader()
+                .unwrap()
+                .query_row("SELECT count(*) FROM works", [], |row| row.get(0))
+                .unwrap();
+            count
+        };
+        assert_eq!(works(&served.root(&paths).unwrap()), 1);
+
+        std::thread::sleep(std::time::Duration::from_millis(1_100));
+        let running = lock_server(&paths).unwrap();
+        assert!(restore(&paths, &old, false).is_err());
+        drop(running);
+        let name = PathBuf::from(old.file_name().unwrap());
+        let restored = restore(&paths, &name, false).unwrap();
+        let now = load_config(&paths).unwrap().shelf.unwrap();
+        assert_ne!(now.sync_epoch, served.sync_epoch);
+        assert_eq!(works(&now.root(&paths).unwrap()), 0);
+        assert_eq!(works(&restored.kept.unwrap()), 1);
+        assert!(old.exists());
+
+        // 今の棚が壊れていて控えられないときは、断ってから進めるかを選ばせる。
+        fs::write(now.root(&paths).unwrap().join("library.db"), b"broken").unwrap();
+        let before = fs::read(paths.config()).unwrap();
+        let error = restore(&paths, &old, false).err().unwrap();
+        assert!(error.contains("--skip-backup"), "{error}");
+        assert_eq!(fs::read(paths.config()).unwrap(), before);
+        assert!(restore(&paths, &old, true).unwrap().kept.is_none());
+
+        let other = source.with_file_name("other");
+        Library::create(&other).unwrap();
+        let error = restore(&paths, &other, true).err().unwrap();
+        assert!(error.contains("別のライブラリ"), "{error}");
     }
 }

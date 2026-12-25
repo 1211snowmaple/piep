@@ -64,6 +64,7 @@ pub struct ServerConfig {
     pub shelf: Option<ReaderShelfConfig>,
     #[serde(default)]
     pub update: UpdateConfig,
+    /// 配信中の棚の毎日のバックアップ。
     backup: Option<backup::BackupConfig>,
     /// 監視している作品・作者・シリーズの定期の確認。
     updates: Option<updates::UpdatesConfig>,
@@ -178,7 +179,7 @@ impl ServerConfig {
         }
         UpdateWindow::parse(&self.update.window)?;
         if let Some(backup) = &self.backup {
-            backup.schedule()?;
+            backup.plan()?;
         }
         if let Some(updates) = &self.updates {
             updates.schedule()?;
@@ -514,6 +515,7 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # time = "04:00"             # この機械の時刻
 # keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
 # weekly = 4                 # それより古い分から、週ごとに一つ残す数（0〜52）
+# after = ["C:\\tools\\send.exe", "{snapshot}"]   # 作った後に動かすコマンド
 
 # [updates]                  # この節を書くと、監視している作品の更新を毎日確かめて保存する
 # enabled = true             # false なら時刻を残したまま止める
@@ -645,6 +647,9 @@ fn command_status(data: &Path) -> Result<String, String> {
         ),
         format!("端末: {} 台", devices.len()),
     ];
+    if let Some(backup) = backup::last_result(&paths) {
+        lines.push(format!("バックアップ: {backup}"));
+    }
     if update::is_managed(&paths) {
         let record = update::UpdateRecord::load(&paths);
         lines.push(format!(
@@ -668,6 +673,44 @@ fn command_status(data: &Path) -> Result<String, String> {
             device.name,
             device.last_seen_at.as_deref().unwrap_or("-")
         ));
+    }
+    Ok(lines.join("\n"))
+}
+
+const NO_SHELF: &str = "このサーバーはまだライブラリを受け取っていません";
+
+/// 結果の文と、写しも後のコマンドもうまくいったか。
+fn command_backup(paths: &ServerPaths) -> Result<(String, bool), String> {
+    let config = load_config(paths)?;
+    let plan = backup::Plan::from_config(config.backup.as_ref())?;
+    let shelf = config.shelf.as_ref().ok_or(NO_SHELF)?;
+    Ok(backup::command(paths, shelf, &plan)?.describe())
+}
+
+fn command_restore(
+    paths: &ServerPaths,
+    snapshot: Option<&Path>,
+    skip_backup: bool,
+) -> Result<String, String> {
+    let Some(snapshot) = snapshot else {
+        let shelf = load_config(paths)?.shelf.ok_or(NO_SHELF)?;
+        let names = backup::names(paths, shelf.library_id.get())?;
+        return Ok(if names.is_empty() {
+            "残っているバックアップはありません。".into()
+        } else {
+            format!(
+                "残っているバックアップ（新しい順）:\n  {}\n\n戻すには、サーバーを止めてから --snapshot に名前を指定してください。",
+                names.join("\n  ")
+            )
+        });
+    };
+    let restored = generations::restore(paths, snapshot, skip_backup)?;
+    let mut lines = vec![format!(
+        "{} の時点に戻しました。サーバーを起動してください。",
+        restored.source.display()
+    )];
+    if let Some(kept) = restored.kept {
+        lines.push(format!("戻す前の棚は {} に控えました。", kept.display()));
     }
     Ok(lines.join("\n"))
 }
@@ -935,6 +978,13 @@ async fn command_run(data: &Path) -> Result<i32, String> {
 
 /// 待ち受けの起動と配信する棚の選択を、同じ置き場で直列化する。
 fn lock_server(paths: &ServerPaths) -> Result<File, String> {
+    try_lock_server(paths)?.ok_or_else(|| {
+        "この置き場は piep-server が使用中です。停止してからやり直してください".into()
+    })
+}
+
+/// 置き場を取る。ほかの piep-server が使っていれば `None`。
+fn try_lock_server(paths: &ServerPaths) -> Result<Option<File>, String> {
     fs::create_dir_all(paths.state()).map_err(|error| format!("置き場を作れません: {error}"))?;
     let lock = fs::OpenOptions::new()
         .read(true)
@@ -943,10 +993,11 @@ fn lock_server(paths: &ServerPaths) -> Result<File, String> {
         .truncate(false)
         .open(paths.lock())
         .map_err(|error| format!("置き場を確保できません: {error}"))?;
-    lock.try_lock().map_err(|_| {
-        "この置き場は piep-server が使用中です。停止してからやり直してください".to_string()
-    })?;
-    Ok(lock)
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(error)) => Err(format!("置き場を確保できません: {error}")),
+    }
 }
 
 async fn run_locked(
@@ -967,11 +1018,7 @@ async fn run_locked(
         .map_err(|error| error.to_string())??;
     }
     let config = load_config(&paths)?;
-    let backup_schedule = config
-        .backup
-        .as_ref()
-        .map(backup::BackupConfig::schedule)
-        .transpose()?;
+    let backup_plan = backup::Plan::from_config(config.backup.as_ref())?;
     let update_schedule = config
         .updates
         .as_ref()
@@ -1124,16 +1171,11 @@ async fn run_locked(
                     }
                     note_started(&paths, &parts.context.store);
                     if let (Some(library), Some(stop)) = (&served, backup_stopped.take()) {
-                        match Backups::new(
-                            Arc::clone(library), paths.root.clone(), backup_schedule,
-                        ) {
-                            Ok(backups) => {
-                                let backups = Arc::new(backups);
-                                parts.context.set_backups(Arc::clone(&backups));
-                                backup_task = Some(tokio::spawn(backup::run(backups, stop)));
-                            }
-                            Err(error) => log::error!("バックアップを始められません: {error}"),
-                        }
+                        let backups = Arc::new(Backups::new(
+                            Arc::clone(library), paths.clone(), backup_plan.clone(),
+                        ));
+                        parts.context.set_backups(Arc::clone(&backups));
+                        backup_task = Some(tokio::spawn(backup::run(backups, stop)));
                     }
                     if let (Some(library), Some(desk), Some(stop)) =
                         (&served, saves.take(), updates_stopped.take())
@@ -1241,6 +1283,10 @@ const USAGE: &str = "piep-server <command>
   admin-web --data <dir> --enable|--disable
                                          管理画面を戻す、または止める
   status --data <dir>                    状態を出す
+  backup --data <dir>                    配信中の棚のバックアップを今すぐ作る。動いているサーバーにも頼める
+  restore --data <dir> [--snapshot <名前か場所>] [--skip-backup]
+                                         停止中のサーバーで、配信する棚をバックアップの時点に戻す。
+                                         --snapshot を省くと、残っているバックアップの名前を出す
   stage-library --data <dir> --shelf <dir>
                                          検証済みの棚の写しを用意し、世代の UUID を出す
   activate-library --data <dir> --generation <UUID>
@@ -1263,6 +1309,8 @@ struct Arguments {
     enable: bool,
     disable: bool,
     shelf: Option<PathBuf>,
+    snapshot: Option<PathBuf>,
+    skip_backup: bool,
     generation: Option<crate::library::protocol::Id>,
 }
 
@@ -1311,6 +1359,11 @@ fn parse_arguments(args: &[String]) -> Result<Arguments, String> {
                 let value = take_argument_value(argument, parsed.shelf.is_some(), &mut iter)?;
                 parsed.shelf = Some(value.into());
             }
+            "--snapshot" if parsed.command == "restore" => {
+                let value = take_argument_value(argument, parsed.snapshot.is_some(), &mut iter)?;
+                parsed.snapshot = Some(value.into());
+            }
+            "--skip-backup" if parsed.command == "restore" => parsed.skip_backup = true,
             "--generation" if parsed.command == "activate-library" => {
                 let value = take_argument_value(argument, parsed.generation.is_some(), &mut iter)?;
                 parsed.generation = Some(
@@ -1436,6 +1489,27 @@ pub async fn main_from_args(args: Vec<String>) -> i32 {
                 );
                 Ok(0)
             }
+            "backup" => {
+                let paths = ServerPaths::new(required_data(&parsed)?)?;
+                let (text, ok) = tokio::task::spawn_blocking(move || command_backup(&paths))
+                    .await
+                    .map_err(|error| error.to_string())??;
+                if !ok {
+                    return Err(text);
+                }
+                println!("{text}");
+                Ok(0)
+            }
+            "restore" => {
+                let paths = ServerPaths::new(required_data(&parsed)?)?;
+                let text = tokio::task::spawn_blocking(move || {
+                    command_restore(&paths, parsed.snapshot.as_deref(), parsed.skip_backup)
+                })
+                .await
+                .map_err(|error| error.to_string())??;
+                println!("{text}");
+                Ok(0)
+            }
             "admin-pair" => {
                 let payload =
                     command_admin_pair(required_data(&parsed)?, parsed.url.clone(), parsed.replace)
@@ -1520,11 +1594,12 @@ mod tests {
         toml::from_str(text).expect("config")
     }
 
-    const VALUED_ARGUMENTS: [(&str, &str, &str); 5] = [
+    const VALUED_ARGUMENTS: [(&str, &str, &str); 6] = [
         ("install", "--data", "server-data"),
         ("install", "--url", "https://example.com/"),
         ("install", "--expose", "proxy"),
         ("stage-library", "--shelf", "staged-shelf"),
+        ("restore", "--snapshot", "2026-12-20-040000"),
         (
             "activate-library",
             "--generation",

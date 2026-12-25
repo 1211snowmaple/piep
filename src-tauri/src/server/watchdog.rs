@@ -567,11 +567,21 @@ fn fail_update(paths: &ServerPaths, failed: &str, reason: &str, backoff: &mut Ba
 /// 見張り役が強制終了されても本体を残さない。残ると置き場の鍵を持ったままになり、
 /// 次の起動が「すでに動いています」で止まる。
 #[cfg(windows)]
-struct JobGuard(Option<windows::Win32::Foundation::HANDLE>);
+pub(super) struct JobGuard(Option<windows::Win32::Foundation::HANDLE>);
+
+#[cfg(windows)]
+impl Drop for JobGuard {
+    fn drop(&mut self) {
+        if let Some(job) = self.0.take() {
+            // SAFETY: `new` で得たハンドルを、ここで一度だけ閉じる。
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(job) };
+        }
+    }
+}
 
 #[cfg(windows)]
 impl JobGuard {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         use windows::Win32::System::JobObjects::{
             CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -593,7 +603,7 @@ impl JobGuard {
         }
     }
 
-    fn adopt(&self, child: &Child) {
+    pub(super) fn adopt(&self, child: &Child) {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::JobObjects::AssignProcessToJobObject;
@@ -602,21 +612,21 @@ impl JobGuard {
             let assigned =
                 unsafe { AssignProcessToJobObject(job, HANDLE(child.as_raw_handle().cast())) };
             if let Err(error) = assigned {
-                log::warn!("本体をジョブに入れられません: {error}");
+                log::warn!("起動した子をジョブに入れられません: {error}");
             }
         }
     }
 }
 
 #[cfg(not(windows))]
-struct JobGuard;
+pub(super) struct JobGuard;
 
 #[cfg(not(windows))]
 impl JobGuard {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self
     }
-    fn adopt(&self, _child: &Child) {}
+    pub(super) fn adopt(&self, _child: &Child) {}
 }
 
 /// 本体の応答または準備完了を、段階に対応する印に書く。

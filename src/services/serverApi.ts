@@ -85,6 +85,8 @@ export interface RemoteServerBackup {
   lastAt: string | null;
   copies: number;
   failed: boolean;
+  /** バックアップ後のコマンドの様子。設定が無いか、まだ動かしていなければ null。 */
+  after: { state: "pending" } | { state: "exited"; code: number } | { state: "failed" } | null;
 }
 
 /** サーバーが行う、監視している作品の定期の確認と保存。 */

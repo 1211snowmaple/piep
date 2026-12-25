@@ -1,17 +1,27 @@
 //! 配信中の棚から、検証済みの自立した写しを日ごとに作る。設定の画面からも頼める。
 
-use crate::library::Library;
+use super::super::durable::write_atomic;
+use super::super::watchdog::JobGuard;
+use super::{ReaderShelfConfig, ServerPaths};
+use crate::library::{Library, LibraryId};
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
+use uuid::Uuid;
 
+const DIRECTORY: &str = "shelf-backups";
 const NAME_FORMAT: &str = "%Y-%m-%d-%H%M%S";
+/// 別のプロセスの `piep-server backup` から頼まれたかを見る間隔。
+const REQUEST_POLL: Duration = Duration::from_secs(2);
+/// `after` を待つ上限。終わらないコマンドで、次の日からの写しまで止めない。
+const AFTER_LIMIT: Duration = Duration::from_secs(12 * 60 * 60);
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -19,6 +29,8 @@ pub(super) struct BackupConfig {
     time: String,
     keep: usize,
     weekly: usize,
+    /// 写しを作った後に動かすプログラムと引数。
+    after: Option<Vec<String>>,
 }
 
 impl Default for BackupConfig {
@@ -27,6 +39,27 @@ impl Default for BackupConfig {
             time: "04:00".into(),
             keep: 7,
             weekly: 4,
+            after: None,
+        }
+    }
+}
+
+/// 確かめた設定。`at` が無ければ、頼まれたときだけ作る。
+#[derive(Debug, Clone)]
+pub(super) struct Plan {
+    at: Option<NaiveTime>,
+    keep: Keep,
+    after: Option<Vec<String>>,
+}
+
+impl Plan {
+    pub(super) fn from_config(config: Option<&BackupConfig>) -> Result<Self, String> {
+        match config {
+            Some(config) => config.plan(),
+            // 毎日の設定が無くても、頼まれた写しが際限なく溜まらないようにする。
+            None => BackupConfig::default()
+                .plan()
+                .map(|plan| Self { at: None, ..plan }),
         }
     }
 }
@@ -39,8 +72,7 @@ pub(super) struct Keep {
 }
 
 impl BackupConfig {
-    /// 毎日始める時刻と、残す数。
-    pub(super) fn schedule(&self) -> Result<(NaiveTime, Keep), String> {
+    pub(super) fn plan(&self) -> Result<Plan, String> {
         if !(1..=30).contains(&self.keep) {
             return Err("server.toml の backup.keep は 1〜30 にしてください".into());
         }
@@ -51,10 +83,105 @@ impl BackupConfig {
             daily: self.keep,
             weekly: self.weekly,
         };
-        NaiveTime::parse_from_str(&self.time, "%H:%M")
-            .map(|time| (time, keep))
-            .map_err(|_| "server.toml の backup.time は時:分で指定してください".into())
+        if self.after.as_ref().is_some_and(|after| {
+            after
+                .first()
+                .is_none_or(|program| program.trim().is_empty())
+        }) {
+            return Err(
+                "server.toml の backup.after は [\"プログラム\", \"引数\"] の形で書いてください"
+                    .into(),
+            );
+        }
+        let at = NaiveTime::parse_from_str(&self.time, "%H:%M")
+            .map_err(|_| "server.toml の backup.time は時:分で指定してください")?;
+        Ok(Plan {
+            at: Some(at),
+            keep,
+            after: self.after.clone(),
+        })
     }
+}
+
+/// 写しを作った後のコマンド（`after`）の様子。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "state")]
+enum AfterResult {
+    /// 動かしている途中。サーバーが止まって打ち切ったときも残り、次の起動でやり直す。
+    Pending,
+    /// 終わった。終了コードが 0 でなければ失敗。
+    Exited { code: i32 },
+    /// 起動できなかったか、時間内に終わらなかった。
+    Failed,
+}
+
+/// 最後の試みの控え（`state/backup.json`）。再起動の後も、失敗したままなら見えるようにする。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Attempt {
+    /// 写しの名前が表す時刻。
+    at: NaiveDateTime,
+    library: LibraryId,
+    /// 写しと検証にかかった秒数。
+    seconds: u64,
+    /// 写した台帳の大きさ。作れなかったら無い。
+    database_bytes: Option<u64>,
+    after: Option<AfterResult>,
+    /// 写しを作れなかった理由。パスが入りうるので、口には出さない。
+    error: Option<String>,
+    /// 頼んだ `piep-server backup` の番号。全部終わったときに書く。
+    request: Option<Uuid>,
+}
+
+impl Attempt {
+    fn load(paths: &ServerPaths) -> Option<Self> {
+        let bytes = fs::read(record_path(paths)).ok()?;
+        serde_json::from_slice(&bytes)
+            .inspect_err(|error| log::warn!("バックアップの控えを読めません: {error}"))
+            .ok()
+    }
+
+    fn save(&self, paths: &ServerPaths) -> Result<(), String> {
+        let bytes = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        write_atomic(&record_path(paths), &bytes)
+    }
+
+    /// 端末に出す文と、全部うまくいったか。
+    pub(super) fn describe(&self) -> (String, bool) {
+        let at = self.at.format("%Y-%m-%d %H:%M:%S");
+        if let Some(error) = &self.error {
+            return (format!("{at} のバックアップを作れません: {error}"), false);
+        }
+        let made = format!(
+            "{at} のバックアップを {} 秒で作りました（台帳 {:.1} MB）",
+            self.seconds,
+            self.database_bytes.unwrap_or_default() as f64 / 1_000_000.0
+        );
+        match self.after {
+            None | Some(AfterResult::Exited { code: 0 }) => (made, true),
+            Some(AfterResult::Pending) => (format!("{made}。後のコマンドを動かしています"), true),
+            Some(AfterResult::Exited { code }) => (
+                format!("{made}。後のコマンドは終了コード {code} で失敗しました"),
+                false,
+            ),
+            Some(AfterResult::Failed) => {
+                (format!("{made}。後のコマンドを終えられませんでした"), false)
+            }
+        }
+    }
+}
+
+fn record_path(paths: &ServerPaths) -> PathBuf {
+    paths.state().join("backup.json")
+}
+
+/// 動いているサーバーへ、別のプロセスから写しを頼むための印。中身は頼んだ番号。
+fn request_path(paths: &ServerPaths) -> PathBuf {
+    paths.state().join("backup-request")
+}
+
+fn requested(paths: &ServerPaths) -> Option<Uuid> {
+    fs::read_to_string(request_path(paths)).ok()?.parse().ok()
 }
 
 /// `/api/admin/status` に載せるバックアップの様子。
@@ -69,6 +196,10 @@ pub(crate) struct BackupStatus {
     copies: usize,
     /// 最後の試みが失敗したか。理由はサーバーの記録に残す。
     failed: bool,
+    /// 最後の試みにかかった秒数。
+    seconds: Option<u64>,
+    database_bytes: Option<u64>,
+    after: Option<AfterResult>,
 }
 
 #[derive(Default)]
@@ -76,38 +207,31 @@ struct Progress {
     running: bool,
     last: Option<NaiveDateTime>,
     copies: usize,
-    failed: bool,
+    attempt: Option<Attempt>,
 }
 
 /// 配信中の棚のバックアップ。予定と、頼まれた分を同じ係が一つずつ作る。
 pub(crate) struct Backups {
     library: Arc<Library>,
-    root: PathBuf,
-    at: Option<NaiveTime>,
-    keep: Keep,
+    paths: ServerPaths,
+    plan: Plan,
     asked: Notify,
     progress: Mutex<Progress>,
 }
 
 impl Backups {
-    pub(super) fn new(
-        library: Arc<Library>,
-        root: PathBuf,
-        schedule: Option<(NaiveTime, Keep)>,
-    ) -> Result<Self, String> {
-        let keep = match schedule {
-            Some((_, keep)) => keep,
-            // 毎日の設定が無くても、頼まれた写しが際限なく溜まらないようにする。
-            None => BackupConfig::default().schedule()?.1,
-        };
-        Ok(Self {
+    pub(super) fn new(library: Arc<Library>, paths: ServerPaths, plan: Plan) -> Self {
+        let attempt = Attempt::load(&paths).filter(|attempt| attempt.library == library.id);
+        Self {
             library,
-            root,
-            at: schedule.map(|(at, _)| at),
-            keep,
+            paths,
+            plan,
             asked: Notify::new(),
-            progress: Mutex::default(),
-        })
+            progress: Mutex::new(Progress {
+                attempt,
+                ..Progress::default()
+            }),
+        }
     }
 
     fn progress(&self) -> std::sync::MutexGuard<'_, Progress> {
@@ -121,33 +245,309 @@ impl Backups {
         let mut progress = self.progress();
         if !progress.running {
             progress.running = true;
-            progress.failed = false;
             self.asked.notify_one();
         }
     }
 
     pub(crate) fn status(&self) -> BackupStatus {
         let progress = self.progress();
+        let attempt = progress.attempt.as_ref();
         BackupStatus {
-            time: self.at.map(|at| at.format("%H:%M").to_string()),
+            time: self.plan.at.map(|at| at.format("%H:%M").to_string()),
             running: progress.running,
             last_at: progress
                 .last
                 .and_then(|last| Local.from_local_datetime(&last).earliest()),
             copies: progress.copies,
-            failed: progress.failed,
+            failed: attempt.is_some_and(|attempt| attempt.error.is_some()),
+            seconds: attempt.map(|attempt| attempt.seconds),
+            database_bytes: attempt.and_then(|attempt| attempt.database_bytes),
+            after: attempt.and_then(|attempt| attempt.after),
         }
     }
 
     /// 今ある写しを数え直し、いちばん新しい写しの時刻を返す。
     fn refresh(&self) -> Result<Option<NaiveDateTime>, String> {
-        let copies = managed_copies(&self.library, &shelf_directory(&self.root, &self.library)?)?;
+        let id = self.library.id;
+        let copies = managed_copies(id, &shelf_directory(&self.paths.root, id)?)?;
         let last = copies.first().map(|(at, _)| *at);
         let mut progress = self.progress();
         progress.last = last;
         progress.copies = copies.len();
         Ok(last)
     }
+
+    /// 写しを一つ作って後のコマンドまで済ませ、いちばん新しい写しの時刻を返す。打ち切ったら `None`。
+    fn work(
+        &self,
+        at: NaiveDateTime,
+        canceled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<(bool, Option<NaiveDateTime>)> {
+        let attempt = make(
+            &self.paths,
+            &self.library,
+            &self.plan,
+            at,
+            canceled,
+            |attempt| {
+                // 後のコマンドが長くても、できた写しは先に見えるようにする。
+                if let Err(error) = self.refresh() {
+                    log::warn!("バックアップの一覧を読めません: {error}");
+                }
+                self.progress().attempt = Some(attempt.clone());
+            },
+        )?;
+        let failed = attempt.error.is_some();
+        self.progress().attempt = Some(attempt);
+        let last = self
+            .refresh()
+            .inspect_err(|error| log::error!("バックアップの一覧を読めません: {error}"))
+            .ok()
+            .flatten();
+        Some((failed, last))
+    }
+
+    /// 前の起動で終わらなかった後のコマンドを、その写しが残っていればやり直す。
+    fn resume_after(&self, canceled: &(dyn Fn() -> bool + Sync)) {
+        let Some(mut attempt) = self.progress().attempt.clone() else {
+            return;
+        };
+        if attempt.after != Some(AfterResult::Pending) {
+            return;
+        }
+        let snapshot = shelf_directory(&self.paths.root, attempt.library)
+            .map(|parent| parent.join(attempt.at.format(NAME_FORMAT).to_string()))
+            .ok()
+            .filter(|path| Library::backup_identity(path).is_ok_and(|id| id == attempt.library));
+        attempt.after = match (&self.plan.after, snapshot) {
+            (Some(command), Some(snapshot)) => {
+                self.progress().running = true;
+                match run_after(command, &snapshot, attempt.library, AFTER_LIMIT, canceled) {
+                    Some(result) => Some(result),
+                    None => return,
+                }
+            }
+            _ => None,
+        };
+        log_attempt(&attempt);
+        if let Err(error) = attempt.save(&self.paths) {
+            log::error!("バックアップの結果を控えられません: {error}");
+        }
+        let mut progress = self.progress();
+        progress.attempt = Some(attempt);
+        progress.running = false;
+    }
+}
+
+fn log_attempt(attempt: &Attempt) {
+    match attempt.describe() {
+        (text, true) => log::info!("配信中の棚: {text}"),
+        (text, false) => log::error!("配信中の棚: {text}"),
+    }
+}
+
+/// 写しを作り、後のコマンドを動かし、結果を控える。打ち切ったら `None` で、頼まれた印は残す。
+fn make(
+    paths: &ServerPaths,
+    library: &Library,
+    plan: &Plan,
+    at: NaiveDateTime,
+    canceled: &(dyn Fn() -> bool + Sync),
+    copied: impl FnOnce(&Attempt),
+) -> Option<Attempt> {
+    let request = requested(paths);
+    let started = Instant::now();
+    let result = back_up(library, &paths.root, at, Some(plan.keep), canceled);
+    if result.is_err() && canceled() {
+        return None;
+    }
+    let mut attempt = Attempt {
+        at,
+        library: library.id,
+        seconds: started.elapsed().as_secs(),
+        database_bytes: None,
+        after: None,
+        error: None,
+        request: None,
+    };
+    match result {
+        Ok(snapshot) => {
+            attempt.database_bytes = fs::metadata(snapshot.join("library.db"))
+                .ok()
+                .map(|file| file.len());
+            if let Some(command) = &plan.after {
+                attempt.after = Some(AfterResult::Pending);
+                if let Err(error) = attempt.save(paths) {
+                    log::error!("バックアップの結果を控えられません: {error}");
+                }
+                copied(&attempt);
+                attempt.after = Some(run_after(
+                    command,
+                    &snapshot,
+                    library.id,
+                    AFTER_LIMIT,
+                    canceled,
+                )?);
+            }
+        }
+        Err(error) => attempt.error = Some(error),
+    }
+    attempt.request = request;
+    log_attempt(&attempt);
+    match attempt.save(paths) {
+        // 控えられなかったら印を残し、頼んだ側を待たせたまま次に任せる。
+        Ok(()) if request.is_some() => {
+            if let Err(error) = fs::remove_file(request_path(paths)) {
+                log::warn!("バックアップを頼む印を消せません: {error}");
+            }
+        }
+        Ok(()) => {}
+        Err(error) => log::error!("バックアップの結果を控えられません: {error}"),
+    }
+    Some(attempt)
+}
+
+/// 写しを作った後のコマンドを終わるまで待つ。打ち切ったら `None`。
+///
+/// 出力には送り先の鍵などが入りうるので、捨てて終了コードだけを残す。
+fn run_after(
+    command: &[String],
+    snapshot: &Path,
+    library: LibraryId,
+    limit: Duration,
+    canceled: &(dyn Fn() -> bool + Sync),
+) -> Option<AfterResult> {
+    let snapshot = snapshot.to_string_lossy();
+    let mut words = command.iter().map(|word| {
+        word.replace("{snapshot}", &snapshot)
+            .replace("{library}", &library.to_string())
+    });
+    let mut process = Command::new(words.next().unwrap_or_default());
+    process
+        .args(words)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        process.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    // 手放すと、コマンドが起動した子まで終わる。
+    let job = JobGuard::new();
+    let mut child = match process.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            log::error!("バックアップの後のコマンドを起動できません: {error}");
+            return Some(AfterResult::Failed);
+        }
+    };
+    job.adopt(&child);
+    let started = Instant::now();
+    let result = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return Some(AfterResult::Exited {
+                    code: status.code().unwrap_or(-1),
+                })
+            }
+            Ok(None) if canceled() => break None,
+            Ok(None) if started.elapsed() >= limit => {
+                log::error!("バックアップの後のコマンドが時間内に終わりませんでした");
+                break Some(AfterResult::Failed);
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => {
+                log::error!("バックアップの後のコマンドを待てません: {error}");
+                break Some(AfterResult::Failed);
+            }
+        }
+    };
+    let _ = child.kill();
+    drop(job);
+    let _ = child.wait();
+    result
+}
+
+/// `piep-server backup`。サーバーが動いていれば頼んで待ち、止まっていればここで作る。
+pub(super) fn command(
+    paths: &ServerPaths,
+    shelf: &ReaderShelfConfig,
+    plan: &Plan,
+) -> Result<Attempt, String> {
+    if let Some(_lock) = super::try_lock_server(paths)? {
+        let library = Library::open_matching(&shelf.root(paths)?, shelf.library_id.get())
+            .map_err(|error| format!("棚を開けません: {error}"))?;
+        return make(
+            paths,
+            &library,
+            plan,
+            Local::now().naive_local(),
+            &|| false,
+            |_| {},
+        )
+        .ok_or_else(|| "バックアップを打ち切りました".into());
+    }
+    let request = match requested(paths) {
+        // 先に頼んだ人がいれば、同じ写しを待つ。
+        Some(request) => request,
+        None => {
+            let request = Uuid::now_v7();
+            write_atomic(&request_path(paths), request.to_string().as_bytes())?;
+            request
+        }
+    };
+    eprintln!("動いているサーバーに頼みました。終わるまで待ちます。");
+    loop {
+        if let Some(attempt) =
+            Attempt::load(paths).filter(|attempt| attempt.request == Some(request))
+        {
+            return Ok(attempt);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// 最後の試みの結果の文。
+pub(super) fn last_result(paths: &ServerPaths) -> Option<String> {
+    Attempt::load(paths).map(|attempt| attempt.describe().0)
+}
+
+/// 残っている写しの名前（新しい順）。
+pub(super) fn names(paths: &ServerPaths, library: LibraryId) -> Result<Vec<String>, String> {
+    let parent = shelf_directory(&paths.root, library)?;
+    Ok(managed_copies(library, &parent)?
+        .into_iter()
+        .filter_map(|(_, path)| Some(path.file_name()?.to_str()?.to_owned()))
+        .collect())
+}
+
+/// 写しの名前なら置き場の中を、そうでなければ外から運んだ写しの場所を指す。
+pub(super) fn locate(paths: &ServerPaths, library: Option<LibraryId>, snapshot: &Path) -> PathBuf {
+    match library {
+        Some(library) if copied_at(snapshot.as_os_str()).is_some() => paths
+            .root
+            .join(DIRECTORY)
+            .join(library.to_string())
+            .join(snapshot),
+        _ => snapshot.to_path_buf(),
+    }
+}
+
+/// 戻す直前の棚を控える。戻す元の写しを消さないよう、古い写しは整理しない。
+pub(super) fn before_restore(
+    paths: &ServerPaths,
+    shelf: &ReaderShelfConfig,
+) -> Result<PathBuf, String> {
+    let library = Library::open_matching(&shelf.root(paths)?, shelf.library_id.get())
+        .map_err(|error| error.to_string())?;
+    back_up(
+        &library,
+        &paths.root,
+        Local::now().naive_local(),
+        None,
+        &|| false,
+    )
 }
 
 fn safe_directory(path: &Path) -> Result<(), String> {
@@ -161,10 +561,10 @@ fn safe_directory(path: &Path) -> Result<(), String> {
 }
 
 /// この棚の写しを置く場所。
-fn shelf_directory(root: &Path, library: &Library) -> Result<PathBuf, String> {
-    let backups = root.join("shelf-backups");
+fn shelf_directory(root: &Path, library: LibraryId) -> Result<PathBuf, String> {
+    let backups = root.join(DIRECTORY);
     safe_directory(&backups)?;
-    let parent = backups.join(library.id.to_string());
+    let parent = backups.join(library.to_string());
     safe_directory(&parent)?;
     Ok(parent)
 }
@@ -179,19 +579,19 @@ fn copied_at(name: &std::ffi::OsStr) -> Option<NaiveDateTime> {
     (date.to_string() == name).then(|| date.and_time(NaiveTime::MIN))
 }
 
-/// 写しを一つ作り、完成した写しだけを整理する。作れなかったら何も消さない。
+/// 写しを一つ作ってその場所を返す。`keep` があれば完成した写しだけを整理する。作れなかったら何も消さない。
 ///
 /// 一番新しい写しと変わらない実体は共有するので、増えるのは変わった分だけになる。
 fn back_up(
     library: &Library,
     root: &Path,
     at: NaiveDateTime,
-    keep: Keep,
+    keep: Option<Keep>,
     canceled: &(dyn Fn() -> bool + Sync),
-) -> Result<(), String> {
-    let parent = shelf_directory(root, library)?;
+) -> Result<PathBuf, String> {
+    let parent = shelf_directory(root, library.id)?;
     let destination = parent.join(at.format(NAME_FORMAT).to_string());
-    let mut copies = managed_copies(library, &parent)?;
+    let mut copies = managed_copies(library.id, &parent)?;
     // 時計が戻っていたら、先の時刻の写しを整理の数に入れない。
     copies.retain(|(copied, _)| *copied < at);
     // 前の写しを開けなければ、共有せずに全部を写す。
@@ -204,11 +604,19 @@ fn back_up(
         .backup_sharing(&destination, base.as_deref(), canceled)
         .map_err(|error| error.to_string())?;
     drop(base);
-    copies.insert(0, (at, destination));
-    for path in surplus(copies, keep) {
-        fs::remove_dir_all(path).map_err(|error| error.to_string())?;
+    if let Some(keep) = keep {
+        copies.insert(0, (at, destination.clone()));
+        for path in surplus(copies, keep) {
+            // 新しい写しはできているので、片付けの失敗は次の回に任せる。
+            if let Err(error) = fs::remove_dir_all(&path) {
+                log::warn!(
+                    "古いバックアップを消せません（{}）: {error}",
+                    path.display()
+                );
+            }
+        }
     }
-    Ok(())
+    Ok(destination)
 }
 
 /// 残す数を超えた写し。渡す並びは新しい順。
@@ -237,7 +645,7 @@ fn surplus(copies: Vec<(NaiveDateTime, PathBuf)>, keep: Keep) -> Vec<PathBuf> {
 /// この棚の写し（新しい順）。別名のファイルや、同じ名前でもこの棚の写しと
 /// 確かめられない物は含めない。
 fn managed_copies(
-    library: &Library,
+    library: LibraryId,
     parent: &Path,
 ) -> Result<Vec<(NaiveDateTime, PathBuf)>, String> {
     let mut copies = Vec::new();
@@ -248,7 +656,7 @@ fn managed_copies(
             continue;
         };
         if piep_storage::regular_directory(&path).is_ok()
-            && Library::backup_identity(&path).is_ok_and(|id| id == library.id)
+            && Library::backup_identity(&path).is_ok_and(|id| id == library)
         {
             copies.push((at, path));
         }
@@ -269,11 +677,26 @@ fn due(now: NaiveDateTime, at: Option<NaiveTime>, last: Option<NaiveDateTime>) -
 }
 
 pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::Receiver<()>) {
-    let mut tick = tokio::time::interval(Duration::from_secs(60));
+    let mut tick = tokio::time::interval(REQUEST_POLL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut retry_at = None;
-    let counted = Arc::clone(&backups);
-    let mut last = match tokio::task::spawn_blocking(move || counted.refresh()).await {
+    // サーバーの停止や棚の切り替えを、写し終わるまで待たせない。次の起動でやり直す。
+    let canceled = Arc::new(AtomicBool::new(false));
+    let (task, cancel) = (Arc::clone(&backups), Arc::clone(&canceled));
+    let mut starting = tokio::task::spawn_blocking(move || {
+        let last = task.refresh();
+        task.resume_after(&|| cancel.load(Ordering::Relaxed));
+        last
+    });
+    let started = tokio::select! {
+        started = &mut starting => started,
+        _ = &mut stop => {
+            canceled.store(true, Ordering::Relaxed);
+            let _ = starting.await;
+            return;
+        }
+    };
+    let mut last = match started {
         Ok(Ok(last)) => last,
         Ok(Err(error)) => {
             log::error!("バックアップの一覧を読めません: {error}");
@@ -289,53 +712,38 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
             biased;
             _ = &mut stop => break,
             _ = backups.asked.notified() => true,
-            _ = tick.tick() => false,
+            _ = tick.tick() => requested(&backups.paths).is_some(),
         };
         let now = Local::now().naive_local();
         let waiting = retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry);
-        if !asked && (waiting || !due(now, backups.at, last)) {
+        if !asked && (waiting || !due(now, backups.plan.at, last)) {
             continue;
         }
         backups.progress().running = true;
-        let canceled = Arc::new(AtomicBool::new(false));
-        let cancel = Arc::clone(&canceled);
-        let task = Arc::clone(&backups);
-        let mut copying = tokio::task::spawn_blocking(move || {
-            back_up(&task.library, &task.root, now, task.keep, &|| {
-                canceled.load(Ordering::Relaxed)
-            })?;
-            task.refresh()
-        });
+        let (task, cancel) = (Arc::clone(&backups), Arc::clone(&canceled));
+        let mut copying =
+            tokio::task::spawn_blocking(move || task.work(now, &|| cancel.load(Ordering::Relaxed)));
         let copied = tokio::select! {
             copied = &mut copying => copied,
-            // サーバーの停止や棚の切り替えを、写し終わるまで待たせない。次の起動でやり直す。
             _ = &mut stop => {
-                cancel.store(true, Ordering::Relaxed);
+                canceled.store(true, Ordering::Relaxed);
                 let _ = copying.await;
                 break;
             }
         };
         let failed = match copied {
-            Ok(Ok(newest)) => {
-                last = newest;
-                retry_at = None;
-                log::info!("配信中の棚のバックアップが完了しました（{now}）");
-                false
+            Ok(Some((failed, newest))) => {
+                last = newest.or(last);
+                failed
             }
-            Ok(Err(error)) => {
-                retry_at = Some(tokio::time::Instant::now() + Duration::from_secs(15 * 60));
-                log::error!("配信中の棚のバックアップに失敗しました（{now}）: {error}");
-                true
-            }
+            Ok(None) => break,
             Err(error) => {
-                retry_at = Some(tokio::time::Instant::now() + Duration::from_secs(15 * 60));
                 log::error!("バックアップの処理が異常終了しました: {error}");
                 true
             }
         };
-        let mut progress = backups.progress();
-        progress.running = false;
-        progress.failed = failed;
+        retry_at = failed.then(|| tokio::time::Instant::now() + Duration::from_secs(15 * 60));
+        backups.progress().running = false;
     }
 }
 
@@ -359,6 +767,20 @@ mod tests {
         root.join("shelf-backups").join(library.id.to_string())
     }
 
+    fn paths(root: &Path) -> ServerPaths {
+        let paths = ServerPaths::new(root).unwrap();
+        fs::create_dir_all(paths.state()).unwrap();
+        paths
+    }
+
+    fn plan(at: Option<NaiveTime>, after: Option<&[&str]>) -> Plan {
+        Plan {
+            at,
+            keep: WEEK,
+            after: after.map(|words| words.iter().map(|word| (*word).into()).collect()),
+        }
+    }
+
     async fn copies(backups: &Backups, count: usize) {
         tokio::time::timeout(Duration::from_secs(15), async {
             loop {
@@ -379,14 +801,11 @@ mod tests {
     async fn a_late_start_makes_todays_copy_and_another_is_made_only_when_asked() {
         let root = tempfile::tempdir().unwrap();
         let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
-        let backups = Arc::new(
-            Backups::new(
-                Arc::clone(&library),
-                root.path().to_path_buf(),
-                Some((NaiveTime::MIN, WEEK)),
-            )
-            .unwrap(),
-        );
+        let backups = Arc::new(Backups::new(
+            Arc::clone(&library),
+            paths(root.path()),
+            plan(Some(NaiveTime::MIN), None),
+        ));
         assert_eq!(backups.status().time.as_deref(), Some("00:00"));
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(run(Arc::clone(&backups), stopped));
@@ -413,8 +832,11 @@ mod tests {
     async fn without_a_schedule_a_copy_is_made_when_asked() {
         let root = tempfile::tempdir().unwrap();
         let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
-        let backups =
-            Arc::new(Backups::new(Arc::clone(&library), root.path().into(), None).unwrap());
+        let backups = Arc::new(Backups::new(
+            Arc::clone(&library),
+            paths(root.path()),
+            plan(None, None),
+        ));
         backups.ask();
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(run(Arc::clone(&backups), stopped));
@@ -475,10 +897,10 @@ mod tests {
             weekly,
             ..BackupConfig::default()
         };
-        assert!(config(30, 52).schedule().is_ok());
-        assert!(config(1, 0).schedule().is_ok());
+        assert!(config(30, 52).plan().is_ok());
+        assert!(config(1, 0).plan().is_ok());
         for (keep, weekly) in [(0, 4), (31, 4), (7, 53)] {
-            assert!(config(keep, weekly).schedule().is_err());
+            assert!(config(keep, weekly).plan().is_err());
         }
     }
 
@@ -495,13 +917,13 @@ mod tests {
         };
         let parent = directory(root.path(), &library);
         let name = |at: NaiveDateTime| at.format(NAME_FORMAT).to_string();
-        back_up(&library, root.path(), at(20, 4), one, &|| false).unwrap();
+        back_up(&library, root.path(), at(20, 4), Some(one), &|| false).unwrap();
         // 時刻を付ける前の名前の写しも、この棚の写しとして整理する。
         let dated = parent.join("2026-12-20");
         fs::rename(parent.join(name(at(20, 4))), &dated).unwrap();
         let unrelated = parent.join("2026-12-19");
         fs::create_dir(&unrelated).unwrap();
-        back_up(&library, root.path(), at(21, 4), one, &|| false).unwrap();
+        back_up(&library, root.path(), at(21, 4), Some(one), &|| false).unwrap();
         assert!(!dated.exists());
         assert!(unrelated.exists());
         let restored = Library::open_backup(&parent.join(name(at(21, 4)))).unwrap();
@@ -521,11 +943,11 @@ mod tests {
             .store_original(&"変わらない実体".as_bytes().to_vec().into())
             .unwrap();
         let (first, next, third) = (at(20, 4), at(21, 4), at(22, 4));
-        back_up(&library, root.path(), first, WEEK, &|| false).unwrap();
+        back_up(&library, root.path(), first, Some(WEEK), &|| false).unwrap();
         library
             .store_original(&"次の日に増えた実体".as_bytes().to_vec().into())
             .unwrap();
-        assert!(back_up(&library, root.path(), next, WEEK, &|| true).is_err());
+        assert!(back_up(&library, root.path(), next, Some(WEEK), &|| true).is_err());
         let parent = directory(root.path(), &library);
         let copy = |at: NaiveDateTime| parent.join(at.format(NAME_FORMAT).to_string());
         assert!(!copy(next).exists());
@@ -539,11 +961,11 @@ mod tests {
                 .join(&name[..2])
                 .join(format!("{name}.obj"))
         };
-        back_up(&library, root.path(), next, WEEK, &|| false).unwrap();
+        back_up(&library, root.path(), next, Some(WEEK), &|| false).unwrap();
         // 共有した実体は、片方に書くともう片方にも現れる。
         fs::write(object(next), b"bad").unwrap();
         assert_eq!(fs::read(object(first)).unwrap(), b"bad");
-        back_up(&library, root.path(), third, WEEK, &|| false).unwrap();
+        back_up(&library, root.path(), third, Some(WEEK), &|| false).unwrap();
         Library::open_backup(&copy(third))
             .unwrap()
             .verify()
@@ -551,5 +973,140 @@ mod tests {
         // 元の棚の実体とは共有しない。
         fs::write(object(third), b"bad").unwrap();
         library.verify().unwrap();
+    }
+
+    fn attempt(paths: &ServerPaths, library: &Library, plan: &Plan) -> Attempt {
+        make(paths, library, plan, at(20, 4), &|| false, |_| {}).unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_command_after_a_copy_gets_the_copy_and_its_exit_code_is_kept() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Library::create(&root.path().join("shelf")).unwrap();
+        // 写しの中の名札が見えれば 7、見えなければ 1 で終わる。
+        let look = [
+            "cmd",
+            "/c",
+            "if exist {snapshot}\\library.json (exit 7) else (exit 1)",
+        ];
+        let made = attempt(&paths, &library, &plan(None, Some(&look)));
+        assert_eq!(made.after, Some(AfterResult::Exited { code: 7 }));
+        assert!(made.database_bytes.unwrap() > 0);
+        assert!(!made.describe().1);
+        assert_eq!(Attempt::load(&paths), Some(made));
+        // 再起動の後も、失敗したことが見える。写し自体は作れている。
+        let library = Arc::new(library);
+        let status = Backups::new(library, paths, plan(None, None)).status();
+        assert_eq!(status.after, Some(AfterResult::Exited { code: 7 }));
+        assert!(!status.failed);
+    }
+
+    #[test]
+    fn a_command_that_cannot_start_does_not_lose_the_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Library::create(&root.path().join("shelf")).unwrap();
+        let missing = root.path().join("missing.exe");
+        let command = [missing.to_str().unwrap()];
+        let made = attempt(&paths, &library, &plan(None, Some(&command)));
+        assert_eq!(made.after, Some(AfterResult::Failed));
+        assert_eq!(names(&paths, library.id).unwrap(), ["2026-12-20-040000"]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_stopped_command_is_run_again_for_the_same_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
+        let sleeper = ["cmd", "/c", "ping -n 60 127.0.0.1"];
+        let limit = Duration::from_millis(300);
+        let words = sleeper.map(String::from);
+        let started = Instant::now();
+        assert_eq!(
+            run_after(&words, root.path(), library.id, limit, &|| false),
+            Some(AfterResult::Failed)
+        );
+        // コマンドを動かし始めてから止める。
+        let copied = AtomicBool::new(false);
+        let stopped = make(
+            &paths,
+            &library,
+            &plan(None, Some(&sleeper)),
+            at(20, 4),
+            &|| copied.load(Ordering::Relaxed),
+            |_| copied.store(true, Ordering::Relaxed),
+        );
+        assert_eq!(stopped, None);
+        assert!(started.elapsed() < Duration::from_secs(30));
+        assert_eq!(
+            Attempt::load(&paths).unwrap().after,
+            Some(AfterResult::Pending)
+        );
+        let next = Backups::new(
+            Arc::clone(&library),
+            paths.clone(),
+            plan(None, Some(&["cmd", "/c", "exit 0"])),
+        );
+        next.resume_after(&|| false);
+        let done = Attempt::load(&paths).unwrap();
+        assert_eq!(done.after, Some(AfterResult::Exited { code: 0 }));
+        assert_eq!(done.at, at(20, 4));
+        assert_eq!(names(&paths, library.id).unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_running_server_answers_the_backup_command() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Arc::new(Library::create(&paths.shelf()).unwrap());
+        let shelf: ReaderShelfConfig = toml::from_str(&format!(
+            "library_id = \"{}\"\nsync_epoch = \"{}\"",
+            library.id,
+            Uuid::now_v7()
+        ))
+        .unwrap();
+        let asked = |plan: Plan| {
+            let (paths, shelf) = (paths.clone(), shelf.clone());
+            tokio::task::spawn_blocking(move || command(&paths, &shelf, &plan))
+        };
+        let lock = super::super::lock_server(&paths).unwrap();
+        let backups = Arc::new(Backups::new(
+            Arc::clone(&library),
+            paths.clone(),
+            plan(None, None),
+        ));
+        let (stop, stopped) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(run(Arc::clone(&backups), stopped));
+        let made = tokio::time::timeout(Duration::from_secs(30), asked(plan(None, None)))
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert!(made.request.is_some() && made.describe().1);
+        assert_eq!(requested(&paths), None);
+        stop.send(()).unwrap();
+        task.await.unwrap();
+        drop((backups, lock));
+        drop(library);
+        // 止まっていれば、コマンドが自分で作る。
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        let own = asked(plan(None, None)).await.unwrap().unwrap();
+        assert_eq!(own.request, None);
+        assert!(own.at > made.at);
+    }
+
+    #[test]
+    fn a_command_after_the_copy_needs_a_program() {
+        for (text, ok) in [
+            ("after = [\"send.exe\", \"{snapshot}\"]", true),
+            ("after = []", false),
+            ("after = [\" \"]", false),
+        ] {
+            let config: BackupConfig = toml::from_str(text).unwrap();
+            assert_eq!(config.plan().is_ok(), ok, "{text}");
+        }
     }
 }
