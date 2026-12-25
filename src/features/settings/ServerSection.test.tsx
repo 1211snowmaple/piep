@@ -301,7 +301,7 @@ describe("ServerSection", () => {
   it("サーバーのバックアップの様子を見て、今すぐ作るよう頼める", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
-      backup: { time: "04:00", running: false, lastAt: null, copies: 0, failed: true },
+      backup: { time: "04:00", running: false, lastAt: null, copies: 0, failed: true, after: null },
     }));
     api.serverBackUpRemote.mockResolvedValue(undefined);
     renderSection();
@@ -313,12 +313,27 @@ describe("ServerSection", () => {
     await waitFor(() => expect(ask).toBeEnabled());
 
     api.serverRemoteStatus.mockResolvedValue(remote({
-      backup: { time: null, running: true, lastAt: new Date().toISOString(), copies: 3, failed: false },
+      backup: { time: null, running: true, lastAt: new Date().toISOString(), copies: 3, failed: false, after: null },
     }));
     fireEvent.click(ask);
     await waitFor(() => expect(api.serverBackUpRemote).toHaveBeenCalled());
     expect(await within(card).findByText("作っています")).toBeTruthy();
     expect(within(card).getByRole("button", { name: "今すぐバックアップ" })).toBeDisabled();
+  });
+
+  it.each([
+    [{ state: "exited", code: 3 }, /後のコマンドが失敗しました（終了コード 3）/],
+    [{ state: "failed" }, /後のコマンドを終えられませんでした/],
+    [{ state: "exited", code: 0 }, null],
+  ] as const)("バックアップ後のコマンドの結果 %o を出す", async (after, problem) => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      backup: { time: "04:00", running: false, lastAt: new Date().toISOString(), copies: 1, failed: false, after },
+    }));
+    renderSection();
+    const card = await screen.findByRole("region", { name: "サーバーのバックアップ" });
+    if (problem) expect(within(card).getByText(problem)).toBeTruthy();
+    else expect(within(card).queryByText(/後のコマンド/)).toBeNull();
   });
 
   it("checks for an update without applying it", async () => {
