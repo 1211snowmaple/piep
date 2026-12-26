@@ -507,14 +507,18 @@ impl ScheduledUpdates {
         };
         let interrupted = std::mem::take(&mut run.interrupted);
         let goes_on = unfinished && (run.asked || self.schedule().enabled);
-        if let Some(job) = job.filter(|_| goes_on) {
-            update_jobs::resume_job(&self.host, &job, false, self.vault.update_credentials())
-                .await?;
-        }
+        let resumed = match job.filter(|_| goes_on) {
+            Some(job) => {
+                update_jobs::resume_job(&self.host, &job, false, self.vault.update_credentials())
+                    .await
+            }
+            None => Ok(()),
+        };
+        // 続けられなくても「途中」のままにしない。残すと、次に頼まれた確認まで受け付けなくなる。
         if interrupted {
             self.remember(&run)?;
         }
-        Ok(())
+        resumed
     }
 
     /// 終わった仕事がどこまで進んだかを控える。棚が入れ替わって記録が無ければ、同じ所からやり直す。
@@ -702,12 +706,20 @@ impl ScheduledUpdates {
 
     /// 頼まれた保存をすべて片付ける。途中でこの処理が捨てられたら、`stop_saving` で仕事を区切る。
     async fn serve(&self, desk: &SaveDesk) -> Result<(), String> {
-        let mut next = desk.next()?;
-        if next.is_none() {
+        if desk.next()?.is_none() {
             return Ok(());
         }
         let stopped = self.stop().await?;
-        while let Some(work) = next {
+        let saved = self.save_waiting(desk).await;
+        // 途中で失敗しても、区切った確認は続ける。
+        if stopped {
+            self.resume().await?;
+        }
+        saved
+    }
+
+    async fn save_waiting(&self, desk: &SaveDesk) -> Result<(), String> {
+        while let Some(work) = desk.next()? {
             desk.begin(&work)?;
             let (status, reason, title) = match self.save(&work).await {
                 Ok(SaveResult::Saved { title, complete }) => {
@@ -730,10 +742,6 @@ impl ScheduledUpdates {
                 }
             };
             desk.finish(&work, status, reason, title.as_deref())?;
-            next = desk.next()?;
-        }
-        if stopped {
-            self.resume().await?;
         }
         Ok(())
     }
@@ -1023,6 +1031,26 @@ mod tests {
         updates.resume().await.unwrap();
         finished(&updates, &own).await;
         assert!(!updates.last_run().unwrap().unwrap().interrupted);
+    }
+
+    #[tokio::test]
+    async fn a_check_that_cannot_continue_does_not_block_the_next_one() {
+        let (_root, updates) = fixture();
+        let own = job(&updates, "paused");
+        remember(&updates, &own, true);
+        // 台帳へ書けない間は、仕事を続けられない。
+        let library = updates.host.state.shelf.library().unwrap();
+        let ledger = rusqlite::Connection::open(library.root().join("library.db")).unwrap();
+        ledger
+            .execute_batch(
+                "CREATE TRIGGER refuse BEFORE UPDATE ON execution_jobs
+                 WHEN NEW.status='queued' BEGIN SELECT RAISE(ABORT,'refused'); END;",
+            )
+            .unwrap();
+        assert!(updates.resume().await.is_err());
+        assert!(!updates.phone_status(true).unwrap().checking);
+        updates.ask(false).unwrap();
+        assert!(updates.asked().unwrap().is_some());
     }
 
     #[tokio::test]
