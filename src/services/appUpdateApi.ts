@@ -1,4 +1,3 @@
-import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { isTauriRuntime } from "@/services/dbApi";
 
@@ -33,18 +32,29 @@ export async function checkForAppUpdate(): Promise<Update | null> {
 }
 
 /**
- * 落として入れるところまで。再起動は呼び出し側の判断に残す。
+ * 落としている途中か、落とし終えた更新。
  *
- * 読んでいる途中で勝手に再起動されるのが最も困るので、この関数は入れ替えの
- * 準備までしかしない。
+ * 画面の外に置くのは、設定を離れて戻ったときに落とし直させないため。
  */
-export async function downloadAndInstallAppUpdate(
+let pending: { update: Update; done: Promise<void> } | null = null;
+
+export function pendingAppUpdate(): { update: Update; done: Promise<void> } | null {
+  return pending;
+}
+
+/**
+ * 落とすところまで。入れ替えは呼び出し側の判断に残す。
+ *
+ * Windows では入れ替えを始めた瞬間に piep が終わる。落とすのと続けて行うと、
+ * 読んでいる途中で閉じてしまうので分けてある。
+ */
+export function downloadAppUpdate(
   update: Update,
   onProgress?: (progress: AppUpdateProgress) => void,
 ): Promise<void> {
   let downloaded = 0;
   let total: number | null = null;
-  await update.downloadAndInstall((event) => {
+  const done = update.download((event) => {
     if (event.event === "Started") {
       total = event.data.contentLength ?? null;
       downloaded = 0;
@@ -53,9 +63,16 @@ export async function downloadAndInstallAppUpdate(
     }
     onProgress?.({ downloaded, total });
   });
+  pending = { update, done };
+  done.catch(() => { pending = null; });
+  return done;
 }
 
-/** 入れ替えた版で起動し直す。 */
-export async function restartForAppUpdate(): Promise<void> {
-  await relaunch();
+/** 落とした版に入れ替える。成功すると piep はここで終わり、インストーラーが新しい版を開く。 */
+export async function installAppUpdate(update: Update): Promise<void> {
+  try {
+    await update.install();
+  } finally {
+    pending = null;
+  }
 }

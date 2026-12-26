@@ -7,8 +7,9 @@ import { errorMessage } from "@/lib/format";
 import { ExpandableText } from "@/components/ExpandableText";
 import {
   checkForAppUpdate,
-  downloadAndInstallAppUpdate,
-  restartForAppUpdate,
+  downloadAppUpdate,
+  installAppUpdate,
+  pendingAppUpdate,
   type Update,
 } from "@/services/appUpdateApi";
 import {
@@ -21,7 +22,7 @@ import {
   summarizeNotes,
 } from "@/features/settings/appUpdate";
 
-type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "error";
+type Phase = "idle" | "checking" | "current" | "available" | "downloading" | "ready" | "installing" | "error";
 
 /**
  * localStorage は無い・読めないことがある（プライベートウィンドウ、容量超過）。
@@ -77,37 +78,50 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
     }
   }, []);
 
-  // 開いた人は確認しに来ている。押させる手間をひとつ省く。
-  useEffect(() => { if (runtime) void runCheck(); }, [runtime, runCheck]);
-
-  const install = async () => {
-    if (!update) return;
+  const waitForDownload = useCallback(async (done: Promise<void>) => {
     setPhase("downloading");
-    setProgress({ downloaded: 0, total: null });
     try {
-      await downloadAndInstallAppUpdate(update, (next) => { if (mounted.current) setProgress(next); });
-      if (!mounted.current) return;
-      setPhase("ready");
+      await done;
+      if (mounted.current) setPhase("ready");
     } catch (error) {
       if (!mounted.current) return;
-      setMessage(`更新の適用に失敗しました（${errorMessage(error)}）`);
+      setMessage(`更新をダウンロードできませんでした（${errorMessage(error)}）`);
       setBenign(false);
       setPhase("error");
     }
+  }, []);
+
+  // 開いた人は確認しに来ている。押させる手間をひとつ省く。
+  // 前に落とし始めた更新があれば、確認し直さずに続きから見せる。
+  useEffect(() => {
+    if (!runtime) return;
+    const pending = pendingAppUpdate();
+    if (!pending) return void runCheck();
+    setUpdate(pending.update);
+    void waitForDownload(pending.done);
+  }, [runtime, runCheck, waitForDownload]);
+
+  const download = () => {
+    if (!update) return;
+    setProgress({ downloaded: 0, total: null });
+    void waitForDownload(downloadAppUpdate(update, (next) => { if (mounted.current) setProgress(next); }));
   };
 
-  const restart = async () => {
+  const install = async () => {
+    if (!update) return;
+    setPhase("installing");
     try {
-      await restartForAppUpdate();
+      await installAppUpdate(update);
     } catch (error) {
       if (!mounted.current) return;
-      setMessage(`更新後の再起動に失敗しました（${errorMessage(error)}）`);
+      setMessage(`更新を始められませんでした（${errorMessage(error)}）`);
       setBenign(false);
       setPhase("error");
     }
   };
 
   const notes = summarizeNotes(update?.body);
+  const ready = phase === "ready" || phase === "installing";
   const percent = progress ? downloadPercent(progress.downloaded, progress.total) : null;
 
   return (
@@ -117,7 +131,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
           <Box miw={0}>
             <Group gap="xs">
               <Text fw={700}>アプリの更新</Text>
-              {phase === "available" || phase === "ready"
+              {phase === "available" || ready
                 ? <Badge color="piep" variant="light">新しい版があります</Badge>
                 : phase === "current" ? <Badge color="gray" variant="light">最新です</Badge> : null}
             </Group>
@@ -128,7 +142,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
           <Button
             variant="default"
             size="xs"
-            disabled={!runtime || phase === "downloading" || phase === "ready"}
+            disabled={!runtime || phase === "downloading" || ready}
             loading={phase === "checking"}
             leftSection={<Icons.retry size={IconSize.menu} />}
             onClick={() => void runCheck()}
@@ -143,7 +157,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
           ? <Text size="sm" c="dimmed">{message}</Text>
           : <Alert color="red" title="確認できませんでした" icon={<Icons.warning size={IconSize.nav} />}>{message}</Alert>)}
 
-        {(phase === "available" || phase === "downloading" || phase === "ready") && update && (
+        {(phase === "available" || phase === "downloading" || ready) && update && (
           <Card p="md" withBorder>
             <Stack gap="sm">
               <Group gap="xs">
@@ -160,22 +174,22 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
                   </Text>
                 </Box>
               )}
-              {phase === "ready"
+              {ready
                 ? (
-                  <ActionRow start={<Text size="sm">入れ替えの準備ができました。再起動すると新しい版で開きます。</Text>}>
-                    <Button size="xs" leftSection={<Icons.retry size={IconSize.menu} />} onClick={() => void restart()}>いま再起動する</Button>
+                  <ActionRow start={<Text size="sm">ダウンロードしました。再起動すると piep を閉じて入れ替え、新しい版で開きます。</Text>}>
+                    <Button size="xs" loading={phase === "installing"} leftSection={<Icons.retry size={IconSize.menu} />} onClick={() => void install()}>いま再起動する</Button>
                   </ActionRow>
                 )
                 : (
-                  <ActionRow start={<Text size="xs" c="dimmed">終わるまで piep はそのまま使えます。再起動は別に確認します。</Text>}>
+                  <ActionRow start={<Text size="xs" c="dimmed">ダウンロード中も piep を使えます。再起動は、終わったあとに選べます。</Text>}>
                     <Button
                       size="xs"
                       disabled={phase === "downloading"}
                       loading={phase === "downloading"}
                       leftSection={<Icons.appUpdate size={IconSize.menu} />}
-                      onClick={() => void install()}
+                      onClick={download}
                     >
-                      ダウンロードして更新
+                      ダウンロード
                     </Button>
                   </ActionRow>
                 )}
