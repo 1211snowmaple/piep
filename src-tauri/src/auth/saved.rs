@@ -79,15 +79,16 @@ pub struct Shared<T> {
 impl SharedAccount {
     /// 受け取った JSON を読む。形が違えば `None`（中身は鍵なので、理由に載せない）。
     pub fn parse(source: &str, value: serde_json::Value) -> Option<Self> {
-        let filled = |texts: [&str; 2]| texts.iter().all(|text| !text.trim().is_empty());
+        // 利用者 ID は確かめない。登録が一つだけだった頃の接続は、ID が空のまま使われている。
+        let filled = |key: &str| !key.trim().is_empty();
         match source {
             "pixiv" => serde_json::from_value::<Shared<PixivAccount>>(value)
                 .ok()
-                .filter(|shared| filled([&shared.user_id, &shared.account.refresh_token]))
+                .filter(|shared| filled(&shared.account.refresh_token))
                 .map(Self::Pixiv),
             "fanbox" => serde_json::from_value::<Shared<FanboxAccount>>(value)
                 .ok()
-                .filter(|shared| filled([&shared.user_id, &shared.account.session_id]))
+                .filter(|shared| filled(&shared.account.session_id))
                 .map(Self::Fanbox),
             _ => None,
         }
@@ -1039,6 +1040,28 @@ mod tests {
             .account_names("fanbox")
             .unwrap()
             .contains(&vault.account_name("fanbox", &accounts[1].key)));
+    }
+
+    #[test]
+    fn a_migrated_connection_without_a_user_id_can_be_handed_to_a_server() {
+        let (vault, server) = (Vault::app(), Vault::server());
+        let pixiv = serde_json::to_vec(&pixiv_account("old", "人")).unwrap();
+        vault.store(&vault.single_name("pixiv"), &pixiv).unwrap();
+        let fanbox = serde_json::json!({ "sessionId": "old", "userAgent": "UA", "userName": "人" });
+        let fanbox = serde_json::to_vec(&fanbox).unwrap();
+        vault.store(&vault.single_name("fanbox"), &fanbox).unwrap();
+        // 渡し直しても、サーバーに残るのは一つ。
+        for _ in 0..2 {
+            for source in SOURCES {
+                let sent = vault.share(source).unwrap().to_json().unwrap();
+                assert_eq!(sent["userId"], "");
+                let received = SharedAccount::parse(source, sent).expect("ID が無くても受け取る");
+                server.replace(&received).unwrap();
+                assert_eq!(server.account_names(source).unwrap().len(), 1);
+            }
+        }
+        assert_eq!(server.pixiv_token().unwrap(), "old");
+        assert_eq!(server.fanbox_session().unwrap().1.session_id, "old");
     }
 
     #[test]
