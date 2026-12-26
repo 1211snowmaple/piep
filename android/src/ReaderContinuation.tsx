@@ -75,17 +75,19 @@ function ShelfContinuation({ work }: { work: PcWork }) {
   const groups = useQuery({ queryKey: ["work-next-reads", work.id, connectedShelfKey()], queryFn: () => getPcNextReads(work.id) }).data ?? [];
   const { seriesId, authorId } = work;
   if (!shown.length && !groups.length) return null;
+  // 同じ名前のコレクションがあることもある。シリーズの並びはコレクションの後に来る。
+  const series = shown.map((order) => order.title).lastIndexOf(work.seriesTitle ?? "");
   const read = (chosen: PcWork) => navigation.push({ reader: { kind: "online", work: chosen }, detail: null });
   const heading = (group: PcNextReads) => group.kind === "collection" ? `コレクション「${group.title}」` : group.kind === "author" ? `${group.title || "同じ作者"}の作品` : "タグが似ている作品";
   const all = (group: PcNextReads) => group.collection
     ? () => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: group.collection }, detail: null, reader: null })
     : group.kind === "author" && authorId ? () => navigation.openEntity("person", work.source, authorId, work.authorName) : undefined;
   return <section className="reader-continuation" aria-label="次に読む作品">
-    {shown.map((order) => <OrderGroup
-      key={order.title}
+    {shown.map((order, index) => <OrderGroup
+      key={index}
       title={order.title}
       note={`${order.position} / ${order.total}`}
-      onAll={seriesId && order.title === work.seriesTitle ? () => navigation.openEntity("series", work.source, seriesId, order.title) : undefined}
+      onAll={seriesId && index === series ? () => navigation.openEntity("series", work.source, seriesId, order.title) : undefined}
       previous={order.previous && { work: order.previous, onOpen: () => read(order.previous!) }}
       next={order.next && { work: order.next, onOpen: () => read(order.next!) }}
     />)}

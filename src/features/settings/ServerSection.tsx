@@ -582,7 +582,7 @@ function AddPhoneSteps({ devices, ready, onClose }: { devices: ServerDevice[]; r
   const [pairing, setPairing] = useState<ServerPairing | null>(null);
   const [issuing, setIssuing] = useState(false);
   const [expired, setExpired] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ title: string; detail?: string } | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!pairing) return;
@@ -599,7 +599,7 @@ function AddPhoneSteps({ devices, ready, onClose }: { devices: ServerDevice[]; r
     try {
       setPairing(await serverCreateReaderPairing());
     } catch (error) {
-      setProblem(errorMessage(error));
+      setProblem({ title: "QR を作成できませんでした", detail: errorMessage(error) });
     } finally {
       setIssuing(false);
     }
@@ -631,7 +631,7 @@ function AddPhoneSteps({ devices, ready, onClose }: { devices: ServerDevice[]; r
     <Stack gap="md">
       <Text fw={600} size="sm">手順 2 / 2　サーバーに登録する</Text>
       <Text size="sm">携帯のアプリを開き、「設定 → サーバーとの接続 → QR を読む」でこの QR を読み取ってください。</Text>
-      {problem && <Alert color="red" title="QR を作成できませんでした">{problem}</Alert>}
+      {problem && <Alert color="red" title={problem.title}>{problem.detail}</Alert>}
       {pairing ? (
         <>
           <QrImage value={pairing.payload} label="登録用の QR" />
@@ -640,7 +640,7 @@ function AddPhoneSteps({ devices, ready, onClose }: { devices: ServerDevice[]; r
             <Button
               size="xs"
               variant="default"
-              onClick={() => void navigator.clipboard.writeText(pairing.payload).then(() => setCopied(true)).catch(() => setProblem("登録文字列をコピーできませんでした"))}
+              onClick={() => void navigator.clipboard.writeText(pairing.payload).then(() => { setProblem(null); setCopied(true); }).catch(() => setProblem({ title: "登録文字列をコピーできませんでした" }))}
             >{copied ? "コピーしました" : "登録文字列をコピー"}</Button>
           </Group>
           <Text size="xs" c="dimmed">QR を読めないときは、コピーした文字列を携帯に貼り付けてください。この文字列を知っている人はライブラリを読めるので、人に見せないでください。</Text>
