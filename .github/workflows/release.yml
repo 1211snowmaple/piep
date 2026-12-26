@@ -222,9 +222,18 @@ jobs:
             Start-Sleep -Seconds 30
           }
 
+      # 名前を指定せずにまとめて受け取ると、物が一つだけのとき（APK を載せ直す回）に
+      # 名前のフォルダーが作られない。置き場が回によって変わらないよう、一つずつ受け取る。
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: ${{ runner.temp }}/assets
+          name: desktop
+          path: ${{ runner.temp }}/assets/desktop
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.android-plan.outputs.build == 'true'
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/assets/android-apk
 
       - name: Carry the unchanged Android release forward
         if: needs.android-plan.outputs.build == 'false'
