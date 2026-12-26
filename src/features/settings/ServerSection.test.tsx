@@ -419,6 +419,29 @@ describe("ServerSection", () => {
     expect(api.serverCreateReaderPairing).toHaveBeenCalledTimes(1);
   });
 
+  it("登録文字列をコピーできないときは、QR の失敗と言わない", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    api.serverRemoteDevices.mockResolvedValue([admin]);
+    api.serverCreateReaderPairing.mockResolvedValue({ payload: "{\"version\":2}", expiresInSeconds: 600 });
+    const writeText = vi.fn().mockRejectedValueOnce(new Error("denied")).mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    try {
+      renderSection();
+      await screen.findByText("Maple に接続しています");
+      fireEvent.click(screen.getByRole("button", { name: /携帯を追加/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
+      fireEvent.click(await screen.findByRole("button", { name: "登録文字列をコピー" }));
+      expect(await screen.findByText("登録文字列をコピーできませんでした")).toBeTruthy();
+      expect(screen.queryByText("QR を作成できませんでした")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "登録文字列をコピー" }));
+      expect(await screen.findByRole("button", { name: "コピーしました" })).toBeTruthy();
+      expect(screen.queryByText("登録文字列をコピーできませんでした")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("says so when the phone has been registered", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote());
