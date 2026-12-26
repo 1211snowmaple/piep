@@ -229,9 +229,8 @@ pub fn run() -> tauri::Result<()> {
         // 自動確認は画面を開いていないときにも走る。結果は OS の通知で届ける。
         .plugin(tauri_plugin_notification::init())
         // アプリ本体の更新。作品の更新確認とは別物で、こちらは piep 自身の版を
-        // 上げる。入れ替えたあと再起動するために process も要る。
+        // 上げる。入れ替えたあとはインストーラーが新しい版を開く。
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .manage(commands::startup::StartupGate::default())
         .manage(commands::startup::WindowSchemeFile::default())
         .manage(Arc::new(commands::shelf::Shelf::default()))

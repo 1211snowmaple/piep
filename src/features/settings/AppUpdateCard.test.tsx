@@ -6,11 +6,14 @@ import { theme } from "@/theme";
 import { APP_UPDATE_CHECK_KEY } from "@/features/settings/appUpdate";
 
 const checkForAppUpdate = vi.fn();
-const downloadAndInstallAppUpdate = vi.fn();
+const downloadAppUpdate = vi.fn();
+const installAppUpdate = vi.fn();
+const pendingAppUpdate = vi.fn();
 vi.mock("@/services/appUpdateApi", () => ({
   checkForAppUpdate: () => checkForAppUpdate(),
-  downloadAndInstallAppUpdate: (...args: unknown[]) => downloadAndInstallAppUpdate(...args),
-  restartForAppUpdate: vi.fn(),
+  downloadAppUpdate: (...args: unknown[]) => downloadAppUpdate(...args),
+  installAppUpdate: (...args: unknown[]) => installAppUpdate(...args),
+  pendingAppUpdate: () => pendingAppUpdate(),
 }));
 
 import { AppUpdateCard } from "@/features/settings/AppUpdateCard";
@@ -23,7 +26,9 @@ describe("AppUpdateCard", () => {
   beforeEach(() => {
     window.localStorage.removeItem(APP_UPDATE_CHECK_KEY);
     checkForAppUpdate.mockReset();
-    downloadAndInstallAppUpdate.mockReset();
+    downloadAppUpdate.mockReset();
+    installAppUpdate.mockReset();
+    pendingAppUpdate.mockReset().mockReturnValue(null);
   });
 
   it("says the app is current when nothing newer is published", async () => {
@@ -36,26 +41,48 @@ describe("AppUpdateCard", () => {
   it("offers the new version without installing it until asked", async () => {
     checkForAppUpdate.mockResolvedValue({ version: "0.8.0", date: null, body: "変更点いろいろ" });
     let finish = () => {};
-    downloadAndInstallAppUpdate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    downloadAppUpdate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderCard();
 
     expect(await screen.findByText("v0.8.0")).toBeInTheDocument();
     expect(screen.getByText("変更点いろいろ")).toBeInTheDocument();
-    expect(downloadAndInstallAppUpdate).not.toHaveBeenCalled();
+    expect(downloadAppUpdate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "ダウンロードして更新" }));
-    await waitFor(() => expect(downloadAndInstallAppUpdate).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "ダウンロード" }));
+    await waitFor(() => expect(downloadAppUpdate).toHaveBeenCalledTimes(1));
     finish();
+    const restart = await screen.findByRole("button", { name: "いま再起動する" });
+    // 落とし終えても勝手には閉じない。閉じるのは押したときだけ。
+    expect(installAppUpdate).not.toHaveBeenCalled();
+    installAppUpdate.mockResolvedValue(undefined);
+    fireEvent.click(restart);
+    await waitFor(() => expect(installAppUpdate).toHaveBeenCalledOnce());
+  });
+
+  it("offers the restart again after leaving the page without downloading twice", async () => {
+    pendingAppUpdate.mockReturnValue({ update: { version: "0.8.0", date: null, body: "" }, done: Promise.resolve() });
+    renderCard();
     expect(await screen.findByRole("button", { name: "いま再起動する" })).toBeInTheDocument();
+    expect(checkForAppUpdate).not.toHaveBeenCalled();
+    expect(downloadAppUpdate).not.toHaveBeenCalled();
+  });
+
+  it("explains an installer that could not start", async () => {
+    pendingAppUpdate.mockReturnValue({ update: { version: "0.8.0", date: null, body: "" }, done: Promise.resolve() });
+    installAppUpdate.mockRejectedValue(new Error("起動できない"));
+    renderCard();
+    fireEvent.click(await screen.findByRole("button", { name: "いま再起動する" }));
+    expect(await screen.findByText(/更新を始められませんでした/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "更新を確認" })).toBeEnabled();
   });
 
   it("keeps an installation and its restart action visible when checking again", async () => {
     checkForAppUpdate.mockResolvedValue({ version: "0.8.0", date: null, body: "更新内容" });
     let finish!: () => void;
-    downloadAndInstallAppUpdate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    downloadAppUpdate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderCard();
-    fireEvent.click(await screen.findByRole("button", { name: "ダウンロードして更新" }));
-    await waitFor(() => expect(downloadAndInstallAppUpdate).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole("button", { name: "ダウンロード" }));
+    await waitFor(() => expect(downloadAppUpdate).toHaveBeenCalledOnce());
 
     const check = screen.getByRole("button", { name: "更新を確認" });
     expect(check).toBeDisabled();
