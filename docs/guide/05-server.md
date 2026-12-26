@@ -279,4 +279,4 @@ piep-server admin-password --data "C:\ProgramData\piep-server"
 - 意味検索（全文検索は使えます）
 - 動画・音声・PDF の資産の読み取り
 
-決まりは [サーバーの方針](../policy/12-server.md)、先の予定は [サーバーの続き](../plan/server-mode.md) にあります。
+決まりは [サーバーの方針](../policy/12-server.md)、まだ確かめていないことは [サーバーの続き](../plan/server-mode.md) にあります。
