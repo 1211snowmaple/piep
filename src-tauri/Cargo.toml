@@ -113,7 +113,7 @@ argon2 = { version = "0.5", features = ["std"] }
 # WebView2 のイベント handler は Tauri から借りる controller に渡すため、
 # この2つは Tauri が使う版と一致させる。
 #
-# tauri 2.12.5 / wry 0.57.1 は `windows ^0.62` と
+# tauri 2.13.1 / wry 0.58.2 は `windows ^0.62` と
 # `webview2-com ^0.39` を使う。異なる版にすると COM の型が一致しない。
 webview2-com = "0.39.1"
 windows = { version = "0.62.2", features = [

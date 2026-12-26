@@ -11,18 +11,29 @@ $template = Get-Content -LiteralPath (Join-Path $workspace 'src-tauri/installer/
 if ($template -notmatch '(?m)^!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED\s*$') {
     throw 'The desktop shortcut checkbox must default to unchecked'
 }
-$create = [regex]::Match($template, '(?ms)^Function CreateOrUpdateDesktopShortcut\r?\n.*?^FunctionEnd').Value
+# 作成処理は Tauri CLI が組み立てのときに書き出す部品（shortcuts.nsh）にある。
+# cargo の出力は UTF-8。端末の文字コードで読むと、日本語の説明で JSON が壊れる。
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+$manifest = Join-Path $workspace 'src-tauri/Cargo.toml'
+$target = (cargo metadata --manifest-path $manifest --no-deps --format-version 1 | ConvertFrom-Json).target_directory
+$parts = Join-Path $target 'debug/nsis/x64'
+$shell = Join-Path $parts 'shell.nsh'
+$shortcuts = Join-Path $parts 'shortcuts.nsh'
+if (-not (Test-Path -LiteralPath $shell) -or -not (Test-Path -LiteralPath $shortcuts)) {
+    throw 'Build the debug NSIS installer once before this test'
+}
+$create = [regex]::Match((Get-Content -LiteralPath $shortcuts -Raw), '(?ms)^Function CreateOrUpdateDesktopShortcut\r?\n.*?^FunctionEnd').Value
 $automatic = [regex]::Match($template, '(?ms)^  ; Silent/passive installs.*?(?=^  !ifmacrodef NSIS_HOOK_POSTINSTALL)').Value
 if (-not $create -or -not $automatic) { throw 'Could not extract the production shortcut code' }
 # 同じ NSIS の命令をここで動かすが、デスクトップの変数は作業場所の中の新しい
 # ディレクトリを指す。本物のデスクトップ・インストール済みのアプリ・レジストリは変えない。
 $create = $create.Replace('$DESKTOP', '$FixtureDesktop')
 $automatic = $automatic.Replace('$DESKTOP', '$FixtureDesktop')
-$makensis = Join-Path $env:LOCALAPPDATA 'tauri/NSIS/makensis.exe'
-$manifest = Join-Path $workspace 'src-tauri/Cargo.toml'
-$target = (cargo metadata --manifest-path $manifest --no-deps --format-version 1 | ConvertFrom-Json).target_directory
-$utils = Join-Path $target 'debug/nsis/x64/utils.nsh'
-if (-not (Test-Path -LiteralPath $utils)) { throw 'Build the debug NSIS installer once before this test' }
+# Tauri CLI は NSIS を版ごとのフォルダー（NSIS-3.13 など）に置く。
+$nsis = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'tauri/NSIS-*/makensis.exe') -ErrorAction SilentlyContinue |
+    Sort-Object { [version]($_.Directory.Name -replace '^NSIS-', '') } | Select-Object -Last 1
+if (-not $nsis) { throw 'Build the debug NSIS installer once before this test' }
+$makensis = $nsis.FullName
 $harness = @'
 Unicode true
 RequestExecutionLevel user
@@ -32,7 +43,7 @@ OutFile "@@OUTPUT@@\shortcut-test.exe"
 !include FileFunc.nsh
 !include "Win\COM.nsh"
 !include "Win\Propkey.nsh"
-!include "@@UTILS@@"
+!include "@@SHELL@@"
 !define PRODUCTNAME "ShortcutAudit"
 !define MAINBINARYNAME "audit-new"
 !define BUNDLEID "piep.shortcut-audit"
@@ -40,7 +51,8 @@ Var FixtureDesktop
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
-Var WixMode
+Var WixUninstallKey
+Var ShortcutTargetMatches
 Var OldMainBinaryName
 Var TestCase
 Section
@@ -51,7 +63,7 @@ Section
   StrCpy $PassiveMode 0
   StrCpy $UpdateMode 0
   StrCpy $NoShortcutMode 0
-  StrCpy $WixMode 0
+  StrCpy $WixUninstallKey ""
   StrCpy $OldMainBinaryName "audit-old.exe"
   ${If} $TestCase == "manual"
   ${OrIf} $TestCase == "passive"
@@ -85,8 +97,8 @@ SectionEnd
 @@CREATE@@
 '@
 $nsisOutput = $output.Replace('$', '$$').Replace('"', '$\"')
-$nsisUtils = $utils.Replace('$', '$$').Replace('"', '$\"')
-$harness = $harness.Replace('@@OUTPUT@@', $nsisOutput).Replace('@@UTILS@@', $nsisUtils).Replace('@@AUTOMATIC@@', $automatic).Replace('@@CREATE@@', $create)
+$nsisShell = $shell.Replace('$', '$$').Replace('"', '$\"')
+$harness = $harness.Replace('@@OUTPUT@@', $nsisOutput).Replace('@@SHELL@@', $nsisShell).Replace('@@AUTOMATIC@@', $automatic).Replace('@@CREATE@@', $create)
 $script = Join-Path $output 'shortcut-test.nsi'
 $harness | Set-Content -LiteralPath $script -Encoding utf8NoBOM
 & $makensis /V2 $script
