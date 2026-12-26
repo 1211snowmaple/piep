@@ -698,7 +698,10 @@ pub async fn pc_pair(
         capabilities: hello.capabilities,
     };
     state.save(&saved)?;
-    Ok(ConnectionStatus::from_saved(&saved, true, None))
+    // 読める棚があるかは登録だけでは分からない。確かめずに「接続中」と返すと、最初の一覧が開けない。
+    Ok(connection_status(&state)
+        .await
+        .unwrap_or_else(|_| ConnectionStatus::from_saved(&saved, false, Some("offline"))))
 }
 
 fn check_pair_status(status: reqwest::StatusCode) -> Result<(), ClientError> {
@@ -733,6 +736,10 @@ async fn parse_pair_reply(response: reqwest::Response) -> Result<PairReply, Clie
 pub async fn pc_connection_status(
     state: State<'_, PcClientState>,
 ) -> Result<ConnectionStatus, ClientError> {
+    connection_status(&state).await
+}
+
+async fn connection_status(state: &PcClientState) -> Result<ConnectionStatus, ClientError> {
     let (generation, loaded) = match state.connection_snapshot() {
         Err(error) if error.code == "secret_lost" => {
             return Ok(ConnectionStatus {
