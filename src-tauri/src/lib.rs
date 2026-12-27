@@ -203,6 +203,11 @@ fn prepare_library(
             desktop_server.set_favorites_listener(Arc::new(move || {
                 let _ = events.emit("favorites-changed", ());
             }));
+            let notices = app.clone();
+            desktop_server.set_notice_listener(Arc::new(move |items| {
+                commands::server::show_notices(&notices, items);
+            }));
+            commands::server::open_pressed_notices(app);
             desktop_server.start_background(Arc::clone(&state));
             app.manage(desktop_server);
         }
@@ -370,6 +375,7 @@ pub fn run() -> tauri::Result<()> {
             commands::server::server_connect_remote,
             commands::server::server_disconnect_remote,
             commands::server::server_set_auto_send,
+            commands::server::server_set_notices,
             commands::server::server_send_now,
             commands::server::server_send_stop,
             // 認証 (commands::auth)

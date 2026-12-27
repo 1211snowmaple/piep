@@ -23,6 +23,7 @@ import {
   serverSendNow,
   serverSendStop,
   serverSetAutoSend,
+  serverSetNotices,
   serverStatus,
   serverUpdateRemote,
   type DesktopServerStatus,
@@ -369,7 +370,7 @@ function ConnectedRemote(props: CardProps) {
     title: `この PC と ${name} の接続を解除しますか？`,
     children: (
       <Stack gap="xs">
-        <Text size="sm">消えるのは、この PC に保存した鍵だけです。自動で送る設定も切ります。サーバーのライブラリと携帯の登録はそのまま残ります。</Text>
+        <Text size="sm">消えるのは、この PC に保存した鍵だけです。自動で送る設定と、知らせの受け取りも切ります。サーバーのライブラリと携帯の登録はそのまま残ります。</Text>
         <Text size="sm">接続し直すときは、管理画面の「端末」にある「別の PC へ入れ替える」を使います。管理画面を使えないときは、サーバーで <Code>piep-server admin-pair --replace</Code> を実行します。</Text>
       </Stack>
     ),
@@ -503,6 +504,16 @@ function ConnectedRemote(props: CardProps) {
             </Menu.Dropdown>
           </Menu>
         </Group>
+      </div>
+
+      <div className="sv-card sv-bar">
+        <Switch
+          label="サーバーの知らせを受け取る"
+          description="新しい作品を保存したときと、サーバーに問題が起きたときに、piep を開いている間 PC の通知でお知らせします"
+          checked={status.notices}
+          disabled={pending}
+          onChange={(event) => { const enabled = event.currentTarget.checked; void perform(() => serverSetNotices(enabled)); }}
+        />
       </div>
 
       {data?.updates && (

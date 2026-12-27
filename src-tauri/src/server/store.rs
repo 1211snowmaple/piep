@@ -125,6 +125,8 @@ impl ServerStore {
             .map_err(db_error)?;
         conn.execute_batch(super::save_requests::SAVE_TABLES)
             .map_err(db_error)?;
+        conn.execute_batch(super::app_notices::NOTICE_TABLES)
+            .map_err(db_error)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -325,6 +327,8 @@ impl ServerStore {
         let mut conn = self.connection()?;
         let tx = conn.transaction().map_err(db_error)?;
         super::save_requests::withdraw(&tx, device_id).map_err(db_error)?;
+        tx.execute("DELETE FROM app_notices WHERE device_id = ?1", [device_id])
+            .map_err(db_error)?;
         let removed = tx
             .execute("DELETE FROM devices WHERE id = ?1", [device_id])
             .map_err(db_error)?;

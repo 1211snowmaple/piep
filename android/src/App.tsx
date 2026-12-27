@@ -13,6 +13,9 @@ import { PiepLockup } from "./PiepLockup";
 import { AppSidebar, type Section, type Shelf } from "./AppSidebar";
 import { PcLibrary } from "./PcLibrary";
 import { PcConnectionSettings } from "./PcConnectionSettings";
+import { NoticeSettings } from "./NoticeSettings";
+import { takeOpenedNotice, type NoticeTarget } from "./notices";
+import { refreshAfterSave } from "./useSaveRequests";
 import { AppUpdateNotice, AppUpdateSettings, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";
 import { OnlineReader } from "./OnlineReader";
@@ -23,7 +26,7 @@ import { SaveRequestsPage } from "./SaveRequestsPage";
 import { SourceSavePage } from "./SourceSavePage";
 import { setSourcePage, type BrowserSource } from "./sourceBrowser";
 import { UpdateCheckPage } from "./UpdateCheckPage";
-import { homePage, NavigationProvider, useAppHistory, type LibraryPage } from "./appHistory";
+import { homePage, NavigationProvider, useAppHistory, type AppPage, type LibraryPage } from "./appHistory";
 import { forgetServerImages } from "./images";
 import { flushLocalReading, localReadingKey, setReadingScope } from "./localReading";
 import { useLocalReadingsReady } from "./recentReading";
@@ -31,7 +34,7 @@ import { statusQueryKey } from "./workList";
 import { forgetFavoriteChanges, useFavoriteNotice } from "./favorites";
 import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
-import { defaultPcSearch, getPcStatus, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
+import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
 import { handleReaderKeyboard } from "./readerKeyboard";
 import { PullIndicator, usePullToRefresh } from "./pullToRefresh";
 import { ReaderBehaviorControls, ReaderTypeControls } from "./ReaderSettings";
@@ -486,6 +489,29 @@ function App() {
     return () => { delete shareWindow.piepAndroidShared; };
   }, [push, replace]);
 
+  // 押された知らせの画面を開く。作品は、本棚につながるのを待って探す。
+  const [openedNotice, setOpenedNotice] = useState<NoticeTarget | null>(null);
+  useEffect(() => {
+    const receive = () => { const target = takeOpenedNotice(); if (target) setOpenedNotice(target); };
+    window.piepAndroidNoticeOpened = receive;
+    receive();
+    return () => { delete window.piepAndroidNoticeOpened; };
+  }, []);
+  const connecting = statusQuery.isPending;
+  useEffect(() => {
+    if (!openedNotice || (openedNotice.page === "work" && connecting)) return;
+    setOpenedNotice(null);
+    setSidebarOpen(false);
+    // 閉じている間に増えた作品を、前に読んだ一覧のまま見せない。
+    refreshAfterSave(queryClient, "");
+    const show = (page: AppPage, work: PcWork | null = null) => push({ page, detail: work && { work, offline: false }, reader: null });
+    if (openedNotice.page !== "work") {
+      show(openedNotice.page === "library" ? homePage : openedNotice.page === "saves" ? { name: "saves", shared: null } : { name: "updates" });
+      return;
+    }
+    void lookupPcWork(openedNotice.source, openedNotice.sourceId).catch(() => null).then((work) => show(homePage, work));
+  }, [openedNotice, connecting, push, queryClient]);
+
   const changeReaderType = (patch: Partial<ReaderType>) => {
     setReaderType((old) => ({ ...old, ...patch }));
     if (patch.fontSize !== undefined) storeSetting(fontKey, String(patch.fontSize));
@@ -659,6 +685,7 @@ function App() {
               <h1 className="settings-title">設定</h1>
               <h2 className="settings-group">接続</h2>
               <PcConnectionSettings status={pcConnection} onStatusChange={setPcConnection} />
+              <NoticeSettings connected={pcConnection?.paired === true} />
               <h2 className="settings-group">読書</h2>
               <section className="settings-card"><div className="setting-title"><div><h2>読書の表示</h2><p>読書中も右上のボタンから変えられます。</p></div></div><ReaderTypeControls value={readerType} onChange={changeReaderType} /><div className="settings-actions"><button className="secondary-button" onClick={resetReaderSettings}>初期値に戻す</button><button className="secondary-button" onClick={showPreview}>表示サンプルで試す</button></div></section>
               <section className="settings-card"><div className="setting-title"><div><h2>読み方とページ送り</h2><p>つなげて読むかどうかと、タップ、スワイプ、音量キーでの送り方を選べます。</p></div></div><ReaderBehaviorControls value={readerBehavior} onChange={changeReaderBehavior} /></section>

@@ -27,6 +27,21 @@ class SecretCipherArgs {
   lateinit var data: String
 }
 
+/** 封を開ける。画面が無いとき（知らせを取りに行くとき）にも使う。 */
+object SealedSecrets {
+  fun open(sealed: ByteArray): ByteArray {
+    require(sealed.size > NONCE_BYTES)
+    val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(
+      Cipher.DECRYPT_MODE,
+      store.getKey(KEY_ALIAS, null) as SecretKey,
+      GCMParameterSpec(TAG_BITS, sealed, 0, NONCE_BYTES),
+    )
+    return cipher.doFinal(sealed, NONCE_BYTES, sealed.size - NONCE_BYTES)
+  }
+}
+
 /**
  * サーバーの認証鍵を、端末の外へ出せない鍵で封じる。
  *
@@ -43,12 +58,7 @@ class SecretCipherPlugin(activity: Activity) : Plugin(activity) {
   }
 
   @Command
-  fun open(invoke: Invoke) = respond(invoke) { sealed ->
-    require(sealed.size > NONCE_BYTES)
-    val cipher = Cipher.getInstance(TRANSFORMATION)
-    cipher.init(Cipher.DECRYPT_MODE, existingKey(), GCMParameterSpec(TAG_BITS, sealed, 0, NONCE_BYTES))
-    cipher.doFinal(sealed, NONCE_BYTES, sealed.size - NONCE_BYTES)
-  }
+  fun open(invoke: Invoke) = respond(invoke, SealedSecrets::open)
 
   private fun respond(invoke: Invoke, transform: (ByteArray) -> ByteArray) {
     try {
@@ -60,11 +70,6 @@ class SecretCipherPlugin(activity: Activity) : Plugin(activity) {
       // 例外の文面に中身が混ざらないよう、理由は返さない。
       invoke.reject("secret cipher failed")
     }
-  }
-
-  private fun existingKey(): SecretKey {
-    val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-    return store.getKey(KEY_ALIAS, null) as SecretKey
   }
 
   private fun key(): SecretKey {

@@ -35,5 +35,9 @@ tokio = { version = "1", features = ["sync", "fs", "io-util", "macros"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# 画面の無いところ（知らせを取りに行くジョブ）から Rust を呼ぶ口。
+jni = "0.21"
+
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"

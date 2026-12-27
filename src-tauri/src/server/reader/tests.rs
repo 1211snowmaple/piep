@@ -1286,6 +1286,54 @@ async fn a_phone_asks_for_a_save_only_with_its_own_permission() {
 }
 
 #[tokio::test]
+async fn a_phone_fetches_its_notices_in_one_request() {
+    use crate::server::app_notices::{AppNotice, Audience};
+    use crate::server::save_requests::Work;
+    let server = Server::start().await;
+    let missing = server.get("/api/notices").send().await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    let inbox = server.context.open_inbox(Arc::new(store));
+    let read = |query: &str| {
+        let request = server.get(&format!("/api/notices{query}"));
+        async move {
+            let response = request.send().await.unwrap();
+            let named = response.headers().contains_key("x-piep-library-id");
+            let status = response.status().as_u16();
+            let body = response.json::<serde_json::Value>().await.unwrap();
+            (status, named, body)
+        }
+    };
+    let empty = json!({"items": [], "cursor": 0, "waiting": false});
+    assert_eq!(read("").await, (200, true, empty));
+    inbox
+        .put(&AppNotice {
+            audience: Audience::Readers,
+            topic: "works",
+            title: "新しい作品を保存しました",
+            text: "『題』".into(),
+            page: "work",
+            work: Work::from_url("https://www.pixiv.net/novel/show.php?id=12"),
+            at: chrono::Utc::now().timestamp_millis(),
+        })
+        .unwrap();
+    let (_, _, body) = read("?after=0").await;
+    assert_eq!(body["cursor"], 1);
+    let item = &body["items"][0];
+    assert_eq!(
+        (&item["page"], &item["sourceId"]),
+        (&json!("work"), &json!("12"))
+    );
+    let (_, _, body) = read("?after=1").await;
+    assert_eq!(body["items"], json!([]));
+    for query in ["?after=-1", "?after=x", "?since=1"] {
+        assert_eq!(read(query).await.0, 400);
+    }
+    let stranger = server.get_as("/api/notices", "stranger").send().await;
+    assert_eq!(stranger.unwrap().status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
     let server = Server::start().await;
     let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();

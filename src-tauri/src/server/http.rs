@@ -326,6 +326,7 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/backup", post(admin_backup))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
+        .route("/api/admin/notices", get(admin_notices))
         .route("/api/admin/shelf/captures", get(shelf_admin::captures))
         .route(
             "/api/admin/shelf/captures/{id}/chunks/{chunk}",
@@ -623,6 +624,35 @@ async fn admin_shelf_favorites(
         .cloned()
         .ok_or_else(ApiError::not_found)?;
     Ok(shelf.owner_favorites(query.cursor, query.limit).await)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoticesQuery {
+    after: Option<u32>,
+}
+
+/// デスクトップ版が取りに来る知らせ。中身は携帯の `GET /api/notices` と同じ形。
+async fn admin_notices(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    Query(query): Query<NoticesQuery>,
+) -> Result<Json<piep_mobile_api::MobileNotices>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let shelf = ctx
+        .reader_shelf
+        .get()
+        .cloned()
+        .ok_or_else(ApiError::not_found)?;
+    tokio::task::spawn_blocking(move || shelf.admin_notices(query.after.map(i64::from)))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .ok_or_else(ApiError::not_found)?
+        .map(Json)
+        .map_err(|error| {
+            log::error!("デスクトップ版への知らせを読めません: {error}");
+            ApiError::internal()
+        })
 }
 
 #[derive(Debug, Serialize)]

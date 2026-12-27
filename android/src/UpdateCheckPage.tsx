@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { providerLabel } from "@shared/brand/providers";
 import type { MobileUpdateCheck, MobileUpdateSource } from "@shared/mobileApi";
 import { ProviderMark } from "./ProviderMark";
+import { useSeenNotices } from "./notices";
 import { pcErrorMessage } from "./pcApi";
 import { connectedShelf, connectedShelfKey } from "./shelf";
 import { refreshAfterSave } from "./useSaveRequests";
@@ -58,6 +59,10 @@ export function UpdateCheckPage({ onShowWorks, onOpenList }: {
     if (wasChecking.current && !data.checking) refreshAfterSave(queryClient, checkKey);
     wasChecking.current = data.checking;
   }, [data, queryClient]);
+
+  const shownAt = data && !data.checking ? data.last?.startedAt ?? null : null;
+  useSeenNotices("checks", shownAt);
+  useSeenNotices("works", shownAt);
 
   const start = async () => {
     if (!shelf || starting) return;

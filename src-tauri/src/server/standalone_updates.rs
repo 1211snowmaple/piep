@@ -9,9 +9,9 @@
 //! 先に行い、済んだら続きに戻る。
 
 use super::super::durable::write_atomic;
-use super::super::save_requests::{SaveDesk, Work};
+use super::super::save_requests::{Finished, SaveDesk, Work};
 use super::super::update::set_value_kept;
-use super::notify::{Event, Notifier};
+use super::notify::{Detail, Event, Notifier};
 use super::{edit_config, ServerPaths};
 use crate::auth::saved::{Vault, SOURCES};
 use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace, SaveResult, SaveTrouble};
@@ -41,6 +41,9 @@ const ASKED_POLL: Duration = Duration::from_secs(2);
 
 /// 取得元ごとに、一回に確かめる数。残りは次の回に回す。
 const CHECK_LIMIT: usize = 2_000;
+
+/// 知らせる文に題を並べる作品の数。
+const NAMED_WORKS: usize = 3;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -651,10 +654,74 @@ impl ScheduledUpdates {
         }
         run.reported = true;
         self.remember(&run)?;
+        let saved = self.saved_works(&run.runs)?;
+        // 携帯の「新作・改稿」に出る、同じ確認の時刻で知らせる。
+        let started_at = run.started_at;
         if let Some((event, text)) = summary(&self.source_statuses(run.runs)) {
-            notifier.tell(event, text);
+            let detail = Detail {
+                at: Some(started_at),
+                ..Detail::default()
+            };
+            notifier.tell_with(event, text, detail);
+        }
+        // 途中で止まった確認でも、保存できた分は知らせる。
+        if !saved.is_empty() {
+            let text = format!("{} 作品", saved.len());
+            let detail = Detail {
+                at: Some(started_at),
+                ..self.introduce(&saved)
+            };
+            notifier.tell_with(Event::WorksSaved, text, detail);
         }
         Ok(())
+    }
+
+    /// 確認で保存した作品。同じ作品を二度保存していても一つに数える。
+    fn saved_works(&self, runs: &[SourceRun]) -> Result<Vec<Work>, String> {
+        let mut saved = Vec::new();
+        for job in runs.iter().filter_map(|run| run.job.as_deref()) {
+            for item in self.host.state.jobs().list_update_job_item_states(job)? {
+                let (Some(source), Some(source_id)) = (item.source, item.source_id) else {
+                    continue;
+                };
+                let work = Work { source, source_id };
+                if item.status == "saved" && !saved.contains(&work) {
+                    saved.push(work);
+                }
+            }
+        }
+        Ok(saved)
+    }
+
+    /// 携帯に見せる、保存した作品の紹介。一つだけなら、押したときにその作品を開く。
+    fn introduce(&self, saved: &[Work]) -> Detail {
+        let titles: Vec<_> = saved
+            .iter()
+            .take(NAMED_WORKS)
+            .filter_map(|work| self.title(work))
+            .map(|title| format!("『{title}』"))
+            .collect();
+        let rest = saved.len() - titles.len();
+        let text = match (titles.is_empty(), rest) {
+            (true, _) => None,
+            (false, 0) => Some(titles.concat()),
+            (false, rest) => Some(format!("{} ほか {rest} 作品", titles.concat())),
+        };
+        Detail {
+            text,
+            work: match saved {
+                [work] => Some(work.clone()),
+                _ => None,
+            },
+            ..Detail::default()
+        }
+    }
+
+    fn title(&self, work: &Work) -> Option<String> {
+        let library = self.host.state.shelf.library().ok()?;
+        update_jobs::saved_card(&library, &work.source, &work.source_id)
+            .ok()?
+            .map(|card| card.title)
     }
 
     /// 頼まれた確認を記録に移したので、控えを消す。
@@ -705,12 +772,12 @@ impl ScheduledUpdates {
     }
 
     /// 頼まれた保存をすべて片付ける。途中でこの処理が捨てられたら、`stop_saving` で仕事を区切る。
-    async fn serve(&self, desk: &SaveDesk) -> Result<(), String> {
+    async fn serve(&self, desk: &SaveDesk, notifier: &Notifier) -> Result<(), String> {
         if desk.next()?.is_none() {
             return Ok(());
         }
         let stopped = self.stop().await?;
-        let saved = self.save_waiting(desk).await;
+        let saved = self.save_waiting(desk, notifier).await;
         // 途中で失敗しても、区切った確認は続ける。
         if stopped {
             self.resume().await?;
@@ -718,7 +785,7 @@ impl ScheduledUpdates {
         saved
     }
 
-    async fn save_waiting(&self, desk: &SaveDesk) -> Result<(), String> {
+    async fn save_waiting(&self, desk: &SaveDesk, notifier: &Notifier) -> Result<(), String> {
         while let Some(work) = desk.next()? {
             desk.begin(&work)?;
             let (status, reason, title) = match self.save(&work).await {
@@ -741,7 +808,8 @@ impl ScheduledUpdates {
                     ("attention", Some("failed"), None)
                 }
             };
-            desk.finish(&work, status, reason, title.as_deref())?;
+            let finished = desk.finish(&work, status, reason, title.as_deref())?;
+            tell_save(notifier, &work, status, reason, finished);
         }
         Ok(())
     }
@@ -772,6 +840,49 @@ impl ScheduledUpdates {
             Some(job) => self.interrupt(&job).await,
             None => Ok(()),
         }
+    }
+}
+
+/// 頼まれた保存の結果を、待っていた携帯に知らせる。
+fn tell_save(
+    notifier: &Notifier,
+    work: &Work,
+    status: &str,
+    reason: Option<&str>,
+    finished: Finished,
+) {
+    let Finished { at, phones } = finished;
+    let name = phones
+        .iter()
+        .find_map(|(_, title)| title.as_ref())
+        .map_or_else(
+            || format!("{} の作品 {}", source_name(&work.source), work.source_id),
+            |title| format!("『{title}』"),
+        );
+    let saved = status == "saved";
+    let (event, outside, text) = match (saved, reason) {
+        (true, None) => (Event::SaveFinished, "1 作品", name),
+        (true, Some(_)) => (
+            Event::SaveFinished,
+            "1 作品（一部の画像などが欠けています）",
+            format!("{name} 一部の画像などは保存できませんでした"),
+        ),
+        (false, _) => (Event::SaveFailed, "1 作品", name),
+    };
+    let detail = Detail {
+        text: Some(text),
+        work: saved.then(|| work.clone()),
+        at: Some(at),
+        devices: phones.into_iter().map(|(device, _)| device).collect(),
+    };
+    notifier.tell_with(event, outside, detail);
+}
+
+/// 知らせる文に書く取得元の名前。
+fn source_name(source: &str) -> &str {
+    match source {
+        "fanbox" => "FANBOX",
+        other => other,
     }
 }
 
@@ -871,7 +982,7 @@ pub(super) async fn run(
         tokio::select! {
             biased;
             _ = &mut stop => break,
-            served = updates.serve(&desk) => if let Err(error) = served {
+            served = updates.serve(&desk, &notifier) => if let Err(error) = served {
                 log::error!("頼まれた保存を進められません: {error}");
             }
         }
@@ -906,6 +1017,7 @@ pub(super) async fn run(
 mod tests {
     use super::*;
     use crate::library::{LibraryId, WorkSave};
+    use crate::server::app_notices::NoticeInbox;
 
     fn fixture() -> (tempfile::TempDir, ScheduledUpdates) {
         let root = tempfile::tempdir().unwrap();
@@ -976,7 +1088,7 @@ mod tests {
         updates
             .remember(&LastRun {
                 day: NaiveDate::from_ymd_opt(2026, 12, 23).unwrap(),
-                started_at: 0,
+                started_at: Local::now().timestamp_millis(),
                 scheduled: NaiveDate::from_ymd_opt(2026, 12, 23),
                 asked: false,
                 new_works_only: false,
@@ -1169,6 +1281,9 @@ mod tests {
         store.allow_saves("phone", true).unwrap();
         let library = updates.host.state.shelf.library().unwrap().id;
         let library = crate::library::protocol::Id::new(library).unwrap();
+        let inbox = Arc::new(NoticeInbox::new(Arc::clone(&store), library));
+        let notifier =
+            Notifier::start(&[], Some(Arc::clone(&inbox)), Box::new(String::new)).unwrap();
         let desk = SaveDesk::new(store, library);
         let ask = |source: &str, source_id: &str| {
             let work = Work {
@@ -1181,7 +1296,7 @@ mod tests {
         // 手元にある作品は取りに行かずに済む。接続を預かっていない取得元は、理由を付けて返す。
         ask("pixiv", "1");
         ask("fanbox", "2");
-        updates.serve(&desk).await.unwrap();
+        updates.serve(&desk, &notifier).await.unwrap();
         let ended = |items: Vec<piep_mobile_api::MobileSaveRequest>| {
             items
                 .into_iter()
@@ -1204,9 +1319,25 @@ mod tests {
         ];
         assert_eq!(ended(desk.list("phone").unwrap()), expected);
         assert_eq!(desk.next().unwrap(), None);
+        // 頼んだ携帯にだけ知らせる。できた作品は押すと開き、できなかったものは一覧を開く。
+        let told = inbox.list(Some("phone"), Some(0)).unwrap();
+        assert!(!told.waiting);
+        let told: Vec<_> = told
+            .items
+            .iter()
+            .map(|item| (item.topic.as_str(), item.page.as_str(), item.text.as_str()))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ("saves", "work", "『手元の作品』"),
+                ("saves", "saves", "FANBOX の作品 2")
+            ]
+        );
+        assert!(inbox.list(Some("other"), Some(0)).unwrap().items.is_empty());
         // 止まった保存が残って、次の仕事を妨げない。
         ask("fanbox", "2");
-        updates.serve(&desk).await.unwrap();
+        updates.serve(&desk, &notifier).await.unwrap();
         assert_eq!(ended(desk.list("phone").unwrap()), expected);
     }
 
@@ -1357,7 +1488,7 @@ mod tests {
         let (_root, updates) = fixture();
         let job = job(&updates, "running");
         remember(&updates, &job, true);
-        let notifier = Notifier::start(&[], Box::new(String::new)).unwrap();
+        let notifier = Notifier::start(&[], None, Box::new(String::new)).unwrap();
         let reported = || updates.last_run().unwrap().unwrap().reported;
         // 区切った確認は、続きを終えてから知らせる。
         updates.report(&notifier).unwrap();
@@ -1365,5 +1496,48 @@ mod tests {
         remember(&updates, &job, false);
         updates.report(&notifier).unwrap();
         assert!(reported());
+    }
+
+    #[tokio::test]
+    async fn works_found_by_a_check_are_introduced_to_every_phone() {
+        let (root, updates) = fixture();
+        let store = crate::server::store::ServerStore::open(&root.path().join("state.db"));
+        let library = updates.host.state.shelf.library().unwrap().id;
+        let library = crate::library::protocol::Id::new(library).unwrap();
+        let inbox = Arc::new(NoticeInbox::new(Arc::new(store.unwrap()), library));
+        let notifier =
+            Notifier::start(&[], Some(Arc::clone(&inbox)), Box::new(String::new)).unwrap();
+        // 保存した作品が無い確認では、携帯を鳴らさない。
+        let none = job(&updates, "completed");
+        remember(&updates, &none, false);
+        updates.report(&notifier).unwrap();
+        assert!(inbox.list(Some("phone"), Some(0)).unwrap().items.is_empty());
+
+        let done = job(&updates, "running");
+        let jobs = updates.host.state.jobs();
+        let item = jobs.next_update_job_item(&done).unwrap().unwrap();
+        jobs.complete_saved_item(item.id, "saved", None, None)
+            .unwrap();
+        jobs.set_update_job_status(&done, "paused", None).unwrap();
+        remember(&updates, &done, false);
+        updates.report(&notifier).unwrap();
+        // 途中で止まっても、保存できた分は知らせる。止まったことは、頼む許可のある携帯にだけ。
+        let told = inbox.list(Some("phone"), Some(0)).unwrap().items;
+        assert_eq!(told.len(), 1);
+        assert_eq!(
+            (told[0].topic.as_str(), told[0].page.as_str()),
+            ("works", "work")
+        );
+        assert_eq!(told[0].text, "『手元の作品』");
+        assert_eq!(told[0].source_id.as_deref(), Some("1"));
+        let many: Vec<_> = (1..=5)
+            .map(|id| Work {
+                source: "pixiv".into(),
+                source_id: id.to_string(),
+            })
+            .collect();
+        let detail = updates.introduce(&many);
+        assert_eq!(detail.text.as_deref(), Some("『手元の作品』 ほか 4 作品"));
+        assert_eq!(detail.work, None);
     }
 }

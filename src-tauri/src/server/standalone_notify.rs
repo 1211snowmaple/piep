@@ -2,7 +2,12 @@
 //!
 //! 送り先の URL には鍵が入りうる。記録・状態・誤りの文にはホスト名だけを残す。
 //! 知らせられなくても本来の仕事は止めない。
+//!
+//! 携帯とデスクトップ版のアプリにも、`Event::app_route` で見せると決めた出来事だけを同じ所から知らせる。
 
+use super::super::app_notices::{AppNotice, Audience, NoticeInbox};
+use super::super::save_requests::Work;
+use super::super::store::now_ms;
 use super::ServerPaths;
 use crate::analysis::available_space_bytes;
 use base64::Engine;
@@ -33,11 +38,46 @@ pub(crate) enum Event {
     CheckFinished,
     CheckFailed,
     AuthExpired,
+    /// 監視している相手の確認で、作品を保存した。
+    WorksSaved,
+    /// 携帯から頼まれた保存が済んだ、できなかった。
+    SaveFinished,
+    SaveFailed,
     DiskLow,
     SelfUpdated,
     SelfUpdateFailed,
     ServerStarted,
     ServerDown,
+}
+
+/// アプリでの見せ方。
+struct AppRoute {
+    to: Group,
+    topic: &'static str,
+    page: &'static str,
+}
+
+enum Group {
+    /// 棚を読める携帯と、管理者。
+    Readers,
+    /// 保存と確認を頼む許可のある携帯と、管理者。
+    Savers,
+    /// `Detail::devices` に挙げた携帯。
+    Asked,
+    /// 管理者（デスクトップ版）だけ。
+    Admin,
+}
+
+/// アプリにだけ見せる詳しさ。外の送り先には渡さない。
+#[derive(Debug, Default)]
+pub(crate) struct Detail {
+    /// 作品の題を含む文。無ければ外へ送る文と同じ。
+    pub text: Option<String>,
+    /// 押したときに開く作品。
+    pub work: Option<Work>,
+    pub devices: Vec<String>,
+    /// 出来事の時刻。無ければ今。
+    pub at: Option<i64>,
 }
 
 /// 直るまで続く問題の種類。
@@ -62,6 +102,52 @@ impl Event {
         )
     }
 
+    /// アプリに見せるか、だれに見せるか。出来事を足すたびにここで決める。
+    ///
+    /// サーバーの世話に関わる出来事は管理者のもので、読むだけの携帯には見せない。無事に済んだことは、
+    /// 作品が増えたときのほかは見せない。
+    fn app_route(self) -> Option<AppRoute> {
+        let (to, topic, page) = match self {
+            Self::SaveFinished | Self::SaveFailed => (Group::Asked, "saves", "saves"),
+            Self::WorksSaved => (Group::Readers, "works", "library"),
+            // 携帯の「新作・改稿」で見える様子と同じ範囲。
+            Self::CheckFailed | Self::AuthExpired => (Group::Savers, "checks", "updates"),
+            Self::SyncFailed | Self::BackupFailed | Self::DiskLow | Self::SelfUpdateFailed => {
+                (Group::Admin, "server", "server")
+            }
+            // 止まっているサーバーからは、アプリへ渡せない。
+            Self::ServerDown
+            | Self::SyncApplied
+            | Self::BackupFinished
+            | Self::CheckFinished
+            | Self::SelfUpdated
+            | Self::ServerStarted => return None,
+        };
+        Some(AppRoute { to, topic, page })
+    }
+
+    fn app_notice(self, text: &str, detail: Detail) -> Option<AppNotice> {
+        let route = self.app_route()?;
+        Some(AppNotice {
+            audience: match route.to {
+                Group::Readers => Audience::Readers,
+                Group::Savers => Audience::Savers,
+                Group::Asked => Audience::Devices(detail.devices),
+                Group::Admin => Audience::Admin,
+            },
+            topic: route.topic,
+            title: self.title(),
+            text: detail.text.unwrap_or_else(|| text.to_owned()),
+            page: if detail.work.is_some() {
+                "work"
+            } else {
+                route.page
+            },
+            work: detail.work,
+            at: detail.at.unwrap_or_else(now_ms),
+        })
+    }
+
     /// この出来事で始まるか終わる、続く問題。
     fn trouble(self) -> Option<Trouble> {
         match self {
@@ -81,6 +167,9 @@ impl Event {
             Self::CheckFinished => "作品の更新の確認が終わりました",
             Self::CheckFailed => "作品の更新の確認が途中で止まりました",
             Self::AuthExpired => "取得元の接続の期限が切れました",
+            Self::WorksSaved => "新しい作品を保存しました",
+            Self::SaveFinished => "頼んだ作品を保存しました",
+            Self::SaveFailed => "頼んだ作品を保存できませんでした",
             Self::DiskLow => "空き容量が少なくなりました",
             Self::SelfUpdated => "サーバーを更新しました",
             Self::SelfUpdateFailed => "サーバーの更新に失敗しました",
@@ -322,6 +411,8 @@ pub(crate) struct NotifyStatus {
 pub(crate) struct Notifier {
     targets: Vec<(Arc<Target>, mpsc::Sender<Message>)>,
     troubles: Arc<Mutex<Troubles>>,
+    /// アプリへの知らせ。棚を配っているときだけある。
+    apps: Option<Arc<NoticeInbox>>,
     server: Box<dyn Fn() -> String + Send + Sync>,
 }
 
@@ -329,13 +420,15 @@ impl Notifier {
     /// 送り先ごとの係を始める。tokio の実行環境の中で呼ぶ。
     pub(super) fn start(
         config: &[NotifyConfig],
+        apps: Option<Arc<NoticeInbox>>,
         server: Box<dyn Fn() -> String + Send + Sync>,
     ) -> Result<Arc<Self>, String> {
-        Self::start_with(config, server, RETRY_WAITS)
+        Self::start_with(config, apps, server, RETRY_WAITS)
     }
 
     fn start_with(
         config: &[NotifyConfig],
+        apps: Option<Arc<NoticeInbox>>,
         server: Box<dyn Fn() -> String + Send + Sync>,
         waits: &'static [Duration],
     ) -> Result<Arc<Self>, String> {
@@ -357,18 +450,27 @@ impl Notifier {
         Ok(Arc::new(Self {
             targets,
             troubles,
+            apps,
             server,
         }))
     }
 
     /// 知らせを送り先ごとの係に渡す。待たない。
     pub(crate) fn tell(&self, event: Event, message: impl Into<String>) {
-        if self.targets.is_empty() {
-            return;
-        }
+        self.tell_with(event, message, Detail::default());
+    }
+
+    /// アプリにだけ見せる詳しさを添えて知らせる。
+    pub(crate) fn tell_with(&self, event: Event, message: impl Into<String>, detail: Detail) {
         let message = message.into();
         if !self.note(event, &message, Instant::now()) {
             return;
+        }
+        if let Some(apps) = &self.apps {
+            let notice = event.app_notice(&message, detail);
+            if let Some(Err(error)) = notice.map(|notice| apps.put(&notice)) {
+                log::warn!("アプリへの知らせを置けません: {error}");
+            }
         }
         let message = Message::new(event, message, (self.server)());
         for (target, sender) in &self.targets {

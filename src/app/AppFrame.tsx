@@ -28,6 +28,7 @@ import { getIpc } from "@/services/ipc";
 import { isRebuildRunning, rebuildPercent, useSearchIndexProgress } from "@/features/search/searchIndexProgress";
 import { useAppUpdateNotice } from "@/app/useAppUpdateNotice";
 import { useUpdateScheduler } from "@/features/updates/useUpdateScheduler";
+import { useServerNotices } from "./useServerNotices";
 import { APP_VERSION } from "@/lib/version";
 import { PageAssistProvider, type PageAssistRegistration } from "@/app/PageAssistContext";
 import { AssistLauncher } from "@/features/assist/AssistLauncher";
@@ -255,6 +256,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   useUpdateScheduler();
   // こちらは piep 自身の版。見つけたら知らせるだけで、入れ替えは押させる。
   useAppUpdateNotice(() => navigate("/settings?section=about"));
+  useServerNotices(navigate);
   useScrollRestoration(mainRef, location.historyIndex, location.pathname, location.navigationType, location.navigationScroll, location.navigationId);
   useHotkeys([
     ["mod+K", () => spotlight.open()],

@@ -25,6 +25,8 @@ pub mod cover_protocol;
 pub(crate) mod device_db;
 mod image_validation;
 pub(crate) mod local_reading;
+#[cfg(any(target_os = "android", test))]
+mod notices;
 pub(crate) mod offline;
 pub(crate) mod save_requests;
 pub(crate) mod shelf;
@@ -83,14 +85,7 @@ impl PcClientState {
         {
             return Ok(client.clone());
         }
-        let client = match &saved.certificate_der {
-            Some(certificate) => pinned_client(
-                &URL_SAFE_NO_PAD
-                    .decode(certificate)
-                    .map_err(|_| ClientError::storage())?,
-            )?,
-            None => trusted_client()?,
-        };
+        let client = saved.client()?;
         *cache = Some((key, client.clone()));
         Ok(client)
     }
@@ -368,6 +363,18 @@ struct SavedConnection {
 impl SavedConnection {
     fn pinned(&self) -> bool {
         self.fingerprint.is_some()
+    }
+
+    /// 接続先に合う検証方法のクライアントを作る。
+    fn client(&self) -> Result<reqwest::Client, ClientError> {
+        match &self.certificate_der {
+            Some(certificate) => pinned_client(
+                &URL_SAFE_NO_PAD
+                    .decode(certificate)
+                    .map_err(|_| ClientError::storage())?,
+            ),
+            None => trusted_client(),
+        }
     }
 }
 

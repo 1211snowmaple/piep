@@ -4,6 +4,7 @@ import { providerLabel } from "@shared/brand/providers";
 import { ProviderMark } from "./ProviderMark";
 import type { SavesPageState } from "./appHistory";
 import { lookupPcWork, pcErrorMessage, type PcConnectionStatus, type PcWork } from "./pcApi";
+import { useSeenNotices } from "./notices";
 import { requestSaves, saveState, saveTargetFrom, type SaveRequestList, type SaveTarget } from "./saveRequests";
 import { connectedShelf, connectedShelfKey } from "./shelf";
 import { saveRequestsKey, useSaveRequests } from "./useSaveRequests";
@@ -44,6 +45,7 @@ export function SaveRequestsPage({ page, status, onSent, onOpenDetail }: {
 
   const shelfKey = connectedShelfKey();
   const { shelf, list, data } = useSaveRequests();
+  useSeenNotices("saves", Math.max(0, ...(data?.items ?? []).filter((item) => !saveState(item).active).map((item) => item.updatedAt)));
 
   useEffect(() => {
     if (!data) return;

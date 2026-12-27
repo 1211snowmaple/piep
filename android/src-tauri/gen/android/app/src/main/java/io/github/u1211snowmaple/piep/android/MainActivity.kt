@@ -1,6 +1,8 @@
 package io.github.u1211snowmaple.piep.android
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,6 +12,8 @@ import android.webkit.WebView
 import android.webkit.JavascriptInterface
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,26 +35,50 @@ class MainActivity : TauriActivity() {
   @Volatile private var restoredBySystem = false
   // 共有で受け取った文字列。画面が一度だけ受け取る。
   private val sharedText = AtomicReference<String?>(null)
+  // 押された知らせの行き先。画面が一度だけ受け取る。
+  private val openedNotice = AtomicReference<String?>(null)
+  private val notices by lazy { Notices(this) }
+  private val onNotices: () -> Unit = ::noticesChanged
+  private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    if (granted) notices.turnOn() else noticesChanged()
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     restoredBySystem = savedInstanceState != null
-    // 作り直しや履歴からの起動では、前に受け取った共有がもう一度渡される。それは読まない。
+    // 作り直しや履歴からの起動では、前に受け取った共有や知らせがもう一度渡される。それは読まない。
     if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
       receiveShared(intent)
+      receiveNotice(intent)
     }
+    Notices.onChange = onNotices
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
   }
 
   override fun onDestroy() {
     sourceBrowser?.destroy()
+    // 作り直しでは、新しい画面が先に入れ替えている。
+    if (Notices.onChange === onNotices) Notices.onChange = null
     super.onDestroy()
+  }
+
+  override fun onStop() {
+    super.onStop()
+    // 登録し直した後や OS が予約を消した後でも、離れるときに揃える。
+    notices.schedule()
+  }
+
+  private fun noticesChanged() {
+    runOnUiThread { readerWebView?.evaluateJavascript("window.piepAndroidNoticesChanged?.()", null) }
   }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     if (receiveShared(intent)) {
       readerWebView?.evaluateJavascript("window.piepAndroidShared?.()", null)
+    }
+    if (receiveNotice(intent)) {
+      readerWebView?.evaluateJavascript("window.piepAndroidNoticeOpened?.()", null)
     }
   }
 
@@ -59,6 +87,19 @@ class MainActivity : TauriActivity() {
     val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return false
     sharedText.set(text.take(MAX_SHARED_CHARS))
     return true
+  }
+
+  private fun receiveNotice(intent: Intent): Boolean {
+    if (intent.action != ACTION_OPEN_NOTICE) return false
+    val target = intent.getStringExtra(EXTRA_NOTICE_TARGET) ?: return false
+    openedNotice.set(target.take(MAX_SHARED_CHARS))
+    return true
+  }
+
+  private fun turnOnNotices() {
+    val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+    if (asks) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else notices.turnOn()
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -87,6 +128,22 @@ class MainActivity : TauriActivity() {
       @JavascriptInterface
       fun take(): String? = sharedText.getAndSet(null)
     }, "piepAndroidShare")
+    webView.addJavascriptInterface(object {
+      @JavascriptInterface
+      fun status(): String = notices.status()
+      @JavascriptInterface
+      fun turnOn() = runOnUiThread { turnOnNotices() }
+      @JavascriptInterface
+      fun turnOff() = notices.turnOff()
+      @JavascriptInterface
+      fun soon() = notices.soon()
+      @JavascriptInterface
+      fun seen(topic: String, at: Double) = notices.seen(topic, at.toLong())
+      @JavascriptInterface
+      fun openSettings() = runOnUiThread { startActivity(notices.settingsIntent()) }
+      @JavascriptInterface
+      fun takeOpened(): String? = openedNotice.getAndSet(null)
+    }, "piepAndroidNotices")
     // 取得元のページを、この画面に重ねた別の WebView で開く。
     sourceBrowser = SourceBrowser(this, webView).also { webView.addJavascriptInterface(it, "piepAndroidBrowser") }
     // 開けるのは、検証を通ってキャッシュに置かれた APK だけ。OS が毎回確認し、署名を検査する。

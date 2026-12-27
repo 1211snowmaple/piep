@@ -803,7 +803,7 @@ mod tests {
     }
 
     fn silent() -> Arc<Notifier> {
-        Notifier::start(&[], Box::new(String::new)).unwrap()
+        Notifier::start(&[], None, Box::new(String::new)).unwrap()
     }
 
     fn paths(root: &Path) -> ServerPaths {

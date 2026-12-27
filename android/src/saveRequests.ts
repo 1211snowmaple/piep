@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { classifyWorkUrl, normalizeContentLinkUrl } from "@shared/contentLinkTarget";
 import type { MobileSaveRequest } from "@shared/mobileApi";
+import { noticeBridge } from "./notices";
 import type { ShelfScope } from "./shelf";
 
 export type SaveTarget = { source: string; sourceId: string };
@@ -43,8 +44,11 @@ export function saveTargetFrom(text: string): SaveTarget | "several" | null {
   return found;
 }
 
-export const requestSaves = (library: ShelfScope, targets: TitledTarget[]) =>
-  invoke<SaveDelivery>("pc_request_saves", { library, works: targets.map(({ source, sourceId, title }) => ({ source, sourceId, title: title || null })) });
+export async function requestSaves(library: ShelfScope, targets: TitledTarget[]) {
+  const delivery = await invoke<SaveDelivery>("pc_request_saves", { library, works: targets.map(({ source, sourceId, title }) => ({ source, sourceId, title: title || null })) });
+  if (delivery.accepted) noticeBridge()?.soon();
+  return delivery;
+}
 
 /** 渡した ID のうち、サーバーの本棚にもう保存してあるもの。 */
 export const savedWorkIds = (library: ShelfScope, source: string, ids: string[]) =>

@@ -348,6 +348,32 @@ export interface MobileUpdateSource {
   errors: number;
 }
 
+/** 端末あての知らせ。文はサーバーが書き、携帯は種類ごとに出し方だけを決める。 */
+/** 知らない種類と画面も受け取れるので、サーバーに種類を足しても携帯を先に直さなくてよい。 */
+export interface MobileNotice {
+  /** サーバーの中で増えていく番号。 */
+  id: number;
+  /** `saves`（頼んだ保存）・`works`（新しい作品）・`checks`（確認の問題）。 */
+  topic: string;
+  title: string;
+  text: string;
+  /** 押したときに開く画面。`work`（`source` と `sourceId` の作品）・`library`・`saves`・`updates`。 */
+  page: string;
+  source: string | null;
+  sourceId: string | null;
+  /** 出来事の時刻（UNIX 時刻のミリ秒）。頼んだ保存は依頼の `updatedAt`、確認は `startedAt` と同じ。 */
+  at: number;
+}
+
+/** 前に受け取った所より後の知らせ。古い順。 */
+export interface MobileNotices {
+  items: MobileNotice[];
+  /** 次に渡す位置。 */
+  cursor: number;
+  /** この端末の頼んだ保存が、まだ終わっていない。早めに聞き直すとよい。 */
+  waiting: boolean;
+}
+
 /** 番号のページで飛べる先の上限。デスクトップの画面と同じ。 */
 export const MAX_NUMBERED_OFFSET = 5000;
 

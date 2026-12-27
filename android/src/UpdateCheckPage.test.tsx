@@ -69,3 +69,20 @@ it("始められないときは理由を出し、一覧から選ぶ入口は残�
   fireEvent.click(button("フォロー新着"));
   expect(onOpenList).toHaveBeenCalledWith("https://www.pixiv.net/novel/bookmark_new.php");
 });
+
+it("終わった確認を画面で見たら、同じ結果を知らせない", async () => {
+  const seen = vi.fn();
+  window.piepAndroidNotices = { seen } as unknown as typeof window.piepAndroidNotices;
+  try {
+    const last = { startedAt: 7, newWorksOnly: true, runs: [pixiv] };
+    answers.pc_update_check = () => Promise.resolve(check({ checking: true, last }));
+    await show();
+    expect(seen).not.toHaveBeenCalled();
+    cleanup();
+    answers.pc_update_check = () => Promise.resolve(check({ last }));
+    await show();
+    expect(seen.mock.calls).toEqual([["checks", 7], ["works", 7]]);
+  } finally {
+    delete window.piepAndroidNotices;
+  }
+});

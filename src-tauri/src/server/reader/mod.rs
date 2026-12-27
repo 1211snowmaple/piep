@@ -3,6 +3,7 @@ mod auth;
 mod favorite;
 mod groups;
 mod list;
+mod notices;
 mod reading;
 mod saves;
 pub use auth::{Authority, DeviceAuthority, Grant};
@@ -63,6 +64,8 @@ pub struct Context {
     page_counts: crate::library_view::ReaderPageCounts,
     /// 保存の依頼の窓口。単独サーバーにだけある。
     saves: OnceLock<Arc<super::save_requests::SaveDesk>>,
+    /// アプリへの知らせの窓口。単独サーバーにだけある。
+    inbox: OnceLock<Arc<super::app_notices::NoticeInbox>>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -95,6 +98,7 @@ impl Context {
             suggestions: Default::default(),
             page_counts: Default::default(),
             saves: OnceLock::new(),
+            inbox: OnceLock::new(),
         })
     }
 
@@ -112,6 +116,26 @@ impl Context {
                 Arc::new(super::save_requests::SaveDesk::new(store, self.library_id))
             }),
         )
+    }
+
+    /// アプリへの知らせを渡せるようにする。
+    pub(super) fn open_inbox(
+        &self,
+        store: Arc<super::store::ServerStore>,
+    ) -> Arc<super::app_notices::NoticeInbox> {
+        Arc::clone(
+            self.inbox.get_or_init(|| {
+                Arc::new(super::app_notices::NoticeInbox::new(store, self.library_id))
+            }),
+        )
+    }
+
+    /// 管理者（デスクトップ版）に見せる知らせ。まだ渡せなければ `None`。
+    pub(super) fn admin_notices(
+        &self,
+        after: Option<i64>,
+    ) -> Option<Result<piep_mobile_api::MobileNotices, String>> {
+        self.inbox.get().map(|inbox| inbox.list(None, after))
     }
 
     /// 本文の検索の索引を棚に合わせる（初めては数分かかる）。済むまで語の検索は 503 で断り、
@@ -387,6 +411,7 @@ fn authorize_reader_view(
 pub fn router(ctx: Arc<Context>) -> Router {
     Router::new()
         .route("/api/identity",get(identity))
+        .route("/api/notices",get(notices::list))
         .route("/api/libraries/{library}/works/lookup",get(work_lookup))
         .route("/api/libraries/{library}/works/saved",axum::routing::post(saves::saved))
         .route("/api/libraries/{library}/works/search",post(list::search))
