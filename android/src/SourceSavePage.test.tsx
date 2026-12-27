@@ -23,12 +23,17 @@ const nativeWindow = window as unknown as {
 };
 let answers: Record<string, () => Promise<unknown>>;
 
+/** サーバーの返事を待つ間だけ出る文。 */
+const asking = "サーバーに確かめています。";
+
 async function show(covered = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenRequests = vi.fn();
   const ui = (hidden: boolean) => <QueryClientProvider client={client}><SourceSavePage source="pixiv" covered={hidden} onSource={vi.fn()} onOpenRequests={onOpenRequests} /></QueryClientProvider>;
   const view = render(ui(covered));
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  // 返事が画面に出るまで待つ。決まった時間だけ待つと、混んでいるときに間に合わない。
+  if (api.shelf) expect(screen.getByText(asking)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText(asking)).toBeNull());
   return { onOpenRequests, cover: (hidden: boolean) => view.rerender(ui(hidden)) };
 }
 const arrive = (patch: Partial<BrowserState> = {}) => act(() => nativeWindow.piepAndroidBrowserState?.({ url: listUrl, back: false, forward: false, loading: false, failed: false, ...patch }));
