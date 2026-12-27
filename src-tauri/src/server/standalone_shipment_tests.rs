@@ -378,7 +378,6 @@ async fn interrupted_desktop_upload(cancel: bool) {
     use crate::server::sync_send::{ClientCache, RemoteServer, SendHandle, CANCELED};
     use axum::{http::StatusCode, routing, Json, Router};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::Duration;
 
     let temp = TestRoot::created("interrupted");
     let library = Arc::new(Library::create(&temp.0.join("desktop")).unwrap());
@@ -440,7 +439,7 @@ async fn interrupted_desktop_upload(cancel: bool) {
         fingerprint: None,
     };
     let result = tokio::time::timeout(
-        Duration::from_secs(5),
+        crate::server::tests::HANG_LIMIT,
         crate::server::shelf_send::send_shelf(
             &clients, &remote, "test", library, &outgoing, &handle,
         ),

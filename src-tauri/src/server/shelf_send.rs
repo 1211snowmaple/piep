@@ -559,7 +559,7 @@ mod schema_tests {
             handle: SendHandle::new(),
         };
         let needed = tokio::time::timeout(
-            Duration::from_secs(10),
+            crate::server::tests::HANG_LIMIT,
             query_needed(&shipper, "current", &chunks),
         )
         .await
@@ -617,7 +617,7 @@ mod schema_tests {
             Ok(published),
         );
         assert!(tokio::time::timeout(
-            Duration::from_secs(5),
+            crate::server::tests::HANG_LIMIT,
             commit_and_wait(&shipper, "rejected", &database),
         )
         .await
