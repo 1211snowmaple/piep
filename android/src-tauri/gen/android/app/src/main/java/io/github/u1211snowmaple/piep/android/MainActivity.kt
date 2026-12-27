@@ -43,6 +43,8 @@ class MainActivity : TauriActivity() {
     if (granted) notices.turnOn() else noticesChanged()
   }
 
+  private val askLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission(), ::localNetworkAnswered)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     restoredBySystem = savedInstanceState != null
     // 作り直しや履歴からの起動では、前に受け取った共有や知らせがもう一度渡される。それは読まない。
@@ -60,6 +62,12 @@ class MainActivity : TauriActivity() {
     // 作り直しでは、新しい画面が先に入れ替えている。
     if (Notices.onChange === onNotices) Notices.onChange = null
     super.onDestroy()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    // 端末の設定で許可して戻ってきた。
+    notices.retryAllowed()
   }
 
   override fun onStop() {
@@ -100,6 +108,16 @@ class MainActivity : TauriActivity() {
     val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     if (asks) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else notices.turnOn()
+  }
+
+  /** 許可の画面は、二度断られた後は出ずに、断られたことだけが返る。 */
+  private fun requestLocalNetwork() {
+    if (localNetworkAllowed(this)) localNetworkAnswered(true) else askLocalNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+  }
+
+  private fun localNetworkAnswered(granted: Boolean) {
+    if (granted) notices.retryAllowed()
+    readerWebView?.evaluateJavascript("window.piepAndroidLocalNetworkAnswered?.($granted)", null)
   }
 
   override fun onWebViewCreate(webView: WebView) {
@@ -144,6 +162,15 @@ class MainActivity : TauriActivity() {
       @JavascriptInterface
       fun takeOpened(): String? = openedNotice.getAndSet(null)
     }, "piepAndroidNotices")
+    // サーバーへの接続を端末に止められたときだけ、画面が使う。
+    webView.addJavascriptInterface(object {
+      @JavascriptInterface
+      fun request() = runOnUiThread { requestLocalNetwork() }
+      @JavascriptInterface
+      fun openSettings() = runOnUiThread {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+      }
+    }, "piepAndroidLocalNetwork")
     // 取得元のページを、この画面に重ねた別の WebView で開く。
     sourceBrowser = SourceBrowser(this, webView).also { webView.addJavascriptInterface(it, "piepAndroidBrowser") }
     // 開けるのは、検証を通ってキャッシュに置かれた APK だけ。OS が毎回確認し、署名を検査する。

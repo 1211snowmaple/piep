@@ -58,6 +58,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
 .connection-setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .connection-settings { display: grid; gap: 18px; }
 .connection-issue { margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.7; }
+.connection-blocked { display: grid; gap: 10px; }
 .connection-actions { display: flex; gap: 10px; }
 .app-update-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-surface); font-size: 0.875rem; }
 .app-update-settings .connection-actions { margin-top: 12px; }

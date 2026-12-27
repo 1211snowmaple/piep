@@ -41,10 +41,14 @@ async fn read(
     let request = client
         .get(format!("{}/api/notices{query}", saved.url))
         .bearer_auth(&saved.token);
-    let response = request
-        .send()
-        .await
-        .map_err(|error| ClientError::from_send(&error, saved.pinned()))?;
+    // 裏で動くので許可は求めない。理由だけを返し、設定の画面で直し方を出す。
+    let response = local_network::explain(&saved.url, async {
+        request
+            .send()
+            .await
+            .map_err(|error| ClientError::from_send(&error, saved.pinned()))
+    })
+    .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         return Err(ClientError {
             code: "notices_unavailable",

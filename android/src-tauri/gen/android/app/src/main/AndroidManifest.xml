@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- サーバーからの知らせ。設定で入れたときにだけ許可を求める。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android 17 以降で、同じ回線にあるサーバーへつなぐ。端末に止められたときだけ許可を求める。 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 端末を立ち上げ直しても、知らせを取りに行く予約を残す。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

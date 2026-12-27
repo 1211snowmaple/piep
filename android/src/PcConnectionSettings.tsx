@@ -4,6 +4,9 @@ import { isTauri } from "@tauri-apps/api/core";
 import { disconnectPc, getPcStatus, pairPc, pcConnectionIssue, pcErrorMessage, type PcConnectionStatus } from "./pcApi";
 import { readingSyncEnabled, sendReading, setReadingSyncEnabled } from "./readingSync";
 import { isPairingPayload } from "./pairingQr";
+import { askLocalNetwork, openDeviceSettings } from "./localNetwork";
+
+const connectionBlocked = (error: unknown) => (error as { code?: string } | null)?.code === "local_network";
 
 const scannerControls: { stop: (() => boolean) | null } = { stop: null };
 
@@ -22,6 +25,10 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
   const [syncReading, setSyncReading] = useState(readingSyncEnabled);
   const [scanning, setScanning] = useState(false);
   const scanStopped = useRef(false);
+  // 端末に接続を止められている。登録の途中か、登録した後の確認で分かる。
+  const [pairingBlocked, setPairingBlocked] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const blocked = pairingBlocked || status?.issue === "local_network";
 
   const refresh = async () => {
     setBusy(true);
@@ -45,9 +52,33 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
     try {
       onStatusChange(await pairPc(payload.trim(), deviceName.trim()));
       setPairingText("");
-    } catch (error) { setProblem(pcErrorMessage(error)); }
-    finally { setBusy(false); }
+      setPairingBlocked(false);
+    } catch (error) {
+      const stopped = connectionBlocked(error);
+      setPairingBlocked(stopped);
+      if (!stopped) setProblem(pcErrorMessage(error));
+    } finally { setBusy(false); }
   };
+
+  // 止められたと分かるのは登録の鍵を送る前なので、同じ文字列でやり直せる。
+  const retry = () => pairingBlocked ? register() : refresh();
+  const retryNow = useRef(retry);
+  retryNow.current = retry;
+
+  // 端末の確認だけを急に出すと、何の許可か分からない。理由を見て押してから求める。
+  const allow = async () => {
+    if (denied) { openDeviceSettings(); return; }
+    if (await askLocalNetwork()) await retry();
+    else setDenied(true);
+  };
+
+  // 端末の設定で許可して戻ってきたら、押し直さなくてもやり直す。
+  useEffect(() => {
+    if (!blocked || !denied) return;
+    const check = () => { if (document.visibilityState === "visible") void retryNow.current(); };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [blocked, denied]);
 
   const forget = async () => {
     setBusy(true);
@@ -116,7 +147,12 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
       <button type="button" className="primary-button" onClick={() => scannerControls.stop?.()}>やめる</button>
     </div>, document.body)}
     <div className="connection-setting"><div><h2>サーバーとの接続</h2><p>piep サーバーの本棚を読むための接続を管理します。</p></div><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
-    {status?.issue && <p className="connection-issue">{pcConnectionIssue(status)}</p>}
+    {blocked ? <div className="connection-blocked" role="alert">
+      <p className="connection-issue">{denied
+        ? "端末が、このアプリからサーバーへの接続を止めています。端末の設定の「権限」で「付近のデバイス」を許可して、この画面に戻ってください。"
+        : "端末が、このアプリからサーバーへの接続を止めています。「許可する」を押すと、端末が付近のデバイスへの接続を確かめるので、許可してください。"}</p>
+      <div className="connection-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => void allow()}>{denied ? "端末の設定を開く" : "許可する"}</button></div>
+    </div> : status?.issue && <p className="connection-issue">{pcConnectionIssue(status)}</p>}
     {problem && <p className="inline-alert" role="alert">{problem}</p>}
     {status?.paired && <><label className="connection-sync"><input type="checkbox" checked={syncReading} onChange={(event) => { const enabled = event.target.checked; setReadingSyncEnabled(enabled); setSyncReading(enabled); if (enabled) void sendReading(); }} />読書位置を同期する</label><p className="settings-help">同じ作品を別の端末で開いたときに、続きから読めます。圏外で読んだ分は、次につながったときに届きます。</p></>}
     {status?.paired && <div className="connection-actions"><button className="secondary-button" disabled={busy || !isTauri()} onClick={() => void refresh()}>{busy ? "確認中…" : "接続を確認"}</button></div>}

@@ -1,5 +1,6 @@
 package io.github.u1211snowmaple.piep.android
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -10,6 +11,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
@@ -17,6 +19,7 @@ import android.os.PersistableBundle
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -34,6 +37,13 @@ private const val SEPARATE = 3
 private const val LINES = 6
 const val ACTION_OPEN_NOTICE = "io.github.u1211snowmaple.piep.android.OPEN_NOTICE"
 const val EXTRA_NOTICE_TARGET = "target"
+
+/** `ClientError::local_network` の符号。 */
+private const val LOCAL_NETWORK = "local_network"
+
+/** 同じ回線の機器へつなぐ許可があるか。Android 16 までは要らない。 */
+fun localNetworkAllowed(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+  ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
 /** サーバーに聞く所は Rust にある。証明書の確かめ方と要求の形を、画面の通信と分けないため。 */
 object NoticeFetcher {
@@ -107,6 +117,11 @@ class Notices(context: Context) {
     if (!enabled || attempt >= SOON_TIMES) return
     val extras = PersistableBundle().apply { putInt(ATTEMPT, attempt) }
     jobs.schedule(job(SOON_JOB).setMinimumLatency(SOON_MS shl attempt).setExtras(extras).build())
+  }
+
+  /** 許可が無くて確かめられなかった後に許可されたら、次の回を待たずに聞く。 */
+  fun retryAllowed() {
+    if (enabled && prefs.getString("issue", null) == LOCAL_NETWORK && localNetworkAllowed(app)) worker.execute { check() }
   }
 
   private fun job(id: Int): JobInfo.Builder {

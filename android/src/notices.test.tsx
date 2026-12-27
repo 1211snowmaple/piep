@@ -58,6 +58,8 @@ it("届かない理由を、次にすることと一緒に書く", () => {
   view.rerender(<NoticeSettings connected />);
   change({ issue: "notices_unavailable" });
   expect(said()).toContain("新しい版");
+  change({ issue: "local_network" });
+  expect(said()).toContain("「サーバーとの接続」で許可");
   change({ issue: "offline" });
   expect(said()).toContain("次の回");
   change({ allowed: false });
