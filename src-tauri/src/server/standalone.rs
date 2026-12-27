@@ -1689,11 +1689,11 @@ mod tests {
         assert!(failures.is_empty(), "重複の検査に失敗: {failures:#?}");
     }
 
-    fn readiness_fixture(trial: bool) -> (TestRoot, ServerPaths, std::net::SocketAddr) {
+    fn readiness_fixture(trial: bool, host: &str) -> (TestRoot, ServerPaths, std::net::SocketAddr) {
         let root = TestRoot::created("readiness");
         let paths = ServerPaths::new(&root.0).unwrap();
         fs::create_dir_all(paths.state()).unwrap();
-        let reserved = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let reserved = std::net::TcpListener::bind((host, 0)).unwrap();
         let address = reserved.local_addr().unwrap();
         let library = crate::library::Library::create(&paths.shelf()).unwrap();
         fs::write(
@@ -1716,7 +1716,7 @@ mod tests {
 
     #[tokio::test]
     async fn failed_trial_leaves_the_update_outcome_for_rollback() {
-        let (_root, paths, _) = readiness_fixture(true);
+        let (_root, paths, _) = readiness_fixture(true, "127.0.0.1");
         write_atomic(&paths.previous_version(), b"0.0.0").unwrap();
         let (checking, checked) = tokio::sync::oneshot::channel();
         let server = tokio::spawn(run_locked(paths.clone(), move |_| {
@@ -1762,7 +1762,7 @@ mod tests {
 
     #[tokio::test]
     async fn trial_signals_hello_during_check_and_records_success_once_after_confirmation() {
-        let (_root, paths, _) = readiness_fixture(true);
+        let (_root, paths, _) = readiness_fixture(true, "127.0.0.1");
         let (checking, checked) = tokio::sync::oneshot::channel();
         let (finish, continue_check) = std::sync::mpsc::channel();
         let server = tokio::spawn(run_locked(paths.clone(), move |_| {
@@ -1799,7 +1799,9 @@ mod tests {
 
     #[tokio::test]
     async fn standalone_closes_its_listener_when_the_ready_mark_cannot_be_written() {
-        let (_root, paths, address) = readiness_fixture(false);
+        // 並んで走るほかの試験は 127.0.0.1 の空いた番号を使う。閉じた直後の番号を取られると、
+        // 閉じていないように見えるので、この試験だけのアドレスで待ち受ける。
+        let (_root, paths, address) = readiness_fixture(false, "127.0.0.2");
         fs::create_dir(paths.ready_mark()).unwrap();
         let result = tokio::time::timeout(HANG_LIMIT, run_locked(paths, |_| Ok(())))
             .await
