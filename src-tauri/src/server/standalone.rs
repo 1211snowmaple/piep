@@ -1630,7 +1630,7 @@ pub async fn main_from_args(args: Vec<String>) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::server::tests::TestRoot;
+    use crate::server::tests::{TestRoot, HANG_LIMIT};
 
     fn config(text: &str) -> ServerConfig {
         toml::from_str(text).expect("config")
@@ -1721,14 +1721,14 @@ mod tests {
             checking.send(()).unwrap();
             Err("棚の検査に失敗".into())
         }));
-        tokio::time::timeout(Duration::from_secs(3), checked)
+        tokio::time::timeout(HANG_LIMIT, checked)
             .await
             .unwrap()
             .unwrap();
         let history = UpdateHistory::load(&paths);
         assert!(history.entries.is_empty());
         assert_eq!(history.stopping_to.as_deref(), Some(update::VERSION));
-        let result = tokio::time::timeout(Duration::from_secs(3), server)
+        let result = tokio::time::timeout(HANG_LIMIT, server)
             .await
             .unwrap()
             .unwrap();
@@ -1749,7 +1749,7 @@ mod tests {
     }
 
     async fn wait_for_readiness_test(condition: impl Fn() -> bool) {
-        tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::time::timeout(HANG_LIMIT, async {
             while !condition() {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -1766,10 +1766,10 @@ mod tests {
         let server = tokio::spawn(run_locked(paths.clone(), move |_| {
             checking.send(()).unwrap();
             continue_check
-                .recv_timeout(Duration::from_secs(3))
+                .recv_timeout(HANG_LIMIT)
                 .map_err(|error| error.to_string())
         }));
-        tokio::time::timeout(Duration::from_secs(3), checked)
+        tokio::time::timeout(HANG_LIMIT, checked)
             .await
             .unwrap()
             .unwrap();
@@ -1799,7 +1799,7 @@ mod tests {
     async fn standalone_closes_its_listener_when_the_ready_mark_cannot_be_written() {
         let (_root, paths, address) = readiness_fixture(false);
         fs::create_dir(paths.ready_mark()).unwrap();
-        let result = tokio::time::timeout(Duration::from_secs(3), run_locked(paths, |_| Ok(())))
+        let result = tokio::time::timeout(HANG_LIMIT, run_locked(paths, |_| Ok(())))
             .await
             .expect("準備完了を記録できなければ停止する");
         assert!(result.is_err());

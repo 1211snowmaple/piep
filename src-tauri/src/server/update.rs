@@ -1846,8 +1846,8 @@ mod tests {
                 &source,
                 &paths,
                 "1.0.0",
-                Duration::from_secs(3),
-                Duration::from_secs(3),
+                crate::server::tests::HANG_LIMIT,
+                crate::server::tests::HANG_LIMIT,
                 |path| fs::read_to_string(path).map_err(|error| error.to_string()),
             )
         };
@@ -1920,7 +1920,7 @@ mod tests {
             };
             for _ in 0..2 {
                 let result = tokio::time::timeout(
-                    Duration::from_secs(3),
+                    crate::server::tests::HANG_LIMIT,
                     prepare_latest_with_timeouts(
                         &source,
                         &paths,

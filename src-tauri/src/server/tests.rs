@@ -20,6 +20,10 @@ use std::time::Duration;
 
 pub(super) use crate::test_root::TestRoot;
 
+/// 終わるはずの処理が固まったと決めるまでの時間。
+/// 速さは確かめない。ディスクが混んでいるだけで落ちないよう長めに取り、本体の時間切れ（60 秒から）よりは短くする。
+pub(super) const HANG_LIMIT: Duration = Duration::from_secs(30);
+
 async fn pair_with(client: &reqwest::Client, url: &str, secret: &str) -> serde_json::Value {
     let paired = client
         .post(format!("{url}/api/pair"))
@@ -538,7 +542,7 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
             let headers = format!("{method} {path} HTTP/1.1\r\nHost: {address}\r\n{authorization}Content-Type: application/json\r\nContent-Length: 4194304\r\nConnection: close\r\n\r\n");
             stream.write_all(headers.as_bytes()).await.unwrap();
             let mut response = [0; 4096];
-            let read = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut response))
+            let read = tokio::time::timeout(HANG_LIMIT, stream.read(&mut response))
                 .await
                 .expect("authorization must not wait for the body")
                 .unwrap();
@@ -1748,7 +1752,7 @@ async fn unauthorized_bodies_are_rejected_before_they_are_received() {
         socket.write_all(request.as_bytes()).await.unwrap();
         // 本文は送らない。認証が抽出後なら、タイムアウトまで応答できない。
         let mut response = [0_u8; 1024];
-        let received = tokio::time::timeout(Duration::from_secs(3), socket.read(&mut response))
+        let received = tokio::time::timeout(HANG_LIMIT, socket.read(&mut response))
             .await
             .expect("bodyを待たず認証を拒否する")
             .unwrap();
