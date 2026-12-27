@@ -24,6 +24,7 @@ pub use piep_mobile_api::{MobileCollection, MobilePage, MobilePerson, MobileSeri
 pub mod cover_protocol;
 pub(crate) mod device_db;
 mod image_validation;
+mod local_network;
 pub(crate) mod local_reading;
 #[cfg(any(target_os = "android", test))]
 mod notices;
@@ -285,6 +286,13 @@ impl ClientError {
         Self {
             code: "offline",
             message: "サーバーに接続できません。通信状態と、サーバーが動いているかを確認してください",
+        }
+    }
+    /// Android 17 以降で、ローカルネットワークの許可が無い。
+    fn local_network() -> Self {
+        Self {
+            code: "local_network",
+            message: "端末が、このアプリからサーバーへの接続を止めています",
         }
     }
     fn certificate_changed() -> Self {
@@ -639,11 +647,13 @@ async fn hello(
     base: &str,
     pinned: bool,
 ) -> Result<reqwest::Response, ClientError> {
-    let response = client
-        .get(format!("{base}/api/hello"))
-        .send()
-        .await
-        .map_err(|error| ClientError::from_send(&error, pinned))?;
+    let request = client.get(format!("{base}/api/hello")).send();
+    let response = local_network::explain(base, async {
+        request
+            .await
+            .map_err(|error| ClientError::from_send(&error, pinned))
+    })
+    .await?;
     if !response.status().is_success() {
         return Err(ClientError::protocol());
     }
@@ -818,6 +828,11 @@ async fn connection_status(state: &PcClientState) -> Result<ConnectionStatus, Cl
             &saved,
             false,
             Some("certificate_untrusted"),
+        )),
+        Err(error) if error.code == "local_network" => Ok(ConnectionStatus::from_saved(
+            &saved,
+            false,
+            Some("local_network"),
         )),
         Err(_) => {
             // 証明書が変わった場合と、サーバーが停止している場合を区別する。

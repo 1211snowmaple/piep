@@ -13,7 +13,7 @@ export interface PcConnectionStatus {
   reachable: boolean;
   url: string | null;
   deviceName: string | null;
-  issue: "offline" | "certificate_changed" | "certificate_untrusted" | "secret_lost" | "protocol_mismatch" | "revoked" | "not_ready" | "remote_error" | "no_library" | null;
+  issue: "offline" | "local_network" | "certificate_changed" | "certificate_untrusted" | "secret_lost" | "protocol_mismatch" | "revoked" | "not_ready" | "remote_error" | "no_library" | null;
   capabilities: string[];
   /** 接続先が配信している棚。届かないとき・棚がまだ無いときは無い。 */
   shelf?: {
@@ -30,6 +30,7 @@ export interface PcConnectionStatus {
 
 const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, string> = {
   offline: "サーバーに接続できません。通信状態と、サーバーが動いているかを確認してください。",
+  local_network: "端末が、このアプリからサーバーへの接続を止めています。設定の「サーバーとの接続」で許可してください。",
   certificate_changed: "サーバーの証明書が登録時と違います。接続先を確認して登録し直してください。",
   certificate_untrusted: "サーバーの証明書を確認できません。URL が正しいか確かめてください。",
   secret_lost: "この端末に保存した登録を読めません。登録し直してください。",

@@ -6,6 +6,7 @@ function stateText({ enabled, allowed, checkedAt, issue }: NoticeStatus, connect
   if (!allowed) return "端末の設定で、このアプリの通知が切られています。";
   if (!connected) return "サーバーに登録すると受け取れます。";
   if (issue === "notices_unavailable") return "接続先のサーバーを新しい版にすると受け取れます。";
+  if (issue === "local_network") return "端末がサーバーへの接続を止めています。「サーバーとの接続」で許可すると受け取れます。";
   if (issue) return "前回はサーバーに確かめられませんでした。次の回にもう一度確かめます。";
   if (!checkedAt) return "サーバーに確かめています。";
   return `最後に確かめたのは ${new Date(checkedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} です。`;

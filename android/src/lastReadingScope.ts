@@ -14,7 +14,7 @@ export function readingScopeFor(status: PcConnectionStatus | null, connected: Re
     try { localStorage.setItem(storageKey, JSON.stringify({ url: status.url, ...scope })); } catch { /* 覚えられなくても、つながっている間は使える。 */ }
     return scope;
   }
-  if (status.reachable || status.issue !== "offline") return null;
+  if (status.reachable || (status.issue !== "offline" && status.issue !== "local_network")) return null;
   try {
     const last = JSON.parse(localStorage.getItem(storageKey) ?? "null") as ({ url: string } & ReadingScope) | null;
     return last?.url === status.url && last.libraryId && last.subjectId ? { libraryId: last.libraryId, subjectId: last.subjectId } : null;
