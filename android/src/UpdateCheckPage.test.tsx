@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { UpdateCheckPage } from "./UpdateCheckPage";
@@ -13,11 +13,16 @@ const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv", "fanb
 const pixiv = { source: "pixiv", status: "completed", processed: 1200, totals: 1200, saved: 3, errors: 1 };
 let answers: Record<string, () => Promise<unknown>>;
 
+/** サーバーの返事を待つ間だけ出る文。 */
+const asking = "サーバーに確かめています。";
+
 async function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const onOpenList = vi.fn();
   render(<QueryClientProvider client={client}><UpdateCheckPage onShowWorks={vi.fn()} onOpenList={onOpenList} /></QueryClientProvider>);
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  // 返事が画面に出るまで待つ。決まった時間だけ待つと、混んでいるときに間に合わない。
+  if (api.shelf) expect(screen.getByText(asking)).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText(asking)).toBeNull());
   return { onOpenList };
 }
 const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
