@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   serverConnectRemote: vi.fn(),
   serverDisconnectRemote: vi.fn(),
   serverSetAutoSend: vi.fn(),
+  serverSetNotices: vi.fn(),
   serverSendNow: vi.fn(),
   serverSendStop: vi.fn(),
   serverSetRemoteSaveRequests: vi.fn(),
@@ -41,6 +42,7 @@ function status(overrides: Partial<DesktopServerStatus> = {}): DesktopServerStat
     send: { running: false, phase: "", phaseStartedAt: null, filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
     lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
     lastReceived: { at: null, saved: 0, conflicts: 0, error: null },
+    notices: false,
     ...overrides,
   };
 }
@@ -111,6 +113,19 @@ describe("ServerSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "接続" }));
     await waitFor(() => expect(api.serverConnectRemote).toHaveBeenCalledWith("  {\"version\":2}  "));
     await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe(""));
+  });
+
+  it("サーバーの知らせは既定で切ってあり、押すと入る", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote());
+    api.serverSetNotices.mockResolvedValue({ ...connected(), notices: true });
+    renderSection();
+    const toggle = await screen.findByRole<HTMLInputElement>("switch", { name: /サーバーの知らせを受け取る/ });
+    expect(toggle.checked).toBe(false);
+    api.serverStatus.mockResolvedValue({ ...connected(), notices: true });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.serverSetNotices).toHaveBeenCalledWith(true));
+    await waitFor(() => expect(toggle.checked).toBe(true));
   });
 
   it("shows sending progress and lets it be stopped", async () => {

@@ -82,7 +82,7 @@ fn config(text: &str) -> Vec<NotifyConfig> {
 }
 
 fn notifier(text: &str) -> Arc<Notifier> {
-    Notifier::start_with(&config(text), Box::new(|| "書斎".into()), NO_WAIT).unwrap()
+    Notifier::start_with(&config(text), None, Box::new(|| "書斎".into()), NO_WAIT).unwrap()
 }
 
 fn query(url: &Url, name: &str) -> Vec<String> {
@@ -153,6 +153,7 @@ async fn a_push_monitor_hears_the_beat_and_stays_down_until_the_trouble_ends() {
         NO_WAIT,
     ));
     let notifier = Notifier {
+        apps: None,
         targets: vec![(target, sender)],
         troubles,
         server: Box::new(String::new),
@@ -254,4 +255,59 @@ fn a_wrong_target_is_refused_without_showing_its_url() {
         let error = validate(&targets).unwrap_err();
         assert!(error.contains(part) && !error.contains("secret-key"), "{error}");
     }
+}
+
+#[tokio::test]
+async fn phones_see_reading_events_while_server_care_stays_with_the_admin() {
+    let mut hook = Receiver::start(0).await;
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(super::super::ServerStore::open(&root.path().join("state.db")).unwrap());
+    store.allow_saves("saver", true).unwrap();
+    let library = crate::library::protocol::Id::new(uuid::Uuid::now_v7()).unwrap();
+    let inbox = Arc::new(NoticeInbox::new(store, library));
+    let targets = config(&format!(
+        "[[notify]]\nkind = \"json\"\nurl = \"{}\"\nevents = [\"works_saved\"]",
+        hook.address
+    ));
+    let phones = Some(Arc::clone(&inbox));
+    let notifier = Notifier::start_with(&targets, phones, Box::new(String::new), NO_WAIT).unwrap();
+    for event in [
+        Event::DiskLow,
+        Event::BackupFailed,
+        Event::SyncFailed,
+        Event::SelfUpdateFailed,
+        Event::ServerStarted,
+    ] {
+        notifier.tell(event, "管理者あて");
+    }
+    let detail = Detail {
+        text: Some("『題』".into()),
+        ..Detail::default()
+    };
+    notifier.tell_with(Event::WorksSaved, "1 作品", detail);
+    notifier.tell(Event::AuthExpired, "接続し直してください");
+    // 同じ問題を続けて知らせないのは、携帯でも同じ。
+    notifier.tell(Event::AuthExpired, "接続し直してください");
+    let seen = |device: &str| {
+        let items = inbox.list(Some(device), Some(0)).unwrap().items;
+        items
+            .into_iter()
+            .map(|item| (item.topic, item.text))
+            .collect::<Vec<_>>()
+    };
+    let works = ("works".to_owned(), "『題』".to_owned());
+    let checks = ("checks".to_owned(), "接続し直してください".to_owned());
+    assert_eq!(seen("reader"), std::slice::from_ref(&works));
+    assert_eq!(seen("saver"), [works, checks]);
+    // 管理者（デスクトップ版）には、サーバーの問題も見せる。無事に始まったことは知らせない。
+    let admin = inbox.list(None, Some(0)).unwrap().items;
+    let topics: Vec<_> = admin.iter().map(|item| item.topic.as_str()).collect();
+    assert_eq!(
+        topics,
+        ["server", "server", "server", "server", "works", "checks"]
+    );
+    // 作品の題は、外の送り先に渡さない。
+    let body: serde_json::Value = serde_json::from_str(&hook.next().await.body).unwrap();
+    assert_eq!(body["message"], "1 作品");
+    assert!(!body.to_string().contains("『題』"));
 }

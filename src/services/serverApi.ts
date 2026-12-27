@@ -55,6 +55,8 @@ export interface DesktopServerStatus {
   send: ServerSendProgress;
   lastSend: ServerLastSend;
   lastReceived: ServerLastReceived;
+  /** サーバーの知らせを受け取るか。 */
+  notices: boolean;
 }
 
 export interface RemoteServerStatus {
@@ -152,5 +154,7 @@ export const serverConnectRemote = (pairing: string) =>
 export const serverDisconnectRemote = () => invoke<DesktopServerStatus>("server_disconnect_remote");
 export const serverSetAutoSend = (enabled: boolean) =>
   invoke<DesktopServerStatus>("server_set_auto_send", { enabled });
+export const serverSetNotices = (enabled: boolean) =>
+  invoke<DesktopServerStatus>("server_set_notices", { enabled });
 export const serverSendNow = () => invoke<DesktopServerStatus>("server_send_now");
 export const serverSendStop = () => invoke<DesktopServerStatus>("server_send_stop");

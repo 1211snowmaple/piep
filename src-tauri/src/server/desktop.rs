@@ -13,9 +13,13 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{atomic::AtomicBool, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as AsyncMutex;
+
+#[path = "desktop_notices.rs"]
+mod notices;
+pub use notices::{Notice, NoticeTarget};
 
 // ダウンロードの途中で何度も送らないよう、変わってから静かになるのを待つ時間と、
 // 失敗のあとに置く間は詳細設定にある（既定 5 分と 15 分）。送るたびに本棚の写しを
@@ -68,6 +72,10 @@ struct DesktopServerSettings {
     pub shelf_shipped_sequence: i64,
     /// 公開結果で受け取った同期の世代。この世代の印にだけ記録の番号を使う。
     pub shelf_shipped_epoch: Option<Id>,
+    /// サーバーの知らせを受け取るか。
+    pub notices: bool,
+    /// 知らせをどこまで受け取ったか。`None` なら、次に聞いた時の位置から始める。
+    pub notices_cursor: Option<i64>,
 }
 
 /// サーバーの棚のお気に入りの一ページ。
@@ -168,6 +176,11 @@ pub struct DesktopServer {
     /// 携帯がお気に入りを変えたと画面へ知らせる係。起動の途中で付ける。
     /// Tauri の型を持たせると、試験の実行ファイルにまで画面の部品がつながるので、関数で受け取る。
     favorites_listener: OnceLock<FavoritesListener>,
+    notice_listener: OnceLock<notices::NoticeListener>,
+    /// 聞くのは一度に一つ。同じ知らせを二度受け取らない。
+    notices_lock: AsyncMutex<()>,
+    /// 起動してから、一度は知らせを聞けたか。
+    notices_caught_up: AtomicBool,
 }
 
 #[derive(Clone, Default)]
@@ -199,6 +212,7 @@ pub struct DesktopServerStatus {
     pub send: SendProgress,
     pub last_send: LastSend,
     pub last_received: LastReceived,
+    pub notices: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -364,6 +378,9 @@ impl DesktopServer {
             send_lock: AsyncMutex::new(()),
             auto_send_wait: Mutex::new(None),
             favorites_listener: OnceLock::new(),
+            notice_listener: OnceLock::new(),
+            notices_lock: AsyncMutex::new(()),
+            notices_caught_up: AtomicBool::new(false),
         })
     }
 
@@ -444,6 +461,7 @@ impl DesktopServer {
                 .unwrap_or_default(),
             last_send: state.saved.last_send,
             last_received: state.saved.last_received,
+            notices: state.saved.notices,
         }
     }
 
@@ -714,6 +732,7 @@ impl DesktopServer {
             settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
+            settings.notices_cursor = None;
         });
         if result.is_err() {
             // 別の接続先の鍵は、設定の保存に失敗したときには使われない。
@@ -743,6 +762,8 @@ impl DesktopServer {
         self.change_settings(|settings| {
             settings.remote = None;
             settings.auto_send = false;
+            settings.notices = false;
+            settings.notices_cursor = None;
             settings.last_send = LastSend::default();
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
@@ -1142,6 +1163,7 @@ impl DesktopServer {
     }
 
     pub fn start_background(self: &Arc<Self>, state: Arc<AppState>) {
+        self.start_notices();
         let server = Arc::clone(self);
         server.set_auto_send_wait(Some((Instant::now() + AUTO_SEND_STARTUP_DELAY, false)));
         tauri::async_runtime::spawn(async move {

@@ -440,6 +440,36 @@ pub struct MobileUpdateSource {
     pub errors: i64,
 }
 
+/// 端末あての知らせ。文はサーバーが書き、携帯は種類ごとに出し方だけを決める。
+/// 知らない種類と画面も受け取れるので、サーバーに種類を足しても携帯を先に直さなくてよい。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileNotice {
+    /// サーバーの中で増えていく番号。
+    pub id: i64,
+    /// `saves`（頼んだ保存）・`works`（新しい作品）・`checks`（確認の問題）。
+    pub topic: String,
+    pub title: String,
+    pub text: String,
+    /// 押したときに開く画面。`work`（`source` と `sourceId` の作品）・`library`・`saves`・`updates`。
+    pub page: String,
+    pub source: Option<String>,
+    pub source_id: Option<String>,
+    /// 出来事の時刻（UNIX 時刻のミリ秒）。頼んだ保存は依頼の `updatedAt`、確認は `startedAt` と同じ。
+    pub at: i64,
+}
+
+/// 前に受け取った所より後の知らせ。古い順。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileNotices {
+    pub items: Vec<MobileNotice>,
+    /// 次に渡す位置。
+    pub cursor: i64,
+    /// この端末の頼んだ保存が、まだ終わっていない。早めに聞き直すとよい。
+    pub waiting: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

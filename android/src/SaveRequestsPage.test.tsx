@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SavesPageState } from "./appHistory";
 import type { PcConnectionStatus } from "./pcApi";
 import { SaveRequestsPage } from "./SaveRequestsPage";
-import { saveState, saveTargetFrom } from "./saveRequests";
+import { requestSaves, saveState, saveTargetFrom } from "./saveRequests";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn(), lookupPcWork: vi.fn(), shelf: { libraryId: "shelf" } as object | null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke }));
@@ -137,4 +137,22 @@ it("許可の無い端末と、つながっていないときは入力欄を出�
   api.shelf = null;
   show(url);
   expect(screen.getByText(/つながっているときに頼めます/)).toBeTruthy();
+});
+
+it("受け付けたときだけ早めに知らせを聞き、画面で見た結果は知らせ済みにする", async () => {
+  const bridge = { soon: vi.fn(), seen: vi.fn() };
+  window.piepAndroidNotices = bridge as unknown as typeof window.piepAndroidNotices;
+  try {
+    await requestSaves({} as never, [{ source: "pixiv", sourceId: "42" }]);
+    expect(bridge.soon).toHaveBeenCalledOnce();
+    answers.pc_request_saves = () => Promise.resolve(delivery({ waiting: 1 }));
+    await requestSaves({} as never, [{ source: "pixiv", sourceId: "42" }]);
+    expect(bridge.soon).toHaveBeenCalledOnce();
+    // 終わっていない依頼の時刻は使わない。
+    answers.pc_save_requests = () => Promise.resolve(list({ items: [{ ...request, updatedAt: 9 }, { ...request, sourceId: "43", status: "attention", reason: "missing", updatedAt: 5 }] }));
+    show();
+    await waitFor(() => expect(bridge.seen).toHaveBeenCalledExactlyOnceWith("saves", 5));
+  } finally {
+    delete window.piepAndroidNotices;
+  }
 });

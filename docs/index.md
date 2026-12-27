@@ -61,9 +61,9 @@ features:
 | | |
 |---|---:|
 | 画面 | <!--stat:screens.count-->10<!--/stat--> |
-| IPC コマンド | <!--stat:commands.total-->189<!--/stat--> |
-| うち説明のあるもの | <!--stat:commands.described-->189<!--/stat--> |
-| イベント | <!--stat:events.total-->12<!--/stat--> |
+| IPC コマンド | <!--stat:commands.total-->190<!--/stat--> |
+| うち説明のあるもの | <!--stat:commands.described-->190<!--/stat--> |
+| イベント | <!--stat:events.total-->14<!--/stat--> |
 | テーブル | <!--stat:tables.total-->75<!--/stat--> |
 
 この表の数は手で書いていない。抽出器が数え、`docs:check` が古くなっていないかを

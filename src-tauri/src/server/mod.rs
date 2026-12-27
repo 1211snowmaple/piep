@@ -5,6 +5,7 @@
 
 pub mod admin_assets;
 pub mod admin_store;
+mod app_notices;
 pub mod desktop;
 pub(crate) mod durable;
 mod endpoint;

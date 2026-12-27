@@ -23,6 +23,7 @@ export const demoServerStatus = {
   send: { running: false, phase: "idle", phaseStartedAt: null, filesTotal: 0, filesDone: 0, bytesTotal: 0, bytesDone: 0, message: null },
   lastSend: { finishedAt: null, publishedAt: null, works: null, filesAdded: null, error: null },
   lastReceived: { at: null, saved: 0, conflicts: 0, error: null },
+  notices: false,
 } satisfies DesktopServerStatus;
 
 let advancedValues = Object.fromEntries(PREVIEW_ADVANCED_SPECS.map(({ key, default: value }) => [key, value]));

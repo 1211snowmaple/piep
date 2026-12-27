@@ -1056,14 +1056,16 @@ async fn run_locked(
     let tls_config = material.map(|material| material.config);
     let mut served = None;
     let mut saves = None;
+    let mut apps = None;
     if let Some(settings) = &config.shelf {
         let shelf = settings.open(&paths, Arc::clone(&parts.context.store))?;
         served = Some(Arc::clone(shelf.library()));
         saves = Some(shelf.take_saves(Arc::clone(&parts.context.store)));
+        apps = Some(shelf.open_inbox(Arc::clone(&parts.context.store)));
         parts.context.set_reader_shelf(shelf)?;
     }
     let store = Arc::clone(&parts.context.store);
-    let notifier = Notifier::start(&config.notify, Box::new(move || store.server_name()))?;
+    let notifier = Notifier::start(&config.notify, apps, Box::new(move || store.server_name()))?;
     parts.context.set_notifier(Arc::clone(&notifier));
     let shipments = Arc::new(shipment::ShelfShipments::new(paths.clone(), served.clone()));
     shipments.set_notifier(Arc::clone(&notifier));
@@ -2007,6 +2009,20 @@ mod tests {
         assert_eq!(shelf["works"], "1");
         // 索引は別のスレッドで作る。応答時点で完了しているかは実行によって変わる。
         assert!(shelf["searchReady"].is_boolean());
+        let notices = |token: &str| {
+            client
+                .get(format!("{base}/api/admin/notices"))
+                .bearer_auth(token)
+        };
+        assert_eq!(
+            notices(&granted.token).send().await.unwrap().status(),
+            StatusCode::FORBIDDEN
+        );
+        // まだ知らせを渡せない間は、口が無いのと同じ。
+        assert_eq!(
+            notices(&administrator.token).send().await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
         // 携帯の読書位置は管理の口からだけ読める（デスクトップ版が自分の棚へ取り込む）。
         let reading = |token: &str| {
             client

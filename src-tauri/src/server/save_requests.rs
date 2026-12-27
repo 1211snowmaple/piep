@@ -44,7 +44,7 @@ const COLUMNS: &str =
 
 /// 取得元と作品 ID。携帯の URL は、この形に直してから扱う。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Work {
+pub(crate) struct Work {
     pub source: String,
     pub source_id: String,
 }
@@ -60,6 +60,15 @@ impl Work {
             source_id,
         })
     }
+}
+
+/// 済んだ依頼。
+#[derive(Debug)]
+pub(super) struct Finished {
+    /// 一覧に出る、済んだ時刻。
+    pub at: i64,
+    /// 待っていた端末と、その一覧に出る題。
+    pub phones: Vec<(String, Option<String>)>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -287,16 +296,17 @@ impl SaveDesk {
 
     /// 同じ作品を待っている端末の依頼を、まとめて「保存中」にする。
     pub(super) fn begin(&self, work: &Work) -> Result<(), String> {
-        self.mark(work, "accepted", "saving", None, None)
+        self.mark(work, "accepted", "saving", None, None).map(drop)
     }
 
+    /// 結果を書く。
     pub(super) fn finish(
         &self,
         work: &Work,
         status: &str,
         reason: Option<&str>,
         title: Option<&str>,
-    ) -> Result<(), String> {
+    ) -> Result<Finished, String> {
         self.mark(work, "saving", status, reason, title)
     }
 
@@ -307,13 +317,19 @@ impl SaveDesk {
         to: &str,
         reason: Option<&str>,
         title: Option<&str>,
-    ) -> Result<(), String> {
-        self.store
-            .connection()?
-            .execute(
+    ) -> Result<Finished, String> {
+        let at = now_ms();
+        let conn = self.store.connection()?;
+        let mut statement = conn
+            .prepare(
                 "UPDATE save_requests
                  SET status = ?5, reason = ?6, title = COALESCE(?7, title), updated_at = ?8
-                 WHERE library_id = ?1 AND source = ?2 AND source_id = ?3 AND status = ?4",
+                 WHERE library_id = ?1 AND source = ?2 AND source_id = ?3 AND status = ?4
+                 RETURNING device_id, title",
+            )
+            .map_err(db_error)?;
+        let phones = statement
+            .query_map(
                 params![
                     self.library,
                     work.source,
@@ -322,11 +338,13 @@ impl SaveDesk {
                     to,
                     reason,
                     title,
-                    now_ms()
+                    at
                 ],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .map(drop)
-            .map_err(db_error)
+            .map_err(db_error)?;
+        let phones = phones.collect::<rusqlite::Result<_>>().map_err(db_error)?;
+        Ok(Finished { at, phones })
     }
 }
 

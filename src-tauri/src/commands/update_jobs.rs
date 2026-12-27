@@ -32,6 +32,7 @@ use tauri::{Emitter, Manager};
 
 #[path = "update_jobs_items.rs"]
 pub(super) mod shelf;
+pub(crate) use shelf::saved_card;
 
 #[cfg(test)]
 #[path = "update_jobs_history_tests.rs"]
@@ -805,8 +806,7 @@ fn build_initial_items(
                     continue;
                 }
                 // すでに手元にあるものは、改稿として見つけた場合だけ残す。
-                let saved =
-                    shelf::saved_card(library, &candidate.source, &candidate.source_id)?.is_some();
+                let saved = saved_card(library, &candidate.source, &candidate.source_id)?.is_some();
                 if saved && candidate.kind != CandidateKind::Revision.key() {
                     state
                         .candidates()
@@ -1377,7 +1377,7 @@ pub(crate) fn requested_save_result(host: &JobHost, job_id: &str) -> Result<Save
     if matches!(item.status.as_str(), "saved" | "skipped") || incomplete {
         let library = host.state.shelf.library()?;
         let (source, key) = (item.source.as_deref(), item.source_id.as_deref());
-        let card = shelf::saved_card(
+        let card = saved_card(
             &library,
             source.unwrap_or_default(),
             key.unwrap_or_default(),
@@ -3784,7 +3784,7 @@ async fn process_candidate_item(
         return Ok(ItemOutcome::Held(BLOCKED_CANDIDATE_MESSAGE.into()));
     }
     // 手元にあるかどうか・監視しているかを棚で見る。
-    let card = shelf::saved_card(&library, source, source_id)?;
+    let card = saved_card(&library, source, source_id)?;
     // 改稿の候補は「すでに手元にある作品」が対象なので、保存済みでも取りに行く。
     // まとめ保存も、監視に載っている作品は取り直す。
     let refetch = kind == Some("revision")
