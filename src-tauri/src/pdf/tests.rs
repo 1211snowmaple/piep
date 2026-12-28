@@ -284,3 +284,31 @@ fn one_character_per_line_is_reported_instead_of_returned_as_prose() {
         .collect();
     assert!(!super::layout::looks_scrambled(&prose));
 }
+
+/// 縦書きは一字ずつ置かれるので、列を組み、右から左へ読む。列の下端まで届いた段落は、
+/// 次の列にもページをまたいだ先にも続く。ページ番号は本文に入れない。
+#[test]
+fn vertical_columns_are_read_from_right_to_left() {
+    let dir = temp_dir();
+    let path = write_vertical_pdf(
+        &dir,
+        &[
+            &["Abcdefghijk,", "lmn.", "Opq.", "Rstuvwxyzab,"],
+            &["cdefg.", "Hijklmnopqr,", "st."],
+            &["Uvwxyzabcde,", "fgh."],
+        ],
+    );
+    let text = extract_text(&path).unwrap();
+    assert_eq!(text.method, ExtractMethod::Reflowed);
+    assert_eq!(
+        text.paragraphs,
+        [
+            "Abcdefghijk,lmn.",
+            "Opq.",
+            "Rstuvwxyzab,cdefg.",
+            "Hijklmnopqr,st.",
+            "Uvwxyzabcde,fgh.",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

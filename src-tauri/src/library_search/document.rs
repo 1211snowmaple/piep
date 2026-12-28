@@ -370,6 +370,17 @@ impl Library {
                     length
                 ],
             )?;
+            // 索引に入っている本文は、前の取り出し方のものかもしれない。
+            for table in [
+                "search_documents",
+                "search_history_documents",
+                "semantic_documents",
+            ] {
+                tx.execute(
+                    &format!("UPDATE {table} SET recipe=0 WHERE snapshot_id=?1"),
+                    [snapshot.as_bytes().as_slice()],
+                )?;
+            }
             self.refresh_work_list(&tx, work)?;
             tx.commit()?;
         }

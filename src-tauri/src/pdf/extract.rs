@@ -55,11 +55,11 @@ struct PageWork {
     ink: usize,
     /// 印の外にあった、空白を除く文字数。
     unmarked: usize,
-    /// 印の中にある最後の行の右端。ページ跨ぎの判断に使う。
+    /// 印の中にある行。ページ跨ぎの判断に使う。タグの無いページでは空。
     ///
     /// **`lines` の最後ではいけない。** フッターのあるページでは、紙面で最後に
     /// 来る行はフッターであって本文の続きではない。
-    last_body_right: f32,
+    body: Vec<Line>,
     char_count: usize,
 }
 
@@ -102,6 +102,18 @@ fn read_document(
         pages.push(page);
     }
 
+    let mut every: Vec<&mut Vec<Line>> = pages
+        .iter_mut()
+        .flat_map(|page| [&mut page.lines, &mut page.body])
+        .collect();
+    layout::join_columns(&mut every);
+    let mut untagged: Vec<&mut Vec<Line>> = pages
+        .iter_mut()
+        .filter(|page| page.tagged.is_none())
+        .map(|page| &mut page.lines)
+        .collect();
+    layout::drop_page_numbers(&mut untagged);
+
     let line_pages: Vec<&[Line]> = pages.iter().map(|page| page.lines.as_slice()).collect();
     let metrics = layout::measure(&line_pages);
 
@@ -135,8 +147,7 @@ fn read_document(
     let paragraphs = join_pages(&per_page, &pages, &metrics);
     if reflowed_pages > 0 && layout::looks_scrambled(&paragraphs) {
         return Err(
-            "行の並びから本文を組み直せません（縦書きなど、まだ扱えない組みかもしれません）"
-                .to_string(),
+            "行の並びから本文を組み直せません（まだ扱えない組みかもしれません）".to_string(),
         );
     }
     let method = match (tagged_pages, reflowed_pages) {
@@ -212,12 +223,9 @@ fn read_page(
             0,
         ),
     };
-    let last_body_right = match tagged {
-        Some(_) => layout::group_lines(marked())
-            .last()
-            .map(|line| line.right)
-            .unwrap_or_default(),
-        None => lines.last().map(|line| line.right).unwrap_or_default(),
+    let body = match tagged {
+        Some(_) => layout::group_lines(marked()),
+        None => Vec::new(),
     };
 
     unsafe { bindings.FPDFText_ClosePage(text_page) };
@@ -227,7 +235,7 @@ fn read_page(
         tagged,
         ink,
         unmarked,
-        last_body_right,
+        body,
         char_count: count as usize,
     })
 }
@@ -242,29 +250,86 @@ fn read_tagged(
     if tree.is_null() {
         return None;
     }
-    let runs = runs_by_mcid(glyphs);
+    let mut runs = runs_by_mcid(glyphs);
+    let mut left = runs.clone();
+    let mut paragraphs = walk_tree(bindings, tree, &mut left);
+    if paragraphs.is_some() && restore_unreferenced(&mut runs, &left) {
+        paragraphs = walk_tree(bindings, tree, &mut runs);
+    }
+    unsafe { bindings.FPDF_StructTree_Close(tree) };
+    Some(
+        paragraphs?
+            .iter()
+            .flat_map(|text| text.split(APART))
+            .map(tidy)
+            .collect(),
+    )
+}
+
+/// 木を一度辿る。使った印は `runs` から抜けるので、残ったものがどこからも指されない文字になる。
+fn walk_tree(
+    bindings: &dyn PdfiumLibraryBindings,
+    tree: FPDF_STRUCTTREE,
+    runs: &mut HashMap<i32, String>,
+) -> Option<Vec<String>> {
     let mut paragraphs = Vec::new();
     let children = unsafe { bindings.FPDF_StructTree_CountChildren(tree) };
     let mut budget = TaggedBudget {
         visits: 100_000,
         bytes: 4_000_000,
     };
-    let mut complete = true;
     for index in 0..children {
         if !budget.visit() {
-            complete = false;
-            break;
+            return None;
         }
         let element = unsafe { bindings.FPDF_StructTree_GetChildAtIndex(tree, index) };
-        if !element.is_null()
-            && walk(bindings, element, &runs, 0, &mut paragraphs, &mut budget).is_err()
-        {
-            complete = false;
-            break;
+        if !element.is_null() {
+            walk(bindings, element, runs, 0, &mut paragraphs, &mut budget).ok()?;
         }
     }
-    unsafe { bindings.FPDF_StructTree_Close(tree) };
-    complete.then_some(paragraphs)
+    Some(paragraphs)
+}
+
+/// 段落の途中に、別の段落として読む文字を挟んだ印。
+const APART: char = '\u{2029}';
+
+/// 印はあるのにツリーのどこからも指されない文字を、直前の印の後ろへ戻す。戻したら真。
+///
+/// 句点だけ、見出しだけが指されていないページが実物にある。数文字のためにページごと行から
+/// 組み直すと、作者の段落をすべて失う。約物は前の文の続き、それ以外は独立した段落とする。
+/// 戻す量が多いときは構造ツリーそのものを疑い、何もしない（行の経路へ回る）。
+fn restore_unreferenced(runs: &mut HashMap<i32, String>, left: &HashMap<i32, String>) -> bool {
+    let ink = |text: &String| ink_count(std::iter::once(text.as_str()));
+    let mut lost: Vec<i32> = left
+        .iter()
+        .filter(|(_, text)| ink(text) > 0)
+        .map(|(mcid, _)| *mcid)
+        .collect();
+    let amount: usize = lost.iter().map(|mcid| ink(&left[mcid])).sum();
+    if amount == 0 || amount > 40 || amount * 10 > runs.values().map(ink).sum() {
+        return false;
+    }
+    lost.sort_unstable();
+    for mcid in lost {
+        let Some(before) = runs
+            .keys()
+            .copied()
+            .filter(|other| *other < mcid && !left.contains_key(other))
+            .max()
+        else {
+            continue;
+        };
+        let text = &left[&mcid];
+        let target = runs.entry(before).or_default();
+        if text.chars().any(char::is_alphanumeric) {
+            target.push(APART);
+            target.push_str(text);
+            target.push(APART);
+        } else {
+            target.push_str(text);
+        }
+    }
+    true
 }
 
 /// marked content の番号ごとに文字を集める。
@@ -324,7 +389,7 @@ impl TaggedBudget {
 fn walk(
     bindings: &dyn PdfiumLibraryBindings,
     element: FPDF_STRUCTELEMENT,
-    runs: &HashMap<i32, String>,
+    runs: &mut HashMap<i32, String>,
     depth: usize,
     out: &mut Vec<String>,
     budget: &mut TaggedBudget,
@@ -347,13 +412,15 @@ fn walk(
         }
         let mcid = unsafe { bindings.FPDF_StructElement_GetChildMarkedContentID(element, index) };
         if mcid >= 0 {
-            if let Some(text) = runs.get(&mcid) {
-                budget.append(&mut collected, text)?;
+            // **一つの印は一度しか使わない。** Word の縦書きの PDF は、ページの頭の要素が同じ印を
+            // 続けて何度も参照していることがあり、そのまま足すと文が繰り返される。
+            if let Some(text) = runs.remove(&mcid) {
+                budget.append(&mut collected, &text)?;
             }
         }
     }
     if is_block(&kind) {
-        out.push(tidy(&collected));
+        out.push(collected);
         return Ok(String::new());
     }
     Ok(collected)
@@ -422,14 +489,20 @@ fn decode_utf16(buffer: &[u8]) -> String {
 
 /// ページごとの段落を一本に繋ぐ。
 ///
-/// **ページの最後の行が右端まで届いていれば、その段落は次のページへ続いている。**
+/// **ページの最後の行が行の終わりまで届いていれば、その段落は次のページへ続いている。**
 /// 文末の約物で見分ける方法もあるが、段落の途中の改ページが句点の直後に来ると
 /// 切り違える。棚の実物 63 か所では、二つの判定は完全に一致した。
 fn join_pages(per_page: &[Vec<String>], pages: &[PageWork], metrics: &Metrics) -> Vec<String> {
-    let tolerance = metrics.tolerance();
     let mut out: Vec<String> = Vec::new();
     for (index, paragraphs) in per_page.iter().enumerate() {
-        let continues = index > 0 && pages[index - 1].last_body_right >= metrics.right - tolerance;
+        let continues = index > 0 && {
+            let previous = &pages[index - 1];
+            let body = match previous.tagged {
+                Some(_) => &previous.body,
+                None => &previous.lines,
+            };
+            layout::reaches(body, metrics).last() == Some(&true)
+        };
         for (position, paragraph) in paragraphs.iter().enumerate() {
             let merge = position == 0
                 && continues
@@ -459,4 +532,33 @@ fn push_paragraph(out: &mut Vec<String>, paragraph: &str) {
         return;
     }
     out.push(paragraph.to_string());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// どこからも指されない句点は前の文へ、見出しは独立した段落へ戻す。多ければ触らない。
+    #[test]
+    fn unreferenced_marks_go_back_after_the_mark_before_them() {
+        let body = "本文".repeat(20);
+        let all = HashMap::from([
+            (0, body.clone()),
+            (1, "。".to_string()),
+            (2, body.clone()),
+            (3, "見出し".to_string()),
+        ]);
+        let left = HashMap::from([(1, "。".to_string()), (3, "見出し".to_string())]);
+        let mut runs = all.clone();
+        assert!(restore_unreferenced(&mut runs, &left));
+        assert_eq!(runs[&0], format!("{body}。"));
+        assert_eq!(runs[&2], format!("{body}{APART}見出し{APART}"));
+
+        let mut runs = all.clone();
+        assert!(!restore_unreferenced(
+            &mut runs,
+            &HashMap::from([(2, body)])
+        ));
+        assert_eq!(runs, all);
+    }
 }
