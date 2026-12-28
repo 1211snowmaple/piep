@@ -1,5 +1,7 @@
 /** 管理画面が話す API。同じ口の `/api/admin/*` だけを読む。 */
 
+import type { ServerBackup, ServerBackupSettings } from "@/lib/serverBackup";
+
 export class ApiFailure extends Error {
   constructor(
     readonly status: number,
@@ -92,6 +94,8 @@ export interface AdminStatus {
   shelf: { libraryId: string; syncEpoch: string; works: string } | null;
   devices: Device[];
   shipment?: ShipmentStatus;
+  /** まだ棚を配っていなければ null。 */
+  backup?: ServerBackup | null;
   publicUrl: string | null;
   /** 起動時に読み込んだ TLS 証明書。TLS が無効なら null。 */
   certificate: { expiresAt: string; source: "files" | "self-signed" } | null;
@@ -202,6 +206,8 @@ export const adminApi = {
   rollback: () => post<{ version: string }>("/api/admin/update/rollback"),
   updateHistory: () => get<UpdateHistoryEntry[]>("/api/admin/update/history"),
   setUpdateSettings: (auto: boolean, window: string) => put<unknown>("/api/admin/settings/update", { auto, window }),
+  setBackupSettings: (settings: ServerBackupSettings) => put<void>("/api/admin/settings/backup", settings),
+  backUp: () => post<unknown>("/api/admin/backup"),
   setServerName: (name: string) => put<void>("/api/admin/settings/server-name", { name }),
   changePassword: (password: string) => put<void>("/api/admin/password", { password }),
   sessions: () => get<{ sessions: AdminSession[]; currentId: string | null }>("/api/admin/sessions"),
