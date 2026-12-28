@@ -188,12 +188,26 @@ impl Library {
 
     /// 保存した版（新しい順ではなく古い順）。
     pub fn work_versions(&self, work: LibraryId) -> Result<Vec<VersionView>> {
+        let attached: BTreeMap<Vec<u8>, i64> = self
+            .reader()?
+            .prepare(
+                "SELECT a.snapshot_id,a.text_length FROM attachment_text_stats a
+                 JOIN revision_snapshots s ON s.id=a.snapshot_id WHERE s.entity_id=?1",
+            )?
+            .query_map([work.as_bytes().as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
         let mut versions: BTreeMap<i64, VersionView> = BTreeMap::new();
         for snapshot in self.snapshots(work)? {
             let text_length = snapshot
                 .metadata
                 .get("text_length")
-                .and_then(serde_json::Value::as_i64);
+                .and_then(serde_json::Value::as_i64)
+                .map(|length| {
+                    length
+                        + attached
+                            .get(snapshot.id.as_bytes().as_slice())
+                            .unwrap_or(&0)
+                });
             versions.insert(
                 snapshot.revision,
                 VersionView {

@@ -29,6 +29,20 @@ use std::path::Path;
 /// 作品の一部ではない。**
 pub use piep_reader_render::NOTICE_BLOCK_TYPE;
 
+/// 取り出し方の版。取り出せる本文が変わる直しをしたら上げる。版の古い作品だけを数え直す。
+pub const RECIPE: i64 = 1;
+
+/// 差し込み済みの投稿（`{"body": …}`）のうち、添付から取り出した本文の文字数。
+pub fn attached_text_length(post: &Value) -> i64 {
+    post.pointer("/body/blocks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some(NOTICE_BLOCK_TYPE))
+        .filter_map(|block| block.get("charCount").and_then(Value::as_i64))
+        .sum()
+}
+
 /// 保存済みの投稿へ、添付から取り出した本文を差し込む。
 ///
 /// 取得した添付から本文を取り出せなければ案内だけを足し、元の添付と投稿の本文は残す。
