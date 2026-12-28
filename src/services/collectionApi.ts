@@ -88,3 +88,8 @@ export function suggestionNameOverride(proposedName: string, selectedName: strin
 export function rejectCollectionSuggestion(suggestionId: string, memberKeys?: WorkKey[]): Promise<boolean> {
   return invoke<boolean>("reject_collection_suggestion", { suggestionId, memberKeys: memberKeys ?? null });
 }
+
+/** 候補から外した判断を取り消し、もう一度確認できるようにする。 */
+export function restoreCollectionSuggestion(suggestionId: string): Promise<boolean> {
+  return invoke<boolean>("restore_collection_suggestion", { suggestionId });
+}

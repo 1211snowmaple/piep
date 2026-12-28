@@ -7,6 +7,7 @@ import {
   acceptCollectionSuggestion,
   generateCollectionSuggestion,
   rejectCollectionSuggestion,
+  restoreCollectionSuggestion,
   suggestionNameOverride,
 } from "@/services/collectionApi";
 import { exportCollectionEpub } from "@/services/epubApi";
@@ -51,6 +52,9 @@ describe("collectionApi", () => {
       suggestionId: "suggestion-2",
       memberKeys: null,
     });
+
+    await restoreCollectionSuggestion("suggestion-2");
+    expect(invoke).toHaveBeenLastCalledWith("restore_collection_suggestion", { suggestionId: "suggestion-2" });
   });
 
 

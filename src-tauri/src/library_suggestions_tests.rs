@@ -242,6 +242,63 @@ fn rejecting_remembers_the_pairs() {
         .unwrap());
 }
 
+/// 三作の候補から一作を外して断ると、残した二作の組だけを覚える。取り消せば何も残らない。
+#[test]
+fn a_partial_rejection_spares_the_unselected_work_and_can_be_undone() {
+    let (_temp, library) = shelf();
+    let works = chain(&library);
+    let swept = |library: &Library| {
+        let bundles = library.sweep_collection_suggestions().unwrap().bundles;
+        bundles.into_iter().find(|bundle| bundle.members.len() == 3)
+    };
+    let bundle = swept(&library).expect("三作の候補が出ること");
+    let keys: Vec<WorkKey> = bundle.members[..2]
+        .iter()
+        .map(|member| WorkKey {
+            source: member.source.clone(),
+            source_id: member.source_id.clone(),
+        })
+        .collect();
+    let spared: LibraryId = bundle.members[2].work.as_deref().unwrap().parse().unwrap();
+    let pairs = |library: &Library| -> Vec<(LibraryId, LibraryId, String)> {
+        let conn = library.reader().unwrap();
+        let mut rows = conn
+            .prepare("SELECT left_work_id,right_work_id,decision FROM collection_pair_feedback")
+            .unwrap();
+        let rows = rows
+            .query_map([], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?, r.get(2)?))
+            })
+            .unwrap();
+        rows.map(|row| {
+            let (left, right, decision) = row.unwrap();
+            let id = |bytes: &[u8]| LibraryId::from_slice(bytes).unwrap();
+            (id(&left), id(&right), decision)
+        })
+        .collect()
+    };
+
+    assert!(library
+        .reject_collection_suggestion_view(&bundle.id, Some(&keys))
+        .unwrap());
+    let kept = pairs(&library);
+    assert_eq!(kept.len(), 1);
+    assert!(kept[0].0 != spared && kept[0].1 != spared);
+    assert_eq!(kept[0].2, "reject");
+    assert!(swept(&library).is_none(), "断った組を含む候補は出さない");
+
+    assert!(library
+        .restore_collection_suggestion_view(&bundle.id)
+        .unwrap());
+    assert!(pairs(&library).is_empty());
+    assert!(!library
+        .restore_collection_suggestion_view(&bundle.id)
+        .unwrap());
+    let again = swept(&library).expect("取り消したら、また候補に出ること");
+    assert_eq!(again.id, bundle.id);
+    assert_eq!(works.len(), 3);
+}
+
 #[test]
 fn sweeping_the_shelf_finds_the_linked_works_and_closing_drops_only_the_swept_drafts() {
     let (_temp, library) = shelf();

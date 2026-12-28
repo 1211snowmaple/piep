@@ -14,7 +14,7 @@ import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { nameCollectionSuggestion } from "@/services/assistApi";
-import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollectionSuggestion, suggestionNameOverride } from "@/services/collectionApi";
+import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollectionSuggestion, restoreCollectionSuggestion, suggestionNameOverride } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
 import { shelfContent, shelfFileUrl } from "@/services/shelfApi";
 import { invalidateShelf } from "@/features/library/shelf";
@@ -122,6 +122,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   const [showDeferred, setShowDeferred] = useState(false);
   const [savedSearchOpen, setSavedSearchOpen] = useState(false);
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [rejected, setRejected] = useState<{ id: string; name: string } | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
   /** 引き直しの種。押すたびに別の顔ぶれを見せる。 */
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 4294967296));
@@ -170,13 +171,23 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       memberKeys: selectedMembers(suggestion, review).map(({ source, sourceId }) => ({ source, sourceId })),
       name: suggestionNameOverride(suggestion.proposedName, review.name.trim()),
     }),
-    onSuccess: (collection, { suggestion, draft: review }) => { finish(suggestion.id); setCreated({ id: collection.id, name: review.name.trim() }); },
+    onSuccess: (collection, { suggestion, draft: review }) => { finish(suggestion.id); setRejected(null); setCreated({ id: collection.id, name: review.name.trim() }); },
     onError: (error) => notifications.show({ color: "red", title: "採用できません", message: errorMessage(error) }),
   });
   const reject = useMutation({
     mutationFn: ({ suggestion, members }: { suggestion: CollectionSuggestion; members: CollectionSuggestionMember[] }) => rejectCollectionSuggestion(suggestion.id, members.map(({ source, sourceId }) => ({ source, sourceId }))),
-    onSuccess: (_, { suggestion }) => { finish(suggestion.id); notifications.show({ message: "選んだ組合せを候補から外しました" }); },
+    onSuccess: (_, { suggestion }) => { finish(suggestion.id); setCreated(null); setRejected({ id: suggestion.id, name: candidateLabel(suggestion, drafts[suggestion.id]?.name).title }); },
     onError: (error) => notifications.show({ color: "red", title: "候補から外せません", message: errorMessage(error) }),
+  });
+  const restore = useMutation({
+    mutationFn: (id: string) => restoreCollectionSuggestion(id),
+    onSuccess: (_, id) => {
+      setResolved((current) => new Set([...current].filter((value) => value !== id)));
+      setSelectedId(id);
+      setRejected(null);
+      invalidate();
+    },
+    onError: (error) => notifications.show({ color: "red", title: "元に戻せません", message: errorMessage(error) }),
   });
   const askModel = useMutation({
     mutationFn: (suggestion: CollectionSuggestion) => {
@@ -190,8 +201,9 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     },
     onError: (error) => notifications.show({ color: "red", title: "名前案を作れません", message: errorMessage(error) }),
   });
-  const busy = sweeping || accept.isPending || reject.isPending || askModel.isPending;
-  useEffect(() => { onBusyChange?.(accept.isPending || reject.isPending || askModel.isPending); }, [accept.isPending, reject.isPending, askModel.isPending, onBusyChange]);
+  const deciding = accept.isPending || reject.isPending || restore.isPending || askModel.isPending;
+  const busy = sweeping || deciding;
+  useEffect(() => { onBusyChange?.(deciding); }, [deciding, onBusyChange]);
 
   const confirmReject = (suggestion: CollectionSuggestion, review: ReviewDraft) => {
     const members = selectedMembers(suggestion, review);
@@ -218,12 +230,13 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">棚を調べています。確認中の候補はそのまま残ります。</Text></div>}
       {!sweeping && note && <Alert color="yellow" title="一部しか探せていません" icon={<Icons.info size={IconSize.action} />}>{note}</Alert>}
       {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">「{created.name}」を作りました。</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
+      {rejected && <div className="discovery-notice" role="status"><Icons.info size={IconSize.action} /><Text size="sm">「{rejected.name}」の組合せを候補から外しました。</Text><Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => restore.mutate(rejected.id)}>元に戻す</Button></div>}
       {suggestionsQuery.isPending ? (
         <div className="discovery-empty" role="status"><Loader size="sm" /><Text c="dimmed">候補を読み込んでいます</Text></div>
       ) : suggestionsQuery.error ? (
         <Alert color="red" title="候補を読み込めません"><Stack gap="sm"><Text size="sm">{errorMessage(suggestionsQuery.error)}</Text><Button variant="light" size="compact-sm" onClick={() => suggestionsQuery.refetch()}>もう一度読み込む</Button></Stack></Alert>
       ) : suggestions.length === 0 ? (
-        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created ? "すべての候補を確認しました" : "読む順のあるまとまりを見つける"}</Text><Text size="sm" c="dimmed">「棚から探す」で、保存した作品から候補を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
+        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created || rejected ? "すべての候補を確認しました" : "読む順のあるまとまりを見つける"}</Text><Text size="sm" c="dimmed">「棚から探す」で、保存した作品から候補を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
       ) : (
         <div className="discovery-workspace" data-detail={mobileDetail || undefined}>
           <aside className="discovery-sidebar" aria-label="まとまりの候補">

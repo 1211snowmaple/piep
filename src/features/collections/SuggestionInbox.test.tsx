@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverySuggestion } from "./discoveryTestData";
 
-const api = vi.hoisted(() => ({ listCollectionSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), shelfContent: vi.fn(), navigate: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
+const api = vi.hoisted(() => ({ listCollectionSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), shelfContent: vi.fn(), navigate: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
 vi.mock("@/services/collectionApi", () => api);
 vi.mock("@/services/dbApi", () => ({ isTauriRuntime: () => true, getAssetUrl: (path: string) => path }));
 vi.mock("@/services/shelfApi", () => ({ shelfContent: api.shelfContent, shelfFileUrl: (path: string) => path }));
@@ -118,5 +118,18 @@ describe("SuggestionInbox", () => {
     expect(api.rejectCollectionSuggestion).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole("button", { name: "候補から外す" }));
     await waitFor(() => expect(api.rejectCollectionSuggestion).toHaveBeenCalledWith("sug-1", [{ source: "pixiv", sourceId: "1" }, { source: "fanbox", sourceId: "3" }]));
+  });
+
+  it("候補から外したあと、同じ場所から元に戻せる", async () => {
+    api.restoreCollectionSuggestion.mockResolvedValue(true);
+    renderInbox();
+    await userEvent.click(await screen.findByRole("button", { name: "この組合せを候補から外す" }));
+    await userEvent.click(await screen.findByRole("button", { name: "候補から外す" }));
+    expect(await screen.findByText("「雨の連作」の組合せを候補から外しました。")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "雨の連作" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect(api.restoreCollectionSuggestion).toHaveBeenCalledWith("sug-1");
+    expect(await screen.findByRole("heading", { name: "雨の連作" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "元に戻す" })).not.toBeInTheDocument();
   });
 });
