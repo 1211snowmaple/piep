@@ -215,6 +215,7 @@ impl Library {
                  DELETE FROM file_chunks WHERE file_id IN (SELECT id FROM reclaim_unused);
                  DELETE FROM chunk_storage WHERE chunk_id NOT IN (SELECT chunk_id FROM file_chunks);
                  DELETE FROM chunks WHERE id NOT IN (SELECT chunk_id FROM file_chunks);
+                 DELETE FROM attachment_recognitions WHERE file_id NOT IN (SELECT id FROM content_files);
                  DROP TABLE temp.reclaim_unused;",
             )?;
             tx.commit()?;

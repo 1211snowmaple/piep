@@ -217,6 +217,7 @@ pub fn load_shelf_manifest(
         provider,
         title,
         attachments,
+        recognized,
         edit,
         cover,
         staging,
@@ -228,7 +229,7 @@ pub fn load_shelf_manifest(
     }
     // 添付の中の本文を先に入れる。**編集より先でなければならない。** 編集はブロックを丸ごと
     // 差し替えるので、あとから入れると編集済みの本文へ二重に差し込むことになる。
-    crate::attachment::apply_attachment_text(&mut data, &provider, &attachments);
+    crate::attachment::apply_attachment_text(&mut data, &provider, &attachments, &recognized);
     let added_images = edit
         .map(|edit| apply_edited_source(&provider, &mut data, edit))
         .unwrap_or_default();

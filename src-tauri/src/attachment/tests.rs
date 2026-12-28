@@ -80,7 +80,7 @@ fn a_file_post_gains_blocks_so_the_body_can_be_read_and_paged() {
     let assets = [asset(&pdf.to_string_lossy(), "sample.pdf")];
 
     let mut data = file_post("sample");
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
 
     let notice = &data["body"]["blocks"][2];
     assert_eq!(notice["method"], "tagged");
@@ -119,7 +119,7 @@ fn an_article_post_keeps_its_own_blocks_around_the_imported_body() {
     let assets = [asset(&pdf.to_string_lossy(), "sample.pdf")];
 
     let mut data = article_post("sample");
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
 
     let kinds: Vec<String> = blocks_of(&data).into_iter().map(|(kind, _)| kind).collect();
     assert_eq!(
@@ -144,7 +144,7 @@ fn an_attachment_that_cannot_be_read_adds_a_note_but_no_body() {
 
     let mut data = file_post("broken");
     let before = data.clone();
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
 
     // 足すのは伝える一行だけ。本文は一段落も作らない。
     let notice = &data["body"]["blocks"][2];
@@ -179,7 +179,7 @@ fn an_attachment_that_is_not_a_pdf_is_left_alone() {
         }
     });
     let before = data.clone();
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
     assert_eq!(data, before);
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -212,7 +212,7 @@ fn a_text_attachment_keeps_the_authors_own_line_breaks() {
     let assets = [asset(&file.to_string_lossy(), "本文.txt")];
     let mut data = text_post("本文");
 
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
     let notice = &data["body"]["blocks"][2];
     assert_eq!(notice["method"], "text");
     assert_eq!(notice["pageCount"], 0, "紙面を持たない添付にページは無い");
@@ -246,7 +246,7 @@ fn a_shift_jis_text_attachment_is_read_without_mojibake() {
     let assets = [asset(&file.to_string_lossy(), "sjis.txt")];
     let mut data = text_post("sjis");
 
-    apply_attachment_text(&mut data, "fanbox", &assets);
+    apply_attachment_text(&mut data, "fanbox", &assets, &Recognized::new());
     let blocks = blocks_of(&data);
     assert!(
         blocks
@@ -263,6 +263,6 @@ fn pixiv_posts_are_not_touched() {
     // 万一 files を持つ形が来ても、こちらの都合で書き換えない。**
     let mut data = json!({"text": "本文", "body": {"files": []}});
     let before = data.clone();
-    apply_attachment_text(&mut data, "pixiv", &[asset("x", "y")]);
+    apply_attachment_text(&mut data, "pixiv", &[asset("x", "y")], &Recognized::new());
     assert_eq!(data, before);
 }

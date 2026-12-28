@@ -283,6 +283,38 @@ pub(crate) fn write_vertical_pdf(dir: &std::path::Path, pages: &[&[&str]]) -> Pa
     write(dir, "vertical.pdf", pdf.finish(catalog))
 }
 
+/// 文字の PDF の各ページを絵にして、絵だけを置いた PDF を書き出す。紙を読み取ったものと同じ形になる。
+pub(crate) fn write_scanned_pdf(dir: &std::path::Path) -> PathBuf {
+    let source = std::fs::read(write_pdf(dir, false)).unwrap();
+    let mut pdf = Pdf::new();
+    let catalog = pdf.reserve();
+    let tree = pdf.reserve();
+    let mut kids = String::new();
+    for index in 0..2 {
+        let page = super::render_page_bytes(&source, index, 900).unwrap();
+        let image = webp::Decoder::new(&page.webp).decode().unwrap();
+        let samples = image.len() / (page.width * page.height) as usize;
+        let hex: String = image
+            .chunks(samples)
+            .map(|pixel| format!("{:02x}", pixel[0]))
+            .collect();
+        let image = pdf.add(&format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length {} >>\nstream\n{hex}>\nendstream",
+            page.width,
+            page.height,
+            hex.len() + 1
+        ));
+        let content = pdf.stream("q 300 0 0 200 0 0 cm /I Do Q");
+        let page = pdf.add(&format!(
+            "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 300 200] /Resources << /XObject << /I {image} 0 R >> >> /Contents {content} 0 R >>"
+        ));
+        kids.push_str(&format!("{page} 0 R "));
+    }
+    pdf.set(tree, &format!("<< /Type /Pages /Kids [{kids}] /Count 2 >>"));
+    pdf.set(catalog, &format!("<< /Type /Catalog /Pages {tree} 0 R >>"));
+    write(dir, "scanned.pdf", pdf.finish(catalog))
+}
+
 pub(crate) fn write(dir: &std::path::Path, name: &str, bytes: Vec<u8>) -> PathBuf {
     let path = dir.join(name);
     std::fs::write(&path, bytes).unwrap();

@@ -8,6 +8,7 @@
 mod document;
 mod index;
 mod query;
+mod recognition;
 mod results;
 mod semantic;
 

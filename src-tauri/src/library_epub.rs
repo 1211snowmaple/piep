@@ -49,6 +49,8 @@ pub struct ShelfEpubSource {
     pub title: String,
     /// 書き出した添付（添付の中の本文を差し込むときに引く）。
     pub attachments: Vec<AssetEntry>,
+    /// 添付の PDF の、画像から読み取った文字。
+    pub recognized: crate::attachment::Recognized,
     /// 反映した編集を取得元の形へ組み直したもの。
     pub edit: Option<EditedSourceForm>,
     /// 書き出した表紙。
@@ -130,6 +132,7 @@ impl Library {
         let staging = ShelfEpubStaging::create()?;
         let assets = staging.assets_dir();
         let mut attachments = Vec::new();
+        let mut recognized = HashMap::new();
         let mut cover = None;
         // 版の画像の指紋と書き出した場所（編集が同じ画像を指しているかを見る）。
         let mut by_file: HashMap<Fingerprint, (String, PathBuf)> = HashMap::new();
@@ -153,6 +156,10 @@ impl Library {
             std::fs::create_dir_all(assets.join(dir))?;
             self.export_resource(work, scope, &resource.reference, &path)?;
             if attachment {
+                recognized.insert(
+                    path.to_string_lossy().into_owned(),
+                    self.recognized_pages(&*self.reader()?, file.id)?,
+                );
                 attachments.push(AssetEntry {
                     id: attachments.len() as i64 + 1,
                     work_id: 0,
@@ -258,6 +265,7 @@ impl Library {
             provider: card.provider,
             title: card.title,
             attachments,
+            recognized,
             edit,
             cover,
             staging,

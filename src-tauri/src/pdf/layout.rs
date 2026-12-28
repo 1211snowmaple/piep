@@ -34,7 +34,7 @@ pub(super) struct Line {
 }
 
 impl Line {
-    fn middle(&self) -> f32 {
+    pub(super) fn middle(&self) -> f32 {
         (self.left + self.right) / 2.0
     }
 
@@ -48,7 +48,7 @@ impl Line {
     }
 
     /// 文字の大きさ。
-    fn size(&self) -> f32 {
+    pub(super) fn size(&self) -> f32 {
         if self.vertical {
             self.right - self.left
         } else {
@@ -159,6 +159,17 @@ fn upright(ch: char) -> char {
         '\u{FE44}' => '』',
         other => other,
     }
+}
+
+/// 空白と制御文字を除く文字数。
+pub(super) fn ink(bindings: &dyn PdfiumLibraryBindings, text_page: FPDF_TEXTPAGE) -> usize {
+    let count = unsafe { bindings.FPDFText_CountChars(text_page) };
+    (0..count)
+        .filter(|index| {
+            let code = unsafe { bindings.FPDFText_GetUnicode(text_page, *index) };
+            char::from_u32(code).is_none_or(|ch| !ch.is_whitespace() && !ch.is_control())
+        })
+        .count()
 }
 
 /// ページの文字を、位置と marked content の番号付きで読む。
@@ -349,7 +360,10 @@ pub(super) fn drop_page_numbers(pages: &mut [&mut Vec<Line>]) {
 }
 
 /// 文書全体の行から、行送りと右端を推定する。
-pub(super) fn measure(pages: &[&[Line]]) -> Metrics {
+///
+/// `grain` は行送りをそろえる細かさ。文字の層なら 0.1pt で最頻値が立つ（丸めないと一致しない）。
+/// 絵から読み取った枠は 1pt ほど揺れるので、粗くそろえる。
+pub(super) fn measure(pages: &[&[Line]], grain: f64) -> Metrics {
     let mut gaps: Vec<i64> = Vec::new();
     let mut column_gaps: Vec<i64> = Vec::new();
     let mut right = 0.0f32;
@@ -358,8 +372,7 @@ pub(super) fn measure(pages: &[&[Line]]) -> Metrics {
         for pair in lines.windows(2) {
             let gap = pair[0].position() - pair[1].position();
             if pair[0].vertical == pair[1].vertical && gap > 0.5 {
-                // 0.1pt 刻みに丸めて最頻値を採る。生の値は一致しない。
-                let rounded = (gap * 10.0).round() as i64;
+                let rounded = (gap / grain).round() as i64;
                 if pair[0].vertical {
                     column_gaps.push(rounded);
                 } else {
@@ -375,7 +388,7 @@ pub(super) fn measure(pages: &[&[Line]]) -> Metrics {
             }
         }
     }
-    let pitch = |gaps: &[i64]| mode(gaps).map(|value| value as f64 / 10.0).unwrap_or(0.0);
+    let pitch = |gaps: &[i64]| mode(gaps).map(|value| value as f64 * grain).unwrap_or(0.0);
     Metrics {
         pitch: pitch(&gaps),
         right,
@@ -565,7 +578,7 @@ mod tests {
             line("枠の三行目", 72.0, 20.0, 200.0),
             line("終わり。", 58.0, 20.0, 80.0),
         ];
-        let paragraphs = reflow(&page, &measure(&[&page]));
+        let paragraphs = reflow(&page, &measure(&[&page], 0.1));
         assert_eq!(
             paragraphs,
             [
@@ -580,7 +593,7 @@ mod tests {
             line("「いいえ」", 152.0, 20.0, 70.0),
             line("「そうですか」", 138.0, 20.0, 90.0),
         ];
-        assert_eq!(reflow(&talk, &measure(&[&talk])).len(), 3);
+        assert_eq!(reflow(&talk, &measure(&[&talk], 0.1)).len(), 3);
     }
 
     #[test]
