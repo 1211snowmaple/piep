@@ -316,7 +316,7 @@ describe("ServerSection", () => {
   it("サーバーのバックアップの様子を見て、今すぐ作るよう頼める", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
-      backup: { time: "04:00", running: false, lastAt: null, copies: 0, failed: true, after: null },
+      backup: { enabled: true, time: "04:00", keep: 7, weekly: 4, running: false, lastAt: null, copies: 0, failed: true, after: null },
     }));
     api.serverBackUpRemote.mockResolvedValue(undefined);
     renderSection();
@@ -328,7 +328,7 @@ describe("ServerSection", () => {
     await waitFor(() => expect(ask).toBeEnabled());
 
     api.serverRemoteStatus.mockResolvedValue(remote({
-      backup: { time: null, running: true, lastAt: new Date().toISOString(), copies: 3, failed: false, after: null },
+      backup: { enabled: false, time: "04:00", keep: 7, weekly: 4, running: true, lastAt: new Date().toISOString(), copies: 3, failed: false, after: null },
     }));
     fireEvent.click(ask);
     await waitFor(() => expect(api.serverBackUpRemote).toHaveBeenCalled());
@@ -353,7 +353,7 @@ describe("ServerSection", () => {
   ] as const)("バックアップ後のコマンドの結果 %o を出す", async (after, problem) => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
-      backup: { time: "04:00", running: false, lastAt: new Date().toISOString(), copies: 1, failed: false, after },
+      backup: { enabled: true, time: "04:00", keep: 7, weekly: 4, running: false, lastAt: new Date().toISOString(), copies: 1, failed: false, after },
     }));
     renderSection();
     const card = await screen.findByRole("region", { name: "サーバーのバックアップ" });

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { ActionIcon, Button, Group, Menu, Skeleton, Switch, Text, TextInput } from "@mantine/core";
+import { useEffect, useState } from "react";
+import { ActionIcon, Button, Group, Menu, Skeleton, Switch, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -7,7 +7,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { adminApi, type UpdateHistoryEntry } from "../api";
 import { isNewer, relativeTime, stamp, windowLabel } from "../format";
-import { Card, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { Card, PageHead, showFailure, TimeField, useReauth, useStatus } from "../shared";
 
 const RESULT_LABEL: Record<UpdateHistoryEntry["result"], string> = {
   applied: "更新しました",
@@ -18,32 +18,6 @@ const RESULT_LABEL: Record<UpdateHistoryEntry["result"], string> = {
 function downtime(seconds: number | null): string | null {
   if (seconds === null) return null;
   return seconds < 60 ? `${seconds} 秒` : `${Math.round(seconds / 60)} 分`;
-}
-
-/** 時刻の欄。時計は左に置き、欄のどこを押しても選べるようにする。 */
-function TimeField({ label, value, disabled, onChange, onCommit }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void; onCommit: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <TextInput
-      ref={input}
-      type="time"
-      label={label}
-      w={150}
-      className="adm-time"
-      leftSection={<Icons.pending size={IconSize.action} />}
-      disabled={disabled}
-      value={value}
-      onChange={(event) => onChange(event.currentTarget.value)}
-      onClick={() => {
-        try {
-          input.current?.showPicker();
-        } catch {
-          // 選ぶ窓を出せないブラウザでは、打って入れる。
-        }
-      }}
-      onBlur={onCommit}
-    />
-  );
 }
 
 function AutoCard() {
