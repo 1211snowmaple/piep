@@ -1,5 +1,6 @@
 import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
+import type { ServerBackup } from "@/lib/serverBackup";
 
 export interface ServerDevice {
   id: string;
@@ -76,21 +77,9 @@ export interface RemoteServerStatus {
   shipment?: { state: string; restarting?: boolean | null };
   updates?: RemoteServerUpdates;
   /** 棚を配っているサーバーにだけある。 */
-  backup?: RemoteServerBackup;
+  backup?: ServerBackup;
   /** 通知の送り先。設定が無ければ届かない。 */
   notify?: { host: string; failed: boolean }[];
-}
-
-/** サーバーが作る、配信中のライブラリのバックアップ。 */
-export interface RemoteServerBackup {
-  /** 毎日始める時刻（`04:00`）。毎日は作らない設定なら null。 */
-  time: string | null;
-  running: boolean;
-  lastAt: string | null;
-  copies: number;
-  failed: boolean;
-  /** バックアップ後のコマンドの様子。設定が無いか、まだ動かしていなければ null。 */
-  after: { state: "pending" } | { state: "exited"; code: number } | { state: "failed" } | null;
 }
 
 /** サーバーが行う、監視している作品の定期の確認と保存。 */

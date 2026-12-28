@@ -1,9 +1,10 @@
 //! 配信中の棚から、検証済みの自立した写しを日ごとに作る。設定の画面からも頼める。
 
 use super::super::durable::write_atomic;
+use super::super::update::set_value_kept;
 use super::super::watchdog::JobGuard;
 use super::notify::{Event, Notifier};
-use super::{ReaderShelfConfig, ServerPaths};
+use super::{edit_config, ReaderShelfConfig, ServerPaths};
 use crate::library::{Library, LibraryId};
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
@@ -27,6 +28,7 @@ const AFTER_LIMIT: Duration = Duration::from_secs(12 * 60 * 60);
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct BackupConfig {
+    enabled: bool,
     time: String,
     keep: usize,
     weekly: usize,
@@ -37,6 +39,7 @@ pub(super) struct BackupConfig {
 impl Default for BackupConfig {
     fn default() -> Self {
         Self {
+            enabled: true,
             time: "04:00".into(),
             keep: 7,
             weekly: 4,
@@ -45,10 +48,11 @@ impl Default for BackupConfig {
     }
 }
 
-/// 確かめた設定。`at` が無ければ、頼まれたときだけ作る。
+/// 確かめた設定。`enabled` でなければ、時刻は覚えたまま、頼まれたときだけ作る。
 #[derive(Debug, Clone)]
 pub(super) struct Plan {
-    at: Option<NaiveTime>,
+    enabled: bool,
+    at: NaiveTime,
     keep: Keep,
     after: Option<Vec<String>>,
 }
@@ -58,10 +62,25 @@ impl Plan {
         match config {
             Some(config) => config.plan(),
             // 毎日の設定が無くても、頼まれた写しが際限なく溜まらないようにする。
-            None => BackupConfig::default()
-                .plan()
-                .map(|plan| Self { at: None, ..plan }),
+            None => BackupConfig::default().plan().map(|plan| Self {
+                enabled: false,
+                ..plan
+            }),
         }
+    }
+
+    fn settings(&self) -> BackupSettings {
+        BackupSettings {
+            enabled: self.enabled,
+            time: self.at.format("%H:%M").to_string(),
+            keep: self.keep.daily,
+            weekly: self.keep.weekly,
+        }
+    }
+
+    /// 毎日始める時刻。切っていれば無い。
+    fn daily(&self) -> Option<NaiveTime> {
+        self.enabled.then_some(self.at)
     }
 }
 
@@ -97,10 +116,39 @@ impl BackupConfig {
         let at = NaiveTime::parse_from_str(&self.time, "%H:%M")
             .map_err(|_| "server.toml の backup.time は時:分で指定してください")?;
         Ok(Plan {
-            at: Some(at),
+            enabled: self.enabled,
+            at,
             keep,
             after: self.after.clone(),
         })
+    }
+}
+
+/// 画面から変えられる設定。`after` は任意のプログラムを動かせるので、ここには入れない。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BackupSettings {
+    pub enabled: bool,
+    /// 毎日始める時刻（`04:00`）。
+    pub time: String,
+    /// 日ごとに残す数。
+    pub keep: usize,
+    /// それより古い分から、週ごとに残す数。
+    pub weekly: usize,
+}
+
+impl BackupSettings {
+    /// 今の設定に重ねる。値が範囲の外なら `None`。
+    fn onto(&self, plan: &Plan) -> Option<Plan> {
+        BackupConfig {
+            enabled: self.enabled,
+            time: self.time.clone(),
+            keep: self.keep,
+            weekly: self.weekly,
+            after: plan.after.clone(),
+        }
+        .plan()
+        .ok()
     }
 }
 
@@ -209,8 +257,8 @@ fn requested(paths: &ServerPaths) -> Option<Uuid> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BackupStatus {
-    /// 毎日始める時刻（`04:00`）。設定が無ければ無い。
-    time: Option<String>,
+    #[serde(flatten)]
+    settings: BackupSettings,
     running: bool,
     /// いちばん新しい写しを作り始めた時刻。
     last_at: Option<DateTime<Local>>,
@@ -235,7 +283,7 @@ struct Progress {
 pub(crate) struct Backups {
     library: Arc<Library>,
     paths: ServerPaths,
-    plan: Plan,
+    plan: Mutex<Plan>,
     notifier: Arc<Notifier>,
     asked: Notify,
     progress: Mutex<Progress>,
@@ -252,7 +300,7 @@ impl Backups {
         Self {
             library,
             paths,
-            plan,
+            plan: Mutex::new(plan),
             notifier,
             asked: Notify::new(),
             progress: Mutex::new(Progress {
@@ -268,6 +316,28 @@ impl Backups {
             .unwrap_or_else(|error| error.into_inner())
     }
 
+    fn plan(&self) -> Plan {
+        self.plan
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 設定を変える。`server.toml` に書き戻し、再起動せずに効かせる。値が範囲の外なら `false`。
+    pub(crate) fn set_settings(&self, next: &BackupSettings) -> Result<bool, String> {
+        // 保存と反映を同じ順にする。変更が重なっても、ファイルと動いている側に同じ値が残る。
+        let mut plan = self.plan.lock().unwrap_or_else(|error| error.into_inner());
+        let Some(changed) = next.onto(&plan) else {
+            return Ok(false);
+        };
+        edit_config(&self.paths, |path| {
+            let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+            write_atomic(path, settings_text(&text, &changed)?.as_bytes())
+        })?;
+        *plan = changed;
+        Ok(true)
+    }
+
     /// 今すぐ一つ作るよう頼む。作っている最中なら、それで足りるので重ねない。
     pub(crate) fn ask(&self) {
         let mut progress = self.progress();
@@ -278,10 +348,11 @@ impl Backups {
     }
 
     pub(crate) fn status(&self) -> BackupStatus {
+        let plan = self.plan();
         let progress = self.progress();
         let attempt = progress.attempt.as_ref();
         BackupStatus {
-            time: self.plan.at.map(|at| at.format("%H:%M").to_string()),
+            settings: plan.settings(),
             running: progress.running,
             last_at: progress
                 .last
@@ -314,7 +385,7 @@ impl Backups {
         let attempt = make(
             &self.paths,
             &self.library,
-            &self.plan,
+            &self.plan(),
             at,
             canceled,
             |attempt| {
@@ -353,10 +424,10 @@ impl Backups {
             .map(|parent| parent.join(attempt.at.format(NAME_FORMAT).to_string()))
             .ok()
             .filter(|path| Library::backup_identity(path).is_ok_and(|id| id == attempt.library));
-        attempt.after = match (&self.plan.after, snapshot) {
+        attempt.after = match (self.plan().after, snapshot) {
             (Some(command), Some(snapshot)) => {
                 self.progress().running = true;
-                match run_after(command, &snapshot, attempt.library, AFTER_LIMIT, canceled) {
+                match run_after(&command, &snapshot, attempt.library, AFTER_LIMIT, canceled) {
                     Some(result) => Some(result),
                     None => return,
                 }
@@ -372,6 +443,29 @@ impl Backups {
         progress.attempt = Some(attempt);
         progress.running = false;
     }
+}
+
+/// `[backup]` の節だけを書き換える。注釈と `after` は残す。
+fn settings_text(text: &str, plan: &Plan) -> Result<String, String> {
+    let mut document: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| error.to_string())?;
+    let table = document
+        .entry("backup")
+        .or_insert(toml_edit::Item::Table(toml_edit::Table::new()))
+        .as_table_like_mut()
+        .ok_or("バックアップの設定が不正です")?;
+    let settings = plan.settings();
+    // 入れているときは書かない。この項目を知らない前の版へ戻しても、設定を読める。
+    if settings.enabled {
+        table.remove("enabled");
+    } else {
+        set_value_kept(table, "enabled", false.into());
+    }
+    set_value_kept(table, "time", settings.time.into());
+    set_value_kept(table, "keep", (settings.keep as i64).into());
+    set_value_kept(table, "weekly", (settings.weekly as i64).into());
+    Ok(document.to_string())
 }
 
 fn log_attempt(attempt: &Attempt) {
@@ -751,7 +845,7 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
         };
         let now = Local::now().naive_local();
         let waiting = retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry);
-        if !asked && (waiting || !due(now, backups.plan.at, last)) {
+        if !asked && (waiting || !due(now, backups.plan().daily(), last)) {
             continue;
         }
         backups.progress().running = true;
@@ -814,7 +908,8 @@ mod tests {
 
     fn plan(at: Option<NaiveTime>, after: Option<&[&str]>) -> Plan {
         Plan {
-            at,
+            enabled: at.is_some(),
+            at: at.unwrap_or_default(),
             keep: WEEK,
             after: after.map(|words| words.iter().map(|word| (*word).into()).collect()),
         }
@@ -846,7 +941,8 @@ mod tests {
             plan(Some(NaiveTime::MIN), None),
             silent(),
         ));
-        assert_eq!(backups.status().time.as_deref(), Some("00:00"));
+        let settings = backups.status().settings;
+        assert_eq!((settings.enabled, settings.time.as_str()), (true, "00:00"));
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(run(Arc::clone(&backups), stopped));
         copies(&backups, 1).await;
@@ -882,7 +978,7 @@ mod tests {
         let (stop, stopped) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(run(Arc::clone(&backups), stopped));
         copies(&backups, 1).await;
-        assert_eq!(backups.status().time, None);
+        assert!(!backups.status().settings.enabled);
         stop.send(()).unwrap();
         task.await.unwrap();
     }
@@ -929,6 +1025,59 @@ mod tests {
             removed,
             [at(24, 4), at(18, 4), at(6, 4)].map(|at| PathBuf::from(at.to_string()))
         );
+    }
+
+    #[test]
+    fn settings_changed_on_the_screen_take_effect_and_keep_the_command() {
+        let root = tempfile::tempdir().unwrap();
+        let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
+        let paths = paths(root.path());
+        fs::write(
+            paths.config(),
+            "[backup]\ntime = \"04:00\"  # 夜のうちに\nafter = [\"send.exe\"]\n\n[updates]\nenabled = false\n",
+        )
+        .unwrap();
+        let written = || fs::read_to_string(paths.config()).unwrap();
+        let read = || {
+            let document: toml::Table = toml::from_str(&written()).unwrap();
+            let config: BackupConfig = document["backup"].clone().try_into().unwrap();
+            config.plan().unwrap()
+        };
+        let backups = Backups::new(library, paths.clone(), read(), silent());
+        let change = |enabled, time: &str, keep, weekly| BackupSettings {
+            enabled,
+            time: time.into(),
+            keep,
+            weekly,
+        };
+
+        let off = change(false, "05:30", 3, 2);
+        assert!(backups.set_settings(&off).unwrap());
+        assert_eq!(backups.status().settings, off);
+        assert_eq!(backups.plan().daily(), None);
+        assert_eq!(read().settings(), off);
+        assert_eq!(read().after.unwrap(), ["send.exe"]);
+        assert!(written().contains("# 夜のうちに") && written().contains("[updates]"));
+
+        let on = change(true, "05:30", 3, 2);
+        assert!(backups.set_settings(&on).unwrap());
+        assert_eq!(read().settings(), on);
+        // 前の版は `enabled` を知らない。
+        let document: toml::Table = toml::from_str(&written()).unwrap();
+        assert!(!document["backup"]
+            .as_table()
+            .unwrap()
+            .contains_key("enabled"));
+
+        let before = written();
+        for wrong in [
+            change(true, "25:00", 3, 2),
+            change(true, "05:30", 0, 2),
+            change(true, "05:30", 3, 53),
+        ] {
+            assert!(!backups.set_settings(&wrong).unwrap());
+        }
+        assert_eq!((written(), backups.status().settings), (before, on));
     }
 
     #[test]

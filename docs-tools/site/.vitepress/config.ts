@@ -60,7 +60,6 @@ const sidebar = [
     items: [
       { text: "まとまりの発見", link: "/plan/collection-discovery" },
       { text: "サーバーの続き", link: "/plan/server-mode" },
-      { text: "サーバーの管理画面の続き", link: "/plan/server-admin" },
     ],
   },
 ];

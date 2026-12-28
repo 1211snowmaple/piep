@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { noticeBridge, useNoticeStatus } from "./notices";
 
 export interface AppUpdateInfo {
   current: string;
@@ -44,6 +45,8 @@ export function useAppUpdate(): [AppUpdateInfo | null, (info: AppUpdateInfo) => 
     })();
     return () => { alive = false; };
   }, []);
+  const seen = info?.available ? info.latest : null;
+  useEffect(() => { if (seen) noticeBridge()?.seenUpdate(seen); }, [seen]);
   return [info, setInfo];
 }
 
@@ -59,7 +62,32 @@ type Stage =
   | { kind: "installing" }
   | { kind: "problem"; message: string };
 
-export function AppUpdateSettings({ info, onInfo }: { info: AppUpdateInfo | null; onInfo: (info: AppUpdateInfo) => void }) {
+/** アプリを閉じていても、新しい版を知らせるかを選ぶ。 */
+export function AppUpdateNoticeChoice() {
+  const [status, refresh] = useNoticeStatus();
+  const [asked, setAsked] = useState(false);
+  const bridge = noticeBridge();
+  if (!bridge || !status) return null;
+  const { updates, allowed } = status;
+  const turn = (on: boolean) => {
+    if (on === updates) return;
+    setAsked(on);
+    if (on) bridge.turnOnUpdates(); else bridge.turnOffUpdates();
+    refresh();
+  };
+  const blocked = !allowed && (updates || asked);
+  return <>
+    <div className="setting-choice"><span>新しい版の通知</span><div role="group" aria-label="新しい版の通知">
+      <button type="button" className={updates ? "selected" : ""} aria-pressed={updates} onClick={() => turn(true)}>受け取る</button>
+      <button type="button" className={updates ? "" : "selected"} aria-pressed={!updates} onClick={() => turn(false)}>受け取らない</button>
+    </div></div>
+    <p className="settings-help">{blocked ? "受け取るには、端末の設定でこのアプリの通知を許可してください。" : "1 日 1 回、アプリを閉じていても確かめます。"}</p>
+  </>;
+}
+
+/** `opened` は、更新の知らせを押して開いた回数。 */
+export function AppUpdateSettings({ info, onInfo, opened }: { info: AppUpdateInfo | null; onInfo: (info: AppUpdateInfo) => void; opened: number }) {
+  const card = useRef<HTMLElement>(null);
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
   const [checked, setChecked] = useState(false);
   const busy = stage.kind === "checking" || stage.kind === "downloading";
@@ -95,6 +123,15 @@ export function AppUpdateSettings({ info, onInfo }: { info: AppUpdateInfo | null
     }
   }, []);
 
+  // 覚えている結果は一日前のことがある。知らせを押したら確かめ直し、知らせた版をそのまま見せる。
+  const shown = useRef(0);
+  useEffect(() => {
+    if (opened === shown.current) return;
+    shown.current = opened;
+    card.current?.scrollIntoView({ block: "center" });
+    void check();
+  }, [opened, check]);
+
   if (!isTauri()) return null;
   const available = info?.available === true;
   const summary = available
@@ -102,7 +139,7 @@ export function AppUpdateSettings({ info, onInfo }: { info: AppUpdateInfo | null
     : info
       ? `今の版は ${info.current} です。${checked ? "最新の版です。" : ""}`
       : "新しい版があるか確かめます。";
-  return <section className="settings-card app-update-settings">
+  return <section className="settings-card app-update-settings" ref={card}>
     <div className="setting-title"><div><h2>アプリの更新</h2><p>{summary}</p></div></div>
     {stage.kind === "downloading" && <p className="settings-help" role="status">取ってきています… {stage.percent}%</p>}
     {stage.kind === "needsPermission" && <p className="settings-help" role="status">開いた画面で piep からのインストールを許可してから、もう一度押してください。</p>}
@@ -113,6 +150,7 @@ export function AppUpdateSettings({ info, onInfo }: { info: AppUpdateInfo | null
         ? <button className="primary-button" disabled={busy} onClick={() => void install()}>{stage.kind === "downloading" ? "取ってきています…" : "更新する"}</button>
         : <button className="secondary-button" disabled={busy} onClick={() => void check()}>{stage.kind === "checking" ? "確かめています…" : "更新を確かめる"}</button>}
     </div>
+    <AppUpdateNoticeChoice />
   </section>;
 }
 

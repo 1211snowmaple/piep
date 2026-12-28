@@ -10,7 +10,7 @@ mod notify;
 pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
-pub(crate) use backup::{BackupStatus, Backups};
+pub(crate) use backup::{BackupSettings, BackupStatus, Backups};
 pub(crate) use notify::{tell_from_watchdog, Event, Notifier, NotifyStatus};
 pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
 
@@ -529,6 +529,7 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # window = "03:00-06:00"     # 自動で更新する時間帯
 
 # [backup]                   # この節を書くと、配信中の棚を毎日バックアップする
+# enabled = true             # false なら時刻を残したまま止める
 # time = "04:00"             # この機械の時刻
 # keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
 # weekly = 4                 # それより古い分から、週ごとに一つ残す数（0〜52）

@@ -38,9 +38,14 @@ class MainActivity : TauriActivity() {
   // 押された知らせの行き先。画面が一度だけ受け取る。
   private val openedNotice = AtomicReference<String?>(null)
   private val notices by lazy { Notices(this) }
+  private val appUpdates by lazy { AppUpdates(this) }
   private val onNotices: () -> Unit = ::noticesChanged
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     if (granted) notices.turnOn() else noticesChanged()
+  }
+  private val askUpdateNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    if (granted) appUpdates.turnOn()
+    noticesChanged()
   }
 
   private val askLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission(), ::localNetworkAnswered)
@@ -68,16 +73,18 @@ class MainActivity : TauriActivity() {
     super.onStart()
     // 端末の設定で許可して戻ってきた。
     notices.retryAllowed()
+    appUpdates.clearApplied()
   }
 
   override fun onStop() {
     super.onStop()
     // 登録し直した後や OS が予約を消した後でも、離れるときに揃える。
     notices.schedule()
+    appUpdates.schedule()
   }
 
   private fun noticesChanged() {
-    runOnUiThread { readerWebView?.evaluateJavascript("window.piepAndroidNoticesChanged?.()", null) }
+    runOnUiThread { readerWebView?.evaluateJavascript("window.dispatchEvent(new Event('piep-notices'))", null) }
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -104,10 +111,21 @@ class MainActivity : TauriActivity() {
     return true
   }
 
+  /** 通知の許可が要るのは Android 13 から。 */
+  private fun asksForNotifications() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
   private fun turnOnNotices() {
-    val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-      ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    if (asks) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else notices.turnOn()
+    if (asksForNotifications()) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) else notices.turnOn()
+  }
+
+  private fun turnOnUpdateNotices() {
+    if (asksForNotifications()) {
+      askUpdateNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+    } else {
+      appUpdates.turnOn()
+      noticesChanged()
+    }
   }
 
   /** 許可の画面は、二度断られた後は出ずに、断られたことだけが返る。 */
@@ -148,7 +166,7 @@ class MainActivity : TauriActivity() {
     }, "piepAndroidShare")
     webView.addJavascriptInterface(object {
       @JavascriptInterface
-      fun status(): String = notices.status()
+      fun status(): String = notices.status().put("updates", appUpdates.enabled).toString()
       @JavascriptInterface
       fun turnOn() = runOnUiThread { turnOnNotices() }
       @JavascriptInterface
@@ -159,6 +177,12 @@ class MainActivity : TauriActivity() {
       fun seen(topic: String, at: Double) = notices.seen(topic, at.toLong())
       @JavascriptInterface
       fun openSettings() = runOnUiThread { startActivity(notices.settingsIntent()) }
+      @JavascriptInterface
+      fun turnOnUpdates() = runOnUiThread { turnOnUpdateNotices() }
+      @JavascriptInterface
+      fun turnOffUpdates() = appUpdates.turnOff()
+      @JavascriptInterface
+      fun seenUpdate(version: String) = appUpdates.seen(version)
       @JavascriptInterface
       fun takeOpened(): String? = openedNotice.getAndSet(null)
     }, "piepAndroidNotices")

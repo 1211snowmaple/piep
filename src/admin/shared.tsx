@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Group, Modal, PasswordInput, Stack, Text, Title } from "@mantine/core";
+import { Button, Group, Modal, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
+import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type AdminStatus } from "./api";
 import { notifyIfExpired } from "./queryClient";
 
@@ -45,6 +46,32 @@ export function Facts({ items }: { items: Array<[string, ReactNode]> }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+/** 時刻の欄。時計は左に置き、欄のどこを押しても選べるようにする。 */
+export function TimeField({ label, value, disabled, onChange, onCommit }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void; onCommit?: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <TextInput
+      ref={input}
+      type="time"
+      label={label}
+      w={150}
+      className="adm-time"
+      leftSection={<Icons.pending size={IconSize.action} />}
+      disabled={disabled}
+      value={value}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onClick={() => {
+        try {
+          input.current?.showPicker();
+        } catch {
+          // 選ぶ窓を出せないブラウザでは、打って入れる。
+        }
+      }}
+      onBlur={onCommit}
+    />
   );
 }
 
