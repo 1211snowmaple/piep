@@ -272,6 +272,7 @@ fn fold(tx: &Connection, candidate: &Candidate, now: i64) -> Result<()> {
         "DELETE FROM reader_bindings WHERE snapshot_id=?1",
         "DELETE FROM reader_binding_sets WHERE snapshot_id=?1",
         "DELETE FROM snapshot_files WHERE snapshot_id=?1",
+        "DELETE FROM attachment_text_stats WHERE snapshot_id=?1",
         "DELETE FROM snapshot_media WHERE snapshot_id=?1",
         "DELETE FROM snapshot_people WHERE snapshot_id=?1",
         "DELETE FROM snapshot_series WHERE snapshot_id=?1",

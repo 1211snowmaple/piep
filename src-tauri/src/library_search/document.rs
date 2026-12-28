@@ -324,6 +324,58 @@ impl Library {
         Ok(())
     }
 
+    /// 添付から取り出した本文の文字数を、まだ数えていない保存版だけ数えて一覧に足す。
+    ///
+    /// 保存の中では数えない。取り出しが遅いか失敗しても、保存は終わらせるため。
+    pub(super) fn count_attachment_text(&self) -> Result<()> {
+        let uncounted: Vec<(LibraryId, LibraryId)> = self
+            .reader()?
+            .prepare(
+                "SELECT s.entity_id,s.id FROM revision_snapshots s
+                 LEFT JOIN attachment_text_stats a ON a.snapshot_id=s.id
+                 WHERE s.published=1 AND a.recipe IS NOT ?1
+                   AND s.id IN (SELECT snapshot_id FROM snapshot_files WHERE role='attachment'
+                     AND (lower(original_name) LIKE '%.pdf' OR lower(original_name) LIKE '%.txt'))
+                   AND EXISTS(SELECT 1 FROM external_identities e
+                     WHERE e.entity_id=s.entity_id AND e.kind='work' AND e.provider='fanbox')",
+            )?
+            .query_map([crate::attachment::RECIPE], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })?
+            .map(|row| {
+                let (work, snapshot) = row?;
+                Ok((id(&work)?, id(&snapshot)?))
+            })
+            .collect::<Result<_>>()?;
+        for (work, snapshot) in uncounted {
+            let length = {
+                let conn = self.reader()?;
+                match self.source_body_from_conn(&conn, work, snapshot)? {
+                    Some(SourceBody::FanboxBody(body)) => {
+                        let mut post = json!({ "body": body });
+                        self.insert_attachment_bodies(&conn, snapshot, "fanbox", &mut post)?;
+                        crate::attachment::attached_text_length(&post)
+                    }
+                    _ => 0,
+                }
+            };
+            let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
+            let tx = conn.transaction()?;
+            tx.execute(
+                "INSERT INTO attachment_text_stats(snapshot_id,recipe,text_length) VALUES(?1,?2,?3)
+                 ON CONFLICT(snapshot_id) DO UPDATE SET recipe=excluded.recipe,text_length=excluded.text_length",
+                params![
+                    snapshot.as_bytes().as_slice(),
+                    crate::attachment::RECIPE,
+                    length
+                ],
+            )?;
+            self.refresh_work_list(&tx, work)?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
     /// 本文として取り込める添付（PDF・テキスト）を一時のフォルダーへ書き出す。
     /// 取り出しはファイルの場所を受け取るので、実体を一時的に戻して渡す。
     fn attachment_text_files(&self, conn: &Connection, snapshot: LibraryId) -> Result<TextFiles> {

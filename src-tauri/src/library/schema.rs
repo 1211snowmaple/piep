@@ -2,10 +2,14 @@ use super::{Error, Fingerprint, LibraryId, Result};
 use rusqlite::Connection;
 
 const APPLICATION_ID: i64 = 0x504C5632;
-pub(crate) const VERSION: i64 = 35;
+pub(crate) const VERSION: i64 = 36;
 const BASELINE_VERSION: i64 = 34;
 const BASELINE: &str = include_str!("schema.sql");
-const MIGRATIONS: &[&str] = &[BASELINE, include_str!("migration_035_drop_job_history.sql")];
+const MIGRATIONS: &[&str] = &[
+    BASELINE,
+    include_str!("migration_035_drop_job_history.sql"),
+    include_str!("migration_036_attachment_text.sql"),
+];
 
 // 旧 SQL 1〜34 の SHA-256（CRLF を LF にそろえて計算）。34 番の棚を移すときだけ照合する。
 const HISTORICAL_CHECKSUMS: [&str; BASELINE_VERSION as usize] = [
@@ -185,7 +189,7 @@ mod tests {
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
                 .unwrap(),
-            35
+            VERSION
         );
         open(&conn, id).unwrap();
         assert_eq!(
@@ -193,6 +197,7 @@ mod tests {
             [
                 (34, migration_checksum(BASELINE).0.to_vec()),
                 (35, migration_checksum(MIGRATIONS[1]).0.to_vec()),
+                (36, migration_checksum(MIGRATIONS[2]).0.to_vec()),
             ]
         );
     }
@@ -236,6 +241,7 @@ mod tests {
             [
                 (34, migration_checksum(BASELINE).0.to_vec()),
                 (35, migration_checksum(MIGRATIONS[1]).0.to_vec()),
+                (36, migration_checksum(MIGRATIONS[2]).0.to_vec()),
             ]
         );
         let count = |sql| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
@@ -348,7 +354,7 @@ mod tests {
                 .unwrap(),
             42
         );
-        assert_eq!(migration_records(&conn).unwrap().len(), 2);
+        assert_eq!(migration_records(&conn).unwrap().len(), MIGRATIONS.len());
         open(&conn, id).unwrap();
     }
 

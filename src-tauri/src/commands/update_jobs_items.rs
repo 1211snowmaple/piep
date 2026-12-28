@@ -504,7 +504,7 @@ pub(super) async fn process_work(
     .await?;
     Ok(describe_work_save(
         &saved,
-        (&card.title, card.text_length as i64),
+        (&card.title, card.source_text_length()),
     ))
 }
 

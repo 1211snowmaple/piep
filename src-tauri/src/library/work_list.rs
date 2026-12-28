@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 一覧の行の作り方の版。変えたら、書き込みで開いたときに全行を作り直す。
-pub(super) const RECIPE: i64 = 5;
+pub(super) const RECIPE: i64 = 6;
 const PAGE_LIMIT: usize = 500;
 /// ページ番号で読み飛ばせる件数。
 const OFFSET_LIMIT: usize = 100_000;
@@ -19,6 +19,7 @@ const OFFSET_LIMIT: usize = 100_000;
 /// 容量は保存した原本・画像・添付で、同じ中身は一度だけ数える。原本から取り出した本文は数えない。
 /// 改稿（revised）は作者の改稿を保存したか。移行で入った「修復」の版から分けた版だけなら数えない。
 /// 画像の数は画像と image/ の添付、添付の数はそれ以外の添付。
+/// 文字数は投稿の本文に、添付から取り出した本文を足したもの。足した分は別の列にも持つ。
 const ROW_SQL: &str = "SELECT c.entity_id,c.snapshot_id,?3,
  coalesce((SELECT provider FROM external_identities INDEXED BY external_identity_entity WHERE entity_id=c.entity_id AND kind='work' ORDER BY provider,external_key LIMIT 1),''),
  coalesce((SELECT external_key FROM external_identities INDEXED BY external_identity_entity WHERE entity_id=c.entity_id AND kind='work' ORDER BY provider,external_key LIMIT 1),''),
@@ -30,7 +31,8 @@ const ROW_SQL: &str = "SELECT c.entity_id,c.snapshot_id,?3,
  (SELECT max(v) FROM (SELECT st.source_updated_at AS v FROM source_entity_state st WHERE st.entity_id=c.entity_id
    UNION ALL SELECT CASE json_type(s.metadata_json,'$.update_date') WHEN 'integer' THEN json_extract(s.metadata_json,'$.update_date') END)),
  coalesce((SELECT t.text_length FROM body_text_stats t WHERE t.file_id=s.body_file_id),
-   CASE json_type(s.metadata_json,'$.text_length') WHEN 'integer' THEN max(json_extract(s.metadata_json,'$.text_length'),0) END,0),
+   CASE json_type(s.metadata_json,'$.text_length') WHEN 'integer' THEN max(json_extract(s.metadata_json,'$.text_length'),0) END,0)
+   +coalesce(a.text_length,0),
  (SELECT coalesce(sum(f.original_size),0) FROM content_files f JOIN (
    SELECT file_id FROM snapshot_files WHERE snapshot_id=c.snapshot_id
    UNION SELECT mr.file_id FROM snapshot_media m JOIN media_renditions mr ON mr.id=m.rendition_id WHERE m.snapshot_id=c.snapshot_id
@@ -47,15 +49,17 @@ const ROW_SQL: &str = "SELECT c.entity_id,c.snapshot_id,?3,
  (SELECT count(*) FROM snapshot_media WHERE snapshot_id=c.snapshot_id)
    +(SELECT count(*) FROM snapshot_files WHERE snapshot_id=c.snapshot_id AND role<>'raw' AND mime_type LIKE 'image/%'),
  (SELECT count(*) FROM snapshot_files WHERE snapshot_id=c.snapshot_id AND role<>'raw' AND coalesce(mime_type,'') NOT LIKE 'image/%'),
+ coalesce(a.text_length,0),
  ?5
 FROM entity_current c
 JOIN library_items li ON li.work_id=c.entity_id
 JOIN works w ON w.id=c.entity_id
 JOIN revision_snapshots s ON s.id=c.snapshot_id
-JOIN source_revisions r ON r.id=s.revision_id";
-const COLUMNS: &str = "work_id,snapshot_id,edit_id,provider,external_key,content_type,title,author_name,saved_at,published_at,updated_at,text_length,logical_size,media_count,version_number,favorite,watching,has_cover,in_series,revised,image_count,file_count,recipe";
+JOIN source_revisions r ON r.id=s.revision_id
+LEFT JOIN attachment_text_stats a ON a.snapshot_id=c.snapshot_id";
+const COLUMNS: &str = "work_id,snapshot_id,edit_id,provider,external_key,content_type,title,author_name,saved_at,published_at,updated_at,text_length,logical_size,media_count,version_number,favorite,watching,has_cover,in_series,revised,image_count,file_count,attached_length,recipe";
 /// ページの問い合わせで、`COLUMNS` の後ろに付ける並べ替えの鍵の列の位置。
-const VALUE_COLUMN: usize = 23;
+const VALUE_COLUMN: usize = 24;
 
 /// 並べ替えの鍵。同じ値の中は作品の登録順で並べる。
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -317,7 +321,11 @@ pub struct WorkCard {
     pub saved_at: i64,
     pub published_at: Option<i64>,
     pub updated_at: Option<i64>,
+    /// 添付から取り出した本文を含む、読める文字数。
     pub text_length: u64,
+    /// `text_length` のうち、添付から取り出した分。取得元の値と比べるときは除く。
+    #[serde(skip)]
+    pub attached_length: u64,
     pub logical_size: u64,
     pub media_count: u64,
     pub version_number: u64,
@@ -551,7 +559,7 @@ type Row = (
     i64,
     Option<i64>,
     Option<i64>,
-    [i64; 6],
+    [i64; 7],
     [bool; 3],
 );
 
@@ -576,6 +584,7 @@ fn read_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
             r.get(14)?,
             r.get(20)?,
             r.get(21)?,
+            r.get(22)?,
         ],
         // 表紙とシリーズの有無（17・18）は絞り込みのための列で、カードは表紙とシリーズの値を持つ。
         [r.get(15)?, r.get(16)?, r.get(19)?],
@@ -611,6 +620,7 @@ fn card(row: Row) -> Result<WorkCard> {
         published_at,
         updated_at,
         text_length: size(numbers[0])?,
+        attached_length: size(numbers[6])?,
         logical_size: size(numbers[1])?,
         media_count: size(numbers[2])?,
         version_number: size(numbers[3])?,
@@ -1006,6 +1016,13 @@ impl PageSql {
     }
 }
 
+impl WorkCard {
+    /// 取得元が返した本文の文字数。添付から取り出した分は piep が作った量なので、改稿の比較には入れない。
+    pub fn source_text_length(&self) -> i64 {
+        self.text_length.saturating_sub(self.attached_length) as i64
+    }
+}
+
 impl Library {
     /// 保存履歴には現在版でなく、その取得で確定した版の題・字数・版番号を使う。
     pub fn work_snapshot_summary(
@@ -1031,7 +1048,7 @@ impl Library {
     }
 
     /// 一作品の一覧の行を作り直す。保存・編集・お気に入りなど、行の値を変える書き込みの中で呼ぶ。
-    pub(super) fn refresh_work_list(&self, tx: &Connection, work: LibraryId) -> Result<()> {
+    pub(crate) fn refresh_work_list(&self, tx: &Connection, work: LibraryId) -> Result<()> {
         let edit: Option<(Vec<u8>, Vec<u8>)> = tx
             .query_row(
                 "SELECT d.active_id,r.content_file_id FROM edit_documents d JOIN edit_revisions r ON r.id=d.active_id WHERE d.work_id=?1 AND d.user_id=?2",

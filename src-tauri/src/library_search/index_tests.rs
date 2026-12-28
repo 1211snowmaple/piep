@@ -1,7 +1,8 @@
 use super::super::TextSearch;
 use super::*;
 use crate::library::{
-    Capture, EntityKind, TagProvenance, TagUpdate, UserTag, WorkListQuery, WorkSort,
+    Capture, CapturedAttachment, EntityKind, SourceBody, TagProvenance, TagUpdate, UserTag,
+    WorkListQuery, WorkSort,
 };
 use piep_mobile_api::MobileWorkSort;
 use serde_json::json;
@@ -435,4 +436,74 @@ fn small_syncs_let_merges_finish_instead_of_piling_up_segments() {
     );
     // 統合しても文書は欠けない。
     assert_eq!(found(&library, "続き").len(), SAVES);
+}
+
+#[test]
+fn the_list_counts_the_text_of_attachments_without_changing_the_source_length() {
+    let temp =
+        Temp(std::env::temp_dir().join(format!("piep-search-attached-{}", LibraryId::now_v7())));
+    let library = Library::create(&temp.0).unwrap();
+    let mut post = capture("1", "添付の話", "", 1_000);
+    post.provider = "fanbox".into();
+    post.body = Some(SourceBody::FanboxBody(json!({
+        "text": "挨拶",
+        "files": [{"id": "f1", "name": "本文", "extension": "txt"}],
+    })));
+    post.attachments = vec![CapturedAttachment {
+        slot: "f1".into(),
+        original_name: "本文_f1.txt".into(),
+        mime_type: Some("text/plain".into()),
+        bytes: "一行目。\n二行目。".as_bytes().to_vec().into(),
+    }];
+    let long = library.capture(post).unwrap().entity_id;
+    let short = library.capture(capture("2", "短い話", "五文字です", 2_000));
+    let short = short.unwrap().entity_id;
+    let before = library.work_card(long).unwrap();
+    assert_eq!(before.attached_length, 0);
+
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    let card = library.work_card(long).unwrap();
+    assert_eq!(card.attached_length, 8);
+    assert_eq!(card.text_length, before.text_length + 8);
+    assert_eq!(card.source_text_length(), before.source_text_length());
+    assert_eq!(library.work_card(short).unwrap().attached_length, 0);
+    library
+        .verify_work_list(&library.reader().unwrap())
+        .unwrap();
+
+    // 絞り込みと並べ替えも、足した後の数で引く。
+    let list = |query: WorkListQuery| -> Vec<LibraryId> {
+        let page = library.list_works(&query).unwrap();
+        page.items.into_iter().map(|card| card.id).collect()
+    };
+    let mut long_only = WorkListQuery::default();
+    long_only.filter.text_length.min = Some(8);
+    assert_eq!(list(long_only), [long]);
+    let by_length = WorkListQuery {
+        sort: WorkSort::Field(MobileWorkSort::Length),
+        ..Default::default()
+    };
+    assert_eq!(list(by_length), [long, short]);
+
+    // 取り出しの版が古い記録だけを数え直す。
+    let conn = library.conn.lock().unwrap();
+    conn.execute("UPDATE attachment_text_stats SET text_length=1", [])
+        .unwrap();
+    drop(conn);
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(library.work_card(long).unwrap().attached_length, 8);
+    let conn = library.conn.lock().unwrap();
+    conn.execute("UPDATE attachment_text_stats SET recipe=recipe+1", [])
+        .unwrap();
+    drop(conn);
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    let conn = library.reader().unwrap();
+    let counted: (i64, i64) = conn
+        .query_row(
+            "SELECT recipe,text_length FROM attachment_text_stats",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(counted, (crate::attachment::RECIPE, 8));
 }

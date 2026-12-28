@@ -3799,7 +3799,10 @@ async fn process_candidate_item(
             item.title
         )));
     }
-    let previous = card.map(|card| (card.title, card.text_length as i64));
+    let previous = card.map(|card| {
+        let length = card.source_text_length();
+        (card.title, length)
+    });
     save_candidate(state, item, credentials, &payload, previous).await
 }
 
