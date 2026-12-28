@@ -8,6 +8,9 @@ interface NoticeBridge {
   soon: () => void;
   seen: (topic: string, at: number) => void;
   openSettings: () => void;
+  turnOnUpdates: () => void;
+  turnOffUpdates: () => void;
+  seenUpdate: (version: string) => void;
   takeOpened: () => string | null;
 }
 
@@ -19,17 +22,18 @@ export interface NoticeStatus {
   checkedAt: number;
   /** 最後の確認ができなかった理由。 */
   issue: string | null;
+  /** アプリの新しい版を知らせるか。サーバーの知らせとは別に選ぶ。 */
+  updates: boolean;
 }
 
 /** 押された知らせの行き先。知らない画面は本棚にする。 */
 export type NoticeTarget =
   | { page: "work"; source: string; sourceId: string }
-  | { page: "library" | "saves" | "updates" };
+  | { page: "library" | "saves" | "updates" | "appUpdate" };
 
 declare global {
   interface Window {
     piepAndroidNotices?: NoticeBridge;
-    piepAndroidNoticesChanged?: () => void;
     piepAndroidNoticeOpened?: () => void;
   }
 }
@@ -45,11 +49,11 @@ export function useNoticeStatus(): [NoticeStatus | null, () => void] {
   const [status, setStatus] = useState(readStatus);
   const refresh = useCallback(() => setStatus(readStatus()), []);
   useEffect(() => {
-    window.piepAndroidNoticesChanged = refresh;
+    window.addEventListener("piep-notices", refresh);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("focus", refresh);
     return () => {
-      delete window.piepAndroidNoticesChanged;
+      window.removeEventListener("piep-notices", refresh);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("focus", refresh);
     };
@@ -74,7 +78,7 @@ export function takeOpenedNotice(): NoticeTarget | null {
   if (!raw) return null;
   try {
     const { page, source, sourceId } = JSON.parse(raw) as Record<string, unknown>;
-    if (page === "saves" || page === "updates") return { page };
+    if (page === "saves" || page === "updates" || page === "appUpdate") return { page };
     if (page === "work" && (source === "pixiv" || source === "fanbox") && typeof sourceId === "string" && /^\d{1,20}$/.test(sourceId)) {
       return { page, source, sourceId };
     }

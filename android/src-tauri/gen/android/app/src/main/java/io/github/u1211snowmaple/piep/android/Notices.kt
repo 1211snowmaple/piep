@@ -83,12 +83,11 @@ class Notices(context: Context) {
   private val enabled get() = prefs.getBoolean("enabled", false)
 
   /** 画面に出す様子。 */
-  fun status(): String = JSONObject()
+  fun status(): JSONObject = JSONObject()
     .put("enabled", enabled)
     .put("allowed", manager.areNotificationsEnabled())
     .put("checkedAt", prefs.getLong("checkedAt", 0))
     .put("issue", prefs.getString("issue", null) ?: JSONObject.NULL)
-    .toString()
 
   /** 今より後の知らせから受け取る。 */
   fun turnOn() {
@@ -102,7 +101,9 @@ class Notices(context: Context) {
     prefs.edit().clear().apply()
     jobs.cancel(PERIODIC_JOB)
     jobs.cancel(SOON_JOB)
-    manager.cancelAll()
+    // アプリの更新の知らせは、別に入り切りするので残す。
+    app.getSystemService(NotificationManager::class.java).activeNotifications
+      .filter { it.tag != UPDATE_TOPIC }.forEach { manager.cancel(it.tag, it.id) }
     onChange?.invoke()
   }
 

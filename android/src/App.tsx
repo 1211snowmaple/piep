@@ -491,6 +491,7 @@ function App() {
 
   // 押された知らせの画面を開く。作品は、本棚につながるのを待って探す。
   const [openedNotice, setOpenedNotice] = useState<NoticeTarget | null>(null);
+  const [updateOpened, setUpdateOpened] = useState(0);
   useEffect(() => {
     const receive = () => { const target = takeOpenedNotice(); if (target) setOpenedNotice(target); };
     window.piepAndroidNoticeOpened = receive;
@@ -502,6 +503,11 @@ function App() {
     if (!openedNotice || (openedNotice.page === "work" && connecting)) return;
     setOpenedNotice(null);
     setSidebarOpen(false);
+    if (openedNotice.page === "appUpdate") {
+      setUpdateOpened((times) => times + 1);
+      push({ page: { name: "settings" }, detail: null, reader: null });
+      return;
+    }
     // 閉じている間に増えた作品を、前に読んだ一覧のまま見せない。
     refreshAfterSave(queryClient, "");
     const show = (page: AppPage, work: PcWork | null = null) => push({ page, detail: work && { work, offline: false }, reader: null });
@@ -692,7 +698,7 @@ function App() {
               <h2 className="settings-group">表示</h2>
               <section className="settings-card"><div className="setting-choice"><span>カラーテーマ</span><div role="group" aria-label="アプリのカラーテーマ"><button className={appearance === "auto" ? "selected" : ""} aria-pressed={appearance === "auto"} onClick={() => setAppearance("auto")}>システム</button><button className={appearance === "light" ? "selected" : ""} aria-pressed={appearance === "light"} onClick={() => setAppearance("light")}>ライト</button><button className={appearance === "dark" ? "selected" : ""} aria-pressed={appearance === "dark"} onClick={() => setAppearance("dark")}>ダーク</button></div></div><div className="setting-choice"><span>作品一覧の続き</span><div role="group" aria-label="一覧の読み込み方"><button className={pagingMode === "auto" ? "selected" : ""} aria-pressed={pagingMode === "auto"} onClick={() => setPagingMode("auto")}>スクロールで自動</button><button className={pagingMode === "pages" ? "selected" : ""} aria-pressed={pagingMode === "pages"} onClick={() => setPagingMode("pages")}>ページ番号</button></div></div><div className="setting-choice"><span>続きを読む</span><div role="group" aria-label="ライブラリの「続きを読む」"><button className={continueShelf === "show" ? "selected" : ""} aria-pressed={continueShelf === "show"} onClick={() => setContinueShelf("show")}>表示する</button><button className={continueShelf === "hide" ? "selected" : ""} aria-pressed={continueShelf === "hide"} onClick={() => setContinueShelf("hide")}>表示しない</button></div></div><p className="settings-help">関連度順の検索は自動読み込みになります。ページ番号は先頭 251 ページまで選べます。「続きを読む」を表示しなくても、読みかけの作品はサイドバーの「読みかけ」から開けます。</p></section>
               <h2 className="settings-group">管理</h2>
-              <AppUpdateSettings info={appUpdate} onInfo={setAppUpdate} />
+              <AppUpdateSettings info={appUpdate} onInfo={setAppUpdate} opened={updateOpened} />
             </div>
           </>}
         </main>

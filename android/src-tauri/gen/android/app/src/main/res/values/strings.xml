@@ -7,4 +7,7 @@
     <string name="notice_checks">"新作・改稿の確認"</string>
     <string name="notice_other">"そのほか"</string>
     <string name="notice_together">"%1$s（%2$d 件）"</string>
+    <string name="notice_app_update">"アプリの更新"</string>
+    <string name="app_update_title">"piep の新しい版 %1$s があります"</string>
+    <string name="app_update_text">"押すと更新の画面を開きます。"</string>
 </resources>

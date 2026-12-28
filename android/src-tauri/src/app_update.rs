@@ -98,6 +98,37 @@ fn is_newer(candidate: &str, current: &str) -> bool {
     }
 }
 
+/// `installed` より新しい版。無ければ `None`。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+async fn newer_version(
+    client: &reqwest::Client,
+    source: &Source,
+    installed: &str,
+) -> Result<Option<String>, String> {
+    let latest = fetch_manifest(client, source).await?.version;
+    Ok(is_newer(&latest, installed).then_some(latest))
+}
+
+/// `AppUpdateFetcher.newer`。アプリを閉じている間のジョブから呼ばれるので、Tauri の状態を使わない。
+/// 通信が済むまで戻らないので、画面のスレッドから呼ばない。
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_u1211snowmaple_piep_android_AppUpdateFetcher_newer<'local>(
+    mut env: jni::JNIEnv<'local>,
+    _class: jni::objects::JClass<'local>,
+    installed: jni::objects::JString<'local>,
+) -> jni::sys::jstring {
+    let answer = (|| {
+        let installed: String = env.get_string(&installed).ok()?.into();
+        let client = crate::pc_client::update_client(TEST_SOURCE.is_some()).ok()?;
+        let source = source();
+        let newer = newer_version(&client, &source, &installed);
+        let newer = tauri::async_runtime::block_on(newer).ok()?;
+        env.new_string(newer.unwrap_or_default()).ok()
+    })();
+    answer.map_or(std::ptr::null_mut(), |answer| answer.into_raw())
+}
+
 fn updates_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_cache_dir()
@@ -304,6 +335,35 @@ mod tests {
             assert!(fetch_manifest(&client, &source).await.is_err());
             server.join().unwrap();
         });
+    }
+
+    #[test]
+    fn the_background_check_answers_only_with_a_newer_version() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = stream.read(&mut [0; 4096]).unwrap();
+                let body = serde_json::json!({"version":"1.2.0", "url": format!("{DOWNLOAD_PREFIX}v1/piep.apk"), "sha256":"a".repeat(64), "size":10}).to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let mut source = source();
+        source.manifest_url = format!("http://{address}/manifest");
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let newer = |installed| {
+            tauri::async_runtime::block_on(newer_version(&client, &source, installed)).unwrap()
+        };
+        assert_eq!(newer("1.1.9").as_deref(), Some("1.2.0"));
+        assert_eq!(newer("1.2.0"), None);
+        server.join().unwrap();
     }
 
     #[test]
