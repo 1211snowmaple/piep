@@ -29,8 +29,9 @@ use std::path::Path;
 /// 作品の一部ではない。**
 pub use piep_reader_render::NOTICE_BLOCK_TYPE;
 
-/// 取り出し方の版。取り出せる本文が変わる直しをしたら上げる。版の古い作品だけを数え直す。
-pub const RECIPE: i64 = 1;
+/// 取り出し方の版。取り出せる本文が変わる直しをしたら上げる。版の古い作品だけを
+/// 数え直し、検索の索引も作り直す。
+pub const RECIPE: i64 = 2;
 
 /// 差し込み済みの投稿（`{"body": …}`）のうち、添付から取り出した本文の文字数。
 pub fn attached_text_length(post: &Value) -> i64 {

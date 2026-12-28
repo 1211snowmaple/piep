@@ -7,6 +7,7 @@
 //! - 折り返した行が一つの `/P` に入っている
 //! - 段落の終わりの行は右端まで届かない
 //! - 段落がページをまたぐ
+//! - 一つの要素が、同じ印を続けて何度も指す
 
 use std::path::PathBuf;
 
@@ -211,7 +212,7 @@ pub(crate) fn write_pdf(dir: &std::path::Path, tagged: bool) -> PathBuf {
     // 段落。ページ1に三つ、ページ2に二つ。三つ目はページをまたぐので、
     // 断片がページごとに分かれる（Word が実際にこの形で書き出す）。
     let wrapped = pdf.add(&format!(
-        "<< /Type /StructElem /S /P /P {document} 0 R /Pg {page_one} 0 R /K [0 1] >>"
+        "<< /Type /StructElem /S /P /P {document} 0 R /Pg {page_one} 0 R /K [0 0 0 1] >>"
     ));
     let single = pdf.add(&format!(
         "<< /Type /StructElem /S /P /P {document} 0 R /Pg {page_one} 0 R /K [2] >>"
@@ -245,6 +246,41 @@ pub(crate) fn write_pdf(dir: &std::path::Path, tagged: bool) -> PathBuf {
         ),
     );
     write(dir, "tagged.pdf", pdf.finish(catalog))
+}
+
+/// 縦書きの PDF を書き出す。`pages` はページごとの列で、右から左へ並べる。各ページの下に番号を置く。
+///
+/// 縦書きの PDF では、一字ずつが別の位置に置かれる。
+pub(crate) fn write_vertical_pdf(dir: &std::path::Path, pages: &[&[&str]]) -> PathBuf {
+    let mut pdf = Pdf::new();
+    let catalog = pdf.reserve();
+    let tree = pdf.reserve();
+    let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>");
+    let mut kids = String::new();
+    for (number, columns) in pages.iter().enumerate() {
+        let mut content = String::new();
+        for (index, column) in columns.iter().enumerate() {
+            for (place, ch) in column.chars().enumerate() {
+                content.push_str(&format!(
+                    "BT /F1 12 Tf {} {} Td ({ch}) Tj ET\n",
+                    260 - index * 18,
+                    170 - place * 12
+                ));
+            }
+        }
+        content.push_str(&format!("BT /F1 9 Tf 150 12 Td ({}) Tj ET\n", number + 1));
+        let content = pdf.stream(&content);
+        let page = pdf.add(&format!(
+            "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R >>"
+        ));
+        kids.push_str(&format!("{page} 0 R "));
+    }
+    pdf.set(
+        tree,
+        &format!("<< /Type /Pages /Kids [{kids}] /Count {} >>", pages.len()),
+    );
+    pdf.set(catalog, &format!("<< /Type /Catalog /Pages {tree} 0 R >>"));
+    write(dir, "vertical.pdf", pdf.finish(catalog))
 }
 
 pub(crate) fn write(dir: &std::path::Path, name: &str, bytes: Vec<u8>) -> PathBuf {

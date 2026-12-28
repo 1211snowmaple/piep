@@ -496,7 +496,9 @@ fn the_list_counts_the_text_of_attachments_without_changing_the_source_length() 
     conn.execute("UPDATE attachment_text_stats SET recipe=recipe+1", [])
         .unwrap();
     drop(conn);
-    library.sync_search_index(&mut |_, _| {}).unwrap();
+    // 数え直した作品だけ、索引も作り直す。
+    let report = library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(report.indexed, 1);
     let conn = library.reader().unwrap();
     let counted: (i64, i64) = conn
         .query_row(
