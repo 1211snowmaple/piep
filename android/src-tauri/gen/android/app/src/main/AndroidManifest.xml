@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- サーバーからの知らせ。設定で入れたときにだけ許可を求める。 -->
+    <!-- サーバーからの知らせとアプリの更新の知らせ。設定で入れたときにだけ許可を求める。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android 17 以降で、同じ回線にあるサーバーへつなぐ。端末に止められたときだけ許可を求める。 -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
@@ -42,6 +42,11 @@
 
         <service
           android:name=".NoticeJob"
+          android:exported="false"
+          android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
+          android:name=".AppUpdateJob"
           android:exported="false"
           android:permission="android.permission.BIND_JOB_SERVICE" />
 
