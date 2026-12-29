@@ -138,6 +138,17 @@ describe("SuggestionInbox", () => {
     expect(screen.getByRole("button", { name: "保留 2" })).toBeInTheDocument();
   });
 
+  it("重なるコレクションに、入っていない作品だけを足す", async () => {
+    api.listCollectionSuggestions.mockResolvedValue([{ ...discoverySuggestion(), overlaps: [{ collection: "col-9", name: "雨の本棚", shared: ["w-1", "w-2"] }] }]);
+    renderInbox();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "作品3を含める" }));
+    expect(screen.getByRole("button", { name: "「雨の本棚」に足す作品はありません" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "作品3を含める" }));
+    await userEvent.click(screen.getByRole("button", { name: "「雨の本棚」に1作品を足す" }));
+    await waitFor(() => expect(api.acceptCollectionSuggestion).toHaveBeenCalledWith({ suggestionId: "sug-1", collection: "col-9", memberKeys: [{ source: "pixiv", sourceId: "1" }, { source: "pixiv", sourceId: "2" }, { source: "fanbox", sourceId: "3" }] }));
+    expect(await screen.findByText("「雨の本棚」に1作品を足しました。")).toBeInTheDocument();
+  });
+
   it("もとの案に戻したら、残していた分を消す", async () => {
     renderInbox();
     await userEvent.click(await screen.findByRole("checkbox", { name: "作品2を含める" }));

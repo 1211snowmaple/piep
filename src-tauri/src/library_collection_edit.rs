@@ -52,6 +52,10 @@ pub enum CollectionEdit {
     Add {
         works: Vec<LibraryId>,
     },
+    /// 今の並びを変えずに、渡した順で隣り合う位置へ足す。もう入っている作品は位置の目印になる。
+    Insert {
+        works: Vec<LibraryId>,
+    },
     Remove {
         works: Vec<LibraryId>,
     },
@@ -87,6 +91,26 @@ struct Current {
     ordered: bool,
     generation: i64,
     members: Vec<Member>,
+}
+
+/// 今の並び `current` はそのままに、`wanted` の新しい作品を差し込んだ並び。
+///
+/// 直前の作品のすぐ後ろへ入れる。先頭の作品が新しければ、次に続く今の作品のすぐ前へ入れる。
+/// 目印になる作品が無ければ末尾に足す。
+fn inserted_order(current: &[LibraryId], wanted: &[LibraryId]) -> Vec<LibraryId> {
+    let mut order = current.to_vec();
+    for (index, work) in wanted.iter().enumerate() {
+        if order.contains(work) {
+            continue;
+        }
+        let place = |id: &LibraryId| order.iter().position(|w| w == id);
+        let at = match index.checked_sub(1) {
+            Some(previous) => place(&wanted[previous]).map(|at| at + 1),
+            None => wanted.iter().find_map(place),
+        };
+        order.insert(at.unwrap_or(order.len()), *work);
+    }
+    order
 }
 
 fn id_of(bytes: Vec<u8>) -> Result<LibraryId> {
@@ -333,6 +357,17 @@ impl Library {
                     .filter(|w| !present.contains(w) && seen.insert(*w))
                     .collect();
                 members.extend(self.new_members(&fresh)?);
+            }
+            CollectionEdit::Insert { works } => {
+                let current: Vec<LibraryId> = members.iter().map(|m| m.saved.work_id).collect();
+                let order = inserted_order(&current, &works);
+                let fresh: Vec<LibraryId> = order
+                    .iter()
+                    .copied()
+                    .filter(|w| !current.contains(w))
+                    .collect();
+                members.extend(self.new_members(&fresh)?);
+                members.sort_by_key(|m| order.iter().position(|w| *w == m.saved.work_id));
             }
             CollectionEdit::Remove { works } => {
                 let doomed: HashSet<LibraryId> = works.into_iter().collect();

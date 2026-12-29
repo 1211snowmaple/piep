@@ -678,19 +678,26 @@ fn prepare_swept_suggestions(
     Ok(prepared)
 }
 
+/// すでにあるコレクションの顔ぶれ。
+#[derive(Default)]
+struct ExistingCollections {
+    /// 並び順に依存しない顔ぶれ。
+    exact: HashSet<Vec<(String, String)>>,
+    /// 読む順のあるコレクションの作品。続き物の候補がすべて入っていれば、足すものが無い。
+    ordered: Vec<HashSet<(String, String)>>,
+}
+
 /// 既存コレクションの顔ぶれを、並び順に依存しない形で一度に読む。
 ///
 /// `work_id` は作品を削除すると NULL になる一時的な解決結果なので、正本の
 /// `source + source_id` を使う。欠けた作品を含む既存コレクションは、現在の棚から
 /// 作った候補とは完全一致しないため、誤って同一視されない。
-fn load_existing_collection_member_sets(
-    conn: &Connection,
-) -> Result<HashSet<Vec<(String, String)>>, String> {
+fn load_existing_collection_member_sets(conn: &Connection) -> Result<ExistingCollections, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT collection_id, source, source_id
-             FROM collection_members
-             ORDER BY collection_id",
+            "SELECT m.collection_id, m.source, m.source_id, c.collection_kind='ordered'
+             FROM collection_members m JOIN collections c ON c.id=m.collection_id
+             ORDER BY m.collection_id",
         )
         .map_err(|e| format!("Failed to prepare existing collection members: {e}"))?;
     let rows = stmt
@@ -699,29 +706,36 @@ fn load_existing_collection_member_sets(
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, bool>(3)?,
             ))
         })
         .map_err(|e| format!("Failed to query existing collection members: {e}"))?;
-    let mut by_collection: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let mut by_collection: HashMap<(String, bool), Vec<(String, String)>> = HashMap::new();
     for row in rows {
-        let (collection_id, source, source_id) =
+        let (collection_id, source, source_id, ordered) =
             row.map_err(|e| format!("Failed to read existing collection members: {e}"))?;
         by_collection
-            .entry(collection_id)
+            .entry((collection_id, ordered))
             .or_default()
             .push((source, source_id));
     }
-    Ok(by_collection
-        .into_values()
-        .map(canonical_member_set)
-        .filter(|members| members.len() >= MIN_BUNDLE)
-        .collect())
+    let mut existing = ExistingCollections::default();
+    for ((_, ordered), members) in by_collection {
+        if members.len() < MIN_BUNDLE {
+            continue;
+        }
+        if ordered {
+            existing.ordered.push(members.iter().cloned().collect());
+        }
+        existing.exact.insert(canonical_member_set(members));
+    }
+    Ok(existing)
 }
 
 fn bundle_matches_existing_collection(
     bundle: &SweepBundle,
     by_id: &HashMap<i64, SuggestionWork>,
-    existing: &HashSet<Vec<(String, String)>>,
+    existing: &ExistingCollections,
 ) -> bool {
     let members = bundle
         .ids
@@ -736,8 +750,16 @@ fn bundle_matches_existing_collection(
     let keys = visible_members
         .into_iter()
         .map(|work| (work.source.clone(), work.source_id.clone()))
-        .collect();
-    existing.contains(&canonical_member_set(keys))
+        .collect::<Vec<_>>();
+    if bundle.track == "sequence"
+        && existing
+            .ordered
+            .iter()
+            .any(|members| keys.iter().all(|key| members.contains(key)))
+    {
+        return true;
+    }
+    existing.exact.contains(&canonical_member_set(keys))
 }
 
 fn canonical_member_set(mut members: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -1505,10 +1527,11 @@ mod tests {
                 )
             })
             .collect::<HashMap<_, _>>();
-        let existing = HashSet::from([vec![
-            ("pixiv".into(), "0".into()),
-            ("pixiv".into(), "1".into()),
-        ]]);
+        let key = |id: &str| ("pixiv".to_string(), id.to_string());
+        let mut existing = ExistingCollections {
+            exact: HashSet::from([vec![key("0"), key("1")]]),
+            ordered: Vec::new(),
+        };
         let mut candidate = bundle(0, 3, 0.9);
         assert!(bundle_matches_existing_collection(
             &candidate, &works, &existing
@@ -1516,6 +1539,11 @@ mod tests {
         // 本文検査で重複を確定できなかった続き物は、表示する3作で比較する。
         candidate.track = "sequence";
         assert!(!bundle_matches_existing_collection(
+            &candidate, &works, &existing
+        ));
+        // 読む順のあるコレクションにすべて入っていれば、ほかの作品が一緒でも足すものは無い。
+        existing.ordered = vec![HashSet::from([key("0"), key("1"), key("2"), key("9")])];
+        assert!(bundle_matches_existing_collection(
             &candidate, &works, &existing
         ));
     }

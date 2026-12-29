@@ -198,3 +198,20 @@ fn one_edit_at_a_time_creates_reorders_sorts_dresses_and_deletes_a_collection() 
     ));
     library.verify().unwrap();
 }
+
+/// 差し込んでも、手で決めた並びは変わらない。
+#[test]
+fn inserting_places_new_works_beside_their_neighbours_and_keeps_the_manual_order() {
+    let ids: Vec<LibraryId> = (0..6).map(|_| LibraryId::now_v7()).collect();
+    let [a, b, c, x, y, z] = ids[..] else {
+        unreachable!()
+    };
+    // 続きは直前の作品の後ろへ。あいだに手で入れた作品は動かさない。
+    assert_eq!(inserted_order(&[x, a, y, b], &[a, b, c]), [x, a, y, b, c]);
+    assert_eq!(inserted_order(&[a, c, x], &[a, b, c]), [a, b, c, x]);
+    // 前の話が新しければ、続く作品の前へ。
+    assert_eq!(inserted_order(&[x, c, b], &[a, b, c]), [x, c, a, b]);
+    // 目印が無ければ末尾へ、渡した順で。
+    assert_eq!(inserted_order(&[x], &[y, z, y]), [x, y, z]);
+    assert_eq!(inserted_order(&[], &[a, b]), [a, b]);
+}

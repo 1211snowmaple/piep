@@ -223,9 +223,22 @@ pub struct CollectionSuggestion {
     /// 直しかけの名前・順・選択。まだ直していなければ無い。
     #[serde(default)]
     pub draft: Option<SuggestionDraft>,
+    /// 候補の作品がすでに入っているコレクション。共通の作品が多い順。
+    #[serde(default)]
+    pub overlaps: Vec<SuggestionOverlap>,
     pub members: Vec<CollectionSuggestionMember>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// 候補と作品の重なるコレクション。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SuggestionOverlap {
+    pub collection: String,
+    pub name: String,
+    /// すでに入っている候補の作品（作品 UUID）。
+    pub shared: Vec<String>,
 }
 
 /// 候補を確かめている途中の、直しかけの内容。
@@ -347,6 +360,9 @@ pub struct AcceptCollectionSuggestionInput {
     pub name: Option<String>,
     pub collection_kind: Option<String>,
     pub member_keys: Option<Vec<WorkKey>>,
+    /// 新しく作らずに、このコレクションへ足す。名前と並び方は、足す先のものを保つ。
+    #[serde(default)]
+    pub collection: Option<String>,
 }
 
 /// ライブラリの横の欄で、各棚の隣に出す件数。

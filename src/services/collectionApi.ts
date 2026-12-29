@@ -68,6 +68,8 @@ export function acceptCollectionSuggestion(input: {
   name?: string | null;
   collectionKind?: CollectionKind | null;
   memberKeys?: WorkKey[] | null;
+  /** 新しく作らずに足すコレクション。今の並びは変えず、新しい作品だけを隣り合う位置へ入れる。 */
+  collection?: string | null;
 }): Promise<AcceptedCollection> {
   return invoke<AcceptedCollection>("accept_collection_suggestion", { input });
 }
