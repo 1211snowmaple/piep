@@ -1,7 +1,8 @@
 use super::super::TextSearch;
 use super::*;
 use crate::library::{
-    Capture, EntityKind, TagProvenance, TagUpdate, UserTag, WorkListQuery, WorkSort,
+    Capture, CapturedAttachment, EntityKind, SourceBody, TagProvenance, TagUpdate, UserTag,
+    WorkListQuery, WorkSort,
 };
 use piep_mobile_api::MobileWorkSort;
 use serde_json::json;
@@ -435,4 +436,160 @@ fn small_syncs_let_merges_finish_instead_of_piling_up_segments() {
     );
     // 統合しても文書は欠けない。
     assert_eq!(found(&library, "続き").len(), SAVES);
+}
+
+#[test]
+fn the_list_counts_the_text_of_attachments_without_changing_the_source_length() {
+    let temp =
+        Temp(std::env::temp_dir().join(format!("piep-search-attached-{}", LibraryId::now_v7())));
+    let library = Library::create(&temp.0).unwrap();
+    let mut post = capture("1", "添付の話", "", 1_000);
+    post.provider = "fanbox".into();
+    post.body = Some(SourceBody::FanboxBody(json!({
+        "text": "挨拶",
+        "files": [{"id": "f1", "name": "本文", "extension": "txt"}],
+    })));
+    post.attachments = vec![CapturedAttachment {
+        slot: "f1".into(),
+        original_name: "本文_f1.txt".into(),
+        mime_type: Some("text/plain".into()),
+        bytes: "一行目。\n二行目。".as_bytes().to_vec().into(),
+    }];
+    let long = library.capture(post).unwrap().entity_id;
+    let short = library.capture(capture("2", "短い話", "五文字です", 2_000));
+    let short = short.unwrap().entity_id;
+    let before = library.work_card(long).unwrap();
+    assert_eq!(before.attached_length, 0);
+
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    let card = library.work_card(long).unwrap();
+    assert_eq!(card.attached_length, 8);
+    assert_eq!(card.text_length, before.text_length + 8);
+    assert_eq!(card.source_text_length(), before.source_text_length());
+    assert_eq!(library.work_card(short).unwrap().attached_length, 0);
+    library
+        .verify_work_list(&library.reader().unwrap())
+        .unwrap();
+
+    // 絞り込みと並べ替えも、足した後の数で引く。
+    let list = |query: WorkListQuery| -> Vec<LibraryId> {
+        let page = library.list_works(&query).unwrap();
+        page.items.into_iter().map(|card| card.id).collect()
+    };
+    let mut long_only = WorkListQuery::default();
+    long_only.filter.text_length.min = Some(8);
+    assert_eq!(list(long_only), [long]);
+    let by_length = WorkListQuery {
+        sort: WorkSort::Field(MobileWorkSort::Length),
+        ..Default::default()
+    };
+    assert_eq!(list(by_length), [long, short]);
+
+    // 取り出しの版が古い記録だけを数え直す。
+    let conn = library.conn.lock().unwrap();
+    conn.execute("UPDATE attachment_text_stats SET text_length=1", [])
+        .unwrap();
+    drop(conn);
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(library.work_card(long).unwrap().attached_length, 8);
+    let conn = library.conn.lock().unwrap();
+    conn.execute("UPDATE attachment_text_stats SET recipe=recipe+1", [])
+        .unwrap();
+    drop(conn);
+    // 数え直した作品だけ、索引も作り直す。
+    let report = library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(report.indexed, 1);
+    let conn = library.reader().unwrap();
+    let counted: (i64, i64) = conn
+        .query_row(
+            "SELECT recipe,text_length FROM attachment_text_stats",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(counted, (crate::attachment::RECIPE, 8));
+}
+
+/// 画像の PDF から読み取った文字は控え、検索にも文字数にも入れる。ファイルが無くなれば控えも消す。
+#[test]
+fn text_recognized_from_a_scanned_attachment_is_kept_and_searchable() {
+    use crate::pdf::{RecognizedLine, RecognizedPage, RecognizedPages};
+    let temp =
+        Temp(std::env::temp_dir().join(format!("piep-search-scanned-{}", LibraryId::now_v7())));
+    let library = Library::create(&temp.0).unwrap();
+    let dir = crate::pdf::fixture::temp_dir();
+    let pdf = std::fs::read(crate::pdf::fixture::write_scanned_pdf(&dir)).unwrap();
+    let mut post = capture("1", "画像の話", "", 1_000);
+    post.provider = "fanbox".into();
+    post.body = Some(SourceBody::FanboxBody(json!({
+        "text": "挨拶",
+        "files": [{"id": "f1", "name": "本文", "extension": "pdf"}],
+    })));
+    post.attachments = vec![CapturedAttachment {
+        slot: "f1".into(),
+        original_name: "本文_f1.pdf".into(),
+        mime_type: Some("application/pdf".into()),
+        bytes: pdf.into(),
+    }];
+    let work = library.capture(post).unwrap().entity_id;
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+
+    // 読み取りの無い環境では、使える環境で開かれるのを待つ。
+    let waiting: bool = library
+        .reader()
+        .unwrap()
+        .query_row("SELECT waiting FROM attachment_text_stats", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(waiting, !crate::pdf::can_recognize());
+
+    // 読み取った結果を決まった文に置き換え、どの環境でも同じように確かめる。
+    let pages = RecognizedPages::from([(
+        0,
+        RecognizedPage {
+            lines: vec![RecognizedLine {
+                text: "灯台守の手紙".into(),
+                left: 20.0,
+                right: 80.0,
+                bottom: 150.0,
+                top: 160.0,
+                vertical: false,
+            }],
+            broken: false,
+        },
+    )]);
+    let conn = library.conn.lock().unwrap();
+    conn.execute(
+        "INSERT INTO attachment_recognitions SELECT file_id,?1,?2 FROM snapshot_files WHERE role='attachment'
+         ON CONFLICT(file_id) DO UPDATE SET recipe=excluded.recipe,pages_json=excluded.pages_json",
+        rusqlite::params![
+            crate::pdf::RECOGNITION_RECIPE,
+            serde_json::to_string(&pages).unwrap()
+        ],
+    )
+    .unwrap();
+    conn.execute("UPDATE attachment_text_stats SET recipe=recipe+1", [])
+        .unwrap();
+    drop(conn);
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(library.work_card(work).unwrap().attached_length, 6);
+    assert_eq!(found(&library, "灯台守").len(), 1);
+
+    let conn = library.conn.lock().unwrap();
+    conn.execute(
+        "INSERT INTO attachment_recognitions VALUES(zeroblob(32),1,'{}')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    library.reclaim(Default::default()).unwrap();
+    let kept: i64 = library
+        .reader()
+        .unwrap()
+        .query_row("SELECT count(*) FROM attachment_recognitions", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(kept, 1);
 }

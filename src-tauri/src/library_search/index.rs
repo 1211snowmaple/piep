@@ -154,6 +154,7 @@ impl Library {
         &self,
         progress: &mut dyn FnMut(usize, usize),
     ) -> Result<SearchIndexReport> {
+        self.count_attachment_text()?;
         let current = self.sync_space(Space::Current, progress)?;
         let history = self.sync_space(Space::History, progress)?;
         Ok(SearchIndexReport {

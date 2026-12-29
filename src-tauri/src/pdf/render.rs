@@ -6,6 +6,7 @@
 //! よい種類を絞っている）ので、見る手段はアプリの中にしか作れない。
 
 use super::engine::{bindings, read_pdf_bytes, MAX_PDF_BYTES};
+use super::extract::{with_document, with_page};
 use pdfium_render::prelude::*;
 use std::path::Path;
 
@@ -77,14 +78,9 @@ pub fn render_page_bytes(
         return Err("PDF が大きすぎます".into());
     }
     let bindings = bindings()?;
-    let document = unsafe { bindings.FPDF_LoadMemDocument64(bytes, None) };
-    if document.is_null() {
-        return Err("PDF として開けません（壊れているか、鍵がかかっています）".to_string());
-    }
-    // 文書を閉じるまで、pdfium はこの領域を読み続ける（`bytes` は呼び出し側が持っている）。
-    let result = render_from_document(bindings, document, index, target_width);
-    unsafe { bindings.FPDF_CloseDocument(document) };
-    result
+    with_document(bindings, bytes, |document| {
+        render_from_document(bindings, document, index, target_width)
+    })
 }
 
 fn render_from_document(
@@ -104,13 +100,13 @@ fn render_from_document(
             index + 1
         ));
     }
-    let page = unsafe { bindings.FPDF_LoadPage(document, index as i32) };
-    if page.is_null() {
-        return Err(format!("{} ページ目を開けません", index + 1));
-    }
-    let result = render_loaded_page(bindings, page, target_width);
-    unsafe { bindings.FPDF_ClosePage(page) };
-    result.map(|(webp, width, height)| RenderedPage {
+    let (pixels, width, height) = with_page(bindings, document, index as i32, |page| {
+        draw_page(bindings, page, target_width)
+    })?;
+    let webp = webp::Encoder::from_rgb(&pixels, width, height)
+        .encode(QUALITY)
+        .to_vec();
+    Ok(RenderedPage {
         webp,
         width,
         height,
@@ -118,7 +114,8 @@ fn render_from_document(
     })
 }
 
-fn render_loaded_page(
+/// ページを描いた画素（RGB）と、その幅と高さ。
+pub(super) fn draw_page(
     bindings: &dyn PdfiumLibraryBindings,
     page: FPDF_PAGE,
     target_width: u32,
@@ -153,12 +150,7 @@ fn render_loaded_page(
         copy_as_rgb(bindings, bitmap, width, height)
     };
     unsafe { bindings.FPDFBitmap_Destroy(bitmap) };
-    let pixels = pixels?;
-
-    let webp = webp::Encoder::from_rgb(&pixels, width, height)
-        .encode(QUALITY)
-        .to_vec();
-    Ok((webp, width, height))
+    Ok((pixels?, width, height))
 }
 
 /// 幅を要求値に合わせつつ、縦横比を保って描画予算に収める。

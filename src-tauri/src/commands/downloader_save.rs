@@ -598,8 +598,8 @@ pub(super) async fn save_to_shelf_as(
             };
             return Ok(ShelfSaved {
                 work,
+                text_length: card.source_text_length(),
                 title: card.title,
-                text_length: card.text_length as i64,
                 version: card.version_number as i64,
                 revised: false,
                 created: false,
@@ -837,8 +837,8 @@ pub(super) async fn save_to_shelf_as(
     let card = card(Arc::clone(&library), result.entity_id).await?;
     Ok(ShelfSaved {
         work: result.entity_id,
+        text_length: card.source_text_length(),
         title: card.title,
-        text_length: card.text_length as i64,
         version: card.version_number as i64,
         revised: result.created_revision && existing.is_some(),
         created: existing.is_none(),

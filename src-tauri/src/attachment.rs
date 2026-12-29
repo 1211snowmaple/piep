@@ -19,7 +19,9 @@
 //! そのまま残る（[設計原則 1](../../../docs/policy/02-principles.md)）。
 
 use crate::models::AssetEntry;
+use crate::pdf::RecognizedPages;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::path::Path;
 
 /// 取り込んだ本文の前に置く印。
@@ -29,10 +31,33 @@ use std::path::Path;
 /// 作品の一部ではない。**
 pub use piep_reader_render::NOTICE_BLOCK_TYPE;
 
+/// 取り出し方の版。取り出せる本文が変わる直しをしたら上げる。版の古い作品だけを
+/// 数え直し、検索の索引も作り直す。
+pub const RECIPE: i64 = 3;
+
+/// 添付の場所（`AssetEntry::local_path`）ごとの、画像から読み取った文字。
+pub type Recognized = HashMap<String, RecognizedPages>;
+
+/// 差し込み済みの投稿（`{"body": …}`）のうち、添付から取り出した本文の文字数。
+pub fn attached_text_length(post: &Value) -> i64 {
+    post.pointer("/body/blocks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some(NOTICE_BLOCK_TYPE))
+        .filter_map(|block| block.get("charCount").and_then(Value::as_i64))
+        .sum()
+}
+
 /// 保存済みの投稿へ、添付から取り出した本文を差し込む。
 ///
 /// 取得した添付から本文を取り出せなければ案内だけを足し、元の添付と投稿の本文は残す。
-pub fn apply_attachment_text(data: &mut Value, source: &str, assets: &[AssetEntry]) {
+pub fn apply_attachment_text(
+    data: &mut Value,
+    source: &str,
+    assets: &[AssetEntry],
+    recognized: &Recognized,
+) {
     if source != "fanbox" || assets.is_empty() {
         return;
     }
@@ -41,14 +66,14 @@ pub fn apply_attachment_text(data: &mut Value, source: &str, assets: &[AssetEntr
         return;
     };
     if body.contains_key("blocks") {
-        apply_to_blocks(body, assets)
+        apply_to_blocks(body, assets, recognized)
     } else {
-        apply_to_files(body, assets)
+        apply_to_files(body, assets, recognized)
     }
 }
 
 /// `blocks` を持つ投稿。`file` ブロックの直後へ差し込む。
-fn apply_to_blocks(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
+fn apply_to_blocks(body: &mut Map<String, Value>, assets: &[AssetEntry], recognized: &Recognized) {
     let Some(blocks) = body.get("blocks").and_then(Value::as_array).cloned() else {
         return;
     };
@@ -70,7 +95,7 @@ fn apply_to_blocks(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
         let Some(entry) = file_map.get(&file_id) else {
             continue;
         };
-        if let Some(inserted) = import_one(entry, assets) {
+        if let Some(inserted) = import_one(entry, assets, recognized) {
             rebuilt.extend(inserted);
             inserted_note = true;
         }
@@ -86,7 +111,7 @@ fn apply_to_blocks(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
 /// 本文か案内を差し込むときだけ `blocks` を組み立てる。読書画面では
 /// ページ割りが段落の境で入るようになり、2万字が一枚に載らずに済む。
 /// 差し込むものが無ければ、元の形式をそのまま使う。
-fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
+fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry], recognized: &Recognized) {
     let Some(files) = body.get("files").and_then(Value::as_array).cloned() else {
         return;
     };
@@ -109,7 +134,7 @@ fn apply_to_files(body: &mut Map<String, Value>, assets: &[AssetEntry]) {
         };
         file_map.insert(id.to_string(), file.clone());
         blocks.push(json!({ "type": "file", "fileId": id }));
-        if let Some(inserted) = import_one(file, assets) {
+        if let Some(inserted) = import_one(file, assets, recognized) {
             blocks.extend(inserted);
             inserted_note = true;
         }
@@ -130,11 +155,13 @@ struct ImportedBody {
     method: &'static str,
     /// 紙面を持つ添付だけが数を持つ。テキストファイルは 0。
     page_count: usize,
+    recognized_pages: usize,
+    unread_pages: usize,
     char_count: usize,
 }
 
 /// 添付から取り出した段落と案内を返す。読み取りに失敗した場合は案内だけを返す。
-fn import_one(entry: &Value, assets: &[AssetEntry]) -> Option<Vec<Value>> {
+fn import_one(entry: &Value, assets: &[AssetEntry], recognized: &Recognized) -> Option<Vec<Value>> {
     let name = entry.get("name").and_then(Value::as_str).unwrap_or("");
     let extension = entry.get("extension").and_then(Value::as_str).unwrap_or("");
     let file_name = if extension.is_empty() {
@@ -152,7 +179,7 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Option<Vec<Value>> {
     let path = Path::new(&asset.local_path);
 
     let body = if extension.eq_ignore_ascii_case("pdf") {
-        read_pdf(path)
+        read_pdf(path, recognized.get(&asset.local_path))
     } else {
         read_text_file(path)
     };
@@ -177,6 +204,8 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Option<Vec<Value>> {
         "fileName": file_name,
         "method": body.method,
         "pageCount": body.page_count,
+        "recognizedPages": body.recognized_pages,
+        "unreadPages": body.unread_pages,
         "charCount": body.char_count,
         // 原本を開くために要る。取り込んだ本文と原本を並べて見られなければ、
         // 取り込みが正しいかを利用者が確かめる手立てが無い。紙面を持つ添付だけ。
@@ -188,11 +217,14 @@ fn import_one(entry: &Value, assets: &[AssetEntry]) -> Option<Vec<Value>> {
     Some(blocks)
 }
 
-fn read_pdf(path: &Path) -> Result<ImportedBody, String> {
-    let text = crate::pdf::extract_text(path)?;
+fn read_pdf(path: &Path, recognized: Option<&RecognizedPages>) -> Result<ImportedBody, String> {
+    let none = RecognizedPages::new();
+    let text = crate::pdf::extract_text(path, recognized.unwrap_or(&none))?;
     Ok(ImportedBody {
         method: text.method.as_str(),
         page_count: text.page_count,
+        recognized_pages: text.recognized_pages,
+        unread_pages: text.unread_pages,
         char_count: text.char_count,
         paragraphs: text.paragraphs,
     })
@@ -245,6 +277,8 @@ fn read_text_file(path: &Path) -> Result<ImportedBody, String> {
         paragraphs,
         method: "text",
         page_count: 0,
+        recognized_pages: 0,
+        unread_pages: 0,
         char_count,
     })
 }

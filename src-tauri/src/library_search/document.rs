@@ -284,7 +284,18 @@ impl Library {
         if texts.files.is_empty() {
             return Ok(());
         }
-        crate::attachment::apply_attachment_text(post, provider, &texts.files);
+        let recognized = texts
+            .files
+            .iter()
+            .zip(&texts.fingerprints)
+            .map(|(entry, file)| {
+                Ok((
+                    entry.local_path.clone(),
+                    self.recognized_pages(conn, *file)?,
+                ))
+            })
+            .collect::<Result<_>>()?;
+        crate::attachment::apply_attachment_text(post, provider, &texts.files, &recognized);
         // 差し込んだ印の `localPath`（「原本を見る」）は一時に書き出したファイルを指していて、
         // ここを出ると消える。添付のファイルの識別子に置き換え、原本はそれで開く
         // （`shelf_render_pdf_page`）。知らない場所を指す印は外す（押しても開けない）。
@@ -320,6 +331,73 @@ impl Library {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// 添付から取り出した本文の文字数を、まだ数えていない保存版だけ数えて一覧に足す。
+    /// 画像になっている文字の読み取りも、ここで先に済ませる。
+    ///
+    /// 保存の中では数えない。取り出しが遅いか失敗しても、保存は終わらせるため。
+    pub(super) fn count_attachment_text(&self) -> Result<()> {
+        let available = crate::pdf::can_recognize();
+        let uncounted: Vec<(LibraryId, LibraryId)> = self
+            .reader()?
+            .prepare(
+                "SELECT s.entity_id,s.id FROM revision_snapshots s
+                 LEFT JOIN attachment_text_stats a ON a.snapshot_id=s.id
+                 WHERE s.published=1 AND (a.recipe IS NOT ?1 OR (a.waiting=1 AND ?2))
+                   AND s.id IN (SELECT snapshot_id FROM snapshot_files WHERE role='attachment'
+                     AND (lower(original_name) LIKE '%.pdf' OR lower(original_name) LIKE '%.txt'))
+                   AND EXISTS(SELECT 1 FROM external_identities e
+                     WHERE e.entity_id=s.entity_id AND e.kind='work' AND e.provider='fanbox')",
+            )?
+            .query_map(params![crate::attachment::RECIPE, available], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?))
+            })?
+            .map(|row| {
+                let (work, snapshot) = row?;
+                Ok((id(&work)?, id(&snapshot)?))
+            })
+            .collect::<Result<_>>()?;
+        for (work, snapshot) in uncounted {
+            let waiting = self.recognize_attachments(snapshot, available)?;
+            let length = {
+                let conn = self.reader()?;
+                match self.source_body_from_conn(&conn, work, snapshot)? {
+                    Some(SourceBody::FanboxBody(body)) => {
+                        let mut post = json!({ "body": body });
+                        self.insert_attachment_bodies(&conn, snapshot, "fanbox", &mut post)?;
+                        crate::attachment::attached_text_length(&post)
+                    }
+                    _ => 0,
+                }
+            };
+            let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
+            let tx = conn.transaction()?;
+            tx.execute(
+                "INSERT INTO attachment_text_stats(snapshot_id,recipe,text_length,waiting) VALUES(?1,?2,?3,?4)
+                 ON CONFLICT(snapshot_id) DO UPDATE SET recipe=excluded.recipe,text_length=excluded.text_length,waiting=excluded.waiting",
+                params![
+                    snapshot.as_bytes().as_slice(),
+                    crate::attachment::RECIPE,
+                    length,
+                    waiting
+                ],
+            )?;
+            // 索引に入っている本文は、前の取り出し方のものかもしれない。
+            for table in [
+                "search_documents",
+                "search_history_documents",
+                "semantic_documents",
+            ] {
+                tx.execute(
+                    &format!("UPDATE {table} SET recipe=0 WHERE snapshot_id=?1"),
+                    [snapshot.as_bytes().as_slice()],
+                )?;
+            }
+            self.refresh_work_list(&tx, work)?;
+            tx.commit()?;
         }
         Ok(())
     }

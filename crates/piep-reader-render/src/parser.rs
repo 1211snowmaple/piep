@@ -863,6 +863,17 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                         Some("tagged" | "text") => "",
                         _ => "段落の区切りは行の形からの推定です。",
                     };
+                    // 読み取った字は間違うことがある。作者の誤字と取り違えられないように伝える。
+                    let count = |key: &str| {
+                        let count = block.get(key).and_then(|value| value.as_u64());
+                        count.filter(|count| *count > 0)
+                    };
+                    let recognized = count("recognizedPages").map_or(String::new(), |pages| {
+                        format!("{pages}ページは画像から読み取ったので、字の間違いがあるかもしれません。")
+                    });
+                    let unread = count("unreadPages").map_or(String::new(), |pages| {
+                        format!("{pages}ページは、画像になっているなどの理由で文字を読み取れていません。")
+                    });
                     // 原本へ戻る道。**取り込んだ本文だけを置いて原本を隠すと、
                     // 引き比べられない。** 図版のある PDF では、紙面にあって本文に
                     // 出てこないものがある。
@@ -875,10 +886,12 @@ pub fn parse_fanbox_value_to_html(v: &serde_json::Value, assets: &[AssetEntry]) 
                         _ => String::new(),
                     };
                     format!(
-                        r#"<div class="attachment-notice">添付ファイル「{}」から取り込んだ本文{}{}{}</div>"#,
+                        r#"<div class="attachment-notice">添付ファイル「{}」から取り込んだ本文{}{}{}{}{}</div>"#,
                         escape_html(file_name),
                         scale,
                         confidence,
+                        recognized,
+                        unread,
                         original
                     )
                 }

@@ -739,8 +739,13 @@ fn convert_fanbox_body_to_pages(data: &Value) -> (Vec<EpubPage>, u64, Vec<EpubAt
                         continue;
                     }
                     if let Some(name) = read_str(block.get("fileName")) {
+                        let drawn = block.get("recognizedPages").and_then(Value::as_u64);
+                        let note = match drawn {
+                            Some(1..) => "（画像から読み取った文字を含む）",
+                            _ => "",
+                        };
                         html.push_str(&format!(
-                            "<p class=\"attachment-notice\">添付ファイル「{}」から取り込んだ本文</p>
+                            "<p class=\"attachment-notice\">添付ファイル「{}」から取り込んだ本文{note}</p>
 ",
                             xhtml::escape_text(&name)
                         ));

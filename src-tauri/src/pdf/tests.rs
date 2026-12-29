@@ -21,7 +21,7 @@ fn courier_lines_reach_the_measure_we_designed_for() {
 fn tagged_pdf_keeps_the_authors_paragraphs() {
     let dir = temp_dir();
     let path = write_pdf(&dir, true);
-    let text = extract_text(&path).expect("取り出せること");
+    let text = extract_text(&path, &RecognizedPages::new()).expect("取り出せること");
 
     assert_eq!(text.method, ExtractMethod::Tagged);
     assert_eq!(text.page_count, 2);
@@ -46,7 +46,7 @@ fn page_numbers_stay_out_of_the_body() {
     // 本文の一部として数えると、毎ページで文字数が合わずに幾何経路へ落ちる。
     let dir = temp_dir();
     let path = write_pdf(&dir, true);
-    let text = extract_text(&path).expect("取り出せること");
+    let text = extract_text(&path, &RecognizedPages::new()).expect("取り出せること");
 
     assert_eq!(
         text.method,
@@ -72,7 +72,7 @@ fn page_numbers_stay_out_of_the_body() {
 fn untagged_pdf_falls_back_to_the_line_shape() {
     let dir = temp_dir();
     let path = write_pdf(&dir, false);
-    let text = extract_text(&path).expect("取り出せること");
+    let text = extract_text(&path, &RecognizedPages::new()).expect("取り出せること");
 
     assert_eq!(text.method, ExtractMethod::Reflowed);
     assert_eq!(
@@ -111,7 +111,8 @@ fn a_pdf_without_text_is_refused_rather_than_returned_empty() {
     pdf.set(catalog, &format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
     let path = write(&dir, "empty.pdf", pdf.finish(catalog));
 
-    let error = extract_text(&path).expect_err("文字が無いことを伝えること");
+    let error =
+        extract_text(&path, &RecognizedPages::new()).expect_err("文字が無いことを伝えること");
     assert!(error.contains("文字が入っていません"), "{error}");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -120,7 +121,7 @@ fn a_pdf_without_text_is_refused_rather_than_returned_empty() {
 fn a_file_that_is_not_a_pdf_reports_that_it_cannot_be_opened() {
     let dir = temp_dir();
     let path = write(&dir, "not.pdf", b"this is not a pdf".to_vec());
-    let error = extract_text(&path).expect_err("開けないことを伝えること");
+    let error = extract_text(&path, &RecognizedPages::new()).expect_err("開けないことを伝えること");
     assert!(error.contains("開けません"), "{error}");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -133,7 +134,9 @@ fn oversized_pdf_is_refused_by_extraction_and_rendering_before_reading_it() {
         .unwrap()
         .set_len(super::engine::MAX_PDF_BYTES + 1)
         .unwrap();
-    assert!(extract_text(&path).unwrap_err().contains("大きすぎ"));
+    assert!(extract_text(&path, &RecognizedPages::new())
+        .unwrap_err()
+        .contains("大きすぎ"));
     assert!(render_page(&path, 0, 600).unwrap_err().contains("大きすぎ"));
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -164,7 +167,7 @@ fn extraction_bounds_page_count_and_expanded_text() {
     );
     pdf.set(catalog, &format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
     let path = write(&dir, "many-pages.pdf", pdf.finish(catalog));
-    assert!(extract_text(&path)
+    assert!(extract_text(&path, &RecognizedPages::new())
         .unwrap_err()
         .contains("ページ数が多すぎ"));
 
@@ -188,7 +191,8 @@ fn extraction_bounds_page_count_and_expanded_text() {
     );
     pdf.set(catalog, &format!("<< /Type /Catalog /Pages {pages} 0 R >>"));
     let path = write(&dir, "expanded-text.pdf", pdf.finish(catalog));
-    let error = extract_text(&path).expect_err("expanded page text must be bounded");
+    let error = extract_text(&path, &RecognizedPages::new())
+        .expect_err("expanded page text must be bounded");
     assert!(error.contains("文字数が取り込み上限"), "{error}");
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -283,4 +287,102 @@ fn one_character_per_line_is_reported_instead_of_returned_as_prose() {
         .map(|_| "ふつうの段落である。".to_string())
         .collect();
     assert!(!super::layout::looks_scrambled(&prose));
+}
+
+/// 縦書きは一字ずつ置かれるので、列を組み、右から左へ読む。列の下端まで届いた段落は、
+/// 次の列にもページをまたいだ先にも続く。ページ番号は本文に入れない。
+#[test]
+fn vertical_columns_are_read_from_right_to_left() {
+    let dir = temp_dir();
+    let path = write_vertical_pdf(
+        &dir,
+        &[
+            &["Abcdefghijk,", "lmn.", "Opq.", "Rstuvwxyzab,"],
+            &["cdefg.", "Hijklmnopqr,", "st."],
+            &["Uvwxyzabcde,", "fgh."],
+        ],
+    );
+    let text = extract_text(&path, &RecognizedPages::new()).unwrap();
+    assert_eq!(text.method, ExtractMethod::Reflowed);
+    assert_eq!(
+        text.paragraphs,
+        [
+            "Abcdefghijk,lmn.",
+            "Opq.",
+            "Rstuvwxyzab,cdefg.",
+            "Hijklmnopqr,st.",
+            "Uvwxyzabcde,fgh.",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 文字の層が無いページは、読み取った行から組む。読み取る前は、本文が無いとは言わない。
+#[test]
+fn a_scanned_page_uses_the_recognized_lines() {
+    let dir = temp_dir();
+    let path = write_scanned_pdf(&dir);
+    assert!(needs_recognition(&std::fs::read(&path).unwrap()).unwrap());
+    let error = extract_text(&path, &RecognizedPages::new()).unwrap_err();
+    assert!(error.contains("読み取れていません"), "{error}");
+
+    let line = |text: &str, left: f32, top: f32| RecognizedLine {
+        text: text.into(),
+        left,
+        right: left + 10.0,
+        bottom: top - 10.0 * text.chars().count() as f32,
+        top,
+        vertical: true,
+    };
+    let page = |lines| RecognizedPage {
+        lines,
+        broken: false,
+    };
+    let mut pages = RecognizedPages::from([(
+        0,
+        page(vec![
+            line("短い段落。", 230.0, 190.0),
+            line("右端の列は下まで届いて", 270.0, 190.0),
+            line("次の列へ続く。", 250.0, 190.0),
+        ]),
+    )]);
+    let text = extract_text(&path, &pages).unwrap();
+    assert_eq!(
+        text.paragraphs,
+        ["右端の列は下まで届いて次の列へ続く。", "短い段落。"]
+    );
+    assert_eq!((text.recognized_pages, text.unread_pages), (1, 1));
+
+    // 絵だけのページは、読み終えていれば「読めていない」と言わない。壊れたページは言う。
+    pages.insert(1, RecognizedPage::default());
+    assert_eq!(extract_text(&path, &pages).unwrap().unread_pages, 0);
+    pages.insert(
+        1,
+        RecognizedPage {
+            broken: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(extract_text(&path, &pages).unwrap().unread_pages, 1);
+}
+
+/// 日本語の文字認識が入っている Windows では、実際に絵から読む。
+#[test]
+fn a_scanned_page_is_read_where_recognition_is_installed() {
+    let dir = temp_dir();
+    let path = write_scanned_pdf(&dir);
+    let pages = recognize(&std::fs::read(&path).unwrap());
+    if !can_recognize() {
+        return;
+    }
+    let text = extract_text(&path, &pages.unwrap()).unwrap();
+    assert_eq!(text.method, ExtractMethod::Recognized);
+    assert!(
+        text.paragraphs.concat().contains("paragraph"),
+        "{:?}",
+        text.paragraphs
+    );
+    // 文字の層がある PDF は、読み取りに回さない。
+    let layered = std::fs::read(write_pdf(&dir, true)).unwrap();
+    assert!(recognize(&layered).unwrap().is_empty());
 }

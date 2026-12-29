@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppUpdateNoticeChoice } from "./appUpdate";
 import { NoticeSettings } from "./NoticeSettings";
 import { takeOpenedNotice, useSeenNotices, type NoticeStatus } from "./notices";
 
@@ -8,16 +9,17 @@ let opened: string | null;
 const bridge = {
   status: () => JSON.stringify(status),
   turnOn: vi.fn(), turnOff: vi.fn(), soon: vi.fn(), seen: vi.fn(), openSettings: vi.fn(),
+  turnOnUpdates: vi.fn(), turnOffUpdates: vi.fn(), seenUpdate: vi.fn(),
   takeOpened: () => { const value = opened; opened = null; return value; },
 };
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
 const said = () => screen.getByRole("status").textContent;
-const change = (patch: Partial<NoticeStatus>) => act(() => { status = { ...status, ...patch }; window.piepAndroidNoticesChanged?.(); });
+const change = (patch: Partial<NoticeStatus>) => act(() => { status = { ...status, ...patch }; window.dispatchEvent(new Event("piep-notices")); });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  status = { enabled: false, allowed: true, checkedAt: 0, issue: null };
+  status = { enabled: false, allowed: true, checkedAt: 0, issue: null, updates: false };
   opened = null;
   window.piepAndroidNotices = bridge;
 });
@@ -66,6 +68,20 @@ it("届かない理由を、次にすることと一緒に書く", () => {
   expect(said()).toContain("通知が切られています");
 });
 
+it("アプリの新しい版の通知は、サーバーの知らせと別に入れる", () => {
+  render(<AppUpdateNoticeChoice />);
+  expect(pressed("受け取らない")).toBe("true");
+  press("受け取る");
+  expect(bridge.turnOnUpdates).toHaveBeenCalledOnce();
+  expect(bridge.turnOn).not.toHaveBeenCalled();
+  change({ allowed: false });
+  expect(screen.getByText(/通知を許可してください/)).toBeTruthy();
+  change({ allowed: true, updates: true });
+  expect(pressed("受け取る")).toBe("true");
+  press("受け取らない");
+  expect(bridge.turnOffUpdates).toHaveBeenCalledOnce();
+});
+
 it("Android の外では出さない", () => {
   delete window.piepAndroidNotices;
   const { container } = render(<NoticeSettings connected />);
@@ -78,6 +94,7 @@ it("押された知らせの行き先は一度だけ受け取り、決まった�
   expect(takeOpenedNotice()).toBeNull();
   expect(open({ page: "saves", source: null, sourceId: null })).toEqual({ page: "saves" });
   expect(open({ page: "updates" })).toEqual({ page: "updates" });
+  expect(open({ page: "appUpdate" })).toEqual({ page: "appUpdate" });
   for (const odd of [{ page: "work", source: "pixiv", sourceId: "../1" }, { page: "work", source: "x", sourceId: "1" }, { page: "未来" }, "{", "null"]) {
     expect(open(odd)).toEqual({ page: "library" });
   }

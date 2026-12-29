@@ -64,7 +64,7 @@ features:
 | IPC コマンド | <!--stat:commands.total-->191<!--/stat--> |
 | うち説明のあるもの | <!--stat:commands.described-->191<!--/stat--> |
 | イベント | <!--stat:events.total-->14<!--/stat--> |
-| テーブル | <!--stat:tables.total-->75<!--/stat--> |
+| テーブル | <!--stat:tables.total-->77<!--/stat--> |
 
 この表の数は手で書いていない。抽出器が数え、`docs:check` が古くなっていないかを
 検査している。説明は Rust の `///`、モジュールの `//!`、呼び出す TS 関数の JSDoc
