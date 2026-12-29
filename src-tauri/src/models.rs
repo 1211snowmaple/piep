@@ -217,9 +217,26 @@ pub struct CollectionSuggestion {
     pub score: f64,
     pub rule_version: String,
     pub state: String,
+    /// 利用者があとで決めることにした候補。
+    #[serde(default)]
+    pub held: bool,
+    /// 直しかけの名前・順・選択。まだ直していなければ無い。
+    #[serde(default)]
+    pub draft: Option<SuggestionDraft>,
     pub members: Vec<CollectionSuggestionMember>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// 候補を確かめている途中の、直しかけの内容。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SuggestionDraft {
+    pub name: String,
+    /// 読む順。
+    pub order: Vec<WorkKey>,
+    /// チェックを外した作品。
+    pub excluded: Vec<WorkKey>,
 }
 
 /// 棚の走査の結果。

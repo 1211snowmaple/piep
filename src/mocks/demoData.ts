@@ -387,6 +387,8 @@ function demoSuggestion(
     score: 0.9,
     ruleVersion: "demo",
     state: "pending",
+    held: false,
+    draft: null,
     members: members.map(demoSuggestionMember),
     createdAt: isoDaysAgo(1),
     updatedAt: isoDaysAgo(1),

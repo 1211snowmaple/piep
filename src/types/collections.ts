@@ -127,6 +127,15 @@ export interface CollectionNameCandidate {
   createdAt?: string | null;
 }
 
+/** 候補を確かめている途中の、直しかけの内容。 */
+export interface SuggestionDraft {
+  name: string;
+  /** 読む順。 */
+  order: WorkKey[];
+  /** チェックを外した作品。 */
+  excluded: WorkKey[];
+}
+
 export interface CollectionSuggestion {
   id: string;
   proposedName: string;
@@ -139,6 +148,10 @@ export interface CollectionSuggestion {
   score: number;
   ruleVersion: string;
   state: "pending" | "accepted" | "rejected";
+  /** あとで決めることにした候補。 */
+  held: boolean;
+  /** 直しかけの名前・順・選択。まだ直していなければ null。 */
+  draft: SuggestionDraft | null;
   members: CollectionSuggestionMember[];
   createdAt: string;
   updatedAt: string;

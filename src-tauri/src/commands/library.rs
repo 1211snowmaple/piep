@@ -9,7 +9,8 @@
 use crate::models::{
     AcceptCollectionSuggestionInput, CollectionAdditionResult, CollectionNameCandidate,
     CollectionSuggestion, CollectionSuggestionRequest, CollectionSweepResult,
-    EntityProfileRepairStatus, SearchIndexStatus, UpdateTarget, UpdateTargetInput, WorkKey,
+    EntityProfileRepairStatus, SearchIndexStatus, SuggestionDraft, UpdateTarget, UpdateTargetInput,
+    WorkKey,
 };
 use crate::AppState;
 use std::collections::HashMap;
@@ -618,6 +619,26 @@ pub async fn reject_collection_suggestion(
     run_library_write_blocking(app, move |state| {
         let library = state.shelf.library()?;
         library.reject_collection_suggestion_view(&suggestion_id, member_keys.as_deref())
+    })
+    .await
+}
+
+/// 候補の確認の途中の状態（保留と、直しかけの名前・順・選択）を残す。
+///
+/// 残した候補は、走査のし直しでも、まとめて片付ける操作でも消えない。保留でもなく
+/// `draft` も無ければ、残していた分を消す。`false` は「判断待ちのその候補が無かった」。
+#[tauri::command]
+pub async fn save_collection_suggestion_review(
+    app: tauri::AppHandle,
+    suggestion_id: String,
+    held: bool,
+    draft: Option<SuggestionDraft>,
+) -> Result<bool, String> {
+    run_library_write_blocking(app, move |state| {
+        state
+            .shelf
+            .library()?
+            .save_suggestion_review(&suggestion_id, held, draft.as_ref())
     })
     .await
 }

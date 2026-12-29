@@ -647,6 +647,8 @@ mod collection_write_tests {
             score: 1.0,
             rule_version: "test".to_string(),
             state: "pending".to_string(),
+            held: false,
+            draft: None,
             members: Vec::new(),
             created_at: String::new(),
             updated_at: String::new(),
