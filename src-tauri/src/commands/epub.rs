@@ -9,7 +9,7 @@ use crate::AppState;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 /// 書き出しごとに集める検査結果の上限。何百冊でも通知が壊れないようにする。
@@ -929,6 +929,7 @@ pub async fn export_collection_epub(
         &app,
         &ExportProgress {
             phase: "started".into(),
+            work_id: None,
             current_title: book.name.clone(),
             current_index: 0,
             total_count: total,
@@ -943,6 +944,7 @@ pub async fn export_collection_epub(
             &app,
             &ExportProgress {
                 phase: "converting".into(),
+                work_id: None,
                 current_title: member_title.clone(),
                 current_index: (index + 1) as u32,
                 total_count: total,
@@ -1013,6 +1015,7 @@ pub async fn export_collection_epub(
         &app_clone,
         &ExportProgress {
             phase: "completed".into(),
+            work_id: None,
             current_title: title.clone(),
             current_index: total,
             total_count: total,
@@ -1038,61 +1041,42 @@ pub async fn export_collection_epub(
 /// すると、まとめ書き出しが画面と RAM や CPU を奪い合った。
 const MAX_CONCURRENT_EPUB_BUILDS: usize = 1;
 
-enum BatchItemStatus {
-    Published(String),
-    Invalid,
-    Failed(String),
-}
+/// この起動のあいだに置いた本。出力先は利用者が選ぶので、アプリの管理する場所の外に
+/// あることが多い。「EPUBを開く」は、ここに載っている物だけに許す。
+static EXPORTED_FILES: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
 
-struct BatchItemResult {
-    index: u32,
-    work_id: EpubWork,
-    status: BatchItemStatus,
-    issues: Vec<EpubValidationIssue>,
-}
-
-fn aggregate_batch_results(mut completed: Vec<BatchItemResult>) -> ExportBatchResult {
-    // 完了の順は並行のためばらつく。結果の配列は呼び出し元の順にして、
-    // 再試行の列とファイルの一覧を決定的に保つ。
-    completed.sort_by_key(|item| item.index);
-    let mut result = ExportBatchResult {
-        success_count: 0,
-        failed_count: 0,
-        failed_ids: Vec::new(),
-        invalid_ids: Vec::new(),
-        output_files: Vec::new(),
-        invalid_count: 0,
-        issues: Vec::new(),
-        canceled: false,
-        skipped_ids: Vec::new(),
+fn remember_exported(path: &Path) {
+    let Ok(canonical) = path.canonicalize() else {
+        return;
     };
-    for item in completed {
-        for issue in item.issues {
-            if result.issues.len() >= MAX_REPORTED_ISSUES {
-                break;
-            }
-            result.issues.push(issue);
-        }
-        match item.status {
-            BatchItemStatus::Published(path) => {
-                result.success_count += 1;
-                result.output_files.push(path);
-            }
-            BatchItemStatus::Invalid => {
-                // invalid は失敗の一種（より細かい区分）で、警告つきの成功ではない。
-                // ファイルは公開されていない。
-                result.failed_count += 1;
-                result.invalid_count += 1;
-                result.invalid_ids.push(item.work_id);
-            }
-            BatchItemStatus::Failed(error) => {
-                log::debug!("EPUB ID {} failed: {}", item.work_id, error);
-                result.failed_count += 1;
-                result.failed_ids.push(item.work_id);
-            }
-        }
-    }
-    result
+    let mut files = EXPORTED_FILES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    files.get_or_insert_with(HashSet::new).insert(canonical);
+}
+
+/// この起動のあいだに自分で書き出したファイルか。`canonical` は正規化した道筋。
+pub(super) fn was_exported(canonical: &Path) -> bool {
+    EXPORTED_FILES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .is_some_and(|files| files.contains(canonical))
+}
+
+/// 終わった順は並行のためばらつく。結果は頼まれた順に戻し、検査で見つかった点は
+/// 全部の本を合わせて上限までにする。
+fn collect_batch_results(mut completed: Vec<(u32, ExportedBook)>) -> Vec<ExportedBook> {
+    completed.sort_by_key(|(index, _)| *index);
+    let mut room = MAX_REPORTED_ISSUES;
+    completed
+        .into_iter()
+        .map(|(_, mut book)| {
+            book.issues.truncate(room);
+            room -= book.issues.len();
+            book
+        })
+        .collect()
 }
 
 struct BatchExportOptions {
@@ -1111,12 +1095,13 @@ fn export_batch_item(
     index: u32,
     total: u32,
     options: &BatchExportOptions,
-) -> BatchItemResult {
+) -> ExportedBook {
     let title = work_title(shelf, work_id);
     emit_progress(
         app,
         &ExportProgress {
             phase: "converting".into(),
+            work_id: Some(work_id),
             current_title: title.clone(),
             current_index: index,
             total_count: total,
@@ -1156,32 +1141,37 @@ fn export_batch_item(
         Ok::<_, String>((destination, valid))
     })();
 
-    let status = match result {
+    let (status, path, file_size_bytes, error) = match result {
         Ok((destination, true)) => {
             emit_progress(
                 app,
                 &ExportProgress {
                     phase: "completed".into(),
+                    work_id: Some(work_id),
                     current_title: title.clone(),
                     current_index: index,
                     total_count: total,
                     message: format!("[{index}/{total}] 「{title}」完了"),
                 },
             );
-            BatchItemStatus::Published(destination.to_string_lossy().to_string())
+            remember_exported(&destination);
+            let size = std::fs::metadata(&destination).ok().map(|file| file.len());
+            let path = destination.to_string_lossy().to_string();
+            (ExportedBookStatus::Published, Some(path), size, None)
         }
         Ok((_destination, false)) => {
             emit_progress(
                 app,
                 &ExportProgress {
                     phase: "failed".into(),
+                    work_id: Some(work_id),
                     current_title: title.clone(),
                     current_index: index,
                     total_count: total,
                     message: format!("[{index}/{total}] 「{title}」失敗: EPUB検証エラー"),
                 },
             );
-            BatchItemStatus::Invalid
+            (ExportedBookStatus::Invalid, None, None, None)
         }
         Err(error) => {
             log::error!("EPUB export error (ID {}): {}", work_id, error);
@@ -1189,29 +1179,32 @@ fn export_batch_item(
                 app,
                 &ExportProgress {
                     phase: "failed".into(),
+                    work_id: Some(work_id),
                     current_title: title.clone(),
                     current_index: index,
                     total_count: total,
                     message: format!("[{index}/{total}] 「{title}」失敗: {error}"),
                 },
             );
-            BatchItemStatus::Failed(error)
+            (ExportedBookStatus::Failed, None, None, Some(error))
         }
     };
 
-    BatchItemResult {
-        index,
+    ExportedBook {
         work_id,
         status,
+        path,
+        file_size_bytes,
+        error,
         issues,
     }
 }
 
 /// 選んだ作品を、一件ずつ EPUB にして書き出す。
 ///
-/// **一件の失敗で全体を止めない。** 返る `ExportBatchResult` に、成功数・失敗数と
-/// その ID・作れなかった ID・出来たファイルの並び・検証で見つかった問題が入る。
-/// 呼び出し側は `successCount` だけを見ないこと。
+/// **一件の失敗で全体を止めない。** 返る `ExportBatchResult.books` に、一冊ずつの
+/// 成否・置いたファイルと容量・書けなかった理由・検査で見つかった点が入る。
+/// 命令が成功しても全部の本が出来たとは限らないので、呼び出し側は `status` を見ること。
 ///
 /// `writingMode` で縦書きと横書きを選ぶ。`compressOptions` を省くと画像は
 /// そのまま入る。
@@ -1255,6 +1248,7 @@ pub async fn export_epub_batch(
         &app,
         &ExportProgress {
             phase: "started".into(),
+            work_id: None,
             current_title: String::new(),
             current_index: 0,
             total_count: total,
@@ -1279,7 +1273,11 @@ pub async fn export_epub_batch(
             let shelf = shelf.clone();
             let options = options.clone();
             tasks.spawn_blocking(move || {
-                export_batch_item(&app, &shelf, work_id, (index + 1) as u32, total, &options)
+                let number = (index + 1) as u32;
+                (
+                    number,
+                    export_batch_item(&app, &shelf, work_id, number, total, &options),
+                )
             });
         }
         if tasks.is_empty() {
@@ -1300,37 +1298,40 @@ pub async fn export_epub_batch(
         return Err(error);
     }
 
-    let mut result = aggregate_batch_results(completed);
+    let books = collect_batch_results(completed);
     // 一度も試していない作品はキューに残す。止めた結果として棚から
     // 消えてしまっては、中止が「取り下げ」になってしまう。
-    result.skipped_ids = pending.map(|(_, work_id)| work_id).collect();
+    let skipped_ids: Vec<EpubWork> = pending.map(|(_, work_id)| work_id).collect();
     // 最後の一冊の完了と中止IPCが競ったとき、未着手がなければ全件完了。
     let canceled =
-        epub_export_canceled(&EPUB_EXPORT_STATE, &operation_id) && !result.skipped_ids.is_empty();
-    result.canceled = canceled;
+        epub_export_canceled(&EPUB_EXPORT_STATE, &operation_id) && !skipped_ids.is_empty();
+    let published = books
+        .iter()
+        .filter(|book| book.status == ExportedBookStatus::Published)
+        .count();
+    let failed = books.len() - published;
 
     emit_progress(
         &app,
         &ExportProgress {
             phase: if canceled { "canceled" } else { "completed" }.into(),
+            work_id: None,
             current_title: String::new(),
             current_index: total,
             total_count: total,
             message: if canceled {
-                format!(
-                    "書き出しを中止しました: {}件成功, {}件失敗（残りはキューに戻します）",
-                    result.success_count, result.failed_count
-                )
+                format!("書き出しを中止しました: {published}件成功, {failed}件失敗（残りはキューに戻します）")
             } else {
-                format!(
-                    "エクスポート完了: {}件成功, {}件失敗",
-                    result.success_count, result.failed_count
-                )
+                format!("書き出し完了: {published}件成功, {failed}件失敗")
             },
         },
     );
 
-    Ok(result)
+    Ok(ExportBatchResult {
+        books,
+        canceled,
+        skipped_ids,
+    })
 }
 
 // ============================================================
@@ -1534,6 +1535,7 @@ pub async fn preview_epub_template(
     app: tauri::AppHandle,
     template_name: String,
     work_id: Option<EpubWork>,
+    writing_mode: Option<String>,
 ) -> Result<TemplatePreview, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
     let shelf = app
@@ -1566,6 +1568,7 @@ pub async fn preview_epub_template(
 
     drop(library_snapshot_guard);
 
+    let template_name = resolve_template(&tm, &template_name, &source);
     let contents = tm.load_template_contents(&template_name)?;
     let settings = tm.read_settings(&template_name);
     let renderer = EpubRenderer::new(contents, settings.clone());
@@ -1577,7 +1580,11 @@ pub async fn preview_epub_template(
         .as_ref()
         .and_then(|image| thumbnail_data_uri(Path::new(&image.local_path)));
 
-    let css = renderer.render_style(&manifest)?;
+    let css = format!(
+        "{}{}",
+        renderer.render_style(&manifest)?,
+        crate::epub::builder::writing_mode_css(writing_mode.as_deref())
+    );
     let cover = match (&cover_uri, settings.include_cover_page) {
         (Some(uri), true) => Some(renderer.render_cover_page(&manifest, uri, 0, 0)?),
         _ => None,
@@ -2158,7 +2165,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_staged_epub_is_not_published_or_counted_as_success() {
+    fn invalid_staged_epub_is_not_published() {
         let dir = atomic_test_dir("invalid");
         let destination = dir.join("existing.epub");
         std::fs::write(&destination, b"known-good").unwrap();
@@ -2172,17 +2179,40 @@ mod tests {
         assert_eq!(std::fs::read(&destination).unwrap(), b"known-good");
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
 
-        let result = aggregate_batch_results(vec![BatchItemResult {
-            index: 1,
-            work_id: EpubWork::from_u128(42),
-            status: BatchItemStatus::Invalid,
-            issues: vec![EpubValidationIssue::error("TEST", "content.opf", "invalid")],
-        }]);
-        assert_eq!(result.success_count, 0);
-        assert_eq!(result.failed_count, 1);
-        assert_eq!(result.invalid_count, 1);
-        assert_eq!(result.invalid_ids, vec![EpubWork::from_u128(42)]);
-        assert!(result.output_files.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn batch_results_follow_the_requested_order_and_share_one_issue_limit() {
+        let book = |id: u128, issues: usize| ExportedBook {
+            work_id: EpubWork::from_u128(id),
+            status: ExportedBookStatus::Published,
+            path: None,
+            file_size_bytes: None,
+            error: None,
+            issues: vec![EpubValidationIssue::error("TEST", "content.opf", "x"); issues],
+        };
+        let books = collect_batch_results(vec![
+            (3, book(3, 5)),
+            (1, book(1, MAX_REPORTED_ISSUES - 2)),
+            (2, book(2, 9)),
+        ]);
+        let ids: Vec<_> = books.iter().map(|book| book.work_id).collect();
+        assert_eq!(ids, [1, 2, 3].map(EpubWork::from_u128));
+        let counts: Vec<_> = books.iter().map(|book| book.issues.len()).collect();
+        assert_eq!(counts, [MAX_REPORTED_ISSUES - 2, 2, 0]);
+    }
+
+    #[test]
+    fn only_files_exported_by_this_run_are_remembered() {
+        let dir = atomic_test_dir("remember");
+        let mine = dir.join("mine.epub");
+        let other = dir.join("other.epub");
+        std::fs::write(&mine, b"book").unwrap();
+        std::fs::write(&other, b"book").unwrap();
+        remember_exported(&mine);
+        assert!(was_exported(&mine.canonicalize().unwrap()));
+        assert!(!was_exported(&other.canonicalize().unwrap()));
         let _ = std::fs::remove_dir_all(dir);
     }
 

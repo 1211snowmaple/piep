@@ -247,7 +247,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     // 抜けていた。コレクションを開くと窓の題が「piep · piep」になっていた。
     if (location.pathname.startsWith("/collections")) return "コレクション";
     if (location.pathname.startsWith("/epub/templates")) return "テンプレートスタジオ";
-    if (location.pathname.startsWith("/epub")) return "EPUB";
+    if (location.pathname.startsWith("/epub")) return "EPUBキュー";
     if (location.pathname.startsWith("/updates")) return "新作・改稿";
     if (location.pathname.startsWith("/operations")) return "処理状況";
     if (location.pathname.startsWith("/settings")) return "設定";

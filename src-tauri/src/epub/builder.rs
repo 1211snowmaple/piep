@@ -54,12 +54,27 @@ pub struct EpubBuilder {
     settings: TemplateSettings,
     compress_options: ImageCompressOptions,
     /// 書き出しのときに指定された組み方。テンプレートの決めより優先する。
-    writing_mode: Option<&'static str>,
+    writing_mode_css: String,
     /// 収録できずに置いていった画像の名前。
     ///
     /// 除いたことはログにしか残らず、統計にも書き出し結果にも出ていなかった。
     /// 挿絵50枚のうち数枚が落ちても、利用者には成功としか見えない。
     skipped_images: std::cell::RefCell<Vec<String>>,
+}
+
+/// 書き出しのときに選ばれた組み方を、スタイルの末尾に重ねる形で返す。
+///
+/// 縦書きは標準の名前だけでは多くの端末で効かない。Apple Books は
+/// `-epub-` 付きを、古い WebKit 系は `-webkit-` 付きを見る。三つとも書く。
+pub fn writing_mode_css(mode: Option<&str>) -> String {
+    let mode = match mode {
+        Some("vertical") => "vertical-rl",
+        Some("horizontal") => "horizontal-tb",
+        _ => return String::new(),
+    };
+    format!(
+        "\n/* piep: 書き出しのときに選ばれた組み方 */\nhtml {{\n    -epub-writing-mode: {mode};\n    -webkit-writing-mode: {mode};\n    writing-mode: {mode};\n}}\n"
+    )
 }
 
 impl EpubBuilder {
@@ -74,7 +89,7 @@ impl EpubBuilder {
             template_contents,
             settings,
             compress_options,
-            writing_mode: None,
+            writing_mode_css: String::new(),
             skipped_images: std::cell::RefCell::new(Vec::new()),
         }
     }
@@ -101,32 +116,13 @@ impl EpubBuilder {
     /// 日本語の小説を持ち出す道具としてそれは通らない。綴じ方向も一緒に
     /// 倒す ―― 縦書きなのに左から右へ綴じた本は、ページの送りが逆になる。
     pub fn with_writing_mode(mut self, mode: Option<&str>) -> Self {
-        self.writing_mode = match mode {
-            Some("vertical") => Some("vertical-rl"),
-            Some("horizontal") => Some("horizontal-tb"),
-            _ => None,
-        };
-        if let Some(mode) = self.writing_mode {
-            self.settings.page_progression = if mode == "vertical-rl" {
-                "rtl".to_string()
-            } else {
-                "ltr".to_string()
-            };
+        self.writing_mode_css = writing_mode_css(mode);
+        match mode {
+            Some("vertical") => self.settings.page_progression = "rtl".to_string(),
+            Some("horizontal") => self.settings.page_progression = "ltr".to_string(),
+            _ => {}
         }
         self
-    }
-
-    /// 指定された組み方を、組み上がったスタイルの末尾に重ねる。
-    ///
-    /// 縦書きは標準の名前だけでは多くの端末で効かない。Apple Books は
-    /// `-epub-` 付きを、古い WebKit 系は `-webkit-` 付きを見る。三つとも書く。
-    fn writing_mode_css(&self) -> String {
-        let Some(mode) = self.writing_mode else {
-            return String::new();
-        };
-        format!(
-            "\n/* piep: 書き出しのときに選ばれた組み方 */\nhtml {{\n    -epub-writing-mode: {mode};\n    -webkit-writing-mode: {mode};\n    writing-mode: {mode};\n}}\n"
-        )
     }
 
     /// EPUB ファイルを生成して指定パスに書き出す
@@ -153,7 +149,7 @@ impl EpubBuilder {
         let css = format!(
             "{}{}",
             renderer.render_style(&self.manifest)?,
-            self.writing_mode_css()
+            self.writing_mode_css
         );
         self.write_text_entry(&mut zip, "OEBPS/style/style.css", &css)?;
 

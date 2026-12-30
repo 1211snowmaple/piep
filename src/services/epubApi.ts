@@ -82,8 +82,8 @@ export function saveTemplateSettings(templateName: string, settings: TemplateSet
   return getIpc().invoke<TemplateSettings>("save_template_settings", { templateName, settings });
 }
 
-/** `workId` は棚の作品の ID。 */
-export function previewEpubTemplate(templateName: string, workId: string | null): Promise<TemplatePreview> {
-  return getIpc().invoke<TemplatePreview>("preview_epub_template", { templateName, workId });
+/** `workId` は棚の作品の ID。`writingMode` を渡すと、書き出しのときの組み方の指定も重ねる。 */
+export function previewEpubTemplate(templateName: string, workId: string | null, writingMode: string | null = null): Promise<TemplatePreview> {
+  return getIpc().invoke<TemplatePreview>("preview_epub_template", { templateName, workId, writingMode });
 }
 

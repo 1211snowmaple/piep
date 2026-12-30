@@ -23,7 +23,7 @@ const shots: ReadonlyArray<
   ["reader", "/#/reader/101", "雨上がりの図書室で", ["light", "dark"]],
   ["editor", "/#/editor/101", "雨上がりの図書室で", ["light"]],
   ["updates", "/#/updates", "新作・改稿", ["light"]],
-  ["epub", "/#/epub", "EPUB書き出し", ["light"]],
+  ["epub", "/#/epub", "EPUBキュー", ["light"]],
   ["diagnostics", "/#/settings?section=diagnostics", "索引と台帳", ["light"]],
   ["settings", "/#/settings?section=appearance", "表示と操作", ["light"]],
 ];
