@@ -32,7 +32,9 @@ import { forgetServerImages } from "./images";
 import { flushLocalReading, localReadingKey, setReadingScope } from "./localReading";
 import { useLocalReadingsReady } from "./recentReading";
 import { statusQueryKey } from "./workList";
-import { forgetFavoriteChanges, useFavoriteNotice } from "./favorites";
+import { forgetFavoriteChanges } from "./favorites";
+import { forgetWatchChanges } from "./watching";
+import { useEditNotice } from "./editNotice";
 import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
@@ -179,6 +181,7 @@ function App() {
     if (!serverChanged && !readerChanged) return;
     forgetServerImages();
     forgetFavoriteChanges();
+    forgetWatchChanges();
     restart();
     const fromServer = (query: { queryKey: readonly unknown[] }) => query.queryKey[0] !== statusQueryKey[0] && query.queryKey[0] !== "offline-works";
     void queryClient.cancelQueries({ predicate: fromServer }).then(() => queryClient.resetQueries({ predicate: fromServer }));
@@ -640,7 +643,7 @@ function App() {
   const canBrowseServer = Boolean(pcConnection?.reachable);
   const canWriteFavorites = canBrowseServer && pcConnection?.shelf?.mutations === true;
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
-  const favoriteNotice = useFavoriteNotice();
+  const editNotice = useEditNotice();
 
   const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
   const activeReader = !recordsReady ? null : offlineWork
@@ -709,7 +712,7 @@ function App() {
     {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}
     {activeReader && <div className="reader-overlay" ref={readerOverlayRef}>{activeReader}</div>}
     {exitHint && <div className="app-toast" role="status">もう一度押すと閉じます</div>}
-    {favoriteNotice && !exitHint && <div className="app-toast" role="alert">{favoriteNotice}</div>}
+    {editNotice && !exitHint && <div className="app-toast" role={editNotice.problem ? "alert" : "status"}>{editNotice.text}</div>}
     </NavigationProvider>
   );
 }

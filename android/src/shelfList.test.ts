@@ -16,7 +16,7 @@ const edit = "0190a000-0000-7000-8000-000000000006";
 const shelfItem = {
   id: work, snapshotId: snapshot, source: "pixiv", sourceId: "42", title: "題", authorName: "作者", authorId: "7",
   contentType: "novel", tags: ["a"], excerpt: null, textLength: 10, assetCount: 0, hasCover: true, currentVersion: 2,
-  edited: true, editId: edit, favorite: false, favoriteGeneration: "3", seriesTitle: null, seriesId: null, sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
+  edited: true, editId: edit, favorite: false, favoriteGeneration: "3", watching: false, seriesTitle: null, seriesId: null, sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
 };
 
 function status(reachable = true, libraryId = library) {
@@ -62,12 +62,12 @@ it("一覧・作品の画面・表紙を棚から引く", async () => {
   expect(api.invoke.mock.calls[1]).toEqual(["pc_work", { library: expect.objectContaining({ libraryId: library }), work }]);
   expect(metadata.work.edited).toBe(true);
   expect(metadata.work).toMatchObject({ readingScope: { libraryId: library, subjectId: subject }, snapshotId: snapshot, editId: edit });
-  expect(item).toMatchObject({ snapshotId: snapshot, edited: true, editId: edit, favoriteGeneration: "3" });
+  expect(item).toMatchObject({ snapshotId: snapshot, edited: true, editId: edit, favoriteGeneration: "3", watching: false });
 
   // 端末への保存は、今つながっている棚から組む。返った保存版は一覧の一件と同じ形になる。
   const saved = await pc.saveOfflineWork(item.id);
   expect(api.invoke.mock.calls[2]).toEqual(["offline_save_shelf_work", { library: expect.objectContaining({ libraryId: library }), work }]);
-  const { favoriteReadSequence: _read, ...listedItem } = item;
+  const { readSequence: _read, ...listedItem } = item;
   expect(saved.work).toEqual(listedItem);
   expect(pc.sameSavedVersion(item, saved)).toBe(true);
   expect(pc.sameSavedVersion({ ...item, editId: null }, saved)).toBe(false);

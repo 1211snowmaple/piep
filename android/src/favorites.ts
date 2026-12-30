@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { pcErrorMessage, type PcWork } from "./pcApi";
 import { connectedShelf, setShelfFavorite } from "./shelf";
 import { useAppNavigation } from "./appHistory";
-import { favoriteReadRevision, nextFavoriteRevision } from "./favoriteFreshness";
+import { clearNotice, showNotice } from "./editNotice";
+import { readRevision, nextReadRevision } from "./readFreshness";
 
 /**
  * 端末で付け外ししたお気に入り。サーバーの返事を待たずに画面へ出し、失敗したら戻す。
@@ -19,8 +20,6 @@ const CONFLICT_NOTICE = "ほかの端末かデスクトップで先に変わっ�
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 let version = 0;
-let notice: string | null = null;
-let noticeTimer: number | null = null;
 
 function emit() {
   version += 1;
@@ -35,26 +34,11 @@ function subscribe(listener: () => void) {
 /** 接続先ごとの値なので、登録を変えたら前の本棚の変更を忘れる。 */
 export function forgetFavoriteChanges(): void {
   entries.clear();
-  notice = null;
-  if (noticeTimer !== null) window.clearTimeout(noticeTimer);
-  noticeTimer = null;
+  clearNotice();
   emit();
 }
 
 const keyOf = (work: Pick<PcWork, "source" | "sourceId">) => `${work.source}:${work.sourceId}`;
-
-function showNotice(message: string) {
-  notice = message;
-  if (noticeTimer !== null) window.clearTimeout(noticeTimer);
-  noticeTimer = window.setTimeout(() => { notice = null; noticeTimer = null; emit(); }, 3_500);
-  emit();
-}
-
-/** 失敗を一言だけ知らせる。どの画面から押しても同じ場所に出す。 */
-export function useFavoriteNotice(): string | null {
-  useSyncExternalStore(subscribe, () => version);
-  return notice;
-}
 
 /**
  * 作品のお気に入りの今の値と、押せるときの切り替え口。
@@ -66,7 +50,7 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
   const queryClient = useQueryClient();
   const key = keyOf(work);
   const entry = entries.get(key);
-  const remoteRevision = favoriteReadRevision(work);
+  const remoteRevision = readRevision(work);
   const refreshed = entry && !entry.busy && remoteRevision > entry.revision;
   const favorite = refreshed ? work.favorite : entry?.favorite ?? work.favorite;
   const busy = entry?.busy ?? false;
@@ -91,14 +75,14 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
     const before = entries.get(key);
     const previous = { favorite, generation: before?.generation };
     if (before?.busy || !shelf) return;
-    const pending: Entry = { favorite: next, busy: true, revision: nextFavoriteRevision(), generation: previous.generation };
+    const pending: Entry = { favorite: next, busy: true, revision: nextReadRevision(), generation: previous.generation };
     entries.set(key, pending);
     emit();
     setShelfFavorite(shelf, work.id, generation, next)
       .then((stored) => {
         // 接続変更後に届いた古いサーバーの返事は、新しい本棚へ当てない。
         if (entries.get(key) !== pending) return;
-        entries.set(key, { favorite: stored.favorite, busy: false, revision: nextFavoriteRevision(), generation: stored.generation });
+        entries.set(key, { favorite: stored.favorite, busy: false, revision: nextReadRevision(), generation: stored.generation });
         emit();
         if (stored.conflict) showNotice(CONFLICT_NOTICE);
         // サイドバーの件数と、お気に入りで絞った一覧を次に開いたときに合わせる。
@@ -106,7 +90,7 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
       })
       .catch((error: unknown) => {
         if (entries.get(key) !== pending) return;
-        entries.set(key, { favorite: previous.favorite, busy: false, revision: nextFavoriteRevision(), generation: previous.generation });
+        entries.set(key, { favorite: previous.favorite, busy: false, revision: nextReadRevision(), generation: previous.generation });
         emit();
         showNotice(pcErrorMessage(error));
         refreshQueries();

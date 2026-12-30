@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { Icons } from "./icons";
 import { WorkFavoriteButton } from "./FavoriteButton";
+import { WorkWatchButton } from "./WatchButton";
 import { pcErrorMessage, saveOfflineWork, type PcWork } from "./pcApi";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { ProviderMark } from "./ProviderMark";
@@ -121,6 +122,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
       actions={<div className="work-card__actions">
         <button className="work-card__read" type="button" aria-label={`${work.title}を${midway ? "続きから" : ""}読む`} onClick={onRead}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
         <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
+        <WorkWatchButton work={work} className="card-action" readOnly={offline} />
         {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
         <button className="card-action" type="button" onClick={onDetail} aria-label={`${work.title}の作品情報`}><Icons.workInfo aria-hidden="true" /></button>
       </div>}

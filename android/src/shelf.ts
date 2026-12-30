@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail } from "@shared/mobileApi";
+import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection } from "@shared/mobileApi";
 import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcNextReads, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
 
 export type ShelfScope = NonNullable<PcConnectionStatus["shelf"]>["scope"];
@@ -56,6 +56,15 @@ export interface ShelfFavorite {
 export function setShelfFavorite(library: ShelfScope, work: string, expected: string, favorite: boolean): Promise<ShelfFavorite> {
   return invoke<ShelfFavorite>("pc_set_favorite", { library, work, request: crypto.randomUUID(), expected, favorite });
 }
+
+const edit = <T>(command: string, library: ShelfScope, args: Record<string, unknown>) => invoke<T>(command, { library, request: crypto.randomUUID(), ...args });
+
+/** 作品の更新の監視を付け外しする。 */
+export const setWorkWatching = (library: ShelfScope, work: string, watching: boolean) => edit<MobileWatch>("pc_watch_work", library, { work, watching });
+/** 作者・シリーズの新作の監視を付け外しする。 */
+export const setTargetWatching = (library: ShelfScope, kind: "author" | "series", source: string, key: string, watching: boolean) => edit<MobileWatch>("pc_watch_target", library, { kind, source, key, watching });
+export const createCollection = (library: ShelfScope, title: string, works: string[]) => edit<MobileCreatedCollection>("pc_create_collection", library, { title, works });
+export const changeCollection = (library: ShelfScope, collection: string, add: string[], remove: string[]) => edit<MobileCreatedCollection>("pc_change_collection", library, { collection, add, remove });
 
 export function isCurrentShelf(library: ShelfScope): boolean {
   const current = connectedShelf();

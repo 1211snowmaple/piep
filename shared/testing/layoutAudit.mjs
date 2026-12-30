@@ -22,6 +22,8 @@ export function layoutAudit() {
   const shown = (el) => {
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.display === "none" || Number(style.opacity) === 0) return false;
+    // 閉じた折りたたみ（details）の中身は、大きさを持っていても描かれない。
+    if (!el.checkVisibility()) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   };
@@ -75,7 +77,18 @@ export function layoutAudit() {
   // 押せる物どうしの重なり。入れ子（カードの中のボタン）と、上に浮かせた面は意図した重なり。
   const pressable = all.filter((el) => el.matches("button,input,select,[role=button],[role=tab],[role=combobox]") && getComputedStyle(el).pointerEvents !== "none");
   const layered = (el) => { for (let p = el; p && p !== document.body; p = p.parentElement) { const v = getComputedStyle(p).position; if (v === "absolute" || v === "fixed" || v === "sticky") return true; } return false; };
-  const flat = pressable.filter((el) => !layered(el)).map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.bottom > 0 && r.top < H);
+  // 送る領域の外へ流れて見えていない所は、重なりに数えない。
+  const visiblePart = (el) => {
+    let { left, top, right, bottom } = el.getBoundingClientRect();
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const pr = p.getBoundingClientRect();
+      left = Math.max(left, pr.left); top = Math.max(top, pr.top); right = Math.min(right, pr.right); bottom = Math.min(bottom, pr.bottom);
+    }
+    return { left, top, right, bottom };
+  };
+  const flat = pressable.filter((el) => !layered(el)).map((el) => ({ el, r: visiblePart(el) })).filter(({ r }) => r.bottom > Math.max(r.top, 0) && r.top < H && r.right > r.left);
   for (let i = 0; i < flat.length; i += 1) for (let j = i + 1; j < flat.length; j += 1) {
     const a = flat[i], b = flat[j];
     if (a.el.contains(b.el) || b.el.contains(a.el)) continue;

@@ -5,7 +5,7 @@ import type {
 } from "@shared/mobileApi";
 import { invoke } from "@tauri-apps/api/core";
 import type { CollectionCoverMode } from "@shared/collectionCover";
-import { markFavoriteRead, nextFavoriteRevision } from "./favoriteFreshness";
+import { markRead, nextReadRevision } from "./readFreshness";
 import { listShelfCollections, listShelfEntities, listShelfEntitySeries, lookupShelfWork, connectedShelf, NO_SHELF, searchShelf, shelfCollectionDetail, shelfEntityDetail, shelfMetadata, shelfSuggestions, shelfWork, shelfWorkCollections, shelfWorkNeighbors, shelfWorkNextReads } from "./shelf";
 
 export interface PcConnectionStatus {
@@ -59,7 +59,7 @@ export function sameReadingScope(left: ReadingScope | null, right: ReadingScope 
 export type PcWork = MobileWork & {
   readingScope: ReadingScope;
   /** フロント側だけの取得順。お気に入りの書き込みより新しい応答を見分ける。 */
-  favoriteReadSequence?: number;
+  readSequence?: number;
 };
 
 /** 端末に保存した版が、今サーバーにある版と同じか。版と編集の UUID で見る。 */
@@ -76,7 +76,7 @@ export type PcEntityPage = MobileEntityPage;
 
 export type PcEntitySeriesPage = MobileEntitySeriesPage;
 
-export type PcEntityDetail = Omit<MobileEntityDetail, "collections"> & { collections: PcCollection[] };
+export type PcEntityDetail = Omit<MobileEntityDetail, "collections"> & { collections: PcCollection[]; readSequence?: number };
 
 export type PcCollection = Omit<MobileCollection, "coverMode"> & {
   coverMode: CollectionCoverMode;
@@ -218,27 +218,32 @@ export const getPcStatus = () => invoke<PcConnectionStatus>("pc_connection_statu
 export const pairPc = (payload: string, deviceName: string) => invoke<PcConnectionStatus>("pc_pair", { payload, deviceName });
 export const disconnectPc = () => invoke<PcConnectionStatus>("pc_disconnect");
 export const searchPcWorks = (criteria: PcWorkSearch, cursor: string | null = null, scope: PcWorkScope | null = null, offset: number | null = null, limit: number | null = null) => {
-  const revision = nextFavoriteRevision();
+  const revision = nextReadRevision();
   // 画面表示用の名前などを Rust コマンドへ渡さない。入力は三つの識別子だけ。
   const entity = scope ? { kind: scope.kind, source: scope.source, key: scope.key } : null;
   const library = connectedShelf();
   if (!library) return noShelf();
   return searchShelf(library, criteria, cursor, entity, offset, limit).then((page) => {
-    for (const work of page.items) markFavoriteRead(work, revision);
+    for (const work of page.items) markRead(work, revision);
     return page;
   });
 };
 export const listPcEntities = (kind: "people" | "series", text = "", offset = 0, sort?: { sort: string; order: string }) => {
   const library = connectedShelf();
-  return library ? listShelfEntities(library, kind, text, offset, sort) : noShelf();
+  if (!library) return noShelf();
+  const revision = nextReadRevision();
+  return listShelfEntities(library, kind, text, offset, sort).then((page) => { for (const entity of page.items) markRead(entity, revision); return page; });
 };
 export const getPcEntityDetail = (kind: "people" | "series", source: string, key: string) => {
   const library = connectedShelf();
-  return library ? shelfEntityDetail(library, kind, source, key) : noShelf();
+  const revision = nextReadRevision();
+  return library ? shelfEntityDetail(library, kind, source, key).then((detail) => markRead(detail, revision)) : noShelf();
 };
 export const listPcEntitySeries = (source: string, key: string, text: string, cursor: string | null, sort?: { sort: string; order: string }) => {
   const library = connectedShelf();
-  return library ? listShelfEntitySeries(library, source, key, text, cursor, sort) : noShelf();
+  if (!library) return noShelf();
+  const revision = nextReadRevision();
+  return listShelfEntitySeries(library, source, key, text, cursor, sort).then((page) => { for (const entity of page.items) markRead(entity, revision); return page; });
 };
 export const listPcCollections = () => {
   const library = connectedShelf();
@@ -249,36 +254,36 @@ export const getPcWorkCollections = (workId: string) => {
   return library ? shelfWorkCollections(library, workId) : Promise.resolve<PcCollection[]>([]);
 };
 export const getPcWorkNeighbors = (workId: string) => {
-  const revision = nextFavoriteRevision();
+  const revision = nextReadRevision();
   const library = connectedShelf();
   if (!library) return Promise.resolve<PcReadingOrder[]>([]);
   return shelfWorkNeighbors(library, workId).then((orders) => {
-    for (const { previous, next } of orders) for (const work of [previous, next]) if (work) markFavoriteRead(work, revision);
+    for (const { previous, next } of orders) for (const work of [previous, next]) if (work) markRead(work, revision);
     return orders;
   });
 };
 export const getPcNextReads = (workId: string) => {
-  const revision = nextFavoriteRevision();
+  const revision = nextReadRevision();
   const library = connectedShelf();
   if (!library) return Promise.resolve<PcNextReads[]>([]);
   return shelfWorkNextReads(library, workId).then((groups) => {
-    for (const group of groups) for (const found of group.works) markFavoriteRead(found.work, revision);
+    for (const group of groups) for (const found of group.works) markRead(found.work, revision);
     return groups;
   });
 };
 export const getPcCollection = (collectionId: string) => {
-  const revision = nextFavoriteRevision();
+  const revision = nextReadRevision();
   const library = connectedShelf();
   if (!library) return noShelf();
   return shelfCollectionDetail(library, collectionId).then((collection) => {
-    for (const member of collection.members) if (member.work) markFavoriteRead(member.work, revision);
+    for (const member of collection.members) if (member.work) markRead(member.work, revision);
     return collection;
   });
 };
 export const getPcMetadata = (workId: string) => {
-  const revision = nextFavoriteRevision();
+  const revision = nextReadRevision();
   return shelfMetadata(workId).then((metadata) => {
-    markFavoriteRead(metadata.work, revision);
+    markRead(metadata.work, revision);
     return metadata;
   });
 };
