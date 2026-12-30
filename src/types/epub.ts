@@ -22,6 +22,12 @@ export interface TemplateSettings {
   strings: Record<string, string>;
 }
 
+/** 保存していない書きかけ。書き換えたファイルの中身と、変えていれば設定。 */
+export interface TemplateDraft {
+  files: Record<string, string>;
+  settings: TemplateSettings | null;
+}
+
 export interface TemplateInfo {
   name: string;
   isBuiltin: boolean;
