@@ -360,6 +360,18 @@ export function shelfContinueReading(limit: number): Promise<ShelfContinueReadin
   return getIpc().invoke<ShelfContinueReading[]>("shelf_continue_reading", { limit });
 }
 
+/** シリーズ・コレクションの中でどこまで読んだか。 */
+export interface ShelfGroupReading {
+  total: number;
+  finished: number;
+  /** 続きに開く作品。全部読み終えていれば無い。`readAt` は読みかけの作品だけ。 */
+  next: (ShelfCard & { progress: ShelfContinueReading["progress"]; position: number; readAt: number | null }) | null;
+}
+
+export function shelfGroupReading(kind: "series" | "collection", group: string): Promise<ShelfGroupReading> {
+  return getIpc().invoke<ShelfGroupReading>("shelf_group_reading", { kind, group });
+}
+
 /** 次に読む作品の候補の、一つのまとまり。 */
 export interface ShelfNextReads {
   /** 読む順のないコレクション・同じ作者・似たタグのほかの作者。 */
@@ -441,6 +453,10 @@ export interface ShelfEntityHead {
   is_concluded: boolean | null;
   published_content_count: number | null;
   work_count: number;
+  total_text_length: number;
+  latest_saved_at: number | null;
+  /** シリーズだけ。最初の回の作者。 */
+  author: { name: string; provider: string; external_key: string; icon: string | null } | null;
   /** 今の版。作品にだけ名前の載った作者・シリーズは版を持たない。 */
   snapshot: string | null;
   version_number: number | null;

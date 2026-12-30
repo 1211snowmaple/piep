@@ -1,5 +1,5 @@
 import { getIpc } from "@/services/ipc";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import {
   ActionIcon,
@@ -11,7 +11,6 @@ import {
   Breadcrumbs,
   Button,
   Card,
-  Grid,
   Group,
   Image,
   Paper,
@@ -19,9 +18,7 @@ import {
   ScrollArea,
   SegmentedControl,
   Select,
-  SimpleGrid,
   Stack,
-  Switch,
   Text,
   TextInput,
   Timeline,
@@ -43,6 +40,8 @@ import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePa
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { holdRegionInPlace, scrollRegionIntoView } from "@/lib/scroll";
 import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
+import { GroupContinue } from "@/features/library/GroupContinue";
+import { useWorkSelection, WorkSelectionBar } from "@/features/library/workSelection";
 import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";
 import { VirtualizedEntityGrid } from "@/features/library/VirtualizedEntityGrid";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
@@ -70,6 +69,7 @@ import {
   shelfSeriesEntry,
   shelfSeriesFacet,
 } from "@/features/library/shelf";
+import { listPendingRevisionsCommand } from "@/services/updateJobApi";
 import { openExternalUrl } from "@/services/openerApi";
 import {
   defaultSortOrderFor,
@@ -101,7 +101,7 @@ const ENTITY_WORK_SORT_VALUES = sortKeys([
   RELEVANCE_SORT_OPTION,
 ]);
 
-/** この作者が実際に使うタグの chip。残りは popover に入れる。 */
+/** この作者が実際に使うタグの chip の上限。入り切らない分と残りは popover に入れる。 */
 const VISIBLE_TAG_CHIPS = 10;
 
 
@@ -501,6 +501,12 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       return true;
     })) ?? [];
   }, [works.data?.pages]);
+  const pendingRevisions = useQuery({ queryKey: ["pending-revisions"], queryFn: listPendingRevisionsCommand, staleTime: 30_000 });
+  const pendingRevisionIds = useMemo(() => new Set((pendingRevisions.data ?? []).map((entry) => entry.work)), [pendingRevisions.data]);
+  const selection = useWorkSelection(workItems);
+  const leaveSelection = selection.leave;
+  // 別の作者・別のタブへ移ったら、見えていない作品を選んだままにしない。
+  useEffect(() => leaveSelection(), [leaveSelection, shelfId, tab]);
   const worksAtCacheLimit = !numberedPages
     && (works.data?.pages.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(works.hasNextPage);
@@ -596,12 +602,42 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     }
     catch (error) { notifications.show({ color: "red", title: "書き出しに失敗しました", message: errorMessage(error) }); }
   };
+  const checkLabel = kind === "person" ? "いま新作・改稿を確認" : "いま新作を確認";
   const entityActions = [
+    { key: "check", label: "新作を確認", hint: checkLabel, icon: Icons.checkNow, text: true, disabled: !runtime, loading: checkingSource, onClick: () => { void checkSource(); } },
+    { key: "refresh", label: "情報を更新", icon: Icons.retry, disabled: !runtime, loading: refreshMutation.isPending, onClick: () => refreshMutation.mutate() },
     { key: "in-app", label: "アプリ内で開く", icon: Icons.inAppBrowser, onClick: openSourceInApp },
     { key: "browser", label: "ブラウザで開く", icon: Icons.externalLink, onClick: openSourceExternally },
     { key: "archive", label: "アーカイブ", icon: Icons.archive, disabled: !runtime, onClick: exportZip },
-    { key: "refresh", label: "情報を更新", icon: Icons.watch, primary: true, disabled: !runtime, loading: refreshMutation.isPending, onClick: () => refreshMutation.mutate() },
   ];
+  const watching = targetMutation.isPending ? targetMutation.variables : target.data?.enabled ?? false;
+  const actions = (
+    <Box className="entity-hero__actions">
+      <ActionBar
+        label={`${displayName}の操作`}
+        items={entityActions}
+        leading={(
+          <Tooltip label={kind === "person" ? "新しい作品と改稿を監視します" : "シリーズの続きを監視します"}>
+            <Button
+              className="action-bar__item watch-switch"
+              variant="default"
+              role="switch"
+              aria-checked={watching}
+              aria-label="新作と改稿の監視"
+              data-state={watching ? "watching" : target.data ? "paused" : "off"}
+              disabled={!runtime || targetMutation.isPending || target.isLoading}
+              leftSection={<Icons.watch size={IconSize.menu} />}
+              onClick={() => targetMutation.mutate(!watching)}
+            >
+              <span>{watching ? "監視中" : target.data ? "停止中" : "監視する"}</span>
+            </Button>
+          </Tooltip>
+        )}
+      />
+    </Box>
+  );
+  const filtered = Boolean(workQuery || activeTags.length);
+  const shownWorks = filtered ? works.data?.pages[0]?.totalEstimate ?? null : localCount;
 
   return (
     <div className="page page--contained entity-page">
@@ -614,54 +650,112 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
           <Box className="entity-hero__primary">
             {/* 操作は人物情報とは別の段として扱う。作者名のまとまりをアイコンの
                 中央へ置いても、ヘッダーの有無で操作やアイコンが動かない。 */}
-            {kind === "person" && <Box className="entity-hero__actions"><ActionBar label={`${displayName}の操作`} items={entityActions} /></Box>}
-            <Group align={kind === "person" ? "center" : "flex-start"} wrap="nowrap" miw={0} className="entity-hero__identity">
+            {kind === "person" && actions}
+            <Group align="flex-start" wrap="nowrap" miw={0} className="entity-hero__identity">
               {kind === "person"
                 ? <Avatar className="entity-hero__avatar" src={assetUrl(avatarPath)} size={112} radius="xl" color="piep">{noImage ? <NoImageMark /> : <Icons.person size={IconSize.avatar} />}</Avatar>
                 : <Box ref={seriesCoverRef} className="entity-hero__series-cover">{avatarPath ? <Image src={assetUrl(avatarPath)} alt={`${displayName}の表紙`} fit="contain" /> : <Icons.series size={IconSize.avatar} />}</Box>}
-              <Stack gap={7} mb={5} miw={0} align="flex-start" className="entity-hero__identity-copy">
+              <Stack gap={7} miw={0} align="flex-start" className="entity-hero__identity-copy">
                 {/* 作品と同じく、印と操作を同じ段に置く。操作だけの段を立てると左が空く。 */}
                 <div className="entity-hero__toprow">
                   <Box ref={entityMarksRef}><ProviderMark provider={source} /></Box>
-                  {kind === "series" && <Box className="entity-hero__actions"><ActionBar label={`${displayName}の操作`} items={entityActions} /></Box>}
+                  {kind === "series" && actions}
                 </div>
-                <Title order={1} className="entity-hero__title">{displayName}</Title>{/* かつてここには「更新 …」と出ていたが、指していたのは取得元での更新では
+                <Title order={1} className="entity-hero__title">{displayName}</Title>
+                {seriesEntry?.author && (
+                  <Anchor component="button" type="button" className="entity-hero__author" aria-label={`作者 ${seriesEntry.author.name}を開く`} onClick={() => navigate(`/people/${seriesEntry.author!.source}/${encodeURIComponent(seriesEntry.author!.sourceKey)}`)}>
+                    <Avatar src={seriesEntry.author.iconPath ? assetUrl(seriesEntry.author.iconPath) : null} size={22} radius="xl">{getProvider(source).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>
+                    <span>{seriesEntry.author.name}</span>
+                  </Anchor>
+                )}
+                {/* かつてここには「更新 …」と出ていたが、指していたのは取得元での更新では
                     なく piep の行が書き換わった日だった。読む側には区別がつかない。
                     取得元の話をしないなら、手元の言葉で言う。確認していなければ何も出さない。 */}
-                <Group gap="xs">{seriesEntry ? <><Badge variant="light" color="gray">{missingCount > 0 ? `手元 ${formatNumber(localCount)}話 / 取得元 ${formatNumber(publishedCount ?? 0)}話` : `${formatNumber(localCount)}話`}</Badge>{missingCount > 0 && <Badge variant="light" color="yellow">{formatNumber(missingCount)}話 未取得</Badge>}{seriesEntry.isConcluded && <Badge variant="light" color="gray">完結</Badge>}</> : <Badge variant="light" color="gray">{formatNumber(localCount)}作品</Badge>}{entry.lastCheckedAt && <Text size="xs" c="dimmed">{formatFreshness(entry.lastCheckedAt)}に確認</Text>}</Group>
+                <div className="entity-hero__facts">
+                  <b>{seriesEntry ? missingCount > 0 ? `手元 ${formatNumber(localCount)}話 / 取得元 ${formatNumber(publishedCount ?? 0)}話` : `${formatNumber(localCount)}話` : `${formatNumber(localCount)}作品`}</b>
+                  {missingCount > 0 && <Badge variant="light" color="orange">未保存 {formatNumber(missingCount)}</Badge>}
+                  {seriesEntry && typeof seriesEntry.isConcluded === "boolean" && <Badge variant="light" color={seriesEntry.isConcluded ? "gray" : "piep"}>{seriesEntry.isConcluded ? "完結" : "連載中"}</Badge>}
+                  <span>{formatNumber(entry.totalTextLength)}字</span>
+                  {entry.latestSavedAt && <span>最終保存 {formatDate(entry.latestSavedAt)}</span>}
+                  {entry.lastCheckedAt && <span>{formatFreshness(entry.lastCheckedAt)}に確認</span>}
+                </div>
+                {/* プロフィールは 1 行のものから、更新履歴や販売先のリンクが何画面も続くものまである。
+                    開いたままだと長いものは、このページの目的である作品を画面の下へ追いやっていた。 */}
+                {entry.description && <ExpandableText className="entity-description" maw={860} lines={2} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
+                {profileLinks.length > 0 && <Group gap={6} className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => openExternalUrl(url)}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text></Button>; })}</Group>}
               </Stack>
             </Group>
           </Box>
-          <Stack gap="md" mt="lg">
-            {/* プロフィールは 1 行のものから、更新履歴や販売先のリンクが何画面も続くものまである。
-                開いたままだと長いものは、このページの目的である作品を画面の下へ追いやっていた。 */}
-            {entry.description && <ExpandableText className="entity-description" maw={860} lines={4} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
-            {profileLinks.length > 0 && <Group gap="xs" className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => openExternalUrl(url)}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text><Icons.externalLink size={IconSize.inline} className="profile-link__out" aria-hidden /></Button>; })}</Group>}
-          </Stack>
+          {seriesEntry && localCount > 0 && (
+            <GroupContinue kind="series" group={shelfId}>
+              {missingCount > 0 && <Tooltip label="「保存」の画面でこのシリーズを開きます"><Button variant="default" leftSection={<Icons.collect size={IconSize.menu} />} onClick={openSourceInApp}>未保存の{formatNumber(missingCount)}話を保存</Button></Tooltip>}
+            </GroupContinue>
+          )}
         </Box>
       </Card>
 
-      <Grid gap="lg" mt="lg">
-        <Grid.Col span={{ base: 12, lg: 9 }} ref={tabsRef}>
+      {!runtime && <Box mt="md"><Note>プレビューではデモプロフィールを表示しています。</Note></Box>}
+      <div ref={tabsRef}>
           {/* パネルは隠すのではなく取り外す。mount したままのパネルは、ページのスクロール要素に
               結び付いた virtualizer を持ち続ける。表示すると virtualizer が付き直り、持っていた
               位置へページを引きずる。隠れていたのはページが一番短いときなので、その位置は先頭。 */}
           <Tabs value={tab} onChange={setTab} keepMounted={false}>
+            <div className="library-view-row entity-view-row">
             <Tabs.List>
-              <Tabs.Tab value="works" leftSection={<Icons.read size={IconSize.inline} />}>作品</Tabs.Tab>
-              {kind === "person" && <Tabs.Tab value="series" leftSection={<Icons.series size={IconSize.inline} />} rightSection={authorSeriesTotal !== null ? <Badge size="xs" variant="light">{formatNumber(authorSeriesTotal)}</Badge> : undefined}>シリーズ</Tabs.Tab>}
-              {entityCollections.data && entityCollections.data.length > 0 && <Tabs.Tab value="collections" leftSection={<Icons.collection size={IconSize.inline} />} rightSection={<Badge size="xs" variant="light">{formatNumber(entityCollections.data.length)}</Badge>}>コレクション</Tabs.Tab>}
-              <Tabs.Tab value="history">プロフィール履歴</Tabs.Tab>
+              <Tabs.Tab value="works"><TabLabel count={shownWorks}>作品</TabLabel></Tabs.Tab>
+              {kind === "person" && <Tabs.Tab value="series"><TabLabel count={authorSeriesTotal}>シリーズ</TabLabel></Tabs.Tab>}
+              {entityCollections.data && entityCollections.data.length > 0 && <Tabs.Tab value="collections"><TabLabel count={entityCollections.data.length}>コレクション</TabLabel></Tabs.Tab>}
+              <Tabs.Tab value="history">履歴</Tabs.Tab>
               <Tabs.Tab value="json">保存データ</Tabs.Tab>
             </Tabs.List>
-            <Tabs.Panel value="works" pt="lg">
+            {/* 場所は変えず、使わない道具だけ隠す。タブを切り替えても段の高さと並びは動かない。 */}
+            <div className="library-view-row__controls">
+              <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" /></Tools>
+              <Tools hidden={tab === "history" || tab === "json"}>
+                <Select
+                  className="library-toolbar__sort"
+                  value={tab === "series" ? sortChoice(seriesSortBy, seriesSortOrder) : tab === "collections" ? sortChoice(collectionSortBy, collectionSortOrder) : sortChoice(sortBy, sortOrder)}
+                  onChange={(value) => {
+                    const choice = parseSortChoice(value);
+                    if (!choice) return;
+                    if (tab === "series") return setSeriesSort(parseEntitySortBy(choice.key), choice.order);
+                    if (tab === "collections") return setCollectionSort(parseCollectionSortBy(choice.key), choice.order);
+                    setStoredWorkSort(choice.key);
+                    setStoredWorkSortOrder(choice.order);
+                    patchUrl({
+                      sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, Boolean(workQuery)),
+                      sortOrder: choice.order,
+                    });
+                  }}
+                  data={tab === "series" ? ENTITY_SORT_OPTIONS : tab === "collections" ? COLLECTION_SORT_OPTIONS : workSortOptions}
+                  maxDropdownHeight={360}
+                  leftSection={<Icons.sort size={IconSize.menu} />}
+                  aria-label={tab === "series" ? "作者のシリーズの並び順" : tab === "collections" ? "コレクションの並び順" : "並び順"}
+                  allowDeselect={false}
+                />
+                <SegmentedControl
+                  className="view-mode-switch"
+                  value={view}
+                  onChange={(value) => setView(parseViewMode(value))}
+                  data={[
+                    { value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> },
+                    { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> },
+                  ]}
+                  aria-label="表示形式"
+                />
+              </Tools>
+              <Tools hidden={tab !== "works"}>
+                <Button variant="default" className="library-view-row__select" aria-label={selection.active ? "複数選択を終了" : "複数選択"} aria-pressed={selection.active} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selection.active) selection.leave(); else selection.setActive(true); }}>選択</Button>
+              </Tools>
+            </div>
+            </div>
+            <Tabs.Panel value="works" pt={0}>
               <Stack gap="sm">
                 {/* 作風のメモ。作者のときだけ、設定してあるときだけ出る。 */}
                 {kind === "person" && <AuthorAssist source={source} personKey={key} />}
-                <Group gap="sm" wrap="nowrap" align="center">
+                <div className="entity-filter-row">
                   <TextInput
-                    flex={1}
-                    size="sm"
+                    className="entity-filter-row__search"
                     value={workInput}
                     onChange={(event) => scheduleWorkQuery(event.currentTarget.value)}
                     onCompositionStart={() => { workComposing.current = true; cancelWorkWrite(); }}
@@ -672,27 +766,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     aria-label={`${displayName}の作品を検索`}
                     maxLength={200}
                   />
-                  <Select
-                    size="sm"
-                    w={230}
-                    value={sortChoice(sortBy, sortOrder)}
-                    onChange={(value) => {
-                      const choice = parseSortChoice(value);
-                      if (!choice) return;
-                      setStoredWorkSort(choice.key);
-                      setStoredWorkSortOrder(choice.order);
-                      patchUrl({
-                        sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, Boolean(workQuery)),
-                        sortOrder: choice.order,
-                      });
-                    }}
-                    data={workSortOptions}
-                    maxDropdownHeight={360}
-                    leftSection={<Icons.sort size={IconSize.menu} />}
-                    aria-label="並び順"
-                    allowDeselect={false}
-                  />
-                </Group>
                 {(entityTags.data?.length ?? 0) > 0 && (
                   <TagFilterBar
                     tags={entityTags.data ?? []}
@@ -701,6 +774,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     onClear={() => patchUrl({ tags: [] })}
                   />
                 )}
+                </div>
               </Stack>
               {pageLimitNotice && (
                 <Alert color="yellow" title="ページ番号を調整しました" role="status" mt="md">
@@ -710,34 +784,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               <Box mt="md">
                 {works.isLoading ? <LoadingState /> : works.error ? <ErrorState error={works.error} retry={() => works.refetch()} /> : workItems.length ? (
                   <>
-                    <Group gap="xs" mb="sm" wrap="nowrap">
-                      {/* 読み込み方は件数の**手前**に置く。
-                      //
-                      // 件数は伸び縮みする。自動で読み進めると「（20件を表示中）」の
-                      // 桁が増え、最後まで読むと括弧ごと消える。後ろに置いた押しボタンは
-                      // そのぶん横へ動く — 実測で、桁が増えるたび7〜11px、括弧が消える
-                      // 瞬間に128px。押そうとした先が指の下から逃げる。
-                      //
-                      // 幅の変わらないものを先に置けば、動くのは右側の文字だけになる。
-                      // コレクションの中身では既にそうしてある。 */}
-                      {/* 右端の表示形式と同じ高さにそろえる。同じ行で大きさが違っていた。 */}
-                      <PagingModeToggle scope="entity" size="sm" />
-                      <Text size="sm" c="dimmed">{formatNumber(works.data?.pages[0]?.totalEstimate ?? workItems.length)}件</Text>
-                      {/* ここだけ view を "gallery" に固定していた。棚で一覧を選んでいても
-                          作者を開いた瞬間にカードへ戻る、同じ作品の違う顔だった。 */}
-                      <SegmentedControl
-                        className="view-mode-switch"
-                        ml="auto"
-                        value={view}
-                        onChange={(value) => setView(parseViewMode(value))}
-                        data={[
-                          { value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> },
-                          { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> },
-                        ]}
-                        aria-label="表示形式"
-                      />
-                    </Group>
-                    <VirtualizedWorkList items={workItems} view={view} />
+                    <VirtualizedWorkList items={workItems} view={view} selectionMode={selection.active} selected={selection.ids} onSelect={selection.toggle} revisedIds={pendingRevisionIds} />
                     <ListPager
                       scope="entity"
                       hasNext={Boolean(works.hasNextPage) && !worksAtCacheLimit}
@@ -756,9 +803,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                         onGoTo: setPage,
                         maxDirectPage,
                         limitNotice: pageLimitNotice,
-                        unavailableReason: runtime
-                          ? "この一覧はページ番号で移動できません。"
-                          : searchingByRelevance
+                        unavailableReason: searchingByRelevance
                           ? "関連度順はページ番号で移動できません。並び順を選ぶとページ番号が使えます。"
                           : null,
                       }}
@@ -775,35 +820,17 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               </Box>
             </Tabs.Panel>
             {kind === "person" && (
-              <Tabs.Panel value="series" pt="lg" aria-busy={authorSeries.isFetching}>
+              <Tabs.Panel value="series" pt={0} aria-busy={authorSeries.isFetching}>
                 <Stack gap="md">
-                  <Group align="end" wrap="nowrap">
-                    <TextInput
-                      flex={1}
-                      value={seriesInput}
-                      onChange={(event) => onSeriesQueryChange(event.currentTarget.value)}
-                      leftSection={<Icons.search size={IconSize.menu} />}
-                      rightSection={seriesInput ? <ActionIcon variant="subtle" color="gray" size="sm" aria-label="シリーズの検索語を消す" onClick={clearSeriesQuery}><Icons.cancel size={IconSize.inline} /></ActionIcon> : null}
-                      label="この作者のシリーズを検索"
-                      description="保存済みシリーズ全体を名前・説明から検索します"
-                      placeholder="シリーズ名"
-                      maxLength={200}
-                    />
-                    <Select
-                      w={230}
-                      value={sortChoice(seriesSortBy, seriesSortOrder)}
-                      onChange={(value) => {
-                        const choice = parseSortChoice(value);
-                        if (choice) setSeriesSort(parseEntitySortBy(choice.key), choice.order);
-                      }}
-                      data={ENTITY_SORT_OPTIONS}
-                      maxDropdownHeight={360}
-                      label="並び順"
-                      leftSection={<Icons.sort size={IconSize.menu} />}
-                      aria-label="作者のシリーズの並び順"
-                      allowDeselect={false}
-                    />
-                  </Group>
+                  <TextInput
+                    value={seriesInput}
+                    onChange={(event) => onSeriesQueryChange(event.currentTarget.value)}
+                    leftSection={<Icons.search size={IconSize.menu} />}
+                    rightSection={seriesInput ? <ActionIcon variant="subtle" color="gray" size="sm" aria-label="シリーズの検索語を消す" onClick={clearSeriesQuery}><Icons.cancel size={IconSize.inline} /></ActionIcon> : null}
+                    aria-label="この作者のシリーズを検索"
+                    placeholder="シリーズの名前・説明を検索"
+                    maxLength={200}
+                  />
                   {authorSeries.isFetching && !authorSeries.isFetchingNextPage && !authorSeries.isLoading
                     ? <Text size="xs" c="dimmed" role="status">シリーズを検索しています</Text>
                     : null}
@@ -825,7 +852,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                           ? `${formatNumber(authorSeriesItems.length)}件を表示中`
                           : `${formatNumber(authorSeriesItems.length)} / ${formatNumber(authorSeriesTotal)}件を表示中`}
                       </Text>
-                      <VirtualizedEntityGrid items={authorSeriesItems} kind="series" />
+                      <VirtualizedEntityGrid items={authorSeriesItems} kind="series" view={view} />
                       <ListPager
                         scope="entity"
                         hasNext={Boolean(authorSeries.hasNextPage) && !authorSeriesAtCacheLimit}
@@ -850,49 +877,39 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                 </Stack>
               </Tabs.Panel>
             )}
-            <Tabs.Panel value="collections" pt="lg">
+            <Tabs.Panel value="collections" pt={0}>
               <Stack gap="sm">
-                <Group justify="space-between" align="end" wrap="wrap">
-                  <Text size="sm" c="dimmed">{displayName}の作品を含むコレクションです。{kind === "person" ? "ほかの作者" : "ほかのシリーズ"}の作品が一緒に入っている場合もあります。</Text>
-                  <Select
-                    size="sm"
-                    w={230}
-                    value={sortChoice(collectionSortBy, collectionSortOrder)}
-                    onChange={(value) => {
-                      const choice = parseSortChoice(value);
-                      if (choice) setCollectionSort(parseCollectionSortBy(choice.key), choice.order);
-                    }}
-                    data={COLLECTION_SORT_OPTIONS}
-                    maxDropdownHeight={360}
-                    leftSection={<Icons.sort size={IconSize.menu} />}
-                    aria-label="コレクションの並び順"
-                    allowDeselect={false}
-                  />
-                </Group>
+                <Text size="sm" c="dimmed">{displayName}の作品を含むコレクションです。{kind === "person" ? "ほかの作者" : "ほかのシリーズ"}の作品が一緒に入っている場合もあります。</Text>
                 {entityCollections.isLoading ? <LoadingState /> : entityCollections.error ? <ErrorState error={entityCollections.error} retry={() => entityCollections.refetch()} /> : sortedEntityCollections.length === 0
                   ? <EmptyState icon={Icons.collection} title="コレクションはありません" description={`この${kind === "person" ? "作者" : "シリーズ"}の作品は、まだどのコレクションにも入っていません。`} />
-                  : <SimpleGrid cols={{ base: 1, md: 2 }}>{sortedEntityCollections.map((collection) => (
-                      <CollectionCard key={collection.id} collection={collection} />
-                    ))}</SimpleGrid>}
+                  : <div className="collection-grid" data-view={view}>{sortedEntityCollections.map((collection) => (
+                      <CollectionCard key={collection.id} collection={collection} view={view} />
+                    ))}</div>}
               </Stack>
             </Tabs.Panel>
-            <Tabs.Panel value="history" pt="lg"><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`バージョン ${version.version}`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{formatDate(version.createdAt, true)}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
-            <Tabs.Panel value="json" pt="lg">{tab !== "json" ? null : profileJson.isLoading ? <LoadingState /> : profileJson.error ? <ErrorState error={profileJson.error} retry={() => profileJson.refetch()} /> : <BoundedJsonView value={profileJson.data ?? {}} />}</Tabs.Panel>
+            <Tabs.Panel value="history" pt={0}><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`バージョン ${version.version}`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{formatDate(version.createdAt, true)}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
+            <Tabs.Panel value="json" pt={0}>
+              <div className="entity-data">
+                <div className="entity-data__json">{tab !== "json" ? null : profileJson.isLoading ? <LoadingState /> : profileJson.error ? <ErrorState error={profileJson.error} retry={() => profileJson.refetch()} /> : <BoundedJsonView value={profileJson.data ?? {}} />}</div>
+                <Card p="lg" className="entity-data__facts"><Text fw={700} mb="md">プロフィール情報</Text><Stack gap="sm">{profileData.account && <Meta label="アカウント" value={`@${profileData.account}`} />}{profileStats && <><Meta label="小説" value={typeof profileStats.totalNovels === "number" ? `${formatNumber(profileStats.totalNovels)}作品` : "未確認"} /><Meta label="小説シリーズ" value={typeof profileStats.totalNovelSeries === "number" ? `${formatNumber(profileStats.totalNovelSeries)}件` : "未確認"} /></>}{typeof profileData.sampleNovelCount === "number" && <Meta label="取得済み構成作品" value={`${formatNumber(profileData.sampleNovelCount)}件`} />}<Meta label="現在のバージョン" value={entry.currentVersion > 0 ? `v${entry.currentVersion}` : "なし"} /><Meta label="最終取得" value={formatDate(entry.lastFetchedAt, true)} /><Meta label="最終確認" value={formatDate(entry.lastCheckedAt, true)} /></Stack></Card>
+              </div>
+            </Tabs.Panel>
           </Tabs>
-        </Grid.Col>
-        <Grid.Col span={{ base: 12, lg: 3 }}>
-          <Stack gap="lg">
-            <Card p="lg"><Stack gap="md"><Group justify="space-between"><Box><Text fw={700}>新作・改稿を監視</Text><Text size="xs" c="dimmed" mt={4}>{kind === "person" ? "新しい作品を検出" : "シリーズの続編を検出"}</Text></Box><Switch checked={targetMutation.isPending ? targetMutation.variables : target.data?.enabled ?? false} disabled={!runtime || targetMutation.isPending || target.isLoading} onChange={(event) => targetMutation.mutate(event.currentTarget.checked)} aria-label="新作と改稿の監視" /></Group>{/* 監視に入れなくても、その場で一度だけ見に行ける。 */}<Button variant="light" disabled={!runtime} loading={checkingSource} leftSection={<Icons.updates size={IconSize.menu} />} onClick={() => { void checkSource(); }}>{kind === "person" ? "いま新作・改稿を確認" : "いま新作を確認"}</Button></Stack></Card>
-            <Card p="lg"><Text fw={700} mb="md">プロフィール情報</Text><Stack gap="sm">{profileData.account && <Meta label="アカウント" value={`@${profileData.account}`} />}{profileStats && <><Meta label="小説" value={typeof profileStats.totalNovels === "number" ? `${formatNumber(profileStats.totalNovels)}作品` : "未確認"} /><Meta label="小説シリーズ" value={typeof profileStats.totalNovelSeries === "number" ? `${formatNumber(profileStats.totalNovelSeries)}件` : "未確認"} /></>}{typeof profileData.sampleNovelCount === "number" && <Meta label="取得済み構成作品" value={`${formatNumber(profileData.sampleNovelCount)}件`} />}<Meta label="現在のバージョン" value={entry.currentVersion > 0 ? `v${entry.currentVersion}` : "なし"} /><Meta label="最終取得" value={formatDate(entry.lastFetchedAt, true)} /><Meta label="最終確認" value={formatDate(entry.lastCheckedAt, true)} /></Stack></Card>
-
-            {!runtime && <Note>プレビューではデモプロフィールを表示しています。</Note>}
-          </Stack>
-        </Grid.Col>
-      </Grid>
+      </div>
       {/* 多作の作者の作品一覧は、ライブラリの一覧と同じくらい長い。 */}
-      <ScrollToTop />
+      <ScrollToTop offsetBottom={selection.active ? 104 : undefined} />
+      {selection.active && <WorkSelectionBar selection={selection} />}
     </div>
   );
+}
+
+/** 件数の場所はいつも取っておく。あとから届いても、隣のタブが動かない。 */
+function TabLabel({ count, children }: { count: number | null; children: string }) {
+  return <span className="library-tab">{children}<span className="library-tab__count">{count === null ? "" : formatNumber(count)}</span></span>;
+}
+
+function Tools({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  return <span className="library-toolbar__slot" data-inactive={hidden || undefined} inert={hidden || undefined} aria-hidden={hidden || undefined}>{children}</span>;
 }
 
 function parseEntityTab(value: string | null, kind: "person" | "series"): "works" | "series" | "collections" | "history" | "json" {
@@ -916,6 +933,25 @@ function parseEntityWorkSort(
 }
 
 /**
+ * 一段に収まるタグの数。字の幅は大きめに見積もり、右端で切れるより一つ少なく出す。
+ * 幅が測れないうちは上限まで出す。
+ */
+function fittingTags(tags: FacetCount[], active: string[], width: number): number {
+  const chip = (tag: FacetCount) => 40 + String(tag.count).length * 6
+    + [...tag.name].reduce((sum, char) => sum + (char.charCodeAt(0) < 0x100 ? 7.5 : 12), 0);
+  if (width <= 0) return VISIBLE_TAG_CHIPS;
+  // 印・「他N件」・解除の場所を先に取る。
+  let left = width - 20 - 80 - (active.length ? 90 : 0);
+  let count = 0;
+  while (count < Math.min(tags.length, VISIBLE_TAG_CHIPS)) {
+    left -= chip(tags[count]);
+    if (left < 0) break;
+    count += 1;
+  }
+  return Math.max(1, count);
+}
+
+/**
  * この作者が使うタグを、飾りではなく絞り込みにする。
  *
  * 多作の作者のページは 1 本の平らな一覧では使えない。作品を実際に分けている軸は
@@ -929,11 +965,22 @@ function TagFilterBar({ tags, active, onToggle, onClear }: {
 }) {
   // よく使うタグに入らなくても、選んだタグは見せ続ける。そうしないと、オンにした操作が
   // カーソルの下から消える。
-  const visible = tags.slice(0, VISIBLE_TAG_CHIPS);
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    const measure = () => setWidth(bar.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  const visible = tags.slice(0, fittingTags(tags, active, width));
   const shown = [...visible, ...tags.filter((tag) => active.includes(tag.name) && !visible.includes(tag))];
   const rest = tags.filter((tag) => !shown.includes(tag));
   return (
-    <Group gap={6}>
+    <Group ref={ref} gap={6} className="tag-filter">
       <Icons.tag size={IconSize.inline} aria-hidden style={{ opacity: 0.6 }} />
       {shown.map((tag) => (
         <Badge

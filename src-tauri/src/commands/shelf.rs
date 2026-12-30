@@ -1048,6 +1048,66 @@ pub async fn shelf_continue_reading(
     .map_err(|e| e.to_string())?
 }
 
+/// シリーズ・コレクションの見出しの「続きを読む」。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupReadingView {
+    pub total: usize,
+    pub finished: usize,
+    pub next: Option<GroupNextView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupNextView {
+    #[serde(flatten)]
+    pub card: CardView,
+    pub progress: Option<ReadingProgress>,
+    /// 並びの中の番号（1 から）。
+    pub position: usize,
+    /// 読みかけなら、最後に読んだ時刻（ミリ秒）。
+    pub read_at: Option<i64>,
+}
+
+/// シリーズ・コレクションの中でどこまで読んだかと、続きに開く作品。
+#[tauri::command]
+pub async fn shelf_group_reading(
+    state: State<'_, Arc<Shelf>>,
+    kind: OrderKind,
+    group: LibraryId,
+) -> Result<GroupReadingView, String> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        let library = state.library()?;
+        let reading = library
+            .group_reading(kind, group, library.id)
+            .map_err(|e| e.to_string())?;
+        let next = reading
+            .next
+            .map(|next| {
+                let card = library.work_card(next.work).map_err(|e| e.to_string())?;
+                Ok::<_, String>(GroupNextView {
+                    progress: if next.read_at.is_some() {
+                        reading_progress(&state, &library, &card)?
+                    } else {
+                        None
+                    },
+                    card: CardView::of(&card),
+                    position: next.position,
+                    read_at: next.read_at,
+                })
+            })
+            .transpose()?;
+        Ok(GroupReadingView {
+            total: reading.total,
+            finished: reading.finished,
+            next,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに返す。
 #[tauri::command]
 pub async fn shelf_next_reads(

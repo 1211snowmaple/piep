@@ -38,6 +38,8 @@ export function demoEntityHead(kind: Kind, provider: string, key: string): Shelf
     is_concluded: kind === "series" ? false : null,
     published_content_count: kind === "series" ? (facet?.count ?? works.length) + 2 : null,
     work_count: facet?.count ?? works.length,
+    total_text_length: sum(works, (work) => work.textLength), latest_saved_at: at,
+    author: kind === "series" && first ? { name: first.authorName, provider, external_key: first.authorId ?? "", icon: null } : null,
     snapshot, version_number: snapshot ? 2 : null, last_checked_at: at, last_fetched_at: at,
     versions: at !== null && snapshot ? [{ snapshot, version: 2, saved_at: at, text_length: null }] : [],
   };

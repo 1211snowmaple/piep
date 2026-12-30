@@ -190,6 +190,7 @@ export const Icons = {
   collect: Download,
   /** 取得元で作品の新着と改稿を確かめる。 */
   updates: RefreshCw,
+  checkNow: SearchCheck,
   /** piep 本体の更新。 */
   appUpdate: CloudDownload,
   server: Server,

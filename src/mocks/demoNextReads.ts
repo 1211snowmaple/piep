@@ -1,7 +1,7 @@
-import type { ShelfContinueReading, ShelfNeighbor, ShelfNeighbors, ShelfNextReads } from "@/services/shelfApi";
+import type { ShelfContinueReading, ShelfGroupReading, ShelfNeighbor, ShelfNeighbors, ShelfNextReads } from "@/services/shelfApi";
 import type { ShelfEntry } from "@/types/library";
 import { demoWorks, getDemoWork } from "./demoData";
-import { demoShelfCard } from "./demoShelfCollections";
+import { demoShelfCard, demoShelfCollections } from "./demoShelfCollections";
 
 const neighbor = (work: ShelfEntry): ShelfNeighbor => ({ ...demoShelfCard(work), resumable: work.id === "103" });
 
@@ -30,6 +30,20 @@ export function demoContinueReading(): ShelfContinueReading[] {
     row("107", 1, null),
     row("103", 3, { page: 1, pages: 1, ratio: 0.38 }),
   ];
+}
+
+/** 見本のシリーズ・コレクションの「続きを読む」。一作目を読み終え、次が読みかけ。 */
+export function demoGroupReading({ kind, group }: { kind: "series" | "collection"; group: string }): ShelfGroupReading {
+  const [, source, seriesId] = group.split(":");
+  const works = kind === "collection"
+    ? (demoShelfCollections.find((item) => item.id === group)?.tiles ?? []).map((tile) => demoWorks.find((work) => work.sourceId === tile.external_key)).filter((work) => work !== undefined)
+    : demoWorks.filter((work) => work.source === source && work.seriesId === seriesId)
+      .sort((left, right) => (left.sourceCreatedAt ?? "").localeCompare(right.sourceCreatedAt ?? ""));
+  const at = works.length > 1 ? 1 : 0;
+  return {
+    total: works.length, finished: at,
+    next: works[at] ? { ...demoShelfCard(works[at]), progress: { page: 2, pages: 5, ratio: 0.38 }, position: at + 1, readAt: Date.now() - 86_400_000 } : null,
+  };
 }
 
 /** 見本の作品の、次に読む作品の候補。 */

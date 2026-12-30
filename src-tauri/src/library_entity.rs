@@ -4,11 +4,11 @@
 
 use crate::library::{
     EntityKind, Fingerprint, Library, LibraryId, ResourceReference, ResourceScope, Result,
-    WorkFilter, WorkListQuery,
+    WorkFilter,
 };
 use crate::library_view::VersionView;
 use piep_mobile_api::MobileEntitySort;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, params_from_iter, OptionalExtension};
 use serde::Serialize;
 use std::cmp::Ordering;
 
@@ -35,6 +35,11 @@ pub struct EntityHead {
     pub published_content_count: Option<i64>,
     /// 棚にある作品の数（作者は役を問わず載っている作品、シリーズは属する作品）。
     pub work_count: u64,
+    /// 棚にある作品の文字数の合計と、最後に保存した時刻（ミリ秒）。
+    pub total_text_length: u64,
+    pub latest_saved_at: Option<i64>,
+    /// シリーズだけ。最初の回の作者。
+    pub author: Option<HeadAuthor>,
     /// 今の版と、その番号。作品にだけ名前の載った作者・シリーズは版を持たない。
     pub snapshot: Option<LibraryId>,
     pub version_number: Option<i64>,
@@ -46,6 +51,15 @@ pub struct EntityHead {
 }
 
 /// 作者・シリーズの作品に付いたタグと、付いた作品の数。
+/// シリーズの作者。画面からその作者へ進む。
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct HeadAuthor {
+    pub name: String,
+    pub provider: String,
+    pub external_key: String,
+    pub icon: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct TagCount {
     pub name: String,
@@ -180,15 +194,44 @@ impl Library {
                 ..WorkFilter::default()
             }
         };
-        let work_count = self
-            .list_works(&WorkListQuery {
-                limit: 1,
-                filter,
-                count: true,
-                ..WorkListQuery::default()
-            })?
-            .total
-            .unwrap_or(0);
+        let conn = self.reader()?;
+        let (condition, values) = self.work_filter_sql(&conn, &filter)?;
+        let (work_count, length, latest_saved_at): (i64, i64, Option<i64>) = conn
+            .prepare_cached(&format!(
+                "SELECT count(*),coalesce(sum(p.text_length),0),max(p.saved_at)
+                 FROM work_current_projection p WHERE {condition}"
+            ))?
+            .query_row(params_from_iter(values.iter().map(|v| v.as_ref())), |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+        let author = if series {
+            conn.prepare_cached(
+                "SELECT a.display_name,x.provider,x.external_key,
+                        (SELECT f.file_id FROM entity_current c JOIN snapshot_media m ON m.snapshot_id=c.snapshot_id
+                           JOIN media_renditions f ON f.id=m.rendition_id
+                          WHERE c.entity_id=a.person_id AND m.role='icon' ORDER BY m.slot LIMIT 1)
+                 FROM snapshot_series r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
+                 JOIN snapshot_people a ON a.snapshot_id=p.snapshot_id AND a.display_name<>''
+                 JOIN external_identities x ON x.entity_id=a.person_id AND x.kind='person'
+                 WHERE r.series_id=?1
+                 ORDER BY r.position IS NULL,r.position,coalesce(p.published_at,p.saved_at),p.work_id,a.role LIMIT 1",
+            )?
+            .query_row([entity.as_bytes().as_slice()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, Option<Vec<u8>>>(3)?))
+            })
+            .optional()?
+            .map(|(name, provider, external_key, icon)| {
+                Ok::<_, crate::library::Error>(HeadAuthor {
+                    name,
+                    provider,
+                    external_key,
+                    icon: fingerprint(icon)?,
+                })
+            })
+            .transpose()?
+        } else {
+            None
+        };
         let state = self.source_entity_state(entity)?;
         let mut versions: std::collections::BTreeMap<i64, VersionView> = Default::default();
         for snapshot in &snapshots {
@@ -241,7 +284,10 @@ impl Library {
                         .and_then(serde_json::Value::as_i64)
                 })
                 .flatten(),
-            work_count,
+            work_count: work_count as u64,
+            total_text_length: length as u64,
+            latest_saved_at,
+            author,
             snapshot: snapshot.map(|snapshot| snapshot.id),
             version_number: snapshot.map(|snapshot| snapshot.revision),
             last_checked_at: state.last_checked_at,

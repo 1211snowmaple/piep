@@ -1,5 +1,5 @@
 import { demoAdvancedSettings, demoIndexStatus, demoServerStatus, updateDemoAdvancedSettings } from "@/mocks/demoSettings";
-import { demoContinueReading, demoNeighbors, demoNextReads } from "@/mocks/demoNextReads";
+import { demoContinueReading, demoGroupReading, demoNeighbors, demoNextReads } from "@/mocks/demoNextReads";
 import { demoShelfSearch } from "@/mocks/demoShelfSearch";
 import { demoEntities, demoEntityCollections, demoEntityHead, demoEntityTags, demoPersonSeries } from "@/mocks/demoShelfEntities";
 import type { SearchSuggestion } from "@/types/library";
@@ -264,6 +264,8 @@ export const previewIpc = {
         break;
       case "shelf_continue_reading":
         return demoContinueReading() as T;
+      case "shelf_group_reading":
+        return demoGroupReading(args as { kind: "series" | "collection"; group: string }) as T;
       case "shelf_neighbors":
         if (work !== null) return demoNeighbors(work) as T;
         break;
