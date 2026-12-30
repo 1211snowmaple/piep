@@ -1,8 +1,8 @@
 import { Alert, Badge, Box, Group, Image, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
-import { compareRevisionMetadata, type MetadataChange } from "@/lib/revisionMetadataDiff";
+import { compareRevisionMetadata, type MetadataChange } from "@shared/revisionMetadataDiff";
 import { formatDate } from "@/lib/format";
-import { createTextDiff } from "@/lib/textDiff";
+import { createTextDiff } from "@shared/textDiff";
 import { getAssetUrl } from "@/services/dbApi";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
 

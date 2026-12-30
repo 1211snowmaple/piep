@@ -36,6 +36,7 @@ pub(crate) use acquisition_audit::{
     masked_metadata_label, masked_pixiv_metadata, pixiv_missing_references_for_filenames,
 };
 pub use assist_inputs::{AiNote, TaggedName};
+pub(crate) use work_inspection::asset_source_mark;
 pub(crate) use work_inspection::revision_metadata;
 pub(crate) use work_inspection::RevisionAsset;
 pub use work_inspection::RevisionMetadata;

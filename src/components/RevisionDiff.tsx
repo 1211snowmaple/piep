@@ -4,8 +4,8 @@ import { useDebouncedValue, useElementSize, useLocalStorage } from "@mantine/hoo
 import { RevisionMetadataDiff } from "./RevisionMetadataDiff";
 import { LoadingState } from "./AsyncState";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
-import { compactTextDiff, sideBySideRows, type DisplayDiffPart, type SideBySideCell } from "@/lib/textDiff";
-import { useTextDiff } from "@/lib/useTextDiff";
+import { compactTextDiff, sideBySideRows, type DisplayDiffPart, type SideBySideCell } from "@shared/textDiff";
+import { useTextDiff } from "@shared/useTextDiff";
 import { overviewMarks, type OverviewKind, type OverviewMark } from "@/lib/diffOverview";
 import { Icons, IconSize } from "@/lib/icons";
 

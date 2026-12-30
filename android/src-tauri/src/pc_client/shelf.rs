@@ -1,7 +1,7 @@
 //! 棚の接続情報と読書用の応答を、登録した端末の認証で受け取る。
 use super::{
-    ClientError, PROBE_TIMEOUT, PcClientState, PcSearchCriteria, PcWorkScope, REQUEST_TIMEOUT,
-    SavedConnection, bounded_response_bytes, check_response,
+    ASSET_TIMEOUT, ClientError, PROBE_TIMEOUT, PcClientState, PcSearchCriteria, PcWorkScope,
+    REQUEST_TIMEOUT, SavedConnection, bounded_response_bytes, check_response,
 };
 use piep_library_protocol::{
     Id, LibraryIdentity, MAX_IDENTITY_BYTES, MAX_MANIFEST_BYTES, ReaderBundle, ResourceReference,
@@ -10,8 +10,8 @@ use piep_library_protocol::{
 use piep_mobile_api::{
     MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail,
     MobileEntityPage, MobileEntitySeriesPage, MobileFavorite, MobileFavoriteUpdate,
-    MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWork, MobileWorkDetail,
-    MobileWorkPage, MutationConflict, ReaderError, ReaderErrorCode as ErrorCode,
+    MobileNextReads, MobileReadingOrder, MobileRevision, MobileSearchSuggestions, MobileWork,
+    MobileWorkDetail, MobileWorkPage, MutationConflict, ReaderError, ReaderErrorCode as ErrorCode,
 };
 use piep_storage::Fingerprint;
 use reqwest::{Response, StatusCode, header::HeaderMap};
@@ -487,6 +487,34 @@ pub async fn pc_work(
     work: Id,
 ) -> Result<MobileWorkDetail, ClientError> {
     work_detail(&state, library, work).await
+}
+
+/// 版の本文は一覧の答えより長い。読む本と同じくらいまで受ける。
+const MAX_REVISION_BYTES: usize = 32 * 1024 * 1024;
+
+/// 保存した一つの版の本文と作品情報を棚から引く。
+#[tauri::command]
+pub async fn pc_work_revision(
+    state: State<'_, PcClientState>,
+    library: ShelfScope,
+    work: Id,
+    snapshot: Id,
+) -> Result<MobileRevision, ClientError> {
+    let endpoint = format!(
+        "/api/libraries/{}/works/{}/revisions/{}",
+        library.library_id.get(),
+        work.get(),
+        snapshot.get()
+    );
+    read_bounded(
+        &state,
+        library,
+        &endpoint,
+        MAX_REVISION_BYTES,
+        ASSET_TIMEOUT,
+        parse_json,
+    )
+    .await
 }
 
 /// 端末に覚える表紙は、本文や一覧が指す写しから引く。

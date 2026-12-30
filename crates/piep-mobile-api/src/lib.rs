@@ -328,6 +328,44 @@ pub struct MobileWorkDetail {
     pub edit_base_version: Option<i64>,
 }
 
+/// 保存した一つの版の中身。版どうしを比べる画面が読む。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileRevision {
+    /// 保存していなければ空。空の本文を保存した版は空の文字列。
+    pub text: Option<String>,
+    pub metadata: MobileRevisionMetadata,
+}
+
+/// 版に記録した作品情報。空は、その版に記録が無いこと。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileRevisionMetadata {
+    pub title: Option<String>,
+    pub caption: Option<String>,
+    pub author: Option<String>,
+    pub series: Option<String>,
+    pub body_structure: Option<String>,
+    pub tags: Option<Vec<String>>,
+    pub published_at: Option<String>,
+    pub updated_at: Option<String>,
+    /// 画像・添付の記録がそろっていないと false。
+    pub assets_known: bool,
+    pub assets: Vec<MobileRevisionAsset>,
+}
+
+/// 版の画像・添付の一つ。取得元の URL は渡さず、同じかどうかだけを比べられる印にする。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileRevisionAsset {
+    pub key: String,
+    pub kind: String,
+    pub label: String,
+    pub source: String,
+    pub available: Option<bool>,
+    pub content_hash: Option<String>,
+}
+
 /// 棚の検索欄の候補の一件。作者・シリーズは
 /// `source`・`source_key` が取得元と ID、題は `value` が取得元の ID で `source_key` が棚の
 /// 作品の ID、タグは `value` がタグ。

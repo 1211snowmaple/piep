@@ -89,6 +89,12 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
         const { text = "", favorite, revision, tag = [] } = args.criteria as Item;
         return page(list.filter((work) => (!text || work.title.includes(text)) && (!favorite || work.favorite) && (!revision || (work.currentVersion > 1) === (revision === "revised")) && (tag as string[]).every((name) => work.tags.includes(name)) && (!args.scope || work[args.scope.kind === "person" ? "authorId" : "seriesId"] === args.scope.key)), args);
       }
+      case "pc_work_revision": {
+        const latest = lists.works.some((item) => item.snapshotId === args.snapshot);
+        const lines = Array.from({ length: 40 }, (_, line) => `${line + 1}日目の朝、測量士は霧の中へ杭を打ち直しに出かけた。`);
+        if (latest) { lines[6] = "7日目の朝、二人は霧の外へ杭を打ち直しに出かけた。"; lines.splice(25, 0, "だれも見ていないところで、地図の端が少しだけめくれた。"); }
+        return { text: lines.join("\n"), metadata: { title: latest ? "放課後の温室と十一の鍵　改" : "放課後の温室と十一の鍵", caption: latest ? "続きを書き足しました。" : "", author: "みなと", series: null, bodyStructure: null, tags: latest ? ["学園", "長編"] : ["学園"], publishedAt: "2026-01-01T00:00:00Z", updatedAt: null, assetsKnown: true, assets: latest ? [{ key: "images:1", kind: "images", label: "1.jpg", source: "sha256:1", available: true, contentHash: "1" }] : [] } };
+      }
       case "pc_work": { const work = byId(args.work); return { work, people: [{ source: work.source, key: work.authorId, role: "author", displayName: work.authorName }], series: work.seriesId ? [{ source: work.source, key: work.seriesId, title: work.seriesTitle, contentOrder: 3 }] : [], versions: Array.from({ length: work.currentVersion }, (_, index) => ({ snapshotId: index + 1 === work.currentVersion ? work.snapshotId : `00000000-0000-4000-8007-00000000000${index}`, version: index + 1, textLength: work.textLength - (work.currentVersion - index - 1) * 320, savedAt: work.savedAt })), editBaseVersion: work.edited ? 1 : null }; }
       case "pc_entities": { const all = lists[args.kind].filter((item) => !args.text || item.displayName.includes(args.text)); return { items: all, nextOffset: null, total: all.length }; }
       case "pc_entity_detail": return (data.details as Item)[`${args.kind}:${args.source}:${args.key}`] ?? data.fallbackDetail;

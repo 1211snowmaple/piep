@@ -24,9 +24,9 @@ use axum::{
 use chrono::{NaiveDate, SecondsFormat};
 use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits};
 use piep_mobile_api::{
-    MobileDateField, MobilePerson, MobileSearchRequest, MobileSearchSuggestion,
-    MobileSearchSuggestions, MobileSeriesMembership, MobileSortOrder, MobileVersion, MobileWork,
-    MobileWorkDetail, MobileWorkPage, MobileWorkSort,
+    MobileDateField, MobilePerson, MobileRevision, MobileRevisionAsset, MobileRevisionMetadata,
+    MobileSearchRequest, MobileSearchSuggestion, MobileSearchSuggestions, MobileSeriesMembership,
+    MobileSortOrder, MobileVersion, MobileWork, MobileWorkDetail, MobileWorkPage, MobileWorkSort,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -429,6 +429,67 @@ pub(super) async fn work(
             edit_base_version: head.edit_base_version,
         };
         serde_json::to_vec(&detail).map_err(|_| internal())
+    })
+    .await
+    .map_err(|_| internal())??;
+    Ok(super::representation(bytes, "application/json", false))
+}
+
+#[derive(Deserialize)]
+pub(super) struct RevisionLocation {
+    library: Id,
+    work: Id,
+    snapshot: Id,
+}
+
+/// 保存した一つの版の本文と作品情報。端末の中で二つの版を比べるときに読む。
+pub(super) async fn revision(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: Result<Path<RevisionLocation>, axum::extract::rejection::PathRejection>,
+    query: Result<Query<super::EmptyQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Response, ApiError> {
+    let Path(location) = path.map_err(|_| invalid())?;
+    query.map_err(|_| invalid())?;
+    if location.library != ctx.library_id {
+        return Err(not_found());
+    }
+    let (work, snapshot): (LibraryId, LibraryId) = (location.work.get(), location.snapshot.get());
+    let permit = read_permit(&ctx, &principal.device).await?;
+    let bytes = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        let revision = ctx
+            .library
+            .work_revision_snapshot(work, snapshot)
+            .map_err(library_error)?;
+        let metadata = revision.metadata;
+        serde_json::to_vec(&MobileRevision {
+            text: revision.text,
+            metadata: MobileRevisionMetadata {
+                title: metadata.title,
+                caption: metadata.caption,
+                author: metadata.author,
+                series: metadata.series,
+                body_structure: metadata.body_structure,
+                tags: metadata.tags,
+                published_at: metadata.published_at,
+                updated_at: metadata.updated_at,
+                assets_known: metadata.assets_known != Some(false),
+                assets: metadata
+                    .assets
+                    .into_iter()
+                    .map(|asset| MobileRevisionAsset {
+                        source: crate::analysis::asset_source_mark(&asset.source),
+                        key: asset.key,
+                        kind: asset.kind,
+                        label: asset.label,
+                        available: asset.available,
+                        content_hash: asset.content_hash,
+                    })
+                    .collect(),
+            },
+        })
+        .map_err(|_| internal())
     })
     .await
     .map_err(|_| internal())??;

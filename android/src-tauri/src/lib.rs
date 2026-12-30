@@ -66,6 +66,7 @@ pub fn run() {
             pc_client::pc_disconnect,
             pc_client::shelf::pc_search,
             pc_client::shelf::pc_work,
+            pc_client::shelf::pc_work_revision,
             pc_client::shelf::pc_set_favorite,
             pc_client::shelf::pc_entities,
             pc_client::shelf::pc_entity_detail,

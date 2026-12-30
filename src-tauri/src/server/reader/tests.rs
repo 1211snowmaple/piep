@@ -2924,6 +2924,18 @@ async fn a_phone_changes_watching_and_collections_and_the_changes_are_kept_for_t
         .await;
     assert!(detail.work.watching);
 
+    // 版の中身。ほかの作品の版は、同じ棚にあっても返さない。
+    let snapshot = &detail.versions[0].snapshot_id;
+    let route = format!("/works/{}/revisions/{snapshot}", works["w1"]);
+    let revision: piep_mobile_api::MobileRevision = server.read(&route, "fixture").await;
+    assert_eq!(revision.metadata.title, Some(detail.work.title.clone()));
+    assert!(revision.text.is_some());
+    let other = server.shelf(&format!("/works/{}/revisions/{snapshot}", works["w2"]));
+    assert_eq!(
+        server.get(&other).send().await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+
     let target = |watching: bool, key: &str| json!({"requestId": id(), "kind": "author", "source": "pixiv", "sourceKey": key, "watching": watching});
     let watching = || async {
         let detail: MobileEntityDetail = server
