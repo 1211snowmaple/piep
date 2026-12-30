@@ -81,7 +81,7 @@ it("実行記録を読めないときは、無いと言わずに理由と再試�
   try {
     render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><UpdatesPage /></AppRouter></QueryClientProvider></MantineProvider>);
     expect(screen.getByRole("alert")).toHaveTextContent("ライブラリを読めません");
-    expect(screen.queryByText("更新ジョブはまだありません")).toBeNull();
+    expect(screen.queryByText("まだ確認していません")).toBeNull();
     mocks.loadJobs.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "再試行" }));
     expect(mocks.loadJobs).toHaveBeenCalled();
@@ -99,9 +99,9 @@ it("opens the selected history run's result and its job-only holds", async () =>
   window.location.hash = "#/updates";
   render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><UpdatesPage /></AppRouter></QueryClientProvider></MantineProvider>);
   fireEvent.click(screen.getByRole("tab", { name: /履歴/ }));
-  fireEvent.click(screen.getByRole("button", { name: /氷砂糖 · FANBOX · 作者 · 確認のみ/ }));
-  await waitFor(() => expect(screen.getByRole("tab", { name: /結果/ })).toHaveAttribute("aria-selected", "true"));
-  expect(mocks.select).toHaveBeenCalledWith("job-history-review");
+  fireEvent.click(screen.getByRole("button", { name: /の新作・改稿の確認の詳細$/ }));
+  expect(window.location.hash).toContain("run=job-history-review");
+  expect(screen.getByRole("heading", { name: "記録" })).toBeInTheDocument();
   expect(await screen.findByText("再掲作品")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "再掲作品の保存した詳細を開く" }));
   expect(window.location.hash).toContain("/works/019ad000-0000-7000-8000-000000000001");

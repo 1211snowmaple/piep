@@ -62,12 +62,12 @@ it("選んだ内容と処理方法は、画面を開き直しても残る", asyn
   window.location.hash = "#/updates";
   const first = renderPage();
   fireEvent.click(screen.getByRole("radio", { name: "改稿も" }));
-  fireEvent.click(screen.getByRole("radio", { name: "自動保存" }));
+  fireEvent.click(screen.getByRole("radio", { name: "確認して保存" }));
   first.unmount();
 
   renderPage();
   expect(screen.getByRole("radio", { name: "改稿も" })).toBeChecked();
-  expect(screen.getByRole("radio", { name: "自動保存" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "確認して保存" })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "確認を開始" }));
   await waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ scope: "all", mode: "auto_save", newWorksOnly: false })));
 });
@@ -121,6 +121,6 @@ it.each([
   window.location.hash = "#/updates";
   window.localStorage.setItem("piep.updates.check-choices", JSON.stringify({ scope }));
   renderPage();
-  expect(await screen.findByRole("status")).toHaveTextContent(`この確認では最大${SHELF_SCOPE_LIMIT}件を対象にします。${SHELF_SCOPE_LIMIT + 1}件目以降は含まれません。`);
-  expect(screen.getByRole("combobox", { name: "確認する対象" })).toHaveValue(`${label}（最大${SHELF_SCOPE_LIMIT}件）`);
+  expect(await screen.findByText(`最大${SHELF_SCOPE_LIMIT}作品を確認します。それより多い分は含まれません。`)).toBeInTheDocument();
+  expect(screen.getByRole("combobox", { name: "確認する対象" })).toHaveValue(`${label}（最大${SHELF_SCOPE_LIMIT}作品）`);
 });

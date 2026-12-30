@@ -22,7 +22,7 @@ export function UpdateWorkLinks({ source, sourceId, workId, title }: {
     if (!url) return;
     navigate(`/save/${source}?url=${encodeURIComponent(url)}`);
   };
-  return <Group gap={2} wrap="nowrap" justify="flex-end" style={{ flex: "0 0 64px" }}>
+  return <Group gap={2} wrap="nowrap" justify="flex-end">
     {workId && <Tooltip label="保存した作品を開く"><ActionIcon variant="subtle" color="piep" aria-label={`${title}の保存した詳細を開く`} onClick={() => navigate(`/works/${workId}`)}><Icons.read size={IconSize.action} /></ActionIcon></Tooltip>}
     {url && <Tooltip label="取得元をアプリ内で開く"><ActionIcon variant="subtle" color="gray" aria-label={`${title}の取得元を開く`} onClick={openSource}><Icons.inAppBrowser size={IconSize.action} /></ActionIcon></Tooltip>}
   </Group>;

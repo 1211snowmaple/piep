@@ -1,81 +1,42 @@
-import { getIpc } from "@/services/ipc";
-import { UpdateWorkMetadata } from "./UpdateWorkMetadata";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { parseUpdateCheckChoices, useUpdateCheckChoices } from "./updateCheckChoices";
-import { transitionContent } from "@/lib/contentTransition";
-import {
-  ActionIcon,
-  Badge,
-  Box,
-  Button,
-  Card,
-  Checkbox,
-  Divider,
-  Group,
-  Paper,
-  Progress,
-  SegmentedControl,
-  Select,
-  Stack,
-  Text,
-  ThemeIcon,
-  Timeline,
-  Title,
-  Tooltip,
-  UnstyledButton,
-} from "@mantine/core";
-import { useForm, isNotEmpty } from "@mantine/form";
+import { ActionIcon, Anchor, Badge, Button, Group, Loader, Paper, SegmentedControl, Select, Text, Tooltip } from "@mantine/core";
+import { useForm } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
-import { reportJobAction } from "@/features/jobs/operationJobs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SHELF_SCOPE_LIMIT } from "@shared/updateJobLimits";
-import { Icons, IconSize } from "@/lib/icons";
-import { BrowserListShortcuts } from "./BrowserListShortcuts";
 import { useAppSearchParams } from "@/app/router";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
+import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { PageHeader } from "@/components/PageHeader";
-import { updateJobStatusMeta, invalidateAfterUpdateJob, isUpdateJobActive, isUpdateJobTerminal, useUpdateJobs, type UpdateJobSnapshot, type UpdateJobSummary } from "@/features/updates/updateJobs";
-import { DeferredCandidatesPanel } from "./DeferredCandidatesPanel";
+import { PageStatus } from "@/components/PageStatus";
+import { updateActivity } from "@/features/jobs/activityRows";
+import { reportJobAction } from "@/features/jobs/operationJobs";
 import { useShelfStatus } from "@/features/library/shelf";
-import { UpdateWorkLinks } from "./UpdateWorkLinks";
-import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
-import { heldAcquisitionKind, heldReason, summarizeUpdateJobItems, updateJobSubject } from "./updateJobOutcome";
-import { acquisitionStatusMeta } from "@/lib/acquisition";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
-import { ProviderMark } from "@/lib/providers";
+import { Icons, IconSize } from "@/lib/icons";
 import { createWatchGroup, deleteUpdateTarget, deleteWatchGroup, listUpdateTargets, listWatchGroups, renameWatchGroup, setUpdateTargetEnabled, setWatchGroupMembers, upsertUpdateTarget } from "@/services/dbApi";
-import { clearFinishedUpdateJobsCommand, countDismissedUpdateCandidatesCommand, dismissUpdateCandidateCommand, listUpdateJobHeldItemStatesCommand, listUpdateJobItemStatesCommand, restoreDismissedUpdateCandidatesCommand, type UpdateJobItemState, type UpdateJobScope } from "@/services/updateJobApi";
-import { loadSchedule, saveSchedule, type UpdateScheduleSettings } from "@/features/updates/updateSchedule";
-import { UpdateScheduleCard } from "@/features/updates/UpdateScheduleCard";
-import { useUpdateJobNotifications } from "@/features/updates/useUpdateScheduler";
-import { TargetsPanel, type GroupAction, type TargetAction } from "./WatchTargetsPanel";
-import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
-import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { getIpc } from "@/services/ipc";
 import { SHELF_WORK_ID } from "@/services/shelfApi";
-
-export { TargetHealthBadge } from "./WatchTargetsPanel";
+import { clearFinishedUpdateJobsCommand, countDismissedUpdateCandidatesCommand, dismissUpdateCandidateCommand, listUpdateJobHeldItemStatesCommand, listUpdateJobItemStatesCommand, restoreDismissedUpdateCandidatesCommand, type UpdateJobScope } from "@/services/updateJobApi";
+import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
+import { BrowserListShortcuts } from "./BrowserListShortcuts";
+import { CandidatesPanel } from "./CandidatesPanel";
+import { DeferredCandidatesPanel } from "./DeferredCandidatesPanel";
+import { JobHistoryPanel } from "./JobHistoryPanel";
+import { JobRunPanel } from "./JobRunPanel";
+import { TargetsPanel, type GroupAction, type TargetAction } from "./WatchTargetsPanel";
+import { isSavableCandidate, isSettledCandidateStatus } from "./updateCandidates";
+import { parseUpdateCheckChoices, useUpdateCheckChoices } from "./updateCheckChoices";
+import { invalidateAfterUpdateJob, isUpdateJobActive, isUpdateJobTerminal, useUpdateJobs, type UpdateJobSnapshot } from "./updateJobs";
+import { UpdateProgressCard, updateStatusTitle } from "./UpdateProgressCard";
+import { loadSchedule, saveSchedule, type UpdateScheduleSettings } from "./updateSchedule";
+import { UpdateScheduleCard } from "./UpdateScheduleCard";
+import { useUpdateJobNotifications } from "./useUpdateScheduler";
 
 // 画面を開き直したときに外したチェックが戻らないよう、選択をジョブごとに覚える。
 const candidateSelectionCache = new Map<string, { seen: Set<number>; selected: number[] }>();
-
-export function isSavableCandidateStatus(status: string): boolean {
-  return status === "candidate" || status === "failed";
-}
-
-/**
- * もう手を動かす余地のない候補か。
- *
- * 「保存する候補」は、これから決めるものの一覧である。済んだものを同じ顔で
- * 並べ続けると、44件保存し終えた次の日も44件が待っているように見え、どれが
- * 残りなのか読めなくなる。消しはしない - 数えて畳み、開けば出てくる。
- */
-export function isSettledCandidateStatus(status: string): boolean {
-  return status === "saved" || status === "skipped" || status === "done";
-}
-
-const CANDIDATE_DISPLAY_PAGE_SIZE = 60;
 
 /** `?work=` の作品。棚の作品の ID（UUID）だけを受け取る。 */
 export function parseWorkId(value: string | null): string | null {
@@ -92,13 +53,13 @@ export default function UpdatesPage() {
   const shelfReady = shelf.data?.state === "ready";
   const { loadJobs } = updateJobs;
   useEffect(() => {
-    if (shelfReady) void loadJobs().catch((error) => console.error("現在の実行記録を読み直せません", error));
+    if (shelfReady) void loadJobs().catch((error) => console.error("現在の確認の記録を読み直せません", error));
   }, [shelfReady, loadJobs]);
-  const reloadJobs = () => reportJobAction(loadJobs(), "実行記録を読み直せません");
+  const reloadJobs = () => reportJobAction(loadJobs(), "確認の記録を読み直せません");
   // 記録が無いと言ってよいのは、読み終えて無かったときだけ。
   const noJob = (empty: ReactNode) => updateJobs.loadError
     ? <ErrorState error={updateJobs.loadError} retry={reloadJobs} />
-    : updateJobs.loading ? <LoadingState label="実行記録を読み込んでいます" /> : empty;
+    : updateJobs.loading ? <LoadingState label="確認の記録を読み込んでいます" /> : empty;
   // 確認が終わったら OS の通知で知らせる。画面を見ていないときのための足。
   const { activeSnapshot, jobs } = updateJobs;
   useUpdateJobNotifications(activeSnapshot, nativeNotifications);
@@ -110,29 +71,34 @@ export default function UpdatesPage() {
     const params = new URLSearchParams(searchParams);
     if (next && next !== "candidates") params.set("tab", next);
     else params.delete("tab");
+    params.delete("run");
     setSearchParams(params, { replace: true });
   };
+  const showRun = (jobId: string | null) => {
+    const params = new URLSearchParams(searchParams);
+    params.set("tab", "history");
+    if (jobId) params.set("run", jobId);
+    else params.delete("run");
+    setSearchParams(params);
+  };
   const resultIsTerminal = Boolean(activeSnapshot && isUpdateJobTerminal(activeSnapshot.status));
-  // 終わった回の進捗は一行に畳む。走り終えた二本の進捗棒が、毎回その下の
-  // 候補を画面の半分まで押し下げていた。開けば元の詳しさで読める。
-  const [progressOpen, setProgressOpen] = useState(false);
-  useEffect(() => setProgressOpen(false), [activeSnapshot?.jobId]);
+  // 履歴から開いた一回。無ければ履歴の一覧を出す。
+  const runId = tab === "history" ? searchParams.get("run") : null;
   const jobItems = useQuery({
     queryKey: ["update-job-items", activeSnapshot?.jobId, activeSnapshot?.finishedAt],
     queryFn: () => listUpdateJobItemStatesCommand(activeSnapshot!.jobId),
-    enabled: resultIsTerminal,
+    enabled: resultIsTerminal && runId !== null,
     staleTime: Infinity,
   });
   const heldItems = useQuery({
     queryKey: ["update-job-held-items", activeSnapshot?.jobId, activeSnapshot?.heldCount],
     queryFn: () => listUpdateJobHeldItemStatesCommand(activeSnapshot!.jobId),
-    enabled: tab === "results" && !resultIsTerminal && (activeSnapshot?.heldCount ?? 0) > 0,
+    enabled: runId !== null && !resultIsTerminal && (activeSnapshot?.heldCount ?? 0) > 0,
     staleTime: 0,
   });
   const resultItems = resultIsTerminal
     ? jobItems.data ?? null
     : (activeSnapshot?.heldCount ?? 0) > 0 ? heldItems.data ?? null : [];
-  const outcome = jobItems.data ? summarizeUpdateJobItems(jobItems.data) : null;
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<number[]>([]);
   // 非表示にした候補は、この画面ではすぐ消す（次のジョブでは元から出てこない）。
   const [dismissedIds, setDismissedIds] = useState<number[]>([]);
@@ -141,10 +107,6 @@ export default function UpdatesPage() {
   const form = useForm({
     initialValues: { ...checkChoices, scope: workId ? "work" : checkChoices.scope } as { scope: string; mode: string; depth: string },
     onValuesChange: (values) => rememberCheckChoices(parseUpdateCheckChoices({ ...values, scope: workId ? checkChoices.scope : values.scope })),
-  });
-  const targetForm = useForm({
-    initialValues: { targetType: "author", source: "pixiv", sourceKey: "", displayName: "" },
-    validate: { sourceKey: isNotEmpty("IDを入力してください"), displayName: isNotEmpty("表示名を入力してください") },
   });
   // 一覧に出すのは「自分で選んだ作者・シリーズ」だけ。作品の監視は
   // 作品カードのトグルが持っていて、ここに混ぜると名前が並んで分かりにくい。
@@ -206,7 +168,7 @@ export default function UpdatesPage() {
       const group = values.scope.startsWith("group:") ? groupList.find((item) => `group:${item.id}` === values.scope) : null;
       if (values.scope.startsWith("group:") && !group) throw new Error("選んだ監視グループが見つかりません");
       const targetIds = values.targetIds ?? (group ? enabledMembers(group) : null);
-      if (targetIds && !targetIds.length) throw new Error(group ? `「${group.name}」に確認できる監視対象がありません（止めている対象は確認しません）` : "確認できる監視対象がありません");
+      if (targetIds && !targetIds.length) throw new Error(group ? `「${group.name}」に確認できる監視対象がありません（停止中の対象は確認しません）` : "確認できる監視対象がありません");
       // お気に入り・読みかけの棚は、棚が自分の範囲で作品を選ぶ。
       const shelfScope = values.scope === "favorite" || values.scope === "reading";
       const schedule = await loadSchedule();
@@ -220,7 +182,7 @@ export default function UpdatesPage() {
       });
       await updateJobs.loadJobs();
     },
-    onError: (error) => notifications.show({ color: "red", title: "更新確認を開始できません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "確認を開始できません", message: errorMessage(error) }),
   });
   // チェックを外すのは「今は選ばない」。二度と出したくない、は別の操作にする。
   const dismissMutation = useMutation({
@@ -235,7 +197,7 @@ export default function UpdatesPage() {
       invalidateAfterUpdateJob(queryClient);
       notifications.show({
         color: "gray",
-        title: "候補から外しました（あとで戻せます）",
+        title: "候補から外しました",
         message: (
           <Group gap="sm" wrap="nowrap">
             <Text size="sm" className="line-clamp-1" style={{ flex: 1, minWidth: 0 }}>{candidate.title}</Text>
@@ -268,7 +230,7 @@ export default function UpdatesPage() {
       setDismissedIds([]);
       queryClient.invalidateQueries({ queryKey: ["dismissed-candidates"] });
       invalidateAfterUpdateJob(queryClient);
-      notifications.show({ color: "piep", title: "非表示を解除しました", message: `${restored}件を解除しました。監視対象に含まれる作品だけ次の確認に戻ります。閲覧制限は保留を続けます。` });
+      notifications.show({ color: "piep", title: "非表示を解除しました", message: `${formatNumber(restored)}作品を戻しました。監視対象に入っている作品は、次の確認で候補に並びます。` });
     },
   });
 
@@ -282,7 +244,7 @@ export default function UpdatesPage() {
       await updateJobs.clear(jobId);
       await updateJobs.loadJobs();
     },
-    onError: (error) => notifications.show({ color: "red", title: "履歴を消せません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "履歴を削除できません", message: errorMessage(error) }),
   });
   const clearFinishedJobsMutation = useMutation({
     mutationFn: async () => {
@@ -290,13 +252,13 @@ export default function UpdatesPage() {
       await updateJobs.loadJobs();
       return removed;
     },
-    onSuccess: (removed) => notifications.show({ color: "gray", title: "履歴を消しました", message: `${formatNumber(removed ?? 0)}件を消しました。実行中のジョブはそのままです` }),
-    onError: (error) => notifications.show({ color: "red", title: "履歴を消せません", message: errorMessage(error) }),
+    onSuccess: (removed) => notifications.show({ color: "gray", title: "履歴を削除しました", message: `${formatNumber(removed ?? 0)}件を削除しました` }),
+    onError: (error) => notifications.show({ color: "red", title: "履歴を削除できません", message: errorMessage(error) }),
   });
   const confirmClearFinishedJobs = () => modals.openConfirmModal({
-    title: "終わった履歴をまとめて消しますか？",
-    children: <Text size="sm">終わったジョブの記録・ログ・候補の一覧を消します。保存した作品には触れません。実行中のジョブは残ります。</Text>,
-    labels: { confirm: "消す", cancel: "やめる" },
+    title: "終わった履歴を削除しますか？",
+    children: <Text size="sm">終わった確認と保存の記録・候補の一覧を削除します。保存した作品は削除されません。進行中の物は残ります。</Text>,
+    labels: { confirm: "履歴を削除", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => clearFinishedJobsMutation.mutate(),
   });
@@ -306,7 +268,7 @@ export default function UpdatesPage() {
       if (!activeSnapshot) return;
       await updateJobs.saveCandidates(activeSnapshot.jobId, candidateIds);
     },
-    onSuccess: (_result, candidateIds) => notifications.show({ color: "green", title: "保存を開始しました", message: `${candidateIds.length}件を処理します` }),
+    onSuccess: (_result, candidateIds) => notifications.show({ color: "green", title: "保存を開始しました", message: `${formatNumber(candidateIds.length)}作品を保存します` }),
     onError: (error) => notifications.show({ color: "red", title: "候補を保存できません", message: errorMessage(error) }),
   });
   const targetMutation = useMutation({
@@ -324,11 +286,13 @@ export default function UpdatesPage() {
       if (input.action === "delete" && input.target) await deleteUpdateTarget(input.target.targetType, input.target.source, input.target.sourceKey);
     },
     onSuccess: () => {
-      targetForm.reset();
       queryClient.invalidateQueries({ queryKey: ["update-targets"] });
       queryClient.invalidateQueries({ queryKey: ["watch-groups"] });
     },
-    onError: (error) => notifications.show({ color: "red", title: "更新対象を変更できません", message: errorMessage(error) }),
+    onError: (error, input) => {
+      // 追加の窓から来たものは、その欄が理由を出す。
+      if (input.action !== "add") notifications.show({ color: "red", title: "監視対象を変更できません", message: errorMessage(error) });
+    },
   });
   const bulkEnableMutation = useMutation({
     mutationFn: async ({ targets: chosen, enabled }: { targets: UpdateTarget[]; enabled: boolean }) => {
@@ -344,8 +308,8 @@ export default function UpdatesPage() {
       }
       return changed;
     },
-    onSuccess: (count, { enabled }) => notifications.show({ color: "gray", message: `${formatNumber(count)}件の確認を${enabled ? "再開しました" : "止めました"}` }),
-    onError: (error) => notifications.show({ color: "red", title: "更新対象を変更できません", message: errorMessage(error) }),
+    onSuccess: (count, { enabled }) => notifications.show({ color: "gray", message: `${formatNumber(count)}件の監視を${enabled ? "再開しました" : "停止しました"}` }),
+    onError: (error) => notifications.show({ color: "red", title: "監視対象を変更できません", message: errorMessage(error) }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["update-targets"] }),
   });
   const groupMutation = useMutation({
@@ -384,7 +348,7 @@ export default function UpdatesPage() {
             : `「${input.group.name}」から${formatNumber(changed)}件を外しました`,
         });
       }
-      if (input.action === "create" && input.addTargetIds?.length) notifications.show({ color: "gray", message: `「${input.name.trim()}」を作り、${formatNumber(input.addTargetIds.length)}件を入れました` });
+      if (input.action === "create" && input.addTargetIds?.length) notifications.show({ color: "gray", message: `「${input.name.trim()}」を作成し、${formatNumber(input.addTargetIds.length)}件を入れました` });
     },
     onError: (error, input) => {
       // 名前の入力欄から来たものは、その欄が理由を出す。
@@ -408,38 +372,48 @@ export default function UpdatesPage() {
   const shelfScope = form.values.scope === "favorite" || form.values.scope === "reading";
   const worksOnlyScope = Boolean(workId) || form.values.scope === "work" || shelfScope;
   const newWorksDepth = !worksOnlyScope && form.values.depth === "new";
-  // 履歴には以前の取得制限も残る。進捗欄は現在の再試行待ちの状態で決める。
-  const throttledMessage = activeSnapshot?.status === "running" &&
-    activeSnapshot.activeLabel?.startsWith("取得が制限されています")
-    ? activeSnapshot.activeLabel
-    : null;
   // 残りの数。タブの脇に出るのは、これから決めるものの件数でなければならない。
   const openCandidateCount = (activeSnapshot?.candidates ?? [])
     .filter((candidate) => !dismissedIds.includes(candidate.id) && candidate.status !== "held" && !isSettledCandidateStatus(candidate.status)).length;
-  const finishedJobCount = jobs.filter((job) => isUpdateJobTerminal(job.status)).length;
   const status = activeSnapshot?.status;
   const running = status !== undefined && isUpdateJobActive(status);
   // 一時停止と再接続待ちは、どちらも「止まっていて、押せば続きから動く」。
   // 再接続が要るほうにだけボタンが無いと、連携し直しても戻る道が無くなる。
   const stalled = status === "paused" || status === "auth_required";
-  const skippableItem = activeSnapshot?.status === "paused" ? activeSnapshot.skippableItem : null;
-  const checkTotal = activeSnapshot?.checkTotal ?? (activeSnapshot?.scope === "save" ? 0 : activeSnapshot?.totals ?? 0);
-  const checkProcessed = activeSnapshot?.checkProcessed ?? (activeSnapshot?.scope === "save" ? 0 : activeSnapshot?.processed ?? 0);
-  const saveTotal = activeSnapshot?.saveTotal ?? (activeSnapshot?.scope === "save" ? activeSnapshot.totals : 0);
-  const saveProcessed = activeSnapshot?.saveProcessed ?? (activeSnapshot?.scope === "save" ? activeSnapshot.processed : 0);
-  const finishingProfiles = Boolean(running && activeSnapshot?.activeLabel?.startsWith("作者・シリーズ情報を確認しています"));
-  const profileProgress = activeSnapshot?.activeLabel?.match(/（(\d+)\/(\d+)件完了）/);
+  const activeSummary = jobs.find((job) => job.jobId === activeSnapshot?.jobId);
+  const runLink = activeSnapshot && !runId && <Anchor component="button" type="button" size="sm" style={{ flex: "none" }} onClick={() => showRun(activeSnapshot.jobId)}>この回の詳細</Anchor>;
+  // 履歴の詳細は、選んだ回を読み終えてから出す。別の回の中身を、その回の物として見せない。
+  const run = runId !== null && activeSnapshot?.jobId === runId ? activeSnapshot : null;
+  const { selectJob } = updateJobs;
+  const activeJobId = activeSnapshot?.jobId;
+  useEffect(() => {
+    if (runId === null || runId === activeJobId) return;
+    void selectJob(runId).catch((error) => {
+      notifications.show({ color: "red", title: "履歴を開けません", message: errorMessage(error) });
+      setSearchParams(new URLSearchParams({ tab: "history" }), { replace: true });
+    });
+    // 開いた回だけを読む。進行の知らせのたびに選び直さない。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runId, shelfReady]);
 
   return (
     <div className="page page--contained updates-page">
-      <PageHeader title="新作・改稿" description="作者の新作、シリーズの続編、作品の改稿を確認して保存します。" />
-      <BrowserListShortcuts />
+      <PageHeader title="新作・改稿" actions={<BrowserListShortcuts />} />
+      <UpdatesStatus
+        job={activeSnapshot ?? null}
+        loading={Boolean(updateJobs.loading)}
+        failed={Boolean(updateJobs.loadError)}
+        links={activeSnapshot && resultIsTerminal && <>
+          {(activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button size="xs" variant="default" onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "再試行できません")}>失敗分を再試行</Button>}
+          {runLink}
+        </>}
+      />
 
       {/* 毎回触るものだけを一列に置く。自動確認は数か月に一度しか触らない
           設定なので、いまどうなっているかだけ名乗って、変更は開いたときに。
           触る頻度が3桁違うものを同じ重さで並べていたころは、左の柱が画面
           より長くなっていた。 */}
-      <Paper className="updates-toolbar" p="sm" withBorder mt="md">
+      <Paper className="updates-toolbar" p="sm" withBorder>
         {/* 作者のページから始めた確認でも、ここには次回の設定が出ている。
             動いている確認の対象と読み違えないよう、動いているあいだは名乗る。 */}
         {(running || stalled) && <Text size="xs" c="dimmed" mb={6}>次に始める確認の設定</Text>}
@@ -450,10 +424,9 @@ export default function UpdatesPage() {
           <Select
             className="updates-toolbar__scope"
             aria-label="確認する対象"
-            leftSection={<Icons.select size={IconSize.menu} />}
             data={[
-              { value: "all", label: "すべての監視対象" }, { value: "work", label: "監視中の作品" }, { value: "author", label: "作者・クリエイター" }, { value: "series", label: "シリーズ" },
-              { value: "favorite", label: `お気に入りの作品（最大${SHELF_SCOPE_LIMIT}件）` }, { value: "reading", label: `読みかけの作品（最大${SHELF_SCOPE_LIMIT}件）` },
+              { value: "all", label: "すべての監視対象" }, { value: "work", label: "監視中の作品" }, { value: "author", label: "作者" }, { value: "series", label: "シリーズ" },
+              { value: "favorite", label: `お気に入りの作品（最大${SHELF_SCOPE_LIMIT}作品）` }, { value: "reading", label: `読みかけの作品（最大${SHELF_SCOPE_LIMIT}作品）` },
               ...(groupList.length ? [{ group: "監視グループ", items: groupList.map((group) => ({ value: `group:${group.id}`, label: `${group.name}（${formatNumber(enabledMembers(group).length)}件）` })) }] : []),
             ]}
             allowDeselect={false}
@@ -462,7 +435,7 @@ export default function UpdatesPage() {
           />
           {/* 作品が対象のときは、その作品の改稿を見るほかにすることがない。 */}
           <SegmentedControl style={{ flexShrink: 0 }} aria-label="確認する内容" data={[{ value: "new", label: "新作だけ" }, { value: "full", label: "改稿も" }]} disabled={worksOnlyScope} value={worksOnlyScope ? "full" : form.values.depth} onChange={(value) => form.setFieldValue("depth", value)} />
-          <SegmentedControl style={{ flexShrink: 0 }} aria-label="更新時の処理方法" data={[{ value: "check_only", label: "確認のみ" }, { value: "auto_save", label: "自動保存" }]} {...form.getInputProps("mode")} />
+          <SegmentedControl style={{ flexShrink: 0 }} aria-label="見つけた作品" data={[{ value: "check_only", label: "確認のみ" }, { value: "auto_save", label: "確認して保存" }]} {...form.getInputProps("mode")} />
           <Tooltip
             multiline
             w={280}
@@ -486,89 +459,35 @@ export default function UpdatesPage() {
         {/* 選んだときだけ必要な注意は、列を崩さず下に出す。 */}
         {(workId || shelfScope) && (
           <Group gap="xs" mt={6} wrap="wrap">
-            {workId && <Badge variant="light" color="gray">作品 ID {workId} のみ</Badge>}
+            {workId && <Badge variant="light" color="gray">開いていた作品だけを確認します</Badge>}
             {shelfScope && (
               <Text size="xs" c="dimmed" role="status">
-                この確認では最大{SHELF_SCOPE_LIMIT}件を対象にします。{SHELF_SCOPE_LIMIT + 1}件目以降は含まれません。
+                最大{SHELF_SCOPE_LIMIT}作品を確認します。それより多い分は含まれません。
               </Text>
             )}
           </Group>
         )}
       </Paper>
 
-      {activeSnapshot && resultIsTerminal && !progressOpen && (
-        <Card px="md" py="sm" className="update-progress-card update-progress-card--compact" mt="lg">
-          <Group gap="sm" wrap="nowrap">
-            <StatusBadge job={activeSnapshot} />
-            <Text size="sm" fw={650} style={{ flex: "none" }}>{statusTitle(activeSnapshot.status, activeSnapshot.newWorksOnly)}</Text>
-            <Text size="xs" c="dimmed" className="line-clamp-1" style={{ flex: 1, minWidth: 0 }}>
-              {formatDate(activeSnapshot.finishedAt ?? activeSnapshot.updatedAt, true)} · 候補 {formatNumber(activeSnapshot.candidateCount)} · 保存済み {formatNumber(activeSnapshot.savedCount)} · エラー {formatNumber(activeSnapshot.errorCount)} · 保留 {formatNumber(activeSnapshot.heldCount ?? 0)}
-            </Text>
-            {(activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button size="xs" leftSection={<Icons.undo size={IconSize.inline} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
-            <Button size="xs" variant="subtle" color="gray" rightSection={<Icons.expand size={IconSize.inline} />} aria-expanded={false} onClick={() => setProgressOpen(true)}>詳しく</Button>
-          </Group>
-        </Card>
-      )}
-
-      {activeSnapshot && (!resultIsTerminal || progressOpen) && (
-        <Card p="lg" className="update-progress-card" mt="lg">
-          <Group justify="space-between" align="center" wrap="wrap">
-            <Group gap="xs"><StatusBadge job={activeSnapshot} /><Text size="sm" fw={600} title={activeSnapshot.jobId}>{updateJobSubject(jobs.find((job) => job.jobId === activeSnapshot.jobId) ?? activeSnapshot)}</Text></Group>
-            <Group gap="xs">
-              {resultIsTerminal && <Button variant="subtle" color="gray" rightSection={<Icons.expand size={IconSize.inline} style={{ transform: "rotate(180deg)" }} />} aria-expanded onClick={() => setProgressOpen(false)}>畳む</Button>}
-              {running && <Button variant="default" leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.pause(activeSnapshot.jobId), "一時停止できません")}>一時停止</Button>}
-              {stalled && <Button leftSection={<Icons.resume size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId), "再開できません")}>再開</Button>}
-              {skippableItem && <Button variant="default" title={skippableItem.title} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, false, skippableItem.id), "対象をスキップできません")}>この対象をスキップ</Button>}
-              {(running || stalled) && <DangerButton leftSection={<Icons.cancel size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.cancel(activeSnapshot.jobId), "中止できません")}>中止</DangerButton>}
-              {((stalled && activeSnapshot.errorCount > 0) || activeSnapshot.status === "failed" || activeSnapshot.status === "canceled") && <Button leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => reportJobAction(updateJobs.resume(activeSnapshot.jobId, true), "やり直せません")}>失敗分を再試行</Button>}
-            </Group>
-          </Group>
-          <JobActivityTitle label={throttledMessage ? statusTitle(activeSnapshot.status, activeSnapshot.newWorksOnly) : activeSnapshot.activeLabel || statusTitle(activeSnapshot.status, activeSnapshot.newWorksOnly)} reserveLines={running} />
-          <Text size="sm" c="dimmed" mt={5}>候補 {formatNumber(activeSnapshot.candidateCount)} · 保存済み {formatNumber(activeSnapshot.savedCount)} · エラー {formatNumber(activeSnapshot.errorCount)} · 保留 {formatNumber(activeSnapshot.heldCount ?? 0)}{(activeSnapshot.knownHeldCount ?? 0) > 0 && `（ほかに前回から変わらない保留 ${formatNumber(activeSnapshot.knownHeldCount ?? 0)}件）`}</Text>
-          {outcome && activeSnapshot.mode === "check_only" && (
-            <Text size="sm" mt="xs">
-              変更なし・スキップ {formatNumber(outcome.unchanged)}件 · 公開元で見つからない {formatNumber(outcome.missing.length)}件
-              {outcome.access.length > 0 && ` · 閲覧条件待ち ${formatNumber(outcome.access.length)}件`}
-              {outcome.partial.length > 0 && ` · 一部保存 ${formatNumber(outcome.partial.length)}件`}
-              {outcome.errors.length > 0 && ` · 取得エラー ${formatNumber(outcome.errors.length)}件`}
-              {outcome.other.length > 0 && ` · その他の保留 ${formatNumber(outcome.other.length)}件`}
-              {outcome.checkedTargets > 0 && ` · 作者・シリーズ確認完了 ${formatNumber(outcome.checkedTargets)}件`}
-            </Text>
-          )}
-          {/* 間隔の説明が本当に要る瞬間はここ。「遅い」と感じたときに、
-              なぜ待っているのかが同じ場所に出る。 */}
-          {running && throttledMessage && (
-            <Group gap={6} mt="md" wrap="nowrap" role="status">
-              <ThemeIcon size="sm" radius="xl" color="yellow" variant="light"><Icons.pending size={IconSize.inline} /></ThemeIcon>
-              <Text size="xs" c="dimmed" className="line-clamp-1">{throttledMessage}</Text>
-            </Group>
-          )}
-          {checkTotal > 0 && <JobStageProgress label="更新を探す" processed={checkProcessed} total={checkTotal} animated={running && checkProcessed < checkTotal} />}
-          {(saveTotal > 0 || activeSnapshot.mode === "auto_save" || activeSnapshot.scope === "save") && <JobStageProgress label="見つけた作品を保存" processed={saveProcessed} total={saveTotal} animated={running && saveProcessed < saveTotal} />}
-          {finishingProfiles && profileProgress && <JobStageProgress label="作者・シリーズ情報を仕上げる" processed={Number(profileProgress[1])} total={Number(profileProgress[2])} animated={running} />}
-          {finishingProfiles && <Text size="xs" c="dimmed" mt="sm">保存後の作者・シリーズ情報を仕上げています。完了表示は、この作業が終わってからになります。</Text>}
-        </Card>
-      )}
+      {activeSnapshot && !resultIsTerminal && <UpdateProgressCard job={activeSnapshot} summary={activeSummary} updateJobs={updateJobs} details={runLink} />}
 
       <Tabs value={tab} onChange={selectTab} mt="lg">
-        {/* 三つの束に分ける。「この回」（候補 → 結果 → ログ）、「回をまたいで
-            残るもの」（保留候補 → 履歴）、「約束」（何を追いかけるか → いつ
-            走らせるか）。数の帯は、伝える中身があるときだけ出す - 0 は何も
-            言っていない。 */}
+        {/* 数は、これから決める物がある時だけ出す。0 は何も言っていない。 */}
         <Tabs.List>
-          <Tabs.Tab value="candidates" leftSection={<Icons.select size={IconSize.menu} />}>候補 {openCandidateCount > 0 && <Badge size="xs" variant="light" ml={4}>{formatNumber(openCandidateCount)}</Badge>}</Tabs.Tab>
-          <Tabs.Tab value="results" leftSection={<Icons.confirm size={IconSize.menu} />}>結果 {(activeSnapshot?.heldCount ?? 0) > 0 && <Badge size="xs" variant="light" color="yellow" ml={4}>{formatNumber(activeSnapshot?.heldCount ?? 0)}</Badge>}</Tabs.Tab>
-          <Tabs.Tab value="logs" leftSection={<Icons.pending size={IconSize.menu} />}>ログ</Tabs.Tab>
-          <span className="updates-tabs__divider" aria-hidden />
-          <Tabs.Tab value="deferred" leftSection={<Icons.empty size={IconSize.menu} />}>保留候補</Tabs.Tab>
-          <Tabs.Tab value="history" leftSection={<Icons.versionHistory size={IconSize.menu} />}>履歴 {jobs.length > 0 && <Badge size="xs" variant="light" color="gray" ml={4}>{formatNumber(jobs.length)}</Badge>}</Tabs.Tab>
-          <span className="updates-tabs__divider" aria-hidden />
-          <Tabs.Tab value="targets" leftSection={<Icons.updates size={IconSize.menu} />}>監視対象</Tabs.Tab>
-          <Tabs.Tab value="schedule" leftSection={<Icons.publishedDate size={IconSize.menu} />}>自動確認</Tabs.Tab>
+          <Tabs.Tab value="candidates"><span className="library-tab">候補{openCandidateCount > 0 && <span className="library-tab__count">{formatNumber(openCandidateCount)}</span>}</span></Tabs.Tab>
+          <Tabs.Tab value="deferred">保留</Tabs.Tab>
+          <Tabs.Tab value="targets">監視対象</Tabs.Tab>
+          <Tabs.Tab value="history">履歴</Tabs.Tab>
+          <Tabs.Tab value="schedule">自動確認</Tabs.Tab>
         </Tabs.List>
 
         <Tabs.Panel value="candidates" pt="lg">
-          {(activeSnapshot?.heldCount ?? 0) > 0 && <Group mb="md" justify="space-between"><Text size="sm" c="dimmed">この回で保留になった{activeSnapshot?.heldCount}件は、結果で理由を確認できます。</Text><Button variant="subtle" size="xs" onClick={() => selectTab("results")}>この回の保留を見る</Button></Group>}
+          {activeSnapshot && (activeSnapshot.heldCount ?? 0) > 0 && (
+            <div className="update-run__note">
+              <Text size="sm" c="dimmed">この回で{formatNumber(activeSnapshot.heldCount)}作品が保留になりました。</Text>
+              <Button size="xs" variant="default" onClick={() => showRun(activeSnapshot.jobId)}>理由を見る</Button>
+            </div>
+          )}
           {activeSnapshot ? (
             <CandidatesPanel
               key={activeSnapshot.jobId}
@@ -580,64 +499,32 @@ export default function UpdatesPage() {
               allowQueuedSelection={allowQueuedSelection}
               hasMore={Boolean(activeSnapshot.nextCandidateCursor) || activeSnapshot.candidateCount > activeSnapshot.candidates.length}
               jobActive={running || stalled}
-              onToggle={(id, checked) => changeCandidateSelection((current) => checked ? [...new Set([...current, id])] : current.filter((item) => item !== id))}
-              onSelectMany={(ids) => changeCandidateSelection((current) => [...new Set([...current, ...ids])])}
+              onSelect={(ids, checked) => changeCandidateSelection((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)))}
               onClearSelection={() => changeCandidateSelection(() => [])}
               onSave={() => saveCandidatesMutation.mutate(selectedSavableIds)}
               onLoadMore={() => updateJobs.loadMoreCandidates()}
               onDismiss={(candidate) => dismissMutation.mutate(candidate)}
             />
-          ) : noJob(<EmptyState icon={Icons.versionHistory} title="更新ジョブはまだありません" description="上の対象と方法を選び、「確認を開始」を押してください。" />)}
-        </Tabs.Panel>
-
-        <Tabs.Panel value="results" pt="lg">
-          {activeSnapshot ? (
-            <JobResultsPanel
-              key={activeSnapshot.jobId}
-              job={activeSnapshot}
-              subject={updateJobSubject(jobs.find((job) => job.jobId === activeSnapshot.jobId) ?? activeSnapshot)}
-              items={resultItems}
-              loading={resultIsTerminal ? jobItems.isLoading : heldItems.isLoading}
-              error={resultIsTerminal ? jobItems.error : heldItems.error}
-              onRetry={() => void (resultIsTerminal ? jobItems.refetch() : heldItems.refetch())}
-              onShowLogs={() => selectTab("logs")}
-              onShowDeferred={() => selectTab("deferred")}
-            />
-          ) : noJob(<EmptyState icon={Icons.confirm} title="結果はまだありません" description="確認を開始すると、処理結果をここで確認できます。" />)}
+          ) : noJob(<EmptyState icon={Icons.versionHistory} title="まだ確認していません" description="上の対象と内容を選んで「確認を開始」を押すと、見つかった作品が並びます。" />)}
         </Tabs.Panel>
 
         <Tabs.Panel value="deferred" pt="lg">
+          {(dismissedCount.data ?? 0) > 0 && (
+            <div className="update-run__note">
+              <Text size="sm" c="dimmed">候補から外した{formatNumber(dismissedCount.data)}作品も、ここに並びます。</Text>
+              <Button size="xs" variant="default" loading={restoreDismissedMutation.isPending} onClick={() => restoreDismissedMutation.mutate()}>外した作品をすべて戻す</Button>
+            </div>
+          )}
           <DeferredCandidatesPanel onRechecked={(jobId) => { void updateJobs.selectJob(jobId); selectTab("candidates"); }} />
         </Tabs.Panel>
 
-        <Tabs.Panel value="logs" pt="lg">
-          {activeSnapshot ? (
-            <Card p="lg">
-              {activeSnapshot.previousLogCursor && <Button mb="md" variant="default" onClick={() => updateJobs.loadOlderLogs()}>以前のログを読み込む</Button>}
-              <Timeline active={activeSnapshot.logs.length}>{activeSnapshot.logs.map((log) => <Timeline.Item key={log.id} color={log.logType === "error" ? "red" : log.logType === "success" ? "green" : log.logType === "warn" ? "yellow" : "piep"} title={log.logType === "error" ? errorMessage(log.message) : log.message}><Text size="xs" c="dimmed">{formatDate(log.createdAt, true)}</Text></Timeline.Item>)}</Timeline>
-            </Card>
-          ) : noJob(<EmptyState icon={Icons.pending} title="ログはまだありません" description="確認を開始すると、ここに1件ずつの結果が並びます。" />)}
-        </Tabs.Panel>
-
         <Tabs.Panel value="targets" pt="lg">
-          {(dismissedCount.data ?? 0) > 0 && (
-            <Card p="md" mb="lg">
-              <Group justify="space-between" wrap="nowrap">
-                <Box>
-                  <Text size="sm" fw={650}>非表示にした作品が{dismissedCount.data}件あります</Text>
-                  <Text size="xs" c="dimmed">監視対象の作品だけ次の確認へ戻します。個別に戻すときは「保留・非表示」へ。</Text>
-                </Box>
-                <Button size="xs" variant="default" loading={restoreDismissedMutation.isPending} onClick={() => restoreDismissedMutation.mutate()}>すべて解除</Button>
-              </Group>
-            </Card>
-          )}
           <TargetsPanel
             targets={targets.data ?? []}
             groups={groupList}
             loading={targets.isLoading}
             error={targets.error}
             retry={() => targets.refetch()}
-            form={targetForm}
             mutation={targetMutation}
             groupMutation={groupMutation}
             onSetEnabled={(chosen, enabled) => bulkEnableMutation.mutate({ targets: chosen, enabled })}
@@ -647,21 +534,31 @@ export default function UpdatesPage() {
         </Tabs.Panel>
 
         <Tabs.Panel value="history" pt="lg">
-          <JobHistoryPanel
-            jobs={jobs}
-            empty={noJob(<EmptyState icon={Icons.versionHistory} title="履歴はまだありません" description="確認を開始すると、実行した記録がここに残ります。" />)}
-            activeJobId={activeSnapshot?.jobId ?? null}
-            finishedCount={finishedJobCount}
-            clearingAll={clearFinishedJobsMutation.isPending}
-            clearingJobId={clearJobMutation.isPending ? (clearJobMutation.variables ?? null) : null}
-            onSelect={(jobId) => {
-              void updateJobs.selectJob(jobId)
-                .then(() => selectTab("results"))
-                .catch((error) => notifications.show({ color: "red", title: "履歴を開けません", message: errorMessage(error) }));
-            }}
-            onClear={(jobId) => clearJobMutation.mutate(jobId)}
-            onClearFinished={confirmClearFinishedJobs}
-          />
+          {runId !== null ? (
+            run ? (
+              <JobRunPanel
+                key={run.jobId}
+                job={run}
+                summary={activeSummary}
+                items={resultItems}
+                loading={resultIsTerminal ? jobItems.isLoading : heldItems.isLoading}
+                error={resultIsTerminal ? jobItems.error : heldItems.error}
+                onRetry={() => void (resultIsTerminal ? jobItems.refetch() : heldItems.refetch())}
+                onBack={() => showRun(null)}
+                onShowDeferred={() => selectTab("deferred")}
+                onOlderLogs={() => updateJobs.loadOlderLogs()}
+              />
+            ) : <LoadingState label="この回の記録を読み込んでいます" />
+          ) : jobs.length ? (
+            <JobHistoryPanel
+              jobs={jobs}
+              clearingAll={clearFinishedJobsMutation.isPending}
+              clearingJobId={clearJobMutation.isPending ? (clearJobMutation.variables ?? null) : null}
+              onSelect={showRun}
+              onClear={(jobId) => clearJobMutation.mutate(jobId)}
+              onClearFinished={confirmClearFinishedJobs}
+            />
+          ) : noJob(<EmptyState icon={Icons.versionHistory} title="履歴はまだありません" description="確認や保存を始めると、結果がここに残ります。" />)}
         </Tabs.Panel>
 
         <Tabs.Panel value="schedule" pt="lg">
@@ -670,313 +567,6 @@ export default function UpdatesPage() {
       </Tabs>
     </div>
   );
-}
-
-/** 選んだジョブの結果。履歴にだけ残る保留もここで表示する。 */
-export function JobResultsPanel({ job, subject, items, loading, error, onRetry, onShowLogs, onShowDeferred }: {
-  job: UpdateJobSnapshot;
-  subject?: string;
-  items: UpdateJobItemState[] | null;
-  loading: boolean;
-  error: unknown;
-  onRetry: () => void;
-  onShowLogs: () => void;
-  onShowDeferred: () => void;
-}) {
-  const [visibleHeldCount, setVisibleHeldCount] = useState(50);
-  const terminal = isUpdateJobTerminal(job.status);
-  if (terminal && loading) return <LoadingState />;
-  if (terminal && error) return <ErrorState error={error} retry={onRetry} />;
-  if (terminal && !items) return <EmptyState icon={Icons.confirm} title="結果の内訳はデスクトップアプリで確認できます" description="候補とログは各タブで確認できます。" />;
-  const result = summarizeUpdateJobItems(items ?? []);
-  return <Card p="lg"><Stack gap="md">
-    <Group justify="space-between" align="flex-start">
-      <Box><Text fw={700}>{terminal ? "この回の結果" : "この回の途中結果"}</Text>{subject && <Text size="sm">{subject}</Text>}<Text size="xs" c="dimmed">{formatDate(job.startedAt, true)} · {formatNumber(job.processed)}/{formatNumber(job.totals)}{terminal ? "件の処理が終了" : "件を処理済み · 確認を続けています"}</Text></Box>
-      <Button size="xs" variant="default" onClick={onShowLogs}>すべてのログを見る</Button>
-    </Group>
-    <Text size="sm">
-      {terminal && (job.mode === "save" ? `保存 ${formatNumber(job.savedCount)}件 · スキップ ${formatNumber(result.skippedCandidates)}件` : `変更なし・スキップ ${formatNumber(result.unchanged)}件`)}
-      {!terminal && `保留 ${formatNumber(job.heldCount ?? 0)}件`}
-      {result.missing.length > 0 && ` · 公開元で見つからない ${formatNumber(result.missing.length)}件`}
-      {result.access.length > 0 && ` · 閲覧条件待ち ${formatNumber(result.access.length)}件`}
-      {result.partial.length > 0 && ` · 一部保存 ${formatNumber(result.partial.length)}件`}
-      {result.errors.length > 0 && ` · 取得エラー ${formatNumber(result.errors.length)}件`}
-      {result.other.length > 0 && ` · その他の保留 ${formatNumber(result.other.length)}件`}
-      {terminal && result.checkedTargets > 0 && ` · 作者・シリーズ確認完了 ${formatNumber(result.checkedTargets)}件`}
-      {job.candidateCount > 0 && ` · 候補 ${formatNumber(job.candidateCount)}件`}
-      {(!terminal || job.mode !== "save") && job.savedCount > 0 && ` · 保存 ${formatNumber(job.savedCount)}件`}
-      {job.errorCount > 0 && ` · エラー ${formatNumber(job.errorCount)}件`}
-      {job.errorCount > 0 && result.skippedChecks > 0 && `（うち確認をスキップ ${formatNumber(result.skippedChecks)}件）`}
-    </Text>
-    {result.missing.length > 0 && <Text size="sm" c="dimmed">公開元で見つからなかった投稿の保存済みの内容は、手元に残っています。公開状態が変わった後、作者または作品の確認から再確認できます。</Text>}
-    {result.access.length > 0 && <Group justify="space-between"><Text size="sm" c="dimmed">閲覧条件待ちの作品は、条件が変わった後に再確認できます。</Text><Button size="xs" variant="light" onClick={onShowDeferred}>保留・非表示の作品を開く</Button></Group>}
-    {!terminal && loading ? <LoadingState /> : !terminal && error ? <ErrorState error={error} retry={onRetry} /> : result.held.length > 0 ? <Stack gap="xs">
-      <Text fw={650}>この回で保留になった作品（{formatNumber(result.held.length)}件）</Text>
-      {result.held.slice(0, visibleHeldCount).map((item, index) => {
-        const reason = heldReason(item);
-        return <Paper key={`${item.source}:${item.sourceId}:${index}`} p="sm" withBorder>
-          <Group gap="xs" align="flex-start" wrap="nowrap">
-            {item.source && <ProviderMark provider={item.source} compact />}
-            <Stack gap={3} miw={0} style={{ flex: 1 }}>
-              <Text size="sm" fw={600}>{item.title || item.sourceId || "作品"}</Text>
-              <UpdateWorkMetadata metadata={item.metadata} />
-            </Stack>
-            <DetailedStatusBadge title={item.title || item.sourceId || "作品"} {...acquisitionStatusMeta(heldAcquisitionKind(reason))} detail={item.error || "確認を保留しました。保存済みの内容は保持されています。"} />
-            {item.source && item.sourceId && <UpdateWorkLinks source={item.source} sourceId={item.sourceId} workId={item.workId} title={item.title || item.sourceId} />}
-          </Group>
-        </Paper>;
-      })}
-      {result.held.length > visibleHeldCount && <Button variant="default" onClick={() => setVisibleHeldCount((count) => count + 50)}>残り{formatNumber(result.held.length - visibleHeldCount)}件を表示</Button>}
-    </Stack> : <Text size="sm" c="dimmed">この回で保留になった作品はありません。</Text>}
-  </Stack></Card>;
-}
-
-/**
- * 実行した記録。
- *
- * 残すためのものだが、消せないままでは溜まる一方になる。走っているものには
- * 消す口を出さない - 消せば、進んでいるものの行き先が画面から無くなる。
- */
-function JobHistoryPanel({ jobs, empty, activeJobId, finishedCount, clearingAll, clearingJobId, onSelect, onClear, onClearFinished }: {
-  jobs: UpdateJobSummary[];
-  empty: ReactNode;
-  activeJobId: string | null;
-  finishedCount: number;
-  clearingAll: boolean;
-  clearingJobId: string | null;
-  onSelect: (jobId: string) => void;
-  onClear: (jobId: string) => void;
-  onClearFinished: () => void;
-}) {
-  if (!jobs.length) return empty;
-  return (
-    <Card p={0}>
-      <Group justify="space-between" p="md" wrap="nowrap">
-        <Box>
-          <Text fw={700}>実行した記録</Text>
-          <Text size="xs" c="dimmed">選ぶと、その回の結果を開きます</Text>
-        </Box>
-        {finishedCount > 0 && (
-          <DangerButton size="xs" leftSection={<Icons.delete size={IconSize.menu} />} loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finishedCount)}件を消す</DangerButton>
-        )}
-      </Group>
-      <Divider />
-      <Stack gap={0}>
-        {jobs.map((job) => (
-          <Group key={job.jobId} gap="sm" wrap="nowrap" px="md" py="sm" className="update-history__row" data-active={job.jobId === activeJobId || undefined}>
-            <UnstyledButton style={{ flex: 1, minWidth: 0 }} onClick={() => onSelect(job.jobId)}>
-              <Group gap="sm" wrap="nowrap">
-                <StatusBadge job={job} />
-                <Stack gap={2} miw={0}>
-                  <Group gap="sm" wrap="nowrap"><Text size="sm" fw={job.jobId === activeJobId ? 700 : 500}>{formatDate(job.startedAt, true)}</Text><Text size="sm" className="line-clamp-1">{updateJobSubject(job)}</Text></Group>
-                  <Text size="xs" c="dimmed" className="line-clamp-1">
-                    {formatNumber(job.processed)}/{formatNumber(job.totals)}件 · 候補 {formatNumber(job.candidateCount)} · 保存 {formatNumber(job.savedCount)}{job.errorCount > 0 ? ` · エラー ${formatNumber(job.errorCount)}` : ""}{job.heldCount ? ` · 保留 ${formatNumber(job.heldCount)}` : ""}{job.knownHeldCount ? ` · 前回から変わらない保留 ${formatNumber(job.knownHeldCount)}` : ""}
-                  </Text>
-                </Stack>
-              </Group>
-            </UnstyledButton>
-            {isUpdateJobTerminal(job.status) && (
-              <Tooltip label="この履歴を消す">
-                <ActionIcon className="update-history__delete" variant="subtle" color="gray" size="sm" aria-label={`${formatDate(job.startedAt, true)}の履歴を消す`} loading={clearingJobId === job.jobId} onClick={() => onClear(job.jobId)}>
-                  <Icons.cancel size={IconSize.menu} />
-                </ActionIcon>
-              </Tooltip>
-            )}
-          </Group>
-        ))}
-      </Stack>
-    </Card>
-  );
-}
-
-/** 候補の種類ごとの見た目。色は意味に対応させ、数は増やさない。 */
-const CANDIDATE_KINDS = [
-  { value: "all", label: "すべて" },
-  { value: "new", label: "新作" },
-  { value: "sequel", label: "続編" },
-  { value: "revision", label: "改稿" },
-] as const;
-
-const KIND_COLOR: Record<string, string> = { new: "piep", sequel: "leaf", revision: "orange" };
-
-function kindLabel(kind: string): string {
-  return CANDIDATE_KINDS.find((item) => item.value === kind)?.label ?? "候補";
-}
-
-/**
- * いま扱っている作品の題名。
- *
- * 動かさずに折り返す。題名は約 2.5 秒で入れ替わるので、流して見せても後ろまで
- * 読む前に先頭へ戻ってしまう。動いているあいだは2行ぶんの高さを取り、題名の
- * 長さで下の進み具合が上下しないようにする。
- */
-export function JobActivityTitle({ label, reserveLines }: { label: string; reserveLines: boolean }) {
-  return <Title order={2} size="h4" className={`update-job-title line-clamp-2${reserveLines ? " update-job-title--reserved" : ""}`} title={label}>{label}</Title>;
-}
-
-function JobStageProgress({ label, processed, total, animated }: { label: string; processed: number; total: number; animated: boolean }) {
-  const value = total > 0 ? Math.min(100, processed / total * 100) : 0;
-  return <Box mt="md">
-    <Group justify="space-between" gap="sm" mb={5}>
-      <Text size="sm" fw={600}>{label}</Text>
-      <Text size="sm" c="dimmed">{formatNumber(processed)} / {formatNumber(total)}件</Text>
-    </Group>
-    <Progress value={value} animated={animated} size="md" aria-label={`${label} ${Math.round(value)}%`} />
-  </Box>;
-}
-
-/**
- * 見つかったものを選り分ける画面。
- *
- * 「新作」「続編」「改稿」は判断の重さが違う — 改稿は手元の版を置き換えるので、
- * 新作をまとめて取り込むついでに混ぜたくない。だから既定は分けて見せる。
- */
-export function CandidatesPanel({ candidates, selectedIds, selectableIds, running, saving, allowQueuedSelection, hasMore, jobActive, onToggle, onSelectMany, onClearSelection, onSave, onLoadMore, onDismiss }: {
-  candidates: UpdateJobSnapshot["candidates"];
-  selectedIds: Set<number>;
-  selectableIds: number[];
-  running: boolean;
-  saving: boolean;
-  allowQueuedSelection: boolean;
-  hasMore: boolean;
-  jobActive: boolean;
-  onToggle: (id: number, checked: boolean) => void;
-  onSelectMany: (ids: number[]) => void;
-  onClearSelection: () => void;
-  onSave: () => void;
-  onLoadMore: () => void;
-  onDismiss: (candidate: UpdateJobSnapshot["candidates"][number]) => void;
-}) {
-  const [kind, setKind] = useState<string>("all");
-  // 済んだものは畳む。数は残す - 「無かったこと」にはしない。
-  const [showSettled, setShowSettled] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(CANDIDATE_DISPLAY_PAGE_SIZE);
-  if (!candidates.length) {
-    return jobActive
-      ? <EmptyState icon={Icons.pending} title="更新確認を続けています" description="候補が見つかると、ここに順次表示します。" />
-      : <EmptyState icon={Icons.confirm} title="保存できる候補はありません" description="この回の保留と理由は「結果」で確認できます。" />;
-  }
-  const settled = candidates.filter((candidate) => isSettledCandidateStatus(candidate.status));
-  const open = candidates.filter((candidate) => !isSettledCandidateStatus(candidate.status));
-  if (!open.length && !showSettled && jobActive) {
-    return <EmptyState icon={Icons.pending} title="更新確認を続けています" description="いま表示できる候補は処理済みです。確認や保存が終わるまで、新しい候補が追加されることがあります。" />;
-  }
-  if (!open.length && !showSettled && !hasMore) {
-    return (
-      <EmptyState
-        icon={Icons.confirm}
-        title="この確認の候補は、ぜんぶ片付きました"
-        description={`見つかった${settled.length}件は保存済み・処理済みです。次の確認では、ここに新しいぶんだけ並びます。`}
-        action={<Button variant="default" onClick={() => setShowSettled(true)}>保存済みを表示</Button>}
-      />
-    );
-  }
-  const listed = showSettled ? candidates : open;
-  const counts = listed.reduce<Record<string, number>>((totals, candidate) => {
-    totals[candidate.kind] = (totals[candidate.kind] ?? 0) + 1;
-    return totals;
-  }, {});
-  const shown = kind === "all" ? listed : listed.filter((candidate) => candidate.kind === kind);
-  const visible = shown.slice(0, visibleCount);
-  const shownSelectable = shown.filter((candidate) => isSavableCandidate(candidate, allowQueuedSelection)).map((candidate) => candidate.id);
-  const selectedCount = selectableIds.filter((id) => selectedIds.has(id)).length;
-  const selectedOutsideShown = selectedCount - visible.filter((candidate) => isSavableCandidate(candidate, allowQueuedSelection) && selectedIds.has(candidate.id)).length;
-
-  return (
-    <Card p={0}>
-      <Group justify="space-between" p="md" align="flex-start" wrap="wrap">
-        <Box>
-          <Text fw={700}>保存する候補</Text>
-          <Text size="xs" c="dimmed">新作・続編・改稿をまとめて処理 · 全候補から{selectedCount}件を選択中 · 表示 {formatNumber(visible.length)}/{formatNumber(shown.length)}件{selectedOutsideShown > 0 ? `（表示外で${selectedOutsideShown}件を選択中）` : ""}</Text>
-        </Box>
-        {/* 折り返しても右に残す。両端揃えのままだと、新しい行の左端へ落ちる。 */}
-        <Group gap="xs" ml="auto" justify="flex-end">
-          {/* 右の保存と同じ高さ。低い押しボタンが並ぶと、行の下端がそろわない。 */}
-          <Button size="sm" variant="subtle" disabled={!shownSelectable.length} onClick={() => onSelectMany(shownSelectable)}>該当分を選択</Button>
-          <Button size="sm" variant="subtle" color="gray" disabled={!selectedCount} onClick={onClearSelection}>選択をすべて解除</Button>
-          <Button size="sm" leftSection={<Icons.export size={IconSize.menu} />} disabled={!selectedCount || running} loading={saving} onClick={onSave}>選択候補{selectedCount}件をまとめて保存</Button>
-        </Group>
-      </Group>
-      <Box px="md" pb="md">
-        <SegmentedControl
-          size="xs"
-          aria-label="候補の種類"
-          value={kind}
-          onChange={(value) => transitionContent(() => { setKind(value); setVisibleCount(CANDIDATE_DISPLAY_PAGE_SIZE); }, {
-            content: () => document.querySelector<HTMLElement>(".update-candidates"),
-          })}
-          data={CANDIDATE_KINDS.filter((item) => item.value === "all" || counts[item.value]).map((item) => ({
-            value: item.value,
-            label: item.value === "all" ? `${item.label} ${listed.length}` : `${item.label} ${counts[item.value] ?? 0}`,
-          }))}
-        />
-      </Box>
-      <Divider />
-      <Stack gap={0} className="update-candidates">
-        {visible.map((candidate) => (
-          <Paper key={candidate.id} p="md" radius={0} className="update-candidate">
-            <Group wrap="nowrap" align="flex-start">
-              <Checkbox
-                mt={2}
-                checked={selectedIds.has(candidate.id)}
-                onChange={(event) => onToggle(candidate.id, event.currentTarget.checked)}
-                aria-label={`${candidate.title}を選択`}
-                disabled={!isSavableCandidate(candidate, allowQueuedSelection)}
-              />
-              <ProviderMark provider={candidate.source} compact />
-              <Stack gap={2} flex={1} miw={0}>
-                <Group gap={6} wrap="nowrap">
-                  {/* 縮むのは題の側。帯が縮むと「新作」が「新…」になり、種類が読めなくなる。 */}
-                  <Badge size="xs" variant="light" color={KIND_COLOR[candidate.kind] ?? "gray"} style={{ flex: "none" }}>{kindLabel(candidate.kind)}</Badge>
-                  {/* 題名は折らない。候補は同じ連載の続きが並ぶので、1行で
-                      切ると全部が同じ文字列になり、どれを保存するのか
-                      決められない。 */}
-                  <Text size="sm" fw={650}>{candidate.title}</Text>
-                </Group>
-                <UpdateWorkMetadata metadata={candidate.metadata} fallback={[candidate.targetLabel, candidate.subtitle].filter(Boolean).join(" · ")} />
-              </Stack>
-              <DetailedStatusBadge title={candidate.title} {...candidateStatusMeta(candidate)} detail={candidate.error} />
-              <UpdateWorkLinks source={candidate.source} sourceId={candidate.sourceId} workId={candidate.workId} title={candidate.title} />
-              {isSavableCandidate(candidate) && (
-                <Tooltip label="候補から外す（保留・非表示の一覧から戻せます）">
-                  <ActionIcon variant="subtle" color="gray" aria-label={`${candidate.title}を候補から外す`} onClick={() => onDismiss(candidate)}>
-                    <Icons.hide size={IconSize.action} />
-                  </ActionIcon>
-                </Tooltip>
-              )}
-            </Group>
-          </Paper>
-        ))}
-      </Stack>
-      {shown.length > visible.length && <Box p="md"><Button fullWidth variant="subtle" onClick={() => setVisibleCount((count) => count + CANDIDATE_DISPLAY_PAGE_SIZE)}>さらに表示（残り{formatNumber(shown.length - visible.length)}件）</Button></Box>}
-      {settled.length > 0 && (
-        <>
-          <Divider />
-          <Group justify="space-between" p="md" wrap="nowrap">
-            <Text size="xs" c="dimmed">保存済み {settled.length}件{showSettled ? "も表示しています" : "は畳んでいます"}</Text>
-            <Button size="compact-xs" variant="subtle" color="gray" onClick={() => { setShowSettled((current) => !current); setVisibleCount(CANDIDATE_DISPLAY_PAGE_SIZE); }}>{showSettled ? "隠す" : "表示"}</Button>
-          </Group>
-        </>
-      )}
-      {hasMore && <Box p="md"><Button fullWidth variant="default" onClick={onLoadMore}>次の候補を読み込む</Button></Box>}
-    </Card>
-  );
-}
-
-function isSavableCandidate(candidate: UpdateJobSnapshot["candidates"][number], allowQueued = false) {
-  return isSavableCandidateStatus(candidate.status) || (allowQueued && candidate.status === "queued");
-}
-
-function candidateStatusLabel(status: UpdateJobSnapshot["candidates"][number]["status"]): string {
-  return ({ candidate: "候補", queued: "待機中", running: "保存中", saved: "保存済み", failed: "失敗", held: "保留", skipped: "スキップ", done: "処理済み" } as Record<string, string>)[status] ?? status;
-}
-
-function candidateStatusMeta(candidate: UpdateJobSnapshot["candidates"][number]): { label: string; color: string } {
-  if (candidate.status === "held" || candidate.status === "failed") {
-    const kind = heldAcquisitionKind(heldReason({ error: candidate.error ?? null }));
-    return acquisitionStatusMeta(kind === "held" && candidate.status === "failed" ? "error" : kind);
-  }
-  return { label: candidateStatusLabel(candidate.status), color: candidate.status === "saved" ? "green" : "gray" };
 }
 
 /** 自動確認の状態を一行で。設定画面を開かなくても、いまの約束が読める。 */
@@ -993,9 +583,21 @@ function describeSchedule(schedule: UpdateScheduleSettings | undefined, groups: 
   return group ? `${when.join(" · ")}・「${group.name}」を${mode}` : "グループが見つからず停止中";
 }
 
-function StatusBadge({ job }: { job: UpdateJobSummary }) {
-  const item = updateJobStatusMeta(job);
-  return <Badge color={item.color} variant="light" leftSection={(job.status === "running" || job.status === "queued") ? <span className="status-dot" /> : undefined}>{item.label}</Badge>;
+/** 題の下の一行。いまの確認か、前の確認がどうなったかを言う。 */
+function UpdatesStatus({ job, loading, failed, links }: { job: UpdateJobSnapshot | null; loading: boolean; failed: boolean; links?: ReactNode }) {
+  if (!job && failed) return <PageStatus tone="bad" icon={<Icons.error size={IconSize.action} />} title="確認の記録を読み込めませんでした" />;
+  if (!job) return <PageStatus title={loading ? "確認の記録を読み込んでいます" : "まだ確認していません"} />;
+  const view = updateActivity(job);
+  const title = updateStatusTitle(job.status, job.newWorksOnly);
+  if (view.active) return <PageStatus tone={view.tone === "warn" ? "warn" : undefined} icon={view.tone === "warn" ? <Icons.pause size={IconSize.action} /> : <Loader size={16} aria-hidden />} title={title} />;
+  const tone = view.tone === "bad" ? "bad" : view.tone === "warn" ? "warn" : view.tone === "ok" ? "ok" : undefined;
+  return (
+    <PageStatus
+      tone={tone}
+      icon={tone === "bad" ? <Icons.error size={IconSize.action} /> : tone === "warn" ? <Icons.warning size={IconSize.action} /> : tone === "ok" ? <Icons.confirm size={IconSize.action} /> : <Icons.info size={IconSize.action} />}
+      title={job.mode === "save" && job.status === "completed" ? "候補の保存が終わりました" : title}
+      sub={[formatDate(job.finishedAt ?? job.updatedAt, true), ...view.facts].join("・")}
+      links={links}
+    />
+  );
 }
-
-function statusTitle(status: string, newWorksOnly = false): string { return ({ queued: "開始を待っています", running: newWorksOnly ? "新作を確認しています" : "更新を確認しています", paused: "一時停止中", auth_required: "再接続が必要です", canceling: "停止しています", canceled: "更新確認を中止しました", completed: newWorksOnly ? "新作の確認が完了しました" : "更新確認が完了しました", failed: "更新確認で問題が発生しました" } as Record<string, string>)[status] ?? status; }

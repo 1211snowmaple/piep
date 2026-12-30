@@ -121,8 +121,8 @@ export function isRunDue(
  */
 export function describeSchedule(settings: UpdateScheduleSettings, groupName?: string | null): string {
   const what = `${settings.newWorksOnly ? "新作だけ" : ""}${settings.mode === "auto_save" ? "確認して保存" : settings.newWorksOnly ? "を確認" : "確認のみ"}`;
-  if (!settings.onStartup && !settings.intervalHours) return "自動では実行しません";
-  if (settings.groupId !== null && !groupName) return "範囲にしたグループが見つからないため、実行しません";
+  if (!settings.onStartup && !settings.intervalHours) return "自動確認はオフです";
+  if (settings.groupId !== null && !groupName) return "対象のグループが見つからないため、確認しません";
   const parts = [];
   if (settings.onStartup) parts.push("起動時");
   if (settings.intervalHours) parts.push(`${settings.intervalHours}時間ごと`);

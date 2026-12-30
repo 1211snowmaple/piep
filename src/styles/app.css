@@ -2897,7 +2897,7 @@ textarea { scrollbar-gutter: stable; }
 .activity-log li + li { border-top: 1px solid light-dark(#eef1f5, #232a35); }
 .activity-log time { color: var(--mantine-color-dimmed); font-size: 12px; line-height: 1.7; font-variant-numeric: tabular-nums; }
 .activity-log li > span { display: grid; height: 1.65em; place-items: center; }
-.activity-log p { overflow-wrap: anywhere; }
+.activity-log p { margin: 0; overflow-wrap: anywhere; }
 .activity-log [data-level="success"] > span { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
 .activity-log [data-level="warn"] > span { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
 .activity-log [data-level="error"] > span { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
@@ -3057,6 +3057,52 @@ textarea { scrollbar-gutter: stable; }
   .template-studio__frame { min-height: 0; }
 }
 
+/* --- 新作・改稿 --- */
+.updates-page .page-header { margin-bottom: 4px; }
+.updates-page .operations-results { margin-top: 0; }
+.updates-panel-bar { display: flex; min-height: 36px; align-items: center; gap: 10px; margin-bottom: 12px; }
+.updates-panel-bar__search { flex: 0 1 300px; }
+.updates-panel-bar__end { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.updates-panel-foot { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+.update-works-card { container: update-works / inline-size; overflow: hidden; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
+.update-works-card__head { display: flex; min-height: 42px; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 14px; border-bottom: 1px solid var(--piep-line); font-size: 13px; }
+.update-works-card__head > span { color: var(--mantine-color-dimmed); font-variant-numeric: tabular-nums; }
+.update-works { display: grid; margin: 0; padding: 0; list-style: none; }
+/* 行の線は外へはみ出す影で引き、端の線は枠の外へ隠す。作品が増えても、前の行の形は変わらない。 */
+.update-work { display: flex; min-width: 0; min-height: 64px; align-items: center; gap: 10px; padding: 9px 10px 9px 14px; box-shadow: 0 1px var(--piep-line), 1px 0 var(--piep-line); }
+.update-work[data-selected] { background: light-dark(#f5faff, #122130); }
+@container update-works (min-width: 720px) { .update-works { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.update-work__copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.update-work__title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.update-work__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.update-work__actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.update-run { display: grid; gap: 20px; }
+.update-run__head { display: flex; align-items: center; gap: 14px; }
+.update-run h3 { margin: 0 0 8px; font-size: 1rem; }
+.update-run h3 span { margin-left: 8px; color: var(--mantine-color-dimmed); font-size: 13px; font-weight: 400; }
+.update-run__box { display: grid; justify-items: center; gap: 10px; margin: 0; padding: 12px 16px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
+.update-run__facts { justify-items: stretch; gap: 10px 28px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.update-run__facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.update-run__facts dt { color: var(--mantine-color-dimmed); font-size: 13px; }
+.update-run__facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.update-run__note { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.update-schedule { display: grid; max-width: 860px; gap: 6px; margin-inline: auto; }
+.update-schedule .setting-rows { margin-top: 10px; }
+.update-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.activity-head { display: flex; min-height: 34px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.activity-head h2 { margin: 0; }
+
+/* --- 設定の行 --- */
+.setting-rows { overflow: hidden; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
+.setting-row { padding: 11px 16px; }
+.setting-row + .setting-row { border-top: 1px solid var(--piep-line); }
+.setting-row__main { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 20px; }
+.setting-row__copy { min-width: 0; }
+.setting-row__label { font-size: 14px; font-weight: 600; }
+.setting-row__description { margin: 2px 0 0; color: var(--mantine-color-dimmed); font-size: 12.5px; line-height: 1.5; }
+.setting-row__control { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; }
+
+.update-progress-card__head { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: 12px; }
 .update-progress-card { border-color: light-dark(#dfe5ec, #262f3a); }
 
 .update-job-title {
@@ -3065,19 +3111,6 @@ textarea { scrollbar-gutter: stable; }
 }
 
 .update-job-title--reserved { min-height: 2lh; }
-
-.update-candidate + .update-candidate {
-  border-top: 1px solid light-dark(#e5e9ee, #272f39);
-}
-
-/* タブの境目。左は「走らせた結果」、右は「決めごと」。 */
-.updates-tabs__divider {
-  align-self: center;
-  width: 1px;
-  height: 18px;
-  margin-inline: 6px;
-  background: light-dark(#dfe5ec, #2b3541);
-}
 
 /* 毎回触るものだけを載せた一列。見出しの直下に置くので、囲いは軽く。 */
 .updates-toolbar {
@@ -3098,17 +3131,6 @@ textarea { scrollbar-gutter: stable; }
   .updates-toolbar__schedule-label { display: none; }
   .updates-toolbar__schedule .mantine-Button-section { margin-inline-end: 0; }
 }
-
-/* 走らせた記録。行そのものが選ぶ場所なので、居場所が分かるようにする。 */
-.update-history__row + .update-history__row { border-top: 1px solid light-dark(#e5e9ee, #272f39); }
-.update-history__row:hover { background: light-dark(#f6f8fb, #171e26); }
-.update-history__row[data-active] { background: light-dark(#eef6ff, #10273a); }
-/* 消す口は、その行に居るときだけ出す。何行ぶんもの × が常に並んでいると、
-   読みたい日付より先に目へ入る。場所は空けたままにして、出入りで行が
-   動かないようにする。キーボードでは焦点が当たった時点で見える。 */
-.update-history__delete { opacity: 0; transition: opacity 120ms ease; }
-.update-history__row:hover .update-history__delete,
-.update-history__row:focus-within .update-history__delete { opacity: 1; }
 
 /* 監視対象の束。選んでいる束は、履歴で選んでいる回と同じ色で示す。 */
 .watch-nav__item {
