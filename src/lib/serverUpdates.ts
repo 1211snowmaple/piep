@@ -94,7 +94,7 @@ export function daysLabel(days: number): string {
   return days === 1 ? "毎日すべて" : `${days}日で一周`;
 }
 
-const working = (status: string | null) => status === "queued" || status === "running";
+const working = (status: string | null) => status === "queued" || status === "running" || status === "canceling";
 
 /** 一回の確認の結果。確かめたことだけを書く。 */
 export function checkResult(check: ServerUpdateCheck): string {
@@ -106,6 +106,7 @@ export function checkResult(check: ServerUpdateCheck): string {
   const saved = check.saved > 0 ? `${formatNumber(check.saved)}作品を保存` : null;
   switch (check.status) {
     case null: return "監視対象がありません";
+    case "canceling": return `${kind}の確認を中止しています`;
     case "queued": return `${kind}の確認を待っています`;
     case "running": return `${kind}を確認しています（${formatNumber(check.processed)} / ${formatNumber(check.totals)}件）`;
     case "auth_required": return "接続の期限が切れています";
@@ -120,6 +121,16 @@ export function checkResult(check: ServerUpdateCheck): string {
 export function latestCheck({ lastNewWorks, lastRevisions }: ServerUpdateSource): ServerUpdateCheck | null {
   const checks = [lastNewWorks, lastRevisions].filter((check): check is ServerUpdateCheck => check !== null);
   return checks.find((check) => working(check.status)) ?? checks.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
+}
+
+/** 取得元ひとつの自動保存の様子。`where` は、接続を渡せる画面にいるかどうかで変える案内。 */
+export function sourceState(source: ServerUpdateSource | undefined, where: { share: string; renew: string }): { text: string; bad: boolean } {
+  const last = source && latestCheck(source);
+  if (!source?.connected) return { text: where.share, bad: false };
+  if (source.expired) return { text: `接続の期限が切れています。${where.renew}`, bad: true };
+  if (!last) return { text: "まだ確認していません", bad: false };
+  if (last.status === "auth_required") return { text: "接続を渡し直しました。次の予定で確認します", bad: false };
+  return { text: `${dayTime(new Date(last.startedAt))} ${checkResult(last)}`, bad: last.status === "failed" };
 }
 
 /** 「次回 今日 18:00ごろ」。いつ始まるかが決まっていなければ null。 */

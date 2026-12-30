@@ -9,7 +9,7 @@ import { ReauthProvider, useReauth } from "./shared";
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  ["確認", true],
+  ["続ける", true],
   ["キャンセル", false],
 ] as const)("再認証の「%s」で待っていた両方の操作に結果を返す", async (outcome, passed) => {
   const required = new ApiFailure(403, "reauth_required", "再認証が必要です");

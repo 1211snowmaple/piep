@@ -38,8 +38,8 @@ it("管理者の入れ替えを断られた理由を端末ページに表示す�
   renderDevices();
 
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: "別の PC へ入れ替える" }));
-  await user.click(await screen.findByRole("button", { name: "登録文字列を出す" }));
+  await user.click(await screen.findByRole("button", { name: "別のPCに切り替える" }));
+  await user.click(await screen.findByRole("button", { name: "登録文字列を表示" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(screen.queryByRole("button", { name: "登録文字列をコピー" })).toBeNull();
@@ -60,12 +60,11 @@ it("携帯ごとに本棚を読む許可を表示する", async () => {
   renderDevices();
 
   const first = await screen.findByRole("row", { name: /一台目/ });
-  expect(within(first).getByText("ライブラリ：許可あり")).toBeInTheDocument();
-  expect(within(first).getByText("保存の依頼：許可あり")).toBeInTheDocument();
+  expect(within(first).getAllByText("閲覧・保存")[0]).toBeInTheDocument();
   const second = screen.getByRole("row", { name: /二台目/ });
-  expect(within(second).getByText("ライブラリ：許可なし")).toBeInTheDocument();
+  expect(within(second).getAllByText("許可なし")[0]).toBeInTheDocument();
   const admin = screen.getByRole("row", { name: /試験 PC/ });
-  expect(within(admin).queryByText(/ライブラリ：許可/)).toBeNull();
+  expect(within(admin).queryByText(/許可|閲覧/)).toBeNull();
 });
 
 it("本棚を配っていないときも携帯で読めないことが分かる", async () => {
@@ -78,5 +77,5 @@ it("本棚を配っていないときも携帯で読めないことが分かる"
   renderDevices();
 
   const reader = await screen.findByRole("row", { name: /試験携帯/ });
-  expect(within(reader).getByText("ライブラリ：配信なし")).toBeInTheDocument();
+  expect(within(reader).getAllByText("配信なし")[0]).toBeInTheDocument();
 });

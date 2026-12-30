@@ -8,7 +8,7 @@
 | フロント単体 | Vitest + Testing Library | 純粋な道具（`lib/`）、画面の状態遷移、部品の振る舞い |
 | Rust 単体・結合 | `cargo nextest` | スキーマ移行、検索、EPUB の組み立てと検証、解析 |
 | 視覚回帰 | Playwright | 3つのウィンドウ幅 × ライト／ダーク × 3段階の DPI |
-| 窓の形 | `e2e/window-shapes.spec.ts` | 縦長・横長・いちばん細い窓でも、はみ出し・切れ・重なりが無いか |
+| 窓の形 | `e2e/window-shapes.spec.ts`・`e2e/admin-shapes.spec.ts` | 縦長・横長・いちばん細い窓でも、はみ出し・切れ・重なりが無いか |
 | ネイティブ | `e2e/native-window-smoke.ps1` | 実際にビルドしたアプリが起動して窓が出るか |
 | 境界のドリフト | 自作の抽出器 | フロントと Rust の食い違い |
 

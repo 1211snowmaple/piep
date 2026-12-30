@@ -155,6 +155,7 @@ if ('docs' -in $Stage) {
 if ('visual' -in $Stage) {
     # 組み立ての失敗を組み立ての失敗として読めるよう、Playwright の中ではなく先に組む。
     Step '画面の組み立て' { Invoke-Native npm @('run', 'build') }
+    Step '管理画面の組み立て' { Invoke-Native npm @('run', 'build:admin') }
     Step '視覚の試験' { Invoke-Native npm @('run', 'test:visual') }
 }
 

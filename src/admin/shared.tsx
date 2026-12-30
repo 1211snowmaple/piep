@@ -1,63 +1,66 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Group, Modal, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
+import { ActionIcon, Button, Group, Loader, Modal, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
+import { SettingsHead } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type AdminStatus } from "./api";
 import { notifyIfExpired } from "./queryClient";
 
-/** ページの見出し。操作は見出しの右に並べ、説明は見出しの下に置く。 */
-export function PageHead({ title, lead, children }: { title: string; lead?: ReactNode; children?: ReactNode }) {
-  return (
-    <header className="adm-head">
-      <div className="adm-head-text">
-        <Title order={1} className="adm-title">{title}</Title>
-        {lead && <Text className="adm-lead">{lead}</Text>}
-      </div>
-      {children && <Group gap={8} wrap="nowrap" className="adm-head-actions">{children}</Group>}
-    </header>
-  );
+type HeadProps = Parameters<typeof SettingsHead>[0];
+
+/** ページの頭。サーバーに届かない間と更新の間は、どのページでも状態の一行をそれに替える。 */
+export function PageHead(props: HeadProps) {
+  const status = useStatus();
+  const phase = status.data?.update?.phase;
+  const unreachable = status.isError && !(status.error instanceof ApiFailure);
+  if (phase?.state === "applying") {
+    return <SettingsHead {...props} tone="plain" icon={<Loader size={14} />} status={`サーバーを${phase.version}に更新しています`} sub="数十秒ほど操作できません。戻ったら続けます" />;
+  }
+  if (unreachable) {
+    return <SettingsHead {...props} tone="bad" icon={undefined} status="サーバーに接続できません" sub={status.data ? "最後に読み込んだ内容を表示しています" : "接続できるまで、繰り返し確認します"} />;
+  }
+  return <SettingsHead {...props} />;
 }
 
-export function Card({ title, lead, side, flush, children }: { title?: string; lead?: ReactNode; side?: ReactNode; flush?: boolean; children: ReactNode }) {
+/** 名前と値の一覧。値は右端にそろえる。 */
+export function Facts({ items }: { items: Array<[string, ReactNode, tone?: "bad"]> }) {
   return (
-    <section className="adm-card" data-flush={flush || undefined} aria-label={title}>
-      {title && (
-        <div className="adm-card-head">
-          <div className="adm-card-title">
-            <span>{title}</span>
-            {lead && <span className="adm-card-lead">{lead}</span>}
-          </div>
-          {side && <div className="adm-card-side">{side}</div>}
-        </div>
-      )}
-      {children}
-    </section>
-  );
-}
-
-export function Facts({ items }: { items: Array<[string, ReactNode]> }) {
-  return (
-    <dl className="adm-facts" style={{ margin: 0 }}>
-      {items.map(([label, value]) => (
-        <div key={label} style={{ display: "contents" }}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
+    <dl className="adm-facts">
+      {items.map(([label, value, tone]) => <div key={label}><dt>{label}</dt><dd data-tone={tone}>{value}</dd></div>)}
     </dl>
   );
 }
 
+export async function copyText(text: string, done = "コピーしました"): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    notifications.show({ message: done });
+  } catch {
+    notifications.show({ color: "red", message: "コピーできませんでした" });
+  }
+}
+
+/** 実行するコマンドや登録文字列。押すとコピーできる。 */
+export function CodeLine({ children, label = "コピー" }: { children: string; label?: string }) {
+  return (
+    <div className="adm-code-line">
+      <span className="adm-code">{children}</span>
+      <ActionIcon size={36} variant="default" aria-label={label} onClick={() => void copyText(children)}><Icons.copy size={IconSize.menu} /></ActionIcon>
+    </div>
+  );
+}
+
 /** 時刻の欄。時計は左に置き、欄のどこを押しても選べるようにする。 */
-export function TimeField({ label, value, disabled, onChange, onCommit }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void; onCommit?: () => void }) {
+export function TimeField({ label, hideLabel = false, value, disabled, onChange, onCommit }: { label: string; hideLabel?: boolean; value: string; disabled: boolean; onChange: (value: string) => void; onCommit?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <TextInput
       ref={input}
       type="time"
-      label={label}
-      w={150}
+      label={hideLabel ? undefined : label}
+      aria-label={hideLabel ? label : undefined}
+      w={118}
       className="adm-time"
       leftSection={<Icons.pending size={IconSize.action} />}
       disabled={disabled}
@@ -173,11 +176,11 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
       <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <Stack gap="md">
-            <Text size="sm">大事な操作なので、もう一度パスワードを入力してください。</Text>
+            <Text size="sm">この操作には、パスワードの入力が必要です。</Text>
             <PasswordInput label="パスワード" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.currentTarget.value)} error={problem} data-autofocus />
             <Group justify="flex-end" gap={8}>
               <Button variant="default" onClick={() => finish(false)}>キャンセル</Button>
-              <Button type="submit" loading={pending} disabled={!password}>確認</Button>
+              <Button type="submit" loading={pending} disabled={!password}>続ける</Button>
             </Group>
           </Stack>
         </form>

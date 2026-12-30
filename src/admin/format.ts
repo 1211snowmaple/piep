@@ -1,4 +1,6 @@
 import { relativeTime } from "@/lib/serverFormat";
+import { backupProblems } from "@/lib/serverBackup";
+import { SERVER_UPDATE_SOURCES } from "@/lib/serverUpdates";
 import type { AdminStatus, Connection, ShipmentStatus, Storage } from "./api";
 
 export { dayTime, isNewer, relativeTime, windowLabel } from "@/lib/serverFormat";
@@ -42,10 +44,11 @@ export function bytes(value: number | null | undefined): string {
   return `${unit === 0 || amount >= 100 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
 }
 
-export type AdminPage = "overview" | "updates" | "devices" | "library" | "records" | "settings" | "account";
+/** `update-history` は設定の中の頁で、左の項目には出さない。 */
+export type AdminPage = "overview" | "autosave" | "library" | "devices" | "records" | "settings" | "update-history" | "account";
 
 export function pageFromName(name: string): AdminPage | null {
-  const pages: AdminPage[] = ["overview", "updates", "devices", "library", "records", "settings", "account"];
+  const pages: AdminPage[] = ["overview", "autosave", "library", "devices", "records", "settings", "update-history", "account"];
   return pages.includes(name as AdminPage) ? (name as AdminPage) : null;
 }
 
@@ -55,7 +58,7 @@ const isAnyAddress = (address: string) => address.startsWith("0.0.0.0:") || addr
 /** 管理画面を開く場所。出さない設定なら null。 */
 export function adminPlace(connection: Connection): { url: string; thisMachineOnly: boolean } | null {
   const scheme = connection.tls === "none" ? "http" : "https";
-  const at = (address: string) => isAnyAddress(address) ? `サーバーの PC のアドレス:${address.slice(address.lastIndexOf(":") + 1)}` : address;
+  const at = (address: string) => isAnyAddress(address) ? `サーバーのPCのアドレス:${address.slice(address.lastIndexOf(":") + 1)}` : address;
   if (connection.adminListen) {
     return { url: `${scheme}://${at(connection.adminListen)}/admin/`, thisMachineOnly: !isOpen(connection.adminListen) };
   }
@@ -72,7 +75,7 @@ export function adminPlace(connection: Connection): { url: string; thisMachineOn
 export function connectionWarnings(connection: Connection): string[] {
   const warnings: string[] = [];
   if (connection.adminListen && isOpen(connection.adminListen)) {
-    warnings.push(`管理画面のアドレス ${connection.adminListen} に、ほかの機器から届きます。信頼できる相手だけがつながる範囲に置いてください。`);
+    warnings.push(`管理画面のアドレス ${connection.adminListen} に、ほかの機器から届きます。信頼できる相手だけが接続できる範囲で使ってください。`);
   }
   if (!connection.adminListen && !connection.publicUrl && isOpen(connection.listen)) {
     warnings.push(`携帯用と管理用が同じアドレス ${connection.listen} で、ほかの機器から届きます。「管理画面のアドレスを分ける」で分けてください。`);
@@ -83,6 +86,8 @@ export function connectionWarnings(connection: Connection): string[] {
 interface Issue {
   message: string;
   page: AdminPage;
+  /** 概要の行にも同じ事が出るか。出ない問題だけを、行の上に並べる。 */
+  shown?: boolean;
 }
 
 /** 棚の受け取りの今の様子。 */
@@ -98,10 +103,10 @@ export function shipmentLabel(shipment: ShipmentStatus | undefined): string {
 }
 
 /** 空きがこれより少なければ知らせる。 */
-const LOW_FREE_BYTES = 10 * 1024 ** 3;
+export const LOW_FREE_BYTES = 10 * 1024 ** 3;
 
 /** 証明書の期限がこれより近ければ知らせる。 */
-const CERTIFICATE_WARNING_MS = 30 * 24 * 60 * 60 * 1000;
+export const CERTIFICATE_WARNING_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** 今ある問題を、重い順に返す。無ければ空。 */
 export function findIssues(status: AdminStatus, storage: Storage | undefined, now = Date.now()): Issue[] {
@@ -110,21 +115,31 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
   if (certificate && Date.parse(certificate.expiresAt) - now < CERTIFICATE_WARNING_MS) {
     const when = Date.parse(certificate.expiresAt) <= now ? "証明書の期限が切れています" : "証明書の期限が近づいています";
     const how = certificate.source === "files"
-      ? "ファイルを入れ替えたらサーバーを立ち上げ直してください"
-      : "証明書と秘密鍵を両方削除して立ち上げ直し、端末を登録し直してください";
+      ? "ファイルを入れ替えてから、サーバーを再起動してください"
+      : "サーバーのPCで証明書と秘密鍵のファイルを両方削除し、再起動してから、端末を登録し直してください";
     issues.push({ message: `${when}。${how}`, page: "settings" });
   }
   if (storage?.freeBytes !== null && storage?.freeBytes !== undefined && storage.freeBytes < LOW_FREE_BYTES) {
     issues.push({ message: `ドライブの空きが少なくなっています（${bytes(storage.freeBytes)}）`, page: "library" });
   }
   if (status.update?.lastError) {
-    issues.push({ message: `更新に失敗しました（${relativeTime(status.update.lastCheckedAt)}に確認）`, page: "updates" });
+    issues.push({ message: `更新に失敗しました（${relativeTime(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
   }
   for (const version of status.update?.skipped ?? []) {
-    issues.push({ message: `${version} は起動に失敗したため飛ばしています`, page: "updates" });
+    issues.push({ message: `${version}は起動できなかったため、飛ばしています`, page: "settings" });
   }
   if (status.shipment?.state === "failed") {
-    issues.push({ message: "送られたライブラリを受け取れませんでした", page: "library" });
+    issues.push({ message: "送られたライブラリを受け取れませんでした", page: "library", shown: true });
+  }
+  if (status.backup && backupProblems(status.backup).length > 0) {
+    issues.push({ message: "バックアップを作れませんでした", page: "library", shown: true });
+  }
+  if (status.updates?.enabled) {
+    for (const { key, label } of SERVER_UPDATE_SOURCES) {
+      if (status.updates.sources.find((source) => source.source === key)?.expired) {
+        issues.push({ message: `${label}の接続の期限が切れています`, page: "autosave", shown: true });
+      }
+    }
   }
   return issues;
 }

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Alert, Button, Loader, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
 import { PiepLockup } from "@/components/PiepLockup";
 import { adminApi, ApiFailure, failureMessage } from "./api";
+import { CodeLine } from "./shared";
 
 /** アドレスから券を取り出して、すぐに消す。履歴と転送元に残さない。 */
 export function takeTicket(): string | null {
@@ -35,12 +36,12 @@ export function NewPasswordFields({ label = "パスワード", password, again, 
     <>
       <PasswordInput
         label={label}
-        description={remaining > 0 ? `${MIN_PASSWORD} 文字以上（あと ${remaining} 文字）` : `${MIN_PASSWORD} 文字以上`}
+        description={remaining > 0 ? `${MIN_PASSWORD}文字以上（あと${remaining}文字）` : `${MIN_PASSWORD}文字以上`}
+        inputWrapperOrder={["label", "input", "description", "error"]}
         value={password}
         onChange={(event) => onPassword(event.currentTarget.value)}
         autoComplete="new-password"
         required
-       
       />
       <PasswordInput
         label={`${label}（確認）`}
@@ -49,7 +50,6 @@ export function NewPasswordFields({ label = "パスワード", password, again, 
         autoComplete="new-password"
         error={mismatch ? "パスワードが一致しません" : undefined}
         required
-       
       />
     </>
   );
@@ -88,7 +88,7 @@ function SetupForm({ ticket, onDone }: { ticket: TicketState; onDone: () => void
           title={resetting ? "パスワードを変更" : "管理者のアカウントを作成"}
           lead={resetting
             ? "新しいパスワードにすると、ログインしているブラウザはすべてログアウトします。"
-            : "この管理画面に入るためのアカウントです。作成すると、ほかの PC や携帯のブラウザからも、このパスワードでログインできます。"}
+            : "この管理画面に入るためのアカウントです。作成すると、ほかのPCや携帯のブラウザからも、このパスワードでログインできます。"}
         />
         {resetting
           ? (
@@ -132,7 +132,7 @@ export function LoginForm({ onDone, notice = null }: { onDone: () => void; notic
     } catch (error) {
       setPassword("");
       if (error instanceof ApiFailure && error.retryAfterSeconds !== null) {
-        setProblem(`${error.message}。${Math.ceil(error.retryAfterSeconds / 60)} 分ほど待ってから試してください。`);
+        setProblem(`${error.message}。${Math.ceil(error.retryAfterSeconds / 60)}分ほど待ってから、もう一度試してください。`);
       } else {
         setProblem(failureMessage(error));
       }
@@ -148,6 +148,7 @@ export function LoginForm({ onDone, notice = null }: { onDone: () => void; notic
         <PasswordInput label="パスワード" value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete="current-password" required />
         {problem && <Alert color="red" variant="light">{problem}</Alert>}
         <Button type="submit" loading={pending} disabled={!username || !password} fullWidth mt={4}>ログイン</Button>
+        <Text size="sm" c="dimmed">パスワードを忘れたときは、サーバーのPCで <span className="adm-code">piep-server admin-password --data &lt;置き場所&gt;</span> を実行すると、変更用のリンクが出ます。</Text>
       </Stack>
     </form>
   );
@@ -164,27 +165,27 @@ function EntryHead({ title, lead }: { title: string; lead?: string }) {
 }
 
 /** ログインの前の画面。ロゴを丸ごと出してから、用件を書く。 */
-function EntryFrame({ children }: { children: ReactNode }) {
+function EntryFrame({ serverName, children }: { serverName?: string | null; children: ReactNode }) {
   return (
     <div className="adm-entry app-shell">
-      <div className="adm-entry-card">
-        <div className="adm-entry-brand"><PiepLockup size={34} /></div>
-        {children}
+      <div className="adm-entry-body">
+        <div className="adm-entry-brand"><PiepLockup size={34} />{serverName && <span className="adm-server">{serverName}</span>}</div>
+        <div className="adm-entry-card">{children}</div>
       </div>
     </div>
   );
 }
 
-export function EntryCard({ onDone, hasAccount, notice }: { onDone: () => void; hasAccount: boolean; notice?: string }) {
+export function EntryCard({ onDone, hasAccount, serverName = null, notice }: { onDone: () => void; hasAccount: boolean; serverName?: string | null; notice?: string }) {
   return hasAccount ? (
-    <EntryFrame>
+    <EntryFrame serverName={serverName}>
       <Stack gap={22}>
         <EntryHead title="管理画面にログイン" />
         <LoginForm onDone={onDone} notice={notice ?? null} />
       </Stack>
     </EntryFrame>
   ) : (
-    <EntryFrame>
+    <EntryFrame serverName={serverName}>
       <Stack gap={22}>
         <EntryHead title="管理者のアカウントがまだありません" lead="アカウントは、一度きりのリンクから作成します。" />
         <ol className="adm-entry-steps">
@@ -192,9 +193,9 @@ export function EntryCard({ onDone, hasAccount, notice }: { onDone: () => void; 
           <li>「管理画面を開く」を押す</li>
         </ol>
         <Text size="xs" c="dimmed">
-          デスクトップ版を使っていない場合は、サーバーの PC で次を実行し、表示されたリンクを開いてください。
+          デスクトップ版を使っていない場合は、サーバーのPCで次を実行し、表示されたリンクを開いてください。
         </Text>
-        <Text className="adm-code">{`piep-server admin-setup --data <置き場所> --url ${window.location.origin}/`}</Text>
+        <CodeLine label="コマンドをコピー">{`piep-server admin-setup --data <置き場所> --url ${window.location.origin}/`}</CodeLine>
       </Stack>
     </EntryFrame>
   );

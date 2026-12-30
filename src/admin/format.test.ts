@@ -21,7 +21,7 @@ describe("format", () => {
     const now = new Date(2026, 10, 5, 21, 0).getTime();
     expect(relativeTime(null, now)).toBe("なし");
     expect(relativeTime(now - 20_000, now)).toBe("たった今");
-    expect(relativeTime(now - 5 * 60_000, now)).toBe("5 分前");
+    expect(relativeTime(now - 5 * 60_000, now)).toBe("5分前");
     expect(relativeTime(new Date(2026, 10, 5, 3, 12).getTime(), now)).toBe("今日 3:12");
     expect(relativeTime(new Date(2026, 10, 4, 23, 5).getTime(), now)).toBe("昨日 23:05");
     expect(relativeTime(new Date(2026, 8, 1, 3, 0).getTime(), now)).toBe("9月1日 3:00");
@@ -53,8 +53,8 @@ describe("format", () => {
       }),
       { contentBytes: 0, databaseBytes: 0, indexBytes: 0, freeBytes: 1024 },
     );
-    expect(issues.map((issue) => issue.page)).toEqual(["library", "updates", "updates", "library"]);
-    expect(issues[2]?.message).toBe("0.36.1 は起動に失敗したため飛ばしています");
+    expect(issues.map((issue) => issue.page)).toEqual(["library", "settings", "settings", "library"]);
+    expect(issues[2]?.message).toBe("0.36.1は起動できなかったため、飛ばしています");
   });
 
   it("現行のページ名だけを受け付ける", () => {
@@ -83,7 +83,7 @@ const connection = (overrides: Partial<Connection> = {}): Connection => ({
 describe("connection", () => {
   it("says where the admin page is", () => {
     expect(adminPlace(connection())).toEqual({ url: "http://127.0.0.1:38777/admin/", thisMachineOnly: true });
-    expect(adminPlace(connection({ adminListen: "0.0.0.0:38778", tls: "self-signed" }))).toEqual({ url: "https://サーバーの PC のアドレス:38778/admin/", thisMachineOnly: false });
+    expect(adminPlace(connection({ adminListen: "0.0.0.0:38778", tls: "self-signed" }))).toEqual({ url: "https://サーバーのPCのアドレス:38778/admin/", thisMachineOnly: false });
     expect(adminPlace(connection({ publicUrl: "https://example.com/", localAdmin: "127.0.0.1:38778" }))).toEqual({ url: "http://127.0.0.1:38778/admin/", thisMachineOnly: true });
     expect(adminPlace(connection({ publicUrl: "https://example.com/" }))).toBeNull();
   });

@@ -26,19 +26,19 @@ it("既定の管理画面アドレスが変わったら、ほかの入力を保�
   render(
     <MantineProvider>
       <QueryClientProvider client={client}>
-        <ReauthProvider><SettingsPage onDisabled={vi.fn()} /></ReauthProvider>
+        <ReauthProvider><SettingsPage go={vi.fn()} onDisabled={vi.fn()} /></ReauthProvider>
       </QueryClientProvider>
     </MantineProvider>,
   );
 
   const user = userEvent.setup();
-  const publicUrl = screen.getByRole("textbox", { name: "公開の URL" });
-  const split = screen.getByRole("switch");
+  const publicUrl = screen.getByRole("textbox", { name: "公開URL" });
+  const split = screen.getByRole("switch", { name: "管理画面のアドレスを分ける" });
   await user.type(publicUrl, "https://example.test/");
   client.setQueryData(["connection"], { ...connection, localAdminAddress: "127.0.0.1:40000" });
   await waitFor(() => expect(split).toHaveAccessibleDescription(/127\.0\.0\.1:40000/));
   await user.click(split);
 
-  expect(screen.getByRole("textbox", { name: "管理画面のアドレス" })).toHaveValue("127.0.0.1:40000");
+  expect(screen.getByRole("textbox", { name: "管理画面用のアドレス" })).toHaveValue("127.0.0.1:40000");
   expect(publicUrl).toHaveValue("https://example.test/");
 });

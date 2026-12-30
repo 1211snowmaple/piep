@@ -1575,17 +1575,23 @@ pub async fn cancel_update_job(
     app: tauri::AppHandle,
     job_id: String,
 ) -> Result<UpdateJobSnapshot, String> {
-    let state = app.state::<Arc<AppState>>().inner().clone();
     let host = JobHost::for_window(&app);
-    let current = state.jobs().update_job_status_value(&job_id)?;
+    cancel_job(&host, &job_id).await?;
+    host.state.jobs().update_job_snapshot(&job_id)
+}
+
+/// ジョブの中止を求める。窓の無いサーバーからも使う。
+pub(crate) async fn cancel_job(host: &JobHost, job_id: &str) -> Result<(), String> {
+    let state = &host.state;
+    let current = state.jobs().update_job_status_value(job_id)?;
     match canceled_status_for(&current)? {
-        Some("canceled") => finish_update_job_cancellation(&host, &state, &job_id).await?,
+        Some("canceled") => finish_update_job_cancellation(host, state, job_id).await?,
         Some("canceling") => {
             state
                 .jobs()
-                .set_update_job_status(&job_id, "canceling", Some("キャンセル中"))?;
+                .set_update_job_status(job_id, "canceling", Some("キャンセル中"))?;
             state.jobs().append_update_job_log(
-                &job_id,
+                job_id,
                 "warn",
                 "更新ジョブのキャンセルを要求しました",
             )?;
@@ -1595,8 +1601,8 @@ pub async fn cancel_update_job(
     // 一時停止中のジョブを中止するために、新しい worker を起こさない。以前は
     // 認証情報なしで起こしていて、その worker はまずジョブを実行中に戻し、
     // たいてい canceled ではなく auth_required で止まった。
-    emit_snapshot(&host, &state, &job_id).await;
-    state.jobs().update_job_snapshot(&job_id)
+    emit_snapshot(host, state, job_id).await;
+    Ok(())
 }
 
 /// ジョブの今の姿を返す。候補とログは頁で切って返す。

@@ -125,7 +125,7 @@ pub(super) async fn put_schedule(
         if request.enabled { "入" } else { "切" },
         request.time
     );
-    note(&ctx, &headers, &ip, "定期の更新確認の設定", &detail);
+    note(&ctx, &headers, &ip, "自動保存の設定", &detail);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -161,6 +161,18 @@ pub(super) async fn run(
         "新作の確認を始める",
         detail.as_deref().unwrap_or("すべて"),
     );
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// 待っている確認と、動いている確認を中止する。予定は変えない。
+pub(super) async fn cancel(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    scheduled(&ctx)?.cancel();
+    note(&ctx, &headers, &ip, "自動保存の中止", "すべて");
     Ok(StatusCode::ACCEPTED)
 }
 

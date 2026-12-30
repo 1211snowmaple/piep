@@ -1,158 +1,201 @@
-/* 色・ボタン・左の項目は本体の app.css をそのまま使う。文字の大きさは main.tsx で一段上げてある。
+/* 色・ボタン・設定の行・左の項目は本体の app.css をそのまま使う。
    本体は窓の中でスクロールするが、こちらはブラウザのページなので、ここだけ戻す。 */
 html, body, #root { height: auto; min-height: 100%; overflow: visible; }
 html { overflow-y: scroll; scrollbar-gutter: stable; }
 
 .adm {
-  --line: var(--app-shell-border-color);
   --adm-sidebar: 240px;
   --adm-dim: var(--mantine-color-dimmed);
-  --adm-soft: light-dark(#f5f7fa, #161c24);
   --adm-hover: light-dark(#eef3f7, #1a222d);
   min-height: 100dvh;
   padding-left: var(--adm-sidebar);
 }
 
 /* 左の帯。ダイアログがページのスクロールを止めても動かないよう、画面に留める。 */
-.adm-nav { position: fixed; inset: 0 auto 0 0; z-index: 2; display: flex; flex-direction: column; width: var(--adm-sidebar); border-right: 1px solid var(--app-shell-border-color); }
-.adm-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 14px 16px; }
+.adm-nav { position: fixed; z-index: 2; display: flex; width: var(--adm-sidebar); flex-direction: column; border-right: 1px solid var(--piep-line); inset: 0 auto 0 0; }
+.adm-brand { display: flex; flex: none; flex-direction: column; align-items: center; gap: 4px; padding: 18px 14px 16px; }
 .adm-server { max-width: 100%; overflow: hidden; color: var(--adm-dim); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.adm-links { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; }
-.adm-link { min-height: 42px; padding-inline: 12px; }
-.adm-link .mantine-NavLink-label { font-size: 15px; }
-.adm-foot { margin-top: auto; padding: 10px 12px 12px; border-top: 1px solid var(--line); }
-.adm-account { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: var(--mantine-radius-md); transition: background-color 120ms ease; }
+.adm-links { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 2px; padding: 4px 0 4px 8px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
+.adm-link { min-height: 40px; flex: none; padding-inline: 12px; }
+.adm-foot { flex: none; padding: 8px; border-top: 1px solid var(--piep-line); }
+.adm-account { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--mantine-radius-md); transition: background-color 120ms ease; }
 .adm-account:hover, .adm-account[data-expanded] { background: var(--adm-hover); }
-.adm-account-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.35; text-align: left; }
-.adm-account-name { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.adm-account-role { color: var(--adm-dim); font-size: 13px; }
+.adm-account-text { display: flex; min-width: 0; flex: 1; flex-direction: column; line-height: 1.35; text-align: left; }
+.adm-account-name { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.adm-account-role { color: var(--adm-dim); font-size: 12.5px; }
 .adm-account-more { flex: none; color: var(--adm-dim); }
-.adm-avatar { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--mantine-color-piep-light); color: var(--mantine-color-piep-light-color); font-size: 15px; font-weight: 700; }
-.adm-avatar-large { width: 56px; height: 56px; font-size: 22px; }
-.adm-avatar-button { flex: none; border-radius: 50%; }
+.adm-avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; border-radius: 50%; background: var(--mantine-color-piep-light); color: var(--mantine-color-piep-light-color); font-size: 14px; font-weight: 700; }
+.adm-avatar-button { display: grid; width: 44px; height: 44px; flex: none; place-items: center; border-radius: 50%; }
 
-/* 中身 */
-.adm-main { min-width: 0; padding: 36px 40px 72px; }
-.adm-body { container-type: inline-size; max-width: 1080px; margin-inline: auto; }
+/* 左の帯が入らない幅では、上の帯で項目を選ぶ。 */
 .adm-select { display: none; }
-.adm-notice { background: var(--mantine-color-body); display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--mantine-radius-md); }
-.adm-section { display: flex; flex-direction: column; gap: 18px; }
-.adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 6px; }
-.adm-head-text { min-width: 0; }
-.adm-title { font-size: 28px; line-height: 1.25; }
-.adm-lead { margin-top: 6px; color: var(--adm-dim); font-size: 15px; line-height: 1.6; }
-.adm-head-actions { flex: none; }
 
-.adm-card { padding: 22px 24px; border: 1px solid var(--line); border-radius: var(--mantine-radius-lg); background: var(--mantine-color-body); }
-.adm-card[data-flush] { padding: 0; overflow: hidden; }
-.adm-card[data-flush] > .adm-card-head { margin: 0; padding: 20px 24px 16px; }
-.adm-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.adm-card-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
-.adm-card-lead { color: var(--adm-dim); font-size: 14px; font-weight: 400; line-height: 1.6; }
-.adm-card-side { display: flex; flex: none; align-items: center; gap: 8px; }
-.adm-card-pad { padding: 20px 24px; }
-.adm-card-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+/* 中身。設定の行と頭は、本体の設定と同じ幅の決まり（container: settings）で折り返す。 */
+.adm-main { min-width: 0; padding: 26px 36px 64px; }
+.adm-body { max-width: 1180px; margin-inline: auto; container: settings / inline-size; }
+.adm-body .setting-row__control .mantine-NumberInput-input { text-align: right; }
+.adm-body .settings-group:not(:has(.settings-group__description)) .settings-group__head { margin-bottom: 10px; }
+.adm-state { margin-top: 20px; }
+.adm-state .setting-row__control > .mantine-Button-root { min-width: 116px; }
+.adm-state .setting-row__aside { text-align: right; }
+.adm-body > .screen-notice { margin-top: 12px; }
+.adm-body > .screen-notice + .adm-state { margin-top: 12px; }
+.adm-body > .page-status { margin-bottom: 0; }
+.adm-body > .adm-table, .adm-body > .empty-state { margin-top: 20px; }
+.adm-body > .mantine-Button-root { display: block; }
+.adm-none { padding: 12px 0; color: var(--adm-dim); font-size: 14px; }
+.adm-line { display: block; }
+.adm-body :is(.setting-row__description, .settings-group__description) { text-wrap: pretty; }
+.adm-path { overflow-wrap: anywhere; }
 
-.adm-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px 32px; font-size: 15px; }
-.adm-facts > dt { margin: 0; color: var(--adm-dim); }
-.adm-facts > dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.adm-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-.adm-number { padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--mantine-radius-lg); background: var(--mantine-color-body); min-width: 0; }
-.adm-number-label { color: var(--adm-dim); font-size: 13.5px; }
-.adm-number-value { margin-top: 6px; font-size: 22px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.adm-rows { display: flex; flex-direction: column; }
-.adm-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
-.adm-row:first-child { border-top: 0; padding-top: 0; }
-.adm-row:last-child { padding-bottom: 0; }
-.adm-row-body { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+/* 数字の帯 */
+.adm-stats { display: grid; overflow: hidden; margin: 16px 0 0; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-line); gap: 1px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.adm-stats > div { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 11px 8px; background: var(--piep-surface); text-align: center; }
+.adm-stats dt { color: var(--adm-dim); font-size: 12.5px; }
+.adm-stats dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.adm-stats dd[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
 
-/* 表。見出しの行は薄い地、行の間に線。日時は左に寄せて桁をそろえる。 */
-.adm-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 16px 24px; }
-.adm-toolbar-filters { min-width: 0; }
-.adm-table-wrap { min-width: 0; }
-.adm-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-.adm-table th { padding: 10px 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--adm-soft); color: var(--adm-dim); font-size: 13px; font-weight: 600; text-align: left; white-space: nowrap; }
-.adm-table td { padding: 13px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
-.adm-table tbody tr:last-child td { border-bottom: 0; }
-/* 見出しの行がない表は、上の線を自分で引く。 */
-.adm-table:not(:has(thead)) tbody tr:first-child td { border-top: 1px solid var(--line); }
-.adm-table th:first-child, .adm-table td:first-child { padding-left: 24px; }
-.adm-table th:last-child, .adm-table td:last-child { padding-right: 24px; }
-.adm-table tbody tr:hover { background: light-dark(#f9fbfc, #131920); }
-.adm-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.adm-col-time { width: 1%; color: var(--adm-dim); white-space: nowrap; }
-.adm-cell-sub { margin-top: 3px; color: var(--adm-dim); font-size: 13.5px; line-height: 1.5; }
-.adm-cell-action { width: 1%; text-align: right; white-space: nowrap; }
-.adm-dim { color: var(--adm-dim); white-space: nowrap; text-align: right; }
-.adm-nowrap { white-space: nowrap; overflow-wrap: normal; }
-.adm-strong { font-weight: 600; }
+/* 作品の短い行 */
+.adm-works { display: grid; margin: 0; padding: 0; gap: 12px 28px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); list-style: none; }
+.adm-works[data-single] { grid-template-columns: minmax(0, 1fr); }
+.adm-work { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.adm-work > .work-cover--compact { width: 42px; height: auto; flex-basis: 42px; aspect-ratio: var(--work-cover-shape); border-radius: 5px; }
+.adm-work__copy { min-width: 0; flex: 1; line-height: 1.5; }
+.adm-work__copy > b { display: block; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.adm-work__copy > span { display: flex; align-items: center; gap: 7px; color: var(--adm-dim); font-size: 12.5px; }
+.adm-work__copy > span > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-work__source { display: flex; flex: none; }
+.adm-work__source svg { width: 15px; height: 15px; }
+.adm-work__end { flex: none; color: var(--adm-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* ライブラリとバックアップ：左に一覧、右に数字。 */
+.adm-side { display: grid; column-gap: 32px; grid-template-columns: minmax(0, 1fr) 300px; }
+.adm-side > div { min-width: 0; }
+.adm-facts { margin: 0; }
+.adm-facts > div { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--piep-line); }
+.adm-facts dt { flex: none; color: var(--adm-dim); font-size: 13px; }
+.adm-facts dd { min-width: 0; margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.adm-facts dd[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); font-weight: 600; }
+.adm-facts > :first-child dd { font-weight: 600; }
+
+/* 表。枠を付けず、行の間の線だけで読む。日時は左、数は右にそろえる。 */
+.adm-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.adm-table th { padding: 7px 10px; border-bottom: 1px solid var(--piep-line); color: var(--adm-dim); font-size: 12.5px; font-weight: 600; text-align: left; white-space: nowrap; }
+.adm-table td { height: 42px; box-sizing: border-box; padding: 5px 10px; border-bottom: 1px solid var(--piep-line); overflow-wrap: anywhere; vertical-align: middle; }
+.adm-table:not(:has(thead)) { border-top: 1px solid var(--piep-line); }
+.adm-table th:first-child, .adm-table td:first-child { padding-left: 2px; }
+.adm-table th:last-child, .adm-table td:last-child { padding-right: 2px; }
+.adm-table b { font-weight: 600; }
+.adm-table small { display: block; color: var(--adm-dim); font-size: 12.5px; font-weight: 400; line-height: 1.5; }
+.adm-table td[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.adm-table td[data-tone="dim"] { color: var(--adm-dim); }
+.adm-table .adm-end { color: var(--adm-dim); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.adm-table[data-inset] { border-top: 1px solid var(--piep-line); }
+.adm-table[data-inset] :is(th, td):first-child { padding-left: 16px; }
+.adm-table[data-inset] :is(th, td):last-child { padding-right: 10px; }
+.adm-table[data-inset] tbody tr:last-child td { border-bottom: 0; }
+.adm-num, .adm-time-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-time-cell { width: 8.5em; color: var(--adm-dim); }
+.adm-table .adm-act { width: 40px; padding-block: 2px; text-align: right; }
+.adm-table .adm-act--text { width: 1%; white-space: nowrap; }
+.adm-kind-cell { width: 6em; }
+.adm-kind { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .adm-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.adm-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--mantine-color-piep-light); color: var(--mantine-color-piep-light-color); font-size: 12.5px; font-weight: 600; white-space: nowrap; vertical-align: 1px; }
-.adm-event { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.adm-failed { flex: none; padding: 0 8px; border: 1px solid var(--mantine-color-red-6); border-radius: 999px; background: var(--mantine-color-body); color: var(--mantine-color-red-7); font-size: 12.5px; font-weight: 600; line-height: 1.6; }
-[data-mantine-color-scheme="dark"] .adm-failed { border-color: var(--mantine-color-red-5); color: var(--mantine-color-red-4); }
-.adm-table-foot { display: flex; justify-content: center; padding: 14px; border-top: 1px solid var(--line); }
-
-/* アカウント */
-.adm-account-card { display: flex; align-items: center; gap: 20px; }
+.adm-toolbar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; margin: 20px 0 10px; }
+.adm-body [data-only-narrow] { display: none; }
 
 /* 設定の入力 */
-.adm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 24px; }
-.adm-place { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; padding: 12px 16px; border-radius: var(--mantine-radius-md); background: var(--adm-soft); }
-.adm-place-label { color: var(--adm-dim); font-size: 14px; }
-.adm-place-note { margin-left: 10px; color: var(--adm-dim); font-size: 13.5px; }
-.adm-place-note[data-tone="move"] { color: var(--mantine-color-yellow-light-color); font-weight: 600; }
-.adm-move-link { display: block; padding: 10px 12px; border-radius: var(--mantine-radius-md); background: var(--adm-soft); }
+.adm-field { width: 320px; max-width: 100%; }
+.adm-inline-form { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.adm-form-foot { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--piep-line); }
+.adm-form-foot > span { min-width: 0; flex: 1 1 220px; color: var(--adm-dim); font-size: 13px; }
+.adm-form-foot > span[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.adm-body .screen-notice + .setting-rows { margin-top: 10px; }
+.adm-password { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.adm-password__fields { display: grid; align-items: start; gap: 14px 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.adm-move-link { display: block; padding: 10px 12px; border-radius: var(--mantine-radius-md); background: var(--mantine-color-default-hover); }
 
 /* 時刻。時計は左に出し、ブラウザの右端の印は消す。 */
 .adm-time input { cursor: pointer; font-variant-numeric: tabular-nums; }
 .adm-time input::-webkit-calendar-picker-indicator { display: none; }
-.adm-time-sep { padding-bottom: 8px; color: var(--adm-dim); }
 
 /* 入口 */
-.adm-entry { display: grid; place-items: center; min-height: 100dvh; padding: 16px; box-sizing: border-box; }
-.adm-entry-card { width: min(440px, 100%); padding: 32px; border: 1px solid var(--app-shell-border-color, var(--mantine-color-default-border)); border-radius: var(--mantine-radius-lg); background: var(--mantine-color-body); }
-.adm-entry-brand { display: flex; justify-content: center; margin-bottom: 24px; }
-.adm-entry-head { display: flex; flex-direction: column; gap: 6px; }
-.adm-entry-title { font-size: 22px; font-weight: 700; line-height: 1.35; }
-.adm-entry-lead { line-height: 1.7; }
+.adm-entry { display: grid; min-height: 100dvh; box-sizing: border-box; place-items: center; padding: 16px; }
+.adm-entry-body { display: flex; width: min(420px, 100%); flex-direction: column; gap: 18px; }
+.adm-entry-card { box-sizing: border-box; padding: 26px 24px; border: 1px solid var(--piep-line, var(--mantine-color-default-border)); border-radius: var(--mantine-radius-lg); background: var(--mantine-color-body); }
+.adm-entry-brand { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.adm-entry-head { display: flex; flex-direction: column; gap: 6px; text-align: center; }
+.adm-entry-title { font-size: 20px; font-weight: 700; line-height: 1.4; }
+.adm-entry-lead { line-height: 1.7; text-align: left; }
 .adm-entry-fixed { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: var(--mantine-radius-md); background: var(--mantine-color-default-hover); }
 .adm-entry-steps { margin: 0; padding-left: 1.4em; font-size: var(--mantine-font-size-sm); line-height: 1.9; }
 /* 必須の印は、ラベルの右上に小さく赤で出す。 */
 .adm .mantine-InputWrapper-required,
-.adm-entry .mantine-InputWrapper-required { color: var(--mantine-color-red-6); font-size: 0.72em; vertical-align: super; line-height: 0; }
-.adm-code { font-family: var(--mantine-font-family-monospace); font-size: 13.5px; overflow-wrap: anywhere; user-select: all; }
-.adm-qr { align-self: center; padding: 16px; background: #fff; border-radius: 8px; line-height: 0; }
+.adm-entry .mantine-InputWrapper-required { color: var(--mantine-color-red-6); font-size: 0.72em; line-height: 0; vertical-align: super; }
+.adm-code { font-family: var(--mantine-font-family-monospace); font-size: 13px; overflow-wrap: anywhere; user-select: all; }
+.adm-code-line { display: flex; align-items: center; gap: 8px; }
+.adm-code-line > .adm-code { min-width: 0; flex: 1; padding: 8px 12px; border-radius: var(--mantine-radius-md); background: var(--mantine-color-default-hover); }
+.adm-qr { align-self: center; padding: 16px; border-radius: 8px; background: #fff; line-height: 0; }
 
-@container (max-width: 680px) {
-  .adm-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .adm-facts { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
-  .adm-facts > dd { margin-bottom: 10px; }
-  .adm-form-grid { grid-template-columns: minmax(0, 1fr); }
-  .adm-card-row { flex-wrap: wrap; }
-  .adm-head { flex-wrap: wrap; align-items: flex-start; }
-  .adm-row { flex-wrap: wrap; }
-  .adm-row-body { flex: 1 1 100%; }
-  /* 狭いと表は縦に積む。各欄の名前を前に出す。 */
-  .adm-table thead { display: none; }
-  .adm-table, .adm-table tbody, .adm-table tr, .adm-table td { display: block; width: auto; }
-  .adm-table tr { padding: 12px 20px; border-top: 1px solid var(--line); }
-  .adm-table td, .adm-table td:first-child, .adm-table td:last-child { padding: 2px 0; border: 0; text-align: left; }
-  .adm-table:not(:has(thead)) tbody tr:first-child td { border-top: 0; }
-  .adm-table td[data-label]::before { content: attr(data-label); display: inline-block; min-width: 6.5em; color: var(--adm-dim); font-size: 13px; }
-  .adm-cell-action:not(:empty) { padding-top: 8px; }
-  .adm-dim { text-align: left; }
-  .adm-card { padding: 18px; }
-  .adm-card[data-flush] > .adm-card-head, .adm-toolbar, .adm-card-pad { padding-inline: 18px; }
-  .adm-table tr { padding-inline: 18px; }
+@container settings (max-width: 860px) {
+  .adm-side { grid-template-columns: minmax(0, 1fr); }
+  /* 縦に積むときは、数字の一覧を横に二つ並べる。 */
+  .adm-side > :last-child { display: grid; column-gap: 32px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adm-side > :last-child > :last-child { grid-column: 1 / -1; }
 }
 
-@media (max-width: 760px) {
+@container settings (max-width: 680px) {
+  .adm-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .adm-stats > div { grid-column: span 2; }
+  .adm-stats > div:nth-child(n + 4) { grid-column: span 3; }
+  [data-only-wide] { display: none !important; }
+  .adm-body [data-only-narrow] { display: block; }
+  .adm-toolbar > [data-only-narrow] { max-width: 220px; flex: 1; }
+  .adm-password__fields { grid-template-columns: minmax(0, 1fr); }
+  .adm-time-cell { width: 7.5em; }
+  .adm-body .adm-table:not([data-inset]) :is(th, td) { padding-inline: 6px; }
+  .adm-body .adm-table :is(th, td):first-child:not([data-inset] *) { padding-left: 0; }
+  .adm-body .adm-table :is(th, td):last-child:not([data-inset] *) { padding-right: 0; }
+  .adm-body .adm-table .adm-end:has(+ [data-only-wide]:last-child) { padding-right: 0; }
+  .adm-kind-cell { width: 4.5em; }
+  .adm-form-foot > span { flex-basis: 100%; }
+}
+
+@container settings (max-width: 520px) {
+  .adm-side > :last-child { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 設定の行が縦に積む幅（本体と同じ 620px）では、入力を幅いっぱいにし、
+   概要の行だけは操作を右端に残して、次回の時刻を説明の下に回す。 */
+@container settings (max-width: 620px) {
+  .adm-field { width: 100%; }
+  .setting-row__control:has(> .adm-field), .setting-row__control:has(.adm-inline-form) { width: 100%; }
+  .adm-inline-form { width: 100%; }
+  .adm-inline-form > .adm-field { flex: 1; }
+  .adm-state .setting-row__main { display: grid; align-items: center; gap: 0 12px; grid-template-columns: 22px minmax(0, 1fr) auto; }
+  .adm-state .setting-row__icon { margin: 0; grid-row: 1 / span 2; }
+  .adm-state .setting-row__copy { grid-column: 2; }
+  .adm-state .setting-row__aside { grid-column: 2; text-align: left; }
+  .adm-state .setting-row__control { grid-column: 3; grid-row: 1 / span 2; }
+  .adm-state .setting-row__control > .mantine-Button-root { min-width: 0; }
+}
+
+@media (max-width: 820px) {
   .adm { padding-left: 0; }
   .adm-nav { display: none; }
-  .adm-select { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
-  .adm-main { padding: 16px 16px 40px; }
-  .adm-title { font-size: 24px; }
-  /* 手元の画面の QR は、その携帯では読めない。コピーで渡す。 */
-  .adm-qr { display: none; }
+  .adm-select { position: sticky; z-index: 3; top: 0; display: flex; height: 60px; box-sizing: border-box; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--piep-line); background: var(--piep-rail); }
+  .adm-select .app-brand__mark { width: 44px; height: auto; flex: none; }
+  .adm-main { padding: 14px 16px 40px; }
+}
+/* 横長の携帯では、上の帯で中身を狭めない。 */
+@media (max-width: 1000px) and (max-height: 480px) {
+  .adm-select { position: static; }
+}
+/* 手元の画面の QR は、その携帯では読めない。コピーで渡す。 */
+@media (max-width: 600px) { .adm-qr { display: none; } }
+/* 低い窓では、左の項目を詰めて全部見えるようにする。 */
+@media (max-height: 480px) {
+  .adm-brand { padding: 10px 14px 6px; }
+  .adm-brand .adm-server { display: none; }
+  .adm-link { min-height: 36px; }
 }

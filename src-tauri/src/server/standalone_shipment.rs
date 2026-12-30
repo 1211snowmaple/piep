@@ -877,6 +877,19 @@ pub(super) fn apply_pending(paths: &ServerPaths) -> Option<(Event, String)> {
     record_outcome(paths, apply_pending_with(paths, |_| {}))
 }
 
+const PUBLISHED: &str = "ライブラリを公開";
+
+/// 最後にライブラリを受け取って切り替えた時刻。記録が古くて消えていれば無い。
+pub(crate) fn last_published(store: &super::super::store::ServerStore) -> Option<i64> {
+    store
+        .list_audit(Some("library"), Some(true), None, 200)
+        .inspect_err(|error| log::warn!("ライブラリの公開の記録を読めません: {error}"))
+        .ok()?
+        .into_iter()
+        .find(|entry| entry.action == PUBLISHED)
+        .map(|entry| entry.at)
+}
+
 /// 起動時の切り替えの結果を、操作の記録に残す。
 fn record_outcome(
     paths: &ServerPaths,
@@ -891,7 +904,7 @@ fn record_outcome(
         Ok(None) => None,
         Ok(Some(Publication::Published { shipment_id, works })) => {
             audit(
-                "ライブラリを公開",
+                PUBLISHED,
                 true,
                 &format!("送信 ID {shipment_id}・{works} 作品"),
             );

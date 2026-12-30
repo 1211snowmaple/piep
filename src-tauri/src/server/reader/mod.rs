@@ -68,6 +68,20 @@ pub struct Context {
     inbox: OnceLock<Arc<super::app_notices::NoticeInbox>>,
 }
 
+/// 管理画面の「最近保存した作品」の一つ。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RecentWork {
+    id: String,
+    source: String,
+    source_id: String,
+    title: String,
+    author: String,
+    has_cover: bool,
+    /// UNIX 時刻のミリ秒。
+    saved_at: i64,
+}
+
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ShelfStatus {
@@ -128,6 +142,38 @@ impl Context {
                 Arc::new(super::app_notices::NoticeInbox::new(store, self.library_id))
             }),
         )
+    }
+
+    /// 管理画面に出す、最近保存した作品。新しい順。
+    pub(super) fn recent_works(&self, limit: usize) -> Result<Vec<RecentWork>, String> {
+        let query = crate::library::WorkListQuery {
+            limit,
+            ..Default::default()
+        };
+        let page = self
+            .library
+            .list_works(&query)
+            .map_err(|error| error.to_string())?;
+        Ok(page
+            .items
+            .into_iter()
+            .map(|card| RecentWork {
+                id: card.id.to_string(),
+                source: card.provider,
+                source_id: card.external_key,
+                title: card.title,
+                author: card.author_name,
+                has_cover: card.cover.is_some(),
+                saved_at: card.saved_at,
+            })
+            .collect())
+    }
+
+    /// 管理画面に出す表紙。縮めた物は携帯の一覧と分け合う。
+    pub(super) fn admin_cover(&self, work: crate::library::LibraryId) -> Option<Response> {
+        let file = self.library.work_cover(work, None).ok()??;
+        let (bytes, mime) = list::shrunk_image(self, file, list::CoverSize::Card).ok()?;
+        Some(list::image_response(bytes, mime))
     }
 
     /// 管理者（デスクトップ版）に見せる知らせ。まだ渡せなければ `None`。
