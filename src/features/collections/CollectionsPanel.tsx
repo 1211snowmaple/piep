@@ -14,6 +14,7 @@ import { useAppNavigate, useAppSearchParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { errorMessage } from "@/lib/format";
+import { filterCollections } from "@/features/collections/filterCollections";
 import { Icons, IconSize } from "@/lib/icons";
 import { generateCollectionSuggestion } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
@@ -27,13 +28,6 @@ import { CollectionSweepModal } from "./CollectionSweepModal";
 import { editShelfCollection, invalidateShelf } from "@/features/library/shelf";
 
 /** 名前と説明にかかる、ただの絞り込み。件数を数える側と同じ関数を使う。 */
-export function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
-  const normalized = query.trim().toLocaleLowerCase("ja-JP");
-  if (!normalized) return items;
-  return items.filter((collection) =>
-    `${collection.name} ${collection.description ?? ""}`.toLocaleLowerCase("ja-JP").includes(normalized));
-}
-
 /** 一覧の並べ替え。コレクションは手で作った束ねなので、鍵も作品や作者とは違う。 */
 export function sortCollections(items: WorkCollectionSummary[], sortBy: CollectionSortBy, sortOrder: "asc" | "desc"): WorkCollectionSummary[] {
   const sorted = [...items];

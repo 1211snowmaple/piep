@@ -1,15 +1,12 @@
 import { getIpc } from "@/services/ipc";
 import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
-import { providerLabel } from "@shared/brand/providers";
-import { SEARCH_SOURCES } from "@shared/mobileApi";
 import { SeriesFilterSelect } from "./SeriesFilterSelect";
 import { ActionRow } from "@/components/ActionRow";
 import { parseSearchMode, useDefaultSearchMode } from "@/lib/searchPreferences";
 import { SearchMethodMenu } from "@/components/SearchMethodMenu";
 import { FilterChoiceGroup, FilterMultiChoiceGroup } from "@/components/FilterChoiceGroup";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { acquisitionFilters, acquisitionFilterName, parseAcquisitionFilter } from "@/lib/acquisition";
-import type { LibraryAcquisitionFilter } from "@/types/library";
+import { acquisitionFilters, parseAcquisitionFilter } from "@/lib/acquisition";
 import {
   ActionIcon,
   Alert,
@@ -60,7 +57,7 @@ import { openSingleDialog } from "@/services/dialogApi";
 import { SearchAssistModal } from "@/features/assist/SearchAssistModal";
 import { usePageAssist } from "@/app/PageAssistContext";
 import { FilterToken } from "@/components/FilterToken";
-import { filterCollections } from "@/features/collections/CollectionsPanel";
+import { filterCollections } from "@/features/collections/filterCollections";
 import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
 import { ActiveConditions, type ActiveCondition } from "./ActiveConditions";
 import { CollectionsPanel } from "@/features/collections/CollectionsPanel";
@@ -69,9 +66,11 @@ import {
   getSearchIndexStatus,
   upsertUpdateTarget,
 } from "@/services/dbApi";
-import { shelfSearchSuggest, SHELF_WORK_ID } from "@/services/shelfApi";
+import { searchSuggestionAction } from "@/features/library/searchSuggestion";
+import { shelfSearchSuggest } from "@/services/shelfApi";
 import { shelfFilterFacets, shelfSearchFilterFacets } from "@/services/shelfHealthApi";
-import { deleteSavedSearch, listSavedSearches, upsertSavedSearch } from "@/services/savedSearchApi";
+import { SavedSearchMenu } from "@/features/library/SavedSearchMenu";
+import { listSavedSearches, upsertSavedSearch } from "@/services/savedSearchApi";
 import { SelectionBar, useWorkSelection, WorkSelectionBar } from "@/features/library/workSelection";
 import { listPendingRevisionsCommand } from "@/services/updateJobApi";
 import {
@@ -84,414 +83,14 @@ import {
   parseSortOrder,
   SEARCH_SORT_OPTIONS,
   sortChoice,
-  sortKeys,
   WORK_SORT_OPTIONS,
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
-import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibraryAssetFilter, LibraryCoverFilter, LibraryDateField, LibraryEditFilter, LibraryRevisionFilter, LibrarySeriesFilter, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, LibraryWatchFilter, SavedSearchRecord, SearchSuggestion, SearchParams, SearchResult } from "@/types/library";
-import { DangerButton } from "@/components/DangerButton";
-
-type LibraryTab = "works" | "people" | "series" | "collections";
-type SavedMembershipShelf = "reading" | "revised" | null;
-
-interface Filters {
-  sources: string[];
-  contentType: string | null;
-  favorite: boolean;
-  readingOnly: boolean;
-  excludeFavorite: boolean;
-  watch: LibraryWatchFilter | null;
-  authorsInclude: string[];
-  authorsExclude: string[];
-  tagsInclude: string[];
-  tagsExclude: string[];
-  tagMode: "and" | "or";
-  minChars: number | string;
-  maxChars: number | string;
-  minAssets: number | string;
-  maxAssets: number | string;
-  minSizeMb: number | string;
-  maxSizeMb: number | string;
-  assetFilter: LibraryAssetFilter | null;
-  seriesFilter: LibrarySeriesFilter | null;
-  seriesKey: string | null;
-  seriesSource: string | null;
-  seriesLabel: string;
-  revisionFilter: LibraryRevisionFilter | null;
-  acquisitionFilter: LibraryAcquisitionFilter | null;
-  editFilter: LibraryEditFilter | null;
-  coverFilter: LibraryCoverFilter | null;
-  dateField: LibraryDateField;
-  dateFrom: string;
-  dateTo: string;
-}
-
-const initialFilters: Filters = {
-  sources: [], contentType: null, favorite: false, readingOnly: false, excludeFavorite: false, watch: null,
-  authorsInclude: [], authorsExclude: [], tagsInclude: [], tagsExclude: [],
-  tagMode: "and", minChars: "", maxChars: "", minAssets: "", maxAssets: "", minSizeMb: "", maxSizeMb: "", assetFilter: null, seriesFilter: null, seriesKey: null, seriesSource: null, seriesLabel: "",
-  revisionFilter: null, acquisitionFilter: null, editFilter: null, coverFilter: null,
-  dateField: "saved", dateFrom: "", dateTo: "",
-};
-
-const sourceOptions = SEARCH_SOURCES.map((value) => ({ value, label: providerLabel(value) }));
-const sourceSearchKeywords: Record<string, string> = { pixiv: "ピクシブ", fanbox: "ファンボックス" };
-
-/**
- * 一覧そのものにかける条件。
- *
- * 上の `Filters` は「配下の作品」にかかる。こちらは束ね自身の性質 - 追いかけて
- * いるか、何作品以上あるか、完結しているか。同じ引き出しに置くが、見出しで
- * 分ける。「監視中」が作品の話か作者の話か、読めなくなるため。
- */
-interface EntityScopeFilters {
-  watch: "watched" | "paused" | "unwatched" | null;
-  minWorkCount: number | "";
-  /** シリーズだけ。null は指定なし。 */
-  concluded: boolean | null;
-}
-
-const initialEntityScope: EntityScopeFilters = { watch: null, minWorkCount: "", concluded: null };
-
-function parseEntityWatch(value: unknown): EntityScopeFilters["watch"] {
-  return value === "watched" || value === "paused" || value === "unwatched" ? value : null;
-}
-
-function readEntityScope(params: URLSearchParams): EntityScopeFilters {
-  const concluded = params.get("edone");
-  return {
-    watch: parseEntityWatch(params.get("ewatch")),
-    minWorkCount: numericParam(params.get("emin")),
-    concluded: concluded === "1" ? true : concluded === "0" ? false : null,
-  };
-}
-
-function writeEntityScope(params: URLSearchParams, scope: EntityScopeFilters) {
-  const single: [string, string | null][] = [
-    ["ewatch", scope.watch],
-    ["emin", scope.minWorkCount === "" || scope.minWorkCount <= 1 ? null : String(scope.minWorkCount)],
-    ["edone", scope.concluded === null ? null : scope.concluded ? "1" : "0"],
-  ];
-  for (const [key, value] of single) { if (value) params.set(key, value); else params.delete(key); }
-}
-
-function entityScopeCount(scope: EntityScopeFilters): number {
-  return Number(Boolean(scope.watch))
-    + Number(scope.minWorkCount !== "" && scope.minWorkCount > 1)
-    + Number(scope.concluded !== null);
-}
+import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, SavedSearchRecord, SearchParams, SearchResult } from "@/types/library";
+import { type EntityScopeFilters, type Filters, type LibraryTab, MAX_SEARCH_LENGTH, READING_STATES, READING_STATE_LABEL, decimalFilter, entityScopeCount, filterConditions, LIBRARY_TAB_LABEL, summarizeConditions, initialEntityScope, initialFilters, normalizeFilters, numericFilter, numericFilterOrNull, parseAssetFilter, parseCoverFilter, parseDateField, parseEditFilter, parseLibraryTab, parseReadingState, parseRevisionFilter, parseSavedParams, parseSeriesFilter, parseSortBy, parseWatchFilter, readEntityScope, readFilters, resolveSortBy, sizeMbToBytesOrNull, sourceOptions, sourceSearchKeywords, writeEntityScope, writeFilters } from "@/features/library/libraryFilters";
 
 /** 一括で EPUB キューへ送るとき、1つの作者・シリーズから取る作品数の上限。 */
 const ENTITY_BULK_WORK_LIMIT = 500;
-const MAX_SEARCH_LENGTH = 512;
-/** 検索中だけ出す。検索中はこれが既定で、backend は列ではなく点数で並べる。 */
-const SORT_VALUES = sortKeys(SEARCH_SORT_OPTIONS);
-
-function parseLibraryTab(value: string | null): LibraryTab {
-  return value === "people" || value === "series" || value === "collections" ? value : "works";
-}
-
-function parseWatchFilter(value: unknown): LibraryWatchFilter | null {
-  return value === "watched" || value === "unwatched" ? value : null;
-}
-
-function normalizeEntityScope(value: unknown): EntityScopeFilters {
-  if (!value || typeof value !== "object") return initialEntityScope;
-  const candidate = value as Partial<EntityScopeFilters>;
-  return {
-    watch: parseEntityWatch(candidate.watch),
-    minWorkCount: numericFilter(candidate.minWorkCount),
-    concluded: typeof candidate.concluded === "boolean" ? candidate.concluded : null,
-  };
-}
-
-function parseAssetFilter(value: unknown): LibraryAssetFilter | null {
-  return value === "has_assets" || value === "no_assets" || value === "has_images" || value === "has_files" || value === "has_images_and_files" ? value : null;
-}
-
-function parseSeriesFilter(value: unknown): LibrarySeriesFilter | null {
-  return value === "in_series" || value === "standalone" ? value : null;
-}
-
-function parseRevisionFilter(value: unknown): LibraryRevisionFilter | null {
-  if (value === "has_history") return "revised";
-  return value === "revised" || value === "first_version" || value === "pending_revision" || value === "saved_revisions" ? value : null;
-}
-
-function parseEditFilter(value: unknown): LibraryEditFilter | null {
-  return value === "edited" || value === "unedited" ? value : null;
-}
-
-function parseCoverFilter(value: unknown): LibraryCoverFilter | null {
-  return value === "has_cover" || value === "no_cover" ? value : null;
-}
-
-function parseDateField(value: unknown): LibraryDateField {
-  return value === "published" || value === "updated" ? value : "saved";
-}
-
-function dateFilter(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
-  const [year, month, day] = value.split("-").map(Number);
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return month >= 1 && month <= 12 && day >= 1 && day <= daysInMonth[month - 1] ? value : "";
-}
-
-function parseSortBy(value: unknown): LibrarySortBy {
-  return typeof value === "string" && SORT_VALUES.has(value as LibrarySortBy) ? value as LibrarySortBy : "saved";
-}
-
-
-/**
- * 関連度は検索中の既定で、それ以外では出さないので、既定の並び順は検索語の有無で決まる。
- * そのため検索欄を空にしたら、意味のない順位を要求せずに既定へ戻る必要がある。
- *
- * `preferred` は利用者が最後に選んだ順。アドレスに指定がないとき、組み込みの既定の代わりに
- * なるので、アプリを閉じても選択が残る。検索には適用しない。関連度順にすることが
- * 検索語を打つ目的だから。
- */
-export function resolveSortBy(raw: string | null, hasQuery: boolean, preferred: LibrarySortBy = "saved"): LibrarySortBy {
-  const parsed = typeof raw === "string" && SORT_VALUES.has(raw as LibrarySortBy) ? raw as LibrarySortBy : null;
-  // 覚えていた値も信用しない。保存先は書き換えられるし、並び順の名前は版で変わる。
-  const fallback = SORT_VALUES.has(preferred) && preferred !== "relevance" ? preferred : "saved";
-  if (!hasQuery) return parsed && parsed !== "relevance" ? parsed : fallback;
-  return parsed ?? "relevance";
-}
-
-function stringList(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const result: string[] = [];
-  const seen = new Set<string>();
-  for (const item of value) {
-    if (result.length >= 200) break;
-    if (typeof item !== "string") continue;
-    const normalized = item.slice(0, 200).trim();
-    if (normalized && !seen.has(normalized)) { seen.add(normalized); result.push(normalized); }
-  }
-  return result;
-}
-
-function numericFilter(value: unknown): number | "" {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : "";
-}
-
-function numericParam(value: string | null): number | "" {
-  return numericFilter(value === null ? null : Number.parseInt(value, 10));
-}
-
-function numericFilterOrNull(value: unknown): number | null {
-  const normalized = numericFilter(value);
-  return normalized === "" ? null : normalized;
-}
-
-function decimalFilter(value: unknown): number | "" {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : "";
-}
-
-function decimalParam(value: string | null): number | "" {
-  if (value === null || value.trim() === "") return "";
-  return decimalFilter(Number(value));
-}
-
-function sizeMbToBytesOrNull(value: unknown): number | null {
-  const sizeMb = decimalFilter(value);
-  if (sizeMb === "") return null;
-  const bytes = Math.round(sizeMb * 1024 * 1024);
-  return Number.isSafeInteger(bytes) ? bytes : null;
-}
-
-function normalizeFilters(value: unknown): Filters {
-  if (!value || typeof value !== "object") return initialFilters;
-  const candidate = value as Partial<Filters>;
-  const authorsInclude = stringList(candidate.authorsInclude);
-  const includedAuthors = new Set(authorsInclude);
-  const tagsInclude = stringList(candidate.tagsInclude);
-  const included = new Set(tagsInclude);
-  return {
-    sources: stringList(candidate.sources).filter((source) => SEARCH_SOURCES.some((value) => value === source)),
-    contentType: typeof candidate.contentType === "string" && candidate.contentType.trim() ? candidate.contentType.trim() : null,
-    favorite: candidate.favorite === true,
-    readingOnly: candidate.readingOnly === true,
-    excludeFavorite: candidate.favorite !== true && candidate.excludeFavorite === true,
-    watch: parseWatchFilter(candidate.watch),
-    authorsInclude,
-    authorsExclude: stringList(candidate.authorsExclude).filter((author) => !includedAuthors.has(author)),
-    tagsInclude,
-    tagsExclude: stringList(candidate.tagsExclude).filter((tag) => !included.has(tag)),
-    tagMode: candidate.tagMode === "or" ? "or" : "and",
-    minChars: numericFilter(candidate.minChars),
-    maxChars: numericFilter(candidate.maxChars),
-    minAssets: numericFilter(candidate.minAssets),
-    maxAssets: numericFilter(candidate.maxAssets),
-    minSizeMb: decimalFilter(candidate.minSizeMb),
-    maxSizeMb: decimalFilter(candidate.maxSizeMb),
-    assetFilter: parseAssetFilter(candidate.assetFilter),
-    seriesFilter: parseSeriesFilter(candidate.seriesFilter),
-    seriesKey: typeof candidate.seriesKey === "string" && candidate.seriesKey.trim() ? candidate.seriesKey.trim().slice(0, 200) : null,
-    seriesSource: candidate.seriesSource === "pixiv" || candidate.seriesSource === "fanbox" ? candidate.seriesSource : null,
-    seriesLabel: typeof candidate.seriesLabel === "string" ? candidate.seriesLabel.slice(0, 500) : "",
-    revisionFilter: parseRevisionFilter(candidate.revisionFilter),
-    acquisitionFilter: parseAcquisitionFilter(candidate.acquisitionFilter),
-    editFilter: parseEditFilter(candidate.editFilter),
-    coverFilter: parseCoverFilter(candidate.coverFilter),
-    dateField: parseDateField(candidate.dateField),
-    dateFrom: dateFilter(candidate.dateFrom),
-    dateTo: dateFilter(candidate.dateTo),
-  };
-}
-
-/**
- * 条件はすべてアドレスに置く。
- *
- * 引き出しの条件は以前は部品の state だったので、作品を開くと unmount され、戻るボタンで
- * 戻ったライブラリは何を表示していたかを黙って忘れていた。絞り込んだライブラリへの
- * リンクが持つべきものでもあり、作者やシリーズの画面はすでにそうしている。
- * `favorite` と `watch` は、ホームのタイルが deep link に使う名前のままにする。
- */
-function readFilters(params: URLSearchParams): Filters {
-  return normalizeFilters({
-    sources: params.getAll("source"),
-    contentType: params.get("type"),
-    favorite: params.get("favorite") === "1",
-    readingOnly: params.get("shelf") === "reading",
-    excludeFavorite: params.get("favorite") === "0",
-    watch: parseWatchFilter(params.get("watch")),
-    authorsInclude: params.getAll("author"),
-    authorsExclude: params.getAll("notauthor"),
-    tagsInclude: params.getAll("tag"),
-    tagsExclude: params.getAll("nottag"),
-    tagMode: params.get("tagmode") === "or" ? "or" : "and",
-    minChars: numericParam(params.get("minchars")),
-    maxChars: numericParam(params.get("maxchars")),
-    minAssets: numericParam(params.get("minassets")),
-    maxAssets: numericParam(params.get("maxassets")),
-    minSizeMb: decimalParam(params.get("minsizemb")),
-    maxSizeMb: decimalParam(params.get("maxsizemb")),
-    assetFilter: params.get("assets"),
-    seriesFilter: params.get("seriesmode"),
-    seriesKey: params.get("serieskey"),
-    seriesSource: params.get("seriessource"),
-    seriesLabel: params.get("seriesname"),
-    revisionFilter: params.get("revision") ?? (params.get("revised") === "1" ? "revised" : null),
-    acquisitionFilter: params.get("acquisition"),
-    editFilter: params.get("localedit"),
-    coverFilter: params.get("cover"),
-    dateField: params.get("datefield"),
-    dateFrom: params.get("datefrom"),
-    dateTo: params.get("dateto"),
-  });
-}
-
-function writeFilters(params: URLSearchParams, filters: Filters) {
-  params.delete("revised");
-  if (filters.readingOnly) params.set("shelf", "reading"); else if (params.get("shelf") === "reading") params.delete("shelf");
-  params.delete("source");
-  filters.sources.forEach((source) => params.append("source", source));
-  params.delete("author");
-  filters.authorsInclude.forEach((author) => params.append("author", author));
-  params.delete("notauthor");
-  filters.authorsExclude.forEach((author) => params.append("notauthor", author));
-  params.delete("tag");
-  filters.tagsInclude.forEach((tag) => params.append("tag", tag));
-  params.delete("nottag");
-  filters.tagsExclude.forEach((tag) => params.append("nottag", tag));
-  const single: [string, string | null][] = [
-    ["type", filters.contentType],
-    ["favorite", filters.favorite ? "1" : filters.excludeFavorite ? "0" : null],
-    ["watch", filters.watch],
-    ["tagmode", filters.tagMode === "or" ? "or" : null],
-    ["minchars", filters.minChars === "" ? null : String(filters.minChars)],
-    ["maxchars", filters.maxChars === "" ? null : String(filters.maxChars)],
-    ["minassets", filters.minAssets === "" ? null : String(filters.minAssets)],
-    ["maxassets", filters.maxAssets === "" ? null : String(filters.maxAssets)],
-    ["minsizemb", filters.minSizeMb === "" ? null : String(filters.minSizeMb)],
-    ["maxsizemb", filters.maxSizeMb === "" ? null : String(filters.maxSizeMb)],
-    ["assets", filters.assetFilter],
-    ["seriesmode", filters.seriesFilter],
-    ["serieskey", filters.seriesKey],
-    ["seriessource", filters.seriesKey ? filters.seriesSource : null],
-    ["seriesname", filters.seriesKey ? filters.seriesLabel : null],
-    ["revision", filters.revisionFilter],
-    ["acquisition", filters.acquisitionFilter],
-    ["localedit", filters.editFilter],
-    ["cover", filters.coverFilter],
-    ["datefield", filters.dateFrom || filters.dateTo ? filters.dateField : null],
-    ["datefrom", filters.dateFrom || null],
-    ["dateto", filters.dateTo || null],
-  ];
-  for (const [key, value] of single) { if (value) params.set(key, value); else params.delete(key); }
-}
-
-/** 保存した検索に入っている条件を読み戻す。どれだけ古いものでも読む。 */
-export function parseSavedParams(json: string): {
-  tab: LibraryTab;
-  filters: Filters;
-  sortBy: LibrarySortBy;
-  sortOrder: LibrarySortOrder;
-  entityScope: EntityScopeFilters;
-  entitySortBy: EntitySortBy;
-  entitySortOrder: LibrarySortOrder;
-  collectionSortBy: CollectionSortBy;
-  collectionSortOrder: LibrarySortOrder;
-  searchMode: "smart" | "exact" | "semantic" | null;
-  versionScope: LibraryVersionScope;
-  membershipShelf: SavedMembershipShelf;
-} {
-  try {
-    const raw = JSON.parse(json) as {
-      tab?: unknown;
-      filters?: unknown;
-      sortBy?: unknown;
-      sortOrder?: unknown;
-      entityScope?: unknown;
-      entitySortBy?: unknown;
-      entitySortOrder?: unknown;
-      collectionSortBy?: unknown;
-      collectionSortOrder?: unknown;
-      searchMode?: unknown;
-      versionScope?: unknown;
-      membershipShelf?: unknown;
-    };
-    const sortBy = parseSortBy(raw.sortBy);
-    const entitySortBy = parseEntitySortBy(raw.entitySortBy);
-    const collectionSortBy = parseCollectionSortBy(raw.collectionSortBy);
-    return {
-      tab: parseLibraryTab(typeof raw.tab === "string" ? raw.tab : null),
-      filters: normalizeFilters({ ...(raw.filters && typeof raw.filters === "object" ? raw.filters : {}), readingOnly: raw.membershipShelf === "reading" || (raw.filters as Partial<Filters> | undefined)?.readingOnly === true, revisionFilter: raw.membershipShelf === "revised" ? "revised" : (raw.filters as Partial<Filters> | undefined)?.revisionFilter }),
-      sortBy,
-      sortOrder: parseSortOrder(raw.sortOrder, defaultSortOrderFor(sortBy)),
-      entityScope: normalizeEntityScope(raw.entityScope),
-      entitySortBy,
-      entitySortOrder: parseSortOrder(raw.entitySortOrder, defaultSortOrderFor(entitySortBy)),
-      collectionSortBy,
-      collectionSortOrder: parseSortOrder(raw.collectionSortOrder, defaultSortOrderFor(collectionSortBy)),
-      // 「言葉で探す」で作った検索は、意味の検索として保存されなければ
-      // 意味がない。字面の検索に落として開き直すと、**モデルが言い換えた
-      // 文字列で字面検索する**という、どちらとも違うものになる。
-      searchMode: raw.searchMode === "semantic" || raw.searchMode === "exact" || raw.searchMode === "smart" ? raw.searchMode : null,
-      versionScope: raw.versionScope === "all" ? "all" : "current",
-      membershipShelf: raw.membershipShelf === "reading" || raw.membershipShelf === "revised" ? raw.membershipShelf : null,
-    };
-  } catch {
-    // 条件が読めない保存した検索でも、絞り込みなしでライブラリを開く。作品の一覧が
-    // あるはずの場所にエラーを出すよりよい。
-    return {
-      tab: "works",
-      filters: initialFilters,
-      sortBy: "saved",
-      sortOrder: "desc",
-      entityScope: initialEntityScope,
-      entitySortBy: "work_count",
-      entitySortOrder: "desc",
-      collectionSortBy: "created_at",
-      collectionSortOrder: "desc",
-      searchMode: null,
-      versionScope: "current",
-      membershipShelf: null,
-    };
-  }
-}
 
 function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onConfirm: (name: string) => void }) {
   const [name, setName] = useState(defaultName);
@@ -524,39 +123,6 @@ function openSaveSearchModal(defaultName: string, onConfirm: (name: string) => v
     modalId: SAVE_SEARCH_MODAL,
     title: "この検索条件を保存",
     children: <SaveSearchForm defaultName={defaultName} onConfirm={(name) => { modals.close(SAVE_SEARCH_MODAL); onConfirm(name); }} />,
-  });
-}
-
-const MANAGE_SEARCH_MODAL = "manage-saved-searches";
-
-function openManageSavedSearches(saved: SavedSearchRecord[], onDelete: (id: string) => void) {
-  modals.open({
-    modalId: MANAGE_SEARCH_MODAL,
-    title: "保存した検索を整理",
-    children: (
-      <Stack gap="xs">
-        {saved.length === 0
-          ? <Text size="sm" c="dimmed">保存した検索はまだありません。</Text>
-          : saved.map((item) => (
-            <Group key={item.id} justify="space-between" wrap="nowrap">
-              <Box miw={0}>
-                <Text size="sm" fw={600} className="line-clamp-1">{item.name}</Text>
-                {item.query && <Text size="xs" c="dimmed" className="line-clamp-1">{item.query}</Text>}
-              </Box>
-              <DangerButton
-                size="compact-xs"
-                leftSection={<Icons.delete size={IconSize.inline} />}
-                onClick={() => onDelete(item.id)}
-              >
-                削除
-              </DangerButton>
-            </Group>
-          ))}
-        <ActionRow mt="sm">
-          <Button variant="default" onClick={() => modals.close(MANAGE_SEARCH_MODAL)}>閉じる</Button>
-        </ActionRow>
-      </Stack>
-    ),
   });
 }
 
@@ -601,7 +167,6 @@ export default function LibraryPage() {
     saved?: string | null;
     searchMode?: "smart" | "exact" | "semantic" | null;
     versionScope?: LibraryVersionScope;
-    membershipShelf?: SavedMembershipShelf;
     filters?: Filters;
     entityScope?: EntityScopeFilters | null;
   }) => {
@@ -624,12 +189,6 @@ export default function LibraryPage() {
       if (next.get("intent") === "semantic") next.set("intent", "smart");
     } else {
       next.delete("versions");
-    }
-    if (patch.membershipShelf !== undefined) {
-      next.delete("shelf");
-      next.delete("revised");
-      if (patch.membershipShelf === "reading") next.set("shelf", "reading");
-      if (patch.membershipShelf === "revised") next.set("revised", "1");
     }
     if (nextTab !== "works") next.set("tab", nextTab); else next.delete("tab");
     // タブを移ったら、いま並んでいる方の指定は連れて行かない。作者とシリーズは
@@ -703,7 +262,6 @@ export default function LibraryPage() {
       || patch.entitySortOrder !== undefined
       || patch.collectionSortBy !== undefined
       || patch.collectionSortOrder !== undefined
-      || patch.membershipShelf !== undefined
       || patch.saved !== undefined;
     if (patch.versionScope !== undefined || replacesTheList) armPendingPageScroll(next);
     setUrlParams(next, { replace: true });
@@ -828,7 +386,6 @@ export default function LibraryPage() {
     writeUrl({ collectionSortBy: next, collectionSortOrder: order });
   }, [setStoredCollectionSort, setStoredCollectionSortOrder, writeUrl]);
   const entityScope = useMemo(() => readEntityScope(urlParams), [urlParams]);
-  const setEntityScope = useCallback((next: EntityScopeFilters) => writeUrl({ entityScope: next }), [writeUrl]);
   const entityScopeParam = useMemo<EntityFacetScope | null>(() => {
     const scope: EntityFacetScope = {
       watch: entityScope.watch,
@@ -875,7 +432,6 @@ export default function LibraryPage() {
   // 外れなくなる。写しを持つこと自体が、作品から戻ると引き出しの条件が消える原因だった。
   // ページが unmount されても残るのは URL だけ。
   const filters = useMemo<Filters>(() => readFilters(urlParams), [urlParams]);
-  const setFilters = useCallback((next: Filters) => writeUrl({ filters: next }), [writeUrl]);
   // 値で比べる。引数のオブジェクトは移動のたびに新しくなり、変化のたびに選択を消すと、
   // ページを送った瞬間に選択が捨てられた。
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
@@ -892,7 +448,6 @@ export default function LibraryPage() {
     // 隣の棚件数と同じ間隔にして、画面ごとに作法を変えない。
     staleTime: 30_000,
   });
-  const onRevisedShelf = filters.revisionFilter === "revised";
   // 「改稿あり」は確認待ちだけではなく、手元の版数が実際に増えた作品も含む。
   // 補完だけの保存コピーは取得元の改稿に数えず、DB側で同じ定義を使う。
   const pendingRevisionIds = useMemo(
@@ -903,7 +458,7 @@ export default function LibraryPage() {
   // 関連度順は点数の cursor でたどり n ページ目がないので、番号は順を選んでからだけ出す。
   const numberedPages = numberedPageEnabled && tab === "works";
   const params = useMemo<SearchParams>(() => ({
-    readingOnly: filters.readingOnly || null,
+    readingState: filters.readingState,
     text: searchText || null,
     // 取得元を両方選ぶのは指定なしと同じ。backend は取得元を 1 つしか受けず、ページを
     // 後から絞るとページ送りが壊れる。
@@ -981,7 +536,7 @@ export default function LibraryPage() {
     && Boolean(listing.hasNextPage);
   const totalCount = listingPages?.[0]?.totalEstimate ?? null;
   const searchMeta = listingPages?.[0]?.searchMeta;
-  const workFilterCount = filters.sources.length + Number(Boolean(filters.contentType)) + Number(filters.favorite || filters.excludeFavorite) + Number(filters.readingOnly) + Number(Boolean(filters.watch)) + filters.authorsInclude.length + filters.authorsExclude.length + filters.tagsInclude.length + filters.tagsExclude.length + Number(filters.minChars !== "") + Number(filters.maxChars !== "") + Number(filters.minAssets !== "") + Number(filters.maxAssets !== "") + Number(filters.minSizeMb !== "") + Number(filters.maxSizeMb !== "") + Number(Boolean(filters.assetFilter)) + Number(Boolean(filters.seriesFilter)) + Number(Boolean(filters.seriesKey)) + Number(Boolean(filters.revisionFilter)) + Number(Boolean(filters.acquisitionFilter)) + Number(Boolean(filters.editFilter)) + Number(Boolean(filters.coverFilter)) + Number(Boolean(filters.dateFrom)) + Number(Boolean(filters.dateTo));
+  const workFilterCount = filters.sources.length + Number(Boolean(filters.contentType)) + Number(filters.favorite || filters.excludeFavorite) + Number(Boolean(filters.readingState)) + Number(Boolean(filters.watch)) + filters.authorsInclude.length + filters.authorsExclude.length + filters.tagsInclude.length + filters.tagsExclude.length + Number(filters.minChars !== "") + Number(filters.maxChars !== "") + Number(filters.minAssets !== "") + Number(filters.maxAssets !== "") + Number(filters.minSizeMb !== "") + Number(filters.maxSizeMb !== "") + Number(Boolean(filters.assetFilter)) + Number(Boolean(filters.seriesFilter)) + Number(Boolean(filters.seriesKey)) + Number(Boolean(filters.revisionFilter)) + Number(Boolean(filters.acquisitionFilter)) + Number(Boolean(filters.editFilter)) + Number(Boolean(filters.coverFilter)) + Number(Boolean(filters.dateFrom)) + Number(Boolean(filters.dateTo));
   // 束ね自身の条件も「適用中」に数える。数えないと、絞られている理由が
   // どこにも出ない一覧ができる。
   const visibleEntityScopeCount = entityScopeCount({
@@ -1014,7 +569,6 @@ export default function LibraryPage() {
         collectionSortOrder,
         searchMode: tab === "works" ? resolvedSearchMode : null,
         versionScope: tab === "works" ? versionScope : "current",
-        membershipShelf: tab === "collections" ? null : shelfParam === "reading" ? "reading" : onRevisedShelf ? "revised" : null,
       }),
     }),
     onSuccess: (record) => {
@@ -1024,15 +578,6 @@ export default function LibraryPage() {
     },
     onError: (error) => notifications.show({ color: "red", title: "検索を保存できません", message: errorMessage(error) }),
   });
-  const deleteSavedMutation = useMutation({
-    mutationFn: (id: string) => deleteSavedSearch(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
-      notifications.show({ color: "gray", message: "保存した検索を削除しました" });
-    },
-    onError: (error) => notifications.show({ color: "red", title: "削除できません", message: errorMessage(error) }),
-  });
-
   const saveCurrentSearch = () => {
     if (!runtime) {
       notifications.show({ color: "piep", message: "検索の保存はデスクトップアプリで利用できます" });
@@ -1060,7 +605,6 @@ export default function LibraryPage() {
       collectionSortOrder: parsed.tab === "collections" ? parsed.collectionSortOrder : undefined,
       searchMode: parsed.tab === "works" ? parsed.searchMode : null,
       versionScope: parsed.tab === "works" ? parsed.versionScope : "current",
-      membershipShelf: parsed.tab === "collections" ? null : parsed.membershipShelf,
       saved: record.id,
     });
   }, [writeUrl]);
@@ -1194,7 +738,7 @@ export default function LibraryPage() {
   // 一覧のものなので、持ち込まない。
   const entityFilters = useMemo<SearchParams | null>(() => {
     const narrowed: SearchParams = {
-      readingOnly: params.readingOnly,
+      readingState: params.readingState,
       source: params.source,
       contentType: params.contentType,
       favorite: params.favorite,
@@ -1377,36 +921,8 @@ export default function LibraryPage() {
     collections: countText(collectionList.data ? filterCollections(collectionList.data, searchText).length : null),
   };
 
-  const activeConditions: ActiveCondition[] = tab === "collections" ? [] : [
-    ...(tab === "works" && versionScope === "all" ? [{ label: "検索対象: 過去版も", onRemove: () => writeUrl({ versionScope: "current" }) }] : []),
-    ...filters.sources.map((source) => ({ label: source, onRemove: () => setFilters({ ...filters, sources: filters.sources.filter((item) => item !== source) }) })),
-    ...(filters.contentType ? [{ label: `種別: ${contentTypeLabel(filters.contentType)}`, onRemove: () => setFilters({ ...filters, contentType: null }) }] : []),
-    ...(filters.favorite ? [{ label: "お気に入り", onRemove: () => setFilters({ ...filters, favorite: false }) }] : []),
-    ...(filters.readingOnly ? [{ label: "読みかけ", onRemove: () => setFilters({ ...filters, readingOnly: false }) }] : []),
-    ...(filters.excludeFavorite ? [{ label: "お気に入り以外", onRemove: () => setFilters({ ...filters, excludeFavorite: false }) }] : []),
-    ...(filters.watch ? [{ label: filters.watch === "watched" ? "更新監視中" : "未監視", onRemove: () => setFilters({ ...filters, watch: null }) }] : []),
-    ...filters.authorsInclude.map((author) => ({ label: `作者: ${author}`, onRemove: () => setFilters({ ...filters, authorsInclude: filters.authorsInclude.filter((item) => item !== author) }) })),
-    ...filters.authorsExclude.map((author) => ({ label: `除外 作者: ${author}`, exclude: true, onRemove: () => setFilters({ ...filters, authorsExclude: filters.authorsExclude.filter((item) => item !== author) }) })),
-    ...filters.tagsInclude.map((tag) => ({ label: `#${tag}`, onRemove: () => setFilters({ ...filters, tagsInclude: filters.tagsInclude.filter((item) => item !== tag) }) })),
-    ...filters.tagsExclude.map((tag) => ({ label: `除外 #${tag}`, exclude: true, onRemove: () => setFilters({ ...filters, tagsExclude: filters.tagsExclude.filter((item) => item !== tag) }) })),
-    ...(filters.seriesKey ? [{ label: `シリーズ: ${filters.seriesLabel || filters.seriesKey}`, onRemove: () => setFilters({ ...filters, seriesKey: null, seriesSource: null, seriesLabel: "" }) }] : []),
-    ...(filters.seriesFilter ? [{ label: seriesFilterName(filters.seriesFilter), onRemove: () => setFilters({ ...filters, seriesFilter: null }) }] : []),
-    ...(filters.assetFilter ? [{ label: assetFilterName(filters.assetFilter), onRemove: () => setFilters({ ...filters, assetFilter: null }) }] : []),
-    ...(filters.revisionFilter ? [{ label: revisionFilterName(filters.revisionFilter), onRemove: () => setFilters({ ...filters, revisionFilter: null }) }] : []),
-    ...(filters.acquisitionFilter ? [{ label: acquisitionFilterName(filters.acquisitionFilter), onRemove: () => setFilters({ ...filters, acquisitionFilter: null }) }] : []),
-    ...(filters.editFilter ? [{ label: editFilterName(filters.editFilter), onRemove: () => setFilters({ ...filters, editFilter: null }) }] : []),
-    ...(filters.coverFilter ? [{ label: coverFilterName(filters.coverFilter), onRemove: () => setFilters({ ...filters, coverFilter: null }) }] : []),
-    ...(filters.minChars !== "" ? [{ label: `${formatNumber(Number(filters.minChars))}文字以上`, onRemove: () => setFilters({ ...filters, minChars: "" }) }] : []),
-    ...(filters.maxChars !== "" ? [{ label: `${formatNumber(Number(filters.maxChars))}文字以下`, onRemove: () => setFilters({ ...filters, maxChars: "" }) }] : []),
-    ...(filters.minAssets !== "" ? [{ label: `添付${formatNumber(Number(filters.minAssets))}件以上`, onRemove: () => setFilters({ ...filters, minAssets: "" }) }] : []),
-    ...(filters.maxAssets !== "" ? [{ label: `添付${formatNumber(Number(filters.maxAssets))}件以下`, onRemove: () => setFilters({ ...filters, maxAssets: "" }) }] : []),
-    ...(filters.minSizeMb !== "" ? [{ label: `容量${formatNumber(Number(filters.minSizeMb))} MB以上`, onRemove: () => setFilters({ ...filters, minSizeMb: "" }) }] : []),
-    ...(filters.maxSizeMb !== "" ? [{ label: `容量${formatNumber(Number(filters.maxSizeMb))} MB以下`, onRemove: () => setFilters({ ...filters, maxSizeMb: "" }) }] : []),
-    ...((filters.dateFrom || filters.dateTo) ? [{ label: `${dateFieldName(filters.dateField)}: ${filters.dateFrom || "指定なし"}〜${filters.dateTo || "指定なし"}`, onRemove: () => setFilters({ ...filters, dateFrom: "", dateTo: "" }) }] : []),
-    ...(tab !== "works" && entityScope.watch ? [{ label: entityScope.watch === "watched" ? "監視中" : entityScope.watch === "paused" ? "停止中" : "未登録", onRemove: () => setEntityScope({ ...entityScope, watch: null }) }] : []),
-    ...(tab !== "works" && entityScope.minWorkCount !== "" && entityScope.minWorkCount > 1 ? [{ label: `${entityScope.minWorkCount}作品以上`, onRemove: () => setEntityScope({ ...entityScope, minWorkCount: "" }) }] : []),
-    ...(tab === "series" && entityScope.concluded !== null ? [{ label: entityScope.concluded ? "完結" : "連載中", onRemove: () => setEntityScope({ ...entityScope, concluded: null }) }] : []),
-  ].map((condition) => ({ key: condition.label, ...condition }));
+  const activeConditions: ActiveCondition[] = filterConditions(tab, filters, entityScope, versionScope)
+    .map(({ label, exclude, without }) => ({ key: label, label, exclude, onRemove: () => writeUrl(without) }));
 
   return (
     <div className="page page--contained library-page">
@@ -1437,25 +953,12 @@ export default function LibraryPage() {
                 </Indicator>
               </Tooltip>
             </span>
-            <span className="library-toolbar__slot"><Menu position="bottom-end" width={280} withinPortal>
-              <Menu.Target><Tooltip label="保存した検索"><ActionIcon variant="default" size={36} aria-label="保存した検索"><Icons.saveSearch size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
-              <Menu.Dropdown>
-                <Menu.Item leftSection={<Icons.saveSearch size={IconSize.menu} />} onClick={saveCurrentSearch}>現在の検索条件を保存</Menu.Item>
-                {savedSearches.length > 0 && <>
-                  <Menu.Divider />
-                  <Menu.Label>保存した検索</Menu.Label>
-                  {savedSearches.map((saved) => (
-                    <Menu.Item key={saved.id} leftSection={<Icons.search size={IconSize.menu} />} onClick={() => applySavedSearch(saved)}>
-                      <Text size="sm" className="line-clamp-1">{saved.name}</Text>
-                    </Menu.Item>
-                  ))}
-                  <Menu.Divider />
-                  <Menu.Item leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => openManageSavedSearches(savedSearches, (id) => deleteSavedMutation.mutate(id))}>
-                    保存した検索を整理…
-                  </Menu.Item>
-                </>}
-              </Menu.Dropdown>
-            </Menu></span>
+            <span className="library-toolbar__slot"><SavedSearchMenu
+              saved={savedSearches}
+              currentSummary={summarizeConditions(query, activeConditions) || `条件なし（${LIBRARY_TAB_LABEL[tab]}の一覧）`}
+              onSaveCurrent={saveCurrentSearch}
+              onOpen={applySavedSearch}
+            /></span>
       </div>
 
       <div className="library-view-row">
@@ -1770,35 +1273,6 @@ const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
   { value: "collections", label: "コレクション" },
 ];
 
-type SearchSuggestionAction =
-  | { kind: "navigate"; target: string }
-  | { kind: "query"; query: string };
-
-function quotedFilterValue(value: string) {
-  // backend の検索文法には、わざと escape を設けていない。残り全部を飲み込む token を
-  // 作るより、文字としての引用符を取り除くほうが安全。
-  return `"${value.split('"').join("").trim()}"`;
-}
-
-export function searchSuggestionAction(item: SearchSuggestion): SearchSuggestionAction {
-  const source = item.source?.trim();
-  const sourceKey = item.sourceKey?.trim();
-  if (item.kind === "author" && source && sourceKey) {
-    return { kind: "navigate", target: `/people/${encodeURIComponent(source)}/${encodeURIComponent(sourceKey)}` };
-  }
-  if (item.kind === "series" && source && sourceKey) {
-    return { kind: "navigate", target: `/series/${encodeURIComponent(source)}/${encodeURIComponent(sourceKey)}` };
-  }
-  // 題の候補の `sourceKey` は棚の作品の ID（UUID）。
-  if (item.kind === "title" && sourceKey && (/^\d+$/.test(sourceKey) || SHELF_WORK_ID.test(sourceKey))) {
-    return { kind: "navigate", target: `/works/${sourceKey.toLowerCase()}` };
-  }
-  if (item.kind === "author") return { kind: "query", query: `author:${quotedFilterValue(item.label)}` };
-  if (item.kind === "series") return { kind: "query", query: `series:${quotedFilterValue(item.label)}` };
-  if (item.kind === "tag") return { kind: "query", query: `tag:${quotedFilterValue(item.label)}` };
-  return { kind: "query", query: quotedFilterValue(item.label) };
-}
-
 const SUGGESTION_KIND_LABEL: Record<string, string> = {
   author: "作者へ移動",
   series: "シリーズへ移動",
@@ -1933,34 +1407,6 @@ function facetMatches(facets: FacetCount[], query: string, limit: number) {
       || left.index - right.index)
     .slice(0, limit)
     .map((match) => match.facet);
-}
-
-function assetFilterName(value: LibraryAssetFilter) {
-  if (value === "has_assets") return "添付あり";
-  if (value === "no_assets") return "添付なし";
-  if (value === "has_images") return "画像あり";
-  if (value === "has_files") return "ファイルあり";
-  return "画像とファイルあり";
-}
-
-function seriesFilterName(value: LibrarySeriesFilter) {
-  return value === "in_series" ? "シリーズ作品" : "単発作品";
-}
-
-function revisionFilterName(value: LibraryRevisionFilter) {
-  return ({ revised: "改稿あり", first_version: "改稿の保存なし", pending_revision: "未保存の改稿あり", saved_revisions: "保存済みの改稿あり" })[value];
-}
-
-function editFilterName(value: LibraryEditFilter) {
-  return value === "edited" ? "ローカル編集あり" : "ローカル編集なし";
-}
-
-function coverFilterName(value: LibraryCoverFilter) {
-  return value === "has_cover" ? "表紙あり" : "表紙なし";
-}
-
-function dateFieldName(value: LibraryDateField) {
-  return dateFieldLabel(value);
 }
 
 function FacetSelectionPanel({ kind, facets, include, exclude, headerAction, onToggle }: {
@@ -2291,7 +1737,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     + Number(draft.minAssets !== "") + Number(draft.maxAssets !== "")
     + Number(draft.minSizeMb !== "") + Number(draft.maxSizeMb !== "")
     + Number(Boolean(draft.assetFilter)) + Number(Boolean(draft.seriesFilter)) + Number(Boolean(draft.seriesKey));
-  const statusCount = Number(draft.readingOnly) + Number(!entityTab && versionScopeDraft === "all")
+  const statusCount = Number(Boolean(draft.readingState)) + Number(!entityTab && versionScopeDraft === "all")
     + Number(Boolean(draft.revisionFilter))
     + Number(Boolean(draft.acquisitionFilter))
     + Number(Boolean(draft.editFilter))
@@ -2313,7 +1759,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
       id: `source:${value}`, label: `${label} の作品`, detail: "保存元",
       keywords: `${value} ${sourceSearchKeywords[value] ?? ""} 保存元 ソース`, active: draft.sources.includes(value),
     })),
-    { id: "reading", label: "読みかけの作品", detail: "保存状態", keywords: "読む 読書 読みかけ 途中", active: draft.readingOnly },
+    ...READING_STATES.map((value) => ({ id: `reading:${value}`, label: `${READING_STATE_LABEL[value]}の作品`, detail: "保存状態", keywords: `読む 読書 ${READING_STATE_LABEL[value]} ${value === "reading" ? "途中" : ""}`, active: draft.readingState === value })),
     { id: "favorite:exclude", label: "お気に入り以外", detail: "基本", keywords: "お気に入り以外 除外", active: draft.excludeFavorite },
     { id: "favorite", label: "お気に入りのみ", detail: "基本", keywords: "お気に入り favorite 基本", active: draft.favorite },
     { id: "watch:watched", label: "更新監視中のみ", detail: "基本", keywords: "更新 監視中 watched 基本", active: draft.watch === "watched" },
@@ -2352,7 +1798,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
       keywords: `${item.value} ${contentTypeLabel(item.value)} コンテンツ 種別`,
       active: draft.contentType === item.value,
     })),
-  ], [activeSection, contentTypes, draft.acquisitionFilter, draft.assetFilter, draft.contentType, draft.coverFilter, draft.editFilter, draft.favorite, draft.excludeFavorite, draft.readingOnly, draft.revisionFilter, draft.seriesFilter, draft.sources, draft.tagMode, draft.watch, entityTab, versionScopeDraft]);
+  ], [activeSection, contentTypes, draft.acquisitionFilter, draft.assetFilter, draft.contentType, draft.coverFilter, draft.editFilter, draft.favorite, draft.excludeFavorite, draft.readingState, draft.revisionFilter, draft.seriesFilter, draft.sources, draft.tagMode, draft.watch, entityTab, versionScopeDraft]);
   const conditionResults = useMemo(() => conditions.filter((condition) => (
     `${condition.label} ${condition.detail} ${condition.keywords}`.toLocaleLowerCase("ja-JP").includes(normalizedSearch)
   )).slice(0, 8), [conditions, normalizedSearch]);
@@ -2388,7 +1834,10 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
       return;
     }
     setDraft((current) => {
-      if (id === "reading") return { ...current, readingOnly: !current.readingOnly };
+      if (id.startsWith("reading:")) {
+        const state = parseReadingState(id.slice("reading:".length));
+        return { ...current, readingState: current.readingState === state ? null : state };
+      }
       if (id === "favorite:exclude") return { ...current, excludeFavorite: !current.excludeFavorite, favorite: false };
       if (id === "favorite") return { ...current, favorite: !current.favorite, excludeFavorite: false };
       if (id.startsWith("source:")) {
@@ -2605,7 +2054,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
                 <FilterChoiceGroup label="表紙" value={draft.coverFilter} options={[{ value: "has_cover", label: "表紙あり" }, { value: "no_cover", label: "表紙なし" }]} onChange={(coverFilter) => setDraft({ ...draft, coverFilter })} />
                 {/* 読みかけと検索する版も、上と同じ枠と押し方にする。枠の外に
                     チェックボックスと横いっぱいの切り替えが浮いていた。 */}
-                <FilterChoiceGroup label="読書" value={draft.readingOnly ? "reading" : null} options={[{ value: "reading", label: "読みかけ" }]} onChange={(value) => setDraft({ ...draft, readingOnly: value === "reading" })} />
+                <FilterChoiceGroup label="読書" value={draft.readingState} options={READING_STATES.map((value) => ({ value, label: READING_STATE_LABEL[value] }))} onChange={(readingState) => setDraft({ ...draft, readingState })} />
                 {!entityTab && (
                   <div>
                     <FilterChoiceGroup label="検索する版" allLabel="現在版だけ" value={versionScopeDraft === "all" ? "all" : null} options={[{ value: "all", label: "過去版も含む" }]} onChange={(next) => setVersionScopeDraft(next === "all" ? "all" : "current")} />

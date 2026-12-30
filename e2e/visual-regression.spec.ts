@@ -311,7 +311,7 @@ test("update checks and operation history keep a stable layout", async ({ page }
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await expect(page).toHaveScreenshot("updates.png", { fullPage: true });
   await page.goto("/#/operations");
-  await expect(page.getByRole("heading", { name: "操作履歴" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "処理状況" })).toBeVisible();
   const logs = page.getByRole("button", { name: /^ログ/ });
   await expect(logs).toBeVisible();
   await expect(page).toHaveScreenshot("operations.png", { fullPage: true });

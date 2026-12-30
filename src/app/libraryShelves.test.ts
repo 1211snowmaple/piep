@@ -8,6 +8,9 @@ describe("active shelf detection", () => {
     expect(shelf("")).toBe("all");
     expect(shelf("favorite=1")).toBe("favorite");
     expect(shelf("shelf=reading")).toBe("reading");
+    expect(shelf("shelf=finished")).toBe("finished");
+    // 未読は棚ではなく絞り込み。
+    expect(shelf("shelf=unread")).toBeNull();
     expect(shelf("revised=1")).toBe("revised");
     expect(shelf("revision=revised")).toBe("revised");
   });

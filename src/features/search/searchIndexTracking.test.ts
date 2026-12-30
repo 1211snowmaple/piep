@@ -7,7 +7,7 @@ import type { SearchRebuildProgress } from "@/types/library";
  * 作り直しの見張りは、画面から切り離しておく。
  *
  * **見張りが設定画面の中にあったころ、画面を離れると結び付けが切れた。** 覚えて
- * いた仕事の番号も操作履歴の控えも unmount で失われ、戻ってきても更新が再開
+ * いた仕事の番号も処理状況の控えも unmount で失われ、戻ってきても更新が再開
  * しない。履歴は最初のひと塊（64件）で固まったまま、ヘッダーだけが進み続けて、
  * 同じ作業が二つの数字で食い違って見えていた。
  */
@@ -35,7 +35,7 @@ function operation() {
 describe("作り直しの見張り", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("画面がいなくても、進捗を操作履歴へ送り続ける", () => {
+  it("画面がいなくても、進捗を処理状況へ送り続ける", () => {
     const op = operation();
     trackManualRebuild({ jobId: "job-1", operation: op });
 

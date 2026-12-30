@@ -61,7 +61,7 @@ export interface ShelfFilter {
   favorite?: boolean | null;
   watching?: boolean | null;
   /** 読みかけ（棚の読書位置があり、読み終えていない）。 */
-  reading?: boolean | null;
+  reading?: "reading" | "finished" | "unread" | null;
   edited?: boolean | null;
   has_cover?: boolean | null;
   in_series?: boolean | null;

@@ -13,6 +13,7 @@ import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { TagRow } from "@/components/TagRow";
 import { WorkCover } from "@/components/WorkCover";
 import { WorkCardFrame, WorkRowFrame, type WorkCardParts } from "@shared/ui/WorkCardFrame";
+import { MATCH_FIELD_LABELS } from "@/features/library/matchLabels";
 import { splitSeriesTitle } from "@shared/workTitle";
 import { ProviderMark } from "@/lib/providers";
 import { errorMessage, formatDateNumeric, formatNumber } from "@/lib/format";
@@ -167,17 +168,6 @@ function AuthorLine({ work, size = 20, interactive = true }: { work: ShelfEntry;
     </ClippedTooltip>
   );
 }
-
-const MATCH_FIELD_LABELS: Record<string, string> = {
-  title: "タイトル",
-  author_name: "作者",
-  tags: "タグ",
-  series_title: "シリーズ",
-  excerpt: "概要",
-  body: "本文",
-  content: "本文の傾向",
-  metadata: "作品情報",
-};
 
 /** どう当たったか。文字どおりの一致は言わなくても分かるので書かない。 */
 const MATCH_TYPE_LABELS: Record<string, string> = {

@@ -1483,10 +1483,6 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 8px;
 }
 
-.work-breadcrumbs { display: flex; width: 100%; min-width: 0; overflow: hidden; }
-.work-breadcrumbs .mantine-Breadcrumbs-breadcrumb { min-width: 0; }
-.work-breadcrumbs .mantine-Breadcrumbs-breadcrumb:last-child { flex: 1; overflow: hidden; }
-.work-breadcrumbs .mantine-Breadcrumbs-breadcrumb:last-child .mantine-Text-root { max-width: 100%; }
 
 .work-hero__title {
   max-width: 960px;
@@ -3555,16 +3551,67 @@ textarea { scrollbar-gutter: stable; }
 .mantine-Spotlight-content { height: auto; max-height: calc(100dvh - 40px); }
 .mantine-Spotlight-body { height: auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .mantine-Spotlight-actionsList { min-height: 0; }
-.global-search__work { height: 56px; min-height: 56px; gap: 12px; padding-block: 7px; }
+/* 検索の窓。中身の数で高さが変わると、打つたびに窓が伸び縮みするので、高さは決めておく。 */
+.global-search .mantine-Spotlight-actionsList { flex: 0 1 min(480px, calc(100dvh - 232px)); height: min(480px, calc(100dvh - 232px)); overflow-y: auto; scrollbar-gutter: stable; padding: 8px; }
+/* 選んだ行は薄い地にする。濃い地では、添え書き・一致の印・表紙が読めない。 */
+.global-search .mantine-Spotlight-action[data-selected] { background: var(--mantine-color-piep-light); color: inherit; --action-description-color: var(--mantine-color-dimmed); }
+.global-search__field { position: relative; display: flex; align-items: center; padding-right: 10px; }
+.global-search__field > :first-child { flex: 1; }
+.global-search .mantine-Spotlight-search { border: 0; }
+.global-search__tabs { padding-inline: 16px; }
+.global-search .mantine-Spotlight-actionsGroup { padding: 0; }
+.global-search__plain { min-height: 40px; gap: 14px; padding: 6px 12px 6px 16px; }
+.global-search__plain > svg { flex: 0 0 auto; color: var(--mantine-color-dimmed); }
+.global-search__plain-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mantine-font-size-sm); }
+.global-search__plain-aside { flex: 0 1 auto; max-width: 48%; overflow: hidden; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.global-search__all { color: var(--mantine-color-anchor); font-weight: 650; }
+.global-search__row { position: relative; }
+.global-search__row > .global-search__read { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); }
+.global-search__work { height: 60px; min-height: 60px; gap: 12px; padding: 5px 52px 5px 12px; }
+.global-search__cover { flex: 0 0 34px; width: 34px; height: 50px; }
+.global-search__cover .work-cover { width: 34px; height: 50px; }
 .global-search__work-body { flex: 1; min-width: 0; }
-.global-search__work-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mantine-font-size-sm); line-height: 20px; font-weight: 600; }
-.global-search__work-title mark { background: transparent; color: inherit; font-weight: 800; }
-.global-search__work-meta { display: grid; grid-template-columns: minmax(0, 1fr) 8.2em 7.2em 3em; align-items: center; gap: 12px; font-variant-numeric: tabular-nums; height: 19px; color: var(--action-description-color, var(--mantine-color-dimmed)); font-size: var(--mantine-font-size-xs); }
-.global-search__work-meta > span { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; white-space: nowrap; }
-.global-search__work-meta > .global-search__work-author { display: block; flex: 1 1 auto; min-width: 32px; overflow: hidden; text-overflow: ellipsis; }
-.global-search__work-version { color: inherit; justify-content: flex-end; }
+.global-search__work-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--mantine-font-size-sm); line-height: 21px; font-weight: 650; }
+.global-search mark { background: light-dark(#fff0a3, #5b4a10); color: inherit; border-radius: 2px; }
+/* 日付と字数は縦に揃える。一致した所の長さで右の列が動かない。 */
+.global-search__work-meta { display: grid; grid-template-columns: minmax(0, 1fr) 7.4em 7em 2.4em; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; height: 20px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
+.global-search__work-meta > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; }
+.global-search__work-who > * { flex: 0 0 auto; }
+.global-search__work-author { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.global-search__work-who > .global-search__match { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
+.global-search__match b { margin-right: 6px; color: light-dark(var(--mantine-color-teal-8), var(--mantine-color-teal-4)); font-weight: 650; }
+.global-search__work-version { justify-content: flex-end; }
 .global-search__work-length > span { margin-left: auto; }
-.global-search__work-date > span { margin-left: 0; }
+.global-search .mantine-Spotlight-actionsList > *,
+.global-search .mantine-Spotlight-action { min-width: 0; max-width: 100%; }
+@media (max-width: 40em) {
+  .global-search__work-meta { grid-template-columns: minmax(0, 1fr) auto; }
+  .global-search__work-date, .global-search__work-version { display: none !important; }
+}
+.global-search__keys > span { display: inline-flex; align-items: center; gap: 4px; }
+.saved-search-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+
+/* 上の帯。左は今どこか、右はどこからでも使うもの。長い名前は左だけが縮む。 */
+.app-header__left { flex: 1 1 auto; min-width: 0; }
+.app-header__left > * { flex: 0 0 auto; }
+.app-header__left > .app-header__place { flex: 1 1 0; min-width: 0; }
+.app-header__trail:empty { display: none; }
+.app-header__trail:not(:empty) + .app-header__title { display: none; }
+.app-header__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.page-trail__parent { flex: 0 0 auto; }
+.page-trail > svg { flex: 0 0 auto; color: var(--mantine-color-dimmed); }
+.page-trail__current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-search {
+  display: inline-flex; align-items: center; gap: 8px; height: 32px; margin-right: 4px; padding-inline: 10px 6px;
+  border: 1px solid var(--mantine-color-default-border); border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default); color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); white-space: nowrap;
+}
+.app-search:hover { background: var(--mantine-color-default-hover); }
+@media (max-width: 61.99em) {
+  .app-search { width: 28px; height: 28px; margin: 0; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--mantine-color-gray-light-color); }
+  .app-search__label, .app-search__key { display: none; }
+}
 .mantine-Accordion-item { overflow: hidden; }
 .mantine-Accordion-control { border-radius: inherit; outline-offset: -2px; }
 .asset-preview-modal { height: min(820px, calc(100dvh - 48px)); }

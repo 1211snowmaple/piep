@@ -84,7 +84,7 @@ export const previewIpc = {
       case "get_search_index_status":
         return structuredClone(demoIndexStatus) as T;
       case "shelf_counts":
-        return { total: 1284, favorite: 84, watched: 7, reading: 12, revised: 3 } as T;
+        return { total: 1284, favorite: 84, watched: 7, reading: 12, finished: 18, revised: 3 } as T;
       case "shelf_restore_state":
         return { pending: null, last: null } as T;
       case "server_status":

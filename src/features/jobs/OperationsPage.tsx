@@ -336,7 +336,7 @@ export default function OperationsPage() {
   return (
     <div className="page page--contained operations-page">
       <PageHeader
-        title="操作履歴"
+        title="処理状況"
         description="保存、更新、EPUB、バックアップ、検索保守の進行状況とログを一か所で確認します。"
         actions={
           <DangerButton
@@ -398,7 +398,7 @@ export default function OperationsPage() {
       </SimpleGrid>
       <Group justify="space-between" mt="xl">
         <SegmentedControl
-          aria-label="操作履歴の絞り込み"
+          aria-label="処理状況の絞り込み"
           value={filter}
           onChange={(value) => transitionContent(() => setFilter(value as Filter), {
             content: () => document.querySelector<HTMLElement>(".operations-results"),

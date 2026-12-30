@@ -92,7 +92,7 @@ pub(super) fn work_items(
             ..Default::default()
         }),
         "reading" => Some(WorkFilter {
-            reading: Some(true),
+            reading: Some(crate::library::ReadingFilter::Reading),
             ..Default::default()
         }),
         _ => None,

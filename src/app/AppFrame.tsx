@@ -7,6 +7,7 @@ import {
   Group,
   Image,
   Indicator,
+  Kbd,
   Loader,
   Menu,
   Stack,
@@ -33,6 +34,7 @@ import { APP_VERSION } from "@/lib/version";
 import { PageAssistProvider, type PageAssistRegistration } from "@/app/PageAssistContext";
 import { AssistLauncher } from "@/features/assist/AssistLauncher";
 import { listenForScrollIntent } from "@/lib/scroll";
+import { PageTrailSlot } from "@/app/PageTrail";
 import { PageRefreshControl } from "@/app/PageRefreshControl";
 import { LibrarySpotlight } from "@/app/LibrarySpotlight";
 
@@ -223,6 +225,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const effectiveRailed = railed && wideEnoughToRail;
   const navbarWidth = effectiveRailed ? RAIL_WIDTH : NAVBAR_WIDTH;
   const mainRef = useRef<HTMLElement>(null);
+  const [trailSlot, setTrailSlot] = useState<HTMLElement | null>(null);
   const { setColorScheme } = useMantineColorScheme();
   const colorScheme = useComputedColorScheme("light");
   const { epubQueue } = useWorkspace();
@@ -246,7 +249,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     if (location.pathname.startsWith("/epub/templates")) return "テンプレートスタジオ";
     if (location.pathname.startsWith("/epub")) return "EPUB";
     if (location.pathname.startsWith("/updates")) return "新作・改稿";
-    if (location.pathname.startsWith("/operations")) return "操作履歴";
+    if (location.pathname.startsWith("/operations")) return "処理状況";
     if (location.pathname.startsWith("/settings")) return "設定";
     return "piep";
   }, [location.pathname]);
@@ -262,6 +265,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     ["mod+K", () => spotlight.open()],
     ["mod+P", () => spotlight.open()],
     ["mod+L", () => navigate("/library", { scroll: "top" })],
+    ["mod+comma", () => navigate("/settings")],
     ["mod+shift+S", () => navigate("/save/pixiv")],
   ]);
 
@@ -273,7 +277,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     { id: "epub", label: `EPUBキューを開く${epubQueue.length ? `（${epubQueue.length}件）` : ""}`, description: "書き出しを設定", group: "保存と書き出し", onClick: () => navigate("/epub"), leftSection: <Icons.epub size={IconSize.nav} /> },
     { id: "epub-templates", label: "テンプレートスタジオを開く", description: "EPUBの見た目と構成を編集", group: "保存と書き出し", onClick: () => navigate("/epub/templates"), leftSection: <Icons.epubTemplate size={IconSize.nav} /> },
     { id: "updates", label: "新作・改稿を開く", description: "新作と改稿を確認", group: "管理", onClick: () => navigate("/updates"), leftSection: <Icons.updates size={IconSize.nav} /> },
-    { id: "operations", label: "操作履歴を開く", description: "進行状況・再試行・ログ", group: "管理", onClick: () => navigate("/operations"), leftSection: <Icons.history size={IconSize.nav} /> },
+    { id: "operations", label: "処理状況を開く", description: "進行状況・再試行・ログ", group: "管理", onClick: () => navigate("/operations"), leftSection: <Icons.history size={IconSize.nav} /> },
     { id: "diagnostics", label: "ライブラリを診断", description: "保存状態・容量・検索の速さを調べる", group: "管理", onClick: () => navigate("/settings?section=diagnostics"), leftSection: <Icons.diagnostics size={IconSize.nav} /> },
     { id: "settings", label: "設定を開く", description: "接続・外観・ライブラリ", group: "管理", onClick: () => navigate("/settings"), leftSection: <Icons.settings size={IconSize.nav} /> },
 
@@ -294,7 +298,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       >
         <AppShell.Header className="app-header">
           <Group h="100%" px={{ base: "sm", md: "md" }} justify="space-between" wrap="nowrap">
-            <Group gap="sm" wrap="nowrap">
+            <Group gap="sm" wrap="nowrap" className="app-header__left">
               <ActionIcon
                 onClick={mobile.toggle}
                 hiddenFrom="md"
@@ -329,13 +333,21 @@ export function AppFrame({ children }: { children: ReactNode }) {
                 <PageRefreshControl />
                 </Group>
                 <Divider orientation="vertical" h={20} mx={6} visibleFrom="md" />
-                <Text size="sm" fw={680} visibleFrom="md">{pageTitle}</Text>
               </Group>
-              <Text size="sm" fw={650} hiddenFrom="md" className="line-clamp-1">{pageTitle}</Text>
+              <div className="app-header__place">
+                <div ref={setTrailSlot} className="app-header__trail" />
+                <Text size="sm" fw={680} className="app-header__title">{pageTitle}</Text>
+              </div>
             </Group>
             <Group gap={6} wrap="nowrap">
               <IndexingIndicator />
-              <Tooltip label="検索または移動（Ctrl K）"><ActionIcon variant="subtle" color="gray" aria-label="検索または移動" onClick={() => spotlight.open()}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>
+              <Tooltip label="検索または移動（Ctrl K）">
+                <UnstyledButton className="app-search" aria-label="検索または移動" onClick={() => spotlight.open()}>
+                  <Icons.search size={IconSize.nav} aria-hidden />
+                  <span className="app-search__label">検索・移動</span>
+                  <Kbd size="xs" className="app-search__key">Ctrl K</Kbd>
+                </UnstyledButton>
+              </Tooltip>
               {/* 毎日使うのは検索なので先頭に置く。ページごとの AI の道具は、同じ固定ヘッダーの隣に置き、
                   使えないときは消さずに灰色で出して、設定が要ることを伝える。 */}
               {/* 並びの他の押しボタンと同じ大きさ。ここだけ一回り大きかった。 */}
@@ -356,7 +368,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
                 </Menu.Target>
                 {/* ナビゲーションにないものだけを置く。 */}
                 <Menu.Dropdown>
-                  <Menu.Item leftSection={<Icons.settings size={IconSize.menu} />} onClick={() => navigate("/settings")}>設定</Menu.Item>
+                  <Menu.Item leftSection={<Icons.settings size={IconSize.menu} />} rightSection={<Kbd size="xs">Ctrl ,</Kbd>} onClick={() => navigate("/settings")}>設定</Menu.Item>
                   <Menu.Item leftSection={<Icons.help size={IconSize.menu} />} onClick={() => navigate("/settings?section=about")}>piepについて</Menu.Item>
                 </Menu.Dropdown>
               </Menu>
@@ -367,7 +379,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
           <Navigation railed={effectiveRailed} onNavigate={mobile.close} />
         </AppShell.Navbar>
         <AppShell.Main ref={mainRef} id="main-content" className="app-main" tabIndex={-1}>
-          {children}
+          <PageTrailSlot value={trailSlot}>{children}</PageTrailSlot>
         </AppShell.Main>
       </AppShell>
       <LibrarySpotlight actions={actions} />

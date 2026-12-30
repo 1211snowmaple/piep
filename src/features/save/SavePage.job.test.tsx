@@ -140,7 +140,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "選択したものは保存済みです" })).toBeDisabled());
   });
 
-  it("保存元のクエリとフラグメントを操作履歴に書かない", async () => {
+  it("保存元のクエリとフラグメントを処理状況に書かない", async () => {
     renderSavePage();
     await collectCandidates(`${SERIES}?tracking=example#private`);
     fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));

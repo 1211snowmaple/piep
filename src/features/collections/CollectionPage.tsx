@@ -2,9 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
   Alert,
-  Anchor,
   Badge,
-  Breadcrumbs,
   Button,
   Group,
   Menu,
@@ -18,7 +16,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { modals } from "@mantine/modals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
+import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { CollectionCover } from "@/components/CollectionCover";
@@ -27,6 +25,7 @@ import { errorMessage, formatDate, formatNumber } from "@/lib/format";
 import { ExpandableText } from "@/components/ExpandableText";
 import { GroupContinue } from "@/features/library/GroupContinue";
 import { SelectionBar } from "@/features/library/workSelection";
+import { PageTrail } from "@/app/PageTrail";
 import { Icons, IconSize } from "@/lib/icons";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { CollectionSplitAssist } from "@/features/assist/CollectionSplitAssist";
@@ -159,7 +158,6 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   const { engine: splitEngine } = useAssist("collection_split");
   const { engine: namingEngine } = useAssist("collection_naming");
   const navigate = useAppNavigate();
-  const returnTo = useReturnTo();
   const queryClient = useQueryClient();
   const [addOpened, addModal] = useDisclosure(false);
   const [coverOpened, coverModal] = useDisclosure(false);
@@ -455,7 +453,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
 
   return (
     <div className="page page--contained">
-      <Breadcrumbs mb="md"><Anchor component="button" type="button" size="sm" onClick={() => returnTo("/library?tab=collections")}>コレクション</Anchor><Text size="sm" c="dimmed">{collection.name}</Text></Breadcrumbs>
+      <PageTrail parent="コレクション" to="/library?tab=collections" current={collection.name} />
       <Stack gap="md">
         {previewOnly && (
           <Alert color="gray">

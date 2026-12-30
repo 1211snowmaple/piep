@@ -375,9 +375,8 @@ pub struct LibraryShelfCounts {
     pub total: i64,
     pub favorite: i64,
     pub watched: i64,
-    /// 渡した作品のうち、まだあるものの数。読書位置は端末ごとに持ち、指す作品
-    /// より長く残る。
     pub reading: i64,
+    pub finished: i64,
     /// 取り込んでいない改稿がある作品の数。
     pub revised: i64,
 }
