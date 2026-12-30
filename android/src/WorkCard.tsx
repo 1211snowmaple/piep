@@ -48,7 +48,7 @@ function CardSave({ work, state, onSaved, onProblem }: { work: PcWork; state: Sa
 }
 
 /** カードの余白を押したら読む。作者やタグなど中の操作はそれぞれの行き先を優先する。 */
-function isCardControl(target: EventTarget): boolean {
+export function isCardControl(target: EventTarget): boolean {
   return target instanceof Element && target.closest("button, a, input, select, summary") !== null;
 }
 

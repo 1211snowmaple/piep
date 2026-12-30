@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { SearchField } from "./SearchField";
@@ -6,7 +7,7 @@ import { WorkCard } from "./WorkCard";
 import { VirtualWorkList } from "./VirtualWorkList";
 import { ProviderMark } from "./ProviderMark";
 import { CollectionArtwork } from "./CollectionArtwork";
-import { GroupArtwork } from "./LibraryGroups";
+import { GroupArtwork, GroupCard } from "./LibraryGroups";
 import { savedEntityCoverUrl } from "./images";
 import { useAppNavigation, type OfflinePageState, type OfflineTab } from "./appHistory";
 import { SortMenu } from "./SortMenu";
@@ -254,10 +255,10 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
     <SelectionBar selection={selection} items={visibleWorks.map((item) => item.work)} onDeleteSaved={removeSelected} />
     {loading ? <section className="empty-card"><p>保存した作品を確認しています…</p></section> : <>
       {selected && <div className="group-context"><strong>{selected.name}</strong><span>端末に保存した {selected.works.length} 作品</span></div>}
-      {tab !== "works" && !selected && <div className="group-grid offline-group-grid">{matchingGroups.map((group) => <button className="group-card" key={group.id} onClick={() => { setGroupSearchInput(""); setGroupQuery(""); navigation.push({ page: { name: "offline", tab, groupId: group.id } }); }}>
-        {tab === "collections" ? <span className="offline-group-art">{group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} />}</span> : <SavedGroupArtwork group={group} kind={tab} />}
-        <span className="group-card-text"><strong>{group.name}</strong><small className="group-card-meta">{tab !== "collections" && <ProviderMark source={group.cover.work.source} compact />}<span>端末に保存した {group.works.length} 作品</span></small></span>
-      </button>)}</div>}
+      {tab !== "works" && !selected && <div className="group-grid offline-group-grid">{matchingGroups.map((group) => <GroupCard key={group.id} row={tab !== "collections"} name={group.name} onOpen={() => { setGroupSearchInput(""); setGroupQuery(""); navigation.push({ page: { name: "offline", tab, groupId: group.id } }); }}
+        provider={tab !== "collections" && <ProviderMark source={group.cover.work.source} compact />}
+        face={tab === "collections" ? group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <span className="offline-group-art"><WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} /></span> : <SavedGroupArtwork group={group} kind={tab} />}
+        facts={<><b>{formatNumber(group.works.length)}作品</b><span>{formatNumber(group.works.reduce((sum, item) => sum + item.work.textLength, 0))}字</span></>} />)}</div>}
       {(tab === "works" || selected) && visibleWorks.length > 0 && <VirtualWorkList listKey={`offline:${tab}:${selectedGroup ?? ""}:${query}:${rememberedSort}:${currentPage}`} items={pagedWorks} itemKey={(item) => item.work.id} renderItem={(item) => <div className="offline-row">
         <WorkCard work={item.work} select={selectionOf(selection, item.work)} offline offlineAuthorCover={item.hasAuthorCover} snapshotGeneration={item.savedAtMs} onRead={() => onOpenWork(item)} onDetail={() => onOpenDetail(item)} prefix={`${item.pageCount} ページ`} textHit={textHitFor(item, textHits, onOpenWork)} />
       </div>} />}

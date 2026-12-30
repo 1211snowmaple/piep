@@ -1996,6 +1996,22 @@ async fn people_series_and_collections_come_from_the_shelf() {
     let series: piep_mobile_api::MobileEntityPage = server.read("/series", "fixture").await;
     assert_eq!(series.items[0].source_key, "s1");
     assert_eq!(series.items[0].count, 2);
+    assert!(series.items[0].author_name.is_some());
+    assert!(series.items[0].latest_saved_at > 0);
+    assert!(series.items[0].text_length > 0);
+
+    // 絞ると、総数もページの続きも絞った後のもの。
+    let fanbox: piep_mobile_api::MobileEntityPage = server
+        .read("/people?filter=fanbox&limit=1", "fixture")
+        .await;
+    assert_eq!((fanbox.total, fanbox.next_offset), (0, None));
+    let pixiv: piep_mobile_api::MobileEntityPage =
+        server.read("/people?filter=pixiv&limit=1", "fixture").await;
+    assert_eq!((pixiv.total, pixiv.next_offset), (2, Some(1)));
+    // 監視は一覧の控えより新しいので、付けた後にもう一度聞いても出る。
+    let none: piep_mobile_api::MobileEntityPage =
+        server.read("/people?filter=watching", "fixture").await;
+    assert_eq!(none.total, 0);
 
     // 作者の画面。外へ開けないリンクは渡さない。
     let p1: piep_mobile_api::MobileEntityDetail = server
@@ -2161,6 +2177,7 @@ async fn people_series_and_collections_come_from_the_shelf() {
         ("/people?sort=bogus".to_string(), StatusCode::BAD_REQUEST),
         ("/people?order=up".to_string(), StatusCode::BAD_REQUEST),
         ("/people?extra=1".to_string(), StatusCode::BAD_REQUEST),
+        ("/people?filter=other".to_string(), StatusCode::BAD_REQUEST),
         (
             format!("/people?text={}", "x".repeat(201)),
             StatusCode::BAD_REQUEST,
@@ -3001,6 +3018,11 @@ async fn a_phone_changes_watching_and_collections_and_the_changes_are_kept_for_t
     .await;
     assert_eq!(answer, (200, json!({"watching": true})));
     assert!(watching().await);
+    // 一覧の控えが残っていても、付けたばかりの監視で絞れる。
+    let listed: piep_mobile_api::MobileEntityPage =
+        server.read("/people?filter=watching", "fixture").await;
+    assert_eq!(listed.total, 1);
+    assert!(listed.items[0].watching);
     let answer = put(
         reqwest::Method::PUT,
         "/watching".into(),

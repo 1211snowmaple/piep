@@ -9,9 +9,10 @@ use piep_library_protocol::{
 };
 use piep_mobile_api::{
     MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail,
-    MobileEntityPage, MobileEntitySeriesPage, MobileFavorite, MobileFavoriteUpdate,
-    MobileNextReads, MobileReadingOrder, MobileRevision, MobileSearchSuggestions, MobileWork,
-    MobileWorkDetail, MobileWorkPage, MutationConflict, ReaderError, ReaderErrorCode as ErrorCode,
+    MobileEntityFilter, MobileEntityPage, MobileEntitySeriesPage, MobileFavorite,
+    MobileFavoriteUpdate, MobileNextReads, MobileReadingOrder, MobileRevision,
+    MobileSearchSuggestions, MobileWork, MobileWorkDetail, MobileWorkPage, MutationConflict,
+    ReaderError, ReaderErrorCode as ErrorCode,
 };
 use piep_storage::Fingerprint;
 use reqwest::{Response, StatusCode, header::HeaderMap};
@@ -623,6 +624,15 @@ pub async fn pc_suggest(
     .await
 }
 
+/// 作者・シリーズの一覧の並びと絞り込み。
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EntityListView {
+    sort: Option<String>,
+    order: Option<String>,
+    filter: Option<MobileEntityFilter>,
+}
+
 /// 作者・シリーズの一覧（ライブラリの「作者」「シリーズ」）を棚から引く。
 #[tauri::command]
 pub async fn pc_entities(
@@ -631,9 +641,13 @@ pub async fn pc_entities(
     kind: String,
     text: String,
     offset: i64,
-    sort: Option<String>,
-    order: Option<String>,
+    view: EntityListView,
 ) -> Result<MobileEntityPage, ClientError> {
+    let EntityListView {
+        sort,
+        order,
+        filter,
+    } = view;
     let kind = kind_path(&kind)?;
     if text.chars().count() > 200
         || !(0..=1_000_000).contains(&offset)
@@ -652,6 +666,18 @@ pub async fn pc_entities(
     }
     if let Some(order) = order.as_deref() {
         pairs.push(("order", order));
+    }
+    if let Some(filter) = filter {
+        pairs.push((
+            "filter",
+            match filter {
+                MobileEntityFilter::Watching => "watching",
+                MobileEntityFilter::Pixiv => "pixiv",
+                MobileEntityFilter::Fanbox => "fanbox",
+                MobileEntityFilter::Ongoing => "ongoing",
+                MobileEntityFilter::Concluded => "concluded",
+            },
+        ));
     }
     let endpoint = format!(
         "/api/libraries/{}/{kind}?{}",

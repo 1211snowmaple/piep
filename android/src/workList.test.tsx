@@ -34,7 +34,7 @@ const work: PcWork = {
 };
 const entity: PcEntity = {
   source: "pixiv", sourceKey: "1", displayName: "最初の作者", count: 1, description: null,
-  sampleTitle: null, hasCover: false, isConcluded: null, watching: false,
+  sampleTitle: null, hasCover: false, isConcluded: null, watching: false, authorName: null, textLength: 0, latestSavedAt: 0, unsavedCount: 0,
 };
 const clients: QueryClient[] = [];
 

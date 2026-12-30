@@ -14,7 +14,9 @@
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use syn::{Attribute, Expr, Fields, GenericArgument, Item, ItemStruct, Lit, PathArguments, Type};
+use syn::{
+    Attribute, Expr, Fields, GenericArgument, Item, ItemEnum, ItemStruct, Lit, PathArguments, Type,
+};
 
 const SOURCE: &str = "crates/piep-mobile-api/src/lib.rs";
 const SEARCH: &str = "crates/piep-mobile-api/src/search.rs";
@@ -73,6 +75,38 @@ fn generate(source: &str) -> Result<String> {
         out.push('\n');
         out.push_str(&render_struct(item, &known)?);
     }
+    for item in &file.items {
+        if let Item::Enum(item) = item {
+            out.push('\n');
+            out.push_str(&render_enum(item)?);
+        }
+    }
+    Ok(out)
+}
+
+/// 中身の無い選択肢だけの列挙。文字列の合併型にする。
+fn render_enum(item: &ItemEnum) -> Result<String> {
+    let name = item.ident.to_string();
+    ensure!(
+        serde_args(&item.attrs) == ["rename_all=\"camelCase\""],
+        "{name}: rename_all = \"camelCase\" だけの列挙が要る"
+    );
+    let mut choices = Vec::new();
+    for variant in &item.variants {
+        ensure!(
+            matches!(variant.fields, Fields::Unit) && serde_args(&variant.attrs).is_empty(),
+            "{name}::{}: 中身や serde の指定のある選択肢には対応していない",
+            variant.ident
+        );
+        let mut text = variant.ident.to_string();
+        text[..1].make_ascii_lowercase();
+        choices.push(format!("{text:?}"));
+    }
+    let mut out = String::new();
+    for line in doc_lines(&item.attrs) {
+        out.push_str(&format!("/** {line} */\n"));
+    }
+    out.push_str(&format!("export type {name} = {};\n", choices.join(" | ")));
     Ok(out)
 }
 
@@ -342,12 +376,25 @@ mod tests {
     }
 
     #[test]
+    fn renders_a_plain_enum_as_a_union_of_strings() {
+        let ts = generate(
+            "/// 絞る条件。
+#[serde(rename_all = \"camelCase\")] pub enum Filter { Watching, InProgress }",
+        )
+        .unwrap();
+        assert!(ts
+            .ends_with("/** 絞る条件。 */\nexport type Filter = \"watching\" | \"inProgress\";\n"));
+    }
+
+    #[test]
     fn stops_on_anything_it_does_not_understand() {
         let unknown_type = "#[serde(rename_all = \"camelCase\")] pub struct A { pub at: PathBuf }";
         assert!(generate(unknown_type).is_err());
         let unknown_attr =
             "#[serde(rename_all = \"camelCase\")] pub struct A { #[serde(rename = \"x\")] pub a: String }";
         assert!(generate(unknown_attr).is_err());
+        let carrying = "#[serde(rename_all = \"camelCase\")] pub enum A { One(i64) }";
+        assert!(generate(carrying).is_err());
         let no_rename = "pub struct A { pub source_id: String }";
         assert!(generate(no_rename).is_err());
     }
