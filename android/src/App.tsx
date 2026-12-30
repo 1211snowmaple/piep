@@ -38,6 +38,7 @@ import { forgetFavoriteChanges } from "./favorites";
 import { forgetWatchChanges } from "./watching";
 import { clearNotice, useEditNotice } from "./editNotice";
 import { useEpubFinished } from "./epubs";
+import { stopBulkSave, useBulkSave } from "./bulkSave";
 import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
@@ -656,6 +657,7 @@ function App() {
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
   const failedSaves = useSaveRequests(false).data?.items.filter((item) => saveState(item).tone === "failed").length ?? 0;
   const editNotice = useEditNotice();
+  const bulkSave = useBulkSave();
   useEpubFinished();
 
   const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
@@ -700,7 +702,7 @@ function App() {
           {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => showSection("settings")} />}
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
-          {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
+          {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} onRemoved={savedWorkChanged} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "updates" && <UpdateCheckPage onShowWorks={showNewest} />}
           {currentPage.name === "saves" && <SavePage page={currentPage} status={pcConnection} onSharedDone={() => replace({ page: { name: "saves", shared: null } })} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onOpenList={showBrowser} onOpenPage={showBrowser} onShowJobs={showJobs} onShowUpdates={showUpdates} onShowLibrary={showNewest} onShowSettings={() => showSection("settings")} />}
           {currentPage.name === "jobs" && <JobsPage onOpenDetail={openOnlineDetail} onOpenPage={showBrowser} />}
@@ -725,6 +727,7 @@ function App() {
     </div>
     {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}
     {activeReader && <div className="reader-overlay" ref={readerOverlayRef}>{activeReader}</div>}
+    {bulkSave && !readerOpen && !detailOpen && <div className="app-toast app-toast--progress" role="group" aria-label="端末への保存"><span>{bulkSave.stopping ? "保存を中止しています" : "端末に保存中"} {bulkSave.done.toLocaleString("ja-JP")} / {bulkSave.total.toLocaleString("ja-JP")}作品</span><progress max={bulkSave.total} value={bulkSave.done} aria-label="端末への保存の進み具合" /><button type="button" disabled={bulkSave.stopping} onClick={stopBulkSave}>中止</button></div>}
     {exitHint && <div className="app-toast" role="status">もう一度押すと閉じます</div>}
     {editNotice && !exitHint && <div className="app-toast" role={editNotice.problem ? "alert" : "status"}>{editNotice.text}{editNotice.action && <button type="button" onClick={() => { const { run } = editNotice.action!; clearNotice(); run(); }}>{editNotice.action.label}</button>}</div>}
     </NavigationProvider>

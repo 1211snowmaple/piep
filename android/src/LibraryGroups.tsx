@@ -10,7 +10,8 @@ import { CollectionArtwork } from "./CollectionArtwork";
 import { VirtualWorkList } from "./VirtualWorkList";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, SmoothImage } from "./images";
 import { splitEntitySort, type EntitySort } from "./librarySort";
-import { refreshShortList, useAutoLoad, useSavedStates, useStatusRecovery } from "./workList";
+import { refreshShortList, useAutoLoad, useSavedIds, useSavedStates, useStatusRecovery } from "./workList";
+import { deleteSavedWorks, SelectButton, selectionOf, SelectionBar, useWorkSelection } from "./workSelection";
 
 export function GroupArtwork({ kind, src, initial, source }: { kind: "people" | "series" | "collections"; src: string | null; initial?: string; source?: string }) {
   const [failed, setFailed] = useState(() => imageRecentlyFailed(src));
@@ -91,13 +92,18 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
   const members = selected?.members.filter((member) => !needle || `${member.title} ${member.authorName} ${member.work?.seriesTitle ?? ""} ${member.work?.tags.join(" ") ?? ""}`.toLocaleLowerCase().includes(needle)) ?? [];
   const savedState = useSavedStates(savedRevision);
   const [exporting, setExporting] = useState(false);
+  const selection = useWorkSelection();
+  const savedIds = useSavedIds(savedRevision);
+  const works = members.flatMap((member) => member.work ? [member.work] : []);
   return <section className="group-browser">
     {detail.error ? <div className="inline-alert" role="alert">{pcErrorMessage(detail.error)}</div> : null}
     {detail.isPending ? <GroupSkeleton /> : selected && <>
       <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{selected.memberCount} 作品</span>{selected.availableCount > 0 && <button type="button" className="quiet-button group-export" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}</div>
       {exporting && <EpubSheet target={{ kind: "collection", targetId: selected.id, title: selected.name }} onClose={() => setExporting(false)} />}
       {selected.description && <p className="group-description">{selected.description}</p>}
-      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} onRead={() => onOpenWork(member.work!)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1} 番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName} · サーバーに作品データがありません</span></div>} />
+      {works.length > 0 && <div className="results-bar"><span>{selected.collectionKind === "ordered" ? "読む順" : ""}</span><SelectButton selection={selection} /></div>}
+      <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} />
+      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={() => onOpenWork(member.work!)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1} 番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName} · サーバーに作品データがありません</span></div>} />
         : <section className="empty-card"><h2>作品が見つかりません</h2><p>このコレクション内の検索語を変えてください。</p></section>}
     </>}
   </section>;

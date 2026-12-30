@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { cachedShelf, isLocalReadingLoaded, loadLocalReading, loadShelf, localReadingKey, readingScope, shelfChangedEvent, type RecentWork, type WorkIdentity } from "./localReading";
-import { readingSyncChangedEvent } from "./readingSync";
+import { cachedShelf, clearLocalReading, flushLocalReading, isLocalReadingLoaded, loadLocalReading, loadShelf, localReadingKey, readingScope, shelfChangedEvent, type RecentWork, type WorkIdentity } from "./localReading";
+import type { PcWork } from "./pcApi";
+import { currentView, readingSyncChangedEvent, recordReading, sendReading } from "./readingSync";
 import { connectedShelf } from "./shelf";
 
 export type { RecentWork } from "./localReading";
+
+/**
+ * 読みかけから外す。端末の位置を頭へ戻し、同期していればほかの端末でも外れる
+ * （棚は、頭の位置で読み終えていない記録を、読みかけを消したこととして受け取る）。
+ */
+export async function forgetReading(works: PcWork[]): Promise<void> {
+  for (const work of works) {
+    await recordReading({ scope: work.readingScope, work: work.id, view: currentView(work), page: 0, position: 0, finished: false });
+    clearLocalReading(work);
+  }
+  await flushLocalReading();
+  void sendReading();
+}
 
 /** 読み終えたものは棚から外す。新しく読んだ順。記録は端末の SQLite から読む。 */
 export function useReadingShelf(finished = false): RecentWork[] {

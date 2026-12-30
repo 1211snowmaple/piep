@@ -13,7 +13,7 @@ const MAX_COLLECTION_TITLE = 200;
  * 作品をコレクションに入れる・外す。一作品なら、いま入っているものに印が付き、押すと付け外しできる。
  * まとめて選んだ作品は、入っているかがまちまちなので足すだけにする。
  */
-export function CollectSheet({ works, onClose }: { works: PcWork[]; onClose: () => void }) {
+export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onClose: () => void; /** まとめて選んだ作品を入れ終えた。 */ onAdded?: () => void }) {
   const queryClient = useQueryClient();
   const nameId = useId();
   const [query, setQuery] = useState("");
@@ -48,12 +48,12 @@ export function CollectSheet({ works, onClose }: { works: PcWork[]; onClose: () 
   const toggle = async (collection: PcCollection) => {
     const on = member.has(collection.id);
     const changed = await change(collection.id, (shelf) => changeCollection(shelf, collection.id, on ? [] : ids, on ? ids : []), on ? `「${collection.name}」から外しました` : `${noun}「${collection.name}」に追加しました`);
-    if (changed && !single) onClose();
+    if (changed && (onAdded || !single)) { onClose(); onAdded?.(); }
   };
   const create = async () => {
     const name = title?.trim();
     if (!name) return;
-    if (await change("new", (shelf) => createCollection(shelf, name, ids), `「${name}」を作って追加しました`)) { setTitle(null); if (!single) onClose(); }
+    if (await change("new", (shelf) => createCollection(shelf, name, ids), `「${name}」を作って追加しました`)) { setTitle(null); if (onAdded || !single) { onClose(); onAdded?.(); } }
   };
 
   return <Sheet title="コレクションに追加" className="collect-sheet" onClose={onClose} footer={title === null

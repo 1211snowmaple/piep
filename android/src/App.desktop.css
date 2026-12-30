@@ -288,11 +288,13 @@ button.work-tag-overflow:active { background: var(--piep-tag-bg); }
 }
 
 @media (min-width: 901px) and (orientation: portrait) {
+  :root { --phone-sidebar: 220px; }
   .sidebar { width: 220px; flex-basis: 220px; padding-right: 13px; padding-left: 13px; }
   .sidebar-group-label { padding-right: 8px; padding-left: 8px; }
 }
 
 @media (min-width: 600px) and (max-width: 720px) and (orientation: landscape) {
+  :root { --phone-sidebar: 180px; }
   .sidebar { width: 180px; flex-basis: 180px; padding-right: 9px; padding-left: 9px; }
   .sidebar-group-label { padding-right: 6px; padding-left: 6px; }
 }

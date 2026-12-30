@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { pcErrorMessage, type PcWork } from "./pcApi";
-import { connectedShelf, setShelfFavorite } from "./shelf";
+import { connectedShelf, setShelfFavorite, type ShelfScope } from "./shelf";
 import { useAppNavigation } from "./appHistory";
 import { clearNotice, showNotice } from "./editNotice";
 import { readRevision, nextReadRevision } from "./readFreshness";
@@ -38,6 +38,10 @@ export function forgetFavoriteChanges(): void {
   emit();
 }
 
+/** 付け外しで中身が変わる一覧。 */
+const QUERIES = ["shelf-count", "metadata", "works", "works-page", "collection"];
+const refresh = (queryClient: QueryClient) => { for (const name of QUERIES) void queryClient.invalidateQueries({ queryKey: [name] }); };
+
 const keyOf = (work: Pick<PcWork, "source" | "sourceId">) => `${work.source}:${work.sourceId}`;
 
 /**
@@ -62,11 +66,7 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
     emit();
   }, [entry, key, refreshed, remoteRevision, remoteGeneration, work.favorite]);
 
-  const refreshQueries = useCallback(() => {
-    for (const name of ["shelf-count", "metadata", "works", "works-page", "collection"]) {
-      void queryClient.invalidateQueries({ queryKey: [name] });
-    }
-  }, [queryClient]);
+  const refreshQueries = useCallback(() => refresh(queryClient), [queryClient]);
 
   const shelf = navigation.canWriteFavorites ? connectedShelf() : null;
   const generation = (refreshed ? undefined : entry?.generation) ?? remoteGeneration ?? "0";
@@ -98,4 +98,25 @@ export function useFavorite(work: PcWork): { favorite: boolean; busy: boolean; o
   }, [favorite, generation, key, refreshQueries, shelf, work.id]);
 
   return { favorite, busy, onToggle: shelf ? toggle : undefined };
+}
+
+/** 選んだ作品をまとめて付け外しする。もうその状態の作品には送らない。終わったら知らせる文を返す。 */
+export async function favoriteWorks(shelf: ShelfScope, works: PcWork[], next: boolean, queryClient: QueryClient): Promise<string | null> {
+  let changed = 0;
+  let problem: string | null = null;
+  for (const work of works) {
+    const key = keyOf(work);
+    const entry = entries.get(key);
+    const newer = entry && readRevision(work) <= entry.revision;
+    if (entry?.busy || (newer ? entry.favorite : work.favorite) === next) continue;
+    try {
+      const stored = await setShelfFavorite(shelf, work.id, (newer ? entry.generation : undefined) ?? work.favoriteGeneration ?? "0", next);
+      entries.set(key, { favorite: stored.favorite, busy: false, revision: nextReadRevision(), generation: stored.generation });
+      if (stored.favorite === next) changed += 1;
+    } catch (error) { problem = pcErrorMessage(error); break; }
+  }
+  emit();
+  refresh(queryClient);
+  if (problem) { showNotice(problem); return null; }
+  return changed ? `${changed.toLocaleString("ja-JP")}作品を${next ? "お気に入りに追加しました" : "お気に入りから外しました"}` : `すべて${next ? "お気に入りに入っています" : "お気に入りに入っていません"}`;
 }

@@ -1009,46 +1009,7 @@ textarea { scrollbar-gutter: stable; }
   padding-block: 1px;
 }
 .work-card__provider .mantine-Text-root { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-/* 選ぶ印は、カードの中央に大きく。
-   隅の小さな丸は「押せる場所」として狙う必要があり、選んだかどうかも
-   遠目に分からなかった。カード全体が選ぶ面になり、薄い膜がかかること
-   自体が「いまは選ぶモードだ」を伝える。 */
-.card-select {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: var(--mantine-radius-lg);
-  background: light-dark(rgb(255 255 255 / 52%), rgb(10 14 20 / 48%));
-  transition: background-color 120ms ease;
-}
-.card-select__ring {
-  display: grid;
-  width: 54px;
-  height: 54px;
-  place-items: center;
-  border: 2px solid light-dark(#c3ccd8, #46505d);
-  border-radius: 50%;
-  color: transparent;
-  background: light-dark(rgb(255 255 255 / 94%), rgb(24 31 41 / 94%));
-  box-shadow: 0 6px 18px rgb(20 31 43 / 18%);
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-.entity-card:hover .card-select__ring,
-.work-card:hover .card-select__ring { border-color: var(--mantine-color-piep-5); color: light-dark(#b6c1cd, #55606d); }
-.card-select[data-checked] { background: color-mix(in srgb, var(--mantine-color-piep-6) 16%, transparent); }
-.card-select[data-checked] .card-select__ring {
-  border-color: var(--mantine-color-piep-6);
-  color: #fff;
-  background: var(--mantine-color-piep-6);
-}
-.entity-card[data-selection-mode],
-.work-card[data-selection-mode] { cursor: pointer; }
-@media (prefers-reduced-motion: reduce) {
-  .card-select,
-  .card-select__ring { transition: none; }
-}
+.card-select { --wc-select-radius: var(--mantine-radius-lg); }
 
 .work-row__select {
   z-index: 3;

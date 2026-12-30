@@ -511,7 +511,7 @@ async fn list_response(
     if response.status() == StatusCode::NOT_FOUND {
         return Err(ClientError {
             code: "save_requests_unavailable",
-            message: "接続先のサーバーは、保存の依頼を受け付けていません",
+            message: "接続先のサーバーでは、携帯からの保存を使えません。サーバーを更新してください",
         });
     }
     let bytes = bounded_response_bytes(check_scope(response, library)?, MAX_LIST_BYTES).await?;

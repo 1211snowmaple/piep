@@ -12,10 +12,12 @@ import { EpubSheet } from "./EpubSheet";
 import { WorkImages } from "./WorkImages";
 import { WorkRevisions } from "./WorkRevisions";
 import { WorkFacts, workFacts } from "./WorkFacts";
+import { forgetReading } from "./recentReading";
 import { defaultPcSearch, deleteOfflineWork, getPcMetadata, getPcWorkCollections, listOfflineWorks, pcErrorMessage, sameSavedVersion, sameWork, saveOfflineWork, type OfflineWork, type PcCollection, type PcWork } from "./pcApi";
 import { connectedShelfKey } from "./shelf";
 import { homePage, useAppNavigation } from "./appHistory";
-import { hasLocalPosition } from "./localReading";
+import { hasLocalPosition, isShelvedReading } from "./localReading";
+import { showNotice } from "./editNotice";
 import { neighborWorks, useReadingOrder } from "./readingOrder";
 import { plainText } from "./workText";
 
@@ -101,7 +103,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
 
   const readLabel = resume ? "続きから読む" : selected.offline ? "端末の保存で読む" : "読む";
 
-  const menu = (saved || online) && <div className="detail-menu-root"><button className="detail-icon" type="button" aria-label="その他の操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icons.more aria-hidden="true" /></button>{menuOpen && <div className="detail-menu">{online && <button type="button" onClick={() => { setMenuOpen(false); setExporting(true); }}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}{saved && <button type="button" disabled={removing} onClick={() => void remove()}><Icons.delete aria-hidden="true" />{removing ? "削除中…" : "端末から削除"}</button>}</div>}</div>;
+  const menu = (saved || online || isShelvedReading(work)) && <div className="detail-menu-root"><button className="detail-icon" type="button" aria-label="その他の操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icons.more aria-hidden="true" /></button>{menuOpen && <div className="detail-menu">{online && <button type="button" onClick={() => { setMenuOpen(false); setExporting(true); }}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}{isShelvedReading(work) && <button type="button" onClick={() => { setMenuOpen(false); void forgetReading([work]).then(() => showNotice("読みかけから外しました", false)); }}><Icons.hide aria-hidden="true" />読みかけから外す</button>}{saved && <button type="button" data-tone="danger" disabled={removing} onClick={() => void remove()}><Icons.delete aria-hidden="true" />{removing ? "削除中…" : "端末から削除"}</button>}</div>}</div>;
 
   return <div className="detail" role="dialog" aria-modal="true" aria-label={`${work.title}の詳細`}>
     <main className="detail-scroll">

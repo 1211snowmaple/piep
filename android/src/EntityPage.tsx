@@ -13,7 +13,8 @@ import { defaultPcSearch, getPcEntityDetail, listPcEntitySeries, pcErrorMessage,
 import { connectedShelfKey } from "./shelf";
 import { activeFilterCount, FilterSheet } from "./FilterSheet";
 import { entitySeriesKey, entitySortGroups, entitySortLabel, entityWorkSortGroups, entityWorkSortLabel, loadEntitySort, loadEntityWorkSort, saveEntitySort, saveEntityWorkSort, splitEntitySort, type EntitySort, type EntityWorkSort } from "./librarySort";
-import { refreshShortList, useAutoLoad, useStatusRecovery, useWorkList, WorkResults } from "./workList";
+import { refreshShortList, useAutoLoad, useSavedIds, useStatusRecovery, useWorkList, WorkResults } from "./workList";
+import { deleteSavedWorks, SelectButton, SelectionBar, useWorkSelection } from "./workSelection";
 import { plainText } from "./workText";
 
 const tagsShownFirst = 10;
@@ -168,6 +169,12 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
     showListStart();
   };
 
+  const selection = useWorkSelection();
+  const savedIds = useSavedIds(savedRevision);
+  const leaveSelection = selection.leave;
+  const selectable = page.tab === "works" && reachable;
+  useEffect(() => { if (!selectable) leaveSelection(); }, [selectable, leaveSelection]);
+
   const tabs: { id: EntityTab; label: string; count?: number }[] = [
     { id: "works", label: "作品", count: detail?.workCount },
     ...(isPerson && seriesCount > 0 ? [{ id: "series" as const, label: "シリーズ", count: seriesCount }] : []),
@@ -196,8 +203,9 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
         </LiveSearch>
         <TagFilter detail={detail} selected={page.tags} onToggle={(tag) => update({ tags: page.tags.includes(tag) ? page.tags.filter((item) => item !== tag) : [...page.tags, tag], listPage: 1 })} />
         {filterOpen && <FilterSheet scope={page.kind} criteria={{ ...filters, text: page.query, sort: "remembered" }} onClose={() => setFilterOpen(false)} onApply={(next) => { setFilterOpen(false); update({ filters: { ...next, text: "", tag: [], tagMode: "and", sort: "remembered" }, listPage: 1 }); }} />}
-        {(page.query || page.tags.length > 0 || filterCount > 0) && <div className="entity-filter-summary"><span>{list.total != null ? `約 ${list.total.toLocaleString("ja-JP")} 件` : list.loading ? "" : `${list.items.length} 件`}</span><button type="button" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>すべて解除</button></div>}
-        <WorkResults omit={isPerson ? "author" : "series"} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => navigation.push({ page: { ...page, listPage: next } })} emptyTitle="作品が見つかりません" emptyHint={page.query || page.tags.length || filterCount ? "検索語やタグ、絞り込みを変えて試してください。" : "この一覧に表示できる作品はありません。"} />
+        <div className="results-bar"><span>{list.total != null ? `約 ${list.total.toLocaleString("ja-JP")} 件・` : ""}{workLabel}</span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+        <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
+        <WorkResults selection={selection} omit={isPerson ? "author" : "series"} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => navigation.push({ page: { ...page, listPage: next } })} emptyTitle="作品が見つかりません" emptyHint={page.query || page.tags.length || filterCount ? "検索語やタグ、絞り込みを変えて試してください。" : "この一覧に表示できる作品はありません。"} />
       </section>}
 
       {page.tab === "series" && isPerson && <section className="entity-section" data-stale={series.isPlaceholderData || undefined}>

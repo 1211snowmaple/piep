@@ -123,14 +123,14 @@ function Steps({ title, steps, note, onClose, footer }: { title: string; steps: 
 export function ReconnectSheet({ source, onClose, onRetry }: { source: string; onClose: () => void; onRetry?: () => void }) {
   const name = providerLabel(source);
   return <Steps title={`${name}に接続し直すには`} onClose={onClose}
-    steps={["デスクトップ版で「設定」の「接続」を開く", `${name}にログインし直す`, "「設定」の「サーバー」で、接続をサーバーへ送る"]}
+    steps={["デスクトップ版で「設定」の「アカウント」を開く", `${name}にログインし直す`, "「設定」の「サーバー」で、「自動保存」の接続を渡し直す"]}
     note="接続し直したら、失敗した作品を再試行できます。"
     footer={onRetry && <><button type="button" className="secondary-button" onClick={onClose}>閉じる</button><button type="button" className="primary-button" onClick={() => { onRetry(); onClose(); }}>再試行</button></>} />;
 }
 
 export function PermissionSheet({ status, onCheck, onClose }: { status: PcConnectionStatus | null; onCheck: () => void; onClose: () => void }) {
   return <Steps title="この端末からの保存を許可するには" onClose={onClose}
-    steps={["デスクトップ版で「設定」の「サーバー」を開く", status?.deviceName ? `登録した携帯の一覧で「${status.deviceName}」を探す` : "登録した携帯の一覧で、この端末を探す", "「保存」にチェックを付ける"]}
+    steps={["デスクトップ版で「設定」の「サーバー」を開く", status?.deviceName ? `「携帯」の欄で「${status.deviceName}」を探す` : "「携帯」の欄で、この端末を探す", "「保存」にチェックを付ける"]}
     note="許可すると、この画面からすぐに保存できます。"
     footer={<button type="button" className="primary-button steps-check" onClick={() => { onCheck(); onClose(); }}>許可を確認する</button>} />;
 }

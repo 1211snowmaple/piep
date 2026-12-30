@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WorkCard, WorkCardSkeleton, type SavedState } from "./WorkCard";
 import { VirtualWorkList } from "./VirtualWorkList";
+import { selectionOf, type WorkSelection } from "./workSelection";
+import { showNotice } from "./editNotice";
 import { connectedShelfKey } from "./shelf";
 import { sameSavedVersion, sameWork, listOfflineWorks, pcErrorMessage, searchPcWorks, type PcSearchPage, type PcWork, type PcWorkScope, type PcWorkSearch } from "./pcApi";
 
@@ -38,6 +40,8 @@ type WorkList = {
   fetchingMore: boolean;
   hasMore: boolean;
   fetchMore: () => void;
+  /** 並びの頭から `limit` 件。足りない分は読み足す。 */
+  first: (limit: number) => Promise<PcWork[]>;
   numbered: boolean;
   page: number;
   pageCount: number;
@@ -81,6 +85,17 @@ export function useWorkList({ search, scope, pagingMode, page, enabled }: { sear
     fetchingMore: infinite.isFetchingNextPage,
     hasMore: !numbered && infinite.hasNextPage && !infinite.isPlaceholderData,
     fetchMore: () => { void infinite.fetchNextPage(); },
+    first: async (limit) => {
+      let pages = infinite.data?.pages ?? [];
+      let more = infinite.hasNextPage;
+      while (more && pages.reduce((sum, entry) => sum + entry.items.length, 0) < limit) {
+        const next = await infinite.fetchNextPage();
+        if (next.error) { showNotice(pcErrorMessage(next.error)); break; }
+        pages = next.data?.pages ?? pages;
+        more = next.hasNextPage;
+      }
+      return pages.flatMap((entry) => entry.items).slice(0, limit);
+    },
     numbered,
     page,
     pageCount: Math.min(maxDirectPage, estimated),
@@ -129,6 +144,12 @@ function useSavedWorks(savedRevision: number) {
   return useQuery({ queryKey: ["offline-works", savedRevision], queryFn: listOfflineWorks, placeholderData: keepPreviousData, staleTime: Infinity }).data ?? [];
 }
 
+/** 端末に保存してある作品。 */
+export function useSavedIds(savedRevision: number): ReadonlySet<string> {
+  const saved = useSavedWorks(savedRevision);
+  return useMemo(() => new Set(saved.map((item) => item.work.id)), [saved]);
+}
+
 /** 一覧の作品それぞれの保存状態。一覧の一件に版と編集の UUID まで載っているので、問い合わせずに比べる。 */
 export function useSavedStates(savedRevision: number) {
   const savedWorks = useSavedWorks(savedRevision);
@@ -141,7 +162,7 @@ export function useSavedStates(savedRevision: number) {
 }
 
 /** 作品の一覧。読み込み中も枠の形を保ち、前の結果を消さない。 */
-export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpenDetail, onSaved, onPage, emptyTitle, emptyHint, omit }: {
+export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpenDetail, onSaved, onPage, emptyTitle, emptyHint, omit, selection }: {
   list: WorkList;
   savedRevision: number;
   reachable: boolean;
@@ -152,6 +173,7 @@ export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpen
   emptyTitle: string;
   emptyHint: string;
   omit?: "author" | "series";
+  selection?: WorkSelection;
 }) {
   const savedState = useSavedStates(savedRevision);
   const loadMore = useAutoLoad(list.hasMore && !list.fetchingMore && !list.stale && !list.error, list.items.length, list.fetchMore);
@@ -160,7 +182,7 @@ export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpen
   if (list.error && !list.items.length) return <section className="empty-card"><h2>一覧を読み込めません</h2><p>{pcErrorMessage(list.error)}</p></section>;
   return <div className="work-results" data-stale={list.stale || undefined}>
     {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
-    {list.items.length ? <VirtualWorkList listKey={list.listKey} items={list.items} itemKey={(work) => work.id} renderItem={(work) => <WorkCard key={work.id} work={work} onRead={() => onOpenWork(work)} onDetail={() => onOpenDetail(work)} omit={omit} savedState={savedState(work)} onSaved={reachable ? onSaved : undefined} />} /> : <section className="empty-card"><h2>{emptyTitle}</h2><p>{emptyHint}</p></section>}
+    {list.items.length ? <VirtualWorkList listKey={list.listKey} items={list.items} itemKey={(work) => work.id} renderItem={(work) => <WorkCard key={work.id} work={work} onRead={() => onOpenWork(work)} onDetail={() => onOpenDetail(work)} omit={omit} select={selectionOf(selection, work)} savedState={savedState(work)} onSaved={reachable ? onSaved : undefined} />} /> : <section className="empty-card"><h2>{emptyTitle}</h2><p>{emptyHint}</p></section>}
     {list.numbered && list.items.length > 0 && <NumberedPager page={list.page} pageCount={list.pageCount} canGoNext={list.items.length >= pageSize} onPage={onPage} limitHint={list.reachedDirectLimit} />}
     {!list.numbered && list.hasMore && <div className="load-more" ref={loadMore}>{list.fetchingMore ? <span className="load-more-status" role="status">続きを読み込んでいます…</span> : <button className="secondary-button" type="button" onClick={list.fetchMore}>さらに表示</button>}</div>}
   </div>;
