@@ -299,6 +299,60 @@ fn a_partial_rejection_spares_the_unselected_work_and_can_be_undone() {
     assert_eq!(works.len(), 3);
 }
 
+/// 保留と直しかけの候補は、片付けても走査し直しても残り、棚を開き直しても読める。
+#[test]
+fn a_held_or_edited_candidate_survives_closing_and_sweeping_again() {
+    let (temp, library) = shelf();
+    chain(&library);
+    let swept = library.sweep_collection_suggestions().unwrap().bundles;
+    let bundle = swept.iter().find(|b| b.members.len() == 3).unwrap();
+    let key = |index: usize| WorkKey {
+        source: bundle.members[index].source.clone(),
+        source_id: bundle.members[index].source_id.clone(),
+    };
+    let draft = SuggestionDraft {
+        name: "雨の三部作".into(),
+        order: vec![key(1), key(0), key(2)],
+        excluded: vec![key(2)],
+    };
+    assert!(library
+        .save_suggestion_review(&bundle.id, true, Some(&draft))
+        .unwrap());
+    library.dismiss_swept_collection_suggestions().unwrap();
+    let again = library.sweep_collection_suggestions().unwrap().bundles;
+    assert!(again.iter().any(|b| b.id == bundle.id && b.held));
+
+    let root = temp.0.join("shelf");
+    let kept = |library: &Library| {
+        let all = library.collection_suggestion_views(None).unwrap();
+        all.into_iter().find(|b| b.id == bundle.id)
+    };
+    drop(library);
+    let library = Library::open(&root).unwrap();
+    let found = kept(&library).expect("開き直しても残ること");
+    assert!(found.held);
+    assert_eq!(found.draft.as_ref(), Some(&draft));
+
+    // 外しても取り消せば、直しかけのまま戻る。
+    assert!(library
+        .reject_collection_suggestion_view(&bundle.id, None)
+        .unwrap());
+    assert!(!library
+        .save_suggestion_review(&bundle.id, false, None)
+        .unwrap());
+    assert!(library
+        .restore_collection_suggestion_view(&bundle.id)
+        .unwrap());
+    assert_eq!(kept(&library).unwrap().draft.as_ref(), Some(&draft));
+
+    // 保留をやめて直しも戻せば、ふつうの候補になり、片付けると消える。
+    assert!(library
+        .save_suggestion_review(&bundle.id, false, None)
+        .unwrap());
+    library.dismiss_swept_collection_suggestions().unwrap();
+    assert!(kept(&library).is_none());
+}
+
 #[test]
 fn sweeping_the_shelf_finds_the_linked_works_and_closing_drops_only_the_swept_drafts() {
     let (_temp, library) = shelf();

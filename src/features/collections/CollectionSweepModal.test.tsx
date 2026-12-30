@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverySuggestion } from "./discoveryTestData";
 
-const api = vi.hoisted(() => ({ sweepCollectionCandidates: vi.fn(), listCollectionSuggestions: vi.fn(), dismissSweptSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
+const api = vi.hoisted(() => ({ sweepCollectionCandidates: vi.fn(), listCollectionSuggestions: vi.fn(), dismissSweptSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), saveCollectionSuggestionReview: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
 vi.mock("@/services/collectionApi", () => api);
 vi.mock("@/services/dbApi", () => ({ isTauriRuntime: () => true, getAssetUrl: (path: string) => path, getReaderContentPage: vi.fn() }));
 vi.mock("@/services/assistApi", () => ({ nameCollectionSuggestion: vi.fn() }));
@@ -47,6 +47,25 @@ describe("CollectionSweepModal", () => {
     await screen.findByRole("checkbox", { name: "作品2を含める" });
     await userEvent.click(screen.getByRole("button", { name: "まとまりを探すを閉じる" }));
     await waitFor(() => expect(api.dismissSweptSuggestions).toHaveBeenCalledOnce());
+  });
+  it("直しかけを書き終えてから、残りの候補を片付ける", async () => {
+    let written!: (value: boolean) => void;
+    api.saveCollectionSuggestionReview.mockImplementation(() => new Promise((resolve) => { written = resolve; }));
+    api.listCollectionSuggestions.mockResolvedValue([discoverySuggestion()]);
+    renderModal();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "作品2を含める" }));
+    await userEvent.click(screen.getByRole("button", { name: "まとまりを探すを閉じる" }));
+    expect(api.dismissSweptSuggestions).not.toHaveBeenCalled();
+    written(true);
+    await waitFor(() => expect(api.dismissSweptSuggestions).toHaveBeenCalledOnce());
+  });
+  it("前に外した組合せを一覧から戻せる", async () => {
+    api.listCollectionSuggestions.mockImplementation((state: string) => Promise.resolve(state === "rejected" ? [discoverySuggestion("sug-9", "外した連作")] : []));
+    api.restoreCollectionSuggestion.mockResolvedValue(true);
+    renderModal();
+    await userEvent.click(await screen.findByRole("button", { name: "外した候補" }));
+    await userEvent.click(await screen.findByRole("button", { name: "「外した連作」を元に戻す" }));
+    expect(api.restoreCollectionSuggestion.mock.calls[0][0]).toBe("sug-9");
   });
   it("走査中でも閉じられ、再開後に結果を確認できる", async () => {
     let complete!: (value: unknown) => void;

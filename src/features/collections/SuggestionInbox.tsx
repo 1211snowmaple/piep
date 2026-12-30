@@ -18,7 +18,8 @@ import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollection
 import { isTauriRuntime } from "@/services/dbApi";
 import { shelfContent, shelfFileUrl } from "@/services/shelfApi";
 import { invalidateShelf } from "@/features/library/shelf";
-import type { CollectionSuggestion, CollectionSuggestionMember, SavedSearchSuggestion, WorkKey } from "@/types/collections";
+import type { CollectionSuggestion, CollectionSuggestionMember, SavedSearchSuggestion, SuggestionDraft, WorkKey } from "@/types/collections";
+import { saveReview, settleReviews } from "./suggestionReviews";
 import "./discovery.css";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 
@@ -78,6 +79,23 @@ function initialDraft(suggestion: CollectionSuggestion): ReviewDraft {
   return { name: suggestion.proposedName, order: suggestion.members.map(memberKey), excluded: suggestion.members.filter((member) => member.selected === false).map(memberKey) };
 }
 
+/** 棚に残した直しかけの内容を、画面で使う形にする。 */
+function savedDraft(suggestion: CollectionSuggestion): ReviewDraft | null {
+  const { draft } = suggestion;
+  return draft && { name: draft.name, order: draft.order.map(memberKey), excluded: draft.excluded.map(memberKey) };
+}
+
+/** 棚に残す形。もとの案のままなら null。 */
+function draftToSave(suggestion: CollectionSuggestion, draft: ReviewDraft): SuggestionDraft | null {
+  const initial = initialDraft(suggestion);
+  const same = draft.name === initial.name && draft.order.join() === initial.order.join()
+    && [...draft.excluded].sort().join() === [...initial.excluded].sort().join();
+  if (same) return null;
+  const keys = new Map(suggestion.members.map(({ source, sourceId }) => [memberKey({ source, sourceId }), { source, sourceId }]));
+  const toKeys = (values: string[]) => values.flatMap((value) => keys.get(value) ?? []);
+  return { name: draft.name, order: toKeys(draft.order), excluded: toKeys(draft.excluded) };
+}
+
 /** 再解析で作品が増えても、確認中の選択と手で直した順序を壊さない。 */
 function orderedMembers(suggestion: CollectionSuggestion, draft: ReviewDraft): CollectionSuggestionMember[] {
   const byKey = new Map(suggestion.members.map((member) => [memberKey(member), member]));
@@ -102,7 +120,7 @@ function candidateLabel(suggestion: CollectionSuggestion, draftName?: string): {
   return lead ? { title: lead, note: name } : { title: name };
 }
 
-/** 候補を切り替えても下書きを残す。保留は確認の順番を変えるだけで、否定を保存しない。 */
+/** 直しかけの内容と保留は棚に残り、閉じても消えない。保留は確認の順番を変えるだけで、否定を保存しない。 */
 export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange }: {
   sweeping: boolean;
   savedSearchIdeas: SavedSearchSuggestion[];
@@ -117,8 +135,10 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
-  const [deferred, setDeferred] = useState<ReadonlySet<string>>(new Set());
-  const [resolved, setResolved] = useState<ReadonlySet<string>>(new Set());
+  /** この画面で保留にした・戻した候補。まだ触っていない候補は、棚に残した状態を使う。 */
+  const [holds, setHolds] = useState<Record<string, boolean>>({});
+  /** 決めた候補と、決めたときの更新日時。元に戻すと日時が変わり、また出てくる。 */
+  const [resolved, setResolved] = useState<ReadonlyMap<string, string>>(new Map());
   const [showDeferred, setShowDeferred] = useState(false);
   const [savedSearchOpen, setSavedSearchOpen] = useState(false);
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
@@ -133,11 +153,14 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     queryKey: ["collection-suggestions", "pending"],
     queryFn: () => listCollectionSuggestions("pending"),
   });
-  const suggestions = (suggestionsQuery.data ?? EMPTY).filter((suggestion) => !resolved.has(suggestion.id)).sort((a, b) =>
+  const suggestions = (suggestionsQuery.data ?? EMPTY).filter((suggestion) => resolved.get(suggestion.id) !== suggestion.updatedAt).sort((a, b) =>
     Number(b.members.some((m) => m.evidence.some((e) => e.kind === "unregistered"))) - Number(a.members.some((m) => m.evidence.some((e) => e.kind === "unregistered"))));
   const counts = { sequence: suggestions.filter((suggestion) => suggestion.track !== "theme").length, theme: suggestions.filter((suggestion) => suggestion.track === "theme").length };
   const inTrack = suggestions.filter((suggestion) => (suggestion.track === "theme" ? "theme" : "sequence") === track);
-  const deferredCount = inTrack.filter((suggestion) => deferred.has(suggestion.id)).length;
+  const isHeld = (suggestion: CollectionSuggestion) => holds[suggestion.id] ?? suggestion.held;
+  const draftOf = (suggestion: CollectionSuggestion) => drafts[suggestion.id] ?? savedDraft(suggestion);
+  const isEdited = (suggestion: CollectionSuggestion) => { const current = draftOf(suggestion); return Boolean(current && draftToSave(suggestion, current)); };
+  const deferredCount = inTrack.filter(isHeld).length;
   const term = search.trim().toLocaleLowerCase();
   // 確度の高いほうから帯を取り、その中から引く。確度が横並びなので、
   // 上から 12 件を切ると毎回同じ顔ぶれになる。
@@ -146,43 +169,50 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     const band = ranked.slice(0, Math.max(shownPerTrack * 4, Math.ceil(ranked.length / 2)));
     return new Set(shuffled(band, seed + (track === "theme" ? 7919 : 0)).slice(0, shownPerTrack).map((item) => item.id));
   }, [inTrack, seed, track, shownPerTrack]);
-  const filtered = inTrack.filter((suggestion) => deferred.has(suggestion.id) === showDeferred
+  const filtered = inTrack.filter((suggestion) => isHeld(suggestion) === showDeferred
     // 絞り込みは棚ぜんぶを見る。引いた 12 件の中だけを探しても、探した気にならない。
-    && (term ? true : sample.has(suggestion.id) || deferred.has(suggestion.id))
+    && (term ? true : sample.has(suggestion.id) || isHeld(suggestion) || isEdited(suggestion))
     && (!term ||
     [suggestion.proposedName, ...suggestion.members.flatMap((member) => [member.title, member.authorName, getProvider(member.source).label])].some((value) => value.toLocaleLowerCase().includes(term))));
   const selected = filtered.find((suggestion) => suggestion.id === selectedId) ?? filtered[0];
   const selectedIndex = selected ? filtered.findIndex((suggestion) => suggestion.id === selected.id) : -1;
-  const draft = selected ? drafts[selected.id] ?? initialDraft(selected) : null;
+  const draft = selected ? draftOf(selected) ?? initialDraft(selected) : null;
 
+  const keep = (suggestion: CollectionSuggestion, held: boolean, review: ReviewDraft | null) => {
+    if (!runtime) return;
+    saveReview(suggestion.id, { held, draft: review && draftToSave(suggestion, review) }, (error) =>
+      notifications.show({ id: "suggestion-review", color: "red", title: "確認の途中の状態を残せません", message: errorMessage(error) }));
+  };
   const updateDraft = (suggestion: CollectionSuggestion, change: (current: ReviewDraft) => ReviewDraft) => {
-    setDrafts((current) => ({ ...current, [suggestion.id]: change(current[suggestion.id] ?? initialDraft(suggestion)) }));
+    const next = change(draftOf(suggestion) ?? initialDraft(suggestion));
+    setDrafts((current) => ({ ...current, [suggestion.id]: next }));
+    keep(suggestion, isHeld(suggestion), next);
   };
   const invalidate = () => {
     void invalidateShelf(queryClient);
   };
-  const finish = (id: string) => {
-    setResolved((current) => new Set([...current, id]));
+  const finish = ({ id, updatedAt }: CollectionSuggestion) => {
+    setResolved((current) => new Map(current).set(id, updatedAt));
     invalidate();
   };
   const accept = useMutation({
-    mutationFn: ({ suggestion, draft: review }: { suggestion: CollectionSuggestion; draft: ReviewDraft }) => acceptCollectionSuggestion({
+    mutationFn: ({ suggestion, draft: review }: { suggestion: CollectionSuggestion; draft: ReviewDraft }) => settleReviews().then(() => acceptCollectionSuggestion({
       suggestionId: suggestion.id,
       memberKeys: selectedMembers(suggestion, review).map(({ source, sourceId }) => ({ source, sourceId })),
       name: suggestionNameOverride(suggestion.proposedName, review.name.trim()),
-    }),
-    onSuccess: (collection, { suggestion, draft: review }) => { finish(suggestion.id); setRejected(null); setCreated({ id: collection.id, name: review.name.trim() }); },
+    })),
+    onSuccess: (collection, { suggestion, draft: review }) => { finish(suggestion); setRejected(null); setCreated({ id: collection.id, name: review.name.trim() }); },
     onError: (error) => notifications.show({ color: "red", title: "採用できません", message: errorMessage(error) }),
   });
   const reject = useMutation({
-    mutationFn: ({ suggestion, members }: { suggestion: CollectionSuggestion; members: CollectionSuggestionMember[] }) => rejectCollectionSuggestion(suggestion.id, members.map(({ source, sourceId }) => ({ source, sourceId }))),
-    onSuccess: (_, { suggestion }) => { finish(suggestion.id); setCreated(null); setRejected({ id: suggestion.id, name: candidateLabel(suggestion, drafts[suggestion.id]?.name).title }); },
+    mutationFn: ({ suggestion, members }: { suggestion: CollectionSuggestion; members: CollectionSuggestionMember[] }) => settleReviews().then(() => rejectCollectionSuggestion(suggestion.id, members.map(({ source, sourceId }) => ({ source, sourceId })))),
+    onSuccess: (_, { suggestion }) => { finish(suggestion); setCreated(null); setRejected({ id: suggestion.id, name: candidateLabel(suggestion, draftOf(suggestion)?.name).title }); },
     onError: (error) => notifications.show({ color: "red", title: "候補から外せません", message: errorMessage(error) }),
   });
   const restore = useMutation({
     mutationFn: (id: string) => restoreCollectionSuggestion(id),
     onSuccess: (_, id) => {
-      setResolved((current) => new Set([...current].filter((value) => value !== id)));
+      setResolved((current) => new Map([...current].filter(([value]) => value !== id)));
       setSelectedId(id);
       setRejected(null);
       invalidate();
@@ -216,7 +246,8 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     });
   };
   const defer = (suggestion: CollectionSuggestion) => {
-    setDeferred((current) => { const next = new Set(current); if (showDeferred) next.delete(suggestion.id); else next.add(suggestion.id); return next; });
+    setHolds((current) => ({ ...current, [suggestion.id]: !showDeferred }));
+    keep(suggestion, !showDeferred, draftOf(suggestion));
   };
   const choose = (id: string) => { setSelectedId(id); setMobileDetail(true); };
 
@@ -249,7 +280,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
                 const authors = [...new Set(suggestion.members.map((member) => member.authorName))];
                 const sources = [...new Set(suggestion.members.map((member) => getProvider(member.source).label))];
                 const discoveryScope = suggestion.members.some((m) => m.evidence.some((e) => e.kind === "unregistered")) ? "シリーズ未登録を含む" : suggestion.members.some((m) => m.evidence.some((e) => e.kind === "series_subset")) ? "シリーズ内の続き物" : null;
-                const label = candidateLabel(suggestion, drafts[suggestion.id]?.name);
+                const label = candidateLabel(suggestion, draftOf(suggestion)?.name);
                 return <li key={suggestion.id}>
                   <button
                     ref={(element) => { if (element) candidateButtons.current.set(suggestion.id, element); else candidateButtons.current.delete(suggestion.id); }}
@@ -262,7 +293,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
                     }}
                   >
                     <span className="discovery-candidate__number">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="discovery-candidate__body"><span className="discovery-candidate__title">{label.title}</span>{label.note && <span className="discovery-candidate__meta">{label.note}</span>}<span className="discovery-candidate__meta">{formatNumber(suggestion.members.length)}作品 · {authors.join("、")}</span><span className="discovery-candidate__source">{sources.join(" / ")}{discoveryScope ? ` · ${discoveryScope}` : ""}</span></span>
+                    <span className="discovery-candidate__body"><span className="discovery-candidate__title">{label.title}</span>{label.note && <span className="discovery-candidate__meta">{label.note}</span>}<span className="discovery-candidate__meta">{formatNumber(suggestion.members.length)}作品 · {authors.join("、")}</span><span className="discovery-candidate__source">{sources.join(" / ")}{discoveryScope ? ` · ${discoveryScope}` : ""}{isEdited(suggestion) ? " · 直しかけ" : ""}</span></span>
                     <Icons.next size={IconSize.menu} className="discovery-candidate__arrow" />
                   </button>
                 </li>;

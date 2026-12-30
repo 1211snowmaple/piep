@@ -18,7 +18,7 @@ use crate::library_suggestion_corpus::ShelfSuggestions;
 use crate::models::{
     AcceptCollectionSuggestionInput, CollectionAdditionResult, CollectionNameCandidate,
     CollectionSuggestion, CollectionSuggestionEvidence, CollectionSuggestionMember,
-    CollectionSweepResult, WorkKey,
+    CollectionSweepResult, SuggestionDraft, WorkKey,
 };
 use rusqlite::{params, OptionalExtension, Transaction};
 use std::collections::HashSet;
@@ -83,6 +83,7 @@ fn bump(tx: &Transaction<'_>) -> Result<()> {
 }
 
 fn delete_suggestion(tx: &Transaction<'_>, id: &[u8]) -> Result<()> {
+    delete_review(tx, id)?;
     tx.execute(
         "DELETE FROM collection_suggestion_members WHERE suggestion_id=?1",
         [id],
@@ -97,6 +98,19 @@ fn delete_suggestion(tx: &Transaction<'_>, id: &[u8]) -> Result<()> {
         .map_err(err)?;
     Ok(())
 }
+
+fn delete_review(tx: &Transaction<'_>, id: &[u8]) -> Result<()> {
+    tx.execute(
+        "DELETE FROM collection_suggestion_reviews WHERE suggestion_id=?1",
+        [id],
+    )
+    .map_err(err)?;
+    Ok(())
+}
+
+/// 走査で作った未判断の候補のうち、確認の途中でないもの。
+const UNTOUCHED_SWEPT: &str = "origin='sweep' AND decision='pending'
+     AND id NOT IN (SELECT suggestion_id FROM collection_suggestion_reviews)";
 
 struct NewSuggestion<'a> {
     id: LibraryId,
@@ -166,7 +180,7 @@ fn insert_suggestion(tx: &Transaction<'_>, s: &NewSuggestion<'_>) -> Result<()> 
 
 impl Library {
     /// 棚全体を走査して、束の候補を作り直す。走査で作った未判断の候補だけを入れ替え、
-    /// 採った・断った候補と、種から作った候補には触らない。
+    /// 採った・断った候補と、確認の途中（保留・直しかけ）の候補、種から作った候補には触らない。
     pub fn sweep_collection_suggestions(&self) -> Result<CollectionSweepResult> {
         let corpus = ShelfSuggestions::load(self).map_err(err)?;
         let plan = sweep_plan(&corpus)?;
@@ -207,10 +221,9 @@ impl Library {
         // 前回の走査の未判断の候補。モデルが付けた名前の案は、同じ候補なら引き継ぐ。
         let previous = {
             let mut stmt = tx
-                .prepare(
-                    "SELECT id,name_options_json FROM collection_suggestions
-                     WHERE origin='sweep' AND decision='pending'",
-                )
+                .prepare(&format!(
+                    "SELECT id,name_options_json FROM collection_suggestions WHERE {UNTOUCHED_SWEPT}"
+                ))
                 .map_err(err)?;
             let rows = stmt
                 .query_map([], |r| {
@@ -234,7 +247,7 @@ impl Library {
             if !saved_ids.insert(id) {
                 continue;
             }
-            // 同じ顔ぶれをもう採った・断ったなら、出し直さない。
+            // 同じ顔ぶれをもう採った・断ったなら、出し直さない。確認の途中なら、そのまま見せる。
             let decided: Option<String> = tx
                 .query_row(
                     "SELECT decision FROM collection_suggestions WHERE id=?1",
@@ -243,8 +256,13 @@ impl Library {
                 )
                 .optional()
                 .map_err(err)?;
-            if decided.is_some() {
-                continue;
+            match decided.as_deref() {
+                None => {}
+                Some("pending") => {
+                    saved.push(id);
+                    continue;
+                }
+                Some(_) => continue,
             }
             if let Some(previous) = previous_names.get(id.as_bytes().as_slice()) {
                 for option in previous.iter().filter(|o| o.source == "llm") {
@@ -367,6 +385,15 @@ impl Library {
             .optional()
             .map_err(err)?
             .ok_or_else(|| "コレクションの提案がありません".to_string())?;
+        let review: Option<(bool, Option<String>)> = conn
+            .query_row(
+                "SELECT held,draft_json FROM collection_suggestion_reviews WHERE suggestion_id=?1",
+                [id.as_bytes().as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(err)?;
+        let (held, draft) = review.unwrap_or_default();
         let mut stmt = conn
             .prepare_cached(
                 "SELECT m.work_id,
@@ -460,6 +487,8 @@ impl Library {
             score,
             rule_version: rule,
             state: decision,
+            held,
+            draft: draft.and_then(|json| serde_json::from_str(&json).ok()),
             members,
             created_at: time(created),
             updated_at: time(updated),
@@ -504,15 +533,55 @@ impl Library {
         }
     }
 
-    /// 走査で作った未判断の候補を一度に消す。組の採否は残さない。
+    /// 確認の途中の状態を残す。保留でも直しかけでもなければ、残していた分を消す。
+    /// `false` は「未判断のその候補が無かった」。棚の中身は変わらないので、世代は進めない。
+    pub fn save_suggestion_review(
+        &self,
+        id: &str,
+        held: bool,
+        draft: Option<&SuggestionDraft>,
+    ) -> Result<bool> {
+        let id = parse_id(id, "提案")?;
+        let id = id.as_bytes().as_slice();
+        let draft = draft.map(serde_json::to_string).transpose().map_err(err)?;
+        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let tx = conn.transaction().map_err(err)?;
+        let pending = tx
+            .query_row(
+                "SELECT 1 FROM collection_suggestions WHERE id=?1 AND decision='pending'",
+                [id],
+                |_| Ok(()),
+            )
+            .optional()
+            .map_err(err)?
+            .is_some();
+        if !pending {
+            return Ok(false);
+        }
+        if held || draft.is_some() {
+            tx.execute(
+                "INSERT INTO collection_suggestion_reviews VALUES(?1,?2,?3,?4)
+                 ON CONFLICT(suggestion_id) DO UPDATE SET held=excluded.held,
+                     draft_json=excluded.draft_json,updated_at=excluded.updated_at",
+                params![id, held, draft, chrono::Utc::now().timestamp_millis()],
+            )
+            .map_err(err)?;
+        } else {
+            delete_review(&tx, id)?;
+        }
+        tx.commit().map_err(err)?;
+        Ok(true)
+    }
+
+    /// 走査で作った未判断の候補を一度に消す。組の採否は残さない。保留と直しかけの候補は残す。
     pub fn dismiss_swept_collection_suggestions(&self) -> Result<usize> {
         let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         let ids = {
             let mut stmt = tx
-                .prepare(
-                    "SELECT id FROM collection_suggestions WHERE origin='sweep' AND decision='pending'",
-                )
+                .prepare(&format!(
+                    "SELECT id FROM collection_suggestions WHERE {UNTOUCHED_SWEPT}"
+                ))
                 .map_err(err)?;
             let rows = stmt
                 .query_map([], |r| r.get::<_, Vec<u8>>(0))
@@ -781,6 +850,7 @@ impl Library {
         if changed != 1 {
             return Err("この提案はすでに判断済みです".to_string());
         }
+        delete_review(&tx, suggestion_id.as_bytes().as_slice())?;
         bump(&tx)?;
         tx.commit().map_err(err)?;
         Ok(collection)

@@ -6,6 +6,7 @@ import type {
   CollectionNameCandidate,
   CollectionSuggestion,
   CollectionSweepResult,
+  SuggestionDraft,
   WorkKey,
 } from "@/types/collections";
 
@@ -87,6 +88,11 @@ export function suggestionNameOverride(proposedName: string, selectedName: strin
  * 後でまた候補になれる。 */
 export function rejectCollectionSuggestion(suggestionId: string, memberKeys?: WorkKey[]): Promise<boolean> {
   return invoke<boolean>("reject_collection_suggestion", { suggestionId, memberKeys: memberKeys ?? null });
+}
+
+/** 確認の途中の状態（保留と直しかけの内容）を残す。どちらも無ければ、残していた分を消す。 */
+export function saveCollectionSuggestionReview(suggestionId: string, held: boolean, draft: SuggestionDraft | null): Promise<boolean> {
+  return invoke<boolean>("save_collection_suggestion_review", { suggestionId, held, draft });
 }
 
 /** 候補から外した判断を取り消し、もう一度確認できるようにする。 */

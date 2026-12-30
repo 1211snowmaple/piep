@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverySuggestion } from "./discoveryTestData";
 
-const api = vi.hoisted(() => ({ listCollectionSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), shelfContent: vi.fn(), navigate: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
+const api = vi.hoisted(() => ({ listCollectionSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), saveCollectionSuggestionReview: vi.fn(), shelfContent: vi.fn(), navigate: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
 vi.mock("@/services/collectionApi", () => api);
 vi.mock("@/services/dbApi", () => ({ isTauriRuntime: () => true, getAssetUrl: (path: string) => path }));
 vi.mock("@/services/shelfApi", () => ({ shelfContent: api.shelfContent, shelfFileUrl: (path: string) => path }));
@@ -27,6 +27,7 @@ describe("SuggestionInbox", () => {
     api.listCollectionSuggestions.mockResolvedValue([discoverySuggestion()]);
     api.acceptCollectionSuggestion.mockResolvedValue({ id: "col-1" });
     api.rejectCollectionSuggestion.mockResolvedValue(true);
+    api.saveCollectionSuggestionReview.mockResolvedValue(true);
     api.shelfContent.mockResolvedValue({ page: 0, pageCount: 2, html: "<p>保存した本文をここで確認できます。</p>", totalPlainTextChars: 200, sourcePageStarts: [0] });
   });
 
@@ -118,6 +119,30 @@ describe("SuggestionInbox", () => {
     expect(api.rejectCollectionSuggestion).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole("button", { name: "候補から外す" }));
     await waitFor(() => expect(api.rejectCollectionSuggestion).toHaveBeenCalledWith("sug-1", [{ source: "pixiv", sourceId: "1" }, { source: "fanbox", sourceId: "3" }]));
+  });
+
+  it("棚に残した直しかけと保留から再開し、変更をまた残す", async () => {
+    const key = (index: number) => ({ source: index === 3 ? "fanbox" : "pixiv", sourceId: String(index) });
+    api.listCollectionSuggestions.mockResolvedValue([
+      { ...discoverySuggestion(), draft: { name: "直した名前", order: [key(2), key(1), key(3)], excluded: [key(3)] } },
+      { ...discoverySuggestion("sug-2", "風の連作"), held: true },
+    ]);
+    renderInbox();
+    expect(await screen.findByRole("textbox", { name: "コレクション名" })).toHaveValue("直した名前");
+    expect(screen.getAllByRole("checkbox").map((box) => box.getAttribute("aria-label"))).toEqual(["作品2を含める", "作品1を含める", "作品3を含める"]);
+    expect(screen.getByRole("checkbox", { name: "作品3を含める" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: "作品3を含める" }));
+    await waitFor(() => expect(api.saveCollectionSuggestionReview).toHaveBeenLastCalledWith("sug-1", false, { name: "直した名前", order: [key(2), key(1), key(3)], excluded: [] }));
+    await userEvent.click(screen.getByRole("button", { name: "保留して次へ" }));
+    await waitFor(() => expect(api.saveCollectionSuggestionReview).toHaveBeenLastCalledWith("sug-1", true, expect.objectContaining({ name: "直した名前" })));
+    expect(screen.getByRole("button", { name: "保留 2" })).toBeInTheDocument();
+  });
+
+  it("もとの案に戻したら、残していた分を消す", async () => {
+    renderInbox();
+    await userEvent.click(await screen.findByRole("checkbox", { name: "作品2を含める" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "作品2を含める" }));
+    await waitFor(() => expect(api.saveCollectionSuggestionReview).toHaveBeenLastCalledWith("sug-1", false, null));
   });
 
   it("候補から外したあと、同じ場所から元に戻せる", async () => {
