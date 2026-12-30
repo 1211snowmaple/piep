@@ -3,7 +3,7 @@ import type { ShelfEntry } from "@/types/library";
 import { demoWorks, getDemoWork } from "./demoData";
 import { demoShelfCard } from "./demoShelfCollections";
 
-const neighbor = (work: ShelfEntry): ShelfNeighbor => ({ ...demoShelfCard(work), reading: work.id === "103" });
+const neighbor = (work: ShelfEntry): ShelfNeighbor => ({ ...demoShelfCard(work), resumable: work.id === "103" });
 
 /** 見本の作品の、シリーズの前後の話。公開日の順に並べる。 */
 export function demoNeighbors(id: string): ShelfNeighbors[] {

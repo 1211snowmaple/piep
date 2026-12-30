@@ -247,8 +247,11 @@ textarea { scrollbar-gutter: stable; }
 :root[data-density="compact"] .page { --page-padding: clamp(12px, 1.2vw, 18px); }
 :root[data-density="compact"] .library-grid,
 :root[data-density="compact"] .work-grid { gap: 10px; }
-:root[data-density="compact"] .work-card { min-height: 204px; }
-:root[data-density="compact"] .work-row__grid { min-height: 151px; padding-block: 6px; }
+:root[data-density="compact"] .work-card { --wc-cover: 5.75rem; --wc-body: 8.5rem; --wc-body-pad: 5px; --wc-foot: 2.25rem; }
+:root[data-density="compact"] .work-card .work-cover__empty { padding: 9px 8px 7px; }
+:root[data-density="compact"] .work-card .work-cover__empty-title { -webkit-line-clamp: 2; }
+:root[data-density="compact"] .work-card .work-cover__empty-series { display: none; }
+:root[data-density="compact"] .work-row__grid { grid-template-columns: 3.6875rem minmax(0, 1fr); min-height: 5.75rem; padding-block: 5px 4px; }
 :root[data-density="compact"] .page-header { margin-bottom: 8px; }
 
 .page-header {
@@ -469,7 +472,8 @@ textarea { scrollbar-gutter: stable; }
 }
 
 .line-clamp-1,
-.line-clamp-2 {
+.line-clamp-2,
+.line-clamp-3 {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -493,6 +497,7 @@ textarea { scrollbar-gutter: stable; }
   padding: 3px 0;
 }
 .line-clamp-2 { -webkit-line-clamp: 2; }
+.line-clamp-3 { -webkit-line-clamp: 3; }
 
 /* 折りたたんだ文章。同じ要素が説明文のスタイルを持ったままその場で開けるよう、切り詰めは
    class ではなく属性で指定する。行数は、プロフィールと説明文で欲しい量が違うので変数にする。 */
@@ -970,14 +975,11 @@ textarea { scrollbar-gutter: stable; }
 .download-trend__segment { min-height: 2px; }
 .download-trend__segment[data-source="other"] { background: light-dark(#aeb6c0, #626d79); }
 
-/* カードは固定の px の高さではなく、格子の行で一番高いものに合わせて伸びる。狭いウィンドウ
-   (や詰めた表示) では切れずに組み直る。 */
-.work-card {
-  min-width: 0;
-  height: 100%;
-  cursor: pointer;
-  container-type: inline-size;
-}
+/* 作品カードと一覧の行。骨組み（置き場所・寸法・字）は `shared/design/work-card.css`。
+   ここは押せる物の色と、選ぶ間の見せ方だけを決める。 */
+.work-card,
+.work-row { cursor: pointer; }
+.work-card { height: 100%; }
 
 .work-card[data-selection-mode],
 .work-row[data-selection-mode] { cursor: pointer; }
@@ -1001,27 +1003,6 @@ textarea { scrollbar-gutter: stable; }
 .work-card[data-selection-mode] .work-card__actions,
 .work-row[data-selection-mode] .work-row__actions { display: none; }
 
-.work-card__inner {
-  position: relative;
-  display: grid;
-  height: 100%;
-  min-width: 0;
-  grid-template-columns: clamp(104px, 31cqi, 132px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.work-card__cover-rail {
-  position: relative;
-  display: flex;
-  grid-column: 1;
-  grid-row: 1;
-  flex-direction: column;
-  justify-content: center;
-  padding: 12px;
-  cursor: pointer;
-  background: var(--mantine-color-body);
-}
-
 .work-card__cover {
   position: relative;
   display: grid;
@@ -1032,25 +1013,6 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 8px;
 }
 
-/* 間隔は一律ではなく組ごとに決める。シリーズとタイトルはひとまとまりで、情報と操作は違う。
-   一律の間隔では、どの関係も同じ遠さに見え、カードが間延びした。 */
-.work-card__body {
-  display: flex;
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
-  padding: 10px 13px;
-}
-.work-card__body > .work-card__open { margin-top: 0; }
-.work-card__body > .work-card__identity { margin-top: 5px; }
-.work-card__body > .work-card__excerpt { margin-top: 5px; }
-.work-card__body > .work-card__tagslot { margin-top: 8px; }
-
-.work-card__meta { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.work-card__meta > .work-card__series { min-width: 0; flex: 0 1 auto; }
 .work-card__provider {
   min-height: 22px;
   flex: 0 0 auto;
@@ -1122,28 +1084,11 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 50%;
 }
 .work-row__select[data-checked] .work-selection-toggle__indicator { border-color: rgb(255 255 255 / 78%); background: rgb(255 255 255 / 12%); }
-.work-card__footer {
-  display: flex;
-  grid-column: 1 / -1;
-  grid-row: 2;
-  min-width: 0;
-  min-height: 46px;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-top: 1px solid light-dark(#e7ebef, #29313b);
-}
-.work-card__footer > .work-card__facts { flex: 1 1 auto; }
-.work-card__actions { flex: 0 0 auto; }
-.work-card__actions .mantine-ActionIcon-root { flex: 0 0 auto; }
 /* アバターと名前の幅だけにする。行いっぱいに伸ばすと行全体が押せて、リンクがどこか
    分からなかった。 */
-.work-card__author { display: inline-flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 28px; padding-block: 3px; cursor: pointer; border-radius: 999px; align-items: flex-start; }
+.work-card__author { display: inline-flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 1.375rem; padding-block: 1px; cursor: pointer; border-radius: 999px; align-items: center; }
 .work-card__author:hover .mantine-Text-root { color: var(--mantine-color-piep-7); }
 .work-card__author:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
-.work-card__identity,
-.work-row__identity,
-.work-row__byline { display: flex; min-width: 0; min-height: 22px; align-items: center; gap: 8px; flex-wrap: nowrap; }
 /* 名前は実際に使える幅を使い、取得元の印の横で折り返す。 */
 .work-card__identity .work-card__author,
 .work-row__identity .work-card__author { flex: 0 1 auto; max-width: 100%; }
@@ -1151,39 +1096,23 @@ textarea { scrollbar-gutter: stable; }
 .work-card__author .identity-name { flex: 1 1 auto; }
 .work-card__identity .work-card__provider,
 .work-row__identity .work-card__provider { flex: 0 0 auto; }
-.work-card__identity-divider { width: 1px; height: 18px; flex: 0 0 auto; background: light-dark(#d5dae0, #38414c); }
 
 /* タイトルの上のシリーズの行は、シリーズへのリンク。 */
 .work-card__series-link { display: inline-flex; width: fit-content; max-width: 100%; min-height: 20px; align-items: center; gap: 5px; padding: 0; border: 0; cursor: pointer; background: none; }
 .work-card__series-link:hover .work-card__series { color: var(--mantine-color-piep-7); }
 .work-card__series-link:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; border-radius: 4px; }
 .work-card__avatar { flex: 0 0 auto; }
-.work-card__excerpt { margin-top: -1px; }
 .work-card__search-reason { min-width: 0; overflow: hidden; color: var(--mantine-color-teal-7); }
 .work-card__search-reason .mantine-Badge-root { flex: 0 0 auto; }
-.work-card__version { display: inline-flex; min-height: 24px; flex: 0 0 auto; align-items: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+/* 押せる札も、押せない札（読みかけ・読了）と同じ大きさと字にそろえる。 */
+.work-card__status .mantine-Badge-root { height: 1.25rem; padding: 0 6px; border-radius: 6px; font-size: 0.6875rem; font-weight: 650; cursor: pointer; font-variant-numeric: tabular-nums; }
+.work-card__status .mantine-Badge-root:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
-/* ごく狭い列では表紙の欄の飾りを落とし、文字の場所を残す。 */
-@container (max-width: 300px) {
-  .work-card__excerpt { display: none; }
-}
-
-.work-card__series {
-  color: var(--mantine-color-dimmed);
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.25;
-  letter-spacing: 0.02em;
-}
-/* シリーズとタイトルは合わせた自然な高さにする。シリーズ + 1 行のタイトルは、シリーズのない
-   2 行のタイトルと同じ高さになり、間に空の行が予約されて見えることもない。 */
-.work-card__title { font-size: 0.9rem; }
 /* 幅は題名の分だけ。行いっぱいに広げると、押した合図の枠も、切れた題名を
    読ませる吹き出しも、文字ではなく箱の中央——何も無い右方——に出る。
    入りきらない題名では fit-content が行幅そのものになるので、2行に
    折り返す側は今までと変わらない。 */
-.work-card__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 28px; align-items: center; color: inherit; text-align: left; }
-.work-card__meta + .work-card__open { align-items: flex-start; }
+.work-card__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; color: inherit; text-align: left; }
 .work-card__open:focus-visible,
 .work-row__open:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 3px; border-radius: var(--mantine-radius-sm); }
 .work-card__cover-rail { cursor: pointer; }
@@ -1193,7 +1122,8 @@ textarea { scrollbar-gutter: stable; }
 .work-card__tags {
   display: flex;
   min-width: 0;
-  min-height: 28px;
+  height: 26px;
+  flex: 1 1 0;
   align-items: center;
   gap: 5px;
   flex-wrap: nowrap;
@@ -1224,19 +1154,6 @@ textarea { scrollbar-gutter: stable; }
 .work-card__tag-overflow:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .work-card__tag-popover { border-color: light-dark(#d5e9f8, #29485f); background: light-dark(#fbfdff, #121c25); }
 .work-card__tag-popover .mantine-Badge-root { cursor: pointer; }
-/* 情報の行がカードを格子の列より広くしてはならない。はみ出す項目は、字の途中で切らず
-   隠れた 2 行目へ折り返す。 */
-.work-card__facts {
-  min-width: 0;
-  height: 26px;
-  align-items: center;
-  overflow: hidden;
-  flex-wrap: wrap;
-  /* 行間を大きく取り、折り返した項目を切り抜きより十分下に置く。2 行目が 1 行目の下に
-     細くのぞかない。 */
-  row-gap: 31px;
-}
-.work-card__facts > .mantine-Text-root { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 4px; white-space: nowrap; }
 .library-toolbar { background: light-dark(rgb(255 255 255 / 90%), rgb(17 22 30 / 92%)); }
 /* 絵だけの切り替え。文字が無いので、Mantine が文字の行で作っていた高さが
    絵の高さまで縮む。高さをここで決めて、絵はその中で中央に置く。
@@ -1259,83 +1176,17 @@ textarea { scrollbar-gutter: stable; }
    右だけ欠けて見える。 */
 .view-mode-switch .mantine-SegmentedControl-label { outline-offset: -2px; }
 
-/* 一行は上から、シリーズ、題名、作者とあらすじ、タグ、そして事実と操作。
-   右に別の列を立てず、表紙の横を一本の流れにする。右列にタグを置いていた
-   頃は、窓幅で列が消えるたびに行の中身が入れ替わっていた。 */
-.work-row {
-  min-width: 0;
-  cursor: pointer;
-  container-type: inline-size;
-}
-
-/* 高さを揃えると、シリーズの有無で一覧が波打たない。シリーズ行を
-   含む方の高さを下限にし、無い行は中央に寄せて埋める。 */
-.work-row__grid {
-  display: grid;
-  min-height: 173px;
-  align-items: center;
-  gap: 6px 16px;
-  grid-template-columns: 92px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  padding: 10px 14px;
-}
 .work-row__provider { min-height: 20px; padding-block: 0; }
 .work-row__provider .provider-mark__icon { width: 16px; height: 16px; }
-.work-row__provider .mantine-Text-root { font-size: 10px; }
-
-.work-row__cover { position: relative; grid-row: 1 / 3; cursor: pointer; }
-.work-row__cover .work-cover--compact { width: 92px; height: auto; aspect-ratio: var(--work-cover-shape); flex: none; border-radius: 8px; }
-.work-row__select { position: absolute; top: -6px; left: -6px; width: 28px; height: 28px; border-radius: 50%; }
+.work-row__cover .work-cover--compact { width: 100%; height: auto; aspect-ratio: var(--work-cover-shape); flex: 1; border-radius: 6px; }
+.work-row__select { position: absolute; top: -4px; left: -4px; width: 28px; height: 28px; border-radius: 50%; }
 .work-row__select .work-selection-toggle__indicator { width: 18px; height: 18px; flex-basis: 18px; }
-.work-row__main { display: flex; min-width: 0; grid-column: 2; grid-row: 1; flex-direction: column; justify-content: center; }
-.work-row__series { display: block; min-width: 0; }
-.work-row__identity { margin-top: 3px; gap: 0; }
-.work-row__byline { flex: 0 0 auto; max-width: 100%; }
-.work-row__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; min-height: 26px; align-items: center; margin-top: 1px; color: inherit; text-align: left; }
-.work-row__main > :is(.work-card__series-link, .work-row__series) + .work-row__open { align-items: flex-start; margin-top: 0; }
-/* 作者と取得元が幅を取った残りに、あらすじと仕切りを収める。
-   箱は文字の幅までにし、吹き出しが空白の中央に出ないようにする。 */
-.work-row__summary { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; overflow: clip; }
-.work-row__summary > .work-card__identity-divider { margin-inline: 8px; }
-.work-row__excerpt {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-/* 題名の箱そのものを中身の幅にしてある（`.work-row__open`）。中の文字も
-   広げない - 行を全部受けると吹き出しと枠の位置が文字から離れる。 */
-.work-row__open > * { width: fit-content; max-width: 100%; }
-/* タグは題名と同じ左端から始める。 */
-.work-row__tags { min-width: 0; margin-top: 7px; }
-/* 足元はカードと同じ組み。事実が左で伸び、操作は右に固定。 */
-.work-row__footer { display: flex; min-width: 0; grid-column: 2; grid-row: 2; align-items: center; gap: 8px; }
-.work-row__facts { min-width: 0; flex: 1 1 auto; white-space: nowrap; }
-.work-row__facts > .mantine-Text-root { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
-.work-row__actions { display: flex; flex: 0 0 auto; justify-content: flex-end; }
-
-@container (max-width: 720px) {
-  .work-row__grid { grid-template-columns: 78px minmax(0, 1fr); gap: 6px 10px; }
-  .work-row__cover .work-cover--compact { width: 78px; height: auto; aspect-ratio: var(--work-cover-shape); }
-  .work-row__summary { display: none; }
-}
-
-/* 携帯の幅の一覧には、情報と 5 つの操作を 1 行に置く場所がない。タイトルとタグは広く保ち、
-   下段は意図して 2 行にし、重複する「読む」だけを外す (タイトルやカードで開ける)。 */
-@container (max-width: 480px) {
-  .work-row__grid {
-    min-height: 184px;
-    gap: 5px 8px;
-    grid-template-columns: 64px minmax(0, 1fr);
-    padding: 8px;
-  }
-  .work-row__cover .work-cover--compact { width: 64px; height: auto; aspect-ratio: var(--work-cover-shape); }
-  .work-row__footer { align-items: stretch; flex-direction: column; gap: 1px; }
-  .work-row__facts { width: 100%; height: 24px; overflow: hidden; }
-  .work-row__actions { align-self: flex-end; }
-  .work-row__actions .work-card__actions > .mantine-Tooltip-root:first-child,
-  .work-row__actions .work-card__actions > .mantine-ActionIcon-root:first-child { display: none; }
-}
+/* 題名の箱は中身の幅にする。行を全部受けると、吹き出しと枠の位置が文字から離れる。 */
+.work-row__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; color: inherit; text-align: left; }
+.work-card__read { height: 28px; cursor: pointer; }
+.work-card__read svg { color: var(--flag-watch); }
+.work-card__read:hover { background: var(--mantine-color-default-hover); }
+.work-card__read:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
 .dashboard-hero {
   overflow: hidden;

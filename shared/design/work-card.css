@@ -1,0 +1,116 @@
+/*
+ * 作品カードと一覧の行の骨組み。デスクトップと携帯が同じ物を読む（`shared/ui/WorkCardFrame.tsx`）。
+ *
+ * ここが決めるのは、置き場所・間隔・字の大きさ・行の数。押せる物の色や吹き出しは、それぞれの
+ * アプリが差し込む部品の側で決める。寸法は `--wc-` の変数で、アプリと表示の密度が上書きする。
+ *
+ * カードは下限の高さでそろえる。題・シリーズ・作者は略さず、残った場所を紹介に使う
+ * （行数は `fitSummary` が測る）。名前が長くて下限を越えるときだけ、カードが伸びる。
+ */
+.work-card,
+.work-row {
+  --wc-pad: 12px;
+  --wc-gap: 14px;
+  --wc-cover: 6.875rem;
+  --wc-body: 10.125rem;
+  --wc-body-pad: 9px;
+  --wc-foot: 2.5rem;
+  --wc-title: 0.9375rem;
+  --wc-title-line: 1.25rem;
+  --wc-text: 0.75rem;
+  --wc-text-line: 1.125rem;
+  --wc-actions: 11.125rem;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+/* ---- カード ---- */
+.work-card__inner {
+  position: relative;
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  grid-template-columns: var(--wc-cover) minmax(0, 1fr);
+  grid-template-rows: minmax(var(--wc-body), 1fr) auto;
+}
+/* 表紙は枠の比を守り、余白の中央に置く。題が長くてカードが伸びても、表紙の形は変わらない。 */
+.work-card__cover-rail { position: relative; display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: var(--wc-pad) 0 var(--wc-pad) var(--wc-pad); }
+/* 中身は縦の中央にまとめる。短い題のカードで、題とタグの間に穴を作らない。 */
+.work-card__body { display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: var(--wc-body-pad) 12px var(--wc-body-pad) var(--wc-gap); }
+.work-card__heading { min-width: 0; }
+.work-card__series { color: var(--piep-muted); font-size: var(--wc-text); font-weight: 650; line-height: var(--wc-text-line); letter-spacing: 0.02em; }
+.work-card__title { font-size: var(--wc-title); font-weight: 720; line-height: var(--wc-title-line); overflow-wrap: anywhere; }
+/* 組になるものは近く、別のものは離す。 */
+.work-card__identity { display: flex; min-width: 0; min-height: 1.375rem; align-items: center; gap: 8px; margin-top: 7px; }
+.work-card__identity-divider { flex: none; width: 1px; height: 1rem; background: light-dark(#d5dae0, #38414c); }
+/* 状態の札は行の右端。入りきらない札は、切らずに後ろから隠れた段へ送る。作者名が最後に譲る
+   （桁違いの比にするのは、名前が端数だけ縮んで折り返すのを防ぐため）。 */
+.work-card__status { display: flex; min-width: min-content; height: 1.25rem; flex: 0 100000 auto; flex-wrap: wrap; justify-content: flex-end; gap: 1.5rem 4px; margin-left: auto; overflow: hidden; }
+.work-card__status > * { flex: none; }
+.work-card__mark { display: inline-flex; height: 1.25rem; align-items: center; padding: 0 6px; border-radius: 6px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: 0.6875rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.work-card__mark[data-tone="reading"] { background: var(--piep-active); color: var(--piep-active-text); }
+.work-card__summary { flex: none; min-width: 0; margin-top: 7px; color: var(--piep-muted); font-size: var(--wc-text); line-height: var(--wc-text-line); }
+.work-card__summary[data-lines="0"] { display: none; }
+.work-card__summary > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: inherit; line-height: inherit; }
+.work-card__summary[data-lines="1"] > * { -webkit-line-clamp: 1; }
+.work-card__match { min-width: 0; margin-top: 6px; }
+.work-card__tagslot { display: flex; min-width: 0; align-items: center; gap: 7px; margin-top: 6px; }
+.work-card__count { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--piep-muted); font-size: var(--wc-text); line-height: 1.5rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 足元は、左に事実・右に操作。線は左の端から右の端まで一本。 */
+.work-card__footer { display: flex; grid-column: 1 / -1; min-width: 0; min-height: var(--wc-foot); align-items: center; gap: 8px; padding: 0 8px 0 var(--wc-gap); border-top: 1px solid light-dark(#e7ebef, #29313b); }
+.work-card__facts,
+.work-row__facts { display: flex; min-width: 0; align-items: center; color: var(--piep-muted); font-size: var(--wc-text); line-height: 1.25rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.work-card__fact { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+/* 入りきらない事実は、字の途中で切らずに隠れた段へ折り返す。 */
+.work-card__facts { height: 1.25rem; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
+/* 文字数の印は、狭いカードでは場所を数字に譲る（「字」と書いてあるので意味は残る）。 */
+.work-card__actions { display: flex; flex: none; align-items: center; justify-content: flex-end; }
+
+/* 読むは操作の先頭で、これだけ字を付ける。「続き」と替わっても幅は変わらない。 */
+.work-card__read { display: inline-flex; width: 4.125rem; flex: none; align-items: center; justify-content: center; gap: 5px; border-radius: 8px; color: var(--piep-text); font-size: 0.8125rem; font-weight: 600; line-height: 1; white-space: nowrap; }
+
+@container (max-width: 28.5rem) {
+  .work-card__footer { gap: 6px; padding: 0 4px 0 12px; }
+  .work-card__facts { column-gap: 7px; }
+  .work-card__read { width: 3.625rem; }
+  .work-card__facts .work-card__fact:not(:first-child) svg { display: none; }
+}
+
+/* ---- 一覧の行 ---- */
+.work-row__grid { display: grid; grid-template-columns: 4.125rem minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 6.5rem; padding: 8px 8px 6px; column-gap: var(--wc-gap); }
+.work-row__cover { position: relative; display: flex; grid-row: 1 / 3; align-items: center; }
+.work-row__main { display: flex; min-width: 0; flex-direction: column; justify-content: center; }
+.work-row__heading { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.work-row__identity { display: flex; min-width: 0; min-height: 1.375rem; align-items: center; gap: 14px; margin-top: 2px; }
+/* 作者とシリーズの名前は割合で切らず、紹介が先に場所を譲る。それでも足りなければ折り返す。 */
+.work-row__byline { display: flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 8px; }
+.work-row__series-slot { display: flex; min-width: 0; flex: 0 1 auto; }
+.work-row__summary { min-width: 0; flex: 0 100000 auto; overflow: hidden; color: var(--piep-muted); font-size: var(--wc-text); line-height: var(--wc-text-line); }
+.work-row__summary > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-row__match { min-width: 0; margin-top: 4px; }
+.work-row__footer { display: flex; min-width: 0; grid-column: 2; min-height: 2rem; align-items: center; gap: 12px; }
+.work-row__tags { display: flex; min-width: 0; flex: 1 1 0; align-items: center; gap: 7px; }
+/* 縦に並ぶ行で日付と字数の列がそろうよう、それぞれ右へ寄せた決まった幅にする。 */
+.work-row__facts { flex: none; }
+.work-row__facts .work-card__fact { min-width: 5.75rem; justify-content: flex-end; }
+.work-row__facts .work-card__fact:first-child { min-width: 5.5rem; }
+/* 選ぶ間は操作を外すが、場所は残して事実の列を動かさない。 */
+.work-row__actions { display: flex; min-width: var(--wc-actions); flex: none; justify-content: flex-end; }
+
+/* 狭い面では、紹介を外してタグを一段使い、足元はカードと同じく事実と操作だけにする。 */
+@container (max-width: 40rem) {
+  .work-row__grid { column-gap: 12px; }
+  .work-row__identity { flex-wrap: wrap; row-gap: 0; }
+  .work-row__summary { display: none; }
+  .work-row__footer { flex-wrap: wrap; gap: 0 6px; margin-top: 4px; }
+  .work-row__tags { flex: 1 0 100%; }
+  .work-row__facts { min-width: 0; height: 1.25rem; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
+  .work-row__facts .work-card__fact,
+  .work-row__facts .work-card__fact:first-child { min-width: 0; }
+}
+@container (max-width: 24rem) {
+  .work-row__grid { grid-template-columns: 4rem minmax(0, 1fr); }
+  .work-row__facts { flex-basis: 100%; }
+  .work-row__actions { margin-left: auto; }
+}

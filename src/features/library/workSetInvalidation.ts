@@ -50,7 +50,7 @@ export function invalidateWorkFlagViews(queryClient: QueryClient, workId?: strin
     queryClient.invalidateQueries({ queryKey: ["library-shelf-counts"] }),
     queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     queryClient.invalidateQueries({ queryKey: ["entity-works"] }),
-    queryClient.invalidateQueries({ queryKey: ["work-collection"] }),
+    queryClient.invalidateQueries({ queryKey: ["shelf-collection"] }),
     queryClient.invalidateQueries({ queryKey: ["epub-queue-works"] }),
     queryClient.invalidateQueries({
       queryKey: workId === undefined ? ["reader-metadata"] : ["reader-metadata", workId],

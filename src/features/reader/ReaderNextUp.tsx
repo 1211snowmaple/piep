@@ -48,7 +48,7 @@ function NeighborTile({ side, card, onOpen }: { side: "previous" | "next"; card:
           {side === "next" && <Icons.next size={IconSize.inline} aria-hidden />}
         </Box>
         <Text fw={700} className="line-clamp-2">{card.title}</Text>
-        <Text size="xs" c={card.reading ? "piep" : "dimmed"} className="line-clamp-1">{card.reading ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字 · ${formatReadingTime(work.textLength)}`}</Text>
+        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字 · ${formatReadingTime(work.textLength)}`}</Text>
       </Box>
     </UnstyledButton>
   );
@@ -87,7 +87,7 @@ function CandidateTile({ card, kind, onOpen }: { card: ShelfNextRead; kind: Shel
       <Box className="reader-candidate__body">
         <Text size="sm" fw={600} className="line-clamp-2">{card.title}</Text>
         {kind !== "author" && <Text size="xs" c="dimmed" className="line-clamp-1">{work.authorName}</Text>}
-        <Text size="xs" c={card.reading ? "piep" : "dimmed"} className="line-clamp-1">{card.reading ? "読みかけ" : formatReadingTime(work.textLength)}</Text>
+        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ" : formatReadingTime(work.textLength)}</Text>
         {kind === "similar" && card.sharedTags.length > 0 && <Text size="xs" c="dimmed" className="line-clamp-1">共通：{card.sharedTags.join("、")}</Text>}
       </Box>
     </UnstyledButton>

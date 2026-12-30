@@ -29,7 +29,7 @@ function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetai
   const savedState = useSavedStates(savedRevision);
   return <>
     <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length} 作品</span></div>
-    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} prefix={finished ? "読了" : `${readingPercent(item.progress)}%`} savedState={savedState(item.work)} onSaved={onSaved} onRead={() => onOpenWork(item.work)} onDetail={() => onOpenDetail(item.work)} />} />
+    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={() => onOpenWork(item.work)} onDetail={() => onOpenDetail(item.work)} />} />
       : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;
 }

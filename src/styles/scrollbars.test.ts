@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-const stylesheets = import.meta.glob<string>("/src/**/*.css", { query: "?raw", import: "default", eager: true });
-const components = import.meta.glob<string>(["/src/**/*.tsx", "!/src/**/*.test.tsx"], { query: "?raw", import: "default", eager: true });
+const stylesheets = import.meta.glob<string>(["/src/**/*.css", "/shared/**/*.css"], { query: "?raw", import: "default", eager: true });
+const components = import.meta.glob<string>(["/src/**/*.tsx", "/shared/**/*.tsx", "!/src/**/*.test.tsx"], { query: "?raw", import: "default", eager: true });
 
 interface Rule { selectors: string[]; body: string }
 

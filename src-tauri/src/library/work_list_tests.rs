@@ -413,6 +413,9 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
     let page = library.list_works(&reading(true)).unwrap();
     assert_eq!(page.total, Some(1));
     assert_eq!(page.items[0].id, ids[2]);
+    let mark = || library.work_card(ids[2]).unwrap().reading;
+    assert_eq!(page.items[0].reading, Some(ReadingMark::Reading));
+    assert_eq!(library.work_card(ids[1]).unwrap().reading, None);
     assert_eq!(
         library.list_works(&reading(false)).unwrap().total,
         Some(everything - 1)
@@ -447,9 +450,11 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
     let existing = library.reading_position(ids[2], library.id).unwrap();
     assert!(existing.location.is_none());
     assert_eq!(existing.generation, 1);
-    // 読み終えたら降りる。
+    assert_eq!(mark(), None);
+    // 読み終えたら読みかけから降り、カードには読了と出る。
     place(library.id, 1, true);
     assert_eq!(library.list_works(&reading(true)).unwrap().total, Some(0));
+    assert_eq!(mark(), Some(ReadingMark::Finished));
     library.verify().unwrap();
 }
 

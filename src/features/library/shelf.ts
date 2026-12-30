@@ -221,6 +221,7 @@ export function shelfEntry(card: ShelfCard, match?: ShelfMatch, decoration?: She
     watchUpdates: card.watching,
     textLength: card.text_length,
     favorite: card.favorite,
+    reading: card.reading ?? null,
     seriesTitle: card.series_title,
     seriesId: null,
     searchScore: match?.score ?? null,

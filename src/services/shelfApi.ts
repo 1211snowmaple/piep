@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getIpc } from "./ipc";
-import type { ReaderOutlineEntry, ReaderSearchHit, ScoreReason, SearchHighlight, SearchSuggestResult, WorkBlock, WorkBlockInput } from "@/types/library";
+import type { ReaderOutlineEntry, ReadingMark, ReaderSearchHit, ScoreReason, SearchHighlight, SearchSuggestResult, WorkBlock, WorkBlockInput } from "@/types/library";
 import type { PdfPageImage } from "@/services/dbApi";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
 
@@ -134,6 +134,8 @@ export interface ShelfCard {
   coverFile: string | null;
   /** 作者のアイコンのファイルの識別子（16 進）。 */
   authorIconFile?: string | null;
+  /** 読みかけか読了。まだ読んでいない作品は無し。 */
+  reading?: ReadingMark | null;
 }
 
 interface ShelfSemanticEvidence {
@@ -321,7 +323,7 @@ export function shelfSearchContent(work: string, snapshot: string | null, query:
 
 export interface ShelfNeighbor extends ShelfCard {
   /** 今読む本文の途中に、棚に保存された読書位置がある。 */
-  reading: boolean;
+  resumable: boolean;
 }
 
 /** 作品が入っている、読む順のある並び（シリーズか、読む順ありのコレクション）での位置と両隣。 */

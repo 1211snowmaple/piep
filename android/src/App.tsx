@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
+import "@shared/design/work-card.css";
 import { useSystemBars } from "./systemBars";
 import "./App.css";
 import "./App.desktop.css";

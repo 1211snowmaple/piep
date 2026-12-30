@@ -119,15 +119,16 @@ fn a_neighbor_badge_tracks_the_shelf_position_for_the_current_text() {
             .unwrap()
     };
 
-    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+    assert!(!neighbor_card(&library, &card()).unwrap().resumable);
     write(0, false);
     let view = serde_json::to_value(neighbor_card(&library, &card()).unwrap()).unwrap();
     assert_eq!(view["id"], first.entity_id.to_string());
-    assert_eq!(view["reading"], true);
+    assert_eq!(view["resumable"], true);
+    assert_eq!(view["reading"], "reading");
     write(1, true);
-    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+    assert!(!neighbor_card(&library, &card()).unwrap().resumable);
     write(2, false);
     let latest = save("改稿した本文");
     assert_eq!(card().snapshot_id, latest.snapshot_id);
-    assert!(!neighbor_card(&library, &card()).unwrap().reading);
+    assert!(!neighbor_card(&library, &card()).unwrap().resumable);
 }
