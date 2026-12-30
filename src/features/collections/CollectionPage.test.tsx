@@ -176,6 +176,17 @@ describe("CollectionPage library collections", () => {
       suggest.listCollectionSuggestions.mockResolvedValue([]);
     });
 
+    it("removes the selected works after naming them", async () => {
+      renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
+      fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
+      fireEvent.click(screen.getByRole("button", { name: "すべて選択" }));
+      fireEvent.click(screen.getByRole("button", { name: "選んだ作品を外す" }));
+      fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+      await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith("0195f1c2-0000-7000-8000-0000000000d1", {
+        kind: "remove", works: expect.arrayContaining([{ source: "pixiv", sourceId: "1" }, { source: "pixiv", sourceId: "2" }]),
+      }));
+    });
+
     it("edits the collection on the shelf", async () => {
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
       expect(await screen.findByRole("heading", { name: "雨の束" })).toBeInTheDocument();
@@ -278,7 +289,7 @@ describe("CollectionPage browser preview", () => {
   it("renders demo details read-only instead of exposing failing desktop mutations", async () => {
     renderWith(<CollectionPage />, "#/collections/demo-series");
 
-    expect(await screen.findByText("星を編む人 第十一話・第十二話")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "星を編む人 第十一話・第十二話" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "作品を追加" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "一冊のEPUB" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "名前を付け直す" })).toBeDisabled();

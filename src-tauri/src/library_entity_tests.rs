@@ -1,6 +1,5 @@
 use super::*;
-use crate::library::WorkListQuery;
-use crate::library::{Capture, SortValue, WorkCursor, WorkSort};
+use crate::library::{Capture, SortValue, WorkCursor, WorkListQuery, WorkSort};
 use piep_mobile_api::MobileWorkSort;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, path::PathBuf};

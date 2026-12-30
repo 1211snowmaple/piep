@@ -48,12 +48,13 @@ export function useWorkSelection(items: ShelfEntry[]) {
 export type WorkSelection = ReturnType<typeof useWorkSelection>;
 
 /** 選択中の操作の帯。どの一覧でも画面の下に浮かせ、送っても手が届くようにする。 */
-export function SelectionBar({ count, unit = "件", note, allVisible, onToggleVisible, onClear, onLeave, children }: {
+export function SelectionBar({ count, unit = "件", note, allVisible, visibleLabel = "表示中をすべて選択", onToggleVisible, onClear, onLeave, children }: {
   count: number;
   unit?: string;
   /** 「選択中」に続けて言うこと。 */
   note?: string;
   allVisible: boolean;
+  visibleLabel?: string;
   onToggleVisible: () => void;
   onClear: () => void;
   onLeave: () => void;
@@ -68,7 +69,7 @@ export function SelectionBar({ count, unit = "件", note, allVisible, onToggleVi
             <Text fw={750}>{formatNumber(count)}{unit}</Text>
             <Text size="xs" c="dimmed">選択中{note}</Text>
           </div>
-          <Button variant="subtle" size="compact-sm" onClick={onToggleVisible}>{allVisible ? "表示中を解除" : "表示中をすべて選択"}</Button>
+          <Button variant="subtle" size="compact-sm" onClick={onToggleVisible}>{allVisible ? "表示中を解除" : visibleLabel}</Button>
           {count > 0 && <Button variant="subtle" color="gray" size="compact-sm" onClick={onClear}>すべて解除</Button>}
         </Group>
         <Group gap="xs" wrap="nowrap" className="selection-bar__actions">
