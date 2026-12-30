@@ -14,6 +14,7 @@ interface ReaderHead {
   authorKey: string;
   /** 取得元のシリーズの ID。 */
   seriesKey: string | null;
+  seriesTitle: string | null;
   sourceCreatedAt: string | null;
   textLength: number;
   currentVersion: number;
@@ -23,8 +24,6 @@ interface ReaderHead {
   isEdited: boolean;
   /** 編集版の基準の版が今の版より古いとき、その版。 */
   staleEditBase: number | null;
-  /** 反映していない下書きがあるか。 */
-  hasDraft: boolean;
 }
 
 /** 作品の頭。 */
@@ -72,14 +71,13 @@ function shelfHead(work: ShelfWork): ReaderHead {
     contentType: work.content_type,
     authorKey: work.authorKey ?? "",
     seriesKey: work.seriesKey,
+    seriesTitle: work.series_title,
     sourceCreatedAt: work.published_at === null ? null : new Date(work.published_at).toISOString(),
     textLength: work.text_length,
     currentVersion: work.version_number,
     versions: [...new Set(work.versions.map((item) => item.version))].sort((left, right) => right - left),
     isEdited: work.edit_id !== null,
     staleEditBase: staleEditBaseOf(work),
-    // 下書きは移していない。
-    hasDraft: false,
   };
 }
 

@@ -276,8 +276,7 @@ describe("ReaderPage position restoration", () => {
     fireEvent.click(screen.getByRole("button", { name: "本文内を検索" }));
     fireEvent.change(await screen.findByLabelText("本文内の検索語"), { target: { value: "雨" } });
 
-    const hit = await screen.findByText("3件");
-    fireEvent.click(hit.closest("button")!);
+    fireEvent.click(await screen.findByRole("button", { name: /3件$/ }));
 
     await waitFor(() => expect(view.container.querySelectorAll("mark.reader-hit").length).toBe(3));
     expect(await screen.findByText("1 / 3")).toBeInTheDocument();
@@ -286,6 +285,31 @@ describe("ReaderPage position restoration", () => {
     // 次の一致へ進める。ページ番号だけでは、2件目から先へ行く手立てが無かった。
     fireEvent.click(screen.getByRole("button", { name: "次の一致へ" }));
     expect(await screen.findByText("2 / 3")).toBeInTheDocument();
+  });
+
+  it("keeps one panel at a time and closes it with Escape", async () => {
+    dbApi.getReaderContentPage.mockImplementation((_id: number, _version: number | null, page: number) => Promise.resolve(content(page, "<p>1ページ目の本文</p>")));
+    renderReader();
+    expect(await screen.findByText("1ページ目の本文")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "リーダーの表示設定" }));
+    expect(await screen.findByRole("dialog", { name: "表示設定" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "しおり一覧（0件）" }));
+    const marks = await screen.findByRole("dialog", { name: "しおり" });
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(marks).toHaveTextContent("しおりはまだありません");
+    fireEvent.keyDown(marks, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("stays in the reader when a later page cannot be read", async () => {
+    dbApi.getReaderContentPage.mockImplementation((_id: number, _version: number | null, page: number) =>
+      page === 1 ? Promise.reject(new Error("読み取れません")) : Promise.resolve(content(page, `<p>${page + 1}ページ目の本文</p>`)));
+    renderReader();
+    expect(await screen.findByText("1ページ目の本文")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(await screen.findByText("読み取れません")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "前のページに戻る" }));
+    expect(await screen.findByText("1ページ目の本文")).toBeInTheDocument();
   });
 
   it("finds katakana written as hiragana", async () => {
@@ -297,7 +321,7 @@ describe("ReaderPage position restoration", () => {
     expect(await screen.findByText(/カタカナ/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "本文内を検索" }));
     fireEvent.change(await screen.findByLabelText("本文内の検索語"), { target: { value: "かたかな" } });
-    fireEvent.click((await screen.findByText("1件")).closest("button")!);
+    fireEvent.click(await screen.findByRole("button", { name: /1件$/ }));
 
     await waitFor(() => expect(view.container.querySelectorAll("mark.reader-hit").length).toBe(1));
     expect(view.container.querySelector("mark.reader-hit")?.textContent).toBe("カタカナ");
@@ -416,9 +440,11 @@ describe("ReaderPage library works", () => {
     const next = await screen.findByRole("button", { name: "次の話：次の回" });
     expect(api.shelfNeighbors).toHaveBeenCalledWith(WORK);
     expect(api.shelfNextReads).toHaveBeenCalledWith(WORK);
-    expect(screen.getByRole("region", { name: "シリーズ「続き物」" })).toHaveTextContent("2 / 3");
-    expect(next.querySelector("img")).toHaveAttribute("src", `http://piep-library.localhost/${COVER}`);
-    expect(next).toHaveTextContent("読みかけ・続きから");
+    const ending = screen.getByRole("region", { name: "次の話" });
+    expect(ending).toHaveTextContent("シリーズ「続き物」 · 2 / 3");
+    expect(ending.querySelector("img")).toHaveAttribute("src", `http://piep-library.localhost/${COVER}`);
+    expect(ending).toHaveTextContent("読みかけ・続きから");
+    expect(next).toHaveTextContent("次の話を読む");
 
     const similar = within(screen.getByRole("region", { name: "タグが似ている作品" }));
     expect(similar.getAllByRole("button", { name: /を読む$/ })).toHaveLength(6);
@@ -431,7 +457,9 @@ describe("ReaderPage library works", () => {
     expect(author.getByRole("button", { name: "作者の作品をすべて見る" })).toBeInTheDocument();
     expect(author.queryByRole("button", { name: /ほかの候補/ })).toBeNull();
     expect(similar.queryByRole("button", { name: /すべて見る/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "前の話：前の回" })).toBeInTheDocument();
+    // 前と次の話は、読んでいる途中でも下の帯から選べる。
+    expect(screen.getByRole("button", { name: "前の話へ：前の回" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "次の話へ：次の回" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "シリーズ「続き物」をすべて見る" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "コレクション「夏の束」をすべて見る" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/collections/${collection}`));
@@ -483,7 +511,7 @@ describe("ReaderPage library works", () => {
     ] satisfies ShelfNeighbors[]);
     writeReadingPosition(NEXT, null, { page: 1, top: 40 });
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByRole("button", { name: "次の話：次の回" })).not.toHaveTextContent("読みかけ・続きから");
+    expect(await screen.findByRole("region", { name: "次の話" })).not.toHaveTextContent("読みかけ・続きから");
   });
 
   it("reads a saved version by turning its number into that version's snapshot", async () => {
