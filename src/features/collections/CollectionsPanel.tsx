@@ -127,7 +127,7 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
   return (
     <Stack gap="md" className="collections-panel">
       {toolsSlot && createPortal(
-        <Button variant="subtle" leftSection={<Icons.search size={IconSize.menu} />} aria-label="まとまりを探す" onClick={sweepModal.open}><span className="collections-panel__sweep-label">まとまりを探す</span></Button>,
+        <Button variant="subtle" leftSection={<Icons.search size={IconSize.menu} />} aria-label="候補を探す" onClick={sweepModal.open}><span className="collections-panel__sweep-label">候補を探す</span></Button>,
         toolsSlot,
       )}
       {createSlot && createPortal(

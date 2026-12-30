@@ -254,7 +254,7 @@ describe("CollectionPage library collections", () => {
       renderWith(<Panel />, "#/library?tab=collections");
       expect(await screen.findByText("雨のコレクション")).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "新しいコレクションを作成" })).not.toHaveAttribute("aria-disabled"));
-      expect(screen.getByRole("button", { name: "まとまりを探す" })).not.toHaveAttribute("data-disabled");
+      expect(screen.getByRole("button", { name: "候補を探す" })).not.toHaveAttribute("data-disabled");
       fireEvent.click(screen.getByRole("button", { name: "新しいコレクションを作成" }));
       fireEvent.change(await screen.findByRole("textbox", { name: "名前" }), { target: { value: "新しいコレクション" } });
       fireEvent.click(screen.getByRole("button", { name: "保存" }));

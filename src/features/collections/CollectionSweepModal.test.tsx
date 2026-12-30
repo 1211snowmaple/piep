@@ -33,9 +33,9 @@ describe("CollectionSweepModal", () => {
   });
   it("明示的に探すまでは走査しない", async () => {
     renderModal();
-    expect(await screen.findByRole("button", { name: "ライブラリから探す" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "候補を探す" })).toBeInTheDocument();
     expect(api.sweepCollectionCandidates).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "ライブラリから探す" }));
+    await userEvent.click(screen.getByRole("button", { name: "候補を探す" }));
     await waitFor(() => expect(api.sweepCollectionCandidates).toHaveBeenCalledOnce());
   });
   /** 残しておくと、次に開いても同じ顔ぶれが並ぶ。走査は同じ棚を同じ規則で
@@ -45,7 +45,7 @@ describe("CollectionSweepModal", () => {
     api.listCollectionSuggestions.mockResolvedValue([discoverySuggestion()]);
     renderModal();
     await screen.findByRole("checkbox", { name: "作品2を含める" });
-    await userEvent.click(screen.getByRole("button", { name: "まとまりを探すを閉じる" }));
+    await userEvent.click(screen.getByRole("button", { name: "コレクションの候補を閉じる" }));
     await waitFor(() => expect(api.dismissSweptSuggestions).toHaveBeenCalledOnce());
   });
   it("直しかけを書き終えてから、残りの候補を片付ける", async () => {
@@ -54,7 +54,7 @@ describe("CollectionSweepModal", () => {
     api.listCollectionSuggestions.mockResolvedValue([discoverySuggestion()]);
     renderModal();
     await userEvent.click(await screen.findByRole("checkbox", { name: "作品2を含める" }));
-    await userEvent.click(screen.getByRole("button", { name: "まとまりを探すを閉じる" }));
+    await userEvent.click(screen.getByRole("button", { name: "コレクションの候補を閉じる" }));
     expect(api.dismissSweptSuggestions).not.toHaveBeenCalled();
     written(true);
     await waitFor(() => expect(api.dismissSweptSuggestions).toHaveBeenCalledOnce());
@@ -71,8 +71,8 @@ describe("CollectionSweepModal", () => {
     let complete!: (value: unknown) => void;
     api.sweepCollectionCandidates.mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
     renderModal();
-    await userEvent.click(await screen.findByRole("button", { name: "ライブラリから探す" }));
-    await userEvent.click(screen.getByRole("button", { name: "まとまりを探すを閉じる" }));
+    await userEvent.click(await screen.findByRole("button", { name: "候補を探す" }));
+    await userEvent.click(screen.getByRole("button", { name: "コレクションの候補を閉じる" }));
     api.listCollectionSuggestions.mockResolvedValue([discoverySuggestion()]);
     complete({ bundles: [discoverySuggestion()], savedSearchSuggestions: [], semanticUsed: true, note: null });
     await userEvent.click(screen.getByRole("button", { name: "確認を再開" }));
@@ -81,10 +81,10 @@ describe("CollectionSweepModal", () => {
   it("探索できなかった範囲とエラーを画面に残す", async () => {
     api.sweepCollectionCandidates.mockResolvedValueOnce({ bundles: [], savedSearchSuggestions: [], semanticUsed: false, note: "テーマの索引を読み込めませんでした。" });
     renderModal();
-    await userEvent.click(await screen.findByRole("button", { name: "ライブラリから探す" }));
+    await userEvent.click(await screen.findByRole("button", { name: "候補を探す" }));
     expect(await screen.findByText("テーマの索引を読み込めませんでした。")).toBeInTheDocument();
     api.sweepCollectionCandidates.mockRejectedValueOnce(new Error("sweep failed"));
-    await userEvent.click(screen.getByRole("button", { name: "ライブラリから探す" }));
-    expect(await screen.findByText("ライブラリを調べられません")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "候補を探す" }));
+    expect(await screen.findByText("候補を探せません")).toBeInTheDocument();
   });
 });

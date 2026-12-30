@@ -136,7 +136,7 @@ describe("CollectionAdditionsModal", () => {
     }));
     renderModal();
     expect(await screen.findByText("一部しか探せていません")).toBeInTheDocument();
-    expect(screen.queryByText("いま足せそうな作品はありません")).not.toBeInTheDocument();
+    expect(screen.queryByText("いま追加できそうな作品はありません")).not.toBeInTheDocument();
   });
 
   it("says plainly when there is nothing to add", async () => {
@@ -145,7 +145,7 @@ describe("CollectionAdditionsModal", () => {
       eligibleCount: 0,
     }));
     renderModal();
-    expect(await screen.findByText("いま足せそうな作品はありません")).toBeInTheDocument();
+    expect(await screen.findByText("いま追加できそうな作品はありません")).toBeInTheDocument();
   });
 
   /** 出したのが一部であることを隠さない。少数しか出さない設計の裏返し。 */

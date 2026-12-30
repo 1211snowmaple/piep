@@ -265,8 +265,8 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   return (
     <div className="discovery-inbox" aria-busy={sweeping || undefined}>
       <div className="discovery-filters">
-        <SegmentedControl aria-label="まとまりの種類" value={track} disabled={busy} onChange={(value) => transitionContent(() => { setTrack(value as Track); setShowDeferred(false); setMobileDetail(false); }, { content: () => document.querySelector<HTMLElement>(".discovery-workspace, .discovery-empty") })} data={[{ value: "sequence", label: `続き物 ${formatNumber(counts.sequence)}` }, { value: "theme", label: `テーマ ${formatNumber(counts.theme)}` }]} size="sm" />
-        <Text size="xs" c="dimmed">{track === "sequence" ? "シリーズの内側や、保存元をまたぐ続き物も確認できます。" : "読む順を持たない、題材の近い作品のまとまりです。"}</Text>
+        <SegmentedControl aria-label="候補の種類" value={track} disabled={busy} onChange={(value) => transitionContent(() => { setTrack(value as Track); setShowDeferred(false); setMobileDetail(false); }, { content: () => document.querySelector<HTMLElement>(".discovery-workspace, .discovery-empty") })} data={[{ value: "sequence", label: `続き物 ${formatNumber(counts.sequence)}` }, { value: "theme", label: `テーマ ${formatNumber(counts.theme)}` }]} size="sm" />
+        <Text size="xs" c="dimmed">{track === "sequence" ? "シリーズの内側や、保存元をまたぐ続き物も確認できます。" : "読む順を持たない、題材の近い作品です。"}</Text>
         <Select aria-label="一度に見せる候補の数" value={String(shownPerTrack)} onChange={(value) => setShownPerTrack(Number(value) || DEFAULT_SHOWN)} data={SHOWN_CHOICES.map((count) => ({ value: String(count), label: `${count}件ずつ` }))} size="xs" w={110} disabled={busy} comboboxProps={{ withinPortal: true }} />
       </div>
       {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">ライブラリを調べています。確認中の候補はそのまま残ります。</Text></div>}
@@ -278,10 +278,10 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       ) : suggestionsQuery.error ? (
         <Alert color="red" title="候補を読み込めません"><Stack gap="sm"><Text size="sm">{errorMessage(suggestionsQuery.error)}</Text><Button variant="light" size="compact-sm" onClick={() => suggestionsQuery.refetch()}>もう一度読み込む</Button></Stack></Alert>
       ) : suggestions.length === 0 ? (
-        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created || rejected ? "すべての候補を確認しました" : "読む順のあるまとまりを見つける"}</Text><Text size="sm" c="dimmed">「ライブラリから探す」で、保存した作品から候補を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
+        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created || rejected ? "すべての候補を確認しました" : "保存した作品から候補を探します"}</Text><Text size="sm" c="dimmed">続き物と、題材の近い作品を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
       ) : (
         <div className="discovery-workspace" data-detail={mobileDetail || undefined}>
-          <aside className="discovery-sidebar" aria-label="まとまりの候補">
+          <aside className="discovery-sidebar" aria-label="コレクションの候補">
             <div className="discovery-sidebar__tools">
               <TextInput aria-label="候補を絞り込む" placeholder="題名・作者で絞り込む" value={search} onChange={(event) => setSearch(event.currentTarget.value)} leftSection={<Icons.search size={IconSize.menu} />} size="sm" disabled={busy} />
               <Group justify="space-between" gap="xs"><Text size="xs" c="dimmed">{showDeferred ? "保留中" : "候補"} {formatNumber(filtered.length)}件{!showDeferred && !term && inTrack.length > filtered.length ? `（ライブラリに ${formatNumber(inTrack.length)}件）` : ""}</Text>{!showDeferred && !term && inTrack.length > filtered.length && <Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => setSeed(Math.floor(Math.random() * 4294967296))}>別の候補を見る</Button>}<Button variant={showDeferred ? "light" : "subtle"} color="gray" size="compact-xs" disabled={busy} onClick={() => setShowDeferred((value) => !value)}>{showDeferred ? "候補に戻る" : `保留 ${formatNumber(deferredCount)}`}</Button></Group>
@@ -351,7 +351,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
     <div className="discovery-review__scroll">
       <Button className="discovery-mobile-back" variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>候補の一覧へ</Button>
       <header className="discovery-review__heading"><Group gap="xs"><Badge variant="light" color="gray" size="sm">{suggestion.track === "theme" ? "テーマ" : "続き物"}</Badge><Text size="xs" c="dimmed">{formatNumber(members.length)}作品 · {sources.join(" / ")}</Text></Group><h2 ref={headingRef} tabIndex={-1}>{suggestion.proposedName}</h2><Text size="sm" c="dimmed">{authors.join("、")}</Text></header>
-      <div className="discovery-evidence"><Icons.link size={IconSize.action} /><div><Text size="xs" fw={650}>まとまりの手がかり</Text><Text size="sm">{suggestion.evidenceSummary || "作品の内容と並びを確認してください。"}</Text></div></div>
+      <div className="discovery-evidence"><Icons.link size={IconSize.action} /><div><Text size="xs" fw={650}>候補にした理由</Text><Text size="sm">{suggestion.evidenceSummary || "作品の内容と並びを確認してください。"}</Text></div></div>
       {suggestion.overlaps.length > 0 && <section className="discovery-overlaps" aria-label="作品の重なるコレクション">
         <Text size="xs" fw={650}>すでにあるコレクションに足す<Text span inherit fw={400} c="dimmed">　今の並びは変えません</Text></Text>
         <ul>{suggestion.overlaps.slice(0, SHOWN_OVERLAPS).map((overlap) => {

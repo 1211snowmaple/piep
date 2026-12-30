@@ -12,10 +12,10 @@ import type { CollectionCoverMode, WorkCollection, WorkCollectionInput } from "@
 
 /** 作り方と、それが何をするか。順番は「自動で足りる」から「自分で決める」へ。 */
 const MODES: { value: CollectionCoverMode; label: string; hint: string }[] = [
-  { value: "mosaic", label: "モザイク", hint: "先頭の4作の表紙を並べます。中身が変わると表紙も変わります" },
-  { value: "spine", label: "背表紙", hint: "表紙を少しずつ重ねて並べます。作品の数が厚みで分かります" },
-  { value: "single", label: "1作を選ぶ", hint: "代表の1作の表紙を使います" },
-  { value: "sigil", label: "紋", hint: "コレクションの名前から色と形を決めます。表紙が無くても使えます" },
+  { value: "mosaic", label: "4作品を並べる", hint: "先頭の4作品の表紙を並べます。中身が変わると表紙も変わります" },
+  { value: "spine", label: "背表紙を並べる", hint: "表紙を少しずつ重ねて並べます。作品の数が厚みで分かります" },
+  { value: "single", label: "1作品の表紙", hint: "選んだ1作品の表紙を使います" },
+  { value: "sigil", label: "模様", hint: "コレクションの名前から色と形を決めます。表紙が無くても使えます" },
   { value: "file", label: "画像を選ぶ", hint: "手元の画像ファイルを使います" },
 ];
 
@@ -43,7 +43,7 @@ export function CollectionCoverModal({
    * そのまま保存する。取り込んでから見本に出すので、見本も保存後と同じ画像になる。
    */
   importImage?: (path: string) => Promise<Pick<ShelfEditorMedia, "file" | "selection">>;
-  /** `coverWork` は「1作を選ぶ」で選んだ作品（取得元と作品の番号）。 */
+  /** `coverWork` は「1作品の表紙」で選んだ作品（取得元と作品の番号）。 */
   onSave: (input: WorkCollectionInput, coverWork: { source: string; sourceId: string } | null, selection?: string) => void;
 }) {
   const [mode, setMode] = useState<CollectionCoverMode>("mosaic");
@@ -60,7 +60,7 @@ export function CollectionCoverModal({
     if (!opened) return;
     const collection = latest.current;
     setMode(collection.coverMode);
-    // 「1作を選ぶ」の表紙は、その作品の表紙の画像そのもの。同じ画像の回を選んだことにする。
+    // 「1作品の表紙」の表紙は、その作品の表紙の画像そのもの。同じ画像の回を選んだことにする。
     const current = collection.coverMode === "single" && collection.coverPath
       ? collection.members.find((member) => member.coverPath === collection.coverPath)
       : undefined;
@@ -96,7 +96,7 @@ export function CollectionCoverModal({
   const members = collection.members.filter((member) => member.work);
 
   return (
-    <Modal opened={opened} onClose={onClose} title="コレクションの表紙" size="lg">
+    <Modal opened={opened} onClose={onClose} title="表紙を変更" size="lg">
       <Stack>
         <Group align="flex-start" gap="lg" wrap="nowrap">
           <CollectionCover collection={preview} variant="detail" />
