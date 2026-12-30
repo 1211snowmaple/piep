@@ -15,7 +15,7 @@ if (-not $Executable) {
 
 # 読み込む DLL の一覧。Windows に含まれないものが増えていたら、ここで止める。
 # VC++ ランタイムは同梱する。
-$allowed = '^(advapi32|bcrypt|bcryptprimitives|crypt32|d3d12|dbghelp|directml|dxgi|gdi32|iphlpapi|kernel32|msvcp140|msvcp140_1|ncrypt|ntdll|ole32|oleaut32|powrprof|psapi|rpcrt4|secur32|setupapi|shell32|shlwapi|user32|userenv|vcruntime140|vcruntime140_1|version|winhttp|ws2_32|api-ms-win-.*)\.dll$'
+$allowed = '^(advapi32|bcrypt|bcryptprimitives|combase|crypt32|d3d12|dbghelp|directml|dxgi|gdi32|iphlpapi|kernel32|msvcp140|msvcp140_1|ncrypt|ntdll|ole32|oleaut32|powrprof|psapi|rpcrt4|secur32|setupapi|shell32|shlwapi|user32|userenv|vcruntime140|vcruntime140_1|version|winhttp|ws2_32|api-ms-win-.*)\.dll$'
 $companions = 'msvcp140.dll', 'msvcp140_1.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
