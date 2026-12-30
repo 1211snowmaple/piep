@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -128,6 +129,13 @@ function renderWith(node: React.ReactNode, hash: string) {
   );
 }
 
+/** ライブラリの操作の段と組にして描く。 */
+function Panel() {
+  const [tools, setTools] = useState<HTMLElement | null>(null);
+  const [create, setCreate] = useState<HTMLElement | null>(null);
+  return <><div ref={setTools} /><div ref={setCreate} /><CollectionsPanel toolsSlot={tools} createSlot={create} /></>;
+}
+
 describe("CollectionPage library collections", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -156,10 +164,9 @@ describe("CollectionPage library collections", () => {
   });
 
   it("lists the collections from the shelf", async () => {
-    renderWith(<CollectionsPanel />, "#/library?tab=collections");
+    renderWith(<Panel />, "#/library?tab=collections");
     expect(await screen.findByText("雨の束")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /雨の束/ })).toHaveAttribute("href", "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
-    expect(screen.getByText("1件")).toBeInTheDocument();
     await waitFor(() => expect(api.shelfCollections).toHaveBeenCalled());
   });
 
@@ -227,17 +234,17 @@ describe("CollectionPage library collections", () => {
     it("seeds a suggestion from the work the work page sent by its shelf UUID", async () => {
       const seed = "0195f1c2-0000-7000-8000-000000000001";
       suggest.generateCollectionSuggestion.mockResolvedValue({});
-      renderWith(<CollectionsPanel />, `#/library?tab=collections&suggest=${seed}`);
+      renderWith(<Panel />, `#/library?tab=collections&suggest=${seed}`);
       await waitFor(() => expect(suggest.generateCollectionSuggestion).toHaveBeenCalledWith([seed]));
       await waitFor(() => expect(window.location.hash).not.toContain("suggest="));
     });
 
     it("makes a new collection on the shelf", async () => {
-      renderWith(<CollectionsPanel />, "#/library?tab=collections");
+      renderWith(<Panel />, "#/library?tab=collections");
       expect(await screen.findByText("雨の束")).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole("button", { name: "新しいコレクション" })).not.toHaveAttribute("aria-disabled"));
+      await waitFor(() => expect(screen.getByRole("button", { name: "新しいコレクションを作成" })).not.toHaveAttribute("aria-disabled"));
       expect(screen.getByRole("button", { name: "まとまりを探す" })).not.toHaveAttribute("data-disabled");
-      fireEvent.click(screen.getByRole("button", { name: "新しいコレクション" }));
+      fireEvent.click(screen.getByRole("button", { name: "新しいコレクションを作成" }));
       fireEvent.change(await screen.findByRole("textbox", { name: "名前" }), { target: { value: "新しい束" } });
       fireEvent.click(screen.getByRole("button", { name: "保存" }));
       await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(expect.any(String), {
@@ -281,10 +288,10 @@ describe("CollectionPage browser preview", () => {
   });
 
   it("一覧の見本を棚と同じ応答から表示する", async () => {
-    renderWith(<CollectionsPanel />, "#/library?tab=collections");
+    renderWith(<Panel />, "#/library?tab=collections");
 
     expect(await screen.findByText("星を編む人 第十一話・第十二話")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "新しいコレクション" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "新しいコレクションを作成" })).toBeDisabled();
     expect(api.shelfCollections).toHaveBeenCalled();
   });
 

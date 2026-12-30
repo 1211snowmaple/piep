@@ -216,7 +216,7 @@ export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; s
           <Tooltip label={option.hint} multiline w={240}>
             <Group gap={5} wrap="nowrap" component="span">
               <option.icon size={IconSize.inline} aria-hidden />
-              <span>{option.label}</span>
+              <span className="paging-mode__label">{option.label}</span>
             </Group>
           </Tooltip>
         ),

@@ -23,6 +23,7 @@ export function invalidateWorkSetViews(queryClient: QueryClient): void {
   // 一覧と件数は対で動く。件数だけ古いと、`ListPager` の最終ページが実在しない
   // 番号を指す。鍵の文字列が違うので前方一致では巻き込めない。
   queryClient.invalidateQueries({ queryKey: ["library-entity-count"] });
+  queryClient.invalidateQueries({ queryKey: ["library-work-count"] });
   queryClient.invalidateQueries({ queryKey: ["entity-works"] });
   // 作者・シリーズの見出しに出る作品数は `entity` から引いている。作品が
   // 増減したのに触らないと、行は消えたのにバッジは前の数のまま残る。

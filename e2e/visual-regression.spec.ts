@@ -53,6 +53,51 @@ test("home keeps its top row, reading row, and statistics inside the window", as
   await expect(page).toHaveScreenshot("home.png", { fullPage: true });
 });
 
+test("library controls stay put across tabs and conditions stay inside the search field", async ({ page }) => {
+  const places = () => page.evaluate(() => {
+    const list = document.querySelector(".library-results")!.getBoundingClientRect();
+    return {
+      controls: ["[aria-label='一覧の読み込み方']", ".library-toolbar__sort", ".library-view-row__last"].map((selector) => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return [Math.round(box.left), Math.round(box.top), Math.round(box.width)];
+      }),
+      tabs: [...document.querySelectorAll(".library-view-row [role=tab]")].map((tab) => Math.round(tab.getBoundingClientRect().top)),
+      list: Math.round(list.top),
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  const before = await places();
+  expect(new Set(before.tabs).size).toBe(1);
+  for (const tab of ["people", "series", "collections"]) {
+    await page.goto(`/#/library?tab=${tab}`);
+    await expect(page.locator(".library-view-row [role=tab][aria-selected=true]")).toHaveText(/^(作者|シリーズ|コレクション)/);
+    const after = await places();
+    expect(after.controls).toEqual(before.controls);
+    expect(after.list).toBe(before.list);
+    expect(new Set(after.tabs).size).toBe(1);
+  }
+  // 条件が増えても欄は一段のまま。入り切らない分は「ほか」にまとめる。
+  await page.goto("/#/library?source=pixiv&favorite=1&watch=watched&tag=創作&tag=青春&tag=短編&nottag=宇宙&minchars=1000&maxchars=90000&datefrom=2026-01-01");
+  await expect(page.getByRole("group", { name: "適用中の条件" })).toBeVisible();
+  const field = await page.evaluate(() => {
+    const box = document.querySelector(".library-search")!.getBoundingClientRect();
+    const input = document.querySelector(".library-search input")!.getBoundingClientRect();
+    const tokens = [...document.querySelectorAll(".active-conditions > :not([hidden])")].map((token) => token.getBoundingClientRect());
+    return { height: box.height, input: input.width, right: Math.max(...tokens.map((token) => token.right)) - input.left };
+  });
+  expect(field.height).toBeLessThanOrEqual(37);
+  expect(field.input).toBeGreaterThanOrEqual(120);
+  expect(field.right).toBeLessThanOrEqual(0);
+  expect((await places()).list).toBe(before.list);
+  await expect(page).toHaveScreenshot("library-conditions.png");
+  const more = page.getByRole("button", { name: /^ほか\d+件の条件を見る$/ });
+  await expect(more).toBeVisible();
+  await more.click();
+  const address = page.url();
+  await page.getByRole("dialog").getByRole("button", { name: /を解除$/ }).first().click();
+  await expect(page).not.toHaveURL(address);
+});
+
 test("library sort menu exposes both directions without leaving the viewport", async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.name !== "900x600-light-100dpi",
@@ -317,7 +362,7 @@ test("the collection picker keeps search results and controls reachable in a sho
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
-    ["library-collections", "/#/library?tab=collections", "新しいコレクション"],
+    ["library-collections", "/#/library?tab=collections", "作成"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
