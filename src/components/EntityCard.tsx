@@ -1,4 +1,4 @@
-import { ActionIcon, Avatar, Badge, Box, Card, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Avatar, Badge, Box, Card, Text, Tooltip } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { NoImageMark } from "@/components/NoImageMark";
@@ -7,6 +7,9 @@ import { getProvider, ProviderMark } from "@/lib/providers";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getAssetUrl } from "@/services/dbApi";
 import { shelfFileUrl } from "@/services/shelfApi";
+import { EntityCardFrame } from "@shared/ui/EntityCardFrame";
+import { WorkCover } from "@/components/WorkCover";
+import type { ViewMode } from "@/lib/viewMode";
 import type { EntityFacet } from "@/types/library";
 
 /**
@@ -32,7 +35,7 @@ function watchStateText(watch: EntityWatchState, kind: "person" | "series"): str
   return `${noun}は更新監視していません`;
 }
 
-export function EntityCard({ entity, kind, selectionMode = false, selected = false, onSelect, watch = null, onToggleWatch, watchHint }: {
+export function EntityCard({ entity, kind, selectionMode = false, selected = false, onSelect, watch = null, onToggleWatch, watchHint, view = "gallery" }: {
   entity: EntityFacet;
   kind: "person" | "series";
   selectionMode?: boolean;
@@ -44,6 +47,7 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   onToggleWatch?: (entity: EntityFacet, next: boolean) => void;
   /** 変えられない理由。渡すと監視のボタンは状態だけを見せ、押せない（場所と幅は変えない）。 */
   watchHint?: string;
+  view?: ViewMode;
 }) {
   const navigate = useAppNavigate();
   const route = kind === "person" ? "people" : "series";
@@ -71,12 +75,15 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   // 作品と同じく選択モードは排他。カード全体がリンクをたどらず選択になるので、
   // 押して意図しないことが起きない。
   const activate = () => selectionMode ? onSelect?.(entity, !selected) : open();
-  const description = entity.description || entity.sampleTitle || (kind === "person" ? "保存作品の作者" : "保存作品のシリーズ");
+  const row = view === "compact";
+  const description = row ? null : entity.description || entity.sampleTitle;
+  const recent = kind === "person" && !row ? entity.recentWorks ?? [] : [];
   return (
     <Card
       p={0}
       className="entity-card surface--interactive focus-card"
       data-kind={kind}
+      data-view={view}
       data-selection-mode={selectionMode || undefined}
       data-selected={selectionMode && selected || undefined}
       onClick={activate}
@@ -99,49 +106,47 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
           </span>
         </span>
       )}
-      <Box className="entity-card__banner">
-        {banner && <img src={banner} alt="" loading="lazy" decoding="async" />}
-        <Box className="entity-card__wash" />
-      </Box>
-      <Group wrap="nowrap" align="center" p="md" className="entity-card__content">
-        {kind === "person"
-          ? <Avatar src={icon} color="piep" size={64} radius="xl" className="entity-avatar" imageProps={{ loading: "lazy", decoding: "async" }}>{noImage ? <NoImageMark /> : <Icons.person size={IconSize.feature} />}</Avatar>
-          : <Box className="entity-card__series-cover">{icon ? <img src={icon} alt="" loading="lazy" decoding="async" /> : <Icons.series size={IconSize.feature} />}</Box>}
-        <Stack gap={5} flex={1} miw={0}>
-          {/* 作品カードと同じ作法。2行で切れた名前を読む手立てが、ここにだけ
-              無かった。長い名前ほど切られ、切られた名前ほど見分けが要る。 */}
+      {banner && !row && (
+        <Box className="entity-card__banner" aria-hidden>
+          <img src={banner} alt="" loading="lazy" decoding="async" />
+          <Box className="entity-card__wash" />
+        </Box>
+      )}
+      <EntityCardFrame
+        row={row}
+        face={kind === "person"
+          ? <Avatar src={icon} color="piep" size={row ? 40 : 56} radius="xl" className="entity-avatar" imageProps={{ loading: "lazy", decoding: "async" }}>{noImage ? <NoImageMark /> : <Icons.person size={row ? IconSize.nav : IconSize.feature} />}</Avatar>
+          : <Box className="entity-card__series-cover">{icon ? <img src={icon} alt="" loading="lazy" decoding="async" /> : <Icons.series size={row ? IconSize.nav : IconSize.feature} />}</Box>}
+        // 長い名前ほど見分けが要る。名前は切らずに折り返す。
+        name={(
           <ClippedTooltip label={entity.displayName}>
-            <Text fw={700} className="identity-name" lh={1.35}>{entity.displayName}</Text>
+            <Text fw={700} className="identity-name">{entity.displayName}</Text>
           </ClippedTooltip>
+        )}
+        provider={<ProviderMark provider={entity.source} compact />}
+        author={kind === "series" && entity.authorName && <Text size="xs" c="dimmed" className="identity-name">{entity.authorName}</Text>}
+        description={description && (
           <ClippedTooltip label={description}>
-            <Text size="sm" c="dimmed" className="line-clamp-2">{description}</Text>
+            <Text size="xs" c="dimmed" className="line-clamp-2 entity-card__description">{description}</Text>
           </ClippedTooltip>
-          {/* 帯は「取得元が言っている事実」だけにする。こちらの決めごと
-              （追いかけるかどうか）は帯ではなくボタンで、作品カードと同じ
-              場所・同じ色・同じ作法にする。
-              印が増えたぶん、1行に入らない幅では最終保存が折り返す。 */}
-          <Group gap={6} wrap="wrap" className="entity-card__meta">
-            <ProviderMark provider={entity.source} compact />
-            <Badge variant="light" color="gray" style={{ flex: "none" }}>{formatNumber(entity.count)}作品</Badge>
-            {kind === "series" && entity.isConcluded === true && <Badge variant="light" color="gray" style={{ flex: "none" }}>完結</Badge>}
-            {kind === "series" && entity.isConcluded === false && <Badge variant="light" color="piep" style={{ flex: "none" }}>連載中</Badge>}
-            <Text size="xs" c="dimmed" className="line-clamp-1">最終保存 {formatDate(entity.latestSavedAt)}</Text>
-          </Group>
-        </Stack>
-        {/* 状態は絵柄そのもので描く - 消えていれば灰、点いていればその色。
-            登録があって止めているだけの状態は、灰に薄い下地を敷いて分ける。
-            出したり消したりしないので、監視の有無で行の中身がずれない。 */}
-        {/* 監視は事実の行と同じ底辺に置く。作品カードの footer が
-            「facts と操作が一本の線に並ぶ」形なので、それに合わせる。
-            開く合図の山括弧は置かない - カード全体が押せるのは作品カードと
-            同じで、あちらにも無い。 */}
-        <Group gap={2} wrap="nowrap" className="entity-card__actions">
-        {!selectionMode && (onToggleWatch || watchHint) && (
+        )}
+        marks={(Boolean(entity.unsavedCount) || (kind === "series" && entity.isConcluded != null)) && <>
+          {Boolean(entity.unsavedCount) && <Badge variant="light" size="sm" color="orange">未保存 {formatNumber(entity.unsavedCount!)}</Badge>}
+          {entity.isConcluded != null && <Badge variant="light" size="sm" color={entity.isConcluded ? "gray" : "piep"}>{entity.isConcluded ? "完結" : "連載中"}</Badge>}
+        </>}
+        recent={recent.length > 0 && recent.map((work) => <WorkCover key={`${work.source}:${work.sourceId}`} work={work} variant="compact" />)}
+        facts={<>
+          <b>{formatNumber(entity.count)}{kind === "series" ? "話" : "作品"}</b>
+          {Boolean(entity.totalTextLength) && <span>{formatNumber(entity.totalTextLength!)}字</span>}
+          <span>最終保存 {formatDate(entity.latestSavedAt)}</span>
+        </>}
+        // 追いかけるかどうかはこちらの決めごとなので、作品カードと同じ場所・同じ色のボタンにする。
+        action={!selectionMode && (onToggleWatch || watchHint) && (
           <Tooltip label={watchHint ? `${watchStateText(watch, kind)}（${watchHint}）` : watchTooltip(watch, kind)}>
             <ActionIcon
               className="entity-card__watch"
               variant="subtle"
-              size="lg"
+              size={28}
               data-state={watch ?? "off"}
               // 押せない形でも吹き出しは出し、押してもカードを開かない（disabled だと押した位置の
               // 下のカードへ抜ける）。
@@ -155,8 +160,7 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
             </ActionIcon>
           </Tooltip>
         )}
-        </Group>
-      </Group>
+      />
     </Card>
   );
 }

@@ -54,7 +54,11 @@ function entityRows(kind: Kind, facets: EntityFacet[], works: ShelfEntry[], coun
       id, provider: facet.source, external_key: facet.sourceKey, name: facet.displayName,
       work_count: countMatched ? matches.length : facet.count, description: facet.description ?? null,
       is_concluded: kind === "series" ? false : null, icon: null, banner: null, cover: null,
-      sample_title: matches[0]?.title ?? null, updated_at: null,
+      sample_title: matches[0]?.title ?? null,
+      recent: kind === "person" ? matches.slice(0, 3).map((work) => ({
+        provider: work.source, external_key: work.sourceId, title: work.title, author_name: work.authorName, cover: work.coverUrl,
+      })) : [],
+      author_name: kind === "series" ? matches[0]?.authorName ?? null : null, unsaved_count: kind === "series" ? 2 : 0, updated_at: null,
       latest_saved_at: latest((work) => work.savedAt) || Date.parse(facet.latestSavedAt ?? ""),
       latest_published_at: latest((work) => work.sourceCreatedAt),
       latest_updated_at: latest((work) => work.sourceUpdatedAt),

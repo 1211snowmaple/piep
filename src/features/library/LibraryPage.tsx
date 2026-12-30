@@ -841,7 +841,7 @@ export default function LibraryPage() {
     };
     return scope.watch || scope.minWorkCount || scope.concluded !== null ? scope : null;
   }, [entityScope, tab]);
-  const [view, setView] = useViewMode("library-works");
+  const [view, setView] = useViewMode(tab === "works" ? "library-works" : tab === "collections" ? "library-collections" : "library-entities");
   // 保存した検索は、インストールごとのブラウザーの状態ではなくライブラリの一部。
   // サイドバーに並べられ、入れ直しても残る。
   const savedSearchesQuery = useQuery({
@@ -1591,20 +1591,19 @@ export default function LibraryPage() {
             aria-label="並び順"
           />
           <div className="library-view-row__last">
-            {/* 表示形式が効くのは作品の一覧だけで、作者とシリーズの一覧は押しても
-                形が変わらない。消すと残りの部品が横へ寄り、タブを移るたび同じ
-                押しボタンを目で探し直すことになるので、場所は残す。 */}
-            <span className="library-toolbar__slot" data-inactive={tab !== "works" || undefined} inert={tab !== "works" || undefined} aria-hidden={tab !== "works" || undefined}><SegmentedControl
+            <SegmentedControl
               className="view-mode-switch"
               value={view}
               onChange={(value) => setView(parseViewMode(value))}
               data={[{ value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> }, { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> }]}
               aria-label="表示形式"
-            /></span>
+            />
+            <div className="library-view-row__swap">
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
               <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selectionMode) leaveSelection(); else setSelectionMode(true); }}>選択</Button>
             </span>
             <div ref={setCollectionCreate} className="library-view-row__create" />
+            </div>
           </div>
         </div>
       </div>
@@ -1612,7 +1611,7 @@ export default function LibraryPage() {
       </div>
 
       <div className="library-results">
-        {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
+        {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} view={view} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
         {pageLimitNotice && (
           <Alert color="yellow" title="ページ番号を調整しました" role="status" mb="md">
@@ -1686,6 +1685,7 @@ export default function LibraryPage() {
               onSelect={toggleEntity}
               watchState={entityWatchState}
               onToggleWatch={toggleEntityWatch}
+              view={view}
             />
             <ListPager
               scope={pagingScope}

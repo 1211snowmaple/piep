@@ -52,6 +52,15 @@ pub struct EntityRow {
     pub cover: Option<String>,
     /// 作者は最も新しく公開した作品、シリーズは最初の回の題（絞り込みに依らない）。
     pub sample_title: Option<String>,
+    /// 作者だけ。最も新しく公開した作品から三つ（絞り込みに依らない）。
+    pub recent: Vec<WorkTile>,
+    /// シリーズだけ。最初の回の作者の名前。
+    pub author_name: Option<String>,
+    /// 取得元が言う話の数。
+    #[serde(skip)]
+    published_count: Option<u64>,
+    /// シリーズだけ。取得元の話の数から、棚にある話の数を引いたもの（絞り込みに依らない）。
+    pub unsaved_count: u64,
     /// ミリ秒。作者・シリーズの今の版を保存した時。版がなければ None。
     pub updated_at: Option<i64>,
     /// ミリ秒。当てはまる作品のうち最も新しい保存・公開・更新。
@@ -73,9 +82,9 @@ pub struct EntityListPage {
     pub total: usize,
 }
 
-/// コレクションの表紙のモザイクの一マス（画面の `CollectionCoverTile`）。
+/// 小さく並べる作品の表紙の一枚（画面の `CollectionCoverTile`）。
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-pub struct CollectionTile {
+pub struct WorkTile {
     pub provider: String,
     pub external_key: String,
     pub title: String,
@@ -98,7 +107,7 @@ pub struct CollectionSummary {
     pub name_source: String,
     pub track: String,
     /// 並びの先頭から 4 件。表紙のない回も席を残す。
-    pub tiles: Vec<CollectionTile>,
+    pub tiles: Vec<WorkTile>,
     pub revision: i64,
     pub member_count: u64,
     /// 棚に保存してある回の数。
@@ -111,6 +120,7 @@ pub struct CollectionSummary {
 
 const ENTITY_PAGE_LIMIT: usize = 200;
 const COLLECTION_TILES: i64 = 4;
+const RECENT_TILES: i64 = 3;
 
 /// 集計の一行。並べ替えと絞り込みに要るものだけ。画像と見本の題はページの分だけ後で引く。
 struct Aggregate {
@@ -133,6 +143,24 @@ fn series_kind(kind: EntityKind) -> Result<bool> {
             "作者かシリーズを指定してください".into(),
         )),
     }
+}
+
+type TileColumns = (String, String, String, String, Option<Vec<u8>>);
+
+/// 取得元・ID・題・作者・表紙の五列。
+fn tile_columns(r: &rusqlite::Row<'_>) -> rusqlite::Result<TileColumns> {
+    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+}
+
+fn work_tile(columns: TileColumns) -> Result<WorkTile> {
+    let (provider, external_key, title, author_name, cover) = columns;
+    Ok(WorkTile {
+        provider,
+        external_key,
+        title,
+        author_name,
+        cover: fingerprint(cover)?,
+    })
 }
 
 impl Library {
@@ -296,6 +324,13 @@ impl Library {
             {
                 continue;
             }
+            let published_count = if series {
+                metadata
+                    .and_then(|m| m.get("published_content_count"))
+                    .and_then(serde_json::Value::as_u64)
+            } else {
+                None
+            };
             rows.push(EntityRow {
                 id: id(aggregate.entity)?,
                 provider,
@@ -308,6 +343,10 @@ impl Library {
                 banner: None,
                 cover: None,
                 sample_title: None,
+                recent: Vec::new(),
+                author_name: None,
+                published_count,
+                unsaved_count: 0,
                 updated_at: profile.map(|(_, saved)| *saved),
                 latest_saved_at: aggregate.saved,
                 latest_published_at: aggregate.published,
@@ -391,29 +430,52 @@ impl Library {
                 .optional()?,
             )
         };
-        let sample_sql = if series {
-            // 話数の順（話数のない回は後ろ）→ 公開の古い順 → 保存の古い順。
-            "SELECT p.title FROM snapshot_series r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
+        // シリーズは話数の順（話数のない回は後ろ）→ 公開の古い順 → 保存の古い順で最初の回。
+        let first_sql = "SELECT p.title,p.author_name FROM snapshot_series r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
              JOIN library_items i ON i.work_id=p.work_id WHERE r.series_id=?1
-             ORDER BY r.position IS NULL,r.position,coalesce(p.published_at,p.saved_at),i.added_at,p.work_id LIMIT 1"
-        } else {
-            // 公開の新しい順 → 保存の新しい順。
-            "SELECT p.title FROM snapshot_people r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
-             JOIN library_items i ON i.work_id=p.work_id WHERE r.person_id=?1
-             ORDER BY coalesce(p.published_at,p.saved_at) DESC,i.added_at DESC,p.work_id DESC LIMIT 1"
-        };
+             ORDER BY r.position IS NULL,r.position,coalesce(p.published_at,p.saved_at),i.added_at,p.work_id LIMIT 1";
+        // 作者は公開の新しい順 → 保存の新しい順。
+        let recent_sql = "SELECT x.provider,x.external_key,p.title,p.author_name,
+                    (SELECT f.file_id FROM snapshot_media m JOIN media_renditions f ON f.id=m.rendition_id
+                      WHERE m.snapshot_id=p.snapshot_id AND m.role='cover' ORDER BY m.slot LIMIT 1)
+             FROM snapshot_people r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
+             JOIN library_items i ON i.work_id=p.work_id
+             JOIN external_identities x ON x.rowid=(SELECT o.rowid FROM external_identities o
+               WHERE o.entity_id=p.work_id AND o.kind='work' ORDER BY o.provider,o.external_key LIMIT 1)
+             WHERE r.person_id=?1
+             ORDER BY coalesce(p.published_at,p.saved_at) DESC,i.added_at DESC,p.work_id DESC LIMIT ?2";
         for item in &mut items {
             let entity = item.id.as_bytes().to_vec();
             if series {
                 item.cover = media(&entity, "cover")?;
+                if let Some(published) = item.published_count {
+                    let saved: i64 = conn
+                        .prepare_cached(
+                            "SELECT count(DISTINCT p.work_id) FROM snapshot_series r
+                             JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
+                             JOIN library_items i ON i.work_id=p.work_id WHERE r.series_id=?1",
+                        )?
+                        .query_row([&entity], |r| r.get(0))?;
+                    item.unsaved_count = published.saturating_sub(saved as u64);
+                }
+                let first: Option<(String, String)> = conn
+                    .prepare_cached(first_sql)?
+                    .query_row([&entity], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .optional()?;
+                if let Some((title, author)) = first {
+                    item.sample_title = Some(title);
+                    item.author_name = Some(author).filter(|name| !name.is_empty());
+                }
             } else {
                 item.icon = media(&entity, "icon")?;
                 item.banner = media(&entity, "banner")?;
+                item.recent = conn
+                    .prepare_cached(recent_sql)?
+                    .query_map(params![entity, RECENT_TILES], tile_columns)?
+                    .map(|row| work_tile(row?))
+                    .collect::<Result<_>>()?;
+                item.sample_title = item.recent.first().map(|work| work.title.clone());
             }
-            item.sample_title = conn
-                .prepare_cached(sample_sql)?
-                .query_row([&entity], |r| r.get(0))
-                .optional()?;
         }
         Ok(EntityListPage {
             items,
@@ -565,25 +627,8 @@ pub(crate) fn collection_summaries(
                      WHERE m.collection_id=?1
                      ORDER BY m.position,m.created_at,x.provider,x.external_key LIMIT ?2",
                 )?
-                .query_map(params![collection, COLLECTION_TILES], |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, Option<Vec<u8>>>(4)?,
-                    ))
-                })?
-                .map(|row| {
-                    let (provider, external_key, title, author_name, cover) = row?;
-                    Ok(CollectionTile {
-                        provider,
-                        external_key,
-                        title,
-                        author_name,
-                        cover: fingerprint(cover)?,
-                    })
-                })
+                .query_map(params![collection, COLLECTION_TILES], tile_columns)?
+                .map(|row| work_tile(row?))
                 .collect::<Result<Vec<_>>>()?;
         collections.push(CollectionSummary {
             id: id(collection)?,

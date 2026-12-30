@@ -28,11 +28,13 @@ export type ViewPreference = ViewMode | "inherit";
  *
  * 増やしたときは `VIEW_SCOPES` にも足す - 設定画面はそこから作る。
  */
-export type ViewScope = "library-works" | "entity" | "collection-members";
+export type ViewScope = "library-works" | "library-entities" | "library-collections" | "entity" | "collection-members";
 
 /** 設定画面が個別に並べる一覧。名前は画面上の呼び方に合わせる。 */
 export const VIEW_SCOPES: { value: ViewScope; label: string }[] = [
   { value: "library-works", label: "ライブラリ · 作品" },
+  { value: "library-entities", label: "ライブラリ · 作者とシリーズ" },
+  { value: "library-collections", label: "ライブラリ · コレクション" },
   { value: "entity", label: "作者・シリーズのページ" },
   { value: "collection-members", label: "コレクションの中身" },
 ];

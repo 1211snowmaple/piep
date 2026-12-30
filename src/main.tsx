@@ -18,6 +18,7 @@ import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
 import "@shared/design/work-card.css";
+import "@shared/design/entity-card.css";
 import "@/styles/app.css";
 import "@/styles/motion.css";
 

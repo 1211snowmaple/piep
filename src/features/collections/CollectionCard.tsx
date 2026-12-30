@@ -1,9 +1,10 @@
-import { Badge, Card, Group, Stack, Text } from "@mantine/core";
+import { Badge, Card, Text } from "@mantine/core";
 import { AppLink } from "@/app/router";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { CollectionCover } from "@/components/CollectionCover";
 import { formatDate, formatNumber } from "@/lib/format";
-import { Icons, IconSize } from "@/lib/icons";
+import { EntityCardFrame } from "@shared/ui/EntityCardFrame";
+import type { ViewMode } from "@/lib/viewMode";
 import type { WorkCollectionSummary } from "@/types/collections";
 
 /**
@@ -13,52 +14,45 @@ import type { WorkCollectionSummary } from "@/types/collections";
  * シリーズのカードには表紙があるので、コレクションだけが文字の箱に見えていた。
  * 一覧の中で一種類だけ見え方が違うと、それは作りかけに見える。
  */
-export function CollectionCard({ collection }: { collection: WorkCollectionSummary }) {
+export function CollectionCard({ collection, view = "gallery" }: { collection: WorkCollectionSummary; view?: ViewMode }) {
   const missing = collection.memberCount - collection.availableCount;
+  const row = view === "compact";
   return (
     <Card
       component={AppLink}
       to={`/collections/${collection.id}`}
       withBorder
-      padding="md"
+      p={0}
+      data-view={view}
       className="collection-card surface--interactive focus-card"
     >
-      <Group wrap="nowrap" align="stretch" gap="md">
-        <CollectionCover collection={collection} variant="card" />
-        <Stack gap={6} flex={1} miw={0} justify="center">
-          {/* 出自（続き物／テーマ）の紋はやめた。
-              //
-              // 走査は続き物を `ordered`、テーマを `unordered` で作るので、
-              // 隣の「順序付き」とほぼ必ず一致する。二つ並べても、片方が
-              // もう片方の言い換えになっているだけだった。独自に持っていた
-              // 情報は「棚から見つけたのか、自分で作ったのか」だけで、それは
-              // 束を使うときに要らない。 */}
-          <Badge size="xs" variant="light" color={collection.collectionKind === "ordered" ? "piep" : "gray"}>
-            {collection.collectionKind === "ordered" ? "順序付き" : "順序なし"}
-          </Badge>
-          {/* 吹き出しは名前に付ける。カード全体に付けると、表紙の上でも
-              日付の上でも同じ物が出るうえ、名前ではなくカードの中央——
-              一つ上のカードの上——に浮かぶ。 */}
+      <EntityCardFrame
+        row={row}
+        face={<CollectionCover collection={collection} variant="card" />}
+        // 吹き出しは名前に付ける。カード全体に付けると、表紙の上でも日付の上でも同じ物が出るうえ、
+        // 名前ではなくカードの中央——一つ上のカードの上——に浮かぶ。
+        name={(
           <ClippedTooltip label={collection.name}>
-            <Text fw={720} size="md" lh={1.35} className="line-clamp-2 collection-card__name">{collection.name}</Text>
+            <Text fw={720} size="md" className="line-clamp-2 collection-card__name">{collection.name}</Text>
           </ClippedTooltip>
-          {collection.description && (
-            <ClippedTooltip label={collection.description}>
-              <Text size="xs" c="dimmed" className="line-clamp-2 collection-card__description">{collection.description}</Text>
-            </ClippedTooltip>
-          )}
-          <Group gap="sm" wrap="wrap" className="collection-card__facts">
-            <Text size="xs" c="dimmed">
-              <Icons.collection size={IconSize.inline} />{formatNumber(collection.memberCount)}作品
-            </Text>
-            <Text size="xs" c="dimmed">
-              <Icons.textLength size={IconSize.inline} />{formatNumber(collection.totalTextLength)}字
-            </Text>
-            <Text size="xs" c="dimmed">{formatDate(collection.updatedAt)}</Text>
-            {missing > 0 && <Badge size="xs" color="orange" variant="light">未保存 {formatNumber(missing)}</Badge>}
-          </Group>
-        </Stack>
-      </Group>
+        )}
+        description={collection.description && (
+          <ClippedTooltip label={collection.description}>
+            <Text size="xs" c="dimmed" className="line-clamp-2 collection-card__description">{collection.description}</Text>
+          </ClippedTooltip>
+        )}
+        facts={<>
+          <b>{formatNumber(collection.memberCount)}作品</b>
+          <span>{formatNumber(collection.totalTextLength)}字</span>
+          <span>更新 {formatDate(collection.updatedAt)}</span>
+        </>}
+        // 出自（続き物／テーマ）の紋は置かない。走査は続き物を順序付きで作るので、並べても
+        // 片方がもう片方の言い換えになる。
+        action={<>
+          {missing > 0 && <Badge size="sm" color="orange" variant="light">未保存 {formatNumber(missing)}</Badge>}
+          <Badge size="sm" variant="light" color={collection.collectionKind === "ordered" ? "piep" : "gray"}>{collection.collectionKind === "ordered" ? "順序付き" : "順序なし"}</Badge>
+        </>}
+      />
     </Card>
   );
 }

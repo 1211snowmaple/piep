@@ -423,6 +423,16 @@ function shelfEntityFacet(row: ShelfEntityRow): ShelfEntityFacet {
     iconPath: row.icon,
     bannerPath: row.banner ?? row.cover,
     isConcluded: row.is_concluded,
+    totalTextLength: row.total_text_length,
+    recentWorks: row.recent.map((work) => ({
+      source: work.provider as SourceKind,
+      sourceId: work.external_key,
+      title: work.title,
+      authorName: work.author_name,
+      coverUrl: shelfFileUrl(work.cover),
+    })),
+    authorName: row.author_name,
+    unsavedCount: row.unsaved_count,
     watch: row.watch,
   };
 }
