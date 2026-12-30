@@ -1347,7 +1347,7 @@ textarea { scrollbar-gutter: stable; }
    ライブラリの格子と同じ固有のカード幅に合わせる。 */
 .work-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 
@@ -1362,7 +1362,7 @@ textarea { scrollbar-gutter: stable; }
   display: grid;
   /* VirtualizedWorkList が測るしきい値と一致させる。仮想化しない最初の描画もこれで決まるので、
      両方の並べ方が 672px で列を変える。 */
-  grid-template-columns: repeat(auto-fill, minmax(328px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 328px), 1fr));
   gap: 16px;
 }
 
@@ -2925,8 +2925,8 @@ textarea { scrollbar-gutter: stable; }
     position: sticky;
     top: 12px;
     max-height: calc(100dvh - var(--piep-header-height) - 24px);
-    margin-inline-end: -10px;
-    padding: 2px 10px 4px 2px;
+    margin-inline-end: -8px;
+    padding: 2px 8px 4px 2px;
     overflow-y: auto;
     scrollbar-gutter: stable;
   }
@@ -3523,8 +3523,11 @@ textarea { scrollbar-gutter: stable; }
 .collection-members--gallery {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  /* 番号・取っ手・外すボタンも同じ枠に入る。その幅を足して数えないと、広い窓で列が増えたときに
+     カードだけが 230px まで縮み、作者名が一文字ずつ縦に並んだ。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr));
 }
+.collection-members--gallery[data-ordered] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 422px), 1fr)); }
 
 .collection-member {
   position: relative;

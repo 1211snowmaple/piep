@@ -304,7 +304,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
                 hiddenFrom="md"
                 variant="subtle"
                 color="gray"
-                aria-label={mobileOpened ? "ナビゲーションを閉じる" : "ナビゲーションを開く"}
+                aria-label={mobileOpened ? "サイドバーを閉じる" : "サイドバーを開く"}
                 aria-controls="app-navigation"
                 aria-expanded={mobileOpened}
               >{mobileOpened ? <Icons.sidebarClose size={IconSize.nav} /> : <Icons.sidebarOpen size={IconSize.nav} />}</ActionIcon>

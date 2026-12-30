@@ -43,6 +43,8 @@ export function parseWorkId(value: string | null): string | null {
   return value && SHELF_WORK_ID.test(value) ? value.toLowerCase() : null;
 }
 
+const UPDATE_TABS = ["candidates", "deferred", "targets", "history", "schedule"];
+
 export default function UpdatesPage() {
   const nativeNotifications = !getIpc().isPreview;
   const [searchParams, setSearchParams] = useAppSearchParams();
@@ -63,7 +65,9 @@ export default function UpdatesPage() {
   // 確認が終わったら OS の通知で知らせる。画面を見ていないときのための足。
   const { activeSnapshot, jobs } = updateJobs;
   useUpdateJobNotifications(activeSnapshot, nativeNotifications);
-  const urlTab = searchParams.get("tab");
+  const requestedTab = searchParams.get("tab");
+  // 知らない名前では、どのタブも選ばれない空の画面になる。最初のタブへ戻す。
+  const urlTab = requestedTab && UPDATE_TABS.includes(requestedTab) ? requestedTab : null;
   const [tab, setTab] = useState<string | null>(urlTab ?? "candidates");
   useEffect(() => setTab(urlTab ?? "candidates"), [urlTab]);
   const selectTab = (next: string | null) => {
