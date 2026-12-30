@@ -1,4 +1,7 @@
 /** サーバーの画面で使う書き方。デスクトップ版と管理画面で同じにする。 */
+import { dayTime } from "@shared/dayTime";
+
+export { dayTime };
 
 /** 「5分前」「今日 20:40」の形にする。いつの情報かが分かることを優先する。 */
 export function relativeTime(value: string | number | null | undefined, now = Date.now()): string {
@@ -9,20 +12,6 @@ export function relativeTime(value: string | number | null | undefined, now = Da
   if (minutes < 1) return "たった今";
   if (minutes < 60) return `${minutes}分前`;
   return dayTime(at, new Date(now));
-}
-
-export function dayTime(at: Date, now = new Date()): string {
-  const time = `${at.getHours()}:${String(at.getMinutes()).padStart(2, "0")}`;
-  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
-  if (days === 0) return `今日 ${time}`;
-  if (days === 1) return `昨日 ${time}`;
-  if (days === -1) return `明日 ${time}`;
-  if (at.getFullYear() === now.getFullYear()) return `${at.getMonth() + 1}月${at.getDate()}日 ${time}`;
-  return `${at.getFullYear()}年${at.getMonth() + 1}月${at.getDate()}日 ${time}`;
-}
-
-function startOfDay(at: Date): number {
-  return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
 }
 
 export function isNewer(candidate: string | null | undefined, current: string): boolean {

@@ -24,7 +24,7 @@ const nativeWindow = window as unknown as {
 let answers: Record<string, () => Promise<unknown>>;
 
 /** サーバーの返事を待つ間だけ出る文。 */
-const asking = "サーバーに確かめています。";
+const asking = "読み込んでいます。";
 
 async function show(covered = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -39,7 +39,7 @@ async function show(covered = false) {
 const arrive = (patch: Partial<BrowserState> = {}) => act(() => nativeWindow.piepAndroidBrowserState?.({ url: listUrl, back: false, forward: false, loading: false, failed: false, ...patch }));
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const box = (name: RegExp) => screen.getByRole<HTMLInputElement>("checkbox", { name });
-const readPage = async () => { await act(async () => { fireEvent.click(button("このページから読み取る")); }); };
+const readPage = async () => { await act(async () => { fireEvent.click(button("作品を読み取る")); }); };
 const calls = (name: string) => api.invoke.mock.calls.filter(([command]) => command === name);
 
 beforeEach(() => {
@@ -72,24 +72,24 @@ it("ページから戻った値は、開いている取得元の作品だけを�
   expect([many?.works.length, many?.truncated]).toEqual([MAX_PAGE_WORKS, true]);
 });
 
-it("一覧から読み取り、保存済みを除いて選び、題を付けてまとめて頼む", async () => {
+it("一覧から読み取り、保存済みを除いて選び、題を付けてまとめて送る", async () => {
   await show();
-  expect(button("このページから読み取る").disabled).toBe(true);
+  expect(button("作品を読み取る").disabled).toBe(true);
   arrive();
   await readPage();
   expect(calls("pc_saved_works")[0][1]).toMatchObject({ source: "pixiv", ids: ["1", "2", "3"] });
-  expect(screen.getByText("2 / 3件を選択")).toBeTruthy();
+  expect(screen.getByText("3作品のうち2作品を選択")).toBeTruthy();
   expect(box(/題2/).disabled).toBe(true);
   expect(screen.getByText("保存済み")).toBeTruthy();
   fireEvent.click(box(/題3/));
   answers.pc_save_requests = () => Promise.resolve(list({ items: [{ requestId: "r", source: "pixiv", sourceId: "1", status: "accepted", reason: null, title: "題1", createdAt: 1, updatedAt: 1 }] }));
-  await act(async () => { fireEvent.click(button("1件の保存を頼む")); });
+  await act(async () => { fireEvent.click(button("1作品を保存")); });
   expect(calls("pc_request_saves")[0][1]).toMatchObject({ works: [{ source: "pixiv", sourceId: "1", title: "題1" }] });
-  expect(await screen.findByText("受付済み")).toBeTruthy();
-  fireEvent.click(button("すべて"));
-  expect(screen.getByText("1 / 3件を選択")).toBeTruthy();
+  expect(await screen.findByText("待機中")).toBeTruthy();
+  fireEvent.click(button("すべて選択"));
+  expect(screen.getByText("3作品のうち1作品を選択")).toBeTruthy();
   fireEvent.click(button("解除"));
-  expect(button("作品を選ぶ").disabled).toBe(true);
+  expect(button("作品を保存").disabled).toBe(true);
 });
 
 it("作品のページでは、その作品だけを選んでおく", async () => {
@@ -100,25 +100,25 @@ it("作品のページでは、その作品だけを選んでおく", async () =
   expect([box(/この作品/).checked, box(/題1/).checked]).toEqual([true, false]);
 });
 
-it("頼めなかった作品は理由を出し、選んだままにする", async () => {
+it("保存できなかった作品は理由を出し、選んだままにする", async () => {
   answers.pc_request_saves = () => Promise.resolve({ accepted: 1, refused: [{ source: "pixiv", sourceId: "3", message: "多すぎます" }], waiting: 0, message: null });
   await show();
   arrive();
   await readPage();
-  await act(async () => { fireEvent.click(button("2件の保存を頼む")); });
-  expect(screen.getByRole("alert").textContent).toBe("1 件は頼めませんでした。多すぎます");
+  await act(async () => { fireEvent.click(button("2作品を保存")); });
+  expect(screen.getByRole("alert").textContent).toBe("1作品を保存できません。多すぎます");
   expect([box(/題1/).checked, box(/題3/).checked]).toEqual([false, true]);
 });
 
-it("返事の無かった依頼は送り直し待ちに出し、届いたら知らせを下げる", { timeout: 15_000 }, async () => {
+it("返事の無かった依頼は未送信と示し、届いたら知らせを下げる", { timeout: 15_000 }, async () => {
   answers.pc_request_saves = () => Promise.resolve({ accepted: 0, refused: [], waiting: 2, message: "返事なし" });
   await show();
   arrive();
   await readPage();
   answers.pc_save_requests = () => Promise.resolve(list({ waiting: [{ requestId: "r", source: "pixiv", sourceId: "1" }] }));
-  await act(async () => { fireEvent.click(button("2件の保存を頼む")); });
-  expect(await screen.findByText("送り直し待ち")).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toBe("返事なし（2 件）");
+  await act(async () => { fireEvent.click(button("2作品を保存")); });
+  expect(await screen.findByText("未送信")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toBe("返事なし（2作品）");
   answers.pc_save_requests = () => Promise.resolve(list());
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: 6_000 });
 });
@@ -126,7 +126,7 @@ it("返事の無かった依頼は送り直し待ちに出し、届いたら知�
 it("別の場所のページと、読めなかったページでは候補を出さない", async () => {
   await show();
   arrive({ url: "https://accounts.example.com/" });
-  expect(button("このページから読み取る").disabled).toBe(true);
+  expect(button("作品を読み取る").disabled).toBe(true);
   arrive();
   browser.read.mockImplementation(() => nativeWindow.piepAndroidBrowserRead?.(null));
   await readPage();
@@ -155,11 +155,11 @@ it("上に別の面が開いたら重ねたページを隠し、戻るは候補�
 it("許可の無い端末と、つながっていないときは、取得元のページを開かない", async () => {
   answers.pc_save_requests = () => Promise.resolve(list({ allowed: false }));
   await show();
-  expect(await screen.findByText(/まだ頼めません/)).toBeTruthy();
+  expect(await screen.findByText(/作品を保存できません/)).toBeTruthy();
   cleanup();
   browser.open.mockClear();
   api.shelf = null;
   await show();
-  expect(screen.getByText(/つながっているときに使えます/)).toBeTruthy();
+  expect(screen.getByText(/サーバーに接続すると使えます/)).toBeTruthy();
   expect(browser.open).not.toHaveBeenCalled();
 });

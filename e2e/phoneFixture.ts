@@ -69,8 +69,8 @@ function answers(state: PhoneState): Answers {
     details: Object.fromEntries([["people", people], ["series", series]].flatMap(([kind, list]) => (list as typeof people).map((item) => [`${kind as string}:${item.source}:${item.sourceKey}`, detail(kind as string, item.source, item.sourceKey)]))),
     fallbackDetail: detail("people", "pixiv", "8001"),
     pages: Array.from({ length: 4 }, (_, page) => ({ page, pageCount: 4, html: `<h2>第${page + 1}章　雨のあと</h2>${paragraph.repeat(12)}`, totalPlainTextChars: 24810, sourcePageStarts: [0, 1, 2, 3] })),
-    pc_save_requests: { allowed: !trouble, refused: [], waiting: trouble ? [{ requestId: uuid(6, 1), source: "pixiv", sourceId: "7100", title: null }] : [], items: empty ? [] : trouble ? [save(3, "attention", { reason: "auth_required", source: "fanbox" }), save(4, "attention", { reason: "restricted" }), save(5, "saved", { reason: "incomplete" })] : [save(3, "saving"), save(1, "accepted"), save(0, "saved"), save(2, "saved"), save(5, "saved")] },
-    pc_update_check: { allowed: !trouble, sources: empty ? [] : ["pixiv", "fanbox"], checking: false, last: empty ? null : { startedAt: NOW - 2.5 * HOUR, runs: trouble ? [run("pixiv", { status: "paused", processed: 202, errors: 2 }), run("fanbox", { status: "auth_required", processed: 0, totals: 12, saved: 0 })] : [run("pixiv"), run("fanbox", { processed: 12, totals: 12, saved: 0 })] } },
+    pc_save_requests: { allowed: true, refused: [], waiting: trouble ? [{ requestId: uuid(6, 1), source: "pixiv", sourceId: "7100", title: null }] : [], items: empty ? [] : trouble ? [save(3, "attention", { reason: "auth_required", source: "fanbox" }), save(4, "attention", { reason: "restricted" }), save(5, "saved", { reason: "incomplete" })] : [save(3, "saving"), save(1, "accepted"), save(0, "saved"), save(2, "saved"), save(5, "saved")] },
+    pc_update_check: { allowed: true, sources: empty ? [] : ["pixiv", "fanbox"], checking: false, next: empty ? null : NOW + 3.5 * HOUR, last: empty ? null : { startedAt: NOW - 2.5 * HOUR, runs: trouble ? [run("pixiv", { status: "paused", processed: 202, errors: 2 }), run("fanbox", { status: "auth_required", processed: 0, totals: 12, saved: 0 })] : [run("pixiv"), run("fanbox", { processed: 12, totals: 12, saved: 0 })] } },
     shelfReading: items.slice(3, 9).map((work, index) => ({ key: { scope: readingScope, workId: work.id }, snapshotId: work.snapshotId, editId: work.editId, page: 1, position: null, progress: [0.42, 0.08, 0.9][index % 3], finished: false, shelved: true, readAt: NOW - index * 7 * HOUR, work: { ...work, readingScope } })),
   };
 }
@@ -106,6 +106,8 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
       case "pc_create_collection": return { id: "00000000-0000-4000-8004-000000000009" };
       case "pc_change_collection": return { id: args.collection };
       case "pc_request_saves": return { accepted: (args.works as Item[]).length, refused: [], waiting: 0, message: null };
+      case "pc_withdraw_saves": { const saves = data.pc_save_requests as Item; for (const kind of ["items", "waiting"]) saves[kind] = saves[kind].filter((item: Item) => !args.requestIds.includes(item.requestId)); return null; }
+      case "pc_cancel_update_check": return { ...(data.pc_update_check as Item), checking: false };
       case "pc_saved_works": return (args.ids as string[]).filter((_, index) => index % 3 === 0);
       case "pc_start_update_check": return { ...(data.pc_update_check as Item), checking: true };
       case "pc_open": { const work = byId(args.work); return { key: `open-${work.id}`, entityId: work.id, view: args.view, edited: work.edited, pageCount: 4, sourcePageStarts: [0, 1, 2, 3], totalPlainTextChars: 24810, outline: [0, 1, 2, 3].map((index) => ({ page: index, index: 0, title: `第${index + 1}章　雨のあと` })) }; }
@@ -137,6 +139,8 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
       },
     },
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    piepAndroidClipboard: { read: () => "題名 https://www.pixiv.net/novel/show.php?id=42" },
+    piepAndroidBrowser: { open() {}, place() {}, show() {}, back() {}, forward() {}, reload() {}, read() {} },
     piepAndroidNotices: { status: () => JSON.stringify({ enabled: true, allowed: true, checkedAt: Date.now() - 600_000, issue: null, updates: true }), turnOn() {}, turnOff() {}, soon() {}, seen() {}, openSettings() {}, turnOnUpdates() {}, turnOffUpdates() {}, seenUpdate() {}, takeOpened: () => null },
   });
 }

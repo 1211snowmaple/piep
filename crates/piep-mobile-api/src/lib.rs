@@ -460,6 +460,13 @@ pub struct MobileSaveRequests {
     pub items: Vec<MobileSaveRequest>,
 }
 
+/// この端末の依頼を取り下げる。待っている依頼は始めず、済んだ依頼は一覧から消す。保存している最中の依頼は残る。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileSaveWithdrawal {
+    pub request_ids: Vec<String>,
+}
+
 /// 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -478,6 +485,8 @@ pub struct MobileUpdateCheck {
     pub sources: Vec<String>,
     /// 頼んだ確認か定期の確認が、待っているか動いている。
     pub checking: bool,
+    /// 予定の確認を次に始めるころ（UNIX 時刻のミリ秒）。予定が無ければ無い。
+    pub next: Option<i64>,
     /// いちばん新しく始めた確認。
     pub last: Option<MobileUpdateRun>,
 }

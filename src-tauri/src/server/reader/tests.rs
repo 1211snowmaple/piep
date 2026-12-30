@@ -1283,6 +1283,22 @@ async fn a_phone_asks_for_a_save_only_with_its_own_permission() {
         json!({"allowed": false, "items": []})
     );
     assert!(desk.next().unwrap().is_some());
+
+    let withdraw = |token: &'static str| {
+        let request = server
+            .client
+            .post(format!("{}{path}/withdraw", server.base))
+            .bearer_auth(token)
+            .header("x-piep-subject-id", &subject)
+            .header("x-piep-sync-epoch", &epoch)
+            .json(&json!({"requestIds": [&id]}));
+        async move { request.send().await.unwrap().status().as_u16() }
+    };
+    // ほかの端末の依頼は、ID を知っていても取り下げられない。
+    withdraw("second").await;
+    assert!(desk.next().unwrap().is_some());
+    assert_eq!(withdraw("fixture").await, 200);
+    assert_eq!(desk.next().unwrap(), None);
 }
 
 #[tokio::test]
@@ -1371,7 +1387,8 @@ async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
         }
     };
     let epoch = server.context.sync_epoch.get().to_string();
-    let idle = json!({"allowed": false, "sources": [], "checking": false, "last": null});
+    let idle =
+        json!({"allowed": false, "sources": [], "checking": false, "next": null, "last": null});
     let seen = server.get(&path).send().await.unwrap();
     assert_eq!(seen.json::<serde_json::Value>().await.unwrap(), idle);
     let refused = ask(epoch.clone()).await;

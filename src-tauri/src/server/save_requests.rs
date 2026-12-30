@@ -274,6 +274,22 @@ impl SaveDesk {
         rows.collect::<rusqlite::Result<_>>().map_err(db_error)
     }
 
+    /// この端末がこの棚に出した依頼のうち、保存している最中でないものを取り下げる。
+    pub(super) fn withdraw(&self, device: &str, requests: &[String]) -> Result<(), String> {
+        let mut conn = self.store.connection()?;
+        let tx = conn.transaction().map_err(db_error)?;
+        for request in requests {
+            tx.execute(
+                "DELETE FROM save_requests
+                 WHERE device_id = ?1 AND library_id = ?2 AND request_id = ?3
+                   AND status <> 'saving'",
+                [device, &self.library, request],
+            )
+            .map_err(db_error)?;
+        }
+        tx.commit().map_err(db_error)
+    }
+
     /// いちばん古い依頼の作品。途中で止まったものも含む。
     pub(super) fn next(&self) -> Result<Option<Work>, String> {
         self.store
@@ -397,6 +413,28 @@ mod tests {
         let retry = accept(&desk, "phone", uuid::Uuid::now_v7(), "1");
         assert_eq!(retry.status, "accepted");
         assert_eq!(desk.list("phone").unwrap(), [retry]);
+    }
+
+    #[test]
+    fn a_phone_withdraws_its_own_requests_but_not_the_one_being_saved() {
+        let (_root, desk) = desk();
+        desk.store.allow_saves("other", true).unwrap();
+        let [saving, waiting, theirs] = [("phone", "1"), ("phone", "2"), ("other", "3")]
+            .map(|(device, key)| accept(&desk, device, uuid::Uuid::now_v7(), key).request_id);
+        desk.begin(&work("1")).unwrap();
+        desk.withdraw("phone", &[saving.clone(), waiting, theirs])
+            .unwrap();
+        let left = |device| {
+            let listed = desk.list(device).unwrap().into_iter();
+            listed.map(|item| item.source_id).collect::<Vec<_>>()
+        };
+        assert_eq!(left("phone"), ["1"]);
+        assert_eq!(left("other"), ["3"]);
+        // 済んだ依頼は一覧から消せる。
+        desk.finish(&work("1"), "attention", Some("failed"), None)
+            .unwrap();
+        desk.withdraw("phone", &[saving]).unwrap();
+        assert!(left("phone").is_empty());
     }
 
     #[test]

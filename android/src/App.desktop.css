@@ -281,7 +281,7 @@ button.work-tag-overflow:active { background: var(--piep-tag-bg); }
 
 @media (min-width: 600px) and (max-width: 900px) and (orientation: portrait) {
   .main-column { padding-top: 0; padding-bottom: 0; }
-  .bottom-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; min-height: calc(var(--piep-bottom-nav) + var(--piep-nav-inset)); padding: 4px 8px var(--piep-nav-inset); border-top: 1px solid var(--piep-line); background: var(--piep-surface); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); flex: none; min-height: calc(var(--piep-bottom-nav) + var(--piep-nav-inset)); padding: 4px 8px var(--piep-nav-inset); border-top: 1px solid var(--piep-line); background: var(--piep-surface); }
   .bottom-item { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 7px; background: transparent; color: var(--piep-muted); font-size: var(--fs-body); font-weight: 650; }
   .bottom-item .icon { width: 18px; height: 18px; }
   .bottom-item.active { background: var(--piep-active); color: var(--piep-active-text); }

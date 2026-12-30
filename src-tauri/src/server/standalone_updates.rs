@@ -532,6 +532,31 @@ fn millis(at: NaiveDateTime) -> i64 {
         .map_or(0, |at| at.timestamp_millis())
 }
 
+impl Schedule {
+    /// 予定の確認を次に始めるころ。始めないときは無い。
+    fn next_start(
+        &self,
+        record: &Record,
+        source: &str,
+        new_works_only: bool,
+        saved_today: i64,
+        now: NaiveDateTime,
+    ) -> Option<i64> {
+        let plan = self.plan(source);
+        let every = self.enabled.then(|| plan.every(new_works_only)).flatten()?;
+        let last = record
+            .clocks
+            .get(source)
+            .and_then(|clock| clock.last(new_works_only));
+        let mut next = next_slot(now, self.at, every, last);
+        // 今日の上限に達していれば、日が変わるまで始めない。
+        if saved_today >= plan.daily_saves.into() && next.date() <= now.date() {
+            next = (now.date() + chrono::Days::new(1)).and_time(NaiveTime::MIN);
+        }
+        Some(millis(next))
+    }
+}
+
 pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) -> UpdatesStatus {
     let schedule = updates.map(ScheduledUpdates::schedule).unwrap_or_default();
     let record = updates
@@ -552,21 +577,9 @@ pub(crate) fn updates_status(updates: Option<&ScheduledUpdates>, vault: &Vault) 
             let saved_today =
                 updates.map_or(0, |updates| updates.saved_on(&record, source, now.date()));
             let next = |new_works_only| {
-                let last = record
-                    .clocks
-                    .get(source)
-                    .and_then(|clock| clock.last(new_works_only));
-                (schedule.enabled && connected)
-                    .then(|| plan.every(new_works_only))
+                connected
+                    .then(|| schedule.next_start(&record, source, new_works_only, saved_today, now))
                     .flatten()
-                    .map(|every| {
-                        let mut next = next_slot(now, schedule.at, every, last);
-                        // 今日の上限に達していれば、日が変わるまで始めない。
-                        if saved_today >= plan.daily_saves.into() && next.date() <= now.date() {
-                            next = (now.date() + chrono::Days::new(1)).and_time(NaiveTime::MIN);
-                        }
-                        millis(next)
-                    })
             };
             let last = |new_works_only| {
                 let check = record.checks.iter().rfind(|check| {
@@ -871,13 +884,24 @@ impl ScheduledUpdates {
     /// 携帯に見せる様子。
     pub(crate) fn phone_status(&self, allowed: bool) -> Result<MobileUpdateCheck, String> {
         let record = self.record()?;
+        let schedule = self.schedule();
+        let now = Local::now().naive_local();
+        let sources = held_sources(&self.vault);
+        let next = sources
+            .iter()
+            .flat_map(|source| {
+                let saved_today = self.saved_on(&record, source, now.date());
+                [true, false].map(|new_works_only| {
+                    schedule.next_start(&record, source, new_works_only, saved_today, now)
+                })
+            })
+            .flatten()
+            .min();
         Ok(MobileUpdateCheck {
             allowed,
-            sources: held_sources(&self.vault)
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            sources: sources.into_iter().map(str::to_owned).collect(),
             checking: self.checking(&record)?,
+            next,
             last: record.run.as_ref().map(|run| MobileUpdateRun {
                 started_at: run.started_at,
                 runs: record
@@ -1166,7 +1190,7 @@ impl ScheduledUpdates {
             return Ok(());
         }
         run.reported = true;
-        // 携帯の「新作・改稿」に出る、同じ確認の時刻で知らせる。
+        // 携帯の「自動保存」に出る、同じ確認の時刻で知らせる。
         let started_at = run.started_at;
         self.remember(&record)?;
         let checks = record.run_checks();

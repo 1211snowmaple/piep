@@ -9,8 +9,8 @@ use super::local_reading::ReadingScope;
 use super::shelf::{ShelfScope, check_scope, library_changed, response_code};
 use super::*;
 use piep_mobile_api::{
-    MAX_WORK_KEYS, MobileSaveOrder, MobileSaveRequest, MobileSaveRequests, MobileWorkKeys,
-    ReaderErrorCode as ErrorCode,
+    MAX_WORK_KEYS, MobileSaveOrder, MobileSaveRequest, MobileSaveRequests, MobileSaveWithdrawal,
+    MobileWorkKeys, ReaderErrorCode as ErrorCode,
 };
 use reqwest::{Response, StatusCode};
 use rusqlite::OptionalExtension;
@@ -108,14 +108,14 @@ fn work_url(source: &str, source_id: &str) -> Option<String> {
 fn unsupported_url() -> ClientError {
     ClientError {
         code: "unsupported_work_url",
-        message: "保存を頼めるのは、pixiv の小説と FANBOX の投稿です",
+        message: "保存できるのは、pixiv の小説と FANBOX の投稿です",
     }
 }
 
 fn unanswered() -> ClientError {
     ClientError {
         code: "save_unanswered",
-        message: "サーバーの返事を受け取れませんでした。この画面を開いている間に、同じ依頼を送り直します",
+        message: "サーバーから応答がありません。接続すると、もう一度送ります",
     }
 }
 
@@ -207,15 +207,15 @@ pub(super) fn refusal(status: StatusCode, code: Option<ErrorCode>) -> Option<Cli
         (StatusCode::BAD_REQUEST, Some(ErrorCode::UnsupportedWorkUrl)) => Some(unsupported_url()),
         (StatusCode::FORBIDDEN, Some(ErrorCode::SaveNotAllowed)) => Some(ClientError {
             code: "save_not_allowed",
-            message: "この端末には、作品の保存を頼む許可がありません",
+            message: "この端末からは作品を保存できません",
         }),
         (StatusCode::CONFLICT, Some(ErrorCode::TooManySaveRequests)) => Some(ClientError {
             code: "too_many_save_requests",
-            message: "終わっていない依頼が多すぎます。いくつか終わってから頼み直してください",
+            message: "保存を待っている作品が多すぎます。いくつか終わってから、もう一度保存してください",
         }),
         (StatusCode::BAD_REQUEST | StatusCode::NOT_FOUND, _) => Some(ClientError {
             code: "save_refused",
-            message: "サーバーがこの依頼を受け付けませんでした",
+            message: "サーバーが受け付けませんでした",
         }),
         _ => None,
     }
@@ -392,6 +392,52 @@ pub async fn pc_request_saves(
         })
     })?;
     deliver_all(&state, &records, &client, &saved, library, &orders).await
+}
+
+/// 依頼を取り下げる。待っている依頼は始まらず、済んだ依頼は一覧から消える。
+///
+/// サーバーに届かなくても、まだ答えの無い依頼の控えは消す。送り直しを止めるのが先で、
+/// もし届いていたら結果は一覧に出る。
+#[tauri::command]
+pub async fn pc_withdraw_saves(
+    state: State<'_, PcClientState>,
+    records: State<'_, Arc<DeviceDb>>,
+    library: ShelfScope,
+    request_ids: Vec<String>,
+) -> Result<(), ClientError> {
+    if request_ids.is_empty() || request_ids.len() > MAX_WORK_KEYS {
+        return Err(ClientError::protocol());
+    }
+    let (client, saved) = connection(&state, library)?;
+    let owner = ReadingScope::from(library).owner();
+    let _sending = SENDING.lock().await;
+    let unsent = state.with_shelf_scope(library, || {
+        records.transaction(|tx| {
+            let unsent = waiting(tx, &owner)?;
+            for id in &request_ids {
+                forget(tx, &owner, id)?;
+            }
+            Ok(unsent)
+        })
+    })?;
+    let only_unsent = request_ids
+        .iter()
+        .all(|id| unsent.iter().any(|order| &order.request_id == id));
+    let sent = client
+        .post(format!("{}/withdraw", endpoint(&saved, library)))
+        .bearer_auth(&saved.token)
+        .header("x-piep-subject-id", library.subject_id().get().to_string())
+        .header("x-piep-sync-epoch", library.sync_epoch().get().to_string())
+        .timeout(REQUEST_TIMEOUT)
+        .json(&MobileSaveWithdrawal { request_ids })
+        .send()
+        .await
+        .map_err(|error| ClientError::from_send(&error, saved.pinned()))
+        .and_then(|response| check_scope(response, library));
+    match sent {
+        Err(_) if only_unsent => Ok(()),
+        sent => sent.map(drop),
+    }
 }
 
 /// 渡した作品のうち、サーバーの棚にあるものの ID。

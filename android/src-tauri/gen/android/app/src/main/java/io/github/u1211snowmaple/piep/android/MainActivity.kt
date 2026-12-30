@@ -1,6 +1,7 @@
 package io.github.u1211snowmaple.piep.android
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -104,6 +105,11 @@ class MainActivity : TauriActivity() {
     return true
   }
 
+  private fun clipboardText(): String? {
+    val clip = getSystemService(ClipboardManager::class.java)?.primaryClip ?: return null
+    return if (clip.itemCount == 0) null else clip.getItemAt(0).coerceToText(this)?.toString()?.take(MAX_SHARED_CHARS)
+  }
+
   private fun receiveNotice(intent: Intent): Boolean {
     if (intent.action != ACTION_OPEN_NOTICE) return false
     val target = intent.getStringExtra(EXTRA_NOTICE_TARGET) ?: return false
@@ -164,6 +170,11 @@ class MainActivity : TauriActivity() {
       @JavascriptInterface
       fun take(): String? = sharedText.getAndSet(null)
     }, "piepAndroidShare")
+    webView.addJavascriptInterface(object {
+      /** 貼り付けのボタンが押されたときだけ呼ぶ。画面の側からは、許可の窓なしにクリップボードを読めない。 */
+      @JavascriptInterface
+      fun read(): String? = clipboardText()
+    }, "piepAndroidClipboard")
     webView.addJavascriptInterface(object {
       @JavascriptInterface
       fun status(): String = notices.status().put("updates", appUpdates.enabled).toString()

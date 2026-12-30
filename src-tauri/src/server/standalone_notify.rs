@@ -110,7 +110,7 @@ impl Event {
         let (to, topic, page) = match self {
             Self::SaveFinished | Self::SaveFailed => (Group::Asked, "saves", "saves"),
             Self::WorksSaved => (Group::Readers, "works", "library"),
-            // 携帯の「新作・改稿」で見える様子と同じ範囲。
+            // 携帯の「自動保存」で見える様子と同じ範囲。
             Self::CheckFailed | Self::AuthExpired => (Group::Savers, "checks", "updates"),
             Self::SyncFailed | Self::BackupFailed | Self::DiskLow | Self::SelfUpdateFailed => {
                 (Group::Admin, "server", "server")
@@ -168,8 +168,8 @@ impl Event {
             Self::CheckFailed => "作品の更新の確認が途中で止まりました",
             Self::AuthExpired => "取得元の接続の期限が切れました",
             Self::WorksSaved => "新しい作品を保存しました",
-            Self::SaveFinished => "頼んだ作品を保存しました",
-            Self::SaveFailed => "頼んだ作品を保存できませんでした",
+            Self::SaveFinished => "作品を保存しました",
+            Self::SaveFailed => "作品を保存できませんでした",
             Self::DiskLow => "空き容量が少なくなりました",
             Self::SelfUpdated => "サーバーを更新しました",
             Self::SelfUpdateFailed => "サーバーの更新に失敗しました",

@@ -131,6 +131,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | --- | --- |
 | `GET …/save-requests` | `{"allowed", "items"}`。この端末から頼めるかと、この端末が出した依頼（終わっていないものを先に、新しい順に 300 件まで） |
 | `POST …/save-requests` | 作品の保存を一件頼む。本文は `{"requestId": "<UUID>", "url": "…", "title": "…"}`、応答は受け付けた依頼。`title` は省いてよく、保存できるまで一覧に出す（200 字まで） |
+| `POST …/save-requests/withdraw` | この端末の依頼を取り下げる。本文は `{"requestIds": ["<UUID>"]}`（300 件まで）、応答は `GET` と同じ形。待っている依頼は始まらず、済んだ依頼は一覧から消える。保存している最中の依頼は残る |
 | `POST …/works/saved` | 本文 `{"source", "ids"}`（300 件まで）のうち、棚にある作品の ID を同じ形で返す。棚を読む許可だけで使える |
 
 依頼は `{"requestId", "source", "sourceId", "status", "reason", "title", "createdAt", "updatedAt"}`。時刻は UNIX 時刻のミリ秒。
@@ -158,8 +159,9 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 
 | 口 | 用途 |
 | --- | --- |
-| `GET …/update-check` | `{"allowed", "sources", "checking", "last"}`。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
+| `GET …/update-check` | `{"allowed", "sources", "checking", "next", "last"}`。`next` は予定の確認を次に始めるころ（UNIX 時刻のミリ秒。予定が無ければ `null`）。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
 | `POST …/update-check` | 予定を待たずに確認を始める。本文は `{"newWorksOnly": true}`（改稿も見るなら `false`）、応答は `GET` と同じ形 |
+| `DELETE …/update-check` | 待っているか動いている確認を中止する。`x-piep-subject-id` と `x-piep-sync-epoch` が要る。予定は変わらない |
 
 - `last` はいちばん新しく始めた確認で、`{"startedAt", "runs"}`。`runs` は始めた順で、`{"source", "newWorksOnly", "status", "processed", "totals", "saved", "errors"}`。確かめる相手が無かった取得元と、棚が入れ替わって記録が無い取得元の `status` は `null`
 - 待っているか動いている間の `POST` は重ねて始めず、今の様子を返す。返事が届かなければ `GET` で確かめる

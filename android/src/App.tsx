@@ -16,16 +16,18 @@ import { PcLibrary } from "./PcLibrary";
 import { PcConnectionSettings } from "./PcConnectionSettings";
 import { NoticeSettings } from "./NoticeSettings";
 import { takeOpenedNotice, type NoticeTarget } from "./notices";
-import { refreshAfterSave } from "./useSaveRequests";
+import { saveState } from "./saveRequests";
+import { refreshAfterSave, useSaveRequests } from "./useSaveRequests";
 import { AppUpdateNotice, AppUpdateSettings, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";
 import { OnlineReader } from "./OnlineReader";
 import { OfflineLibrary } from "./OfflineLibrary";
 import { WorkDetail } from "./WorkDetail";
 import { EntityPage } from "./EntityPage";
-import { SaveRequestsPage } from "./SaveRequestsPage";
+import { SavePage } from "./SavePage";
+import { JobsPage } from "./JobsPage";
 import { SourceSavePage } from "./SourceSavePage";
-import { setSourcePage, type BrowserSource } from "./sourceBrowser";
+import { type BrowserSource } from "./sourceBrowser";
 import { UpdateCheckPage } from "./UpdateCheckPage";
 import { homePage, NavigationProvider, useAppHistory, type AppPage, type LibraryPage } from "./appHistory";
 import { forgetServerImages } from "./images";
@@ -45,7 +47,7 @@ import { READER_FONTS, readerTypeFont, readerTypeNumber } from "@shared/readerTy
 import { defaultReaderBehavior, defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
 import { loadRememberedSort, loadSavedConditions, saveRememberedSort, saveSavedConditions, type FixedSort, type SavedCondition } from "./librarySort";
 
-type IconName = "computer" | "book" | "settings" | "menu";
+type IconName = "computer" | "book" | "collect" | "settings" | "menu";
 
 const preview = {
   title: "雨のあと、栞をはさむ",
@@ -105,21 +107,25 @@ function storeSetting(key: string, value: string): void {
 }
 
 function Icon({ name }: { name: IconName }) {
-  const Component = { computer: Icons.library, book: Icons.offlineShelf, settings: Icons.settings, menu: Icons.appMenu }[name];
+  const Component = { computer: Icons.library, book: Icons.offlineShelf, collect: Icons.collect, settings: Icons.settings, menu: Icons.appMenu }[name];
   return <Component className="icon" aria-hidden="true" />;
 }
 
 const sections: { id: Section; label: string; icon: IconName }[] = [
   { id: "pc", label: "ライブラリ", icon: "computer" },
   { id: "offline", label: "端末内", icon: "book" },
+  { id: "saves", label: "保存", icon: "collect" },
   { id: "settings", label: "設定", icon: "settings" },
 ];
+
+/** 「保存」から開く画面。下メニューではまとめて一つの行き先になる。 */
+const SAVE_PAGES = new Set<AppPage["name"]>(["saves", "jobs", "updates", "browse"]);
 
 function App() {
   const mainRef = useRef<HTMLElement>(null);
   const { entry, depth, push, replace, back, restart } = useAppHistory(mainRef);
   const currentPage = entry.page;
-  const section: Section = currentPage.name === "offline" ? "offline" : currentPage.name === "settings" ? "settings" : "pc";
+  const section: Section = currentPage.name === "offline" ? "offline" : currentPage.name === "settings" ? "settings" : SAVE_PAGES.has(currentPage.name) ? "saves" : "pc";
   // 本棚を離れても、戻ったときの条件は保つ。
   const lastLibrary = useRef<LibraryPage>(homePage);
   if (currentPage.name === "library") lastLibrary.current = currentPage;
@@ -448,6 +454,7 @@ function App() {
 
   const showSection = (next: Section) => {
     setSidebarOpen(false);
+    if (next === "saves" && currentPage.name !== "saves") { push({ page: { name: "saves", shared: null }, detail: null, reader: null }); return; }
     if (next === section && next !== "pc") { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (next === "pc") {
       if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -470,9 +477,9 @@ function App() {
     push({ page: { name: "updates" }, detail: null, reader: null });
   };
 
-  const showSaves = () => {
+  const showJobs = () => {
     setSidebarOpen(false);
-    push({ page: { name: "saves", shared: null }, detail: null, reader: null });
+    push({ page: { name: "jobs" }, detail: null, reader: null });
   };
 
   // ほかのアプリの共有で受け取った文字列は、入力欄に置いた画面を開くだけにする。送るのは利用者が押したとき。
@@ -516,7 +523,7 @@ function App() {
     refreshAfterSave(queryClient, "");
     const show = (page: AppPage, work: PcWork | null = null) => push({ page, detail: work && { work, offline: false }, reader: null });
     if (openedNotice.page !== "work") {
-      show(openedNotice.page === "library" ? homePage : openedNotice.page === "saves" ? { name: "saves", shared: null } : { name: "updates" });
+      show(openedNotice.page === "library" ? homePage : openedNotice.page === "saves" ? { name: "jobs" } : { name: "updates" });
       return;
     }
     void lookupPcWork(openedNotice.source, openedNotice.sourceId).catch(() => null).then((work) => show(homePage, work));
@@ -570,6 +577,9 @@ function App() {
     showLibrary({ ...homePage, criteria: { ...defaultPcSearch, favorite: shelf === "favorite", revision: shelf === "revised" ? "revised" : "" } });
   };
 
+  /** 最近保存した順の本棚。 */
+  const showNewest = () => showLibrary({ ...homePage, criteria: { ...defaultPcSearch, sort: "saved:desc" } });
+
   const showPreview = () => {
     readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSidebarOpen(false);
@@ -605,7 +615,7 @@ function App() {
   const closeDetail = () => { back(); };
   const savedWorkChanged = () => setSavedRevision((revision) => revision + 1);
   // 一覧の一番上で下へ引くと読み込み直す。サーバーの一覧は接続の確認ごと取り直し、端末内は保存の一覧を読み直す。
-  const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves" || currentPage.name === "updates"
+  const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves" || currentPage.name === "jobs" || currentPage.name === "updates"
     ? () => queryClient.refetchQueries({ type: "active" })
     : currentPage.name === "offline" ? savedWorkChanged : null;
   const listPull = usePullToRefresh(mainRef, mainRef, readerOpen || detailOpen ? null : refreshList);
@@ -643,6 +653,7 @@ function App() {
   const canBrowseServer = Boolean(pcConnection?.reachable);
   const canWriteFavorites = canBrowseServer && pcConnection?.shelf?.mutations === true;
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
+  const failedSaves = useSaveRequests(false).data?.items.filter((item) => saveState(item).tone === "failed").length ?? 0;
   const editNotice = useEditNotice();
 
   const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
@@ -676,20 +687,21 @@ function App() {
   return (
     <NavigationProvider value={navigation}>
     <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen || detailOpen} inert={readerOpen || detailOpen}>
-      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onSaves={showSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
+      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onJobs={showJobs} failed={failedSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
       <div className="main-column">
         <header className="mobile-header"><button ref={sidebarToggleRef} className="sidebar-toggle" type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"} aria-expanded={sidebarOpen} aria-controls="app-navigation"><Icon name="menu" /></button><PiepLockup size={22} /></header>
         {sidebarOpen && <button className="mobile-sidebar-scrim" type="button" onClick={() => setSidebarOpen(false)} aria-label="サイドバーを閉じる" />}
         {/* 一覧の上端に高さ 0 の足場を置き、そこから吊るす。上の見出しの高さや端末の余白に依らず、必ず一覧の上に乗る。 */}
         <div className="scroll-top-anchor"><PullIndicator {...listPull} />{scrolledFar && <button className="scroll-top" type="button" onClick={() => { setScrolledFar(false); mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icons.up aria-hidden="true" />一番上へ</button>}</div>
         <main className={currentPage.name === "browse" ? "main-content main-content--browser" : "main-content"} ref={mainRef}>
-          {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || detailOpen || readerOpen} onSource={showBrowser} onOpenRequests={showSaves} />}
+          {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || detailOpen || readerOpen} onSource={showBrowser} onOpenRequests={showJobs} />}
           {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => showSection("settings")} />}
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
           {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
-          {currentPage.name === "updates" && <UpdateCheckPage onShowWorks={() => showShelf("all")} onOpenList={(url) => { setSourcePage("pixiv", url); showBrowser("pixiv"); }} />}
-          {currentPage.name === "saves" && <SaveRequestsPage page={currentPage} status={pcConnection} onSent={() => replace({ page: { name: "saves", shared: null } })} onOpenDetail={openOnlineDetail} />}
+          {currentPage.name === "updates" && <UpdateCheckPage onShowWorks={showNewest} />}
+          {currentPage.name === "saves" && <SavePage page={currentPage} status={pcConnection} onSharedDone={() => replace({ page: { name: "saves", shared: null } })} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onOpenList={showBrowser} onOpenPage={showBrowser} onShowJobs={showJobs} onShowUpdates={showUpdates} onShowLibrary={showNewest} onShowSettings={() => showSection("settings")} />}
+          {currentPage.name === "jobs" && <JobsPage onOpenDetail={openOnlineDetail} onOpenPage={showBrowser} />}
           {currentPage.name === "settings" && <>
             <div className="settings-page">
               <h1 className="settings-title">設定</h1>
@@ -706,7 +718,7 @@ function App() {
             </div>
           </>}
         </main>
-        <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav>
+        <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedSaves > 0 && <small className="count-badge" aria-label={`失敗 ${failedSaves}件`}>{failedSaves}</small>}</button>)}</nav>
       </div>
     </div>
     {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}

@@ -288,26 +288,117 @@ button.watch-state:active { background: var(--piep-active); }
 .connection-forget { display: block; margin-left: auto; }
 .offline-retry { display: block; margin-left: auto; }
 
-/* ---- 保存を頼む ---- */
+/* ---- 保存 ---- */
+:root { --piep-danger: light-dark(#c92a2a, #ff8787); --piep-danger-line: light-dark(#e79090, #8a4444); }
 .save-note { margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.7; }
-.save-form label { display: grid; gap: 7px; color: var(--piep-muted); font-size: var(--fs-body); font-weight: 700; }
-.save-form textarea { width: 100%; min-width: 0; border: 1px solid var(--piep-line); border-radius: 10px; padding: 12px 13px; background: var(--piep-control); color: var(--piep-text); font-size: 14px; resize: none; overflow-wrap: anywhere; }
-.save-form .save-note { margin-top: 8px; }
-.save-confirm { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 14px 0 0; font-size: var(--fs-body); line-height: 1.6; }
-.save-confirm dt { color: var(--piep-muted); }
-.save-confirm dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.save-confirm .provider-mark { margin-right: 7px; vertical-align: -3px; }
-.save-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.save-list .settings-card { padding: 14px 16px; }
+.text-button { min-height: 44px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
+.text-button:active { background: var(--piep-active); }
+.text-button:disabled { color: var(--piep-muted); opacity: .55; }
+.danger-button { min-height: 40px; padding: 7px 14px; border: 1px solid var(--piep-danger-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-danger); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
+.danger-button:active { background: color-mix(in srgb, var(--piep-danger) 9%, var(--piep-control)); }
+.danger-button:disabled { opacity: .5; }
+.count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #d6303c; color: #fff !important; font-size: var(--fs-tiny); font-weight: 700; font-variant-numeric: tabular-nums; }
+.bottom-item { position: relative; }
+.bottom-item .count-badge { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 17px; height: 17px; padding: 0 4px; }
+/* 印と名前が横に並ぶ幅では、名前の右に置く。 */
+@media (min-width: 721px) and (max-width: 900px) and (orientation: portrait) { .bottom-item .count-badge { top: calc(50% - 8px); left: calc(50% + 34px); } }
+
+.save-page { container: save-page / inline-size; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 760px; margin-inline: auto; }
+.save-head, .job-head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.save-head { margin-block: -7px; }
+.save-head .text-button { display: inline-flex; align-items: center; gap: 7px; margin: 0 -10px 0 auto; }
+.save-columns, .save-ways, .save-recent { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.job-head h2 { margin: 0; color: var(--piep-text); font-size: var(--fs-control); font-weight: 680; }
+.job-head small { color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.job-head > div { display: flex; align-items: center; margin-left: auto; }
+.job-head .text-button:last-child { margin-right: -10px; }
+.save-recent { gap: 4px; }
+.save-url { display: flex; align-items: center; gap: 9px; min-height: 52px; margin: 0; padding: 0 6px 0 14px; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-control); }
+.save-url:focus-within { border-color: var(--piep-blue); }
+.save-url > svg { flex: none; width: 18px; height: 18px; color: var(--piep-muted); }
+.save-url > svg.save-url-warn { color: var(--piep-warn); }
+.save-url input { flex: 1; min-width: 0; height: 50px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--piep-text); font-size: 16px; text-overflow: ellipsis; }
+.save-url p { flex: 1; min-width: 0; margin: 0; color: var(--piep-text); font-size: var(--fs-body); line-height: 1.45; }
+/* 「貼り付け」と「確認」が入れ替わっても、欄の幅を動かさない。 */
+.save-url .text-button { flex: none; min-width: 84px; }
+.save-lists { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.save-lists button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 6px; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; }
+.save-lists button:active { background: var(--piep-active); }
+.save-lists button:disabled { color: var(--piep-muted); }
+.save-lists button:disabled .provider-mark { opacity: .5; }
+.save-lists svg { width: 20px; height: 20px; }
+.save-empty { display: grid; place-items: center; min-height: 104px; margin: 0; padding: 18px; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-muted); font-size: var(--fs-body); text-align: center; }
+@container save-page (min-width: 540px) { .save-lists { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* 横に広い画面では、入口と最近の作品を左右に分ける。 */
+@media (min-width: 1000px) {
+  .save-page { max-width: 1180px; }
+  .save-columns { display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; align-items: start; gap: 24px; }
+  .save-recent .job-head { min-height: 52px; }
+  .save-columns .save-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* 処理と作品の行。どの状態でも同じ高さにし、様子が変わっても下の並びを動かさない。 */
+.job-list { flex: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); list-style: none; }
+.job-list > li + li { border-top: 1px solid var(--piep-line); }
+.job-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; padding: 9px 12px 9px 14px; text-align: left; }
+.job-row--link { border: 0; background: transparent; color: inherit; font: inherit; }
+.job-row--link:active, .job-more:active { background: var(--piep-active); }
+.job-mark { flex: none; display: grid; place-items: center; width: 26px; }
+.job-mark > svg { width: 20px; height: 20px; color: var(--piep-muted); }
+.job-text { flex: 1; display: grid; gap: 3px; min-width: 0; }
+.job-title, .job-state { display: flex; align-items: baseline; gap: 8px; min-width: 0; margin: 0; }
+.job-title strong { min-width: 0; overflow: hidden; color: var(--piep-text); font-size: var(--fs-control); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.job-title small { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
+.job-state { color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.45; }
+.job-state b { color: var(--piep-muted); font-weight: 600; }
+.job-state b + span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-state b { flex: 0 1 auto; }
+.job-state b[data-tone="busy"] { color: var(--piep-active-text); }
+.job-state b[data-tone="saved"] { color: var(--piep-ok); }
+.job-state b[data-tone="failed"] { color: var(--piep-danger); }
+.job-row > .secondary-button, .job-row > .danger-button, .recent-row > .secondary-button { flex: none; min-height: 40px; margin: 0; padding: 7px 12px; font-size: var(--fs-body); }
+.job-next { flex: none; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.45; text-align: right; font-variant-numeric: tabular-nums; }
+.job-onward { flex: none; width: 17px; height: 17px; color: var(--piep-muted); }
+.job-progress { position: absolute; right: 12px; bottom: 0; left: 52px; width: auto; height: 3px; }
+.job-more { display: block; width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 600; }
+.job-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.job-filters button { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; border: 1px solid var(--piep-line); border-radius: 20px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); }
+.job-filters button[aria-pressed="true"] { border-color: var(--piep-blue); background: var(--piep-active); color: var(--piep-active-text); }
+.job-filters span { font-variant-numeric: tabular-nums; font-weight: 700; }
+.recent-row { display: flex; align-items: center; gap: 8px; padding-right: 12px; }
+.recent-open { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 74px; padding: 8px 0 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.recent-row:has(.recent-open:active) { background: var(--piep-active); }
+.recent-cover { flex: none; width: 41px; }
+.recent-cover .work-cover { width: 41px; }
+/* 小さな表紙では題を刷らず、紋だけで見分ける。題は隣に書いてある。 */
+.recent-cover .cover-caption { display: none; }
+.recent-title { display: -webkit-box; overflow: hidden; color: var(--piep-text); font-size: var(--fs-control); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.recent-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--piep-muted); font-size: var(--fs-small); }
+
+.save-sheet .filter-footer, .steps-sheet .filter-footer { justify-content: flex-end; }
+.save-sheet .filter-footer button, .steps-check { flex: 1; min-height: 46px; }
+.save-sheet-work { display: flex; align-items: center; gap: 14px; min-height: 104px; }
+.save-sheet-cover { flex: none; width: 68px; }
+.save-sheet-cover .work-cover { width: 68px; }
+.save-sheet-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 150px; color: var(--piep-muted); font-size: var(--fs-body); text-align: center; }
+.save-sheet-empty svg { width: 28px; height: 28px; }
+.save-sheet-empty h3, .save-sheet-empty p { margin: 0; }
+.save-sheet-empty h3 { color: var(--piep-text); font-size: var(--fs-control); font-weight: 650; }
+.save-sheet-list .job-row { min-height: 50px; }
+.steps { display: grid; gap: 14px; margin: 0; padding-left: 22px; color: var(--piep-text); font-size: var(--fs-control); line-height: 1.6; }
+.lists-sheet .filter-body { gap: 0; }
+.lists-sheet .filter-body button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--piep-line); background: transparent; color: var(--piep-text); font-size: var(--fs-control); text-align: left; }
+.lists-sheet .filter-body button:last-child { border-bottom: 0; }
+.lists-sheet .filter-body button span:nth-child(2) { flex: 1; }
 .save-row { display: flex; align-items: baseline; gap: 9px; }
 .save-row .provider-mark { flex: none; align-self: center; }
 .save-row strong { flex: 1; min-width: 0; color: var(--piep-text); font-size: var(--fs-body); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
 .save-state { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
-.save-state--attention { color: light-dark(#e8590c, #ffa94d); }
-.save-list .save-note { margin-top: 6px; font-size: var(--fs-small); }
-.save-list .settings-actions { margin-top: 10px; }
+.save-state--failed { color: var(--piep-danger); }
 
-/* ---- 新作・改稿 ---- */
+/* ---- 自動保存 ---- */
+.update-actions > button { min-width: 116px; }
+.update-check .job-head { margin-bottom: -6px; }
 .update-choice { margin-top: 14px; }
 .update-blocked { margin-top: 12px; }
 .update-sources { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
@@ -348,7 +439,7 @@ button.watch-state:active { background: var(--piep-active); }
 .source-work-text strong { color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .source-work-text small { color: var(--piep-muted); font-size: var(--fs-tiny); overflow-wrap: anywhere; }
 .source-state { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
-.source-state--attention { color: light-dark(#e8590c, #ffa94d); }
+.source-state--failed { color: var(--piep-danger); }
 .source-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--piep-line); }
 .source-notice { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.55; }
 .source-notice.problem { color: light-dark(#a42e2a, #ffa8a8); }

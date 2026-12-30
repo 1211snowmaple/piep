@@ -358,6 +358,11 @@ export interface MobileSaveRequests {
   items: MobileSaveRequest[];
 }
 
+/** この端末の依頼を取り下げる。待っている依頼は始めず、済んだ依頼は一覧から消す。保存している最中の依頼は残る。 */
+export interface MobileSaveWithdrawal {
+  requestIds: string[];
+}
+
 /** 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。 */
 export interface MobileUpdateOrder {
   /** 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。 */
@@ -372,6 +377,8 @@ export interface MobileUpdateCheck {
   sources: string[];
   /** 頼んだ確認か定期の確認が、待っているか動いている。 */
   checking: boolean;
+  /** 予定の確認を次に始めるころ（UNIX 時刻のミリ秒）。予定が無ければ無い。 */
+  next: number | null;
   /** いちばん新しく始めた確認。 */
   last: MobileUpdateRun | null;
 }
