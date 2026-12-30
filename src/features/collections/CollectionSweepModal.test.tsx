@@ -6,7 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverySuggestion } from "./discoveryTestData";
 
-const api = vi.hoisted(() => ({ sweepCollectionCandidates: vi.fn(), listCollectionSuggestions: vi.fn(), dismissSweptSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
+const api = vi.hoisted(() => ({ sweepCollectionCandidates: vi.fn(), listCollectionSuggestions: vi.fn(), dismissSweptSuggestions: vi.fn(), acceptCollectionSuggestion: vi.fn(), rejectCollectionSuggestion: vi.fn(), restoreCollectionSuggestion: vi.fn(), suggestionNameOverride: (proposed: string, selected: string) => proposed === selected ? undefined : selected }));
 vi.mock("@/services/collectionApi", () => api);
 vi.mock("@/services/dbApi", () => ({ isTauriRuntime: () => true, getAssetUrl: (path: string) => path, getReaderContentPage: vi.fn() }));
 vi.mock("@/services/assistApi", () => ({ nameCollectionSuggestion: vi.fn() }));

@@ -444,6 +444,7 @@ pub fn run() -> tauri::Result<()> {
             commands::library::list_collection_suggestions,
             commands::library::accept_collection_suggestion,
             commands::library::reject_collection_suggestion,
+            commands::library::restore_collection_suggestion,
             commands::library::get_search_index_status,
             // バージョン管理・更新監視 (commands::library)
             commands::library::upsert_update_target,

@@ -622,6 +622,21 @@ pub async fn reject_collection_suggestion(
     .await
 }
 
+/// 候補から外した判断を取り消す。`false` は「外したその候補が無かった」を意味する。
+#[tauri::command]
+pub async fn restore_collection_suggestion(
+    app: tauri::AppHandle,
+    suggestion_id: String,
+) -> Result<bool, String> {
+    run_library_write_blocking(app, move |state| {
+        state
+            .shelf
+            .library()?
+            .restore_collection_suggestion_view(&suggestion_id)
+    })
+    .await
+}
+
 /// 索引に何件入っていて、全体が何件かを返す。
 ///
 /// この二つの比が「索引の完成度」である。**分母は棚の全件**で、絞り込んだ数では

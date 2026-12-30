@@ -623,6 +623,55 @@ impl Library {
         Ok(true)
     }
 
+    /// 候補から外した判断を取り消し、判断待ちへ戻す。`false` は「外したその候補が無かった」。
+    ///
+    /// 戻すのは、その判断が残した組だけ。別の判断が先に否定していた組は否定のまま残す。
+    pub fn restore_collection_suggestion_view(&self, id: &str) -> Result<bool> {
+        let id = parse_id(id, "提案")?;
+        let id = id.as_bytes().as_slice();
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let tx = conn.transaction().map_err(err)?;
+        let decided: Option<i64> = tx
+            .query_row(
+                "SELECT updated_at FROM collection_suggestions WHERE id=?1 AND decision='rejected'",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(err)?;
+        let Some(decided) = decided else {
+            return Ok(false);
+        };
+        const PAIRS: &str = "decision='reject' AND updated_at=?2
+             AND left_work_id IN (SELECT work_id FROM collection_suggestion_members WHERE suggestion_id=?1)
+             AND right_work_id IN (SELECT work_id FROM collection_suggestion_members WHERE suggestion_id=?1)";
+        // 同じコレクションに入っている組は、外す前は採用済みだった。
+        tx.execute(
+            &format!(
+                "UPDATE collection_pair_feedback SET decision='accept' WHERE {PAIRS}
+                 AND EXISTS(SELECT 1 FROM collection_members a JOIN collection_members b
+                   ON b.collection_id=a.collection_id
+                   WHERE a.work_id=left_work_id AND b.work_id=right_work_id)"
+            ),
+            params![id, decided],
+        )
+        .map_err(err)?;
+        tx.execute(
+            &format!("DELETE FROM collection_pair_feedback WHERE {PAIRS}"),
+            params![id, decided],
+        )
+        .map_err(err)?;
+        tx.execute(
+            "UPDATE collection_suggestions SET decision='pending',updated_at=?2,generation=generation+1 WHERE id=?1",
+            params![id, now],
+        )
+        .map_err(err)?;
+        bump(&tx)?;
+        tx.commit().map_err(err)?;
+        Ok(true)
+    }
+
     /// 候補を採り、コレクションを作る。作ったコレクションの ID を返す。
     pub fn accept_collection_suggestion_view(
         &self,
@@ -995,6 +1044,8 @@ fn collection_member_ids(corpus: &ShelfSuggestions<'_>, collection: LibraryId) -
 }
 
 /// 組の採否を覚える（左が小さい ID）。同じ組は新しい判断で上書きする。
+/// 組の採否を覚える。同じ判断がすでにあれば、最初の判断の時刻を残す（取り消すときに、
+/// どの判断が残した組かを時刻で見分ける）。
 fn save_pair(
     tx: &Transaction<'_>,
     a: LibraryId,
@@ -1010,7 +1061,8 @@ fn save_pair(
     tx.execute(
         "INSERT INTO collection_pair_feedback VALUES(?1,?2,?3,?4,?5)
          ON CONFLICT(left_work_id,right_work_id) DO UPDATE SET decision=excluded.decision,
-             rule_version=excluded.rule_version,updated_at=excluded.updated_at",
+             rule_version=excluded.rule_version,updated_at=excluded.updated_at
+         WHERE decision<>excluded.decision OR rule_version<>excluded.rule_version",
         params![
             left.as_bytes().as_slice(),
             right.as_bytes().as_slice(),
