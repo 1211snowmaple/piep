@@ -943,6 +943,14 @@ impl Pace {
         skip_unverified: true,
     };
 
+    /// 保存する数だけを変える。
+    pub(crate) const fn saving_up_to(self, limit: i64) -> Self {
+        Self {
+            save_limit: Some(limit),
+            ..self
+        }
+    }
+
     /// レート制限の再試行間隔（attempt は 1 始まり）。
     fn rate_limit_delay_ms(&self, attempt: u32) -> u64 {
         doubled(RATE_LIMIT_BACKOFF_BASE_MS, attempt).min(self.rate_limit_max_ms)
@@ -2360,7 +2368,7 @@ async fn run_update_job(
                 state.jobs().append_update_job_log(
                     &job_id,
                     "info",
-                    &format!("一回に保存する上限（{limit}件）に達したため、残り{left}件を次の回に回します"),
+                    &format!("保存の上限に達したため、残り{left}件を次の回に回します"),
                 )?;
             }
         }

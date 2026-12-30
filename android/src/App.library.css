@@ -287,6 +287,7 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 .update-choice { margin-top: 14px; }
 .update-blocked { margin-top: 12px; }
 .update-sources { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
+.update-kind { margin-left: 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 400; }
 .update-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 0; }
 .update-sources .save-note { margin-top: 6px; font-size: var(--fs-small); }
 .update-counts dt { color: var(--piep-muted); font-size: var(--fs-tiny); }

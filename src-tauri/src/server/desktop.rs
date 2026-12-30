@@ -616,16 +616,32 @@ impl DesktopServer {
         }
     }
 
-    /// サーバーの定期の更新確認を入れる・切る。
-    pub async fn set_remote_updates(&self, enabled: bool, time: &str) -> Result<(), String> {
+    /// サーバーの定期の更新確認の設定を変える。
+    pub async fn set_remote_updates(
+        &self,
+        settings: &super::standalone::UpdateSettings,
+    ) -> Result<(), String> {
         let remote = self
             .settings()
             .remote
             .ok_or("単独サーバーにつないでいません")?;
         let token = credential::load(&remote.url)?
             .ok_or("サーバーの鍵がありません。登録し直してください")?;
-        let body = serde_json::json!({ "enabled": enabled, "time": time });
+        let body = serde_json::to_value(settings).map_err(|error| error.to_string())?;
         admin_put(&self.clients, &remote, &token, "settings/updates", &body).await
+    }
+
+    /// 予定を待たずに、監視している作者とシリーズの新作をサーバーに確かめてもらう。
+    pub async fn run_remote_updates(&self, source: &str) -> Result<(), String> {
+        let remote = self
+            .settings()
+            .remote
+            .ok_or("単独サーバーにつないでいません")?;
+        let token = credential::load(&remote.url)?
+            .ok_or("サーバーの鍵がありません。登録し直してください")?;
+        let body = serde_json::json!({ "source": source });
+        admin_post(&self.clients, &remote, &token, "updates/run", &body).await?;
+        Ok(())
     }
 
     /// 配信中の棚のバックアップを、サーバーに今すぐ一つ作ってもらう。

@@ -114,14 +114,22 @@ pub async fn server_set_remote_credentials(
         .await
 }
 
-/// サーバーの定期の更新確認を入れる・切る。
+/// サーバーの定期の更新確認の設定を変える。
 #[tauri::command]
 pub async fn server_set_remote_updates(
     app: tauri::AppHandle,
-    enabled: bool,
-    time: String,
+    settings: crate::server::standalone::UpdateSettings,
 ) -> Result<(), String> {
-    controller(&app)?.set_remote_updates(enabled, &time).await
+    controller(&app)?.set_remote_updates(&settings).await
+}
+
+/// 予定を待たずに、取得元の新作をサーバーに確かめてもらう。
+#[tauri::command]
+pub async fn server_run_remote_updates(
+    app: tauri::AppHandle,
+    source: String,
+) -> Result<(), String> {
+    controller(&app)?.run_remote_updates(&source).await
 }
 
 /// 配信中のライブラリのバックアップを、サーバーに今すぐ作ってもらう。

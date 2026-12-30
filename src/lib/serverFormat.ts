@@ -16,6 +16,7 @@ export function dayTime(at: Date, now = new Date()): string {
   const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
   if (days === 0) return `今日 ${time}`;
   if (days === 1) return `昨日 ${time}`;
+  if (days === -1) return `明日 ${time}`;
   if (at.getFullYear() === now.getFullYear()) return `${at.getMonth() + 1}月${at.getDate()}日 ${time}`;
   return `${at.getFullYear()}年${at.getMonth() + 1}月${at.getDate()}日 ${time}`;
 }

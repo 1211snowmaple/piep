@@ -24,6 +24,7 @@ const api = vi.hoisted(() => ({
   serverSetRemoteShelfReader: vi.fn(),
   serverSetRemoteCredentials: vi.fn(),
   serverSetRemoteUpdates: vi.fn(),
+  serverRunRemoteUpdates: vi.fn(),
   serverBackUpRemote: vi.fn(),
 }));
 vi.mock("@/services/serverApi", () => api);
@@ -273,42 +274,83 @@ describe("ServerSection", () => {
     await waitFor(() => expect(api.serverSetRemoteSaveRequests).toHaveBeenCalledWith("b", true));
   });
 
-  it("サーバーの定期保存を入れ、取得元の接続を渡して消せる", async () => {
+  const plan = { newWorksHours: 24, revisionDays: 7, dailySaves: 300 };
+  const source = (key: "pixiv" | "fanbox", patch: object = {}) => ({
+    source: key, connected: false, expired: false, ...plan, savedToday: 0, nextNewWorks: null, nextRevisions: null, lastNewWorks: null, lastRevisions: null, ...patch,
+  });
+
+  it("サーバーの自動保存を入れ、取得元の接続を渡して消せる", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
       updates: {
-        available: true, enabled: false, time: "03:00", credentials: ["fanbox"],
-        lastRun: { day: "2026-12-22", runs: [{ source: "fanbox", status: "completed", processed: 40, totals: 40, saved: 3, errors: 1, held: 2 }] },
-        nextDay: "2026-12-23",
+        available: true, enabled: false, time: "03:00", checking: false,
+        sources: [source("pixiv"), source("fanbox", {
+          connected: true,
+          lastNewWorks: { id: "a", source: "fanbox", newWorksOnly: true, startedAt: new Date(2026, 11, 22, 3, 5).getTime(), status: "completed", processed: 40, totals: 40, saved: 3, errors: 1, held: 2 },
+        })],
       },
     }));
     renderSection();
     fireEvent.click(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ }));
-    await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith(true, "03:00"));
-    expect(screen.getByText(/^12月22日：完了/)).toBeTruthy();
-    expect(screen.getByText(/完了（40 \/ 40 件を確認・3 件を保存・保留 2 件・失敗 1 件）/)).toBeTruthy();
-    expect(screen.getByText(/次回 12月23日 03:00ごろ/)).toBeTruthy();
+    await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith({ enabled: true, time: "03:00", pixiv: plan, fanbox: plan }));
+    expect(screen.getByText(/3作品を保存・保留 2件・失敗 1件/)).toBeTruthy();
 
     const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
     await waitFor(() => expect(share).toBeEnabled());
     fireEvent.click(share);
     await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("pixiv", true));
 
-    const remove = screen.getByRole("button", { name: "FANBOX の接続を削除" });
-    await waitFor(() => expect(remove).toBeEnabled());
-    fireEvent.click(remove);
+    const run = screen.getByRole("button", { name: "FANBOX の新作を今すぐ確認して保存" });
+    await waitFor(() => expect(run).toBeEnabled());
+    fireEvent.click(run);
+    await waitFor(() => expect(api.serverRunRemoteUpdates).toHaveBeenCalledWith("fanbox"));
+
+    const menu = screen.getByRole("button", { name: "FANBOX の接続の操作" });
+    await waitFor(() => expect(menu).toBeEnabled());
+    fireEvent.click(menu);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "接続を削除" }));
     fireEvent.click(await screen.findByRole("button", { name: "接続を削除" }));
     await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("fanbox", false));
   });
 
-  it("棚を送る前は定期保存を入れられない", async () => {
+  it("取得元ごとの上限と開始時刻を変えられる", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
-      updates: { available: false, enabled: false, time: "03:00", credentials: [], lastRun: null, nextDay: null },
+      updates: { available: true, enabled: true, time: "03:00", checking: false, sources: [source("pixiv", { connected: true, savedToday: 300 }), source("fanbox")] },
+    }));
+    renderSection();
+    const limit = await screen.findByRole("textbox", { name: "pixivの1日の保存上限" });
+    await waitFor(() => expect(limit).toBeEnabled());
+    expect(screen.getByText("今日 300作品・上限に達しました")).toBeTruthy();
+    fireEvent.change(limit, { target: { value: "50" } });
+    fireEvent.blur(limit);
+    await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith({ enabled: true, time: "03:00", pixiv: { ...plan, dailySaves: 50 }, fanbox: plan }));
+    const time = screen.getByLabelText("開始時刻");
+    await waitFor(() => expect(time).toBeEnabled());
+    fireEvent.change(time, { target: { value: "00:30" } });
+    fireEvent.blur(time);
+    await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenLastCalledWith({ enabled: true, time: "00:30", pixiv: plan, fanbox: plan }));
+  });
+
+  it("期限の切れた接続は、その行で渡し直せる", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      updates: { available: true, enabled: true, time: "03:00", checking: false, sources: [source("pixiv", { connected: true, expired: true }), source("fanbox")] },
+    }));
+    renderSection();
+    expect(await screen.findByRole("button", { name: "pixiv の接続を渡し直す" })).toBeTruthy();
+    expect(screen.getByText(/1件の問題があります/)).toBeTruthy();
+  });
+
+  it("ライブラリを送る前は自動保存を入れられない", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({
+      updates: { available: false, enabled: false, time: "03:00", checking: false, sources: [source("pixiv"), source("fanbox")] },
     }));
     renderSection();
     expect(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ })).toBeDisabled();
     expect(screen.getByText("ライブラリを同期すると使えます")).toBeTruthy();
+    expect(screen.queryByLabelText("開始時刻")).toBeNull();
   });
 
   it("サーバーのバックアップの様子を見て、今すぐ作るよう頼める", async () => {

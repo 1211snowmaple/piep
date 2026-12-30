@@ -333,13 +333,14 @@ export interface MobileUpdateCheck {
 export interface MobileUpdateRun {
   /** UNIX 時刻のミリ秒。 */
   startedAt: number;
-  newWorksOnly: boolean;
-  /** 始めた取得元から順に並ぶ。 */
+  /** 始めた順に並ぶ。定期の確認では、同じ取得元の新作と改稿が別々に入る。 */
   runs: MobileUpdateSource[];
 }
 
 export interface MobileUpdateSource {
   source: string;
+  /** 新作だけを確かめたか。`false` なら改稿も確かめた。 */
+  newWorksOnly: boolean;
   /** 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。 */
   status: string | null;
   processed: number;

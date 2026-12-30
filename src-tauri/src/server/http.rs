@@ -324,6 +324,12 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/settings/updates",
             put(updates_admin::put_schedule),
         )
+        .route("/api/admin/updates/run", post(updates_admin::run))
+        .route("/api/admin/updates/checks", get(updates_admin::checks))
+        .route(
+            "/api/admin/updates/checks/{id}/works",
+            get(updates_admin::check_works),
+        )
         .route("/api/admin/backup", post(admin_backup))
         .route("/api/admin/settings/backup", put(put_backup_settings))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
