@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { getDemoEditor } from "@/mocks/demoData";
 import type { WorkEditRevision } from "@/types/library";
-import EditorPage, { isSafeDocumentLink } from "./EditorPage";
+import EditorPage from "./EditorPage";
+import { isSafeDocumentLink } from "./editorModel";
 
 const dbApi = vi.hoisted(() => ({
   getEditorDocument: vi.fn(),
@@ -67,7 +68,7 @@ describe("EditorPage", () => {
     expect(screen.getByText("未保存")).toBeInTheDocument();
   });
 
-  it.each(["下書き保存", "反映"])("keeps newer edits dirty when %s finishes", async (action) => {
+  it.each(["下書きを保存", "反映"])("keeps newer edits dirty when %s finishes", async (action) => {
     const pending = deferred<WorkEditRevision>();
     dbApi.saveWorkDraft.mockReturnValueOnce(pending.promise);
     renderEditor();
@@ -112,7 +113,7 @@ describe("EditorPage", () => {
     await waitFor(() => expect(screen.queryByText("未保存")).toBeNull());
   });
 
-  it.each(["下書き保存", "反映"])("keeps a newer title dirty when %s finishes", async (action) => {
+  it.each(["下書きを保存", "反映"])("keeps a newer title dirty when %s finishes", async (action) => {
     const pending = deferred<WorkEditRevision>();
     dbApi.saveWorkDraft.mockReturnValueOnce(pending.promise);
     renderEditor();
@@ -127,7 +128,7 @@ describe("EditorPage", () => {
 
     expect(title).toHaveValue("保存開始後のタイトル");
     expect(screen.getByText("未保存")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "下書き保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
     await waitFor(() => expect(dbApi.saveWorkDraft).toHaveBeenLastCalledWith(
       101, expect.any(Number), "保存開始後のタイトル", expect.any(Array),
     ));

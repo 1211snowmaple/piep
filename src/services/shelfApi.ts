@@ -749,6 +749,11 @@ export function shelfEditHistory(work: string): Promise<ShelfEditHistory> {
   return getIpc().invoke<ShelfEditHistory>("shelf_edit_history", { work });
 }
 
+/** 取得元の版の本文を段で引く。`snapshot` が null なら今の版。 */
+export function shelfEditorSourceBlocks(work: string, snapshot: string | null): Promise<Pick<ShelfEditorView, "base" | "baseVersion" | "blocks" | "media">> {
+  return getIpc().invoke("shelf_editor_source", { work, snapshot });
+}
+
 /** 編集版と、その基準にした版の本文。基準の版の本文を組めないときは `before` が null。 */
 export function shelfCompareEdit(work: string, edit: string): Promise<{ before: string | null; after: string }> {
   return getIpc().invoke<{ before: string | null; after: string }>("shelf_compare_edit", { work, edit });

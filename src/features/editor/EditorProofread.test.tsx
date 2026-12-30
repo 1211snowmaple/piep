@@ -133,6 +133,21 @@ it("編集画面を離れたら、校正の次の本文を送らない", async (
   expect(assist.proofreadSegments).toHaveBeenCalledTimes(1);
 });
 
+it("途中で失敗しても、残りだけを続きから送れる", async () => {
+  assist.proofreadSegments.mockReset();
+  assist.proofreadSegments.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("応答がありません")).mockResolvedValue([]);
+  const { result } = renderHook(() => useProofread());
+  await act(() => result.current.start({ baseUrl: "http://127.0.0.1:8080/v1", model: "m", remoteConsentUrl: null, allowBody: true }, [
+    [{ id: "a", text: "一" }], [{ id: "b", text: "二" }], [{ id: "c", text: "三" }],
+  ]));
+  expect(result.current.error).toBe("応答がありません");
+  expect(result.current.progress).toEqual({ done: 1, total: 3 });
+  await act(() => result.current.resume());
+  expect(assist.proofreadSegments.mock.calls.map((call) => call[1][0].id)).toEqual(["a", "b", "b", "c"]);
+  expect(result.current.progress).toEqual({ done: 3, total: 3 });
+  expect(result.current.error).toBeNull();
+});
+
 describe("編集画面の校正", () => {
   beforeEach(() => {
     window.localStorage.clear();

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   shelfEditPointer,
   shelfEditor,
+  shelfEditorSourceBlocks,
   shelfImportEditImage,
   shelfSaveEditor,
   shelfWork,
@@ -40,6 +41,18 @@ export interface EditorDoc {
   blocks: WorkBlock[];
 }
 
+interface SourceText { version: number; text: string }
+
+/** 段を一行ずつの文にする。絵や区切りも、増減が分かるよう印で残す（履歴の比べ方と同じ印）。 */
+export function comparableText(blocks: readonly { blockType: string; text?: string | null }[]): string {
+  return blocks.map((block) => {
+    if (block.blockType === "image") return "［画像］";
+    if (block.blockType === "separator") return "［区切り］";
+    if (block.blockType === "page_break" || block.blockType === "pageBreak") return "［改ページ］";
+    return block.text ?? "";
+  }).join("\n");
+}
+
 export interface EditorSource {
   /** 問い合わせの鍵。棚は UUID、プレビューの見本は短い文字列。 */
   key: string;
@@ -52,6 +65,10 @@ export interface EditorSource {
   publish: (doc: EditorDoc, title: string | null, blocks: WorkBlockInput[]) => Promise<void>;
   /** 下書きを捨て、開き直した中身を返す。 */
   discard: () => Promise<EditorDoc>;
+  /** 書きかけの代わりに、取得元の今の版の本文から編集し直す。反映中の編集版は、反映するまで残る。 */
+  restart: () => Promise<EditorDoc>;
+  /** 比べるための取得元の本文。`base` は編集のもとにした版、`current` は今の版。 */
+  sourceText: (which: "base" | "current") => Promise<SourceText>;
   importImage: (doc: EditorDoc, path: string) => Promise<EditorAsset>;
   /** 保存・反映の後に古くする問い合わせ。 */
   afterSave: (queryClient: QueryClient) => void;
@@ -125,6 +142,10 @@ export function shelfEditorSource(work: string): EditorSource {
     });
     remember({ ...state, generation: result.generation });
   };
+  const discard = async () => {
+    await shelfEditPointer(work, state.generation, { kind: "discard" });
+    return load();
+  };
   return {
     key: work,
     ready: work !== "",
@@ -132,9 +153,26 @@ export function shelfEditorSource(work: string): EditorSource {
     load,
     saveDraft: (doc, title, blocks) => save(doc, title, blocks, false),
     publish: (doc, title, blocks) => save(doc, title, blocks, true),
-    discard: async () => {
-      await shelfEditPointer(work, state.generation, { kind: "discard" });
+    discard,
+    restart: async () => {
+      const { active, draft } = await shelfEditor(work);
+      // 反映中の版が無ければ、下書きを捨てるだけで今の版の本文に戻る。
+      if (!active) return draft ? discard() : load();
+      const fresh = await shelfEditorSourceBlocks(work, null);
+      const result = await shelfSaveEditor(work, {
+        base: fresh.base,
+        expected: state.generation,
+        title: null,
+        blocks: fresh.blocks.map(({ blockType, text, assetId, attrsJson }) => ({ blockType, text, assetId, attrsJson })),
+        media: fresh.media,
+        publish: false,
+      });
+      remember({ base: fresh.base, generation: result.generation });
       return load();
+    },
+    sourceText: async (which) => {
+      const view = await shelfEditorSourceBlocks(work, which === "base" ? state.base : null);
+      return { version: view.baseVersion, text: comparableText(view.blocks) };
     },
     importImage: async (doc, path) => {
       const imported = await shelfImportEditImage(path);

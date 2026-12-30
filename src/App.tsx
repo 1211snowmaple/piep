@@ -1,12 +1,12 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useReadingFontVariable } from "@/features/reader/readingFont";
-import { Center, Loader, Text, useMantineColorScheme } from "@mantine/core";
+import { Button, Center, Loader, Text, useMantineColorScheme } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { AppErrorBoundary } from "@/app/AppErrorBoundary";
 import { AppFrame } from "@/app/AppFrame";
 import { AppRouter, matchPath, useAppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
-import { installCloseGuard } from "@/lib/unsavedGuard";
+import { installCloseGuard, unsavedWorkSaver } from "@/lib/unsavedGuard";
 import { useQueryClient } from "@tanstack/react-query";
 import { subscribeTauriEvent } from "@/services/eventBus";
 import { isTauriRuntime } from "@/services/dbApi";
@@ -15,7 +15,8 @@ import { loadAdvancedSettings } from "@/lib/advancedSettings";
 import { useIncompleteSaveRepair } from "@/features/updates/repairIncompleteSaves";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
 import { invalidateShelf } from "@/features/library/shelf";
-import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { ActionRow } from "@/components/ActionRow";
+import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 
 const DashboardPage = lazy(() => import("@/features/dashboard/DashboardPage"));
 const LibraryPage = lazy(() => import("@/features/library/LibraryPage"));
@@ -54,33 +55,55 @@ function CurrentRoute() {
   return <DashboardPage />;
 }
 
-function confirmDiscardOnClose(): Promise<boolean> {
+/**
+ * 書きかけを残したまま離れるときの確認。保存できる作業だけなら、保存してから進む道も出す。
+ * 保存に失敗したら離れない（理由はその画面に出る）。
+ */
+function confirmLeave(scope: "close" | "navigate"): Promise<boolean> {
+  const closing = scope === "close";
+  const save = unsavedWorkSaver(scope);
+  const leave = closing ? "保存せずに終了" : "保存せずに移動";
   return new Promise((resolve) => {
-    modals.openConfirmModal({
+    if (!save) {
+      modals.openConfirmModal({
+        title: closing ? "保存していない変更があります" : "この画面を離れますか？",
+        children: <Text size="sm">{closing ? "終了すると編集中の内容は失われます。閉じてよろしいですか？" : "処理中の作業または保存していない変更があります。移動すると現在の作業内容が失われる可能性があります。"}</Text>,
+        labels: { confirm: closing ? leave : "破棄して移動", cancel: closing ? "アプリに戻る" : "この画面に残る" },
+        confirmProps: DANGER_CONFIRM,
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
+        onClose: () => resolve(false),
+      });
+      return;
+    }
+    const id = modals.open({
       title: "保存していない変更があります",
-      children: <Text size="sm">終了すると編集中の内容は失われます。閉じてよろしいですか？</Text>,
-      labels: { confirm: "保存せずに終了", cancel: "アプリに戻る" },
-      confirmProps: DANGER_CONFIRM,
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
+      children: <LeaveChoices
+        leave={leave}
+        save={closing ? "保存して終了" : "保存して移動"}
+        onStay={() => modals.close(id)}
+        onLeave={() => { resolve(true); modals.close(id); }}
+        onSave={async () => { resolve(await save().catch(() => false)); modals.close(id); }}
+      />,
       onClose: () => resolve(false),
     });
   });
 }
 
-function confirmDiscardOnNavigation(): Promise<boolean> {
-  return new Promise((resolve) => {
-    modals.openConfirmModal({
-      title: "この画面を離れますか？",
-      children: <Text size="sm">処理中の作業または保存していない変更があります。移動すると現在の作業内容が失われる可能性があります。</Text>,
-      labels: { confirm: "破棄して移動", cancel: "この画面に残る" },
-      confirmProps: DANGER_CONFIRM,
-      onConfirm: () => resolve(true),
-      onCancel: () => resolve(false),
-      onClose: () => resolve(false),
-    });
-  });
+function LeaveChoices({ leave, save, onStay, onLeave, onSave }: { leave: string; save: string; onStay: () => void; onLeave: () => void; onSave: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false);
+  return <>
+    <Text size="sm">保存せずに離れると、最後に保存した後の変更は失われます。</Text>
+    <ActionRow mt="md">
+      <Button variant="default" disabled={saving} onClick={onStay}>キャンセル</Button>
+      <DangerButton disabled={saving} onClick={onLeave}>{leave}</DangerButton>
+      <Button data-autofocus loading={saving} onClick={() => { setSaving(true); void onSave(); }}>{save}</Button>
+    </ActionRow>
+  </>;
 }
+
+const confirmDiscardOnClose = () => confirmLeave("close");
+const confirmDiscardOnNavigation = () => confirmLeave("navigate");
 
 function AppContent() {
   useIncompleteSaveRepair();

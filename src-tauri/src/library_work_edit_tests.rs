@@ -241,6 +241,21 @@ fn the_editor_opens_the_source_saves_drafts_once_publishes_and_goes_back() {
     assert_eq!(opened.blocks[1].asset_id, Some(1));
     assert_eq!(opened.media[0].file, image.id.to_string());
 
+    // 下書きがあっても、取得元の本文は別に引ける。別の作品の版は渡せない。
+    let source = library.editor_source(work, None).unwrap();
+    assert_eq!((source.base, source.base_version), (view.base, 1));
+    assert!(source
+        .blocks
+        .iter()
+        .any(|block| block.text.as_deref().is_some_and(|t| t.contains("一行目"))));
+    assert_eq!(
+        library.editor_source(work, Some(view.base)).unwrap().base,
+        view.base
+    );
+    assert!(library
+        .editor_source(work, Some(LibraryId::now_v7()))
+        .is_err());
+
     // 題を変えて反映する。
     let published = library
         .save_editor(LibraryId::now_v7(), work, save(1, Some("新しい題"), true))

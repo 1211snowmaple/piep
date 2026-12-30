@@ -82,7 +82,7 @@ describe("書きかけを失わないこと", () => {
     fireEvent.click(screen.getByRole("button", { name: "本文を検索・置換" }));
     fireEvent.change(await screen.findByLabelText("本文から探す"), { target: { value: "雨" } });
 
-    expect(screen.getByText("1件")).toBeInTheDocument();
+    expect(screen.getByText("1 / 1件")).toBeInTheDocument();
     const replace = screen.getByRole("button", { name: "すべて置換" });
     expect(replace).toBeEnabled();
 
@@ -183,7 +183,9 @@ describe("書きかけの捨て方と、土台の版", () => {
     dbApi.getEditorDocument.mockResolvedValueOnce(documentWith([block(0, "paragraph", "取り込んだままの本文")]));
     renderEditor();
     await screen.findByDisplayValue("取り込んだままの本文");
-    expect(screen.queryByRole("button", { name: "下書きを破棄" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "その他の操作" }));
+    await screen.findByRole("menuitem", { name: "元の本文と比べる" });
+    expect(screen.queryByRole("menuitem", { name: "下書きを破棄" })).toBeNull();
 
     dbApi.getEditorDocument.mockResolvedValue({
       ...base,
@@ -191,7 +193,9 @@ describe("書きかけの捨て方と、土台の版", () => {
     });
     // 別の画面として開き直す。
     render(<MantineProvider><Notifications /><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModalsProvider><AppRouter><EditorPage /></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
-    expect(await screen.findByRole("button", { name: "下書きを破棄" })).toBeInTheDocument();
+    await screen.findByDisplayValue("書きかけ");
+    fireEvent.click(screen.getAllByRole("button", { name: "その他の操作" }).slice(-1)[0]);
+    expect(await screen.findByRole("menuitem", { name: "下書きを破棄" })).toBeInTheDocument();
   });
 
   /**
@@ -209,5 +213,11 @@ describe("書きかけの捨て方と、土台の版", () => {
 
     expect(await screen.findByText("取り込み直した本文があります")).toBeInTheDocument();
     expect(screen.getByText(/v1 の本文をもとに/)).toBeInTheDocument();
+    // 取り込み直した本文から始められる。書きかけが無ければ、消える物の話はしない。
+    fireEvent.click(screen.getByRole("button", { name: "v3から編集し直す" }));
+    expect(await screen.findByText("v3の本文から編集し直しますか？")).toBeInTheDocument();
+    expect(screen.queryByText(/いまの下書きは消えます/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "編集し直す" }));
+    await waitFor(() => expect(dbApi.discardWorkDraft).toHaveBeenCalled());
   });
 });

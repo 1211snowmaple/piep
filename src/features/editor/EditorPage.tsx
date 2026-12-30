@@ -1,32 +1,13 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import {
-  ActionIcon,
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Divider,
-  Group,
-  Image,
-  Menu,
-  Paper,
-  ScrollArea,
-  Select,
-  Stack,
-  Text,
-  Textarea,
-  TextInput,
-  ThemeIcon,
-  Tooltip,
-} from "@mantine/core";
-import { useForm, type UseFormReturnType } from "@mantine/form";
+import { ActionIcon, Alert, Badge, Box, Button, Group, Menu, ScrollArea, Switch, Text, TextInput, Tooltip } from "@mantine/core";
+import { useForm } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { useDisclosure, useHotkeys, useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
-import { useReturnTo, useRouteParams } from "@/app/router";
+import { Icons, IconSize } from "@/lib/icons";
+import { useAppNavigate, useReturnTo, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { errorMessage } from "@/lib/format";
 import { registerUnsavedGuard } from "@/lib/unsavedGuard";
@@ -38,14 +19,29 @@ import { usePageAssist } from "@/app/PageAssistContext";
 import { PROOFREAD_BATCH_CHARS } from "@/services/assistApi";
 import { getIpc } from "@/services/ipc";
 import { shelfRouteWorkId } from "@/services/shelfApi";
-import { editorAssetUrl, shelfEditorSource } from "@/features/editor/editorSource";
+import { comparableText, editorAssetUrl, shelfEditorSource, type EditorDoc } from "@/features/editor/editorSource";
+import { BlockInsertMenu, EditorBlock } from "@/features/editor/EditorBlock";
+import { EditorFind } from "@/features/editor/EditorFind";
+import { EditorNotice } from "@/features/editor/EditorNotice";
+import {
+  BLOCK_META,
+  editorType,
+  findHits,
+  isSafeDocumentLink,
+  isTextBlock,
+  linkLabel,
+  makeBlock,
+  missingImageRef,
+  persistedType,
+  type EditorBlockType,
+  type EditorBlockValue,
+  type EditorValues,
+} from "@/features/editor/editorModel";
+import { RevisionDiffModal } from "@/components/RevisionDiff";
 import { openSingleDialog } from "@/services/dialogApi";
 import type { AssetEntry, WorkBlockInput } from "@/types/library";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 
-type EditorBlockType = "paragraph" | "heading" | "quote" | "image" | "link" | "separator" | "pageBreak";
-type EditorBlockValue = WorkBlockInput & { clientId: string; blockType: EditorBlockType };
-interface EditorValues { blocks: EditorBlockValue[] }
 /**
  * 取り消しのための控え1つぶん。
  *
@@ -65,47 +61,19 @@ interface EditorSaveSnapshot {
   silent?: boolean;
 }
 
-/** 探す語が、文字を持つブロックに何件あるか。URL やキャプションは数えない。 */
-function countMatches(blocks: EditorBlockValue[], term: string): number {
-  if (!term) return 0;
-  return blocks.reduce((sum, block) => {
-    if (!["paragraph", "heading", "quote"].includes(block.blockType)) return sum;
-    return sum + (String(block.text ?? "").split(term).length - 1);
-  }, 0);
-}
-
 /** 保存に出せる形かどうか。自動保存が、書きかけを弾かれて騒がないための判断。 */
 function blocksAreSavable(values: EditorValues): boolean {
   return values.blocks.every((block) => {
-    if (["paragraph", "heading", "quote"].includes(block.blockType)) return Boolean(String(block.text ?? "").trim());
+    if (isTextBlock(block)) return Boolean(String(block.text ?? "").trim());
     if (block.blockType === "link") return isSafeDocumentLink(block.text);
     return true;
   });
 }
+interface StatsHandle { refresh: () => void }
 interface PreviewHandle {
   updateBlock: (index: number, patch: Partial<EditorBlockValue>) => void;
 }
 
-const BLOCK_META: Record<EditorBlockType, { label: string; icon: LucideIcon; tone: string }> = {
-  paragraph: { label: "文章", icon: Icons.paragraph, tone: "gray" },
-  heading: { label: "見出し", icon: Icons.heading, tone: "gray" },
-  quote: { label: "引用", icon: Icons.quote, tone: "gray" },
-  image: { label: "画像", icon: Icons.insertImage, tone: "gray" },
-  link: { label: "URLカード", icon: Icons.link, tone: "gray" },
-  separator: { label: "区切り", icon: Icons.remove, tone: "gray" },
-  pageBreak: { label: "改ページ", icon: Icons.read, tone: "piep" },
-};
-
-const editorType = (value: string): EditorBlockType => value === "page_break" ? "pageBreak" : value in BLOCK_META ? value as EditorBlockType : "paragraph";
-const persistedType = (value: EditorBlockType): string => value === "pageBreak" ? "page_break" : value;
-export const isSafeDocumentLink = (value: unknown): boolean => {
-  try {
-    const url = new URL(String(value ?? ""));
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-};
 /**
  * 読み込んだ画像の縦横。src ごとに一度だけ測る。
  *
@@ -114,11 +82,12 @@ export const isSafeDocumentLink = (value: unknown): boolean => {
  * ずれて引っ掛かって見えた。縦横が分かっていれば、読み込む前から枠を取れる。
  */
 const imageSizes = new Map<string, { width: number; height: number }>();
+/** 紙面の左右の余白。`.editor-preview-document` の padding と同じ値。 */
+const PREVIEW_PADDING = 32;
 /** プレビューの本文幅。`.editor-preview-document` の幅と余白から出す概算。 */
 const previewContentWidth = (viewportWidth: number) => {
-  const page = Math.min(viewportWidth - 36, 720);
-  const padding = Math.min(52, Math.max(24, window.innerWidth * 0.04));
-  return Math.max(120, page - padding * 2 - 2);
+  const page = Math.min(viewportWidth, 760);
+  return Math.max(120, page - PREVIEW_PADDING * 2);
 };
 /** 縦横が分かっている画像を、CSS と同じ規則で収めた高さ（幅は本文幅まで、高さは画面の65%まで）。 */
 const fittedImageHeight = (size: { width: number; height: number }, contentWidth: number) => {
@@ -138,18 +107,9 @@ const estimatePreviewBlockSize = (type?: EditorBlockType, imageSrc?: string | nu
   return 110;
 };
 const estimateEditorBlockSize = (type?: EditorBlockType) => {
-  if (type === "image" || type === "link") return 220;
-  if (type === "separator" || type === "pageBreak") return 118;
-  return 150;
+  if (type === "image" || type === "link") return 150;
+  return 66;
 };
-const makeBlock = (blockType: EditorBlockType = "paragraph"): EditorBlockValue => ({
-  clientId: crypto.randomUUID(),
-  blockType,
-  text: blockType === "separator" || blockType === "pageBreak" || blockType === "image" ? null : "",
-  assetId: null,
-  attrsJson: blockType === "link" ? JSON.stringify({ label: "" }) : null,
-});
-
 function createEditorSaveSnapshot(values: EditorValues): EditorSaveSnapshot {
   const clonedValues = { blocks: values.blocks.map((block) => ({ ...block })) };
   return {
@@ -161,6 +121,7 @@ function createEditorSaveSnapshot(values: EditorValues): EditorSaveSnapshot {
 
 export default function EditorPage() {
   const returnTo = useReturnTo();
+  const navigate = useAppNavigate();
   const { workId } = useRouteParams("/editor/:workId");
   const nativeActions = !getIpc().isPreview;
   const idFromRoute = shelfRouteWorkId(workId);
@@ -183,7 +144,7 @@ export default function EditorPage() {
         text: (value, values, path) => {
           const block = values.blocks[Number(path.split(".")[1])];
           if (!block) return null;
-          if (["paragraph", "heading", "quote"].includes(block.blockType) && !String(value ?? "").trim()) return `${BLOCK_META[block.blockType].label}を入力してください`;
+          if (isTextBlock(block) && !String(value ?? "").trim()) return `${BLOCK_META[block.blockType].label}を入力してください`;
           if (block.blockType === "link") {
             if (!isSafeDocumentLink(value)) return "http:// または https:// から始まるURLを入力してください";
           }
@@ -192,8 +153,14 @@ export default function EditorPage() {
       },
     },
     validateInputOnBlur: true,
-    onValuesChange: (values) => setDirty(JSON.stringify(values) !== savedFingerprintRef.current || titleRef.current !== savedTitleRef.current),
+    onValuesChange: (values) => {
+      setDirty(JSON.stringify(values) !== savedFingerprintRef.current || titleRef.current !== savedTitleRef.current);
+      // 探している間だけ描き直す。件数と印を、いま打っている本文に合わせる。
+      if (findingRef.current) setTyped((value) => value + 1);
+    },
   });
+  const findingRef = useRef(false);
+  const [, setTyped] = useState(0);
   const [syncScroll, setSyncScroll] = useLocalStorage({ key: "piep.editor-scroll-sync", defaultValue: true });
   const [autoSave, setAutoSave] = useLocalStorage({ key: "piep.editor-autosave", defaultValue: true });
   // 取り消しのための控え。**文章を扱う画面に取り消しが無い**というのが、
@@ -212,15 +179,22 @@ export default function EditorPage() {
   const [draftSavedHere, setDraftSavedHere] = useState(false);
   /** 自動保存が、整っていない書きかけのために止まっている。 */
   const [autoSaveBlocked, setAutoSaveBlocked] = useState(false);
+  const [proofreadOpened, proofreadPanel] = useDisclosure(false);
   const [findOpened, findPanel] = useDisclosure(false);
   const [findTerm, setFindTerm] = useState("");
   const [replaceTerm, setReplaceTerm] = useState("");
+  const [findIndex, setFindIndex] = useState(0);
+  const findFieldRef = useRef<HTMLInputElement>(null);
+  /** 直前の保存・反映の失敗。できるまで本文の上に残す。 */
+  const [failure, setFailure] = useState<{ action: "draft" | "publish"; message: string } | null>(null);
+  const [comparison, setComparison] = useState<{ before: { version: number; text: string }; after: { version: number; text: string }; afterLabel?: string } | null>(null);
   // 取得元が付けた題を直せるようにする。誤字のある題を直す手立てが無かった。
   const [title, setTitle] = useState("");
   const [activeBlock, setActiveBlock] = useState<string | null>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
   const previewScrollRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<PreviewHandle>(null);
+  const statsRef = useRef<StatsHandle>(null);
   // 位置を合わせにいくのは、利用者がいま触っている側だけ。両側が互いを
   // 動かしていたころは、相手の欄が画像の高さを測り直して動いたぶんが
   // 跳ね返り、スクロール中の欄が引き戻されていた。
@@ -280,7 +254,6 @@ export default function EditorPage() {
   // ネイティブの閉じる前の guard にも登録する。
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
-  useEffect(() => registerUnsavedGuard(() => dirtyRef.current), []);
   useEffect(() => {
     if (!syncScroll) return;
     const editorViewport = editorScrollRef.current;
@@ -330,7 +303,7 @@ export default function EditorPage() {
       editorViewport.removeEventListener("scroll", onEditorScroll);
       previewViewport.removeEventListener("scroll", onPreviewScroll);
     };
-  }, [activateBlock, blocks.length, syncScroll]);
+  }, [activateBlock, blocks.length, proofreadOpened, syncScroll]);
 
   const persistSnapshot = async (snapshot: EditorSaveSnapshot) => {
     if (!query.data) throw new Error("編集データがありません");
@@ -346,6 +319,7 @@ export default function EditorPage() {
     mutationFn: persistSnapshot,
     onSuccess: (_revision, snapshot) => {
       clearDirtyIfCurrent(snapshot);
+      setFailure(null);
       setSavedAt(new Date());
       setDraftSavedHere(true);
       // 自動保存は黙って済ませる。押していない保存をそのつど知らせても、
@@ -353,7 +327,7 @@ export default function EditorPage() {
       if (!snapshot.silent) notifications.show({ color: "green", icon: <Icons.confirm size={IconSize.menu} />, title: "下書きを保存しました", message: "読書画面とEPUBの本文はまだ変わりません" });
       source.afterSave(queryClient);
     },
-    onError: (error) => notifications.show({ color: "red", title: "下書きを保存できません", message: errorMessage(error) }),
+    onError: (error) => setFailure({ action: "draft", message: errorMessage(error) }),
   });
   /**
    * 書きかけを捨てて、取り込んだままの本文（反映中ならその版）へ戻す。
@@ -361,31 +335,36 @@ export default function EditorPage() {
    * 自動保存が下書きを作ったあとは、編集画面を開くたびにその書きかけが出る。
    * 元の本文に戻る道が、手で全部打ち直すことしか無かった。
    */
-  const discardMutation = useMutation({
-    mutationFn: source.discard,
-    onSuccess: (fresh) => {
+  const resetMutation = useMutation({
+    mutationFn: async (kind: "discard" | "restart") => ({ kind, fresh: await (kind === "discard" ? source.discard() : source.restart()) }),
+    onSuccess: ({ kind, fresh }: { kind: "discard" | "restart"; fresh: EditorDoc }) => {
       // form は一度きりしか初期化できないので、値と行の id を入れ替えて
       // 組み直す。id が変わると入力欄が作り直され、消したはずの書きかけが
       // 画面に残らない。
       const nextBlocks = fresh.blocks.map((block) => ({ clientId: crypto.randomUUID(), blockType: editorType(block.blockType), text: block.text, assetId: block.assetId, attrsJson: block.attrsJson }));
+      const nextTitle = fresh.draftRevision?.title ?? fresh.work.title;
       savedFingerprintRef.current = JSON.stringify({ blocks: nextBlocks });
-      savedTitleRef.current = fresh.work.title;
-      titleRef.current = fresh.work.title;
+      savedTitleRef.current = nextTitle;
+      titleRef.current = nextTitle;
       form.setValues({ blocks: nextBlocks });
       form.resetDirty({ blocks: nextBlocks });
       setBlocks(nextBlocks);
-      setTitle(fresh.work.title);
+      setTitle(nextTitle);
       setDirty(false);
       historyRef.current = [];
       futureRef.current = [];
       setHistoryDepth({ undo: 0, redo: 0 });
       setAutoSaveBlocked(false);
       setDraftSavedHere(false);
+      setFailure(null);
+      setSavedAt(null);
       queryClient.setQueryData(["editor-document", id], fresh);
       source.afterSave(queryClient);
-      notifications.show({ color: "green", title: "下書きを破棄しました", message: fresh.activeRevision ? "反映済みの編集版に戻しました" : "取り込んだままの本文に戻しました" });
+      notifications.show(kind === "discard"
+        ? { color: "green", title: "下書きを破棄しました", message: fresh.activeRevision ? "反映済みの編集版に戻しました" : "取り込んだままの本文に戻しました" }
+        : { color: "green", title: `v${fresh.work.currentVersion}の本文を開きました`, message: fresh.activeRevision ? "反映するまで、読書画面とEPUBには今の編集版が出ます" : undefined });
     },
-    onError: (error) => notifications.show({ color: "red", title: "下書きを破棄できません", message: errorMessage(error) }),
+    onError: (error, kind) => notifications.show({ color: "red", title: kind === "discard" ? "下書きを破棄できません" : "新しい本文を開けません", message: errorMessage(error) }),
   });
   const publishMutation = useMutation({
     mutationFn: async (snapshot: EditorSaveSnapshot) => {
@@ -393,8 +372,8 @@ export default function EditorPage() {
       await source.publish(query.data, snapshot.title ?? null, snapshot.persistedBlocks);
     },
     // 反映は本文を差し替えるので、読む画面・一覧の字数と版の印も古くする（`afterPublish`）。
-    onSuccess: (_revision, snapshot) => { clearDirtyIfCurrent(snapshot); setDraftSavedHere(false); notifications.show({ color: "green", title: "編集版を反映しました", message: "読書画面とEPUBが、この内容になります" }); source.afterPublish(queryClient); },
-    onError: (error) => notifications.show({ color: "red", title: "編集版を反映できません", message: errorMessage(error) }),
+    onSuccess: (_revision, snapshot) => { clearDirtyIfCurrent(snapshot); setFailure(null); setDraftSavedHere(false); notifications.show({ color: "green", title: "編集版を反映しました", message: "読書画面とEPUBが、この内容になります" }); source.afterPublish(queryClient); },
+    onError: (error) => setFailure({ action: "publish", message: errorMessage(error) }),
   });
   /**
    * 出せなかった理由を、その場で言う。
@@ -424,7 +403,31 @@ export default function EditorPage() {
   const submitPublish = useCallback(() => {
     form.onSubmit((values) => publishMutation.mutate({ ...createEditorSaveSnapshot(values), title }), reportInvalid)();
   }, [form, publishMutation, reportInvalid, title]);
-  const busy = saveMutation.isPending || publishMutation.isPending;
+  const busy = saveMutation.isPending || publishMutation.isPending || resetMutation.isPending;
+
+  // 離れる前の「保存して移動」。登録は一度だけなので、最新の中身は ref を通して呼ぶ。
+  const saveBeforeLeavingRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
+  saveBeforeLeavingRef.current = async () => {
+    const checked = form.validate();
+    if (checked.hasErrors) { reportInvalid(checked.errors); return false; }
+    try {
+      await saveMutation.mutateAsync({ ...createEditorSaveSnapshot(form.getValues()), title, silent: true });
+      dirtyRef.current = false;
+      return true;
+    } catch { return false; }
+  };
+  useEffect(() => registerUnsavedGuard(() => dirtyRef.current, undefined, () => saveBeforeLeavingRef.current()), []);
+  /** 取得元の本文との違い。いま打っている文字まで含めて比べる。 */
+  const compareMutation = useMutation({
+    mutationFn: async (kind: "edit" | "revision") => {
+      const before = await source.sourceText("base");
+      return kind === "revision"
+        ? { before, after: await source.sourceText("current") }
+        : { before, after: { version: before.version, text: comparableText(form.getValues().blocks) }, afterLabel: "いまの編集" };
+    },
+    onSuccess: setComparison,
+    onError: (error) => notifications.show({ color: "red", title: "本文を比べられません", message: errorMessage(error) }),
+  });
 
   // 一定時間さわらなければ下書きへ落とす。取り消しがあっても、閉じてしまえば
   // 戻れない ―― 書いたものが残る道を、押し忘れに頼らせない。
@@ -446,15 +449,23 @@ export default function EditorPage() {
       setAutoSaveBlocked(false);
       save({ ...createEditorSaveSnapshot(values), title, silent: true });
     };
-    timer = window.setTimeout(attempt, 6_000);
+    // 続けて失敗しているときは間を空ける。押し直しは本文の上の知らせからできる。
+    timer = window.setTimeout(attempt, failure ? 30_000 : 6_000);
     return () => window.clearTimeout(timer);
     // `saveMutation` そのものは毎描画で別物になる。丸ごと見張ると、関係のない
     // 再描画のたびに数え直しになって、いつまでも保存されない。
-  }, [autoSave, busy, dirty, form, query.data, save, title]);
+  }, [autoSave, busy, dirty, failure, form, query.data, save, title]);
 
+  // 本文を打っている最中にこそ使うので、入力欄の中でも効かせる。
   useHotkeys([
-    ["mod+F", (event) => { event.preventDefault(); findPanel.open(); }],
+    ["mod+F", (event) => {
+      event.preventDefault();
+      findPanel.open();
+      window.requestAnimationFrame(() => { findFieldRef.current?.focus(); findFieldRef.current?.select(); });
+    }],
     ["mod+S", (event) => { event.preventDefault(); if (!busy) submitDraft(); }],
+  ], []);
+  useHotkeys([
     // 入力欄の中では効かせない（Mantine が既定で input/textarea を外す）。
     // 文字の打ち消しは入力欄自身の取り消しに任せ、ここではブロックの
     // 出入りと並べ替えを戻す。
@@ -503,15 +514,59 @@ export default function EditorPage() {
   // 数えるのは `blocks` ではなく、いま form が持っている値。`blocks` は打鍵では
   // 更新しない（毎打鍵で一覧全体が描き直されるため）ので、**さっき打った語を
   // 探すと 0 件になり、「すべて置換」も押せないまま**だった。
-  //
-  // 憶えずに毎回数える。探す語を打つたびに再描画が起きるので控えても効かず、
-  // 語が空のときは即座に 0 で戻る。
-  const findMatches = countMatches(form.getValues().blocks, findTerm);
+  findingRef.current = findOpened && Boolean(findTerm);
+  const hits = findOpened ? findHits(form.getValues().blocks, findTerm) : [];
+  const hitIndex = Math.min(findIndex, Math.max(0, hits.length - 1));
+  const hit = hits[hitIndex];
+  /** 一致した所を画面に入れる。仮想化で行がまだ無いことがあるので、描かれるまで数コマ待つ。 */
+  const showHit = useCallback((index: number, list: typeof hits) => {
+    const target = list[index];
+    if (!target) return;
+    setFindIndex(index);
+    setActiveBlock(target.clientId);
+    syncLeaderRef.current = "editor";
+    editorVirtualizer.scrollToIndex(target.index, { align: "center" });
+    let tries = 12;
+    const settle = () => {
+      const viewport = editorScrollRef.current;
+      const mark = viewport?.querySelector(`[data-editor-block-id="${CSS.escape(target.clientId)}"] mark[data-current]`);
+      if (viewport && mark) {
+        const area = viewport.getBoundingClientRect();
+        const rect = mark.getBoundingClientRect();
+        if (rect.top < area.top + 24 || rect.bottom > area.bottom - 24) viewport.scrollTop += rect.top - area.top - area.height / 3;
+      } else if (tries-- > 0) window.requestAnimationFrame(settle);
+    };
+    window.requestAnimationFrame(settle);
+    if (syncScroll) alignMatchingBlock("preview", target.clientId);
+  }, [alignMatchingBlock, editorVirtualizer, syncScroll]);
+  const stepHit = (delta: 1 | -1) => { if (hits.length) showHit((hitIndex + delta + hits.length) % hits.length, hits); };
+  const changeFindTerm = (next: string) => {
+    setFindTerm(next);
+    const list = findHits(form.getValues().blocks, next);
+    // いま見ているブロックから先の一致へ。先頭へ飛ばすと、読んでいた所を見失う。
+    const from = form.getValues().blocks.findIndex((block) => block.clientId === activeBlock);
+    const nearest = list.findIndex((item) => item.index >= from);
+    if (list.length) showHit(Math.max(0, nearest), list); else setFindIndex(0);
+  };
+  const replaceHit = () => {
+    if (!hit) return;
+    const nextBlocks = form.getValues().blocks.map((block) => {
+      if (block.clientId !== hit.clientId) return block;
+      const text = String(block.text ?? "");
+      return { ...block, text: text.slice(0, hit.at) + replaceTerm + text.slice(hit.at + findTerm.length) };
+    });
+    replaceBlocks(nextBlocks, true);
+    const list = findHits(nextBlocks, findTerm);
+    if (!list.length) { setFindIndex(0); return; }
+    // 置き換えた文字の中に探す語が残っても、同じ所を繰り返さず次へ進む。
+    const next = list.findIndex((item) => item.index > hit.index || (item.index === hit.index && item.at >= hit.at + replaceTerm.length));
+    showHit(next < 0 ? 0 : next, list);
+  };
   const replaceAll = useCallback(() => {
     if (!findTerm) return;
     const current = form.getValues().blocks;
     const nextBlocks = current.map((block) => {
-      if (!["paragraph", "heading", "quote"].includes(block.blockType)) return block;
+      if (!isTextBlock(block)) return block;
       const text = String(block.text ?? "");
       if (!text.includes(findTerm)) return block;
       return { ...block, text: text.split(findTerm).join(replaceTerm) };
@@ -521,16 +576,6 @@ export default function EditorPage() {
     replaceBlocks(nextBlocks, true);
     notifications.show({ color: "piep", message: `${changed}個のブロックで置き換えました（元に戻すで取り消せます）` });
   }, [findTerm, form, replaceBlocks, replaceTerm]);
-  const jumpToMatch = useCallback(() => {
-    if (!findTerm) return;
-    const index = form.getValues().blocks.findIndex((block) => ["paragraph", "heading", "quote"].includes(block.blockType) && String(block.text ?? "").includes(findTerm));
-    if (index < 0) return;
-    syncLeaderRef.current = "editor";
-    editorVirtualizer.scrollToIndex(index, { align: "center" });
-    const block = form.getValues().blocks[index];
-    if (block) setActiveBlock(block.clientId);
-  }, [editorVirtualizer, findTerm, form]);
-
   /**
    * 控えた並びへ戻しつつ、そのあとに書いた文章は残す。
    *
@@ -571,8 +616,7 @@ export default function EditorPage() {
    * 書き換えた箇所や、同じ文字列が二度出るようになった箇所は当てない。
    */
   const proofreadAssist = useAssist("editor_proofread");
-  const { items: proofreadItems, progress: proofreadProgress, running: proofreadRunning, error: proofreadError, start: startProofreadRun, cancel: cancelProofread, mark: markProofread } = useProofread();
-  const [proofreadOpened, proofreadPanel] = useDisclosure(false);
+  const { items: proofreadItems, progress: proofreadProgress, running: proofreadRunning, error: proofreadError, start: startProofreadRun, resume: resumeProofread, cancel: cancelProofread, mark: markProofread } = useProofread();
   const startProofread = useCallback((scope: "active" | "all") => {
     const engine = proofreadAssist.engine;
     if (!engine) return;
@@ -607,7 +651,7 @@ export default function EditorPage() {
     if (applied.size) replaceBlocks(nextBlocks, true);
     markProofread(applied, "applied");
     markProofread(stale, "stale");
-    if (stale.size) notifications.show({ color: "yellow", message: `${stale.size}件は本文が変わっていたため当てませんでした` });
+    if (stale.size) notifications.show({ color: "yellow", message: `${stale.size}件は本文が変わっていたため直しませんでした` });
   }, [form, markProofread, replaceBlocks]);
   const jumpToBlock = useCallback((clientId: string) => {
     const index = form.getValues().blocks.findIndex((block) => block.clientId === clientId);
@@ -623,9 +667,9 @@ export default function EditorPage() {
   const proofreadUnavailable = !proofreadAssist.engine
     ? "設定の「AIの手伝い」で接続先を設定し、「本文の校正」を有効にしてください"
     : !proofreadAssist.body ? "本文を送る許可が要ります（設定の「AIの手伝い」）" : undefined;
-  const activeTextBlock = blocks.find((block) => block.clientId === activeBlock && ["paragraph", "heading", "quote"].includes(block.blockType));
+  const activeTextBlock = blocks.find((block) => block.clientId === activeBlock && isTextBlock(block));
   // 数え方は送る側と同じ文字の数。
-  const proofreadChars = form.getValues().blocks.reduce((sum, block) => ["paragraph", "heading", "quote"].includes(block.blockType) ? sum + Array.from(String(block.text ?? "")).length : sum, 0);
+  const proofreadChars = form.getValues().blocks.reduce((sum, block) => isTextBlock(block) ? sum + Array.from(String(block.text ?? "")).length : sum, 0);
   const openProofreadItems = proofreadItems.filter((item) => item.status === "open").length;
   const assistItems: AssistLauncherItem[] = [
     { id: "proofread-active", label: "選んでいるブロックを校正", description: "このブロックの誤字・脱字の候補を挙げます", enabled: !proofreadUnavailable && Boolean(activeTextBlock) && !proofreadRunning, unavailableReason: proofreadUnavailable ?? (proofreadRunning ? "校正の途中です" : "文章・見出し・引用のブロックを選んでください"), onSelect: () => startProofread("active") },
@@ -660,25 +704,34 @@ export default function EditorPage() {
   const removeBlock = useCallback((index: number) => {
     replaceBlocks(form.getValues().blocks.filter((_, blockIndex) => blockIndex !== index));
   }, [form, replaceBlocks]);
-  const updateBlock = useCallback((index: number, patch: Partial<EditorBlockValue>) => previewRef.current?.updateBlock(index, patch), []);
-  const addAsset = useCallback(async (index = blocks.length) => {
-    if (!nativeActions) return notifications.show({ color: "piep", message: "画像の追加はデスクトップアプリで利用できます" });
+  const updateBlock = useCallback((index: number, patch: Partial<EditorBlockValue>) => {
+    previewRef.current?.updateBlock(index, patch);
+    statsRef.current?.refresh();
+  }, []);
+  /** PC の画像を一枚選んで、この作品の画像に加える。選ばなければ null。 */
+  const pickAsset = useCallback(async (): Promise<number | null> => {
+    if (!nativeActions) { notifications.show({ color: "piep", message: "画像の追加はデスクトップアプリで利用できます" }); return null; }
     const doc = query.data;
-    if (!doc) return;
+    if (!doc) return null;
     try {
       const path = await openSingleDialog({ title: "画像を追加", filters: [{ name: "画像", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] }] });
-      if (!path) return;
+      if (!path) return null;
       const asset = await source.importImage(doc, path);
       queryClient.setQueryData(["editor-document", id], { ...doc, assets: [...doc.assets, asset] });
       // 画像は作品に属する。エディタの手元だけ増やすと、作品詳細のアセット欄と
       // タブの件数が古いままになる。
       queryClient.invalidateQueries({ queryKey: ["work-assets", id] });
       queryClient.invalidateQueries({ queryKey: ["reader-metadata", id] });
-      const nextBlocks = [...form.getValues().blocks];
-      nextBlocks.splice(index, 0, { ...makeBlock("image"), assetId: asset.id });
-      replaceBlocks(nextBlocks);
-    } catch (error) { notifications.show({ color: "red", title: "画像を追加できません", message: errorMessage(error) }); }
-  }, [blocks.length, form, id, query.data, queryClient, replaceBlocks, nativeActions, source]);
+      return asset.id;
+    } catch (error) { notifications.show({ color: "red", title: "画像を追加できません", message: errorMessage(error) }); return null; }
+  }, [id, query.data, queryClient, nativeActions, source]);
+  const addAsset = useCallback(async (index: number) => {
+    const assetId = await pickAsset();
+    if (assetId === null) return;
+    const nextBlocks = [...form.getValues().blocks];
+    nextBlocks.splice(index, 0, { ...makeBlock("image"), assetId });
+    replaceBlocks(nextBlocks);
+  }, [form, pickAsset, replaceBlocks]);
   if (query.isLoading) return <div className="page"><LoadingState label="エディタを準備しています" /></div>;
   if (query.error || !query.data) return <div className="page"><ErrorState error={query.error ?? "作品がありません"} retry={() => query.refetch()} /></div>;
   const doc = query.data;
@@ -698,75 +751,108 @@ export default function EditorPage() {
   // 確認は変わらず出る。テンプレート編集の画面も同じ作りになっている。
   const goBack = () => returnTo(source.workPath);
   const hasDraft = Boolean(doc.draftRevision) || draftSavedHere;
+  const activeIndex = blocks.findIndex((block) => block.clientId === activeBlock);
+  const liveBlocks = form.getValues().blocks;
+  const confirmDiscard = () => modals.openConfirmModal({
+    title: "下書きを破棄しますか？",
+    children: <Text size="sm">保存されている書きかけを消して、{doc.activeRevision ? "反映済みの編集版" : "取り込んだままの本文"}に戻します。</Text>,
+    confirmProps: DANGER_CONFIRM,
+    labels: { confirm: "破棄する", cancel: "やめる" },
+    onConfirm: () => resetMutation.mutate("discard"),
+  });
+  const confirmRestart = () => modals.openConfirmModal({
+    title: `v${doc.work.currentVersion}の本文から編集し直しますか？`,
+    children: <Text size="sm">{hasDraft || dirty ? "いまの下書きは消えます。" : ""}{doc.activeRevision ? "反映済みの編集版は、新しい編集を反映するまでそのまま使われます。" : ""}</Text>,
+    confirmProps: hasDraft || dirty ? DANGER_CONFIRM : undefined,
+    labels: { confirm: "編集し直す", cancel: "やめる" },
+    onConfirm: () => resetMutation.mutate("restart"),
+  });
   return (
     <div className="editor-page">
       <header className="editor-toolbar">
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap" className="editor-toolbar__inner">
-          <Group wrap="nowrap" miw={0} className="editor-toolbar__identity"><Tooltip label="作品詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品詳細へ戻る" onClick={goBack}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip><Divider orientation="vertical" h={24} /><Box miw={0} className="editor-toolbar__titlebox"><TextInput size="xs" variant="unstyled" className="editor-toolbar__title" aria-label="この作品のタイトル" value={title} placeholder="タイトル" onChange={(event) => { const nextTitle = event.currentTarget.value; titleRef.current = nextTitle; setTitle(nextTitle); setDirty(nextTitle !== savedTitleRef.current || JSON.stringify(form.getValues()) !== savedFingerprintRef.current); }} /><Group gap="xs"><EditStateBadge draft={hasDraft} active={Boolean(doc.activeRevision)} />{dirty ? <Badge size="xs" color="yellow" variant="light">未保存</Badge> : savedAt && <Text size="xs" c="dimmed">{savedAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}に保存</Text>}{autoSaveBlocked && dirty && <Tooltip label="空のブロックがあるあいだは自動保存を止めています。文字を入れるか、そのブロックを削除してください。"><Badge size="xs" color="red" variant="light">自動保存 停止中</Badge></Tooltip>}</Group></Box></Group>
-          <Group gap="xs" wrap="nowrap" className="editor-toolbar__actions">
-            {!assistInHeader && <AssistLauncher label="編集で使えるAIの手伝い" size="lg" items={assistItems} />}
-            <Tooltip label="元に戻す (Ctrl+Z)"><ActionIcon size="lg" variant="default" aria-label="元に戻す" disabled={historyDepth.undo === 0} onClick={undo}><Icons.undo size={IconSize.action} /></ActionIcon></Tooltip>
-            <Tooltip label="やり直す (Ctrl+Shift+Z)"><ActionIcon size="lg" variant="default" aria-label="やり直す" disabled={historyDepth.redo === 0} onClick={redo}><Icons.redo size={IconSize.action} /></ActionIcon></Tooltip>
-            <Tooltip label="本文を検索・置換 (Ctrl+F)"><ActionIcon size="lg" variant={findOpened ? "light" : "default"} color="piep" aria-label="本文を検索・置換" aria-pressed={findOpened} onClick={findPanel.toggle}><Icons.search size={IconSize.action} /></ActionIcon></Tooltip>
-            <Tooltip label={syncScroll ? "位置同期をオフ" : "位置同期をオン"}><ActionIcon size="lg" variant={syncScroll ? "light" : "default"} color="piep" aria-label="編集ブロックとプレビューの位置を同期" aria-pressed={syncScroll} onClick={() => setSyncScroll(!syncScroll)}><Icons.separator size={IconSize.action} /></ActionIcon></Tooltip>
-            <Tooltip label={autoSave ? "自動保存をオフ" : "自動保存をオン"}><ActionIcon size="lg" variant={autoSave ? "light" : "default"} color="piep" aria-label="自動保存" aria-pressed={autoSave} onClick={() => setAutoSave(!autoSave)}><Icons.save size={IconSize.action} /></ActionIcon></Tooltip>
-            {doc.draftRevision && <Tooltip label="書きかけを捨てて、取り込んだままの本文に戻す"><Button size="sm" variant="subtle" color="gray" leftSection={<Icons.delete size={IconSize.menu} />} loading={discardMutation.isPending} disabled={busy} onClick={() => modals.openConfirmModal({
-              title: "下書きを破棄しますか？",
-              children: <Text size="sm">保存されている書きかけを消して、取り込んだままの本文に戻します。反映済みの編集版がある場合は、そちらは残ります。</Text>,
-              confirmProps: DANGER_CONFIRM,
-              labels: { confirm: "破棄する", cancel: "やめる" },
-              onConfirm: () => discardMutation.mutate(),
-            })}>下書きを破棄</Button></Tooltip>}
-            {/* 二つのボタンの違いが画面のどこにも書かれておらず、下書きを保存した
-                のに読書画面が変わらない、が起きても理由が分からなかった。 */}
-            <Tooltip label="編集画面の中にだけ残します。読書画面とEPUBは変わりません (Ctrl+S)"><Button size="sm" variant="light" leftSection={<Icons.save size={IconSize.menu} />} loading={saveMutation.isPending} disabled={publishMutation.isPending || (!dirty && Boolean(doc.draftRevision))} onClick={submitDraft}>下書き保存</Button></Tooltip>
-            {/* 何も変えていないのに反映すると、取り込んだ本文と同じ中身の
-                「編集版」ができ、作品にローカル編集の印だけが付いていた。 */}
-            <Tooltip label={!dirty && !hasDraft ? "反映する変更がありません" : "保存して、読書画面とEPUBで使う本文をこの内容に切り替えます"}><Box component="span"><Button size="sm" leftSection={<Icons.confirm size={IconSize.menu} />} loading={publishMutation.isPending} disabled={saveMutation.isPending || (!dirty && !hasDraft)} onClick={submitPublish}>反映</Button></Box></Tooltip>
-          </Group>
+        <Tooltip label="作品詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品詳細へ戻る" onClick={goBack}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
+        <TextInput size="sm" variant="unstyled" className="editor-toolbar__title" aria-label="この作品のタイトル" value={title} placeholder="タイトル" onChange={(event) => { const nextTitle = event.currentTarget.value; titleRef.current = nextTitle; setTitle(nextTitle); setDirty(nextTitle !== savedTitleRef.current || JSON.stringify(form.getValues()) !== savedFingerprintRef.current); }} />
+        <div className="editor-toolbar__state" role="status">
+          {failure?.action === "draft"
+            ? <Text size="xs" c="red">保存できていません</Text>
+            : autoSaveBlocked && dirty
+              ? <Tooltip multiline w={280} label="空のブロックや、整っていないURLがあるあいだは自動保存を止めています。書き終えるか、そのブロックを削除してください。"><Text size="xs" c="red">自動保存を停止中</Text></Tooltip>
+              : dirty
+                ? <Text size="xs" c="dimmed">未保存</Text>
+                : savedAt && <Text size="xs" c="dimmed">{savedAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}に保存</Text>}
+        </div>
+        <EditStateBadge draft={hasDraft} active={Boolean(doc.activeRevision)} />
+        <Group gap={2} wrap="nowrap" className="editor-toolbar__tools">
+          {!assistInHeader && <AssistLauncher label="編集で使えるAIの手伝い" size="md" items={assistItems} />}
+          <Tooltip label="元に戻す (Ctrl+Z)"><ActionIcon variant="subtle" color="gray" aria-label="元に戻す" disabled={historyDepth.undo === 0} onClick={undo}><Icons.undo size={IconSize.nav} /></ActionIcon></Tooltip>
+          <Tooltip label="やり直す (Ctrl+Shift+Z)"><ActionIcon variant="subtle" color="gray" aria-label="やり直す" disabled={historyDepth.redo === 0} onClick={redo}><Icons.redo size={IconSize.nav} /></ActionIcon></Tooltip>
+          <Tooltip label="本文を検索・置換 (Ctrl+F)"><ActionIcon variant="subtle" color={findOpened ? "piep" : "gray"} aria-label="本文を検索・置換" aria-pressed={findOpened} onClick={findPanel.toggle}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target><Tooltip label="その他の操作"><ActionIcon variant="subtle" color="gray" aria-label="その他の操作" loading={resetMutation.isPending || compareMutation.isPending}><Icons.more size={IconSize.nav} /></ActionIcon></Tooltip></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => navigate(`/reader/${idFromRoute}`)}>読書画面で開く</Menu.Item>
+              <Menu.Item leftSection={<Icons.versionHistory size={IconSize.menu} />} onClick={() => compareMutation.mutate("edit")}>元の本文と比べる</Menu.Item>
+              <Menu.Item leftSection={<Icons.insertImage size={IconSize.menu} />} onClick={() => addAsset(activeIndex < 0 ? blocks.length : activeIndex + 1)}>画像ファイルを追加</Menu.Item>
+              {doc.draftRevision && <><Menu.Divider /><Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={busy} onClick={confirmDiscard}>下書きを破棄</Menu.Item></>}
+            </Menu.Dropdown>
+          </Menu>
         </Group>
+        {/* 二つのボタンの違いが画面のどこにも書かれておらず、下書きを保存した
+            のに読書画面が変わらない、が起きても理由が分からなかった。 */}
+        <Tooltip label="編集画面の中にだけ残します。読書画面とEPUBは変わりません (Ctrl+S)"><Button size="xs" variant="default" loading={saveMutation.isPending} disabled={publishMutation.isPending || resetMutation.isPending || !dirty} onClick={submitDraft}>下書きを保存</Button></Tooltip>
+        {/* 何も変えていないのに反映すると、取り込んだ本文と同じ中身の
+            「編集版」ができ、作品にローカル編集の印だけが付いていた。 */}
+        <Tooltip label={!dirty && !hasDraft ? "反映する変更がありません" : "保存して、読書画面とEPUBで使う本文をこの内容に切り替えます"}><Box component="span"><Button size="xs" loading={publishMutation.isPending} disabled={saveMutation.isPending || resetMutation.isPending || (!dirty && !hasDraft)} onClick={submitPublish}>反映</Button></Box></Tooltip>
       </header>
 
-      {/* 長い作品の誤字を直す手立てが、これまでは目視しかなかった。 */}
-      {findOpened && <Paper className="editor-find" withBorder shadow="sm" p="xs">
-        <Group gap="xs" wrap="nowrap">
-          <TextInput size="xs" w={190} placeholder="本文から探す" aria-label="本文から探す" value={findTerm} onChange={(event) => setFindTerm(event.currentTarget.value)} leftSection={<Icons.search size={IconSize.menu} />} />
-          <TextInput size="xs" w={190} placeholder="置き換える文字（空でも可）" aria-label="置き換える文字" value={replaceTerm} onChange={(event) => setReplaceTerm(event.currentTarget.value)} />
-          <Text size="xs" c="dimmed" w={72}>{findTerm ? `${findMatches}件` : "—"}</Text>
-          <Button size="compact-xs" variant="default" disabled={!findMatches} onClick={jumpToMatch}>最初へ</Button>
-          <Button size="compact-xs" disabled={!findMatches} onClick={replaceAll}>すべて置換</Button>
-          <ActionIcon size="sm" variant="subtle" color="gray" aria-label="検索を閉じる" onClick={findPanel.close}><Icons.cancel size={IconSize.menu} /></ActionIcon>
-        </Group>
-      </Paper>}
-
       <div className="editor-layout">
-        <ScrollArea className="editor-main" viewportRef={editorScrollRef} type="scroll" scrollbarSize={8}>
-          <form onSubmit={(event) => { event.preventDefault(); submitDraft(); }} className="editor-document">
+        <section className="editor-pane editor-source-pane" aria-label="本文の編集">
+          <div className="editor-pane__head">
+            <Text size="sm" fw={700}>本文</Text>
+            <EditorStats ref={statsRef} blocks={() => form.getValues().blocks} pages={allowPageBreak} />
+            <Tooltip label="手を止めてしばらくすると、下書きに保存します"><Switch className="editor-pane__end" size="sm" labelPosition="left" label="自動保存" checked={autoSave} onChange={(event) => setAutoSave(event.currentTarget.checked)} /></Tooltip>
+          </div>
+          <div className="editor-source-pane__notices">
+            {/* 長い作品の誤字を直す手立てが、これまでは目視しかなかった。 */}
+            {findOpened && <EditorFind fieldRef={findFieldRef} term={findTerm} replacement={replaceTerm} current={hits.length ? hitIndex + 1 : 0} total={hits.length} onTerm={changeFindTerm} onReplacement={setReplaceTerm} onStep={stepHit} onReplace={replaceHit} onReplaceAll={replaceAll} onClose={findPanel.close} />}
+            {failure && <EditorNotice kind="error" title={failure.action === "draft" ? "下書きを保存できません" : "編集版を反映できません"} message={failure.message} actions={<Button size="xs" variant="default" loading={busy} onClick={failure.action === "draft" ? submitDraft : submitPublish}>再試行</Button>} />}
             {/* 取り込み直したのに、編集は古い版の上に載ったまま ―― これを誰も
                 知らせていなかった。反映中の編集版は読書画面と EPUB と一覧の題まで
                 上書きするので、新しい本文が黙って隠れる。 */}
-            {staleBase !== null && <Alert className="editor-stale-base" color="yellow" icon={<Icons.warning size={IconSize.action} />} title="取り込み直した本文があります">
-              <Text size="sm">この編集は v{staleBase} の本文をもとにしています。取得元からは v{doc.work.currentVersion} を取り込み済みです。{doc.activeRevision ? "反映中の編集版が新しい本文を覆っているため、読書画面とEPUBには古い本文が出ます。" : "下書きは古い本文のままです。"}</Text>
-              <Text size="xs" c="dimmed" mt={4}>新しい本文で編集し直すには、下書きを破棄してから開き直してください。</Text>
-            </Alert>}
-            <BlockInsertMenu label="先頭にブロックを追加" allowPageBreak={allowPageBreak} onInsert={(type) => insertBlock(type, 0)} onImage={() => addAsset(0)} />
-            {blocks.length ? <Box className="editor-virtual-list" style={{ height: virtualHeight }}>
-              {renderedEditorItems.map((item) => {
-                const block = blocks[item.index];
-                if (!block) return null;
-                // 世代を鍵に混ぜる。取り消しや一括置換のあとだけ番号が進み、
-                // 行が作り直されて、非制御の入力欄が新しい値を読み直す。
-                return <Box key={`${block.clientId}#${generation}`} ref={editorVirtualizer.measureElement} data-index={item.index} className="editor-virtual-row" style={{ transform: `translateY(${item.start}px)` }}>
-                  <EditorBlock index={item.index} block={block} assets={assets} total={blocks.length} form={form} active={activeBlock === block.clientId} allowPageBreak={allowPageBreak} dragging={dragFrom === item.index} dropTarget={dragFrom !== null && dragOver === item.index && dragOver !== dragFrom} onActivate={activateBlock} onInsert={insertBlock} onImage={addAsset} onMove={moveBlock} onRemove={removeBlock} onUpdate={updateBlock} onDragBegin={setDragFrom} onDragEnter={setDragOver} onDragFinish={() => { if (dragFrom !== null && dragOver !== null) moveBlockTo(dragFrom, dragOver); setDragFrom(null); setDragOver(null); }} />
-                </Box>;
-              })}
-            </Box> : <Alert color="gray" mt="sm">本文ブロックがありません。上のボタンから追加してください。</Alert>}
-          </form>
-        </ScrollArea>
+            {staleBase !== null && <EditorNotice
+              kind="warning"
+              title="取り込み直した本文があります"
+              message={`この編集は v${staleBase} の本文をもとにしています。${doc.activeRevision ? "反映中の編集版が覆っているため、読書画面とEPUBには古い本文が出ます。" : "新しい本文は、まだこの編集に入っていません。"}`}
+              actions={<>
+                <Button size="xs" variant="default" loading={compareMutation.isPending} onClick={() => compareMutation.mutate("revision")}>差分を見る</Button>
+                <Button size="xs" variant="default" disabled={busy} onClick={confirmRestart}>{`v${doc.work.currentVersion}から編集し直す`}</Button>
+              </>}
+            />}
+          </div>
+          <ScrollArea className="editor-main" viewportRef={editorScrollRef} type="scroll" scrollbarSize={8}>
+            <form onSubmit={(event) => { event.preventDefault(); submitDraft(); }} className="editor-document">
+              <BlockInsertMenu label="先頭にブロックを追加" allowPageBreak={allowPageBreak} onInsert={(type) => insertBlock(type, 0)} onImage={() => addAsset(0)} />
+              {blocks.length ? <Box className="editor-virtual-list" style={{ height: virtualHeight }}>
+                {renderedEditorItems.map((item) => {
+                  const block = blocks[item.index];
+                  if (!block) return null;
+                  const marked = findingRef.current && isTextBlock(block);
+                  // 世代を鍵に混ぜる。取り消しや一括置換のあとだけ番号が進み、
+                  // 行が作り直されて、非制御の入力欄が新しい値を読み直す。
+                  return <Box key={`${block.clientId}#${generation}`} ref={editorVirtualizer.measureElement} data-index={item.index} className="editor-virtual-row" style={{ transform: `translateY(${item.start}px)` }}>
+                    <EditorBlock index={item.index} block={block} assets={assets} total={blocks.length} form={form} active={activeBlock === block.clientId} allowPageBreak={allowPageBreak} dragging={dragFrom === item.index} dropTarget={dragFrom !== null && dragOver === item.index && dragOver !== dragFrom} markTerm={marked ? findTerm : undefined} markText={marked ? String(liveBlocks[item.index]?.text ?? "") : undefined} markCurrent={hit?.clientId === block.clientId ? hit.occurrence : -1} onActivate={activateBlock} onInsert={insertBlock} onImage={addAsset} onPickImage={pickAsset} onMove={moveBlock} onRemove={removeBlock} onUpdate={updateBlock} onDragBegin={setDragFrom} onDragEnter={setDragOver} onDragFinish={() => { if (dragFrom !== null && dragOver !== null) moveBlockTo(dragFrom, dragOver); setDragFrom(null); setDragOver(null); }} />
+                  </Box>;
+                })}
+              </Box> : <Alert color="gray" mt="sm">本文ブロックがありません。上のボタンから追加してください。</Alert>}
+            </form>
+          </ScrollArea>
+        </section>
 
-        <ProofreadPanel opened={proofreadOpened} onClose={proofreadPanel.close} items={proofreadItems} progress={proofreadProgress} running={proofreadRunning} error={proofreadError} blockNumber={proofreadBlockNumber} onApply={applyProofread} onDismiss={(item) => markProofread(new Set([item.key]), "dismissed")} onJump={jumpToBlock} onCancel={cancelProofread} />
-        <EditorPreviewPane ref={previewRef} viewportRef={previewScrollRef} blocks={blocks} assets={assets} activeBlock={activeBlock} allowPageBreak={allowPageBreak} seriesTitle={doc.work.seriesTitle} title={doc.work.title} authorName={doc.work.authorName} onActivate={activateBlock} />
+        {proofreadOpened
+          ? <ProofreadPanel onClose={proofreadPanel.close} items={proofreadItems} progress={proofreadProgress} running={proofreadRunning} error={proofreadError} blockNumber={proofreadBlockNumber} onApply={applyProofread} onDismiss={(item) => markProofread(new Set([item.key]), "dismissed")} onJump={jumpToBlock} onCancel={cancelProofread} onResume={() => { void resumeProofread(); }} />
+          : <EditorPreviewPane ref={previewRef} viewportRef={previewScrollRef} blocks={blocks} liveBlocks={() => form.getValues().blocks} assets={assets} activeBlock={activeBlock} seriesTitle={doc.work.seriesTitle} title={title} authorName={doc.work.authorName} onActivate={activateBlock} syncScroll={syncScroll} onSyncScroll={setSyncScroll} />}
       </div>
+      {comparison && <RevisionDiffModal opened onClose={() => setComparison(null)} beforeVersion={comparison.before.version} afterVersion={comparison.after.version} beforeText={comparison.before.text} afterText={comparison.after.text} afterLabel={comparison.afterLabel} />}
     </div>
   );
 }
@@ -783,128 +869,52 @@ function EditStateBadge({ draft, active }: { draft: boolean; active: boolean }) 
   return <Tooltip multiline w={280} label="まだ反映していません。読書画面とEPUBには取り込んだままの本文が出ています。"><Badge size="xs" color="gray" variant="light">取り込んだ本文</Badge></Tooltip>;
 }
 
-const EditorBlock = memo(function EditorBlock({ index, block, assets, total, form, active, allowPageBreak, dragging, dropTarget, onActivate, onInsert, onImage, onMove, onRemove, onUpdate, onDragBegin, onDragEnter, onDragFinish }: { index: number; block: EditorBlockValue; assets: AssetEntry[]; total: number; form: UseFormReturnType<EditorValues, EditorValues, any>; active: boolean; allowPageBreak: boolean; dragging: boolean; dropTarget: boolean; onActivate: (clientId: string, origin: "editor" | "preview") => void; onInsert: (type: EditorBlockType, index: number) => void; onImage: (index: number) => void; onMove: (index: number, direction: -1 | 1) => void; onRemove: (index: number) => void; onUpdate: (index: number, patch: Partial<EditorBlockValue>) => void; onDragBegin: (index: number) => void; onDragEnter: (index: number) => void; onDragFinish: () => void }) {
-  const meta = BLOCK_META[block.blockType];
-  const Icon = meta.icon;
-  const asset = assets.find((item) => item.id === block.assetId);
-  const textInputProps = form.getInputProps(`blocks.${index}.text`);
-  /**
-   * いま form が持っている、このブロックの値。
-   *
-   * `blocks` は打鍵では更新しない（毎打鍵で一覧全体が再描画されるため）。
-   * 一方この一覧は仮想化されていて、窓から出た行は本当にアンマウントされる。
-   * 画像とリンクのブロックは props から一度だけ状態の種を取るので、`blocks`
-   * を渡していると、スクロールして戻ったときに入力前の値へ巻き戻って見えた。
-   * 文章ブロックが `form.key` + defaultValue で form を読み直しているのと
-   * 同じ考え方で、種も form から取る。
-   */
-  const liveBlock = form.getValues().blocks?.[index] ?? block;
-  const onTextChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    textInputProps.onChange?.(event);
-    onUpdate(index, { text: event.currentTarget.value });
-  };
-  return (
-    <Paper
-      className="editor-block"
-      withBorder
-      data-type={block.blockType}
-      data-active={active || undefined}
-      data-dragging={dragging || undefined}
-      data-drop-target={dropTarget || undefined}
-      data-editor-block-id={block.clientId}
-      onClick={() => onActivate(block.clientId, "editor")}
-      onFocusCapture={() => onActivate(block.clientId, "editor")}
-      onDragOver={(event) => { if (dragging) return; event.preventDefault(); onDragEnter(index); }}
-      onDrop={(event) => { event.preventDefault(); onDragFinish(); }}
-    >
-      <Group className="editor-block__bar" px="sm" py={6} justify="space-between" wrap="nowrap">
-        <Group gap={6} wrap="nowrap">
-          {/* 取っ手はずっと描いてあったのに掴めなかった。掴めるようにする。 */}
-          <Box
-            component="span"
-            className="editor-block__handle"
-            draggable
-            role="button"
-            tabIndex={-1}
-            aria-label={`ブロック ${index + 1}をドラッグで並べ替え`}
-            onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", String(index)); onDragBegin(index); }}
-            onDragEnd={onDragFinish}
-          >
-            <Icons.drag size={15} />
-          </Box>
-          <ThemeIcon size={22} radius="sm" variant="light" color={meta.tone}><Icon size={13} /></ThemeIcon><Text size="xs" fw={750}>{meta.label}</Text><Text size="10px" c="dimmed">{index + 1}</Text>
-        </Group>
-        <Group gap={2} wrap="nowrap">
-          <BlockMenuTarget allowPageBreak={allowPageBreak} onInsert={(type) => onInsert(type, index + 1)} onImage={() => onImage(index + 1)} />
-          <Tooltip label="上へ"><ActionIcon size={26} variant="subtle" color="gray" disabled={index === 0} aria-label={`ブロック ${index + 1}を上へ`} onClick={() => onMove(index, -1)}><Icons.up size={IconSize.menu} /></ActionIcon></Tooltip>
-          <Tooltip label="下へ"><ActionIcon size={26} variant="subtle" color="gray" disabled={index === total - 1} aria-label={`ブロック ${index + 1}を下へ`} onClick={() => onMove(index, 1)}><Icons.down size={IconSize.menu} /></ActionIcon></Tooltip>
-          <Tooltip label="削除"><ActionIcon size={26} variant="subtle" color="red" aria-label={`ブロック ${index + 1}を削除`} onClick={() => onRemove(index)}><Icons.delete size={IconSize.menu} /></ActionIcon></Tooltip>
-        </Group>
-      </Group>
-      <Box className="editor-block__body" p="sm">
-        {block.blockType === "paragraph" && <Textarea autosize minRows={2} maxRows={24} placeholder="本文を入力…" variant="unstyled" key={form.key(`blocks.${index}.text`)} {...textInputProps} onChange={onTextChange} aria-label={`文章 ${index + 1}`} />}
-        {block.blockType === "heading" && <Textarea autosize minRows={1} maxRows={4} placeholder="見出し" variant="unstyled" className="editor-heading-input" key={form.key(`blocks.${index}.text`)} {...textInputProps} onChange={onTextChange} aria-label={`見出し ${index + 1}`} />}
-        {block.blockType === "quote" && <Textarea autosize minRows={2} maxRows={16} placeholder="引用文" variant="unstyled" className="editor-quote-input" key={form.key(`blocks.${index}.text`)} {...textInputProps} onChange={onTextChange} aria-label={`引用 ${index + 1}`} />}
-        {block.blockType === "separator" && <Divider my="md" label="区切り" labelPosition="center" />}
-        {block.blockType === "pageBreak" && <Group className="editor-page-break" justify="center" gap="xs"><Icons.separator size={IconSize.menu} /><Text size="xs" fw={700}>ここからpixivの次のページ</Text></Group>}
-        {block.blockType === "image" && <ImageBlock asset={asset} assets={assets} value={liveBlock.assetId} caption={liveBlock.text} missingRef={missingImageRef(liveBlock.attrsJson)} onChange={(assetId) => {
-          form.setFieldValue(`blocks.${index}.assetId`, assetId);
-          // 取得できなかった絵の代わりを選んだら、その印と古い参照は外す。
-          // 残すと、書き出しが選んだ絵ではなく元の壊れた参照を指す。
-          const attrsJson = assetId && missingImageRef(liveBlock.attrsJson) !== null ? withoutMissingImage(liveBlock.attrsJson) : liveBlock.attrsJson;
-          if (attrsJson !== liveBlock.attrsJson) form.setFieldValue(`blocks.${index}.attrsJson`, attrsJson);
-          onUpdate(index, { assetId, attrsJson });
-        }} onCaptionChange={(text) => { form.setFieldValue(`blocks.${index}.text`, text); onUpdate(index, { text }); }} />}
-        {block.blockType === "link" && <LinkBlock url={liveBlock.text ?? ""} label={linkLabel(liveBlock.attrsJson)} onUrlChange={(text) => { form.setFieldValue(`blocks.${index}.text`, text); onUpdate(index, { text }); }} onLabelChange={(label) => { const attrsJson = JSON.stringify({ label }); form.setFieldValue(`blocks.${index}.attrsJson`, attrsJson); onUpdate(index, { attrsJson }); }} error={form.errors[`blocks.${index}.text`]} />}
-      </Box>
-    </Paper>
-  );
+/** 本文の量。画面全体は打鍵では描き直さないので、ここだけ少し遅れて数え直す。 */
+const EditorStats = forwardRef<StatsHandle, { blocks: () => EditorBlockValue[]; pages: boolean }>(function EditorStats({ blocks, pages }, ref) {
+  const [, setTick] = useState(0);
+  const timerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  useImperativeHandle(ref, () => ({
+    refresh() {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setTick((value) => value + 1), 200);
+    },
+  }), []);
+  const live = blocks();
+  const count = (type: EditorBlockType) => live.filter((block) => block.blockType === type).length;
+  const text = [
+    `${live.reduce((sum, block) => sum + (isTextBlock(block) ? Array.from(String(block.text ?? "")).length : 0), 0).toLocaleString("ja-JP")}字`,
+    `${live.length.toLocaleString("ja-JP")}ブロック`,
+    ...(pages ? [`${count("pageBreak") + 1}ページ`] : []),
+    `画像${count("image")}`,
+  ].join("・");
+  return <Text size="xs" c="dimmed" className="editor-pane__stats" title={text}>{text}</Text>;
 });
-
-function BlockInsertMenu({ label, allowPageBreak, onInsert, onImage }: { label: string; allowPageBreak: boolean; onInsert: (type: EditorBlockType) => void; onImage: () => void }) {
-  return <Group justify="center" className="editor-insert-row"><Menu position="bottom"><Menu.Target><Button size="compact-xs" variant="subtle" color="gray" leftSection={<Icons.add size={IconSize.inline} />}>{label}</Button></Menu.Target><BlockMenuDropdown allowPageBreak={allowPageBreak} onInsert={onInsert} onImage={onImage} /></Menu></Group>;
-}
-
-function BlockMenuTarget({ allowPageBreak, onInsert, onImage }: { allowPageBreak: boolean; onInsert: (type: EditorBlockType) => void; onImage: () => void }) {
-  return <Menu position="bottom-end"><Menu.Target><Tooltip label="この下に追加"><ActionIcon size={26} variant="subtle" color="gray" aria-label="このブロックの下に追加"><Icons.add size={IconSize.menu} /></ActionIcon></Tooltip></Menu.Target><BlockMenuDropdown allowPageBreak={allowPageBreak} onInsert={onInsert} onImage={onImage} /></Menu>;
-}
-
-function BlockMenuDropdown({ allowPageBreak, onInsert, onImage }: { allowPageBreak: boolean; onInsert: (type: EditorBlockType) => void; onImage: () => void }) {
-  return <Menu.Dropdown><Menu.Label>ブロックを追加</Menu.Label><Menu.Item leftSection={<Icons.paragraph size={IconSize.menu} />} onClick={() => onInsert("paragraph")}>文章</Menu.Item><Menu.Item leftSection={<Icons.heading size={IconSize.menu} />} onClick={() => onInsert("heading")}>見出し</Menu.Item><Menu.Item leftSection={<Icons.quote size={IconSize.menu} />} onClick={() => onInsert("quote")}>引用</Menu.Item><Menu.Item leftSection={<Icons.link size={IconSize.menu} />} onClick={() => onInsert("link")}>URLカード</Menu.Item><Menu.Item leftSection={<Icons.remove size={IconSize.menu} />} onClick={() => onInsert("separator")}>区切り線</Menu.Item>{allowPageBreak && <Menu.Item leftSection={<Icons.separator size={IconSize.menu} />} onClick={() => onInsert("pageBreak")}>pixiv改ページ</Menu.Item>}<Menu.Divider /><Menu.Item leftSection={<Icons.insertImage size={IconSize.menu} />} onClick={onImage}>画像ファイルを追加</Menu.Item></Menu.Dropdown>;
-}
-
-function ImageBlock({ asset, assets, value, caption, missingRef, onChange, onCaptionChange }: { asset?: AssetEntry; assets: AssetEntry[]; value: number | null | undefined; caption: string | null | undefined; missingRef: string | null; onChange: (value: number | null) => void; onCaptionChange: (value: string) => void }) {
-  const [assetId, setAssetId] = useState(value ?? null);
-  const [captionValue, setCaptionValue] = useState(caption ?? "");
-  const selectedAsset = assets.find((item) => item.id === assetId) ?? asset;
-  return <Stack gap="xs">{missingRef !== null && !assetId && <Alert color="yellow" variant="light" p="xs" icon={<Icons.warning size={IconSize.menu} />}><Text size="xs">取得元の画像{missingRef ? ` ${missingRef}` : ""}は取り込めませんでした。手元の画像を選ぶか、このブロックを削除してください。このままなら、読書画面には「取得できなかった画像」の札が出ます。</Text></Alert>}<Group wrap="nowrap" align="flex-start"><Box className="editor-image-preview">{selectedAsset ? <Image src={editorAssetUrl(selectedAsset)} alt="" w="100%" h="100%" fit="contain" /> : <Icons.imageFile size={IconSize.hero} />}</Box><Stack flex={1} gap="xs"><Select label="画像" placeholder="選択してください" searchable data={assets.filter((item) => item.mimeType?.startsWith("image/")).map((item) => ({ value: String(item.id), label: item.filename }))} value={assetId ? String(assetId) : null} onChange={(next) => { const nextId = next ? Number(next) : null; setAssetId(nextId); onChange(nextId); }} clearable /><TextInput label="キャプション（任意）" value={captionValue} onChange={(event) => { setCaptionValue(event.currentTarget.value); onCaptionChange(event.currentTarget.value); }} /></Stack></Group></Stack>;
-}
-
-function LinkBlock({ url, label, onUrlChange, onLabelChange, error }: { url: string; label: string; onUrlChange: (value: string) => void; onLabelChange: (value: string) => void; error?: React.ReactNode }) {
-  const [urlValue, setUrlValue] = useState(url);
-  const [labelValue, setLabelValue] = useState(label);
-  return <Stack gap="xs"><TextInput label="URL" placeholder="https://example.com/…" value={urlValue} onChange={(event) => { setUrlValue(event.currentTarget.value); onUrlChange(event.currentTarget.value); }} error={error} leftSection={<Icons.link size={IconSize.menu} />} /><TextInput label="表示名（任意）" placeholder="空欄ならURLを表示" value={labelValue} onChange={(event) => { setLabelValue(event.currentTarget.value); onLabelChange(event.currentTarget.value); }} /></Stack>;
-}
 
 const EditorPreviewPane = forwardRef<PreviewHandle, {
   viewportRef: React.RefObject<HTMLDivElement | null>;
   blocks: EditorBlockValue[];
   assets: AssetEntry[];
   activeBlock: string | null;
-  allowPageBreak: boolean;
+  /** いま打っている文字まで含む中身。校正から戻って描き直すときに使う。 */
+  liveBlocks: () => EditorBlockValue[];
   seriesTitle?: string | null;
   title: string;
   authorName: string;
   onActivate: (clientId: string, origin: "editor" | "preview") => void;
-}>(function EditorPreviewPane({ viewportRef, blocks, assets, activeBlock, allowPageBreak, seriesTitle, title, authorName, onActivate }, ref) {
-  const [previewBlocks, setPreviewBlocks] = useState(blocks);
+  syncScroll: boolean;
+  onSyncScroll: (value: boolean) => void;
+}>(function EditorPreviewPane({ viewportRef, blocks, liveBlocks, assets, activeBlock, seriesTitle, title, authorName, onActivate, syncScroll, onSyncScroll }, ref) {
+  const liveBlocksRef = useRef(liveBlocks);
+  liveBlocksRef.current = liveBlocks;
+  const [previewBlocks, setPreviewBlocks] = useState(() => liveBlocks());
   const pendingRef = useRef(new Map<number, Partial<EditorBlockValue>>());
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     pendingRef.current.clear();
-    setPreviewBlocks(blocks);
+    setPreviewBlocks(liveBlocksRef.current());
   }, [blocks]);
   useEffect(() => () => { if (timerRef.current !== null) window.clearTimeout(timerRef.current); }, []);
   useImperativeHandle(ref, () => ({
@@ -919,12 +929,6 @@ const EditorPreviewPane = forwardRef<PreviewHandle, {
     },
   }), []);
 
-  const stats = useMemo(() => ({
-    blocks: previewBlocks.length,
-    chars: previewBlocks.reduce((sum, block) => sum + (block.text?.length ?? 0), 0),
-    images: previewBlocks.filter((block) => block.blockType === "image").length,
-    pages: previewBlocks.filter((block) => block.blockType === "pageBreak").length + 1,
-  }), [previewBlocks]);
   const assetMap = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
   // 本文に置いた画像の縦横を、開いたときに先に測っておく。スクロールして
   // 初めて読み込むと、その場で行が伸びて一覧が跳ねる。
@@ -987,11 +991,11 @@ const EditorPreviewPane = forwardRef<PreviewHandle, {
     : previewBlocks.slice(0, 12).map((block, index) => ({ index, key: block.clientId, start: previewBlocks.slice(0, index).reduce((sum, item, itemIndex) => sum + estimatePreviewBlockSize(item.blockType, imageSrcAt(itemIndex), contentWidth), 0) }));
   const previewHeight = previewVirtualizer.getTotalSize() || previewBlocks.reduce((sum, block, index) => sum + estimatePreviewBlockSize(block.blockType, imageSrcAt(index), contentWidth), 0);
 
-  return <section className="editor-preview-pane" aria-label="本文プレビュー">
-    <Group className="editor-preview-toolbar" px="md" justify="space-between" wrap="nowrap">
-      <Group gap="xs"><Icons.read size={IconSize.action} /><Text size="sm" fw={750}>ライブプレビュー</Text></Group>
-      <Group gap="md" wrap="nowrap" className="editor-preview-stats">{allowPageBreak && <Text size="xs" c="dimmed" fw={650}>{stats.pages}頁</Text>}<Text size="xs" c="dimmed" fw={650}>{stats.blocks.toLocaleString("ja-JP")}ブロック</Text><Text size="xs" c="dimmed" fw={650}>{stats.chars.toLocaleString("ja-JP")}字</Text><Text size="xs" c="dimmed" fw={650}>{stats.images}画像</Text></Group>
-    </Group>
+  return <section className="editor-pane editor-preview-pane" aria-label="本文プレビュー">
+    <div className="editor-pane__head">
+      <Text size="sm" fw={700}>プレビュー</Text>
+      <Tooltip label="スクロールと選んだブロックを、編集とプレビューでそろえます"><Switch className="editor-pane__end" size="sm" labelPosition="left" label="編集と位置を合わせる" checked={syncScroll} onChange={(event) => onSyncScroll(event.currentTarget.checked)} /></Tooltip>
+    </div>
     <ScrollArea className="editor-preview-scroll" viewportRef={viewportRef} type="scroll" scrollbarSize={8}>
       <article className="editor-preview-document">
         <Text className="editor-preview-series" size="xs" c="dimmed">{seriesTitle}</Text>
@@ -1042,23 +1046,4 @@ function PreviewImage({ src, alt }: { src: string | null; alt: string }) {
     const image = event.currentTarget;
     if (src && image.naturalWidth && image.naturalHeight && !imageSizes.has(src)) imageSizes.set(src, { width: image.naturalWidth, height: image.naturalHeight });
   }} />;
-}
-
-/** 取り込んだときに絵が見つからなかった画像ブロックなら、元の参照（無ければ空文字）。 */
-function missingImageRef(attrsJson: string | null | undefined): string | null {
-  try {
-    const value = JSON.parse(attrsJson || "{}");
-    if (value?.missing !== true) return null;
-    return typeof value.sourceRef === "string" ? value.sourceRef : "";
-  } catch { return null; }
-}
-function withoutMissingImage(attrsJson: string | null | undefined): string | null {
-  try {
-    const { missing: _missing, sourceRef: _sourceRef, ...rest } = JSON.parse(attrsJson || "{}");
-    return Object.keys(rest).length ? JSON.stringify(rest) : null;
-  } catch { return attrsJson ?? null; }
-}
-
-function linkLabel(attrsJson: string | null | undefined): string {
-  try { const value = JSON.parse(attrsJson || "{}"); return typeof value.label === "string" ? value.label : ""; } catch { return ""; }
 }
