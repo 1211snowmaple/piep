@@ -4671,7 +4671,7 @@ dependencies = [
 
 [[package]]
 name = "piep"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "arc-swap",
  "argon2",
@@ -4741,7 +4741,7 @@ dependencies = [
 
 [[package]]
 name = "piep-android"
-version = "0.48.0"
+version = "0.49.0"
 dependencies = [
  "base64 0.23.1",
  "image",
