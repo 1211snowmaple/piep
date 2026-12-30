@@ -362,7 +362,7 @@ impl Library {
             )
             .optional()?;
         match generation {
-            None => return Err(Error::Integrity("棚に載っていない作品です".into())),
+            None => return Err(Error::Integrity("ライブラリに載っていない作品です".into())),
             Some(generation) if generation != expected => {
                 return Err(Error::Integrity(format!(
                     "更新が競合しました。現在の世代は {generation} です"

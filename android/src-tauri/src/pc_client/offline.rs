@@ -1560,7 +1560,7 @@ pub(super) mod tests {
         fs::create_dir_all(snapshot.join("assets")).unwrap();
         // 棚の画像の番号は 0 から。
         let page = serde_json::to_vec(&serde_json::json!({
-            "page": 0, "pageCount": 1, "html": "<p>棚の目印の文</p><img data-asset-id=\"0\">",
+            "page": 0, "pageCount": 1, "html": "<p>ライブラリの目印の文</p><img data-asset-id=\"0\">",
             "totalPlainTextChars": 7, "sourcePageStarts": [0]
         }))
         .unwrap();

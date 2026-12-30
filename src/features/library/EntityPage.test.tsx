@@ -366,7 +366,7 @@ describe("author page", () => {
 
   it("keeps loaded series visible when the next page cannot be read", async () => {
     api.shelfPersonSeries.mockImplementation(async (_id: string, params: { offset: number }) => {
-      if (params.offset) throw new Error("棚が変わりました。先頭から読み直してください");
+      if (params.offset) throw new Error("ライブラリが変わりました。先頭から読み直してください");
       return { items: [series()], next: 1, total: 2 };
     });
     renderAuthor("#/people/pixiv/aoba?tab=series");
@@ -474,7 +474,7 @@ describe("series page", () => {
   it("opens the collections this series belongs to, the same way an author does", async () => {
     api.shelfEntityCollections.mockResolvedValue([{
       id: "0195f1c2-0000-7000-8000-0000000000d1",
-      name: "連作の棚",
+      name: "連作のライブラリ",
       description: null,
       ordered: false,
       cover: null,
@@ -495,7 +495,7 @@ describe("series page", () => {
     const tab = await screen.findByRole("tab", { name: /コレクション/ });
     expect(within(tab).getByText("1")).toBeInTheDocument();
     expect(api.shelfEntityCollections).toHaveBeenCalledWith("series", SERIES);
-    expect(await screen.findByText("連作の棚")).toBeInTheDocument();
+    expect(await screen.findByText("連作のライブラリ")).toBeInTheDocument();
     const sort = screen.getByRole("combobox", { name: "コレクションの並び順" });
     fireEvent.click(sort);
     fireEvent.click(await screen.findByRole("option", { name: "合計文字数：少ない順", hidden: true }));
@@ -627,7 +627,7 @@ describe("author and series data from the library API", () => {
   it("lists the collections holding the author's works and opens them by their shelf id", async () => {
     api.shelfEntityCollections.mockResolvedValue([{
       id: "0195f1c2-0000-7000-8000-0000000000d1",
-      name: "雨の束",
+      name: "雨のコレクション",
       description: null,
       ordered: true,
       cover: null,
@@ -646,9 +646,9 @@ describe("author and series data from the library API", () => {
     renderEntity("person", "#/people/pixiv/77?tab=collections");
     const tab = await screen.findByRole("tab", { name: /コレクション/ });
     expect(within(tab).getByText("1")).toBeInTheDocument();
-    expect(await screen.findByText("雨の束")).toBeInTheDocument();
+    expect(await screen.findByText("雨のコレクション")).toBeInTheDocument();
     expect(screen.getByText("未保存 1")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /雨の束/ })).toHaveAttribute("href", "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
+    expect(screen.getByRole("link", { name: /雨のコレクション/ })).toHaveAttribute("href", "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
     // 表紙のマスは棚のファイルの識別子から。
     expect(document.querySelector(`img[src="http://piep-library.localhost/${ICON}"]`)).not.toBeNull();
   });
@@ -711,7 +711,7 @@ describe("author and series data from the library API", () => {
   it("shows a message when the author is missing from the library", async () => {
     api.shelfEntity.mockResolvedValue(null);
     renderEntity("person", "#/people/pixiv/missing");
-    expect(await screen.findByText("棚にこの作者はいません")).toBeInTheDocument();
+    expect(await screen.findByText("ライブラリにこの作者はいません")).toBeInTheDocument();
   });
 
 });

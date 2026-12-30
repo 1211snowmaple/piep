@@ -230,16 +230,16 @@ describe("ShelfWorkPage", () => {
     });
     const IN = "0195f1c2-0000-7000-8000-0000000000d1";
     const OUT = "0195f1c2-0000-7000-8000-0000000000d2";
-    api.shelfCollections.mockResolvedValue([summary(IN, "入っている束"), summary(OUT, "まだの束")]);
-    api.shelfWorkCollections.mockResolvedValue([summary(IN, "入っている束")]);
-    api.shelfEditCollection.mockResolvedValue({ ...summary(OUT, "まだの束"), members: [] });
+    api.shelfCollections.mockResolvedValue([summary(IN, "入っているコレクション"), summary(OUT, "まだのコレクション")]);
+    api.shelfWorkCollections.mockResolvedValue([summary(IN, "入っているコレクション")]);
+    api.shelfEditCollection.mockResolvedValue({ ...summary(OUT, "まだのコレクション"), members: [] });
     renderPage(`#/works/${WORK}`);
     const menu = await screen.findByRole("button", { name: "コレクション（1件に追加済み）" });
     fireEvent.click(menu);
-    expect(await screen.findByRole("radio", { name: "入っている束（追加済み）" })).toBeDisabled();
+    expect(await screen.findByRole("radio", { name: "入っているコレクション（追加済み）" })).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: "コレクションを検索" }), { target: { value: "まだ" } });
-    expect(screen.queryByRole("radio", { name: "入っている束（追加済み）" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "まだの束に入れる" }));
+    expect(screen.queryByRole("radio", { name: "入っているコレクション（追加済み）" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "まだのコレクションに入れる" }));
     expect(api.shelfEditCollection).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "1作品を入れる" }));
     await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(OUT, {
@@ -254,7 +254,7 @@ describe("ShelfWorkPage", () => {
     renderPage(`#/works/${WORK}`);
     const menu = await screen.findByRole("button", { name: "コレクションに追加" });
     fireEvent.click(menu);
-    fireEvent.click(await screen.findByRole("button", { name: "関連作品からひな型を作る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "関連作品から候補を作る" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/library?tab=collections&suggest=${WORK}`));
   });
 
@@ -303,7 +303,7 @@ describe("ShelfWorkPage", () => {
   it("takes the work off the shelf after a confirmation and leaves the page", async () => {
     renderPage(`#/works/${WORK}`);
     fireEvent.click(await screen.findByRole("button", { name: "その他" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "棚から外す" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "ライブラリから外す" }));
     expect(api.shelfRemoveWork).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
     await waitFor(() => expect(api.shelfRemoveWork).toHaveBeenCalledWith(WORK));

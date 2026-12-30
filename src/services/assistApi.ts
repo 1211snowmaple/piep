@@ -73,9 +73,9 @@ export const ASSIST_FEATURES: ReadonlyArray<{
   description: string;
   needsBody: boolean;
 }> = [
-  { id: "search_interpretation", label: "言葉で探す", description: "読みたい内容を、棚の検索条件に言い換える", needsBody: false },
+  { id: "search_interpretation", label: "文章で探す", description: "読みたい内容を、ライブラリの検索条件に言い換える", needsBody: false },
   { id: "work_synopsis", label: "作品のあらすじ", description: "本文から、読み返すためのあらすじを作る", needsBody: true },
-  { id: "work_tagging", label: "タグの補完", description: "棚にあるタグから、足りないものを提案する", needsBody: false },
+  { id: "work_tagging", label: "タグの補完", description: "ライブラリにあるタグから、足りないものを提案する", needsBody: false },
   { id: "author_style", label: "作者の題材メモ", description: "モデルや通信を使わず、手元の作品タグを集計します", needsBody: false },
   { id: "reader_recap", label: "前回のあらすじ", description: "前の話の本文から要点をまとめる", needsBody: true },
   { id: "collection_split", label: "コレクションの分割案", description: "題名とタグから分け方を提案する", needsBody: false },

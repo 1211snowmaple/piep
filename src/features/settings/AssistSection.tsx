@@ -54,9 +54,9 @@ import { setSemanticSearchEnabled, startSearchRebuildIndex } from "@/services/se
  * にも、効かない「題名」「タグ」のスイッチが出ていた。
  */
 const FEATURE_SENDS: Record<AssistFeatureId, { summary: string; title: boolean; author: boolean; tags: boolean; excerpt: boolean }> = {
-  search_interpretation: { summary: "入力した検索文と、棚のタグの候補", title: false, author: false, tags: false, excerpt: false },
+  search_interpretation: { summary: "入力した検索文と、ライブラリのタグの候補", title: false, author: false, tags: false, excerpt: false },
   work_synopsis: { summary: "本文（許可したときだけ）と、下で選んだ項目", title: true, author: true, tags: true, excerpt: false },
-  work_tagging: { summary: "下で選んだ項目と、棚のタグの候補", title: true, author: true, tags: true, excerpt: true },
+  work_tagging: { summary: "下で選んだ項目と、ライブラリのタグの候補", title: true, author: true, tags: true, excerpt: true },
   author_style: { summary: "手元の作品の題名とタグ（通信はしません）", title: true, author: false, tags: true, excerpt: false },
   reader_recap: { summary: "前の話の本文（許可したときだけ）と、その題名", title: true, author: false, tags: false, excerpt: false },
   collection_split: { summary: "下で選んだ項目", title: true, author: true, tags: true, excerpt: false },
@@ -249,7 +249,7 @@ export function AssistSection() {
     <Stack gap="lg">
       <SectionIntro
         beta
-        title="AIの手伝い"
+        title="AI機能"
         description={<>
           <b>保存・検索・読書は、AIを設定しなくても使えます。</b>
           言葉での検索、タグの補完、あらすじ、前回のあらすじ、コレクションの命名と分割、本文の校正に、
@@ -258,7 +258,7 @@ export function AssistSection() {
         </>}
       />
 
-      <Alert color="yellow" title="AIの手伝いと意味検索はβ版です">
+      <Alert color="yellow" title="AI機能と意味検索はβ版です">
         <Text size="sm">
           結果はモデルや作品によって変わります。あらすじには要点や結末の抜けが、タグの案や校正の候補には誤りがあり得ます。
           採る前に、原文や根拠を確かめてください。
@@ -445,7 +445,7 @@ export function AssistSection() {
             <div>
               <Text fw={650}>2. 使えるかどうか試す</Text>
               <Text size="sm" c="dimmed">
-                つながることと、使えることは別です。棚から同じタグの作品を数作送り、
+                つながることと、使えることは別です。ライブラリから同じタグの作品を数作送り、
                 それをまとめるコレクションの名前を、候補の中から選んでもらいます。
                 答えが返ってくるか、どれくらいかかるかを確かめられます。
               </Text>
@@ -496,7 +496,7 @@ export function AssistSection() {
             <Group gap="xs">
               <Loader size="xs" />
               <Text size="sm" c="dimmed">
-                棚から数作を送って、名前を選んでもらっています…
+                ライブラリから数作を送って、名前を選んでもらっています…
                 （初回はモデルの読み込みで十数秒かかることがあります）
               </Text>
             </Group>
@@ -554,7 +554,7 @@ export function AssistSection() {
             label="3. モデルに手伝ってもらう"
             description={enableBlocked
               ? "先に 1 でモデルを選び、2 の「試し書き」を通してください。"
-              : "切っていても piep はすべて使えます。入れると、各画面に手伝いのボタンが出ます。"}
+              : "切っていても piep はすべて使えます。入れると、各画面にAI機能のボタンが出ます。"}
             disabled={!runtime || enableBlocked}
           />
 
@@ -687,7 +687,7 @@ export function AssistSection() {
       <Card withBorder p="lg">
         <Switch
           label="作品単位の意味検索を使う"
-          description="言葉で探すとき、作品ごとの意味の近さでも候補を探します。ふだんの検索は、これまでどおり文字の一致で探します。"
+          description="文章で探すとき、作品ごとの意味の近さでも候補を探します。ふだんの検索は、これまでどおり文字の一致で探します。"
           checked={semanticEnabled}
           onChange={(event) => setSemanticEnabled(event.currentTarget.checked)}
         />

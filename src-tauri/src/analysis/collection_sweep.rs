@@ -187,7 +187,7 @@ pub(crate) fn sweep_plan(src: &dyn SuggestionSource) -> Result<SweepPlan, String
             prepared: Vec::new(),
             saved_search_suggestions: Vec::new(),
             semantic_used: false,
-            note: Some("棚に作品が足りないので、まとまりを探せません。".to_string()),
+            note: Some("ライブラリに作品が足りないので、まとまりを探せません。".to_string()),
         });
     }
     let by_id = works
@@ -471,7 +471,7 @@ fn sweep_themes(
                 tag: tag.clone(),
                 work_count: ids.len() as i64,
                 reason: format!(
-                    "「{tag}」は{}作に付いています。読む単位にしては大きいので、束ではなく絞り込みとして持つほうが扱いやすい",
+                    "「{tag}」は{}作に付いています。読む単位にしては大きいので、コレクションではなく絞り込みとして持つほうが扱いやすい",
                     ids.len()
                 ),
             })
@@ -494,14 +494,14 @@ fn sweep_themes(
             log::warn!("Theme sweep skipped, semantic index unavailable: {error}");
             return Ok(ThemeSweep::skipped(
                 oversized,
-                "意味索引が読めないので、題材の束は探せませんでした。続き物だけを出しています。",
+                "意味索引が読めないので、題材のコレクションは探せませんでした。続き物だけを出しています。",
             ));
         }
     };
     if centroids.len() < THEME_TAG_MIN {
         return Ok(ThemeSweep::skipped(
                 oversized,
-                "本文ベクトルがまだ足りないので、題材の束は探せませんでした。続き物だけを出しています。",
+                "本文ベクトルがまだ足りないので、題材のコレクションは探せませんでした。続き物だけを出しています。",
             ));
     }
     // 本文ベクトルの無い作品は、近さを測れないので束の材料から外す。

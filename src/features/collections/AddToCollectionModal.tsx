@@ -215,7 +215,7 @@ export function AddToCollectionModal({
         )}
 
         <ActionRow>
-          {onSuggest && <Button variant="subtle" leftSection={<Icons.collectionSuggest size={IconSize.menu} />} disabled={mutation.isPending} onClick={onSuggest}>関連作品からひな型を作る</Button>}
+          {onSuggest && <Button variant="subtle" leftSection={<Icons.collectionSuggest size={IconSize.menu} />} disabled={mutation.isPending} onClick={onSuggest}>関連作品から候補を作る</Button>}
           <Button variant="default" onClick={onClose}>キャンセル</Button>
           <Button
             disabled={Boolean(blocked) || !runtime}

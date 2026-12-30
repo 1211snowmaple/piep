@@ -294,7 +294,7 @@ describe("library sidebar", () => {
 
   it("fills the header star only when no page AI action is available", async () => {
     renderApp("#/library");
-    const launcher = await screen.findByRole("button", { name: "この画面で使えるAIの手伝い" });
+    const launcher = await screen.findByRole("button", { name: "この画面で使えるAI機能" });
     expect(launcher).not.toHaveAttribute("data-assist-ready");
     expect(launcher.querySelector("svg")).toHaveAttribute("fill", "currentColor");
   });

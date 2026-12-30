@@ -102,7 +102,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
 
   if (shelf) return <ReadingShelf finished={shelf === "finished"} savedRevision={savedRevision} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} />;
   if (statusLoading) return <WorkListSkeleton />;
-  if (!reachable) return <section className="empty-card pc-connection-empty"><h2>{status?.paired ? "サーバーの本棚を開けません" : "サーバーの本棚をつなぐ"}</h2><p>{status?.issue ? pcConnectionIssue(status) : "設定でサーバーとの接続を登録すると、作品がここに並びます。"}</p><button className="primary-button" onClick={onGoToSettings}>{status?.issue === "protocol_mismatch" ? "設定で更新を確かめる" : "設定で接続を確認"}</button></section>;
+  if (!reachable) return <section className="empty-card pc-connection-empty"><h2>{status?.paired ? "サーバーのライブラリを開けません" : "サーバーのライブラリをつなぐ"}</h2><p>{status?.issue ? pcConnectionIssue(status) : "設定でサーバーとの接続を登録すると、作品がここに並びます。"}</p><button className="primary-button" onClick={onGoToSettings}>{status?.issue === "protocol_mismatch" ? "設定で更新を確かめる" : "設定で接続を確認"}</button></section>;
 
 
 

@@ -116,7 +116,7 @@ pub(super) mod tests {
             assert!(stage.join(marker).is_file(), "公開前に {marker} が必要です");
             assert!(
                 Library::open(stage).is_err(),
-                "作業中の棚を開けてはいけません"
+                "作業中のライブラリを開けてはいけません"
             );
             assert!(!Library::is_part(stage));
             assert!(Library::open_part(stage).is_err());

@@ -62,7 +62,7 @@ struct SnapshotDirectory {
 impl Drop for SnapshotDirectory {
     fn drop(&mut self) {
         if let Err(error) = fs::remove_dir_all(&self.path) {
-            log::warn!("棚の送信に使った写しを消せません: {error}");
+            log::warn!("ライブラリの送信に使った写しを消せません: {error}");
         }
         self.removed.notify_one();
     }
@@ -176,7 +176,7 @@ fn receivable(status: &ShipmentStatus) -> Result<(), String> {
     {
         Ok(())
     } else {
-        Err("サーバーがこの棚の送信に対応していません。サーバーを更新してから送ってください".into())
+        Err("サーバーがこのライブラリの送信に対応していません。サーバーを更新してから送ってください".into())
     }
 }
 
@@ -232,7 +232,7 @@ async fn ship_shelf(
         let written = writing.path.join("library.db");
         let objects = shelf
             .ship_snapshot(&written)
-            .map_err(|error| format!("棚の写しを作れません: {error}"))?;
+            .map_err(|error| format!("ライブラリの写しを作れません: {error}"))?;
         let shipped_sequence = rusqlite::Connection::open_with_flags(
             &written,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -242,16 +242,16 @@ async fn ship_shelf(
                 row.get::<_, i64>(0)
             })
         })
-        .map_err(|error| format!("棚の写しを読めません: {error}"))?;
+        .map_err(|error| format!("ライブラリの写しを読めません: {error}"))?;
         // 分け方と識別子だけを求める。圧縮するのは、サーバーに求められた部分だけ。
         let database = fs::File::open(&written)
             .map_err(piep_storage::Error::from)
             .and_then(ObjectStore::plan)
-            .map_err(|error| format!("棚の写しを分けられません: {error}"))?;
+            .map_err(|error| format!("ライブラリの写しを分けられません: {error}"))?;
         Ok::<_, String>((objects, database, shipped_sequence))
     })
     .await
-    .map_err(|_| "棚の写しを作れません".to_string())??;
+    .map_err(|_| "ライブラリの写しを作れません".to_string())??;
     // 台帳の部分の、写しの中での位置。
     let mut offsets = HashMap::new();
     let mut at = 0u64;
@@ -505,13 +505,13 @@ fn publication_result(
         PublicationState::Receiving => Err(PUBLICATION_UNCONFIRMED.into()),
         PublicationState::Rejected { reason } => Err(match reason {
             Rejection::AssemblyFailed => {
-                "サーバーで棚を組めませんでした。サーバーの記録を確認してください"
+                "サーバーでライブラリを組めませんでした。サーバーの記録を確認してください"
             }
             Rejection::Interrupted => {
-                "サーバーで棚の組み立てが中断されました。もう一度送ってください"
+                "サーバーでライブラリの組み立てが中断されました。もう一度送ってください"
             }
             Rejection::Superseded => {
-                "サーバーで配信する棚が変わりました。サーバーの状態を確認してください"
+                "サーバーで配信するライブラリが変わりました。サーバーの状態を確認してください"
             }
         }
         .into()),

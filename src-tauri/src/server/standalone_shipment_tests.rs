@@ -637,7 +637,7 @@ fn an_interrupted_swap_keeps_phone_changes_after_restart() {
         .unwrap();
         // 前の棚をまだ開いているときは引き継げない。配信設定と予約を保って再試行する。
         let error = apply_pending_with(&paths, |_| {}).unwrap_err();
-        assert!(error.starts_with("前の棚を開けません"), "{error}");
+        assert!(error.starts_with("前のライブラリを開けません"), "{error}");
         assert_eq!(
             shipments.result(&shipment_id).unwrap().state,
             PublicationState::Pending { restarting: false }
@@ -965,12 +965,12 @@ async fn a_superseded_reservation_is_rejected_for_its_own_shipment() {
     let audit = audit.as_array().unwrap();
     assert_eq!(audit.len(), 1, "{audit:?}");
     assert_eq!(audit[0]["kind"], "library");
-    assert_eq!(audit[0]["action"], "棚の公開を拒否");
+    assert_eq!(audit[0]["action"], "ライブラリの公開を拒否");
     assert_eq!(audit[0]["actor"], "サーバー");
     assert_eq!(audit[0]["ok"], false);
     assert_eq!(
         audit[0]["detail"],
-        format!("送信 ID {id}・引き継ぎ元の棚が変わりました")
+        format!("送信 ID {id}・引き継ぎ元のライブラリが変わりました")
     );
     stop(serving).await;
 }
@@ -990,12 +990,12 @@ fn a_broken_publication_reservation_is_audited() {
         .list_audit(Some("library"), Some(false), None, 10)
         .unwrap();
     assert_eq!(audit.len(), 1);
-    assert_eq!(audit[0].action, "棚の公開に失敗");
+    assert_eq!(audit[0].action, "ライブラリの公開に失敗");
     assert_eq!(audit[0].actor, "サーバー");
     assert!(!audit[0].ok);
     assert_eq!(
         audit[0].detail.as_deref(),
-        Some("棚の切り替え処理を完了できませんでした。次の起動で再試行します")
+        Some("ライブラリの切り替え処理を完了できませんでした。次の起動で再試行します")
     );
 }
 
@@ -1494,15 +1494,15 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
         .unwrap();
     let audit = audit.as_array().unwrap();
     let expected = [
-        ("棚の受け取りを開始", "デスクトップ版"),
-        ("棚を読む許可の変更", "デスクトップ版"),
-        ("棚を公開", "サーバー"),
-        ("棚の受け取りを確定", "デスクトップ版"),
-        ("棚の受け取りを開始", "デスクトップ版"),
-        ("棚を読む許可の変更", "デスクトップ版"),
-        ("棚を公開", "サーバー"),
-        ("棚の受け取りを確定", "デスクトップ版"),
-        ("棚の受け取りを開始", "デスクトップ版"),
+        ("ライブラリの受け取りを開始", "デスクトップ版"),
+        ("ライブラリを読む許可の変更", "デスクトップ版"),
+        ("ライブラリを公開", "サーバー"),
+        ("ライブラリの受け取りを確定", "デスクトップ版"),
+        ("ライブラリの受け取りを開始", "デスクトップ版"),
+        ("ライブラリを読む許可の変更", "デスクトップ版"),
+        ("ライブラリを公開", "サーバー"),
+        ("ライブラリの受け取りを確定", "デスクトップ版"),
+        ("ライブラリの受け取りを開始", "デスクトップ版"),
     ];
     assert_eq!(audit.len(), expected.len(), "{audit:?}");
     for (row, (action, actor)) in audit.iter().zip(expected) {

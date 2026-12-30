@@ -153,7 +153,7 @@ pub(crate) fn seed_suggestion_plan(
         let conn = src.corpus()?;
         let seeds = load_suggestion_works(&conn, Some(&seed_ids))?;
         if seeds.len() != seed_ids.len() {
-            return Err("もとにする作品の一部が棚にありません".to_string());
+            return Err("もとにする作品の一部がライブラリにありません".to_string());
         }
         // 採点の前にこの問い合わせの件数を絞らない。作品の多い作者では、行の順が
         // 任意なせいで題やシリーズの強い一致が隠れることがある。

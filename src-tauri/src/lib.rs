@@ -294,10 +294,10 @@ pub fn run() -> tauri::Result<()> {
                     let result = prepare_library(&handle, &app_data, library_process_lock);
                     match &result {
                         Ok(()) => log::info!(
-                            "棚の準備が終わりました: {} ms",
+                            "ライブラリの準備が終わりました: {} ms",
                             started.elapsed().as_millis()
                         ),
-                        Err(error) => log::error!("棚を開けません: {error}"),
+                        Err(error) => log::error!("ライブラリを開けません: {error}"),
                     }
                     handle
                         .state::<commands::startup::StartupGate>()

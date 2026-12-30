@@ -23,15 +23,15 @@ pub(super) fn generation_path(paths: &ServerPaths, generation: Id) -> Result<Pat
 
 pub(super) fn stage(paths: &ServerPaths, source: &Path) -> Result<Id, String> {
     load_config(paths)?;
-    let source =
-        Library::open_backup(source).map_err(|error| format!("写す棚を開けません: {error}"))?;
+    let source = Library::open_backup(source)
+        .map_err(|error| format!("写すライブラリを開けません: {error}"))?;
     let parent = generations(paths);
     let server_root = paths
         .root
         .canonicalize()
         .map_err(|error| error.to_string())?;
     if server_root.starts_with(source.source_root()) {
-        return Err("写す棚の内側へ配信用の棚を作れません".into());
+        return Err("写すライブラリの内側へ配信用のライブラリを作れません".into());
     }
     match fs::create_dir(&parent) {
         Ok(()) => sync_directory(&paths.root).map_err(|error| error.to_string())?,
@@ -43,7 +43,7 @@ pub(super) fn stage(paths: &ServerPaths, source: &Path) -> Result<Id, String> {
     source
         .backup(&destination)
         .and_then(|()| Library::open_matching(&destination, source.id)?.mark_received())
-        .map_err(|error| format!("配信用の棚を用意できません: {error}"))?;
+        .map_err(|error| format!("配信用のライブラリを用意できません: {error}"))?;
     Ok(generation)
 }
 
@@ -57,7 +57,7 @@ fn activate_verified(paths: &ServerPaths, generation: Id) -> Result<(), String> 
     activate_locked(paths, generation, |_, library| {
         library
             .verify()
-            .map_err(|error| format!("選んだ棚を検証できません: {error}"))?;
+            .map_err(|error| format!("選んだライブラリを検証できません: {error}"))?;
         Ok(())
     })
 }
@@ -83,7 +83,7 @@ pub(super) fn restore(
         Some(shelf) if !skip_backup => Some(backup::before_restore(paths, shelf).map_err(
             |error| {
                 format!(
-                    "今の棚を控えられないため、何も変えていません: {error}。今の棚が壊れているなら --skip-backup を付けてください"
+                    "今のライブラリを控えられないため、何も変えていません: {error}。今のライブラリが壊れているなら --skip-backup を付けてください"
                 )
             },
         )?),
@@ -132,7 +132,7 @@ pub(super) fn activate_locked(
         .as_ref()
         .map(|settings| settings.library_id.get());
     let library = Library::open_for_serving(&root, expected)
-        .map_err(|error| format!("選んだ棚を開けません: {error}"))?;
+        .map_err(|error| format!("選んだライブラリを開けません: {error}"))?;
     prepare(config.shelf.as_ref(), &library)?;
     if config
         .shelf
@@ -150,7 +150,7 @@ pub(super) fn activate_locked(
             .entry("shelf")
             .or_insert(Item::Table(Table::new()))
             .as_table_like_mut()
-            .ok_or("棚の配信設定が不正です")?;
+            .ok_or("ライブラリの配信設定が不正です")?;
         settings.insert("library_id", value(library.id.to_string()));
         settings.insert("generation", value(generation.get().to_string()));
         // 以前の写しに戻す場合も、端末の同期の続きは新しい世代に切り替える。
@@ -160,7 +160,7 @@ pub(super) fn activate_locked(
         next.validate()?;
         if fs::read(path).map_err(|error| error.to_string())? != text.as_bytes() {
             return Err(
-                "確認中に設定が変更されました。配信する棚の指定をやり直してください".into(),
+                "確認中に設定が変更されました。配信するライブラリの指定をやり直してください".into(),
             );
         }
         write_atomic(path, written.as_bytes())

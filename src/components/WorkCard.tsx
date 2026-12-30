@@ -466,7 +466,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
         <Menu.Dropdown>
           <Menu.Item leftSection={<Icons.workDetail size={IconSize.menu} />} onClick={() => navigate(`/works/${work.id}`)}>詳細</Menu.Item>
           <Menu.Divider />
-          <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>棚から外す</Menu.Item>
+          <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>ライブラリから外す</Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </Group>

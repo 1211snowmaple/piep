@@ -59,7 +59,7 @@ it("ignores a reply for a phrase edited while the request is pending", async () 
   await act(async () => { resolve({ includeTags: ["古いタグ"], excludeTags: [], query: "", reading: "古い応答" }); });
   await waitFor(() => expect(screen.getByRole("button", { name: "AIで条件に言い換える" })).not.toHaveAttribute("data-loading"));
   expect(screen.queryByText("古い応答")).toBeNull();
-  expect(screen.getByRole("button", { name: "この条件で棚を絞る" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "この条件でライブラリを絞る" })).toBeDisabled();
 });
 
 it("ignores a reply after closing and reopening the modal", async () => {
@@ -78,7 +78,7 @@ it("ignores a reply after closing and reopening the modal", async () => {
   result.rerender(view(true));
   await act(async () => { resolve({ includeTags: ["海"], excludeTags: [], query: "", reading: "前の応答" }); });
   await waitFor(() => expect(screen.queryByText("前の応答")).toBeNull());
-  expect(screen.getByRole("button", { name: "この条件で棚を絞る" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "この条件でライブラリを絞る" })).toBeDisabled();
 });
 
 it("shows what the model looked up on the shelf in plain words", async () => {
@@ -97,7 +97,7 @@ it("shows what the model looked up on the shelf in plain words", async () => {
   );
   fireEvent.change(screen.getByRole("textbox", { name: "どんなものが読みたいか" }), { target: { value: "催眠で壊れる話" } });
   fireEvent.click(screen.getByRole("button", { name: "AIで条件に言い換える" }));
-  expect(await screen.findByText("棚で調べたこと: 「催眠」を含むタグ · 催眠術／洗脳（NTRを除く）の件数")).toBeInTheDocument();
+  expect(await screen.findByText("ライブラリで調べたこと: 「催眠」を含むタグ · 催眠術／洗脳（NTRを除く）の件数")).toBeInTheDocument();
 });
 
 it("names a failed or truncated lookup without guessing its arguments", () => {

@@ -81,7 +81,7 @@ const card: ShelfCard = {
 
 const summary: ShelfCollectionSummary = {
   id: "0195f1c2-0000-7000-8000-0000000000d1",
-  name: "雨の束",
+  name: "雨のコレクション",
   description: "説明の文",
   ordered: true,
   cover: null,
@@ -148,7 +148,7 @@ describe("CollectionPage library collections", () => {
 
   it("opens a collection by its old id and shows its works", async () => {
     renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
-    expect(await screen.findByRole("heading", { name: "雨の束" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "雨のコレクション" })).toBeInTheDocument();
     expect(api.shelfCollection).toHaveBeenCalledWith("0195f1c2-0000-7000-8000-0000000000d1");
     // 棚にある回は一覧と同じカード（棚の作品の画面へ）、無い回は未保存の札。
     expect(screen.getByText("前の話")).toBeInTheDocument();
@@ -165,8 +165,8 @@ describe("CollectionPage library collections", () => {
 
   it("lists the collections from the shelf", async () => {
     renderWith(<Panel />, "#/library?tab=collections");
-    expect(await screen.findByText("雨の束")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /雨の束/ })).toHaveAttribute("href", "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
+    expect(await screen.findByText("雨のコレクション")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /雨のコレクション/ })).toHaveAttribute("href", "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
     await waitFor(() => expect(api.shelfCollections).toHaveBeenCalled());
   });
 
@@ -189,7 +189,7 @@ describe("CollectionPage library collections", () => {
 
     it("edits the collection on the shelf", async () => {
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
-      expect(await screen.findByRole("heading", { name: "雨の束" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "雨のコレクション" })).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "表紙を変える" })).not.toHaveAttribute("data-disabled"));
       expect(screen.getByRole("button", { name: "一冊のEPUB" })).not.toHaveAttribute("data-disabled");
       expect(screen.getByRole("button", { name: "合う作品を探す" })).not.toHaveAttribute("data-disabled");
@@ -225,7 +225,7 @@ describe("CollectionPage library collections", () => {
 
     it("adds the works found for the collection by their keys", async () => {
       suggest.suggestCollectionAdditions.mockResolvedValue({
-        collectionId: "0195f1c2-0000-7000-8000-0000000000d1", collectionName: "雨の束", semanticUsed: false, eligibleCount: 1, note: null,
+        collectionId: "0195f1c2-0000-7000-8000-0000000000d1", collectionName: "雨のコレクション", semanticUsed: false, eligibleCount: 1, note: null,
         candidates: [{
           source: "pixiv", sourceId: "9", work: "0195f1c2-0000-7000-8000-000000000009",
           title: "次の話", authorName: "作者一", coverPath: COVER, textLength: 900, publishedAt: "2026-01-05T00:00:00Z",
@@ -233,7 +233,7 @@ describe("CollectionPage library collections", () => {
         }],
       });
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
-      expect(await screen.findByRole("heading", { name: "雨の束" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "雨のコレクション" })).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "合う作品を探す" }));
       await waitFor(() => expect(suggest.suggestCollectionAdditions).toHaveBeenCalledWith("0195f1c2-0000-7000-8000-0000000000d1"));
       fireEvent.click(await screen.findByRole("button", { name: "1作品を追加" }));
@@ -252,14 +252,14 @@ describe("CollectionPage library collections", () => {
 
     it("makes a new collection on the shelf", async () => {
       renderWith(<Panel />, "#/library?tab=collections");
-      expect(await screen.findByText("雨の束")).toBeInTheDocument();
+      expect(await screen.findByText("雨のコレクション")).toBeInTheDocument();
       await waitFor(() => expect(screen.getByRole("button", { name: "新しいコレクションを作成" })).not.toHaveAttribute("aria-disabled"));
       expect(screen.getByRole("button", { name: "まとまりを探す" })).not.toHaveAttribute("data-disabled");
       fireEvent.click(screen.getByRole("button", { name: "新しいコレクションを作成" }));
-      fireEvent.change(await screen.findByRole("textbox", { name: "名前" }), { target: { value: "新しい束" } });
+      fireEvent.change(await screen.findByRole("textbox", { name: "名前" }), { target: { value: "新しいコレクション" } });
       fireEvent.click(screen.getByRole("button", { name: "保存" }));
       await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(expect.any(String), {
-        kind: "create", title: "新しい束", description: null, ordered: true, works: [],
+        kind: "create", title: "新しいコレクション", description: null, ordered: true, works: [],
       }));
     });
   });

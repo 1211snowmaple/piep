@@ -322,7 +322,7 @@ impl ClientError {
     fn not_ready() -> Self {
         Self {
             code: "not_ready",
-            message: "サーバーは本棚の準備中です。しばらくしてからもう一度試してください",
+            message: "サーバーはライブラリの準備中です。しばらくしてからもう一度試してください",
         }
     }
     fn remote() -> Self {

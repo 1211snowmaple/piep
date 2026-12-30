@@ -21,7 +21,7 @@ export interface AssistLauncherItem {
  */
 export function AssistLauncher({
   items,
-  label = "この画面で使える手伝い",
+  label = "この画面で使えるAI機能",
   size = 36,
   placement = "local",
 }: {

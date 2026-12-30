@@ -650,7 +650,7 @@ function App() {
       : reading ? (
       <div className={`reader-screen reader-theme--${readerTheme} reader-bars--pinned`}>
         <header className="reader-toolbar">
-          <button className="reader-icon-button" onClick={closeReader} aria-label="本棚に戻る"><Icons.navigateUp aria-hidden="true" /></button>
+          <button className="reader-icon-button" onClick={closeReader} aria-label="ライブラリに戻る"><Icons.navigateUp aria-hidden="true" /></button>
           <span className="reader-toolbar-title">表示サンプル</span>
           <button className="reader-icon-button" onClick={() => changeReaderType({ fontSize: fontSize >= typeLimits.fontSize.max ? typeLimits.fontSize.min : fontSize + 2 })} aria-label="文字を大きくする"><Icons.add aria-hidden="true" /></button>
         </header>

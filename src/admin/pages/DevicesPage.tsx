@@ -58,7 +58,7 @@ function DeviceTable({ devices, onReplace, onRevoke }: { devices: Device[]; onRe
                 <td data-label="名前"><span className="adm-strong adm-clamp">{device.name || "名前なし"}</span></td>
                 <td data-label="種類" className="adm-nowrap">
                   {admin ? "管理者（デスクトップ版）" : "携帯"}
-                  {!admin && <div className="adm-cell-sub">本棚：{shelf}</div>}
+                  {!admin && <div className="adm-cell-sub">ライブラリ：{shelf}</div>}
                   {!admin && device.requestsSaves !== undefined && <div className="adm-cell-sub">保存の依頼：{device.requestsSaves ? "許可あり" : "許可なし"}</div>}
                 </td>
                 <td data-label="登録" className="adm-num">{dayTime(new Date(device.createdAt))}</td>
@@ -129,7 +129,7 @@ export function DevicesPage() {
   };
   return (
     <div className="adm-section">
-      <PageHead title="端末" lead="このサーバーを読む携帯と、本棚を送る管理者の PC です。">
+      <PageHead title="端末" lead="このサーバーを読む携帯と、ライブラリを送る管理者の PC です。">
         <Button leftSection={<Icons.add size={IconSize.action} />} loading={adding} onClick={() => void addReader()}>携帯を追加</Button>
       </PageHead>
       {problem && <Alert color="red" variant="light" withCloseButton onClose={() => setProblem(null)}>{problem}</Alert>}

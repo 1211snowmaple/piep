@@ -46,7 +46,7 @@ export function SearchAssistModal({
 
   const run = useMutation({
     mutationFn: (request: { phrase: string; revision: number }) => {
-      if (!engine) return Promise.reject(new Error("モデルの手伝いが設定されていません"));
+      if (!engine) return Promise.reject(new Error("AI機能の接続先が設定されていません"));
       return interpretSearch(engine, request.phrase);
     },
     onSuccess: (result, request) => {
@@ -68,7 +68,7 @@ export function SearchAssistModal({
   };
 
   return (
-    <Modal opened={opened} onClose={close} title="言葉で探す" size="lg">
+    <Modal opened={opened} onClose={close} title="文章で探す" size="lg">
       <Stack>
         <Textarea
           label="どんなものが読みたいか"
@@ -96,7 +96,7 @@ export function SearchAssistModal({
             AIで条件に言い換える
           </Button>
         </Group>
-        {!engine && <Text size="xs" c="dimmed">AIでの言い換えは、設定の「AIの手伝い」でモデルを設定すると使えます。</Text>}
+        {!engine && <Text size="xs" c="dimmed">AIでの言い換えは、設定の「AI機能」でモデルを設定すると使えます。</Text>}
 
         {intent && (
           <Stack gap={8}>
@@ -120,10 +120,10 @@ export function SearchAssistModal({
               </Group>
             )}
             {intent.consulted && intent.consulted.length > 0 && (
-              <Text size="xs" c="dimmed">棚で調べたこと: {intent.consulted.map(describeLookup).join(" · ")}</Text>
+              <Text size="xs" c="dimmed">ライブラリで調べたこと: {intent.consulted.map(describeLookup).join(" · ")}</Text>
             )}
             {empty && (
-              <Text size="sm" c="dimmed">棚の言葉には言い換えられませんでした。別の言い方で試してみてください。</Text>
+              <Text size="sm" c="dimmed">ライブラリの言葉には言い換えられませんでした。別の言い方で試してみてください。</Text>
             )}
           </Stack>
         )}
@@ -134,7 +134,7 @@ export function SearchAssistModal({
             disabled={!intent || Boolean(empty)}
             onClick={() => { if (intent && onApply(intent) !== false) close(); }}
           >
-            この条件で棚を絞る
+            この条件でライブラリを絞る
           </Button>
         </ActionRow>
       </Stack>

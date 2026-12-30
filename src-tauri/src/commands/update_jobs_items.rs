@@ -311,7 +311,7 @@ pub(super) async fn process_work(
         .ok_or("作品 ID がありません")?;
     let Some(card) = saved_card(library, source, key)? else {
         return Ok(ItemOutcome::LocalSkipped(format!(
-            "棚にないためスキップ: {}",
+            "ライブラリにないためスキップ: {}",
             item.title
         )));
     };
@@ -455,7 +455,7 @@ pub(super) async fn process_work(
     // 一覧を作ったあとに保存や削除が進んでいても、処理時の現在版で判断する。
     let Some(card) = saved_card(library, source, key)? else {
         return Ok(ItemOutcome::LocalSkipped(format!(
-            "棚にないためスキップ: {}",
+            "ライブラリにないためスキップ: {}",
             item.title
         )));
     };

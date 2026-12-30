@@ -46,7 +46,7 @@ export const ADVANCED_DESCRIPTIONS: Record<string, string> = {
   keepUpdateJobs: "終わった確認を、新しい方からこの件数だけ残します。",
   keepUpdateJobDays: "これより古い確認は、次に起動したときに消します。",
   operationJobsKept: "保存や書き出しなどの記録を、新しい方からこの件数だけ残します。",
-  autoSendQuietMinutes: "保存の途中で何度も送らないよう、棚の変更が止んでからこれだけ待って送ります。",
+  autoSendQuietMinutes: "保存の途中で何度も送らないよう、ライブラリの変更が止んでからこれだけ待って送ります。",
   autoSendRetryMinutes: "送れなかったときは、これだけ待ってから試し直します。",
   assistTimeoutSecs: "手元で動かしている遅いモデルでは、長くすると最後まで答えを待てます。全文を送る問い合わせは、短くしても 300 秒は待ちます。",
   readingCharsPerMinute: "読み終わるまでの目安の時間を、この速さで計算します。",

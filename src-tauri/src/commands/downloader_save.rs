@@ -623,7 +623,7 @@ pub(super) async fn save_to_shelf_as(
         };
         match filled {
             Ok(filled) => data = filled,
-            Err(error) => log::warn!("棚の原寸の表紙を確かめられません: {error}"),
+            Err(error) => log::warn!("ライブラリの原寸の表紙を確かめられません: {error}"),
         }
         match originals::cdn_client() {
             Ok(client) if source == "pixiv" => {

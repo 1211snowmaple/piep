@@ -54,7 +54,7 @@ describe("本文のリンクに、手元にあることを示す印", () => {
   });
 
   it("投稿者が書いた題は、手元の題で上書きしない", async () => {
-    shelfApi.shelfFindWork.mockResolvedValue({ id: "w-7", title: "棚での題" });
+    shelfApi.shelfFindWork.mockResolvedValue({ id: "w-7", title: "ライブラリでの題" });
     const html = `<a href="https://sio.fanbox.cc/posts/8422" class="novel-link-card"><span class="link-card-info"><span class="link-card-title">前編はこちら</span></span></a>`;
     const view = render(<Body html={html} />);
 

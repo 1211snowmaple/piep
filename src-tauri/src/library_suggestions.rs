@@ -66,7 +66,7 @@ fn shelf_members(
             let work = member
                 .corpus_key
                 .and_then(|id| corpus.work(id))
-                .ok_or_else(|| "候補の作品が棚にありません".to_string())?;
+                .ok_or_else(|| "候補の作品がライブラリにありません".to_string())?;
             member.work = Some(work.to_string());
             Ok((work, member))
         })
@@ -250,7 +250,10 @@ impl Library {
         }
         drop(corpus);
 
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         // 前回の走査の未判断の候補。モデルが付けた名前の案は、同じ候補なら引き継ぐ。
         let previous = {
@@ -354,7 +357,7 @@ impl Library {
             .map(|work| {
                 corpus
                     .id_of(*work)
-                    .ok_or_else(|| "基準の作品が棚にありません".to_string())
+                    .ok_or_else(|| "基準の作品がライブラリにありません".to_string())
             })
             .collect::<Result<Vec<_>>>()?;
         let plan = seed_suggestion_plan(&corpus, &ids, limit)?;
@@ -367,7 +370,10 @@ impl Library {
         drop(corpus);
         let id = LibraryId::now_v7();
         let now = chrono::Utc::now().timestamp_millis();
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         insert_suggestion(
             &tx,
@@ -579,7 +585,10 @@ impl Library {
         let id = parse_id(id, "提案")?;
         let id = id.as_bytes().as_slice();
         let draft = draft.map(serde_json::to_string).transpose().map_err(err)?;
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         let pending = tx
             .query_row(
@@ -610,7 +619,10 @@ impl Library {
 
     /// 走査で作った未判断の候補を一度に消す。組の採否は残さない。保留と直しかけの候補は残す。
     pub fn dismiss_swept_collection_suggestions(&self) -> Result<usize> {
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         let ids = {
             let mut stmt = tx
@@ -711,7 +723,10 @@ impl Library {
             }
         }
         let now = chrono::Utc::now().timestamp_millis();
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         for (a, b) in pairs {
             save_pair(&tx, a, b, "reject", &suggestion.rule_version, now)?;
@@ -734,7 +749,10 @@ impl Library {
         let id = parse_id(id, "提案")?;
         let id = id.as_bytes().as_slice();
         let now = chrono::Utc::now().timestamp_millis();
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         let decided: Option<i64> = tx
             .query_row(
@@ -893,7 +911,10 @@ impl Library {
         rule_version: &str,
     ) -> Result<()> {
         let now = chrono::Utc::now().timestamp_millis();
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         for (index, left) in works.iter().enumerate() {
             for right in &works[index + 1..] {
@@ -934,7 +955,10 @@ impl Library {
             created_at: Some(provenance.created_at.clone()),
         });
         let encoded = serde_json::to_string(&view.name_options).map_err(err)?;
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         tx.execute(
             "UPDATE collection_suggestions SET name_options_json=?2,generation=generation+1 WHERE id=?1",
@@ -1009,7 +1033,7 @@ impl Library {
         for candidate in &mut result.candidates {
             let work = corpus
                 .work(candidate.corpus_key)
-                .ok_or_else(|| "候補の作品が棚にありません".to_string())?;
+                .ok_or_else(|| "候補の作品がライブラリにありません".to_string())?;
             candidate.work = Some(work.to_string());
         }
         Ok(result)
@@ -1050,7 +1074,10 @@ impl Library {
         let found =
             crate::analysis::extract_work_link_evidence(&text, &doc.provider, &doc.external_key);
         let now = chrono::Utc::now().timestamp_millis();
-        let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
+        let mut conn = self
+            .conn
+            .lock()
+            .map_err(|_| "ライブラリが使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         let stale = {
             let mut stmt = tx

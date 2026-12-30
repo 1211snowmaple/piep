@@ -20,7 +20,7 @@ it("opens the provider of a work that is not on the shelf", () => {
 it("opens the saved work by its shelf ID", () => {
   const id="019ad000-0000-7000-8000-000000000001";
   window.location.hash="#/updates";
-  render(<MantineProvider><AppRouter><UpdateWorkLinks source="pixiv" sourceId="123" workId={id} title="棚の作品" /></AppRouter></MantineProvider>);
-  fireEvent.click(screen.getByRole("button",{name:"棚の作品の保存した詳細を開く"}));
+  render(<MantineProvider><AppRouter><UpdateWorkLinks source="pixiv" sourceId="123" workId={id} title="ライブラリの作品" /></AppRouter></MantineProvider>);
+  fireEvent.click(screen.getByRole("button",{name:"ライブラリの作品の保存した詳細を開く"}));
   expect(window.location.hash).toContain(`/works/${id}`);
 });

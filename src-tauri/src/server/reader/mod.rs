@@ -153,11 +153,11 @@ impl Context {
                 }
                 match ctx.library.sync_search_index(&mut |_, _| {}) {
                     Ok(_) => ctx.search_ready.store(true, Ordering::Release),
-                    Err(error) => log::error!("棚の検索の索引を作れません: {error}"),
+                    Err(error) => log::error!("ライブラリの検索の索引を作れません: {error}"),
                 }
             });
         if let Err(error) = spawned {
-            log::error!("棚の検索の索引を作るスレッドを作れません: {error}");
+            log::error!("ライブラリの検索の索引を作るスレッドを作れません: {error}");
         }
     }
 

@@ -29,7 +29,7 @@ it("makes a backup as a new folder inside the chosen one", async () => {
   dialog.open.mockResolvedValue("C:\\backups");
   api.backup.mockImplementation(async (path: string) => path);
   renderCard();
-  fireEvent.click(await screen.findByRole("button", { name: "棚のバックアップを作る" }));
+  fireEvent.click(await screen.findByRole("button", { name: "ライブラリのバックアップを作る" }));
   await waitFor(() => expect(api.backup).toHaveBeenCalledOnce());
   expect(api.backup.mock.calls[0][0]).toMatch(/^C:\\backups\\piep-library-backup-\d{4}-\d{2}-\d{2}-/);
 });
@@ -41,7 +41,7 @@ it("inspects a backup, says what it holds, and schedules the swap only on confir
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "バックアップから復元" }));
   expect(await screen.findByText("作品 1,200件")).toBeInTheDocument();
-  expect(screen.getByText(/今の棚とは別の棚の写しです/)).toBeInTheDocument();
+  expect(screen.getByText(/今のライブラリとは別のライブラリの写しです/)).toBeInTheDocument();
   expect(api.schedule).not.toHaveBeenCalled();
   api.state.mockResolvedValue({ pending: { backup: "D:/old-shelf", requestedAt: 1 }, last: null });
   fireEvent.click(screen.getByRole("button", { name: "次の起動で入れ替える" }));
@@ -68,10 +68,10 @@ it("takes in an author archive instead of swapping the shelf, and tells what it 
   fireEvent.click(await screen.findByRole("button", { name: "バックアップから復元" }));
   expect(await screen.findByText("アーカイブの取り込み")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "次の起動で入れ替える" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "この棚に取り込む" }));
+  fireEvent.click(screen.getByRole("button", { name: "このライブラリに取り込む" }));
   await waitFor(() => expect(api.importArchive).toHaveBeenCalledWith("D:/archives/作者"));
   expect(api.schedule).not.toHaveBeenCalled();
-  await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "アーカイブを取り込みました", message: "2作品を足しました。9作品を棚に戻しました。1作品はすでに棚にあります。" })));
+  await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "アーカイブを取り込みました", message: "2作品を足しました。9作品をライブラリに戻しました。1作品はすでにライブラリにあります。" })));
 });
 
 it("does not take in an archive made from another shelf", async () => {
@@ -79,7 +79,7 @@ it("does not take in an archive made from another shelf", async () => {
   api.inspect.mockResolvedValue({ path: "D:/archives/作者", works: 12, files: 40, bytes: 2048, sameLibrary: false, partial: true });
   renderCard();
   fireEvent.click(await screen.findByRole("button", { name: "バックアップから復元" }));
-  expect(await screen.findByText(/別の棚から作ったアーカイブなので、取り込めません/)).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "この棚に取り込む" })).toBeDisabled();
+  expect(await screen.findByText(/別のライブラリから作ったアーカイブなので、取り込めません/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "このライブラリに取り込む" })).toBeDisabled();
   expect(api.importArchive).not.toHaveBeenCalled();
 });

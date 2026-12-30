@@ -1222,7 +1222,7 @@ impl Library {
         }
         if missing != 0 || orphan != 0 {
             return Err(Error::Integrity(format!(
-                "一覧の行が棚と一致しません（欠け {missing}・余り {orphan}）"
+                "一覧の行がライブラリと一致しません（欠け {missing}・余り {orphan}）"
             )));
         }
         let edited: std::collections::HashMap<Vec<u8>, (Vec<u8>, Vec<u8>)> = conn

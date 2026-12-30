@@ -136,7 +136,7 @@ async fn shelf_reduced_works(
             .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| format!("棚の読み込みが途中で止まりました: {error}"))?
+    .map_err(|error| format!("ライブラリの読み込みが途中で止まりました: {error}"))?
 }
 
 /// 棚の、原寸になっていない画像の数と、走っている取り直しの進み具合。
@@ -269,7 +269,7 @@ where
             Ok::<_, String>((card, raw))
         })
         .await
-        .map_err(|error| format!("棚の読み込みが途中で止まりました: {error}"))??
+        .map_err(|error| format!("ライブラリの読み込みが途中で止まりました: {error}"))??
     };
     *label = WorkLabel {
         title: card.title.clone(),
@@ -293,7 +293,7 @@ where
             Ok::<_, String>((data, filled))
         })
         .await
-        .map_err(|error| format!("棚の読み込みが途中で止まりました: {error}"))??
+        .map_err(|error| format!("ライブラリの読み込みが途中で止まりました: {error}"))??
     };
     let lookups = std::sync::Mutex::new(Lookups::default());
     let count = |result: Result<OriginalLookup, String>| {
@@ -607,7 +607,7 @@ pub async fn shelf_upgrade_images_to_original(
         ),
     );
     log::info!(
-        "棚の画像の取り直し: 原寸{upgraded}件、公開元に無し{unavailable}件、失敗{failed}件、残り{remaining}件"
+        "ライブラリの画像の取り直し: 原寸{upgraded}件、公開元に無し{unavailable}件、失敗{failed}件、残り{remaining}件"
     );
     Ok(OriginalImageResult {
         attempted: completed,

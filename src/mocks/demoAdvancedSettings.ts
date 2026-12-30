@@ -18,7 +18,7 @@ export const PREVIEW_ADVANCED_SPECS: AdvancedSettingSpec[] = [
   { key: "keepUpdateJobs", label: "更新の確認の履歴を残す件数", group: "history", unit: "count", default: 50, min: 10, max: 500 },
   { key: "keepUpdateJobDays", label: "更新の確認の履歴を残す日数", group: "history", unit: "days", default: 30, min: 7, max: 365 },
   { key: "operationJobsKept", label: "処理の記録を残す件数", group: "history", unit: "count", default: 100, min: 20, max: 500 },
-  { key: "autoSendQuietMinutes", label: "棚の変更が落ち着いてから送るまで", group: "server", unit: "minutes", default: 5, min: 1, max: 60 },
+  { key: "autoSendQuietMinutes", label: "ライブラリの変更が落ち着いてから送るまで", group: "server", unit: "minutes", default: 5, min: 1, max: 60 },
   { key: "autoSendRetryMinutes", label: "送れなかったときにやり直すまで", group: "server", unit: "minutes", default: 15, min: 5, max: 120 },
   { key: "assistTimeoutSecs", label: "AI の応答を待つ時間", group: "assist", unit: "seconds", default: 180, min: 60, max: 1_800 },
   { key: "readingCharsPerMinute", label: "読む速さ", group: "reading", unit: "charsPerMinute", default: 550, min: 200, max: 2_000 },

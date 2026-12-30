@@ -282,7 +282,7 @@ impl Library {
     pub fn merge_part(&self, part: &Library) -> Result<PartTransfer> {
         if part.id != self.id {
             return Err(Error::Unsupported(
-                "別の棚から作った写しは取り込めません".into(),
+                "別のライブラリから作った写しは取り込めません".into(),
             ));
         }
         let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
@@ -374,7 +374,7 @@ impl Library {
     fn check_same_shelf(&self, copy: &Library) -> Result<()> {
         if copy.id != self.id {
             return Err(Error::Unsupported(
-                "別の棚で保存したものは取り込めません".into(),
+                "別のライブラリで保存したものは取り込めません".into(),
             ));
         }
         Ok(())
@@ -450,7 +450,7 @@ fn transfer_attached(
         }
         if !exists(&tx, "SELECT 1 FROM src.library_items WHERE work_id=?1", w)? {
             return Err(Error::Integrity(format!(
-                "作品 {work} は写す元の棚にありません"
+                "作品 {work} は写す元のライブラリにありません"
             )));
         }
         let known = exists(&tx, "SELECT 1 FROM main.entities WHERE id=?1", w)?;

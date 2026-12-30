@@ -154,7 +154,7 @@ it("一覧の遅い再読込が、後から選んだジョブを上書きしな�
 
 it("一覧を読み終えるまでは読み込み中、読めなければ理由を残し、読み直すと消える", async () => {
   mocks.getJob.mockReset().mockResolvedValue(initial);
-  mocks.listJobs.mockReset().mockRejectedValue(new Error("棚を読めません"));
+  mocks.listJobs.mockReset().mockRejectedValue(new Error("ライブラリを読めません"));
   vi.spyOn(console, "error").mockImplementation(() => {});
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) =>
@@ -163,7 +163,7 @@ it("一覧を読み終えるまでは読み込み中、読めなければ理由�
   expect(view.result.current.loading).toBe(true);
   await act(async () => { await view.result.current.loadJobs().catch(() => {}); });
   expect(view.result.current.loading).toBe(false);
-  expect(view.result.current.loadError).toEqual(new Error("棚を読めません"));
+  expect(view.result.current.loadError).toEqual(new Error("ライブラリを読めません"));
 
   mocks.listJobs.mockResolvedValue([initial]);
   await act(async () => { await view.result.current.loadJobs(); });

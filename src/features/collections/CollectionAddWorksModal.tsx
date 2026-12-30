@@ -140,14 +140,14 @@ export function CollectionAddWorksModal({
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
           leftSection={<Icons.search size={IconSize.action} />}
-          placeholder="題名・作者・本文から探す（空のままでも棚が出ます）"
+          placeholder="題名・作者・本文から探す（空のままでもライブラリが出ます）"
           autoFocus
         />
         <Chip.Group multiple={false} value={scope} onChange={(value) => setScope(value as Scope)}>
           <Group gap={6} wrap="wrap">
             {authors.length > 0 && (
               <Chip value="authors" size="xs" variant="light">
-                この束の作者{authors.length > 1 ? ` ${authors.length}人` : `「${authors[0]}」`}
+                このコレクションの作者{authors.length > 1 ? ` ${authors.length}人` : `「${authors[0]}」`}
               </Chip>
             )}
             {sharedTags.length > 0 && (

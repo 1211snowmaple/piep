@@ -444,14 +444,14 @@ impl ShelfShipments {
             .lock()
             .map_err(|_| ShipError::Conflict("受け取りの途中です"))?;
         if self.assembling() {
-            return Err(ShipError::Conflict("前に送られた棚を組んでいます"));
+            return Err(ShipError::Conflict("前に送られたライブラリを組んでいます"));
         }
         if read_pending(&self.paths)
             .map_err(ShipError::Internal)?
             .is_some()
         {
             return Err(ShipError::Conflict(
-                "前に送られた棚の公開を待っています。サーバーの状態を確認してください",
+                "前に送られたライブラリの公開を待っています。サーバーの状態を確認してください",
             ));
         }
         let config = load_config(&self.paths).map_err(ShipError::Internal)?;
@@ -460,7 +460,9 @@ impl ShelfShipments {
             .as_ref()
             .is_some_and(|settings| settings.library_id.get() != library_id)
         {
-            return Err(ShipError::Conflict("このサーバーは別の棚を配っています"));
+            return Err(ShipError::Conflict(
+                "このサーバーは別のライブラリを配っています",
+            ));
         }
         if let Some(current) = read_current(&self.paths) {
             let record = read_result(&self.paths, &current.id)?;
@@ -617,10 +619,12 @@ impl ShelfShipments {
             .lock()
             .map_err(|_| ShipError::Conflict("受け取りの途中です"))?;
         if self.assembling() {
-            return Err(ShipError::Conflict("前に送られた棚を組んでいます"));
+            return Err(ShipError::Conflict("前に送られたライブラリを組んでいます"));
         }
         if self.pending() {
-            return Err(ShipError::Conflict("前に送られた棚の公開を待っています"));
+            return Err(ShipError::Conflict(
+                "前に送られたライブラリの公開を待っています",
+            ));
         }
         let current = self.require(id)?;
         if database.length > MAX_DATABASE_BYTES || database.validate_layout().is_err() {
@@ -648,7 +652,7 @@ impl ShelfShipments {
                     if !served
                         .objects
                         .has_object(chunk.id)
-                        .map_err(context("配信中の棚から台帳の部分を探せません"))?
+                        .map_err(context("配信中のライブラリから台帳の部分を探せません"))?
                     {
                         return Err(ShipError::Invalid("台帳の部分が届いていません"));
                     }
@@ -740,7 +744,7 @@ impl ShelfShipments {
                     write_atomic(&paths.root.join(PENDING), &bytes)?;
                     // 予約が残ることを確かめてから受信の置き場を片付ける。
                     if let Err(error) = fs::remove_dir_all(incoming(&paths)) {
-                        log::warn!("公開を予約した棚の受け取りを片付けられません: {error}");
+                        log::warn!("公開を予約したライブラリの受け取りを片付けられません: {error}");
                     }
                     if let Err(error) = prune_parts(&paths, &keep) {
                         log::warn!("前の台帳の部分を片付けられません: {error:?}");
@@ -753,7 +757,9 @@ impl ShelfShipments {
                         works,
                         ..
                     }) => {
-                        log::info!("送られた棚を組みました（{works} 作品）。次の起動で配ります");
+                        log::info!(
+                            "送られたライブラリを組みました（{works} 作品）。次の起動で配ります"
+                        );
                         ShipmentStatus {
                             state: "ready".into(),
                             shipment_id: Some(shipment),
@@ -764,9 +770,9 @@ impl ShelfShipments {
                         }
                     }
                     Err(error) => {
-                        log::error!("送られた棚を組めません: {error}");
+                        log::error!("送られたライブラリを組めません: {error}");
                         if let Err(error) = reject(&paths, &shipment, Rejection::AssemblyFailed) {
-                            log::error!("送られた棚の結果を記録できません: {error:?}");
+                            log::error!("送られたライブラリの結果を記録できません: {error:?}");
                         }
                         if let Some(notifier) = &notifier {
                             notifier.tell(Event::SyncFailed, Rejection::AssemblyFailed.text());
@@ -774,7 +780,7 @@ impl ShelfShipments {
                         ShipmentStatus {
                             state: "failed".into(),
                             shipment_id: Some(shipment),
-                            error: Some("サーバーで棚を組めませんでした".into()),
+                            error: Some("サーバーでライブラリを組めませんでした".into()),
                             ..Default::default()
                         }
                     }
@@ -879,13 +885,13 @@ fn record_outcome(
     let store = super::super::store::ServerStore::open(&paths.store());
     let audit = |action: &str, ok: bool, detail: &str| match &store {
         Ok(store) => store.audit("library", action, "サーバー", None, ok, Some(detail)),
-        Err(error) => log::warn!("棚の公開を記録できません: {error}"),
+        Err(error) => log::warn!("ライブラリの公開を記録できません: {error}"),
     };
     match outcome {
         Ok(None) => None,
         Ok(Some(Publication::Published { shipment_id, works })) => {
             audit(
-                "棚を公開",
+                "ライブラリを公開",
                 true,
                 &format!("送信 ID {shipment_id}・{works} 作品"),
             );
@@ -896,17 +902,19 @@ fn record_outcome(
             reason,
         })) => {
             audit(
-                "棚の公開を拒否",
+                "ライブラリの公開を拒否",
                 false,
                 &format!("送信 ID {shipment_id}・{}", reason.text()),
             );
             Some((Event::SyncFailed, reason.text().into()))
         }
         Err(error) => {
-            log::error!("送られた棚の切り替え処理を完了できません。予約を残します: {error}");
+            log::error!(
+                "送られたライブラリの切り替え処理を完了できません。予約を残します: {error}"
+            );
             // 中身のエラーにはパスが入りうるので、記録には決まった文だけを残す。
-            let detail = "棚の切り替え処理を完了できませんでした。次の起動で再試行します";
-            audit("棚の公開に失敗", false, detail);
+            let detail = "ライブラリの切り替え処理を完了できませんでした。次の起動で再試行します";
+            audit("ライブラリの公開に失敗", false, detail);
             Some((Event::SyncFailed, detail.into()))
         }
     }
@@ -929,9 +937,9 @@ impl Rejection {
     /// 記録に載せる短い理由。
     fn text(self) -> &'static str {
         match self {
-            Rejection::AssemblyFailed => "棚を組めませんでした",
+            Rejection::AssemblyFailed => "ライブラリを組めませんでした",
             Rejection::Interrupted => "受け取りの途中で止まりました",
-            Rejection::Superseded => "引き継ぎ元の棚が変わりました",
+            Rejection::Superseded => "引き継ぎ元のライブラリが変わりました",
         }
     }
 }
@@ -947,14 +955,14 @@ fn read_pending(paths: &ServerPaths) -> Result<Option<Pending>, String> {
     match fs::read(paths.root.join(PENDING)) {
         Ok(bytes) => {
             let pending: Pending = serde_json::from_slice(&bytes)
-                .map_err(|error| format!("棚の切り替えの予約を読めません: {error}"))?;
+                .map_err(|error| format!("ライブラリの切り替えの予約を読めません: {error}"))?;
             if !valid_id(&pending.shipment_id) {
-                return Err("棚の切り替えの予約にある送信 ID が正しくありません".into());
+                return Err("ライブラリの切り替えの予約にある送信 ID が正しくありません".into());
             }
             Ok(Some(pending))
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("棚の切り替えの予約を読めません: {error}")),
+        Err(error) => Err(format!("ライブラリの切り替えの予約を読めません: {error}")),
     }
 }
 
@@ -962,7 +970,7 @@ fn read_pending(paths: &ServerPaths) -> Result<Option<Pending>, String> {
 pub(super) fn check_manual_activation(paths: &ServerPaths, generation: Id) -> Result<(), String> {
     if read_pending(paths)?.is_some_and(|pending| pending.next_generation == generation) {
         return Err(
-            "受け取った棚の切り替えが予約されています。サーバーを起動して切り替えてください".into(),
+            "受け取ったライブラリの切り替えが予約されています。サーバーを起動して切り替えてください".into(),
         );
     }
     Ok(())
@@ -972,7 +980,7 @@ fn apply_pending_with(
     paths: &ServerPaths,
     mut reached: impl FnMut(SwapStage),
 ) -> Result<Option<Publication>, String> {
-    let result_error = |error| format!("棚の公開結果を記録できません: {error:?}");
+    let result_error = |error| format!("ライブラリの公開結果を記録できません: {error:?}");
     let Some(pending) = read_pending(paths)? else {
         if let Some(current) = read_current(paths) {
             if read_result(paths, &current.id).map_err(result_error)?
@@ -1018,7 +1026,7 @@ fn apply_pending_with(
     let previous = pending.previous.root(paths)?;
     activate_locked(paths, pending.next_generation, |settings, new| {
         if new.id != pending.library_id {
-            return Err("予約した棚の ID が一致しません".into());
+            return Err("予約したライブラリの ID が一致しません".into());
         }
         let current = ShelfSource::from_config(settings);
         if current == ShelfSource::Generation(pending.next_generation) {
@@ -1026,24 +1034,24 @@ fn apply_pending_with(
             return Ok(());
         }
         if current != pending.previous {
-            return Err("予約した引き継ぎ元と配信中の棚が一致しません".into());
+            return Err("予約した引き継ぎ元と配信中のライブラリが一致しません".into());
         }
         reached(SwapStage::BeforeAdoption);
         if let Some(previous) = &previous {
             let old = Library::open_matching(previous, pending.library_id)
-                .map_err(|error| format!("前の棚を開けません: {error}"))?;
+                .map_err(|error| format!("前のライブラリを開けません: {error}"))?;
             let carried = new
                 .adopt_from_previous(&old)
-                .map_err(|error| format!("前の棚の変更を写せません: {error}"))?;
+                .map_err(|error| format!("前のライブラリの変更を写せません: {error}"))?;
             log::info!(
-                "前の棚から保存を {} 件、読書位置を {} 件、お気に入りを {} 件写しました",
+                "前のライブラリから保存を {} 件、読書位置を {} 件、お気に入りを {} 件写しました",
                 carried.captures.added + carried.captures.updated,
                 carried.positions,
                 carried.favorites
             );
             if carried.captures.conflicts > 0 {
                 log::warn!(
-                    "送られた棚にも別の版があり、前の棚の保存を {} 件写しませんでした",
+                    "送られたライブラリにも別の版があり、前のライブラリの保存を {} 件写しませんでした",
                     carried.captures.conflicts
                 );
             }
@@ -1058,13 +1066,13 @@ fn apply_pending_with(
             settings.generation == Some(pending.next_generation)
                 && settings.library_id.get() == pending.library_id
         })
-        .ok_or("配信する棚の設定を確認できません")?;
+        .ok_or("配信するライブラリの設定を確認できません")?;
     if let Some(previous) = &previous {
         // 移せなくても、配り始めてから索引を作り直すだけで済む。
         match take_search_index(paths, &pending, previous) {
-            Ok(true) => log::info!("前の棚から検索の索引を引き継ぎました"),
-            Ok(false) => log::info!("前の棚に引き継げる検索の索引がありません"),
-            Err(error) => log::warn!("前の棚から検索の索引を引き継げません: {error}"),
+            Ok(true) => log::info!("前のライブラリから検索の索引を引き継ぎました"),
+            Ok(false) => log::info!("前のライブラリに引き継げる検索の索引がありません"),
+            Err(error) => log::warn!("前のライブラリから検索の索引を引き継げません: {error}"),
         }
     }
     write_result(
@@ -1101,7 +1109,7 @@ fn take_search_index(
 
 fn clear_pending(paths: &ServerPaths) -> Result<(), String> {
     fs::remove_file(paths.root.join(PENDING))
-        .map_err(|error| format!("棚の切り替えの予約を片付けられません: {error}"))
+        .map_err(|error| format!("ライブラリの切り替えの予約を片付けられません: {error}"))
 }
 
 /// 今の世代と一つ前の世代だけを残す（実体はハードリンクで共有しているので、消えるのは
@@ -1125,7 +1133,10 @@ fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) 
         for path in stale {
             match fs::remove_dir_all(&path) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    log::warn!("古い棚の世代を消せません（{}）: {error}", path.display());
+                    log::warn!(
+                        "古いライブラリの世代を消せません（{}）: {error}",
+                        path.display()
+                    );
                 }
                 _ => {}
             }
@@ -1135,7 +1146,7 @@ fn prune_generations(paths: &ServerPaths, current: Id, previous: Option<&Path>) 
         .name("piep-generation-cleanup".into())
         .spawn(remove)
     {
-        log::warn!("古い棚の世代の片付けを始められません: {error}");
+        log::warn!("古いライブラリの世代の片付けを始められません: {error}");
     }
 }
 
@@ -1153,7 +1164,7 @@ pub fn set_reader(
             .shelf
             .as_ref()
             .map(|settings| settings.library_id)
-            .ok_or("このサーバーはまだ棚を配っていません")?;
+            .ok_or("このサーバーはまだライブラリを配っていません")?;
         let mut document: DocumentMut = text
             .parse()
             .map_err(|error: toml_edit::TomlError| error.to_string())?;
@@ -1161,12 +1172,12 @@ pub fn set_reader(
             .entry("shelf")
             .or_insert(Item::Table(Table::new()))
             .as_table_like_mut()
-            .ok_or("棚の配信設定が不正です")?;
+            .ok_or("ライブラリの配信設定が不正です")?;
         let readers = settings
             .entry("readers")
             .or_insert(Item::Table(Table::new()))
             .as_table_like_mut()
-            .ok_or("棚の配信設定が不正です")?;
+            .ok_or("ライブラリの配信設定が不正です")?;
         if read {
             readers.insert(device, value(owner.get().to_string()));
         } else {

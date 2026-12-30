@@ -217,7 +217,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     queryKey: ["shelf-entity", kind, source, key],
     queryFn: async () => {
       const head = await shelfEntity(kind, source, key);
-      if (!head) throw new Error(kind === "person" ? "棚にこの作者はいません" : "棚にこのシリーズはありません");
+      if (!head) throw new Error(kind === "person" ? "ライブラリにこの作者はいません" : "ライブラリにこのシリーズはありません");
       return head;
     },
   });

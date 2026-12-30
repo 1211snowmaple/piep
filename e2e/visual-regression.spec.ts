@@ -383,7 +383,7 @@ test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
     ["library-people", "/#/library?tab=people", "青葉しおり"],
     ["library-series", "/#/library?tab=series", "星を編む人"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
-    ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
+    ["settings-assist", "/#/settings?section=assist", "AI機能"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
     ["epub", "/#/epub", "EPUBキュー"],
   ] as const;
@@ -401,13 +401,13 @@ test("AI beta disclosure stays visible in settings and the launcher", async ({ p
   const beta = page.locator(".settings-content").getByText("β", { exact: true });
   await expect(beta).toBeVisible();
   await expect(beta).toHaveCSS("text-transform", "none");
-  await expect(page.getByText("AIの手伝いと意味検索はβ版です", { exact: true })).toBeVisible();
+  await expect(page.getByText("AI機能と意味検索はβ版です", { exact: true })).toBeVisible();
   await expect(page.locator(".settings-nav").getByText("β", { exact: true })).toHaveCount(2);
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await page.evaluate(async () => { await document.fonts.ready; });
   await expect(page).toHaveScreenshot("settings-assist.png", { fullPage: true });
 
-  await page.getByRole("button", { name: "この画面で使えるAIの手伝い" }).click();
+  await page.getByRole("button", { name: "この画面で使えるAI機能" }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText("β", { exact: true })).toHaveCSS("text-transform", "none");
   await menu.getByRole("menuitem", { name: "AIと意味検索の設定（β）" }).click();
@@ -432,7 +432,7 @@ test("collapsed save rail keeps its status and primary actions visible", async (
   await expect(page.getByRole("status", { name: "保存候補はまだありません" })).toBeVisible();
   await expect(page.getByRole("button", { name: "ライブラリを開く" })).toBeVisible();
   // 閉じた候補列には印と数字だけを出す。WebView の下へはみ出しやすい説明を置かない。
-  for (const caption of ["開く", "取得", "選択", "保存", "本棚"]) {
+  for (const caption of ["開く", "取得", "選択", "保存", "ライブラリ"]) {
 
     await expect(rail.getByText(caption, { exact: true })).toHaveCount(0);
   }

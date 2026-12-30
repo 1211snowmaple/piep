@@ -557,7 +557,7 @@ impl Library {
         let id = Self::read_marker(&root.join(LIBRARY_MARKER))?;
         if expected.is_some_and(|expected| expected != id) {
             return Err(Error::Integrity(
-                "指定した棚 ID が保存済みの棚と一致しません".into(),
+                "指定したライブラリ ID が保存済みのライブラリと一致しません".into(),
             ));
         }
         super::store::regular_file(&root.join("library.db"))?;
@@ -1913,7 +1913,7 @@ impl Library {
         let mut lap = {
             let mut last = std::time::Instant::now();
             move |step: &str| {
-                log::info!("棚の検査: {step}（{:?}）", last.elapsed());
+                log::info!("ライブラリの検査: {step}（{:?}）", last.elapsed());
                 last = std::time::Instant::now();
             }
         };

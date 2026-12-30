@@ -146,7 +146,7 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
       <div className="qr-scanner-frame" aria-hidden="true" />
       <button type="button" className="primary-button" onClick={() => scannerControls.stop?.()}>やめる</button>
     </div>, document.body)}
-    <div className="connection-setting"><div><h2>サーバーとの接続</h2><p>piep サーバーの本棚を読むための接続を管理します。</p></div><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
+    <div className="connection-setting"><div><h2>サーバーとの接続</h2><p>piep サーバーのライブラリを読むための接続を管理します。</p></div><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
     {blocked ? <div className="connection-blocked" role="alert">
       <p className="connection-issue">{denied
         ? "端末が、このアプリからサーバーへの接続を止めています。端末の設定の「権限」で「付近のデバイス」を許可して、この画面に戻ってください。"

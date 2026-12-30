@@ -43,8 +43,8 @@ export function CollectionSweepModal({ opened, onClose }: { opened: boolean; onC
   };
 
   return <><Modal opened={opened} onClose={close} title="まとまりを探す" size="min(1040px, calc(100vw - 64px))" xOffset={12} yOffset={16} keepMounted closeButtonProps={{ "aria-label": "まとまりを探すを閉じる", disabled: reviewBusy }} classNames={{ content: "discovery-modal", body: "discovery-modal__body", header: "discovery-modal__header" }}>
-    <Group className="discovery-toolbar" justify="space-between" align="center" gap="sm"><Text size="sm" c="dimmed">作品を見比べて、読む順を決めてからコレクションに。</Text><Button variant={(pending.data?.length ?? 0) > 0 ? "default" : "filled"} size="sm" leftSection={<Icons.search size={IconSize.menu} />} loading={sweep.isPending} disabled={reviewBusy} onClick={() => sweep.mutate()}>{(pending.data?.length ?? 0) > 0 ? "棚を探し直す" : "棚から探す"}</Button></Group>
-    {sweep.error && <Alert color="red" title="棚を調べられません">{errorMessage(sweep.error)}</Alert>}
+    <Group className="discovery-toolbar" justify="space-between" align="center" gap="sm"><Text size="sm" c="dimmed">作品を見比べて、読む順を決めてからコレクションに。</Text><Button variant={(pending.data?.length ?? 0) > 0 ? "default" : "filled"} size="sm" leftSection={<Icons.search size={IconSize.menu} />} loading={sweep.isPending} disabled={reviewBusy} onClick={() => sweep.mutate()}>{(pending.data?.length ?? 0) > 0 ? "ライブラリを探し直す" : "ライブラリから探す"}</Button></Group>
+    {sweep.error && <Alert color="red" title="ライブラリを調べられません">{errorMessage(sweep.error)}</Alert>}
     <SuggestionInbox sweeping={sweep.isPending} savedSearchIdeas={savedSearchIdeas} note={note} onBusyChange={setReviewBusy} />
     <div className="discovery-modal__footnote"><Text size="xs" c="dimmed">閉じても、保留と直しかけの候補は残ります。ほかの候補は、次に開いたときにまた探せます。</Text><div><Button variant="subtle" color="gray" size="compact-sm" disabled={reviewBusy} onClick={() => setRejectedOpen(true)}>外した候補</Button><Button variant="subtle" color="gray" size="compact-sm" disabled={reviewBusy} onClick={close}>閉じる</Button></div></div>
   </Modal>

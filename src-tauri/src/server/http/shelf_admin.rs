@@ -21,7 +21,7 @@ impl From<ShipError> for ApiError {
             }
             ShipError::NotFound => ApiError::not_found(),
             ShipError::Internal(detail) => {
-                log::error!("棚の受け取りに失敗しました: {detail}");
+                log::error!("ライブラリの受け取りに失敗しました: {detail}");
                 ApiError::internal()
             }
         }
@@ -52,7 +52,7 @@ async fn audit(ctx: &Ctx, headers: &AdminHeaders, action: &str, detail: String) 
     })
     .await;
     if written.is_err() {
-        log::warn!("棚の操作を記録できません");
+        log::warn!("ライブラリの操作を記録できません");
     }
 }
 
@@ -86,7 +86,7 @@ pub(super) async fn open(
             audit(
                 &ctx,
                 &headers,
-                "棚の受け取りを開始",
+                "ライブラリの受け取りを開始",
                 format!("送信 ID {id}"),
             )
             .await;
@@ -194,7 +194,7 @@ pub(super) async fn commit(
         shipments.commit(&id, &request.database)
     })
     .await?;
-    audit(&ctx, &headers, "棚の受け取りを確定", detail).await;
+    audit(&ctx, &headers, "ライブラリの受け取りを確定", detail).await;
     Ok((StatusCode::ACCEPTED, json(&status)?))
 }
 
@@ -251,7 +251,7 @@ pub(super) async fn forget_reader(ctx: &Ctx, device: String) {
     })
     .await;
     if !matches!(forgotten, Ok(Ok(()))) {
-        log::warn!("解除した端末の、棚を読む許可を消せません");
+        log::warn!("解除した端末の、ライブラリを読む許可を消せません");
     }
 }
 
@@ -266,7 +266,7 @@ pub(super) async fn set_reader(
     let shelf = ctx.reader_shelf.get().cloned().ok_or(ApiError::new(
         StatusCode::CONFLICT,
         "no_shelf",
-        "このサーバーはまだ棚を配っていません",
+        "このサーバーはまだライブラリを配っていません",
     ))?;
     let paths = ctx.paths.get().cloned().ok_or_else(ApiError::not_found)?;
     let store = Arc::clone(&ctx.store);
@@ -277,7 +277,7 @@ pub(super) async fn set_reader(
             shelf.allow_reader(&device, subject)
         })
         .map_err(|error| {
-            log::error!("棚を読む許可を保存または反映できません: {error}");
+            log::error!("ライブラリを読む許可を保存または反映できません: {error}");
             ApiError::internal()
         })?;
         if !request.read {
@@ -286,7 +286,13 @@ pub(super) async fn set_reader(
                 .allow_saves(&device, false)
                 .map_err(|_| ApiError::internal())?;
         }
-        note_grant(&store, actor, "棚を読む許可の変更", &device, request.read);
+        note_grant(
+            &store,
+            actor,
+            "ライブラリを読む許可の変更",
+            &device,
+            request.read,
+        );
         Ok(StatusCode::NO_CONTENT)
     })
     .await

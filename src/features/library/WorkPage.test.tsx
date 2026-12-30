@@ -13,7 +13,7 @@ vi.mock("@/features/library/ShelfWorkPage", async (importOriginal) => {
   const { ShelfWorkPage } = await importOriginal<typeof import("./ShelfWorkPage")>();
   return {
     ShelfWorkPage: ({ workId }: { workId: string }) =>
-      workId.startsWith("0195") ? <p>棚の作品 {workId}</p> : <ShelfWorkPage workId={workId} />,
+      workId.startsWith("0195") ? <p>ライブラリの作品 {workId}</p> : <ShelfWorkPage workId={workId} />,
   };
 });
 
@@ -29,7 +29,7 @@ describe("WorkPage", () => {
 
   it("opens a work of the shelf by its id", async () => {
     renderWork("#/works/0195F1C2-0000-7000-8000-000000000001");
-    expect(await screen.findByText("棚の作品 0195f1c2-0000-7000-8000-000000000001")).toBeInTheDocument();
+    expect(await screen.findByText("ライブラリの作品 0195f1c2-0000-7000-8000-000000000001")).toBeInTheDocument();
   });
 
   // 作品を番号で指すのはプレビューの見本だけ。アプリでは番号の作品を開かない。

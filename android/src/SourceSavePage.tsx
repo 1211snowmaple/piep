@@ -168,7 +168,7 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
   });
 
   if (!usable) {
-    const reason = !shelf ? "サーバーの本棚につながっているときに使えます。"
+    const reason = !shelf ? "サーバーのライブラリにつながっているときに使えます。"
       : list.error && !data ? pcErrorMessage(list.error)
         : !data ? "サーバーに確かめています。"
           : !data.allowed ? "この端末からは、まだ頼めません。デスクトップ版の「設定 → サーバー」の「作品の保存を頼める携帯」で、この端末を入れてください。"

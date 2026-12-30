@@ -90,7 +90,7 @@ export function SaveRequestsPage({ page, status, onSent, onOpenDetail }: {
     try {
       const found = await lookupPcWork(wanted.source, wanted.sourceId);
       if (found) onOpenDetail(found);
-    } catch { setProblem("本棚に見つかりません。本棚から外されたか、準備中です。"); }
+    } catch { setProblem("ライブラリに見つかりません。ライブラリから外されたか、準備中です。"); }
   };
 
   const help = target === "several" ? "作品の URL が二つ以上あります。1 件ずつ頼んでください。"
@@ -102,7 +102,7 @@ export function SaveRequestsPage({ page, status, onSent, onOpenDetail }: {
     <h1 className="settings-title">頼んだ作品</h1>
     {problem && <p className="inline-alert" role="alert">{problem}</p>}
     {refused.map((item) => <p key={`${item.source}:${item.sourceId}`} className="inline-alert" role="alert">{item.title ?? targetName(item)}：{item.message}</p>)}
-    {!shelf ? <section className="settings-card"><p className="save-note">サーバーの本棚につながっているときに頼めます。</p></section>
+    {!shelf ? <section className="settings-card"><p className="save-note">サーバーのライブラリにつながっているときに頼めます。</p></section>
       : list.error && !data ? <section className="settings-card"><p className="save-note">{pcErrorMessage(list.error)}</p><div className="settings-actions"><button type="button" className="secondary-button" disabled={list.isFetching} onClick={() => void list.refetch()}>もう一度確かめる</button></div></section>
         : data && !data.allowed ? <section className="settings-card"><p className="save-note">この端末からは、まだ頼めません。デスクトップ版の「設定 → サーバー」の「作品の保存を頼める携帯」で、この端末を入れてください。</p></section>
           : <section className="settings-card save-form">
@@ -111,7 +111,7 @@ export function SaveRequestsPage({ page, status, onSent, onOpenDetail }: {
             {work && <dl className="save-confirm">
               <dt>作品</dt><dd><ProviderMark source={work.source} compact />{saved ? saved.title : targetName(work)}</dd>
               <dt>保存先</dt><dd>{serverHost(status)}</dd>
-              {saved && <><dt>本棚</dt><dd>もう保存してあります。</dd></>}
+              {saved && <><dt>ライブラリ</dt><dd>もう保存してあります。</dd></>}
             </dl>}
             <div className="settings-actions">
               {saved && <button type="button" className="secondary-button" onClick={() => onOpenDetail(saved)}>作品を開く</button>}

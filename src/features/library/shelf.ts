@@ -69,7 +69,7 @@ export function invalidateShelf(queryClient: QueryClient, keep?: readonly unknow
 /** 棚ではまだ使えない条件。画面はこれを出して、黙って外さない。 */
 export class ShelfUnsupportedError extends Error {
   constructor(readonly conditions: string[]) {
-    super(`棚ではまだ使えない条件です: ${conditions.join("、")}`);
+    super(`ライブラリではまだ使えない条件です: ${conditions.join("、")}`);
     this.name = "ShelfUnsupportedError";
   }
 }

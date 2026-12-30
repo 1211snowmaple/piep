@@ -79,7 +79,7 @@ export function UpdateCheckPage({ onShowWorks, onOpenList }: {
   };
 
   const last = data?.last;
-  const blocked = !shelf ? "サーバーの本棚につながっているときに使えます。"
+  const blocked = !shelf ? "サーバーのライブラリにつながっているときに使えます。"
     : query.error && !data ? pcErrorMessage(query.error)
       : !data ? "サーバーに確かめています。"
         : !data.allowed ? "この端末からは、まだ始められません。デスクトップ版の「設定 → サーバー」の「作品の保存を頼める携帯」で、この端末を入れてください。"

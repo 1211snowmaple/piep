@@ -90,7 +90,7 @@ settings! {
     KeepUpdateJobDays = "keepUpdateJobDays", "更新の確認の履歴を残す日数", History, Days, 30, 7, 365;
     OperationJobsKept = "operationJobsKept", "処理の記録を残す件数", History, Count, 100, 20, 500;
     // サーバーへの自動送信
-    AutoSendQuietMinutes = "autoSendQuietMinutes", "棚の変更が落ち着いてから送るまで", Server, Minutes, 5, 1, 60;
+    AutoSendQuietMinutes = "autoSendQuietMinutes", "ライブラリの変更が落ち着いてから送るまで", Server, Minutes, 5, 1, 60;
     AutoSendRetryMinutes = "autoSendRetryMinutes", "送れなかったときにやり直すまで", Server, Minutes, 15, 5, 120;
     // AI
     AssistTimeoutSecs = "assistTimeoutSecs", "AI の応答を待つ時間", Assist, Seconds, 180, 60, 1_800;

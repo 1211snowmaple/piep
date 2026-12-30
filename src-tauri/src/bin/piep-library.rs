@@ -7,25 +7,25 @@ use std::path::Path;
 const LIST_LIMIT: usize = 1_000;
 const USAGE: &str = concat!(
     "使用方法: piep-library <コマンド> <引数>\n",
-    "  init <棚>\n",
-    "  list <棚>\n",
-    "  verify <棚>\n",
-    "  suggestion <棚> <提案UUID>\n",
-    "  acquisition <棚> <取得UUID>\n",
-    "  source-state <棚> <対象UUID>\n",
-    "  saved-searches <棚> <利用者UUID>\n",
-    "  resources <棚> <対象UUID> snapshot|edit <保存状態UUID>\n",
-    "  reader <棚> <対象UUID> snapshot|edit <保存状態UUID>\n",
-    "  export-resource <棚> <対象UUID> snapshot|edit <保存状態UUID> ",
+    "  init <ライブラリ>\n",
+    "  list <ライブラリ>\n",
+    "  verify <ライブラリ>\n",
+    "  suggestion <ライブラリ> <提案UUID>\n",
+    "  acquisition <ライブラリ> <取得UUID>\n",
+    "  source-state <ライブラリ> <対象UUID>\n",
+    "  saved-searches <ライブラリ> <利用者UUID>\n",
+    "  resources <ライブラリ> <対象UUID> snapshot|edit <保存状態UUID>\n",
+    "  reader <ライブラリ> <対象UUID> snapshot|edit <保存状態UUID>\n",
+    "  export-resource <ライブラリ> <対象UUID> snapshot|edit <保存状態UUID> ",
     "(body | original <取得記録UUID> | media|file <資産の識別>) <新規出力先>\n",
-    "  transfer-manifest <棚> <対象UUID> snapshot|edit <保存状態UUID> ",
+    "  transfer-manifest <ライブラリ> <対象UUID> snapshot|edit <保存状態UUID> ",
     "(body | original <取得記録UUID> | media|file <資産の識別>)\n",
-    "  verify-transfer <棚> <転送記録JSON> <検証用の実体領域>\n",
-    "  backup <棚> <新規出力先>\n",
-    "  reclaim <棚>\n",
-    "  export-original <棚> <ファイルSHA-256> <新規ファイル>\n",
-    "  semantic-sync <棚> <モデルの置き場>\n",
-    "  app-open <棚>",
+    "  verify-transfer <ライブラリ> <転送記録JSON> <検証用の実体領域>\n",
+    "  backup <ライブラリ> <新規出力先>\n",
+    "  reclaim <ライブラリ>\n",
+    "  export-original <ライブラリ> <ファイルSHA-256> <新規ファイル>\n",
+    "  semantic-sync <ライブラリ> <モデルの置き場>\n",
+    "  app-open <ライブラリ>",
 );
 
 #[derive(strum::EnumString)]
@@ -239,7 +239,7 @@ fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
             let manifest = protocol::ValidatedTransfer::parse(&bytes)?;
             let target = &manifest.manifest().target;
             if target.library_id.get() != library.id {
-                return Err("異なる棚の転送記録です".into());
+                return Err("異なるライブラリの転送記録です".into());
             }
             let scope = match target.scope {
                 protocol::ResourceScope::Snapshot(id) => ResourceScope::Snapshot(id.get()),

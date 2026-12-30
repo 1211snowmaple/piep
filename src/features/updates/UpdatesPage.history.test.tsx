@@ -76,11 +76,11 @@ it("棚を開いたら現在の履歴を読み直し、空の履歴をすぐ表�
 
 it("実行記録を読めないときは、無いと言わずに理由と再試行を出す", async () => {
   mocks.emptyQueue = true;
-  mocks.loadError = new Error("棚を読めません");
+  mocks.loadError = new Error("ライブラリを読めません");
   window.location.hash = "#/updates";
   try {
     render(<MantineProvider><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><AppRouter><UpdatesPage /></AppRouter></QueryClientProvider></MantineProvider>);
-    expect(screen.getByRole("alert")).toHaveTextContent("棚を読めません");
+    expect(screen.getByRole("alert")).toHaveTextContent("ライブラリを読めません");
     expect(screen.queryByText("更新ジョブはまだありません")).toBeNull();
     mocks.loadJobs.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "再試行" }));

@@ -186,7 +186,7 @@ fn complete_options(
     let data = match options.data.take() {
         Some(data) => data,
         None => PathBuf::from(ask(
-            "置き場所（本棚が入るので、大きいドライブを選べます）",
+            "置き場所（ライブラリが入るので、大きいドライブを選べます）",
             Some(&default_data_dir().display().to_string()),
         )?),
     };
