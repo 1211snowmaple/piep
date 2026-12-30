@@ -737,7 +737,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                   value={view}
                   onChange={(value) => setView(parseViewMode(value))}
                   data={[
-                    { value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> },
+                    { value: "gallery", label: <Tooltip label="カード"><Icons.viewGrid size={IconSize.menu} aria-label="カード表示" /></Tooltip> },
                     { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> },
                   ]}
                   aria-label="表示形式"

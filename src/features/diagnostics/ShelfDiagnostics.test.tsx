@@ -84,11 +84,11 @@ describe("棚の診断", () => {
 
   it("棚の台帳と索引を数え、保存フォルダーの照合は出さない", async () => {
     view();
-    expect(await screen.findByText("3件")).toBeTruthy();
-    expect(screen.getByText("3セグメント")).toBeTruthy();
-    expect(screen.getByText("移行後の手入れが残っています")).toBeTruthy();
+    expect(await screen.findByText("3作品")).toBeTruthy();
+    expect(screen.getByText(/3個に分かれています/)).toBeTruthy();
+    expect(screen.getByText(/整理が1件残っています/)).toBeTruthy();
     // 一部しか保存できていない作品は、一覧の絞り込みへ案内する。
-    expect(await screen.findByText("2作品")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "2作品を見る" })).toBeTruthy();
     expect(screen.queryByText("保存フォルダーから再取り込み")).toBeNull();
     expect(health.shelfVerify).not.toHaveBeenCalled();
     expect(health.shelfOptimizeSearchIndex).not.toHaveBeenCalled();
@@ -96,9 +96,9 @@ describe("棚の診断", () => {
 
   it("照合と索引の統合を棚に頼む", async () => {
     view();
-    fireEvent.click(await screen.findByRole("button", { name: "照合する" }));
+    fireEvent.click(await screen.findByRole("button", { name: "保存したファイルを確認" }));
     await waitFor(() => expect(health.shelfVerify).toHaveBeenCalled());
-    fireEvent.click(await screen.findByRole("button", { name: "検索索引を最適化" }));
+    fireEvent.click(await screen.findByRole("button", { name: "検索データを最適化" }));
     await waitFor(() => expect(health.shelfOptimizeSearchIndex).toHaveBeenCalled());
   });
 

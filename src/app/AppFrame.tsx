@@ -196,8 +196,8 @@ function IndexingIndicator() {
   if (!isRebuildRunning(progress)) return null;
   const percent = rebuildPercent(progress);
   const label = percent === null
-    ? "検索インデックスを更新しています"
-    : `検索インデックスを更新しています（${Math.floor(percent)}%）`;
+    ? "検索データを更新しています"
+    : `検索データを更新しています（${Math.floor(percent)}%）`;
   return (
     <Tooltip label={`${label}。完了までライブラリ検索の結果は一部だけです。`} multiline w={260}>
       <UnstyledButton

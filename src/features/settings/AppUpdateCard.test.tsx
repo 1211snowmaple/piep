@@ -44,14 +44,14 @@ describe("AppUpdateCard", () => {
     downloadAppUpdate.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
     renderCard();
 
-    expect(await screen.findByText("v0.8.0")).toBeInTheDocument();
+    expect(await screen.findByText("0.8.0に更新できます")).toBeInTheDocument();
     expect(screen.getByText("変更点いろいろ")).toBeInTheDocument();
     expect(downloadAppUpdate).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "ダウンロード" }));
     await waitFor(() => expect(downloadAppUpdate).toHaveBeenCalledTimes(1));
     finish();
-    const restart = await screen.findByRole("button", { name: "いま再起動する" });
+    const restart = await screen.findByRole("button", { name: "再起動して更新" });
     // 落とし終えても勝手には閉じない。閉じるのは押したときだけ。
     expect(installAppUpdate).not.toHaveBeenCalled();
     installAppUpdate.mockResolvedValue(undefined);
@@ -62,7 +62,7 @@ describe("AppUpdateCard", () => {
   it("offers the restart again after leaving the page without downloading twice", async () => {
     pendingAppUpdate.mockReturnValue({ update: { version: "0.8.0", date: null, body: "" }, done: Promise.resolve() });
     renderCard();
-    expect(await screen.findByRole("button", { name: "いま再起動する" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "再起動して更新" })).toBeInTheDocument();
     expect(checkForAppUpdate).not.toHaveBeenCalled();
     expect(downloadAppUpdate).not.toHaveBeenCalled();
   });
@@ -71,7 +71,7 @@ describe("AppUpdateCard", () => {
     pendingAppUpdate.mockReturnValue({ update: { version: "0.8.0", date: null, body: "" }, done: Promise.resolve() });
     installAppUpdate.mockRejectedValue(new Error("起動できない"));
     renderCard();
-    fireEvent.click(await screen.findByRole("button", { name: "いま再起動する" }));
+    fireEvent.click(await screen.findByRole("button", { name: "再起動して更新" }));
     expect(await screen.findByText(/更新を始められませんでした/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "更新を確認" })).toBeEnabled();
   });
@@ -88,10 +88,10 @@ describe("AppUpdateCard", () => {
     expect(check).toBeDisabled();
     fireEvent.click(check);
     expect(checkForAppUpdate).toHaveBeenCalledOnce();
-    expect(screen.getByText("ダウンロードしています…")).toBeInTheDocument();
+    expect(screen.getByText("ダウンロードしています")).toBeInTheDocument();
 
     await act(async () => finish());
-    expect(await screen.findByRole("button", { name: "いま再起動する" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "再起動して更新" })).toBeInTheDocument();
     expect(check).toBeDisabled();
   });
 
@@ -107,11 +107,11 @@ describe("AppUpdateCard", () => {
     checkForAppUpdate.mockResolvedValueOnce(null);
     renderCard();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("確認できませんでした");
+    expect(await screen.findByText("更新できませんでした")).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
     expect(await screen.findByText("最新です")).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("更新できませんでした")).toBeNull();
   });
 
   it("distinguishes an unpublished release from a successful current-version check", async () => {
@@ -120,13 +120,13 @@ describe("AppUpdateCard", () => {
 
     expect(await screen.findByText(/配信された更新がまだありません/)).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("更新できませんでした")).toBeNull();
   });
 
   it("remembers that the launch check was turned off", async () => {
     checkForAppUpdate.mockResolvedValue(null);
     renderCard();
-    fireEvent.click(await screen.findByRole("switch", { name: /起動時に新しい版を確認する/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: /起動時に更新を確認/ }));
     expect(window.localStorage.getItem(APP_UPDATE_CHECK_KEY)).toBe("0");
   });
 

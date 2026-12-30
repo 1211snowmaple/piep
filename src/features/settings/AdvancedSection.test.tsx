@@ -39,7 +39,7 @@ describe("advanced settings", () => {
     renderSection();
     const gap = await screen.findByRole("textbox", { name: "取得元へ問い合わせる間隔" });
     expect(gap).toHaveValue("0.8 秒");
-    expect(screen.getByText("既定 0.8 秒・0.4 秒〜60 秒")).toBeInTheDocument();
+    expect(screen.getByText("初期設定 0.8秒（0.4〜60秒）")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "取得制限に当たった作品をやり直す回数" })).toHaveValue("3 回");
     expect(screen.getByRole("textbox", { name: "画像を同時に取る数" })).toHaveValue("2 本");
     fireEvent.change(gap, { target: { value: "1.5" } });
@@ -80,7 +80,7 @@ describe("advanced settings", () => {
     api.get.mockResolvedValue({ specs: PREVIEW_ADVANCED_SPECS, values: { ...defaultAdvancedValues(PREVIEW_ADVANCED_SPECS), keepUpdateJobs: 200 } });
     renderSection();
     expect(await screen.findByRole("textbox", { name: "更新の確認の履歴を残す件数" })).toHaveValue("200 件");
-    fireEvent.click(screen.getByRole("button", { name: "既定に戻す" }));
+    fireEvent.click(screen.getByRole("button", { name: "初期設定に戻す" }));
     expect(screen.getByRole("textbox", { name: "更新の確認の履歴を残す件数" })).toHaveValue("50 件");
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
     await waitFor(() => expect(api.save).toHaveBeenCalledWith(defaultAdvancedValues(PREVIEW_ADVANCED_SPECS)));

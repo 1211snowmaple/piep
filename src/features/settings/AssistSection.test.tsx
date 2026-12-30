@@ -53,7 +53,7 @@ describe("AssistSection", () => {
     const user = userEvent.setup();
     renderSection();
     await screen.findByDisplayValue("http://127.0.0.1:8080/v1");
-    await user.click(screen.getByRole("button", { name: "試し書き" }));
+    await user.click(screen.getByRole("button", { name: "テスト" }));
 
     expect(await screen.findByText("答えが返ってきました（53秒）")).toBeInTheDocument();
     expect(screen.getByText("放課後の約束／雨の日の283")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("AssistSection", () => {
     const url = await screen.findByDisplayValue("http://127.0.0.1:8080/v1");
     fireEvent.change(url, { target: { value: "http://127.0.0.1:1234/v1" } });
 
-    expect(screen.getByText("このつなぎ先とモデルで試し書きをしてから有効にしてください")).toBeInTheDocument();
+    expect(screen.getByText("この接続先とモデルで動作テストをしてください")).toBeInTheDocument();
     expect(screen.queryByText("保存していない変更があります")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "保存" })).toBeDisabled();
   });

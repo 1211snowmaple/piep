@@ -114,10 +114,10 @@ function forwardToTracked(progress: SearchRebuildProgress) {
   if (progress.status === "running") return;
   tracked = null;
   const note = progress.status === "failed"
-    ? (progress.error || "検索インデックスの再構築に失敗しました")
+    ? (progress.error || "検索データを作り直せませんでした")
     : progress.status === "canceled"
       ? `${progress.processed ?? 0}件を処理した時点で中止しました`
-      : `${progress.processed ?? 0}件を索引しました`;
+      : `${progress.processed ?? 0}件の検索データを作りました`;
   if (progress.status === "failed") run.operation.fail(note);
   else if (progress.status === "canceled") run.operation.cancel(note);
   else run.operation.complete(note);

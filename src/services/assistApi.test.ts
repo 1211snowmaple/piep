@@ -86,7 +86,7 @@ describe("assist settings safety", () => {
 
   it("requires a successful trial for the current URL and model", () => {
     const local = settings({ enabled: true, model: "model-a" });
-    expect(validateAssistSettings(local)).toMatch(/試し書き/);
+    expect(validateAssistSettings(local)).toMatch(/動作テスト/);
     local.verifiedTarget = assistTarget(local);
     expect(validateAssistSettings(local)).toBeNull();
     expect(assistReady({ ...local, model: "model-b" })).toBe(false);

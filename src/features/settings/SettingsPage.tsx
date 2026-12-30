@@ -1,72 +1,37 @@
-import { useEffect, useRef, useState } from "react";
-import { ActionRow } from "@/components/ActionRow";
-import { transitionContent } from "@/lib/contentTransition";
-import {
-  ActionIcon,
-  Accordion,
-  Alert,
-  Avatar,
-  Badge,
-  Box,
-  Button,
-  Card,
-  Code,
-  Divider,
-  Grid,
-  Group,
-  PasswordInput,
-  Progress,
-  SegmentedControl,
-  Stack,
-  Switch,
-  Text,
-  TextInput,
-  ThemeIcon,
-  Title,
-  useMantineColorScheme,
-} from "@mantine/core";
-import { useForm, isNotEmpty, type UseFormReturnType } from "@mantine/form";
+import { useEffect, useRef } from "react";
+import { Stack, Text, useMantineColorScheme } from "@mantine/core";
+import { useForm, isNotEmpty } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
-import { Note } from "@/components/Note";
-import { PiepLockup } from "@/components/PiepLockup";
-import { ErrorState, LoadingState } from "@/components/AsyncState";
-import { JobProgress } from "@/components/JobProgress";
-import { PageHeader } from "@/components/PageHeader";
 import { useAppNavigate, useAppSearchParams } from "@/app/router";
+import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
-import { applyDensity, isDense } from "@/lib/density";
-import { PAGE_SIZE_OPTIONS, PAGING_SCOPES, useDefaultPagingMode, usePageSize, useScopedPagingPreference, type PagingMode, type PagingPreference, type PagingScope } from "@/components/ListPager";
-import { VIEW_SCOPES, useDefaultViewMode, useScopedViewPreference, type ViewMode, type ViewPreference, type ViewScope } from "@/lib/viewMode";
-import { errorMessage, formatBytes, formatNumber } from "@/lib/format";
-import { getProvider, providers } from "@/lib/providers";
-import { activateAccount, clearUnreadableAccounts, connectFanboxSession, connectPixivToken, disconnectAccount, getConnectionStatus, loginFanboxWebview, loginPixivWebview } from "@/services/authApi";
-import type { ConnectedAccount, ConnectionStatus } from "@/services/authApi";
-import { getIpc } from "@/services/ipc";
-import { getSearchIndexStatus } from "@/services/dbApi";
-import { shelfDashboard } from "@/services/shelfHealthApi";
-import { shelfReimportFolders } from "@/services/shelfBackupApi";
-import { useShelfStatus } from "@/features/library/shelf";
-import { ShelfBackupCard } from "./ShelfBackupCard";
-import type { SearchIndexStatus } from "@/types/library";
-import { openFilesystemPath } from "@/services/openerApi";
-import { trackManualRebuild, useSearchIndexProgress } from "@/features/search/searchIndexProgress";
-import { invalidateWorkSetViews } from "@/features/library/workSetInvalidation";
 import DiagnosticsPage from "@/features/diagnostics/DiagnosticsPage";
-import { cancelSearchRebuildIndex, startSearchRebuildIndex, type SearchRebuildProgress } from "@/services/searchApi";
 import { reportJobAction, requestOperationCancel, startOperation, useOperationJobs, type OperationController } from "@/features/jobs/operationJobs";
-import { APP_VERSION } from "@/lib/version";
-import { AppUpdateCard } from "@/features/settings/AppUpdateCard";
-import { AssistSection } from "@/features/settings/AssistSection";
-import { ServerSection } from "@/features/settings/ServerSection";
-import { AdvancedSection } from "@/features/settings/AdvancedSection";
-import { LibrarySidebarSettings } from "./LibrarySidebarSettings";
-import { SectionIntro } from "./SectionIntro";
+import { useShelfStatus } from "@/features/library/shelf";
+import { invalidateWorkSetViews } from "@/features/library/workSetInvalidation";
+import { trackManualRebuild, useSearchIndexProgress } from "@/features/search/searchIndexProgress";
+import { transitionContent } from "@/lib/contentTransition";
+import { errorMessage, formatNumber } from "@/lib/format";
+import { Icons } from "@/lib/icons";
+import { getProvider } from "@/lib/providers";
+import { activateAccount, clearUnreadableAccounts, connectFanboxSession, connectPixivToken, disconnectAccount, getConnectionStatus, loginFanboxWebview, loginPixivWebview, type ConnectedAccount } from "@/services/authApi";
+import { getSearchIndexStatus } from "@/services/dbApi";
+import { getIpc } from "@/services/ipc";
+import { cancelSearchRebuildIndex, startSearchRebuildIndex, type SearchRebuildProgress } from "@/services/searchApi";
+import { shelfReimportFolders, shelfRestoreState } from "@/services/shelfBackupApi";
+import { shelfDashboard } from "@/services/shelfHealthApi";
+import { AboutSection } from "./AboutSection";
+import { AdvancedSection } from "./AdvancedSection";
+import { AppearanceSection, ListOverridesSection } from "./AppearanceSection";
+import { AssistSection } from "./AssistSection";
+import { ConnectionsSection, type ConnectionInput, type ConnectionSource } from "./ConnectionsSection";
+import { LibrarySection } from "./LibrarySection";
+import { SearchSection } from "./SearchSection";
+import { ServerSection } from "./ServerSection";
 import { SettingsNavigation } from "./SettingsNavigation";
-import { searchModes, useDefaultSearchMode } from "@/lib/searchPreferences";
-import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 
 /**
  * 設定の区画。
@@ -91,7 +56,6 @@ type Section = (typeof SECTIONS)[number];
 function isSection(value: string | null): value is Section {
   return value !== null && (SECTIONS as readonly string[]).includes(value);
 }
-type ConnectionState = ConnectionStatus;
 const CONNECTION_MUTATION_KEY = ["change-connection"];
 
 /**
@@ -102,17 +66,17 @@ const CONNECTION_MUTATION_KEY = ["change-connection"];
  */
 function settleManualRebuild(progress: SearchRebuildProgress) {
   if (progress.status === "failed") {
-    const message = progress.error || "検索インデックスの再構築に失敗しました";
-    notifications.show({ color: "red", title: "再構築に失敗しました", message });
+    const message = progress.error || "検索データを作り直せませんでした";
+    notifications.show({ color: "red", title: "検索データを作り直せませんでした", message });
     return;
   }
   if (progress.status === "canceled") {
-    notifications.show({ color: "gray", message: "再構築を中止しました。次回は途中から再開します" });
+    notifications.show({ color: "gray", message: "作り直しを中止しました。次は続きから始めます" });
     return;
   }
   const failed = progress.failed ?? 0;
-  const summary = `${formatNumber(progress.processed ?? 0)}件を索引しました${failed ? `（${formatNumber(failed)}件は読み込めずスキップしました）` : ""}`;
-  notifications.show({ color: failed ? "yellow" : "green", title: "検索インデックスを再構築しました", message: summary });
+  const summary = `${formatNumber(progress.processed ?? 0)}作品を検索に反映しました${failed ? `（${formatNumber(failed)}作品は読み込めずスキップしました）` : ""}`;
+  notifications.show({ color: failed ? "yellow" : "green", title: "検索データを作り直しました", message: summary });
 }
 
 export default function SettingsPage() {
@@ -123,10 +87,13 @@ export default function SettingsPage() {
   // state に写さず URL から導く。設定を開いたままでもヘッダーの「piepについて」で節が
   // 切り替わり、履歴のボタンで節の間を移れる。
   const section: Section = isSection(requestedSection) ? requestedSection : "connections";
+  // 「一覧ごとの設定」は「表示と操作」の中の面。戻るボタンで戻れるよう、これも URL に載せる。
+  const listOverrides = section === "appearance" && searchParams.get("view") === "lists";
   const setSection = (next: Section) => {
     const params = new URLSearchParams(searchParams);
     if (next === "connections") params.delete("section"); else params.set("section", next);
-    if (next === section) return;
+    params.delete("view");
+    if (next === section && !listOverrides) return;
     transitionContent(() => navigate(`/settings${params.size ? `?${params}` : ""}`, { scroll: "top" }), {
       content: () => document.querySelector<HTMLElement>(".settings-content"),
     });
@@ -210,7 +177,7 @@ export default function SettingsPage() {
       if (!nativeActions) throw new Error("デスクトップアプリで利用できます");
       const operation = startOperation({
         kind: "maintenance",
-        label: "保存フォルダーの再取り込み",
+        label: "保存フォルダーの読み込み",
         onRetry: () => maintenanceMutation.mutate(),
       });
       try {
@@ -218,8 +185,8 @@ export default function SettingsPage() {
         // 飛ばしたものがあることを黙っていると、件数が合わない理由が誰にも
         // 分からない。何件・なぜ、を同じ行に出す。
         const summary = outcome.skipped.length
-          ? `${outcome.imported}件を再取り込みし、${outcome.skipped.length}件は読めずに飛ばしました`
-          : `${outcome.imported}件を再取り込みしました`;
+          ? `${outcome.imported}作品を追加し、${outcome.skipped.length}件は読み込めずスキップしました`
+          : `${outcome.imported}作品を追加しました`;
         outcome.skipped.forEach((reason) => operation.log(reason, "warn"));
         operation.complete(summary);
         return summary;
@@ -252,13 +219,13 @@ export default function SettingsPage() {
       return;
     }
     modals.openConfirmModal({
-      title: "意味検索を無効にする",
+      title: "意味検索をオフにしますか？",
       children: <Stack gap="sm">
-        <Text size="sm">このまま作り直すと、<b>作品単位の意味検索</b>を無効にします。</Text>
-        <Text size="sm">{covered > 0 ? `作成済みの ${formatNumber(covered)}件ぶんの意味ベクトルを削除します。` : "作成済みの意味ベクトルを削除します。"}もう一度有効にするときは、全作品ぶんを作り直すことになります。</Text>
-        <Text size="sm" c="dimmed">全文検索の索引はこの操作では消えません。</Text>
+        <Text size="sm">このまま作り直すと、<b>意味検索</b>が使えなくなります。</Text>
+        <Text size="sm">{covered > 0 ? `作成済みの${formatNumber(covered)}作品分の意味検索データを削除します。` : "作成済みの意味検索データを削除します。"}もう一度オンにするときは、全作品分を作り直します。</Text>
+        <Text size="sm" c="dimmed">標準検索とキーワード検索は、これまでどおり使えます。</Text>
       </Stack>,
-      labels: { confirm: "無効にして作り直す", cancel: "やめる" },
+      labels: { confirm: "オフにして作り直す", cancel: "キャンセル" },
       confirmProps: DANGER_CONFIRM,
       onConfirm: () => rebuildMutation.mutate(includeSemantic),
     });
@@ -271,7 +238,7 @@ export default function SettingsPage() {
       const jobId = await startSearchRebuildIndex({ includeSemantic });
       const operation = startOperation({
         kind: "search",
-        label: includeSemantic ? "検索インデックスを再構築（意味検索を含む）" : "検索インデックスを再構築",
+        label: includeSemantic ? "検索データを作り直す（意味検索を含む）" : "検索データを作り直す",
         total: pending,
         onCancel: () => cancelSearchRebuildIndex(jobId),
         onRetry: () => rebuildMutation.mutate(includeSemantic),
@@ -281,7 +248,7 @@ export default function SettingsPage() {
       trackManualRebuild({ jobId, operation, onSettled: settleManualRebuild });
       return jobId;
     },
-    onError: (error) => notifications.show({ color: "red", title: "再構築を開始できません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "検索データを作り直せません", message: errorMessage(error) }),
   });
   // 操作の履歴と通知に載せるのは、ここから始めた実行だけ。起動時の自動の追いつきは
   // ヘッダーの表示が知らせるので、告知は要らず、毎回の通知はなおさら要らない。
@@ -297,357 +264,36 @@ export default function SettingsPage() {
     if (automaticFinished) queryClient.invalidateQueries({ queryKey: ["search-index-status"] });
   }, [automaticFinished, queryClient]);
 
+  const restore = useQuery({ queryKey: ["shelf-restore-state"], queryFn: shelfRestoreState });
   const nav = [
-    { id: "connections", label: "サービス接続", description: "保存・更新に使うアカウント", icon: Icons.credentials, group: "接続とデータ", keywords: "pixiv FANBOX 認証 ログイン 再接続" },
-    { id: "library", label: "保存とバックアップ", description: "保存先・書き出し・復元", icon: Icons.database, group: "接続とデータ", keywords: "ローカルライブラリ フォルダー 再取り込み" },
-    { id: "server", label: "サーバー", beta: true, description: "携帯で読む・ライブラリを送る", icon: Icons.server, group: "接続とデータ", keywords: "Android モバイル スマホ 外出先 同期 piep-server" },
-    { id: "appearance", label: "表示と操作", description: "テーマ・サイドバー・一覧", icon: Icons.appearance, group: "使いやすくする", keywords: "外観 文字 色 ページ 件数 高密度 ショートカット" },
-    { id: "search", label: "検索", description: "探し方・検索データ", icon: Icons.search, group: "使いやすくする", keywords: "インデックス 索引 意味検索 GPU" },
-    { id: "assist", label: "AI機能", beta: true, description: "モデル・接続・利用する機能", icon: Icons.optimize, group: "使いやすくする", keywords: "推論 サーバー" },
-    { id: "diagnostics", label: "診断とメンテナンス", description: "保存状態・容量・修復", icon: Icons.diagnostics, group: "管理する", keywords: "性能 最適化 エラー 画像 重複" },
-    { id: "advanced", label: "詳細設定", description: "取得の間隔・履歴・待ち時間", icon: Icons.advancedSettings, group: "管理する", keywords: "間隔 待ち時間 やり直し 再試行 リトライ 時間切れ タイムアウト 履歴 記録 送信 読む速さ 読了時間" },
-    { id: "about", label: "piepについて", description: "バージョン・アプリの更新", icon: Icons.info, group: "管理する", keywords: "アップデート リリース 拡張" },
+    { id: "connections", label: "アカウント", description: "pixiv・FANBOXの接続", icon: Icons.credentials, group: "接続とデータ", keywords: "サービス接続 認証 ログイン 再接続 トークン", problem: auth.data?.unreadable?.length ? "接続を読み取れません" : undefined },
+    { id: "library", label: "保存とバックアップ", description: "保存先・バックアップ・復元", icon: Icons.database, group: "接続とデータ", keywords: "ローカルライブラリ フォルダー 再取り込み アーカイブ 書き出し 容量", problem: !restore.data?.pending && restore.data?.last?.error ? "前回の復元はできませんでした" : undefined },
+    { id: "server", label: "サーバー", beta: true, description: "携帯・自動保存・同期", icon: Icons.server, group: "接続とデータ", keywords: "Android モバイル スマホ 外出先 送る piep-server" },
+    { id: "appearance", label: "表示と操作", description: "テーマ・サイドバー・一覧", icon: Icons.appearance, group: "表示と検索", keywords: "外観 文字 色 ページ 件数 高密度 余白 ショートカット キーボード" },
+    { id: "search", label: "検索", description: "検索方法・検索データ", icon: Icons.search, group: "表示と検索", keywords: "インデックス 索引 意味検索 GPU" },
+    { id: "assist", label: "AI機能", beta: true, description: "使うモデル・機能ごとの設定", icon: Icons.optimize, group: "表示と検索", keywords: "推論 サーバー あらすじ タグ 校正" },
+    { id: "diagnostics", label: "診断とメンテナンス", description: "ファイルの確認・修復・容量", icon: Icons.diagnostics, group: "管理", keywords: "性能 最適化 エラー 画像 重複" },
+    { id: "advanced", label: "詳細設定", description: "待ち時間・履歴の件数", icon: Icons.advancedSettings, group: "管理", keywords: "間隔 やり直し 再試行 リトライ 時間切れ タイムアウト 記録 送信 読む速さ 読了時間" },
+    { id: "about", label: "piepについて", description: "バージョン・アプリの更新", icon: Icons.info, group: "管理", keywords: "アップデート リリース 対応サービス" },
   ];
 
   return (
-    <div className="page page--contained settings-page">
-      <PageHeader title="設定" description="接続情報、ローカルデータ、検索と表示を管理します。" />
-      <RuntimeNotice />
-      <Grid gap="xl" mt="lg" align="flex-start">
-        <Grid.Col span={{ base: 12, md: 4, lg: 3 }} className="settings-nav-column"><div className="settings-nav-scroller"><SettingsNavigation items={nav} active={section} onSelect={(next) => { if (isSection(next)) setSection(next); }} /></div></Grid.Col>
-        <Grid.Col span={{ base: 12, md: 8, lg: 9 }} className="settings-content">
-          {section === "connections" && (auth.isLoading ? <LoadingState label="接続状態を確認しています" /> : auth.error ? <ErrorState error={auth.error} retry={() => auth.refetch()} /> : <ConnectionsSection auth={auth.data ?? { pixiv: null, fanbox: null }} disabled={!nativeActions || connectionPending} opening={connectionPending && connectionMutation.variables?.mode === "web" ? connectionMutation.variables.source : undefined} pixivForm={pixivForm} fanboxForm={fanboxForm} change={changeConnection} disconnect={disconnect} clear={clear} />)}
-          {section === "library" && (stats.isLoading || shelfStatus.isLoading ? <LoadingState label="ライブラリ情報を読み込んでいます" /> : stats.error || shelfStatus.error ? <ErrorState error={stats.error ?? shelfStatus.error} retry={() => { stats.refetch(); shelfStatus.refetch(); }} /> : <LibrarySection stats={stats.data} path={shelfPath ?? undefined} runtime={nativeActions} pending={maintenanceMutation.isPending} busy={libraryOperationRunning} reimport={() => maintenanceMutation.mutate()} />)}
-          {section === "server" && <ServerSection runtime={nativeActions} />}
-          {section === "search" && (index.isLoading ? <LoadingState label="検索インデックスを確認しています" /> : index.error ? <ErrorState error={index.error} retry={() => index.refetch()} /> : <SearchSection status={index.data} rebuild={rebuild} runtime={nativeActions} rebuilding={rebuildMutation.isPending || rebuild?.status === "running"} start={(includeSemantic) => startRebuild(includeSemantic)} cancel={() => { if (rebuildOperationRef.current) { void requestOperationCancel(rebuildOperationRef.current.id); return; } if (rebuild) reportJobAction(cancelSearchRebuildIndex(rebuild.jobId), "索引の作り直しを中止できません"); }} />)}
-          {section === "assist" && <AssistSection />}
-          {section === "diagnostics" && <DiagnosticsPage />}
-          {section === "advanced" && <AdvancedSection />}
-          {section === "appearance" && <AppearanceSection colorScheme={colorScheme} setColorScheme={setColorScheme} />}
-          {section === "about" && <AboutSection runtime={nativeActions} />}
-        </Grid.Col>
-      </Grid>
+    <div className="page settings-page">
+      <div className="settings-nav-column"><SettingsNavigation items={nav} active={section} onSelect={(next) => { if (isSection(next)) setSection(next); }} /></div>
+      <div className="settings-content" data-section={section}>
+        <RuntimeNotice />
+        {section === "connections" && (auth.isLoading ? <LoadingState label="接続の状態を確認しています" /> : auth.error ? <ErrorState error={auth.error} retry={() => auth.refetch()} /> : <ConnectionsSection auth={auth.data ?? { pixiv: null, fanbox: null }} disabled={!nativeActions || connectionPending} opening={connectionPending && connectionMutation.variables?.mode === "web" ? connectionMutation.variables.source : undefined} pixivForm={pixivForm} fanboxForm={fanboxForm} change={changeConnection} disconnect={disconnect} clear={clear} />)}
+        {section === "library" && (stats.isLoading || shelfStatus.isLoading ? <LoadingState label="ライブラリの情報を読み込んでいます" /> : stats.error || shelfStatus.error ? <ErrorState error={stats.error ?? shelfStatus.error} retry={() => { stats.refetch(); shelfStatus.refetch(); }} /> : <LibrarySection stats={stats.data} path={shelfPath ?? undefined} runtime={nativeActions} pending={maintenanceMutation.isPending} busy={libraryOperationRunning} reimport={() => maintenanceMutation.mutate()} />)}
+        {section === "server" && <ServerSection runtime={nativeActions} />}
+        {section === "search" && (index.isLoading ? <LoadingState label="検索データを確認しています" /> : index.error ? <ErrorState error={index.error} retry={() => index.refetch()} /> : <SearchSection status={index.data} rebuild={rebuild} runtime={nativeActions} rebuilding={rebuildMutation.isPending || rebuild?.status === "running"} start={startRebuild} cancel={() => { if (rebuildOperationRef.current) { void requestOperationCancel(rebuildOperationRef.current.id); return; } if (rebuild) reportJobAction(cancelSearchRebuildIndex(rebuild.jobId), "検索データの作り直しを中止できません"); }} />)}
+        {section === "assist" && <AssistSection />}
+        {section === "diagnostics" && <DiagnosticsPage />}
+        {section === "advanced" && <AdvancedSection />}
+        {section === "appearance" && (listOverrides
+          ? <ListOverridesSection back={() => navigate("/settings?section=appearance", { scroll: "top" })} />
+          : <AppearanceSection colorScheme={colorScheme} setColorScheme={setColorScheme} openLists={() => navigate("/settings?section=appearance&view=lists", { scroll: "top" })} />)}
+        {section === "about" && <AboutSection runtime={nativeActions} />}
+      </div>
     </div>
   );
 }
-
-type ConnectionSource = "pixiv" | "fanbox";
-type ConnectionInput =
-  | { source: ConnectionSource; mode: "web" | "clear" }
-  | { source: ConnectionSource; mode: "activate" | "disconnect"; key: string }
-  | { source: "pixiv"; mode: "manual"; values: { token: string } }
-  | { source: "fanbox"; mode: "manual"; values: { session: string; userAgent: string } };
-
-interface ConnectionsSectionProps {
-  auth: ConnectionState;
-  disabled: boolean;
-  opening?: ConnectionSource;
-  pixivForm: UseFormReturnType<{ token: string }, { token: string }, any>;
-  fanboxForm: UseFormReturnType<{ session: string; userAgent: string }, { session: string; userAgent: string }, any>;
-  change: (input: ConnectionInput) => void;
-  disconnect: (source: ConnectionSource, account: ConnectedAccount, others: number) => void;
-  clear: (source: ConnectionSource) => void;
-}
-
-function ConnectionsSection({ auth, disabled, opening, pixivForm, fanboxForm, change, disconnect, clear }: ConnectionsSectionProps) {
-  const pixivManual = (
-    <form onSubmit={pixivForm.onSubmit((values) => change({ source: "pixiv", mode: "manual", values }))}>
-      <Group align="flex-start">
-        <PasswordInput flex={1} disabled={disabled} label="リフレッシュトークン" placeholder="手動で入力" {...pixivForm.getInputProps("token")} />
-        <Button type="submit" mt={25} variant="light" disabled={disabled}>検証して保存</Button>
-      </Group>
-    </form>
-  );
-  const fanboxManual = (
-    <form onSubmit={fanboxForm.onSubmit((values) => change({ source: "fanbox", mode: "manual", values }))}>
-      <Stack>
-        <PasswordInput disabled={disabled} label="FANBOXSESSID" placeholder="手動で入力" {...fanboxForm.getInputProps("session")} />
-        <TextInput disabled={disabled} label="User-Agent" {...fanboxForm.getInputProps("userAgent")} />
-        <ActionRow><Button type="submit" variant="light" disabled={disabled}>検証して保存</Button></ActionRow>
-      </Stack>
-    </form>
-  );
-  return <Stack gap="lg">
-    <SectionIntro title="取得用の接続" description="作品の保存・更新確認に使うアカウントです。取得元ごとに複数登録でき、使うのはそのうち一つです。内蔵ブラウザで表示するアカウントとは独立しています。" />
-    {(["pixiv", "fanbox"] as const).map((source) => {
-      const unreadable = auth.unreadable?.includes(source);
-      const note = unreadable ? "保存された接続を読み取れませんでした。一覧を削除してから登録し直してください"
-        : source === "pixiv" && auth.pixiv && !auth.pixiv.webSession ? "一覧を使った高速確認には、ブラウザでの再接続が必要です" : null;
-      return <ConnectionCard
-        key={source}
-        source={source}
-        user={auth[source]}
-        note={note}
-        disabled={disabled}
-        loading={opening === source}
-        onWeb={() => change({ source, mode: "web" })}
-        accounts={auth.accounts?.[source] ?? []}
-        onDisconnect={(account, others) => disconnect(source, account, others)}
-        onActivate={(account) => change({ source, mode: "activate", key: account.key })}
-        onClear={unreadable ? () => clear(source) : undefined}
-        manual={source === "pixiv" ? pixivManual : fanboxManual}
-      />;
-    })}
-    <Text size="sm" c="dimmed">内蔵ブラウザのログインは保存画面で行います。ログイン・ログアウトしても取得用の接続は変わりません。</Text>
-    <Note icon={Icons.secure} title="ローカル保存">piepは接続情報を外部サーバーへ送信しません。各サービスへの通信とローカル保存だけに使用します。</Note>
-  </Stack>;
-}
-
-interface ConnectionCardProps {
-  source: ConnectionSource;
-  user: { name: string } | null;
-  accounts: ConnectedAccount[];
-  note: string | null;
-  disabled: boolean;
-  loading: boolean;
-  onWeb: () => void;
-  onDisconnect: (account: ConnectedAccount, others: number) => void;
-  onActivate: (account: ConnectedAccount) => void;
-  onClear?: () => void;
-  manual: React.ReactNode;
-}
-
-function ConnectionCard({ source, user, accounts, note, disabled, loading, onWeb, onDisconnect, onActivate, onClear, manual }: ConnectionCardProps) {
-  const provider = getProvider(source);
-  return <Card p="lg">
-    <Group justify="space-between" align="flex-start">
-      <Group>
-        <Avatar size={54} color="gray" variant="light" style={{ color: provider.color }}>{provider.icon}</Avatar>
-        <Box>
-          <Group gap="xs"><Text fw={700}>{provider.label}</Text><Badge color={user ? "green" : "gray"} variant="light">{user ? "取得用接続済み" : "未接続"}</Badge></Group>
-          <Text size="sm" c="dimmed" mt={4}>{user?.name || provider.description}</Text>
-          {note && <Text size="xs" c="dimmed" mt={2}>{note}</Text>}
-        </Box>
-      </Group>
-      {onClear ? <DangerButton size="xs" disabled={disabled} onClick={onClear}>接続一覧を削除</DangerButton>
-        : user ? <Button variant="light" size="xs" disabled={disabled} loading={loading} leftSection={<Icons.add size={IconSize.menu} />} onClick={onWeb}>アカウントを追加</Button>
-        : <Button disabled={disabled} loading={loading} leftSection={<Icons.credentials size={IconSize.menu} />} onClick={onWeb}>ブラウザで接続</Button>}
-    </Group>
-    {!onClear && <>
-      {accounts.length > 0 && <AccountList accounts={accounts} disabled={disabled} onDisconnect={onDisconnect} onActivate={onActivate} />}
-      <Divider my="lg" label={user ? "手動で追加" : "または手動入力"} labelPosition="center" />
-      {manual}
-    </>}
-  </Card>;
-}
-
-/**
- * 登録したアカウントの一覧。使っているものに印を付け、ほかは「使う」で切り替える。
- *
- * 行の右端の幅を揃える。印と「使う」の幅が違うと、切り替えるたびに解除の
- * ボタンが左右に動く。
- */
-function AccountList({ accounts, disabled, onDisconnect, onActivate }: { accounts: ConnectedAccount[]; disabled: boolean; onDisconnect: (account: ConnectedAccount, others: number) => void; onActivate: (account: ConnectedAccount) => void }) {
-  return <Stack gap={6} mt="md">
-    <Divider />
-    {accounts.map((account) => <Group key={account.key} justify="space-between" wrap="nowrap" gap="xs">
-      <Text size="sm" fw={account.active ? 700 : 400} className="line-clamp-1" miw={0}>{account.name || "名前の無いアカウント"}</Text>
-      <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-        <Box w={64} ta="center">{account.active ? <Badge color="green" variant="light">使用中</Badge> : <Button variant="default" size="compact-xs" disabled={disabled} aria-label={`${account.name}を使う`} onClick={() => onActivate(account)}>使う</Button>}</Box>
-        <DangerButton size="compact-xs" disabled={disabled} aria-label={`${account.name}の接続を解除`} onClick={() => onDisconnect(account, accounts.length - 1)}>解除</DangerButton>
-      </Group>
-    </Group>)}
-    <Text size="xs" c="dimmed">同じアカウントで接続し直すと、登録を置き換えます。</Text>
-  </Stack>;
-}
-
-function LibrarySection({ stats, path, runtime, pending, busy, reimport }: { stats?: { totalWorks: number; totalAssets: number; totalSizeBytes: number }; path?: string; runtime: boolean; pending: boolean; busy: boolean; reimport: () => void }) { return <Stack gap="lg"><SectionIntro title="保存とバックアップ" description="保存先の確認、バックアップの作成と復元を行います。" /><Grid><Grid.Col span={{ base: 12, sm: 4 }}><Metric icon={Icons.read} label="作品" value={formatNumber(stats?.totalWorks)} /></Grid.Col><Grid.Col span={{ base: 12, sm: 4 }}><Metric icon={Icons.archive} label="画像・添付" value={formatNumber(stats?.totalAssets)} /></Grid.Col><Grid.Col span={{ base: 12, sm: 4 }}><Metric icon={Icons.storage} label="使用容量" value={formatBytes(stats?.totalSizeBytes ?? 0)} /></Grid.Col></Grid><Card p="lg"><Text fw={700}>保存先</Text><Group mt="sm" wrap="nowrap"><Code block flex={1}>{path || "読み込み中…"}</Code><ActionIcon variant="light" aria-label="保存先を開く" disabled={!runtime || !path} onClick={() => path && openFilesystemPath(path)}><Icons.openFolder size={IconSize.action} /></ActionIcon></Group></Card><ShelfBackupCard runtime={runtime} busy={busy} /><Card p="lg"><Group justify="space-between" align="flex-start" wrap="nowrap"><Box miw={0}><Text fw={700} size="sm">フォルダーから再取り込み</Text><Text size="xs" c="dimmed" mt={4}>アプリのフォルダーの downloads に置いた保存フォルダーを調べ、ライブラリにまだ無い作品を版ごと取り込みます。ライブラリにある作品や、ライブラリから外した作品には触れません。</Text></Box><Button style={{ flexShrink: 0 }} disabled={!runtime || busy} loading={pending} size="xs" variant="default" leftSection={<Icons.retry size={IconSize.menu} />} onClick={reimport}>保存フォルダーを調べる</Button></Group></Card></Stack>; }
-
-function Metric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) { return <Card p="md"><Group><ThemeIcon variant="light"><Icon size={17} /></ThemeIcon><Box><Text size="xs" c="dimmed">{label}</Text><Text fw={750}>{value}</Text></Box></Group></Card>; }
-
-const REBUILD_PHASE_LABEL: Record<string, string> = {
-  preparing: "対象を数えています",
-  indexing: "本文を解析して索引に書き込んでいます",
-  committing: "索引を確定しています",
-  ready: "完了しました",
-  failed: "失敗しました",
-};
-
-function SearchSection({ status, rebuild, runtime, rebuilding, start, cancel }: { status?: SearchIndexStatus; rebuild: SearchRebuildProgress | null; runtime: boolean; rebuilding: boolean; start: (includeSemantic: boolean) => void; cancel: () => void }) {
-  const [defaultSearchMode, setDefaultSearchMode] = useDefaultSearchMode();
-  const [includeSemantic, setIncludeSemantic] = useState(status?.semanticEnabled ?? false);
-  useEffect(() => setIncludeSemantic(status?.semanticEnabled ?? false), [status?.semanticEnabled]);
-  const indexedRatio = status?.totalWorks ? status.indexedWorks / status.totalWorks * 100 : 100;
-  const running = rebuilding && rebuild && rebuild.status === "running";
-  return <Stack gap="lg">
-    <SectionIntro title="検索" description="いつもの探し方と、検索に使うデータを管理します。" />
-    <Card p="lg"><Text fw={700}>既定の検索方法</Text><Text size="sm" c="dimmed" mt={4} mb="md">ライブラリと全体検索を開いたときに使います。検索欄でも切り替えられます。</Text><SegmentedControl fullWidth aria-label="既定の検索方法" value={defaultSearchMode} onChange={(value) => setDefaultSearchMode(value === "semantic" || value === "exact" ? value : "smart")} data={searchModes.map(({value,label}) => ({value,label}))} /><Stack gap={6} mt="md">{searchModes.map((mode) => <Text key={mode.value} size="sm" c="dimmed"><b>{mode.label}</b>：{mode.description}</Text>)}</Stack>{defaultSearchMode === "semantic" && !status?.semanticEnabled && <Note mt="sm">意味検索を使うには、下の検索データの保守で意味検索を有効にしてください。</Note>}</Card>
-    <Accordion variant="separated"><Accordion.Item value="maintenance"><Accordion.Control><Text fw={700}>検索データの保守</Text><Text size="xs" c="dimmed">反映状況・索引の作り直し・意味検索モデル</Text></Accordion.Control><Accordion.Panel><Stack gap="md">
-    <Card p="lg">
-      <Group justify="space-between" align="flex-start">
-        <Box>
-          <Group gap="xs"><Text fw={700}>全文検索インデックス</Text><Badge color={status?.isComplete ? "green" : "yellow"}>{status?.isComplete ? "最新" : `${formatNumber(status?.pendingWorks)}件が未反映`}</Badge></Group>
-          <Text size="sm" c="dimmed" mt={5}>{formatNumber(status?.indexedWorks)} / {formatNumber(status?.totalWorks)}作品</Text>
-        </Box>
-        <ThemeIcon size={48} variant="light"><Icons.search size={IconSize.feature} /></ThemeIcon>
-      </Group>
-      <Box mt="lg">
-        {running
-          ? <JobProgress
-              phase={REBUILD_PHASE_LABEL[rebuild.phase ?? ""] ?? "処理中"}
-              processed={rebuild.processed ?? 0}
-              total={rebuild.processedTotal ?? null}
-              rate={rebuild.throughputPerSec ?? null}
-              etaSeconds={rebuild.etaSeconds ?? null}
-              unit="作品"
-              note={rebuild.failed ? `${formatNumber(rebuild.failed)}件は元ファイルを読めずスキップしました` : null}
-            />
-          : <Progress value={indexedRatio} color={status?.isComplete ? "green" : "yellow"} aria-label="索引の完成度" />}
-      </Box>
-      <Divider my="md" />
-      <Switch
-        checked={includeSemantic}
-        disabled={rebuilding}
-        onChange={(event) => setIncludeSemantic(event.currentTarget.checked)}
-        label="作品単位の意味検索を使う"
-        description="作り直しを実行すると反映されます。オフで実行すると、確認後に意味検索のデータを削除します。"
-      />
-      <ActionRow mt="lg">
-        {rebuilding && <DangerButton leftSection={<Icons.cancel size={IconSize.menu} />} onClick={cancel}>中止</DangerButton>}
-        {/* status が届くまでは押させない。届く前の `includeSemantic` は既定の
-            false なので、押せてしまうと**意味検索を切る**側に倒れる。 */}
-        <Button disabled={!runtime || rebuilding || !status} leftSection={<Icons.retry size={IconSize.menu} />} onClick={() => start(includeSemantic)}>
-          {status?.isComplete ? "インデックスを再構築" : "未反映分を索引する"}
-        </Button>
-      </ActionRow>
-    </Card>
-    <Card p="lg">
-      <Group justify="space-between">
-        <Box><Text fw={700}>意味検索モデル</Text><Text size="sm" c="dimmed" mt={5}>{status?.semanticModelReady ? status.embeddingProvider : "初回の意味検索で読み込みます"}</Text></Box>
-        <Badge color={status?.semanticModelReady ? "green" : "gray"} variant="light">{!status?.semanticEnabled ? "未使用" : status.semanticModelReady ? "利用可能" : "読み込み前"}</Badge>
-      </Group>
-      <Divider my="md" />
-      {/* 断片の数だけでは、棚のどこまで届いているのかが分からない。作品数で言う。 */}
-      <Group gap="xl">
-        <Text size="sm">検索データを保存済みの作品 <b>{formatNumber(status?.semanticIndexedWorks)}</b> / {formatNumber(status?.totalWorks)}</Text>
-        <Text size="sm">作品ベクトル <b>{formatNumber(status?.semanticIndexedChunks)}</b></Text>
-        <Text size="sm">GPU <b>{!status?.semanticModelReady ? "読み込み前" : status.gpuEnabled ? "有効" : "未使用"}</b></Text>
-      </Group>
-      {status?.semanticEnabled && Boolean(status?.semanticPendingWorks) && <Note mt="md">{formatNumber(status?.semanticPendingWorks)}件は意味検索の対象になっていません。上の「作品単位の意味検索」を有効にして再構築すると追いつきます。</Note>}
-      <Note mt="md">全文検索の索引作成はCPUで行います。意味検索は初回利用時にモデルを読み込み、利用可能な環境ではGPU（DirectML）を使います。保存済みの検索データを作り直す必要はありません。</Note>
-    </Card>
-    <Note>再構築中もライブラリの通常検索は利用できます。中止したり、アプリを終了したりした場合は、確定済みのところまでが保持され、次回は続きから再開します。</Note>
-    </Stack></Accordion.Panel></Accordion.Item></Accordion>
-  </Stack>;
-}
-
-function AppearanceSection({ colorScheme, setColorScheme }: { colorScheme: string; setColorScheme: (value: "light" | "dark" | "auto") => void }) {
-  const [dense, setDense] = useState(isDense);
-  const [pageSize, setPageSize] = usePageSize();
-  return <Stack gap="lg">
-    <SectionIntro title="表示と操作" description="見た目、サイドバー、一覧の使い方を調整します。" />
-    <Card p="lg"><Stack gap="md"><Text fw={700}>テーマと余白</Text><SegmentedControl aria-label="カラーテーマ" value={colorScheme} onChange={(value) => setColorScheme(value as "light" | "dark" | "auto")} data={[{ value: "light", label: "ライト" }, { value: "dark", label: "ダーク" }, { value: "auto", label: "システム" }]} /><Switch label="高密度表示" description="ページ余白とカードの間隔を狭くします" checked={dense} onChange={(event) => { setDense(event.currentTarget.checked); applyDensity(event.currentTarget.checked); }} /><Text size="xs" c="dimmed">アニメーションはOSの「視覚効果を減らす」設定に従います。</Text></Stack></Card>
-    <Card p="lg"><LibrarySidebarSettings /></Card>
-    <Card p="lg"><Stack gap="md"><Text fw={700}>一覧</Text><Text size="sm" c="dimmed">一覧の画面でも切り替えられます。画面ごとに変える場合は下の詳細を開いてください。</Text><Accordion variant="separated"><Accordion.Item value="view"><Accordion.Control>表紙・リストの表示</Accordion.Control><Accordion.Panel><ViewSettings /></Accordion.Panel></Accordion.Item><Accordion.Item value="paging"><Accordion.Control>読み込み方と画面ごとの指定</Accordion.Control><Accordion.Panel><PagingSettings /><Text size="xs" c="dimmed" mt="sm">関連度順は続きから順に読み込みます。日付や名前などの並び順ではページ番号も利用できます。</Text></Accordion.Panel></Accordion.Item></Accordion><Box><Text size="sm" fw={650} mb="sm">1回に表示する件数</Text><SegmentedControl aria-label="1ページの件数" value={String(pageSize)} onChange={(value) => setPageSize(Number(value))} data={PAGE_SIZE_OPTIONS.map((size) => ({ value: String(size), label: `${size}件` }))} /></Box></Stack></Card>
-    <Card p="lg"><Text fw={700} mb="sm">キーボードショートカット</Text><Stack gap="xs"><Shortcut keys="Ctrl K" label="ライブラリ検索・画面移動" /><Shortcut keys="F5" label="入力や処理を保って画面を更新" /><Shortcut keys="Ctrl L" label="ライブラリを開く" /><Shortcut keys="Ctrl Shift S" label="保存画面を開く" /><Shortcut keys="Ctrl S" label="エディタで下書き保存" /></Stack></Card>
-  </Stack>;
-}
-
-/**
- * 読み込み方を、まとめてと一覧ごとの二段で決める。
- *
- * 一覧の性質は同じではない。束の中身は番号で飛びたいが棚は流し読みしたい、と
- * いった向き不向きがあるので、全部を一つの好みに縛るとどちらかが必ず不便になる。
- * かといって毎回ここへ来るのも面倒なので、**まとめて変える**を上に置く。
- *
- * まとめて変えると個別の指定も消える。消さないと「まとめて変えたのに変わらない
- * 一覧がある」ことになり、押した本人にはその理由が見えない。
- */
-function PagingSettings() {
-  const [defaultMode, setDefaultMode] = useDefaultPagingMode();
-  // 記録を直に消しても、開いている行には伝わらない。作り直して読み直させる。
-  const [cleared, setCleared] = useState(0);
-  return (
-    <Stack gap="sm">
-      <SegmentedControl
-        aria-label="一覧の読み込み方"
-        value={defaultMode}
-        onChange={(value) => {
-          setDefaultMode(value as PagingMode);
-          PAGING_SCOPES.forEach(({ value: scope }) => window.localStorage.removeItem(`piep.paging-mode.${scope}`));
-          setCleared((count) => count + 1);
-        }}
-        data={[{ value: "auto", label: "スクロールで自動" }, { value: "pages", label: "ページ番号" }]}
-      />
-      <Text size="xs" c="dimmed">まとめて変えると、一覧ごとの指定は「全体に合わせる」へ戻ります。</Text>
-      <Divider my={4} />
-      <Text size="sm" fw={650}>一覧ごとに変える</Text>
-      {PAGING_SCOPES.map((scope) => <ScopedPagingRow key={`${scope.value}:${cleared}`} scope={scope} />)}
-    </Stack>
-  );
-}
-
-/**
- * 見え方も、読み込み方と同じ二段で決める。
- *
- * 隣に並ぶ二つの設定が、片方は全体だけ・片方は一覧ごと、では説明が付かない。
- * 表紙で選びたいのは棚で、束の中身は順番を追うので行のほうが読みやすい、
- * という向き不向きは読み込み方と同じようにある。
- */
-function ViewSettings() {
-  const [defaultMode, setDefaultMode] = useDefaultViewMode();
-  const [cleared, setCleared] = useState(0);
-  return (
-    <Stack gap="sm">
-      <SegmentedControl
-        aria-label="一覧の見え方"
-        value={defaultMode}
-        onChange={(value) => {
-          setDefaultMode(value as ViewMode);
-          VIEW_SCOPES.forEach(({ value: scope }) => window.localStorage.removeItem(`piep.library-view.${scope}`));
-          setCleared((count) => count + 1);
-        }}
-        data={[{ value: "gallery", label: "表紙で見る" }, { value: "compact", label: "一覧で見る" }]}
-      />
-      <Text size="xs" c="dimmed">まとめて変えると、一覧ごとの指定は「全体に合わせる」へ戻ります。</Text>
-      <Divider my={4} />
-      <Text size="sm" fw={650}>一覧ごとに変える</Text>
-      {VIEW_SCOPES.map((scope) => <ScopedViewRow key={`${scope.value}:${cleared}`} scope={scope} />)}
-    </Stack>
-  );
-}
-
-function ScopedViewRow({ scope }: { scope: { value: ViewScope; label: string } }) {
-  const [preference, setPreference] = useScopedViewPreference(scope.value);
-  return (
-    <Group justify="space-between" wrap="nowrap" gap="sm">
-      <Text size="sm" miw={0}>{scope.label}</Text>
-      <SegmentedControl
-        size="xs"
-        aria-label={`${scope.label}の見え方`}
-        value={preference}
-        onChange={(value) => setPreference(value as ViewPreference)}
-        data={[
-          { value: "inherit", label: "全体に合わせる" },
-          { value: "gallery", label: "表紙" },
-          { value: "compact", label: "一覧" },
-        ]}
-      />
-    </Group>
-  );
-}
-
-function ScopedPagingRow({ scope }: { scope: { value: PagingScope; label: string } }) {
-  const [preference, setPreference] = useScopedPagingPreference(scope.value);
-  return (
-    <Group justify="space-between" wrap="nowrap" gap="sm">
-      <Text size="sm" miw={0}>{scope.label}</Text>
-      <SegmentedControl
-        size="xs"
-        aria-label={`${scope.label}の読み込み方`}
-        value={preference}
-        onChange={(value) => setPreference(value as PagingPreference)}
-        data={[
-          { value: "inherit", label: "全体に合わせる" },
-          { value: "auto", label: "自動" },
-          { value: "pages", label: "ページ番号" },
-        ]}
-      />
-    </Group>
-  );
-}
-
-function Shortcut({ keys, label }: { keys: string; label: string }) { return <Group justify="space-between"><Text size="sm">{label}</Text><Code>{keys}</Code></Group>; }
-
-
-function AboutSection({ runtime }: { runtime: boolean }) { return <Stack gap="lg"><SectionIntro title="piepについて" description="クリエイティブ作品を自分の手元で長く楽しむためのデスクトップライブラリ。" /><Card p="xl" className="about-card"><Group><PiepLockup size={34} /><Text c="dimmed">Version {APP_VERSION} · Tauri 2</Text></Group><Divider my="lg" /><Text size="sm" c="dimmed">保存元のデータを尊重しながら、検索、読書、ローカル編集、更新監視、EPUB書き出しを一つのワークスペースにまとめます。</Text></Card><AppUpdateCard runtime={runtime} /><Title order={3}>プロバイダー拡張</Title><Grid>{Object.values(providers).map((provider) => <Grid.Col key={provider.id} span={{ base: 12, sm: 6 }}><Card p="md"><Group><Avatar color="gray" style={{ color: provider.color }}>{provider.icon}</Avatar><Box flex={1}><Group gap="xs"><Text fw={700}>{provider.label}</Text><Badge size="xs" color={provider.capability === "available" ? "green" : "gray"}>{provider.capability === "available" ? "対応" : "計画中"}</Badge></Group><Text size="xs" c="dimmed">{provider.description}</Text></Box></Group></Card></Grid.Col>)}</Grid><Alert color="gray" icon={<Icons.info size={IconSize.nav} />}>piepは各サービスの公式アプリではありません。各サービスの利用規約と作品の権利を尊重して利用してください。</Alert></Stack>; }

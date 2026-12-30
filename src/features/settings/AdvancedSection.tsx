@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Group, NumberInput, Stack, Switch, Text } from "@mantine/core";
+import { Button, NumberInput, Switch } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
-import { Note } from "@/components/Note";
-import { Icons } from "@/lib/icons";
+import { SettingRow } from "@/components/SettingRow";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { applyAdvancedSettings } from "@/lib/advancedSettings";
 import {
@@ -15,7 +14,7 @@ import {
   type AdvancedSettingSpec,
   type AdvancedSettingUnit,
 } from "@/services/advancedSettingsApi";
-import { SectionIntro } from "./SectionIntro";
+import { SettingsGroup, SettingsHead, SettingsSaveBar, useUnsavedSettings } from "./SettingsParts";
 
 const QUERY_KEY = ["advanced-settings"];
 
@@ -23,7 +22,7 @@ const GROUPS: { id: AdvancedSettingGroup; title: string; note?: string }[] = [
   {
     id: "source",
     title: "取得元との通信",
-    note: "間隔は既定の半分までしか縮められません。縮めると取得元に断られやすくなり、続けるとアカウントが止められることがあります。",
+    note: "待ち時間は初期設定の半分までしか短くできません。短くすると取得制限を受けやすくなり、続けるとアカウントが停止されることがあります。",
   },
   { id: "history", title: "履歴" },
   { id: "server", title: "サーバーへの自動送信" },
@@ -81,7 +80,7 @@ function unitLabel(spec: AdvancedSettingSpec): string {
 }
 
 function describeValue(spec: AdvancedSettingSpec, value: number): string {
-  return `${formatNumber(toDisplay(spec.unit, value))} ${unitLabel(spec)}`;
+  return `${formatNumber(toDisplay(spec.unit, value))}${unitLabel(spec)}`;
 }
 
 function inRange(spec: AdvancedSettingSpec, value: number | undefined): boolean {
@@ -107,62 +106,69 @@ export function AdvancedSection() {
   });
 
   const specs = settings.data?.specs ?? [];
-  const valid = specs.every((spec) => inRange(spec, draft[spec.key]));
   const dirty = Boolean(settings.data) && specs.some((spec) => draft[spec.key] !== settings.data?.values[spec.key]);
   const atDefaults = specs.every((spec) => draft[spec.key] === spec.default);
+
+  const problems = specs.filter((spec) => !inRange(spec, draft[spec.key])).length;
+  useUnsavedSettings(dirty);
 
   if (settings.isLoading) return <LoadingState label="詳細設定を読み込んでいます" />;
   if (settings.error) return <ErrorState error={settings.error} retry={() => settings.refetch()} />;
 
-  return <Stack gap="lg">
-    <SectionIntro title="詳細設定" description="取得の間隔、やり直しの回数、履歴を残す数などの細かい値です。ふだんは既定のままで構いません。" />
+  return <>
+    <SettingsHead
+      title="詳細設定"
+      {...(problems
+        ? { tone: "bad" as const, status: `${problems}項目が範囲の外です`, sub: "直すと保存できます" }
+        : { status: "ふだんは初期設定のままで使えます" })}
+    />
     {GROUPS.map((group) => {
       const items = specs.filter((spec) => spec.group === group.id);
       if (!items.length) return null;
-      return <Card key={group.id} p="lg">
-        <Stack gap="md">
-          <Text fw={700}>{group.title}</Text>
-          {group.note && <Note icon={Icons.warning}>{group.note}</Note>}
-          {items.map((spec) => <AdvancedField
-            key={spec.key}
-            spec={spec}
-            value={draft[spec.key]}
-            onChange={(value) => setDraft((current) => ({ ...current, [spec.key]: value }))}
-          />)}
-        </Stack>
-      </Card>;
+      return <SettingsGroup key={group.id} title={group.title} description={group.note}>
+        {items.map((spec) => <AdvancedField
+          key={spec.key}
+          spec={spec}
+          value={draft[spec.key]}
+          onChange={(value) => setDraft((current) => ({ ...current, [spec.key]: value }))}
+        />)}
+      </SettingsGroup>;
     })}
-    <Group gap="sm" justify="flex-end">
-      <Button variant="default" disabled={atDefaults || save.isPending} onClick={() => setDraft(defaultAdvancedValues(specs))}>既定に戻す</Button>
-      <Button disabled={!dirty || !valid} loading={save.isPending} onClick={() => save.mutate(Object.fromEntries(specs.map((spec) => [spec.key, draft[spec.key] as number])))}>保存</Button>
-    </Group>
-  </Stack>;
+    <SettingsSaveBar
+      dirty={dirty}
+      problem={problems ? `${problems}項目が範囲の外です` : null}
+      saving={save.isPending}
+      onDiscard={() => settings.data && setDraft(settings.data.values)}
+      onSave={() => save.mutate(Object.fromEntries(specs.map((spec) => [spec.key, draft[spec.key] as number])))}
+    >
+      <Button variant="default" disabled={atDefaults || save.isPending} onClick={() => setDraft(defaultAdvancedValues(specs))}>初期設定に戻す</Button>
+    </SettingsSaveBar>
+  </>;
 }
 
 function AdvancedField({ spec, value, onChange }: { spec: AdvancedSettingSpec; value: number | undefined; onChange: (value: number | undefined) => void }) {
-  if (spec.unit === "toggle") {
-    return <Group justify="space-between" align="flex-start" wrap="nowrap" gap="lg">
-      <div style={{ minWidth: 0, flex: 1 }}>
-        <Text size="sm" fw={650}>{spec.label}</Text>
-        <Text size="xs" c="dimmed" mt={2}>{ADVANCED_DESCRIPTIONS[spec.key]}</Text>
-      </div>
-      <Switch aria-label={spec.label} checked={value === 1} onChange={(event) => onChange(event.currentTarget.checked ? 1 : 0)} />
-    </Group>;
-  }
+  const descriptionId = `advanced-${spec.key}`;
+  const description = ADVANCED_DESCRIPTIONS[spec.key];
+  if (spec.unit === "toggle") return <SettingRow
+    label={spec.label}
+    descriptionId={descriptionId}
+    description={description}
+    control={<Switch aria-label={spec.label} aria-describedby={descriptionId} checked={value === 1} onChange={(event) => onChange(event.currentTarget.checked ? 1 : 0)} />}
+  />;
   const millis = spec.unit === "milliseconds";
-  const shown = value === undefined ? "" : toDisplay(spec.unit, value);
-  const range = `${describeValue(spec, spec.min)}〜${describeValue(spec, spec.max)}`;
-  return <Group justify="space-between" align="flex-start" wrap="nowrap" gap="lg">
-    <div style={{ minWidth: 0, flex: 1 }}>
-      <Text size="sm" fw={650}>{spec.label}</Text>
-      <Text size="xs" c="dimmed" mt={2}>{ADVANCED_DESCRIPTIONS[spec.key]}</Text>
-      <Text size="xs" c="dimmed" mt={2}>既定 {describeValue(spec, spec.default)}・{range}</Text>
-    </div>
-    <NumberInput
-      w={150}
+  const invalid = value === undefined || !inRange(spec, value);
+  const range = `${formatNumber(toDisplay(spec.unit, spec.min))}〜${formatNumber(toDisplay(spec.unit, spec.max))}${unitLabel(spec)}`;
+  return <SettingRow
+    label={spec.label}
+    descriptionId={descriptionId}
+    // 範囲の外でも行の高さは変えない。文を足さず、同じ所の範囲を赤くする。
+    description={<>{description}<span className="settings-range" data-invalid={invalid || undefined}>{invalid ? `${range}で入力してください` : `初期設定 ${describeValue(spec, spec.default)}（${range}）`}</span></>}
+    control={<NumberInput
+      w={120}
       hideControls
       aria-label={spec.label}
-      value={shown}
+      aria-describedby={descriptionId}
+      value={value === undefined ? "" : toDisplay(spec.unit, value)}
       min={toDisplay(spec.unit, spec.min)}
       max={toDisplay(spec.unit, spec.max)}
       step={millis ? 0.1 : 1}
@@ -170,9 +176,8 @@ function AdvancedField({ spec, value, onChange }: { spec: AdvancedSettingSpec; v
       allowNegative={false}
       clampBehavior="none"
       suffix={` ${unitLabel(spec)}`}
-      // 文を出すと下の項目が押し下がる。範囲は左に書いてあるので、枠の色だけで知らせる。
-      error={value === undefined || !inRange(spec, value)}
+      error={invalid}
       onChange={(next) => onChange(typeof next === "number" ? fromDisplay(spec.unit, next) : undefined)}
-    />
-  </Group>;
+    />}
+  />;
 }

@@ -93,8 +93,7 @@ describe("SettingsPage の検索", () => {
   it("distinguishes stored search data from a model which has not started",async()=>{
     db.getSearchIndexStatus.mockResolvedValue(status({semanticModelReady:false,embeddingProvider:"fastembed/directml-pending",gpuEnabled:false}));
     renderSearchSettings();
-    await userEvent.click(await screen.findByRole("button",{name:/検索データの保守/}));
-    expect(await screen.findByText("初回の意味検索で読み込みます")).toBeInTheDocument();
+    expect(await screen.findByText("まだ読み込んでいません")).toBeInTheDocument();
     expect(screen.queryByText("準備中")).toBeNull();
     expect(screen.queryByText("fastembed/directml-pending")).toBeNull();
     expect(db.startSearchRebuildIndex).not.toHaveBeenCalled();
@@ -103,27 +102,25 @@ describe("SettingsPage の検索", () => {
   it("意味検索を切る作り直しは、捨てる件数を見せて確認を取る", async () => {
     db.getSearchIndexStatus.mockResolvedValue(status());
     renderSearchSettings();
-    await userEvent.click(await screen.findByRole("button", { name: /検索データの保守/ }));
 
     await userEvent.click(await screen.findByRole("switch", { name: /意味検索を使う/ }));
-    await userEvent.click(screen.getByRole("button", { name: /インデックスを再構築/ }));
+    await userEvent.click(screen.getByRole("button", { name: /検索データを作り直す/ }));
 
     // 確認を出すまでは何も始めない。
     expect(db.startSearchRebuildIndex).not.toHaveBeenCalled();
-    expect(await screen.findByText(/9,364件ぶんの意味ベクトルを削除します/)).toBeInTheDocument();
+    expect(await screen.findByText(/9,364作品分の意味検索データを削除します/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "無効にして作り直す" }));
+    await userEvent.click(screen.getByRole("button", { name: "オフにして作り直す" }));
     await waitFor(() => expect(db.startSearchRebuildIndex).toHaveBeenCalledWith({ includeSemantic: false }));
   });
 
   it("やめれば、意味ベクトルは消えない", async () => {
     db.getSearchIndexStatus.mockResolvedValue(status());
     renderSearchSettings();
-    await userEvent.click(await screen.findByRole("button", { name: /検索データの保守/ }));
 
     await userEvent.click(await screen.findByRole("switch", { name: /意味検索を使う/ }));
-    await userEvent.click(screen.getByRole("button", { name: /インデックスを再構築/ }));
-    await userEvent.click(await screen.findByRole("button", { name: "やめる" }));
+    await userEvent.click(screen.getByRole("button", { name: /検索データを作り直す/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "キャンセル" }));
 
     expect(db.startSearchRebuildIndex).not.toHaveBeenCalled();
   });
@@ -131,9 +128,8 @@ describe("SettingsPage の検索", () => {
   it("入れたままの作り直しは、確認を挟まない", async () => {
     db.getSearchIndexStatus.mockResolvedValue(status());
     renderSearchSettings();
-    await userEvent.click(await screen.findByRole("button", { name: /検索データの保守/ }));
 
-    await userEvent.click(await screen.findByRole("button", { name: /インデックスを再構築/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /検索データを作り直す/ }));
     await waitFor(() => expect(db.startSearchRebuildIndex).toHaveBeenCalledWith({ includeSemantic: true }));
   });
 
@@ -147,12 +143,11 @@ describe("SettingsPage の検索", () => {
     db.getSearchIndexStatus.mockImplementation(() => new Promise((resolve) => { settle = resolve; }));
     renderSearchSettings();
 
-    expect(await screen.findByText("検索インデックスを確認しています")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /インデックスを再構築|未反映分を索引する/ })).toBeNull();
+    expect(await screen.findByText("検索データを確認しています")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /検索データを作り直す|未反映の作品を反映/ })).toBeNull();
     expect(screen.queryByRole("switch", { name: /意味検索を使う/ })).toBeNull();
 
     settle(status());
-    await userEvent.click(await screen.findByRole("button", { name: /検索データの保守/ }));
-    await waitFor(() => expect(screen.getByRole("button", { name: /インデックスを再構築/ })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: /検索データを作り直す/ })).toBeEnabled());
   });
 });

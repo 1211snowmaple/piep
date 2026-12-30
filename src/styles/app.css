@@ -184,7 +184,7 @@ select {
 .mantine-Modal-body,
 .confirm-work-list,
 .revision-metadata-value,
-.settings-nav-scroller,
+.settings-nav,
 .tag-overflow__list,
 .filter-form > [aria-label="適用する条件"],
 textarea { scrollbar-gutter: stable; }
@@ -2347,17 +2347,6 @@ textarea { scrollbar-gutter: stable; }
 }
 
 /* AIの手伝いの保存の帯。下の方の設定を直したあとも、戻らずに押せる。 */
-.assist-save-bar {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  padding: 10px 14px;
-  border: 1px solid var(--mantine-color-default-border);
-  border-radius: var(--mantine-radius-md);
-  background: var(--mantine-color-body);
-  box-shadow: 0 -6px 18px light-dark(rgb(30 42 55 / 6%), rgb(0 0 0 / 30%));
-}
-
 /* 読んだ割合と残り時間。題の横に小さく。狭い窓では題を優先して隠す。 */
 .reader-progress-text { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @media (max-width: 560px) { .reader-progress-text { display: none; } }
@@ -3102,10 +3091,12 @@ textarea { scrollbar-gutter: stable; }
 
 /* --- 設定の行 --- */
 .setting-rows { overflow: hidden; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
-.setting-row { padding: 11px 16px; }
+.setting-row { position: relative; padding: 11px 16px; }
 .setting-row + .setting-row { border-top: 1px solid var(--piep-line); }
 .setting-row__main { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 20px; }
-.setting-row__copy { min-width: 0; }
+.setting-row__copy { min-width: 0; flex: 1; }
+.setting-row__icon { display: grid; width: 22px; flex: none; place-items: center; margin-right: -8px; color: var(--mantine-color-dimmed); }
+.setting-row__aside { flex: none; color: var(--mantine-color-dimmed); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .setting-row__label { font-size: 14px; font-weight: 600; }
 .setting-row__description { margin: 2px 0 0; color: var(--mantine-color-dimmed); font-size: 12.5px; line-height: 1.5; }
 .setting-row__control { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -3347,7 +3338,6 @@ textarea { scrollbar-gutter: stable; }
 }
 
 /* 診断の数値は省略せず、狭い列では折り返して全桁を表示する。 */
-.metric-card__value { overflow-wrap: anywhere; line-height: 1.25; font-size: clamp(1.05rem, 2.1vw, 1.35rem); }
 
 /* 説明は状態ではない。以前は Alert で、それぞれが色を選んでいた。同じ種類の文が
    設定画面で青・緑・灰色に分かれ、意味のない色に意味があるように見えた。色ではなく
@@ -3778,37 +3768,154 @@ textarea { scrollbar-gutter: stable; }
 .app-history-controls [data-refreshing] svg { animation: header-refresh 1.2s linear infinite; }
 @keyframes header-refresh { to { transform: rotate(360deg); } }
 .search-method-control { width: 38px; display: inline-flex; gap: 2px; }
-.settings-nav { display: block; }
-/* 一覧を持ち上げるのは列の側。列が一覧と同じ高さだと、一覧には動ける余地がない。
-   窓が低いときは、一覧の中だけをスクロールさせて下の項目にも届くようにする。 */
-.settings-nav-column {
-  position: sticky;
-  top: 16px;
-  align-self: flex-start;
-}
-/* バーの場所は、一覧の幅から取らず、本文との間の隙間に出す。 */
-.settings-nav-scroller {
-  width: calc(100% + var(--piep-scrollbar-size));
-  max-height: calc(100dvh - var(--app-shell-header-height) - 32px);
-  overflow-y: auto;
-}
-.settings-nav__group + .settings-nav__group { margin-top: 12px; }
+/* --- 設定 --- */
+/* 左に項目の柱、右に節の中身。中身は読みやすい幅で、残りの場所の中央に置く。 */
+.settings-page { display: grid; min-height: 100%; grid-template-columns: 236px minmax(0, 1fr); padding: 0; }
+.settings-nav-column { min-width: 0; border-right: 1px solid var(--piep-line); }
+.settings-nav { position: sticky; top: 0; max-height: calc(100dvh - var(--app-shell-header-height)); overflow-y: auto; padding: 14px 0 14px 10px; }
+.settings-nav__search { margin-bottom: 6px; }
+.settings-nav__group + .settings-nav__group { margin-top: 10px; }
+.settings-nav__title { padding: 5px 10px; color: var(--mantine-color-dimmed); font-size: 12px; font-weight: 600; }
 .settings-nav .mantine-NavLink-label,
 .settings-nav .mantine-NavLink-description { white-space: normal; overflow-wrap: anywhere; }
-.mantine-Spotlight-actionLabel,
-.mantine-Spotlight-actionDescription { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 61.99em) {
-  .settings-nav-column { position: static; }
-  .settings-nav-scroller { width: auto; max-height: none; overflow: visible; }
-  .settings-nav__groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .settings-nav__group + .settings-nav__group { margin-top: 0; }
+.settings-nav .mantine-NavLink-root { padding: 6px 10px; }
+.settings-nav .mantine-NavLink-label { font-size: 13.5px; }
+.settings-nav .mantine-NavLink-description { font-size: 11.5px; }
+.settings-nav__problem { width: 8px; height: 8px; flex: none; border-radius: 50%; background: light-dark(var(--mantine-color-red-7), var(--mantine-color-red-5)); }
+
+.settings-content { display: flex; box-sizing: border-box; width: 100%; max-width: 960px; min-width: 0; flex-direction: column; margin-inline: auto; padding: 16px 18px 28px 28px; container: settings / inline-size; }
+.settings-head__title { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; }
+.settings-head__title h1 { min-width: 0; font-size: 23px; line-height: 1.3; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.settings-head__actions { display: flex; flex: none; justify-content: flex-end; gap: 8px; }
+.settings-head .page-status { min-height: 26px; margin: 2px 0 0; }
+.settings-head .page-status__copy { line-height: 1.5; }
+.settings-head .page-status:not([data-tone], :has(.page-status__icon)) b { color: var(--mantine-color-dimmed); font-weight: 400; }
+.settings-head .page-status__copy b:empty + span { margin-left: 0; }
+.settings-content > .mantine-Alert-root:first-child { margin-bottom: 14px; }
+.settings-lead { margin: 14px 0 0; color: var(--mantine-color-dimmed); font-size: 13.5px; line-height: 1.6; }
+
+.settings-group { margin-top: 24px; }
+.settings-group__head { display: flex; min-height: 30px; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+.settings-group__head h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+.settings-group__note { color: var(--mantine-color-dimmed); font-size: 12.5px; }
+.settings-group__action { margin-left: auto; }
+.settings-group__description { margin: -2px 0 10px; color: var(--mantine-color-dimmed); font-size: 13px; line-height: 1.6; }
+.settings-content .setting-row__control .mantine-NumberInput-input { text-align: right; }
+.settings-content .setting-row__control > .mantine-Button-root:only-child { min-width: 148px; }
+.settings-content .setting-row__control > .mantine-Button-root[data-size="xs"]:only-child { min-width: 0; }
+.settings-value { color: var(--mantine-color-text); font-size: 13.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.settings-path { overflow-wrap: anywhere; }
+.settings-account-use { display: inline-flex; width: 72px; justify-content: center; }
+.settings-manual { padding: 10px 0 4px 34px; }
+.settings-manual__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.settings-footnotes { margin-top: 18px; color: var(--mantine-color-dimmed); font-size: 12.5px; line-height: 1.7; }
+.settings-footnotes p { margin: 0 0 4px; }
+.settings-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0 0; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
+.settings-totals > div { padding: 12px 10px; text-align: center; }
+.settings-totals > div + div { border-left: 1px solid var(--piep-line); }
+.settings-totals dt { color: var(--mantine-color-dimmed); font-size: 12px; }
+.settings-totals dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.settings-choice, .setting-choice .mantine-Radio-body { cursor: pointer; }
+.setting-choice { padding: 0; }
+.setting-choice .mantine-Radio-body { align-items: flex-start; padding: 13px 16px; }
+.setting-choice .mantine-Radio-labelWrapper { flex: 1; }
+.setting-choice .mantine-Radio-label { font-weight: 600; cursor: pointer; }
+.settings-progress { display: grid; min-height: 62px; align-content: center; }
+.settings-checks { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 16px; }
+.settings-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; margin: 0; }
+.settings-facts > div { display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--piep-line); }
+.settings-facts dt { color: var(--mantine-color-dimmed); font-size: 13px; }
+.settings-facts dd { margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+.settings-notes { padding: 14px 18px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); font-size: 13.5px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 進み具合は行の下端に重ねる。出入りしても行の高さは変わらない。 */
+.setting-row__progress { position: absolute; right: 0; bottom: 0; left: 0; }
+.settings-steps { padding: 20px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); }
+.settings-step { display: flex; align-items: flex-start; gap: 14px; }
+.settings-step + .settings-step { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--piep-line); }
+.settings-step__number { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border-radius: 50%; background: light-dark(var(--mantine-color-piep-1), rgb(22 66 101 / 72%)); color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-1)); font-size: 13px; font-weight: 650; }
+.settings-step__body { min-width: 0; flex: 1; }
+.settings-step__body h2 { margin: 2px 0 0; font-size: 14px; line-height: 1.6; }
+.settings-step__body p { margin: 2px 0 10px; color: var(--mantine-color-dimmed); font-size: 13px; line-height: 1.6; }
+.settings-step__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.settings-features { margin: 0; }
+.settings-features > div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--piep-line); font-size: 13.5px; }
+.settings-features dt { color: var(--mantine-color-dimmed); }
+.settings-features dd { margin: 0; }
+.settings-error { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); font-weight: 600; }
+.settings-list { margin: 6px 0 4px; padding-left: 0; color: var(--mantine-color-dimmed); font-size: 13px; line-height: 1.8; }
+ul.settings-list { padding-left: 20px; }
+.settings-answer { margin: 8px 0 4px; padding: 12px 14px; border-radius: var(--mantine-radius-md); background: light-dark(rgb(20 40 60 / 4%), rgb(255 255 255 / 5%)); font-size: 13px; line-height: 1.6; }
+.settings-answer p { margin: 0; }
+.settings-answer__head { display: flex; align-items: center; gap: 6px; color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); font-weight: 600; }
+.settings-answer dl { margin: 8px 0; }
+.settings-answer dt { color: var(--mantine-color-dimmed); font-size: 12px; }
+.settings-answer dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.settings-answer__candidate { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.settings-answer__candidate b { font-weight: 400; }
+.settings-answer__candidate span { color: var(--mantine-color-dimmed); }
+.settings-answer__candidate[data-chosen] b { font-weight: 700; }
+.settings-group:has(> .setting-rows:empty) { display: none; }
+.maintenance-progress { display: grid; gap: 5px; padding: 8px 0 4px; }
+.maintenance-progress__line { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; color: var(--mantine-color-dimmed); font-size: 12px; font-variant-numeric: tabular-nums; }
+.maintenance-progress__line > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maintenance-progress__line > :last-child { flex: none; }
+.settings-range { display: block; }
+.settings-range[data-invalid] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); font-weight: 600; }
+
+/* 保存の帯は画面の下に貼り付く。中身の幅を越えて、柱の端から端まで敷く。 */
+.settings-save-bar {
+  position: sticky;
+  z-index: 3;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: auto;
+  padding: 10px 0;
+  border-top: 1px solid var(--piep-line);
+  background: var(--piep-bg);
 }
-@media (max-width: 36em) {
-  .settings-nav__groups { grid-template-columns: 1fr; }
-  .settings-nav__group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .settings-nav__group > .mantine-Text-root { grid-column: 1 / -1; }
+.settings-content:has(.settings-save-bar) { padding-bottom: 0; }
+.settings-content > :nth-last-child(2):has(+ .settings-save-bar) { margin-bottom: 24px; }
+.settings-save-bar__copy { min-width: 0; flex: 1 1 200px; color: var(--mantine-color-dimmed); font-size: 13px; }
+.settings-save-bar__copy[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.settings-save-bar__actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+
+/* 操作が横に入らない幅では、行を折り返して操作を右下へ送る。 */
+@container settings (max-width: 620px) {
+  .setting-row__main { flex-wrap: wrap; gap: 8px 16px; }
+  .setting-row__copy { flex: 1 1 230px; }
+  .setting-row__control { max-width: 100%; flex: 0 1 auto; margin-left: auto; }
+  .settings-head__title { flex-wrap: wrap; gap: 6px 16px; }
+  .settings-head__actions { flex-wrap: wrap; margin-left: auto; }
+}
+@container settings (max-width: 500px) {
+  .settings-facts { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* 横が足りない窓では、項目の柱を名前だけに細くする。 */
+@media (max-width: 61.99em) {
+  .settings-page { grid-template-columns: 172px minmax(0, 1fr); }
+  .settings-nav .mantine-NavLink-description { display: none; }
+  .settings-nav .mantine-NavLink-root { min-height: 36px; padding: 6px 8px; }
+  .settings-content { padding-left: 20px; }
+}
+/* さらに細い窓では、項目を上へ回す。中身までの距離が長くならないよう、折り返して詰める。 */
+@media (max-width: 40em) {
+  .settings-page { align-content: start; grid-template-columns: minmax(0, 1fr); }
+  .settings-nav-column { border-right: 0; border-bottom: 1px solid var(--piep-line); }
+  .settings-nav { position: static; max-height: none; padding: 10px 6px 10px 16px; }
+  .settings-nav__groups { display: flex; flex-wrap: wrap; gap: 4px; }
+  .settings-nav__group { display: contents; }
+  .settings-nav__title { display: none; }
+  .settings-nav .mantine-NavLink-root { width: auto; }
+  .settings-content { padding: 14px 6px 20px 16px; }
+}
+
+.mantine-Spotlight-actionLabel,
+.mantine-Spotlight-actionDescription { white-space: normal; overflow-wrap: anywhere; }
 .mantine-Spotlight-content { height: auto; max-height: calc(100dvh - 40px); }
 .mantine-Spotlight-body { height: auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .mantine-Spotlight-actionsList { min-height: 0; }

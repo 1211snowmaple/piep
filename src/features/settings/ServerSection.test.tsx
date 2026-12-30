@@ -89,7 +89,7 @@ describe("ServerSection", () => {
   it("reads the disconnected status and disables registration in the preview", async () => {
     api.serverStatus.mockResolvedValue(status());
     renderSection(false);
-    expect(screen.getByText("サーバーの操作はデスクトップアプリで利用できます。")).toBeTruthy();
+    expect(screen.getByText("サーバーの操作はデスクトップアプリで利用できます")).toBeTruthy();
     expect(await screen.findByLabelText("管理者用の登録文字列")).toBeDisabled();
     expect(screen.getByRole("button", { name: /^接続$/ })).toBeDisabled();
     expect(api.serverStatus).toHaveBeenCalledOnce();
@@ -138,7 +138,7 @@ describe("ServerSection", () => {
     renderSection();
     expect(await screen.findByText("送っています 50%")).toBeTruthy();
     expect(screen.getByText("4 / 10 部分")).toBeInTheDocument();
-    expect(await screen.findByText("12 作品")).toBeTruthy();
+    expect(await screen.findByText("12作品")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "中止" }));
     await waitFor(() => expect(api.serverSendStop).toHaveBeenCalled());
   });
@@ -153,8 +153,8 @@ describe("ServerSection", () => {
     });
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
-    expect(await screen.findByText("自動送信まで あと約 3 分")).toBeInTheDocument();
-    expect(screen.getByText("前回の反映")).toBeInTheDocument();
+    expect(await screen.findByText("自動の同期まで あと約 3 分")).toBeInTheDocument();
+    expect(screen.getByText(/^前回 /)).toBeInTheDocument();
     expect(screen.getByText("最後の送信に失敗しました")).toBeInTheDocument();
   });
 
@@ -166,7 +166,7 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
     expect(await screen.findByText("サーバーで保存した作品を受け取れませんでした: サーバーの応答を読み取れません")).toBeInTheDocument();
-    expect(screen.getByText(/2 件は、この PC でも別の版を保存していたので/)).toBeInTheDocument();
+    expect(screen.getByText(/2件は、この PC でも別の版を保存していたので/)).toBeInTheDocument();
   });
 
   it("差分の照合と転送を別の進み具合として扱う", async () => {
@@ -190,7 +190,7 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
     expect(await screen.findByText("（段階 4 / 4）")).toBeInTheDocument();
-    expect(screen.getByText("公開は最後にまとめて行います")).toBeInTheDocument();
+    expect(screen.getByText("終わるまで、携帯には前の内容が出ます")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe("ServerSection", () => {
       shelf: { libraryId: "0190", syncEpoch: "0191", works: "12", searchReady: false },
     }));
     renderSection();
-    expect(await screen.findByText("ライブラリは公開済みです。検索の準備はまだ完了していません")).toBeInTheDocument();
+    expect(await screen.findByText("ライブラリは読めます。検索の準備はまだ完了していません")).toBeInTheDocument();
   });
 
   it("keeps disconnecting and revoking out of the everyday screen", async () => {
@@ -220,8 +220,7 @@ describe("ServerSection", () => {
     renderSection();
     expect(await screen.findByText("Maple に接続しています")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /解除/ })).toBeNull();
-    expect(screen.queryByText("Pixel")).toBeNull();
-    expect(screen.getByRole("button", { name: "URL をコピー" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "アドレスをコピー" })).toBeTruthy();
   });
 
   it("opens the admin screen with a one-time link", async () => {
@@ -240,20 +239,20 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
     await screen.findByRole("button", { name: "管理画面を開く" });
-    expect(screen.queryByRole("group", { name: "ライブラリを読める携帯" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Pixelの閲覧" })).toBeNull();
 
-    expect(screen.queryByText("送ったライブラリは、サーバーを再起動すると読めるようになります。")).toBeNull();
+    expect(screen.queryByText("サーバーを再起動すると、新しいライブラリを読めます")).toBeNull();
 
     api.serverRemoteStatus.mockResolvedValue(remote({ devices: [admin, { ...phone, readsShelf: false }], shelfPending: true }));
     api.serverSetRemoteShelfReader.mockResolvedValue(undefined);
     cleanup();
     renderSection();
-    const toggle = await screen.findByRole("switch", { name: "Pixel" });
+    const toggle = await screen.findByRole("checkbox", { name: "Pixelの閲覧" });
     await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
     expect((toggle as HTMLInputElement).checked).toBe(false);
     fireEvent.click(toggle);
     await waitFor(() => expect(api.serverSetRemoteShelfReader).toHaveBeenCalledWith("b", true));
-    expect(screen.getByText("送ったライブラリは、サーバーを再起動すると読めるようになります。")).toBeTruthy();
+    expect(screen.getByText("サーバーを再起動すると、新しいライブラリを読めます")).toBeTruthy();
   });
 
   it("保存を頼む許可は、ライブラリを読める携帯にだけ付けられる", async () => {
@@ -267,10 +266,9 @@ describe("ServerSection", () => {
     }));
     api.serverSetRemoteSaveRequests.mockResolvedValue(undefined);
     renderSection();
-    const group = await screen.findByRole("group", { name: "作品の保存を頼める携帯" });
-    const toggle = within(group).getByRole<HTMLInputElement>("switch", { name: "Pixel" });
+    const toggle = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Pixelの保存" });
     await waitFor(() => expect(toggle.disabled).toBe(false));
-    expect(within(group).getByRole<HTMLInputElement>("switch", { name: "予備" }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "予備の保存" }).disabled).toBe(true);
     fireEvent.click(toggle);
     await waitFor(() => expect(api.serverSetRemoteSaveRequests).toHaveBeenCalledWith("b", true));
   });
@@ -287,19 +285,19 @@ describe("ServerSection", () => {
     renderSection();
     fireEvent.click(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ }));
     await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith(true, "03:00"));
-    expect(screen.getByText("前回の確認（12月22日）")).toBeTruthy();
-    expect(screen.getByText(/完了（40 \/ 40 件を確認・保存 3 件・保留 2 件・失敗 1 件）/)).toBeTruthy();
-    expect(screen.getByText(/12月23日 03:00 から/)).toBeTruthy();
+    expect(screen.getByText(/^12月22日：完了/)).toBeTruthy();
+    expect(screen.getByText(/完了（40 \/ 40 件を確認・3 件を保存・保留 2 件・失敗 1 件）/)).toBeTruthy();
+    expect(screen.getByText(/次回 12月23日 03:00ごろ/)).toBeTruthy();
 
     const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
     await waitFor(() => expect(share).toBeEnabled());
     fireEvent.click(share);
     await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("pixiv", true));
 
-    const remove = screen.getByRole("button", { name: "FANBOX の接続を消す" });
+    const remove = screen.getByRole("button", { name: "FANBOX の接続を削除" });
     await waitFor(() => expect(remove).toBeEnabled());
     fireEvent.click(remove);
-    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "接続を削除" }));
     await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("fanbox", false));
   });
 
@@ -310,7 +308,7 @@ describe("ServerSection", () => {
     }));
     renderSection();
     expect(await screen.findByRole("switch", { name: /サーバーで作品を自動保存する/ })).toBeDisabled();
-    expect(screen.getByText("ライブラリを送ると使えます")).toBeTruthy();
+    expect(screen.getByText("ライブラリを同期すると使えます")).toBeTruthy();
   });
 
   it("サーバーのバックアップの様子を見て、今すぐ作るよう頼める", async () => {
@@ -320,8 +318,8 @@ describe("ServerSection", () => {
     }));
     api.serverBackUpRemote.mockResolvedValue(undefined);
     renderSection();
-    const card = await screen.findByRole("region", { name: "サーバーのバックアップ" });
-    expect(within(card).getByText("配信中のライブラリを毎日 04:00 に写します")).toBeTruthy();
+    const card = (await screen.findByText("サーバーのバックアップ")).closest<HTMLElement>(".setting-row")!;
+    expect(within(card).getByText("毎日 04:00")).toBeTruthy();
     expect(within(card).getByText("まだ作っていません")).toBeTruthy();
     expect(within(card).getByText(/前回は作れませんでした/)).toBeTruthy();
     const ask = within(card).getByRole("button", { name: "今すぐバックアップ" });
@@ -356,7 +354,7 @@ describe("ServerSection", () => {
       backup: { enabled: true, time: "04:00", keep: 7, weekly: 4, running: false, lastAt: new Date().toISOString(), copies: 1, failed: false, after },
     }));
     renderSection();
-    const card = await screen.findByRole("region", { name: "サーバーのバックアップ" });
+    const card = (await screen.findByText("サーバーのバックアップ")).closest<HTMLElement>(".setting-row")!;
     if (problem) expect(within(card).getByText(problem)).toBeTruthy();
     else expect(within(card).queryByText(/後のコマンド/)).toBeNull();
   });
@@ -367,8 +365,8 @@ describe("ServerSection", () => {
     api.serverCheckRemoteUpdate.mockResolvedValue({});
     renderSection();
     await screen.findByText("Maple に接続しています");
-    expect(screen.getByText("本体の自動更新")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /本体の更新を確認/ }));
+    expect(screen.getByText("自動更新 3:00〜6:00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /更新を確認/ }));
     await waitFor(() => expect(api.serverCheckRemoteUpdate).toHaveBeenCalled());
     expect(api.serverUpdateRemote).not.toHaveBeenCalled();
   });
@@ -392,9 +390,9 @@ describe("ServerSection", () => {
     api.serverRemoteStatus.mockRejectedValue("サーバーに接続できません");
     renderSection();
     expect(await screen.findByText("server.example に接続できません")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /ライブラリを送る/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /今すぐ同期/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: /携帯を追加/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole("switch", { name: /自動で送る/ }) as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByRole("switch", { name: /自動で同期/ }) as HTMLInputElement).disabled).toBe(false);
     expect(screen.getByRole("button", { name: "もう一度確認" })).toBeTruthy();
   });
 
@@ -480,7 +478,7 @@ describe("ServerSection", () => {
     api.serverSendNow.mockRejectedValue("送れませんでした");
     renderSection();
     await screen.findByText("Maple に接続しています");
-    fireEvent.click(screen.getByRole("button", { name: /ライブラリを送る/ }));
+    fireEvent.click(screen.getByRole("button", { name: /今すぐ同期/ }));
     expect(await screen.findByText("送れませんでした")).toBeTruthy();
   });
 });

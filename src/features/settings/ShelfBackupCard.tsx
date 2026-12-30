@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Alert, Box, Button, Card, Code, Group, Modal, Stack, Text } from "@mantine/core";
+import { useState, type ReactNode } from "react";
+import { Alert, Button, Code, Group, Modal, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionRow } from "@/components/ActionRow";
@@ -7,7 +7,10 @@ import { DangerButton } from "@/components/DangerButton";
 import { Icons, IconSize } from "@/lib/icons";
 import { errorMessage, formatBytes, formatDate, formatNumber } from "@/lib/format";
 import { openSingleDialog } from "@/services/dialogApi";
-import { startOperation } from "@/features/jobs/operationJobs";
+import { startOperation, useOperationJobs } from "@/features/jobs/operationJobs";
+import { SettingRow } from "@/components/SettingRow";
+import { openFilesystemPath } from "@/services/openerApi";
+import { SettingsGroup, SettingsHead } from "./SettingsParts";
 import {
   shelfBackup,
   shelfCancelRestore,
@@ -44,6 +47,33 @@ function join(directory: string, name: string): string {
   return `${directory.replace(/[\\/]+$/, "")}${separator}${name}`;
 }
 
+const useRestoreState = () => useQuery({ queryKey: ["shelf-restore-state"], queryFn: shelfRestoreState });
+
+/**
+ * 「保存とバックアップ」の題と、復元の予定・前回の結果。
+ *
+ * 予定の知らせを箱で出すと、取り消したときに下の行が全部上がる。題の下の一行で言う。
+ */
+export function ShelfBackupHead() {
+  const queryClient = useQueryClient();
+  const state = useRestoreState();
+  const backups = useOperationJobs().filter((job) => job.kind === "backup" && job.status === "completed" && job.finishedAt);
+  const cancel = useMutation({
+    mutationFn: shelfCancelRestore,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["shelf-restore-state"] }),
+    onError: (error) => notifications.show({ color: "red", title: "復元を取り消せません", message: errorMessage(error) }),
+  });
+  const pending = state.data?.pending ?? null;
+  const last = state.data?.last ?? null;
+  const title = "保存とバックアップ";
+  if (pending) return <SettingsHead title={title} tone="info" status="次に起動したときに復元します" sub={<span className="settings-path">{pending.backup}</span>}
+    actions={<DangerButton loading={cancel.isPending} onClick={() => cancel.mutate()}>復元を取り消す</DangerButton>} />;
+  if (last?.error) return <SettingsHead title={title} tone="bad" status="前回の復元はできませんでした" sub={last.error} />;
+  if (last) return <SettingsHead title={title} tone="ok" status={`${formatDate(new Date(last.finishedAt * 1000).toISOString(), true)}に復元しました`} />;
+  const latest = backups.map((job) => job.finishedAt as string).sort().pop();
+  return <SettingsHead title={title} status={latest ? "" : "保存先の確認、バックアップの作成と復元"} sub={latest ? `前回のバックアップ ${formatDate(latest, true)}` : undefined} />;
+}
+
 /**
  * 棚のバックアップと復元。
  *
@@ -54,10 +84,10 @@ function join(directory: string, name: string): string {
  * 作者・シリーズのアーカイブ（棚の部分写し）を選んだときは、入れ替えずに今の棚へ取り込む。今の棚に
  * 無い作品だけを足し、ある作品・記録は変えない。
  */
-export function ShelfBackupCard({ runtime, busy }: { runtime: boolean; busy: boolean }) {
+export function ShelfBackupCard({ runtime, busy, children }: { runtime: boolean; busy: boolean; children?: ReactNode }) {
   const queryClient = useQueryClient();
   const [review, setReview] = useState<ShelfBackupInspection | null>(null);
-  const state = useQuery({ queryKey: ["shelf-restore-state"], queryFn: shelfRestoreState });
+  const state = useRestoreState();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["shelf-restore-state"] });
 
   const backup = useMutation({
@@ -122,38 +152,38 @@ export function ShelfBackupCard({ runtime, busy }: { runtime: boolean; busy: boo
     onError: (error) => notifications.show({ color: "red", title: "アーカイブを取り込めません", message: errorMessage(error) }),
   });
 
-  const cancel = useMutation({
-    mutationFn: shelfCancelRestore,
-    onSuccess: async () => { await refresh(); },
-    onError: (error) => notifications.show({ color: "red", title: "予約を取り消せません", message: errorMessage(error) }),
-  });
-
   const pending = state.data?.pending ?? null;
-  const last = state.data?.last ?? null;
   const working = busy || backup.isPending || inspect.isPending || schedule.isPending || importArchive.isPending;
   const applying = schedule.isPending || importArchive.isPending;
+  const chooseDisabled = !runtime || working || Boolean(pending);
+  const previous = !pending && state.data?.last && !state.data.last.error ? state.data.last.previous : null;
   return (
-    <Card p="lg">
-      <Stack gap="md">
-        <Box>
-          <Text fw={700}>バックアップと復元</Text>
-          <Text size="sm" c="dimmed">ライブラリそのものをフォルダー一つに写し、作ったときに中身をすべて検査します。復元は、検査を通った写しを予約し、次に起動したときにライブラリを入れ替えます。今のライブラリは消さずに隣へ退けます。作者・シリーズのアーカイブを選んだときは、入れ替えずに、ライブラリに無い作品だけを足します。</Text>
-        </Box>
-        {pending && (
-          <Alert color="piep" title="復元を予約しています">
-            <Text size="sm">次に起動したとき、この写しでライブラリを入れ替えます。</Text>
-            <Code block mt={6}>{pending.backup}</Code>
-            <DangerButton mt="sm" size="xs" loading={cancel.isPending} onClick={() => cancel.mutate()}>予約を取り消す</DangerButton>
-          </Alert>
-        )}
-        {!pending && last && (last.error
-          ? <Alert color="red" title="前回の復元は行えませんでした">{last.error}</Alert>
-          : <Alert color="green" title={`${formatDate(new Date(last.finishedAt * 1000).toISOString(), true)}にライブラリを復元しました`}>{last.previous ? <><Text size="sm">前のライブラリは次の場所に残しています。</Text><Code block mt={6}>{last.previous}</Code></> : null}</Alert>)}
-        <ActionRow>
-          <Button disabled={!runtime || working || Boolean(pending)} loading={inspect.isPending} variant="default" leftSection={<Icons.import size={IconSize.menu} />} onClick={() => inspect.mutate()}>バックアップから復元</Button>
-          <Button disabled={!runtime || working} loading={backup.isPending} variant="light" leftSection={<Icons.export size={IconSize.menu} />} onClick={() => backup.mutate()}>ライブラリのバックアップを作る</Button>
-        </ActionRow>
-      </Stack>
+    <>
+      <SettingsGroup title="バックアップ">
+        <SettingRow
+          label="バックアップを作成"
+          description="ライブラリ全体を一つのフォルダーに保存し、読み込めるかどうかまで確認します"
+          control={<Button variant="default" disabled={!runtime || working} loading={backup.isPending} onClick={() => backup.mutate()}>保存先を選んで作成</Button>}
+        />
+        <SettingRow
+          label="バックアップから復元"
+          description="次に起動したときに置き換えます。今のライブラリは消さずに、別の場所へ残します"
+          control={<Button variant="default" disabled={chooseDisabled} loading={inspect.isPending} onClick={() => inspect.mutate()}>バックアップを選ぶ</Button>}
+        />
+        {previous && <SettingRow
+          label="復元する前のライブラリ"
+          description={<span className="settings-path">{previous}</span>}
+          control={<Button variant="default" disabled={!runtime} leftSection={<Icons.openFolder size={IconSize.menu} />} onClick={() => openFilesystemPath(previous)}>フォルダーを開く</Button>}
+        />}
+      </SettingsGroup>
+      <SettingsGroup title="作品の読み込み">
+        <SettingRow
+          label="アーカイブを読み込む"
+          description="作者やシリーズを書き出したアーカイブから、ライブラリに無い作品だけを追加します"
+          control={<Button variant="default" disabled={chooseDisabled} onClick={() => inspect.mutate()}>アーカイブを選ぶ</Button>}
+        />
+        {children}
+      </SettingsGroup>
       <Modal opened={Boolean(review)} onClose={() => setReview(null)} withCloseButton={!applying} closeOnClickOutside={!applying} closeOnEscape={!applying} title={review?.partial ? "アーカイブの取り込み" : "ライブラリの復元"} size="lg">
         {review?.partial && (
           <Stack gap="sm">
@@ -189,6 +219,6 @@ export function ShelfBackupCard({ runtime, busy }: { runtime: boolean; busy: boo
           </Stack>
         )}
       </Modal>
-    </Card>
+    </>
   );
 }
