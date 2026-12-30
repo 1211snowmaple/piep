@@ -5,7 +5,7 @@ import type {
   WorkCollectionMember,
   WorkCollectionSummary,
 } from "@/types/collections";
-import type { DashboardSummary, EditorDocument, FilterFacets, ReaderDocument, ShelfEntry } from "@/types/library";
+import type { DashboardCounts, EditorDocument, FilterFacets, ReaderDocument, ShelfEntry } from "@/types/library";
 
 const now = new Date();
 const isoDaysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString();
@@ -106,7 +106,7 @@ export const demoWorks: ShelfEntry[] = [
   },
 ];
 
-export const demoDashboard: DashboardSummary = {
+export const demoDashboard: DashboardCounts = {
   stats: { totalWorks: 1284, pixivCount: 936, fanboxCount: 348, totalAssets: 8241, totalSizeBytes: 14_680_000_000 },
   favoriteCount: 86,
   watchedCount: 214,
@@ -126,7 +126,6 @@ export const demoDashboard: DashboardSummary = {
   topAuthors: [
     { name: "青葉しおり", count: 48, sources: ["pixiv", "fanbox"] }, { name: "遠野つむぎ", count: 37, sources: ["pixiv"] }, { name: "mizu atelier", count: 31, sources: ["fanbox"] }, { name: "白鳥ケイ", count: 24, sources: ["pixiv"] }, { name: "こはるデザイン室", count: 19, sources: ["fanbox"] },
   ],
-  recentWorks: demoWorks,
   sourceBreakdown: [
     { source: "pixiv", count: 936, totalSizeBytes: 7_920_000_000 },
     { source: "fanbox", count: 348, totalSizeBytes: 6_760_000_000 },

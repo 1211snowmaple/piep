@@ -901,17 +901,6 @@ textarea { scrollbar-gutter: stable; }
   .download-trend[data-dense] .download-trend__column:nth-child(even) .download-trend__label { visibility: hidden; }
 }
 
-/* グラフの横に縦に積む。列がページ幅になったら、全幅の帯 2 本にせず横に並べる。 */
-/* 2 枚のカードは自然な高さのままにし、余りは間に置く。タグのカードの下端は隣の
-   グラフと揃い、稼げない高さを埋めるために行を引き伸ばすこともない。 */
-.dashboard-side { display: grid; height: 100%; gap: var(--mantine-spacing-lg); grid-template-rows: auto auto; align-content: space-between; }
-@media (max-width: 61.99em) {
-  .dashboard-side { grid-template-columns: 1fr 1fr; grid-template-rows: auto; }
-}
-@media (max-width: 40em) {
-  .dashboard-side { grid-template-columns: 1fr; }
-}
-
 /* グラフは内訳のバーの上にあり、カードは列いっぱいになるので、凡例の下に空白を残さず
    余りをグラフが取る。 */
 .dashboard-trend-card { display: flex; flex-direction: column; }
@@ -1188,22 +1177,125 @@ textarea { scrollbar-gutter: stable; }
 .work-card__read:hover { background: var(--mantine-color-default-hover); }
 .work-card__read:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
-.dashboard-hero {
-  overflow: hidden;
-  border-color: light-dark(#cfe5f7, #284562);
-  background: light-dark(#f7fbff, #121d29);
+/* ホームの一番上。左に URL の欄、右に状態。棚を読む間も、読めなかったときも同じ所に置く。 */
+.dashboard-page h2 { font-size: 1.125rem; }
+.home-top { display: grid; align-items: start; gap: 14px; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); }
+.quick-save__field {
+  display: flex;
+  min-width: 0;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  color: var(--mantine-color-dimmed);
+  border: 1px solid light-dark(#cfd5dc, #3b4553);
+  border-radius: var(--mantine-radius-md);
+  background: light-dark(#fff, #171c24);
+}
+.quick-save__field > svg,
+.quick-save__field > button { flex: none; }
+.quick-save__field > input {
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--mantine-color-text);
+  background: transparent;
+  text-overflow: ellipsis;
+}
+.quick-save__field:focus-within { border-color: var(--mantine-color-piep-6); box-shadow: 0 0 0 2px rgb(13 134 244 / 14%); }
+.quick-save__field[data-error] { border-color: var(--mantine-color-red-6); }
+
+.home-status {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid light-dark(#e2e7ed, #252c37);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+  font-size: 0.875rem;
+}
+.home-status:hover { background: var(--mantine-color-default-hover); }
+.home-status:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
+.home-status > svg { flex: none; color: var(--mantine-color-dimmed); }
+.home-status > svg:first-child { color: var(--mantine-color-green-7); }
+.home-status[data-problem] > svg:first-child,
+.home-status__rows > li[data-problem] > svg { color: var(--mantine-color-red-6); }
+.home-status > b { flex: none; font-weight: 650; }
+.home-status > span { overflow: hidden; min-width: 0; flex: 1 1 auto; color: var(--mantine-color-dimmed); font-size: 0.75rem; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.home-status__rows { margin: 0; padding: 0; list-style: none; }
+.home-status__rows > li { display: grid; min-height: 56px; align-items: center; gap: 12px; padding: 8px 14px; grid-template-columns: auto minmax(0, 1fr) auto; }
+.home-status__rows > li + li { border-top: 1px solid light-dark(#e7ebef, #29313b); }
+.home-status__rows > li > svg { color: var(--mantine-color-dimmed); }
+.home-status__rows > li > div > :last-child { color: var(--mantine-color-dimmed); overflow-wrap: anywhere; }
+
+/* 読みかけは一段だけ。入る数だけを見せ、少ないときは幅を分け合う。 */
+.continue-reading { container-type: inline-size; }
+.continue-reading__grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
+@container (max-width: 1201px) { .continue-reading__grid > :nth-child(n + 4) { display: none; } }
+@container (max-width: 897px) { .continue-reading__grid > :nth-child(n + 3) { display: none; } }
+@container (max-width: 593px) { .continue-reading__grid > :nth-child(n + 2) { display: none; } }
+.continue-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid light-dark(#e2e7ed, #252c37);
+  border-radius: var(--mantine-radius-lg);
+  background: var(--mantine-color-body);
+  grid-template-columns: 90px minmax(0, 1fr);
+}
+.continue-card > .work-cover { width: 90px; height: auto; aspect-ratio: var(--work-cover-shape); border-radius: 8px; }
+.continue-card__body { display: grid; min-width: 0; gap: 0; grid-template-rows: 18px minmax(0, 1fr) 12px 34px; }
+.continue-card__lead { overflow: hidden; color: var(--mantine-color-dimmed); font-size: 0.75rem; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.continue-card__title { display: -webkit-box; overflow: hidden; align-self: start; font-size: 0.9375rem; font-weight: 700; line-height: 1.25rem; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+/* カードのどこを押しても続きへ進む。 */
+.continue-card__title::after { position: absolute; border-radius: var(--mantine-radius-lg); content: ""; inset: 0; }
+.continue-card__title:focus-visible { outline: 0; }
+.continue-card__title:focus-visible::after { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
+.continue-card__title:hover { color: var(--mantine-color-anchor); }
+.continue-card__bar { align-self: center; }
+.continue-card__foot { display: flex; min-width: 0; align-items: end; justify-content: space-between; gap: 8px; }
+.continue-card__foot > span { color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; line-height: 1rem; white-space: nowrap; }
+.continue-card__foot > button { position: relative; z-index: 1; flex: none; }
+
+.recent-day__head { min-height: 30px; margin-bottom: 4px; }
+.recent-day__head > h3 { margin: 0; font-size: 0.875rem; font-weight: 400; }
+.recent-day__head > h3 > span { margin-left: 10px; }
+.recent-day__head > span,
+.recent-day__head > h3 > span { color: var(--mantine-color-dimmed); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.recent-day__head > :last-child { flex: none; }
+
+/* 同じ作者の続けての保存。題を並べ、残りは絞った一覧で見る。 */
+.work-group__titles { display: grid; width: 100%; margin: 0; padding: 0; list-style: none; }
+.work-group__titles > li { display: flex; min-width: 0; height: 23px; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8125rem; }
+.work-group__titles button { overflow: hidden; min-width: 0; font-size: inherit; line-height: 23px; text-overflow: ellipsis; white-space: nowrap; }
+.work-group__titles button:hover { color: var(--mantine-color-anchor); }
+.work-group__titles button:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
+.work-group__titles span { flex: none; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+
+.home-main { display: grid; align-items: start; gap: 24px; grid-template-columns: minmax(0, 1fr); }
+.home-stats { container-type: inline-size; }
+.home-stats > h2 { margin-bottom: var(--mantine-spacing-sm); }
+.home-stats__tiles { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.home-stats__panels { display: grid; margin-top: 14px; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (max-width: 640px) {
+  .home-stats__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-stats__panels { grid-template-columns: minmax(0, 1fr); }
+}
+/* 広い窓では、統計を作品の横に置く。 */
+@media (min-width: 1500px) {
+  .home-main { grid-template-columns: minmax(0, 1fr) 360px; }
 }
 
-.dashboard-quick-save__logo {
-  flex: 0 0 auto;
-  border-radius: var(--mantine-radius-lg);
-  background: light-dark(#f2f8fd, #0d2639);
-  box-shadow: inset 0 0 0 1px light-dark(#dcecf8, #24465e);
-}
-.dashboard-quick-save { padding-block: 13px; }
 .dashboard-page,
 .dashboard-page > * { min-width: 0; }
-.dashboard-page .page-header h1 { font-size: clamp(26px, 2vw, 30px); }
 /* これは絞り込みなので、ボタンのように振る舞う。押せる大きさ、押せると分かる hover、
    押した状態を持つ。 */
 /* chip を行いっぱいに伸ばすと 1 行に 1〜2 個しか入らないことが多く、一覧が長くなる。
@@ -1251,24 +1343,6 @@ textarea { scrollbar-gutter: stable; }
    全体の名前はツールチップに残る。 */
 .dashboard-tag__name { overflow: hidden; min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-tag__count { flex: 0 0 auto; display: inline-grid; min-width: 18px; height: 18px; padding-inline: 4px; place-items: center; border-radius: 999px; background: light-dark(#e4e8ec, #2b323c); color: var(--mantine-color-dimmed); font-size: 10px; font-variant-numeric: tabular-nums; }
-
-.quick-save-input {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid light-dark(#cfd5dc, #3b4553);
-  border-radius: var(--mantine-radius-md);
-  outline: 0;
-  color: var(--mantine-color-text);
-  background: light-dark(#fff, #171c24);
-}
-
-.quick-save-input:focus {
-  border-color: var(--mantine-color-piep-6);
-  box-shadow: 0 0 0 2px rgb(13 134 244 / 14%);
-}
-
-.quick-save-input--error { border-color: var(--mantine-color-red-6); }
 
 /* 固定の列数では狭いウィンドウでカードの中身が切れたので、dashboard の格子は
    ライブラリの格子と同じ固有のカード幅に合わせる。 */

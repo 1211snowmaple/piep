@@ -16,7 +16,7 @@ type ShotTheme = "light" | "dark";
 const shots: ReadonlyArray<
   readonly [name: string, route: string, visibleText: string, themes: readonly ShotTheme[]]
 > = [
-  ["home", "/#/", "最近の保存", ["light"]],
+  ["home", "/#/", "最近保存した作品", ["light"]],
   ["library", "/#/library", "作品", ["light", "dark"]],
   ["library-people", "/#/library?tab=people", "作者・クリエイター", ["light"]],
   ["work", "/#/works/101", "雨上がりの図書室で", ["light"]],

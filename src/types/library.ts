@@ -415,11 +415,6 @@ export interface DashboardCounts {
   monthlySaves: DashboardTrendPoint[];
 }
 
-/** ホームが出す形。最近の保存は棚の一覧から足す。 */
-export interface DashboardSummary extends DashboardCounts {
-  recentWorks: ShelfEntry[];
-}
-
 type LibraryViewMode =
   | "gallery"
   | "compact"

@@ -1331,6 +1331,42 @@ impl Library {
         Ok(found)
     }
 
+    /// `user` が読みかけの作品と、最後に位置を書いた時刻（新しい順）。棚に無い作品は含めない。
+    pub fn recent_reading(&self, user: LibraryId, limit: usize) -> Result<Vec<(LibraryId, i64)>> {
+        self.read_works(user, PART_READ_SQL, limit)
+    }
+
+    /// `user` が最後に読み終えた作品と、その時刻。
+    pub fn last_finished(&self, user: LibraryId) -> Result<Option<(LibraryId, i64)>> {
+        Ok(self.read_works(user, "finished=1", 1)?.pop())
+    }
+
+    fn read_works(
+        &self,
+        user: LibraryId,
+        state: &str,
+        limit: usize,
+    ) -> Result<Vec<(LibraryId, i64)>> {
+        let conn = self.reader()?;
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT work_id,updated_at FROM reading_positions
+             WHERE user_id=?1 AND {state} AND work_id IN (SELECT work_id FROM work_current_projection)
+             ORDER BY updated_at DESC,work_id LIMIT ?2"
+        ))?;
+        let rows = statement.query_map(
+            params![
+                user.as_bytes().as_slice(),
+                i64::try_from(limit).unwrap_or(i64::MAX)
+            ],
+            |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get(1)?)),
+        )?;
+        rows.map(|row| {
+            let (work, at) = row?;
+            Ok((id(work)?, at))
+        })
+        .collect()
+    }
+
     /// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに、
     /// それぞれ `NEXT_READS_LIMIT` 件まで返す。候補のないまとまりは返さない。
     ///

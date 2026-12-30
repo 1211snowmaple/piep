@@ -30,6 +30,29 @@ test("library shell remains stable without clipped horizontal content", async ({
   await expect(page).toHaveScreenshot("library-shell.png", { fullPage: true });
 });
 
+test("home keeps its top row, reading row, and statistics inside the window", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-02T03:00:00Z"));
+  await page.goto("/#/");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "読みかけ" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "状態：問題なし" })).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const cards = [...document.querySelectorAll(".continue-card")].map((card) => card.getBoundingClientRect()).filter((card) => card.width > 0);
+    return {
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      topAligned: Math.abs(box(".quick-save__field").height - box(".home-status").height),
+      readingRows: new Set(cards.map((card) => Math.round(card.top))).size,
+      readingRight: Math.abs(cards[cards.length - 1].right - box(".home-status").right),
+    };
+  });
+  expect(geometry.overflow).toBeLessThanOrEqual(1);
+  expect(geometry.topAligned).toBeLessThanOrEqual(1);
+  expect(geometry.readingRows).toBe(1);
+  expect(geometry.readingRight).toBeLessThanOrEqual(1);
+  await expect(page).toHaveScreenshot("home.png", { fullPage: true });
+});
+
 test("library sort menu exposes both directions without leaving the viewport", async ({ page }, testInfo) => {
   test.skip(
     testInfo.project.name !== "900x600-light-100dpi",

@@ -932,6 +932,122 @@ pub async fn shelf_neighbors(
     .map_err(|e| e.to_string())?
 }
 
+/// ホームの「読みかけ」の一件。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContinueReadingView {
+    #[serde(flatten)]
+    pub card: CardView,
+    /// どこまで読んだか。続き物の次の話と、位置を書いた後に本文が変わった作品には無い。
+    pub progress: Option<ReadingProgress>,
+    /// 読んだ時刻（ミリ秒）。続き物の次の話では、前の話を読み終えた時刻。
+    pub read_at: i64,
+    /// 読み終えた話の次の話か。
+    pub next_episode: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingProgress {
+    /// 1 から。
+    pub page: u64,
+    pub pages: usize,
+    /// 作品の全体で読んだ割合（0〜1）。
+    pub ratio: f64,
+}
+
+/// 今読む本文での位置。別の版の位置と、本文を組めない作品では無い。
+fn reading_progress(
+    state: &Shelf,
+    library: &Library,
+    card: &WorkCard,
+) -> Result<Option<ReadingProgress>, String> {
+    let position = library
+        .reading_position(card.id, library.id)
+        .map_err(|error| error.to_string())?;
+    let scope = scope_of(card, None);
+    let Some(location) = position.location.filter(|at| location_scope(at) == scope) else {
+        return Ok(None);
+    };
+    let (crate::library::ReadingLocation::Source { anchor, .. }
+    | crate::library::ReadingLocation::Edit { anchor, .. }) = location;
+    let crate::library::ReadingAnchor::Page { page, ratio_ppm } = anchor else {
+        return Ok(None);
+    };
+    let pages = match state.document(library, card.id, scope, &card.provider) {
+        Ok(document) => document.page_count().max(1),
+        Err(error) => {
+            log::warn!("読みかけの作品のページ数を数えられません: {error}");
+            return Ok(None);
+        }
+    };
+    let within = f64::from(ratio_ppm) / f64::from(crate::library::PAGE_RATIO_SCALE);
+    Ok(Some(ReadingProgress {
+        page: page + 1,
+        pages,
+        ratio: ((page as f64 + within) / pages as f64).min(1.0),
+    }))
+}
+
+/// 読みかけの作品を、最後に読んだ順に。最後に読み終えた作品に、まだ開いていない次の話が
+/// あれば、読み終えた時刻の順のところへ入れる。
+fn continue_reading(
+    state: &Shelf,
+    library: &Library,
+    limit: usize,
+) -> Result<Vec<ContinueReadingView>, String> {
+    let text = |error: crate::library::Error| error.to_string();
+    let mut found = Vec::new();
+    for (work, read_at) in library.recent_reading(library.id, limit).map_err(text)? {
+        let card = library.work_card(work).map_err(text)?;
+        found.push(ContinueReadingView {
+            progress: reading_progress(state, library, &card)?,
+            card: CardView::of(&card),
+            read_at,
+            next_episode: false,
+        });
+    }
+    if let Some((work, read_at)) = library.last_finished(library.id).map_err(text)? {
+        let next = library
+            .work_neighbors(work)
+            .map_err(text)?
+            .into_iter()
+            .filter_map(|order| order.next)
+            .find(|card| card.reading.is_none());
+        if let Some(card) = next {
+            let place = found
+                .iter()
+                .position(|row| row.read_at < read_at)
+                .unwrap_or(found.len());
+            found.insert(
+                place,
+                ContinueReadingView {
+                    card: CardView::of(&card),
+                    progress: None,
+                    read_at,
+                    next_episode: true,
+                },
+            );
+            found.truncate(limit);
+        }
+    }
+    Ok(found)
+}
+
+/// ホームの「読みかけ」。
+#[tauri::command]
+pub async fn shelf_continue_reading(
+    state: State<'_, Arc<Shelf>>,
+    limit: usize,
+) -> Result<Vec<ContinueReadingView>, String> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        continue_reading(&state, &*state.library()?, limit.min(DOCUMENT_CACHE))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに返す。
 #[tauri::command]
 pub async fn shelf_next_reads(

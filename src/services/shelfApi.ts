@@ -345,6 +345,21 @@ export function shelfNeighbors(work: string): Promise<ShelfNeighbors[]> {
   return getIpc().invoke<ShelfNeighbors[]>("shelf_neighbors", { work });
 }
 
+/** ホームの「読みかけ」の一件。 */
+export interface ShelfContinueReading extends ShelfCard {
+  /** 続き物の次の話と、位置を書いた後に本文が変わった作品には無い。`ratio` は作品全体での割合。 */
+  progress: { page: number; pages: number; ratio: number } | null;
+  /** 読んだ時刻（ミリ秒）。次の話では、前の話を読み終えた時刻。 */
+  readAt: number;
+  /** 読み終えた話の次の話か。 */
+  nextEpisode: boolean;
+}
+
+/** 読みかけの作品を、最後に読んだ順に。 */
+export function shelfContinueReading(limit: number): Promise<ShelfContinueReading[]> {
+  return getIpc().invoke<ShelfContinueReading[]>("shelf_continue_reading", { limit });
+}
+
 /** 次に読む作品の候補の、一つのまとまり。 */
 export interface ShelfNextReads {
   /** 読む順のないコレクション・同じ作者・似たタグのほかの作者。 */
