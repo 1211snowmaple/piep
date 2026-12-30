@@ -1,11 +1,34 @@
-import { Button, createTheme, rem } from "@mantine/core";
+import { Button, createTheme, rem, type CSSVariablesResolver, type MantineColorsTuple } from "@mantine/core";
 import { FONT_FAMILY, leaf, piep } from "@shared/design/tokens";
+
+/**
+ * 暗い配色の段階。既定の灰色ではなく、面（`tokens.css` の `--piep-surface` など）と同じ紺に寄せる。
+ *
+ * 部品の地・入力欄・窓は Mantine がこの段階から選ぶ。既定のままだと、紺の画面に無彩色の
+ * 欄や窓が載り、色が混ざって濁って見える。明るさの順と差は既定とほぼ同じにしてある。
+ */
+const dark: MantineColorsTuple = ["#d3dae3", "#bac4cf", "#929dab", "#6b7684", "#3a4450", "#2f3843", "#202630", "#181e27", "#12171f", "#0d1117"];
+
+/**
+ * 灰色の薄い地（タグ・札・控えのボタン）の、暗い配色での値。
+ *
+ * 既定はほとんど黒で、カードより沈んだ穴に見える。置いた面より一段だけ明るくする。
+ */
+export const cssVariablesResolver: CSSVariablesResolver = () => ({
+  variables: {},
+  light: {},
+  dark: {
+    "--mantine-color-gray-light": "#28313c",
+    "--mantine-color-gray-light-hover": "#323d4a",
+    "--mantine-color-gray-light-color": "#c8d1db",
+  },
+});
 
 export const theme = createTheme({
   primaryColor: "piep",
   primaryShade: { light: 6, dark: 5 },
   defaultRadius: "md",
-  colors: { piep, leaf },
+  colors: { piep, leaf, dark },
   fontFamily: FONT_FAMILY,
   fontFamilyMonospace: '"Cascadia Code", "SFMono-Regular", Consolas, monospace',
   headings: {
