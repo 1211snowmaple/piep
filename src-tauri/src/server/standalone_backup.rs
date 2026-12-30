@@ -8,7 +8,7 @@ use super::{edit_config, ReaderShelfConfig, ServerPaths};
 use crate::library::{Library, LibraryId};
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -240,6 +240,68 @@ fn report(attempt: &Attempt) -> (Event, String) {
     )
 }
 
+/// 写しひとつの控え（`state/backup-copies.json`）。数えるのに時間がかかるので、作ったときに残す。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CopyFacts {
+    works: Option<u64>,
+    /// 前の写しと共有せずに増えたバイト数。
+    added_bytes: Option<u64>,
+}
+
+fn facts_path(paths: &ServerPaths) -> PathBuf {
+    paths.state().join("backup-copies.json")
+}
+
+fn load_facts(paths: &ServerPaths) -> BTreeMap<String, CopyFacts> {
+    fs::read(facts_path(paths))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn save_facts(paths: &ServerPaths, facts: &BTreeMap<String, CopyFacts>) {
+    let saved = serde_json::to_vec(facts)
+        .map_err(|error| error.to_string())
+        .and_then(|bytes| write_atomic(&facts_path(paths), &bytes));
+    if let Err(error) = saved {
+        log::warn!("バックアップの一覧の控えを書けません: {error}");
+    }
+}
+
+/// 残っている写し。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackupCopy {
+    /// 消すときと戻すときの名前。
+    name: String,
+    at: Option<DateTime<Local>>,
+    #[serde(flatten)]
+    facts: CopyFacts,
+}
+
+/// 写しの置き場と、残っている写し（新しい順）。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BackupList {
+    folder: PathBuf,
+    /// 決めなければ使う置き場か。
+    default_folder: bool,
+    /// 配っているライブラリと同じドライブか。
+    same_drive: bool,
+    free_bytes: Option<u64>,
+    copies: Vec<BackupCopy>,
+}
+
+/// 写しを消そうとした結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Removal {
+    Removed,
+    /// 作っている間は、使い回す元を消せない。
+    Busy,
+    Missing,
+}
+
 fn record_path(paths: &ServerPaths) -> PathBuf {
     paths.state().join("backup.json")
 }
@@ -287,6 +349,8 @@ pub(crate) struct Backups {
     notifier: Arc<Notifier>,
     asked: Notify,
     progress: Mutex<Progress>,
+    /// 写しを作る・消す間に持つ。
+    copying: Mutex<()>,
 }
 
 impl Backups {
@@ -307,6 +371,7 @@ impl Backups {
                 attempt,
                 ..Progress::default()
             }),
+            copying: Mutex::new(()),
         }
     }
 
@@ -336,6 +401,101 @@ impl Backups {
         })?;
         *plan = changed;
         Ok(true)
+    }
+
+    /// 残っている写し。
+    pub(crate) fn list(&self) -> Result<BackupList, String> {
+        let id = self.library.id;
+        let folder = backup_folder(&self.paths);
+        let parent = shelf_directory(&folder, id)?;
+        let known = load_facts(&self.paths);
+        let mut counted = false;
+        let copies: Vec<BackupCopy> = managed_copies(id, &parent)?
+            .into_iter()
+            .filter_map(|(at, path)| {
+                let name = path.file_name()?.to_str()?.to_owned();
+                let mut facts = known.get(&name).copied().unwrap_or_default();
+                // 控えを残す前に作った写しは、ここで一度だけ数える。
+                if facts.works.is_none() {
+                    facts.works = Library::open_backup(&path)
+                        .and_then(|copy| copy.item_count())
+                        .inspect_err(|error| log::warn!("写しの作品を数えられません: {error}"))
+                        .ok();
+                    counted |= facts.works.is_some();
+                }
+                Some(BackupCopy {
+                    name,
+                    at: Local.from_local_datetime(&at).earliest(),
+                    facts,
+                })
+            })
+            .collect();
+        // 作っている間は係が控えを書くので、次に開いたときに任せる。
+        if counted || known.len() > copies.len() {
+            if let Ok(_copying) = self.copying.try_lock() {
+                let facts = copies
+                    .iter()
+                    .map(|copy| (copy.name.clone(), copy.facts))
+                    .collect();
+                save_facts(&self.paths, &facts);
+            }
+        }
+        Ok(BackupList {
+            same_drive: drive(&folder) == drive(&self.paths.root),
+            free_bytes: crate::analysis::available_space_bytes(&folder),
+            default_folder: chosen_folder(&self.paths).is_none(),
+            folder,
+            copies,
+        })
+    }
+
+    /// 写しを一つ消す。ほかの写しと共有している実体は残る。
+    pub(crate) fn remove(&self, name: &str) -> Result<Removal, String> {
+        let Ok(copying) = self.copying.try_lock() else {
+            return Ok(Removal::Busy);
+        };
+        let id = self.library.id;
+        let parent = shelf_directory(&backup_folder(&self.paths), id)?;
+        let Some((_, path)) = managed_copies(id, &parent)?
+            .into_iter()
+            .find(|(_, path)| path.file_name().is_some_and(|found| found == name))
+        else {
+            return Ok(Removal::Missing);
+        };
+        // 数十万のファイルを消し終えるまで待たせない。名前を変えた時点で、もう写しとして扱わない。
+        let hidden = parent.join(format!("{REMOVING_PREFIX}{}", Uuid::now_v7()));
+        fs::rename(&path, &hidden).map_err(|error| error.to_string())?;
+        drop(copying);
+        std::thread::spawn(move || clear_removed(&parent));
+        self.refresh()?;
+        Ok(Removal::Removed)
+    }
+
+    /// 写しの置き場を変える。前の置き場の写しはそのまま残す。使えない場所なら、その理由を返す。
+    pub(crate) fn set_folder(&self, folder: Option<&Path>) -> Result<Option<&'static str>, String> {
+        let default = self.paths.root.join(DIRECTORY);
+        let folder = folder.filter(|folder| **folder != default);
+        if let Some(folder) = folder {
+            if !folder.is_absolute() {
+                return Ok(Some("D:\\backup の形で、フォルダーの場所を入れてください"));
+            }
+            if folder.starts_with(&self.paths.root) || self.paths.root.starts_with(folder) {
+                return Ok(Some(
+                    "サーバーの置き場の中や、それを含むフォルダーには保存できません",
+                ));
+            }
+            if let Err(error) = usable(folder) {
+                log::warn!("バックアップの保存先を使えません: {error}");
+                return Ok(Some(
+                    "サーバーからそのフォルダーに書き込めません。場所と、サーバーの許可を確かめてください",
+                ));
+            }
+        }
+        let chosen = folder.map(Path::to_path_buf);
+        let bytes = serde_json::to_vec(&chosen).map_err(|error| error.to_string())?;
+        write_atomic(&folder_path(&self.paths), &bytes)?;
+        self.refresh()?;
+        Ok(None)
     }
 
     /// 今すぐ一つ作るよう頼む。作っている最中なら、それで足りるので重ねない。
@@ -368,7 +528,7 @@ impl Backups {
     /// 今ある写しを数え直し、いちばん新しい写しの時刻を返す。
     fn refresh(&self) -> Result<Option<NaiveDateTime>, String> {
         let id = self.library.id;
-        let copies = managed_copies(id, &shelf_directory(&self.paths.root, id)?)?;
+        let copies = managed_copies(id, &shelf_directory(&backup_folder(&self.paths), id)?)?;
         let last = copies.first().map(|(at, _)| *at);
         let mut progress = self.progress();
         progress.last = last;
@@ -382,6 +542,10 @@ impl Backups {
         at: NaiveDateTime,
         canceled: &(dyn Fn() -> bool + Sync),
     ) -> Option<(bool, Option<NaiveDateTime>)> {
+        let _copying = self
+            .copying
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let attempt = make(
             &self.paths,
             &self.library,
@@ -420,7 +584,11 @@ impl Backups {
         if attempt.after != Some(AfterResult::Pending) {
             return;
         }
-        let snapshot = shelf_directory(&self.paths.root, attempt.library)
+        let _copying = self
+            .copying
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let snapshot = shelf_directory(&backup_folder(&self.paths), attempt.library)
             .map(|parent| parent.join(attempt.at.format(NAME_FORMAT).to_string()))
             .ok()
             .filter(|path| Library::backup_identity(path).is_ok_and(|id| id == attempt.library));
@@ -486,7 +654,8 @@ fn make(
 ) -> Option<Attempt> {
     let request = requested(paths);
     let started = Instant::now();
-    let result = back_up(library, &paths.root, at, Some(plan.keep), canceled);
+    let folder = backup_folder(paths);
+    let result = back_up(library, &folder, at, Some(plan.keep), canceled);
     if result.is_err() && canceled() {
         return None;
     }
@@ -500,7 +669,18 @@ fn make(
         request: None,
     };
     match result {
-        Ok(snapshot) => {
+        Ok(Copied { snapshot, added }) => {
+            let mut facts = load_facts(paths);
+            facts.insert(
+                at.format(NAME_FORMAT).to_string(),
+                CopyFacts {
+                    works: Library::open_backup(&snapshot)
+                        .and_then(|copy| copy.item_count())
+                        .ok(),
+                    added_bytes: Some(added),
+                },
+            );
+            save_facts(paths, &facts);
             attempt.database_bytes = fs::metadata(snapshot.join("library.db"))
                 .ok()
                 .map(|file| file.len());
@@ -642,9 +822,28 @@ pub(super) fn last_result(paths: &ServerPaths) -> Option<String> {
     Attempt::load(paths).map(|attempt| attempt.describe().0)
 }
 
+/// 画面で選んだ写しの置き場の控え。`server.toml` は知らないキーを断るので、足すと前のバージョンへ戻せなくなる。
+fn folder_path(paths: &ServerPaths) -> PathBuf {
+    paths.state().join("backup-folder.json")
+}
+
+/// 画面で選んだ写しの置き場。選んでいなければ無い。
+fn chosen_folder(paths: &ServerPaths) -> Option<PathBuf> {
+    let bytes = fs::read(folder_path(paths)).ok()?;
+    serde_json::from_slice::<Option<PathBuf>>(&bytes)
+        .inspect_err(|error| log::warn!("バックアップの保存先の控えを読めません: {error}"))
+        .ok()
+        .flatten()
+}
+
+/// 写しの置き場。
+fn backup_folder(paths: &ServerPaths) -> PathBuf {
+    chosen_folder(paths).unwrap_or_else(|| paths.root.join(DIRECTORY))
+}
+
 /// 残っている写しの名前（新しい順）。
 pub(super) fn names(paths: &ServerPaths, library: LibraryId) -> Result<Vec<String>, String> {
-    let parent = shelf_directory(&paths.root, library)?;
+    let parent = shelf_directory(&backup_folder(paths), library)?;
     Ok(managed_copies(library, &parent)?
         .into_iter()
         .filter_map(|(_, path)| Some(path.file_name()?.to_str()?.to_owned()))
@@ -654,9 +853,7 @@ pub(super) fn names(paths: &ServerPaths, library: LibraryId) -> Result<Vec<Strin
 /// 写しの名前なら置き場の中を、そうでなければ外から運んだ写しの場所を指す。
 pub(super) fn locate(paths: &ServerPaths, library: Option<LibraryId>, snapshot: &Path) -> PathBuf {
     match library {
-        Some(library) if copied_at(snapshot.as_os_str()).is_some() => paths
-            .root
-            .join(DIRECTORY)
+        Some(library) if copied_at(snapshot.as_os_str()).is_some() => backup_folder(paths)
             .join(library.to_string())
             .join(snapshot),
         _ => snapshot.to_path_buf(),
@@ -672,11 +869,12 @@ pub(super) fn before_restore(
         .map_err(|error| error.to_string())?;
     back_up(
         &library,
-        &paths.root,
+        &backup_folder(paths),
         Local::now().naive_local(),
         None,
         &|| false,
     )
+    .map(|copied| copied.snapshot)
 }
 
 fn safe_directory(path: &Path) -> Result<(), String> {
@@ -689,10 +887,46 @@ fn safe_directory(path: &Path) -> Result<(), String> {
     }
 }
 
+/// 消している途中の写しの頭。落ちても、次に見たときに続きを消す。
+const REMOVING_PREFIX: &str = ".piep-removing-";
+
+fn clear_removed(parent: &Path) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let removing = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(REMOVING_PREFIX));
+        if removing && piep_storage::regular_directory(&entry.path()).is_ok() {
+            if let Err(error) = fs::remove_dir_all(entry.path()) {
+                log::warn!("消したバックアップの片付けを終えられません: {error}");
+            }
+        }
+    }
+}
+
+/// フォルダーを用意し、書き込めるかを確かめる。
+fn usable(folder: &Path) -> Result<(), String> {
+    fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    piep_storage::regular_directory(folder).map_err(|error| error.to_string())?;
+    let probe = folder.join(format!(".piep-check-{}", Uuid::now_v7()));
+    fs::write(&probe, b"piep").map_err(|error| error.to_string())?;
+    fs::remove_file(&probe).map_err(|error| error.to_string())
+}
+
+/// 同じドライブかを見分ける、場所の頭。
+fn drive(path: &Path) -> Option<std::ffi::OsString> {
+    match path.components().next()? {
+        std::path::Component::Prefix(prefix) => Some(prefix.as_os_str().to_ascii_uppercase()),
+        _ => None,
+    }
+}
+
 /// この棚の写しを置く場所。
-fn shelf_directory(root: &Path, library: LibraryId) -> Result<PathBuf, String> {
-    let backups = root.join(DIRECTORY);
-    safe_directory(&backups)?;
+fn shelf_directory(backups: &Path, library: LibraryId) -> Result<PathBuf, String> {
+    safe_directory(backups)?;
     let parent = backups.join(library.to_string());
     safe_directory(&parent)?;
     Ok(parent)
@@ -708,17 +942,24 @@ fn copied_at(name: &std::ffi::OsStr) -> Option<NaiveDateTime> {
     (date.to_string() == name).then(|| date.and_time(NaiveTime::MIN))
 }
 
+/// 作った写しと、前の写しから増えたバイト数。
+#[derive(Debug)]
+struct Copied {
+    snapshot: PathBuf,
+    added: u64,
+}
+
 /// 写しを一つ作ってその場所を返す。`keep` があれば完成した写しだけを整理する。作れなかったら何も消さない。
 ///
 /// 一番新しい写しと変わらない実体は共有するので、増えるのは変わった分だけになる。
 fn back_up(
     library: &Library,
-    root: &Path,
+    folder: &Path,
     at: NaiveDateTime,
     keep: Option<Keep>,
     canceled: &(dyn Fn() -> bool + Sync),
-) -> Result<PathBuf, String> {
-    let parent = shelf_directory(root, library.id)?;
+) -> Result<Copied, String> {
+    let parent = shelf_directory(folder, library.id)?;
     let destination = parent.join(at.format(NAME_FORMAT).to_string());
     let mut copies = managed_copies(library.id, &parent)?;
     // 時計が戻っていたら、先の時刻の写しを整理の数に入れない。
@@ -729,7 +970,7 @@ fn back_up(
             .inspect_err(|error| log::warn!("前の写しを開けないため、全部を写します: {error}"))
             .ok()
     });
-    library
+    let added = library
         .backup_sharing(&destination, base.as_deref(), canceled)
         .map_err(|error| error.to_string())?;
     drop(base);
@@ -745,7 +986,10 @@ fn back_up(
             }
         }
     }
-    Ok(destination)
+    Ok(Copied {
+        snapshot: destination,
+        added,
+    })
 }
 
 /// 残す数を超えた写し。渡す並びは新しい順。
@@ -814,6 +1058,9 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
     let (task, cancel) = (Arc::clone(&backups), Arc::clone(&canceled));
     let mut starting = tokio::task::spawn_blocking(move || {
         let last = task.refresh();
+        if let Ok(parent) = shelf_directory(&backup_folder(&task.paths), task.library.id) {
+            clear_removed(&parent);
+        }
         task.resume_after(&|| cancel.load(Ordering::Relaxed));
         last
     });
@@ -929,6 +1176,59 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[test]
+    fn copies_can_be_listed_removed_and_moved_to_another_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let library = Arc::new(Library::create(&root.path().join("source")).unwrap());
+        let server = root.path().join("server");
+        let paths = paths(&server);
+        let backups = Backups::new(Arc::clone(&library), paths, plan(None, None), silent());
+        for day in [20, 21] {
+            backups.work(at(day, 4), &|| false).unwrap();
+        }
+        let names = |backups: &Backups| {
+            let list = backups.list().unwrap();
+            let names: Vec<_> = list.copies.iter().map(|copy| copy.name.clone()).collect();
+            (list, names)
+        };
+        let (list, found) = names(&backups);
+        assert_eq!(found, ["2026-12-21-040000", "2026-12-20-040000"]);
+        assert!(list.default_folder && list.same_drive);
+        assert_eq!(list.copies[0].facts.works, Some(0));
+        assert!(list.copies[0].facts.added_bytes > Some(0));
+
+        // 控えを残す前に作った写しも、作品だけは数え直せる。
+        fs::remove_file(facts_path(&backups.paths)).unwrap();
+        let (list, _) = names(&backups);
+        assert_eq!(list.copies[1].facts.works, Some(0));
+        assert_eq!(list.copies[1].facts.added_bytes, None);
+
+        let removed = |name: &str| backups.remove(name).unwrap();
+        assert_eq!(removed("../../source"), Removal::Missing);
+        assert_eq!(removed("2026-12-19-040000"), Removal::Missing);
+        let copying = backups.copying.lock().unwrap();
+        assert_eq!(removed("2026-12-20-040000"), Removal::Busy);
+        drop(copying);
+        assert_eq!(removed("2026-12-20-040000"), Removal::Removed);
+        assert_eq!(names(&backups).1, ["2026-12-21-040000"]);
+        assert_eq!(backups.status().copies, 1);
+
+        // 置き場を含む場所と、相対の場所は断る。
+        for refused in [Path::new("backup"), root.path(), &server.join("inside")] {
+            assert!(backups.set_folder(Some(refused)).unwrap().is_some());
+        }
+        let other = root.path().join("other");
+        assert_eq!(backups.set_folder(Some(&other)).unwrap(), None);
+        assert!(names(&backups).1.is_empty());
+        backups.work(at(22, 4), &|| false).unwrap();
+        let (list, found) = names(&backups);
+        assert_eq!(found, ["2026-12-22-040000"]);
+        assert_eq!((list.folder, list.default_folder), (other, false));
+        // 前の置き場の写しは残り、戻せばまた見える。
+        assert_eq!(backups.set_folder(None).unwrap(), None);
+        assert_eq!(names(&backups).1, ["2026-12-21-040000"]);
     }
 
     #[tokio::test]
@@ -1107,13 +1407,27 @@ mod tests {
         };
         let parent = directory(root.path(), &library);
         let name = |at: NaiveDateTime| at.format(NAME_FORMAT).to_string();
-        back_up(&library, root.path(), at(20, 4), Some(one), &|| false).unwrap();
+        back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            at(20, 4),
+            Some(one),
+            &|| false,
+        )
+        .unwrap();
         // 時刻を付ける前の名前の写しも、この棚の写しとして整理する。
         let dated = parent.join("2026-12-20");
         fs::rename(parent.join(name(at(20, 4))), &dated).unwrap();
         let unrelated = parent.join("2026-12-19");
         fs::create_dir(&unrelated).unwrap();
-        back_up(&library, root.path(), at(21, 4), Some(one), &|| false).unwrap();
+        back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            at(21, 4),
+            Some(one),
+            &|| false,
+        )
+        .unwrap();
         assert!(!dated.exists());
         assert!(unrelated.exists());
         let restored = Library::open_backup(&parent.join(name(at(21, 4)))).unwrap();
@@ -1133,11 +1447,25 @@ mod tests {
             .store_original(&"変わらない実体".as_bytes().to_vec().into())
             .unwrap();
         let (first, next, third) = (at(20, 4), at(21, 4), at(22, 4));
-        back_up(&library, root.path(), first, Some(WEEK), &|| false).unwrap();
+        back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            first,
+            Some(WEEK),
+            &|| false,
+        )
+        .unwrap();
         library
             .store_original(&"次の日に増えた実体".as_bytes().to_vec().into())
             .unwrap();
-        assert!(back_up(&library, root.path(), next, Some(WEEK), &|| true).is_err());
+        assert!(back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            next,
+            Some(WEEK),
+            &|| true
+        )
+        .is_err());
         let parent = directory(root.path(), &library);
         let copy = |at: NaiveDateTime| parent.join(at.format(NAME_FORMAT).to_string());
         assert!(!copy(next).exists());
@@ -1151,11 +1479,25 @@ mod tests {
                 .join(&name[..2])
                 .join(format!("{name}.obj"))
         };
-        back_up(&library, root.path(), next, Some(WEEK), &|| false).unwrap();
+        back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            next,
+            Some(WEEK),
+            &|| false,
+        )
+        .unwrap();
         // 共有した実体は、片方に書くともう片方にも現れる。
         fs::write(object(next), b"bad").unwrap();
         assert_eq!(fs::read(object(first)).unwrap(), b"bad");
-        back_up(&library, root.path(), third, Some(WEEK), &|| false).unwrap();
+        back_up(
+            &library,
+            &root.path().join(DIRECTORY),
+            third,
+            Some(WEEK),
+            &|| false,
+        )
+        .unwrap();
         Library::open_backup(&copy(third))
             .unwrap()
             .verify()

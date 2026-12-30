@@ -16,18 +16,19 @@ impl Library {
     /// 自立したバックアップを別ルートへ作る。元の棚を変更せず、未完成の棚を公開しない。
     pub fn backup(&self, destination: &Path) -> Result<()> {
         self.backup_sharing(destination, None, &|| false)
+            .map(|_| ())
     }
 
     /// `backup` と同じ写しを作る。前の写し `base` があれば、変わっていない実体をハードリンクで
     /// 共有し、増えた分だけを写す。元の棚とは実体を共有しないので、元が壊れても写しは残る。
     /// 使い回す実体の確かめ方は `reusable_objects`。壊れていれば
-    /// 元の棚から写し直す。`canceled` が真を返したら打ち切り、作業フォルダーは次の写しが片付ける。
+    /// 元の棚から写し直す。増えたバイト数を返す。`canceled` が真を返したら打ち切り、作業フォルダーは次の写しが片付ける。
     pub(crate) fn backup_sharing(
         &self,
         destination: &Path,
         base: Option<&Library>,
         canceled: &(dyn Fn() -> bool + Sync),
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let parent = destination
             .parent()
             .ok_or_else(|| Error::UnsafePath(destination.into()))?;
@@ -64,8 +65,9 @@ impl Library {
                 Err(Error::Canceled)
             }
             result => {
-                result?;
-                stage.publish(self.id, LIBRARY_MARKER)
+                let added = result?;
+                stage.publish(self.id, LIBRARY_MARKER)?;
+                Ok(added)
             }
         }
     }
@@ -75,7 +77,7 @@ impl Library {
         stage: &Path,
         base: Option<&Library>,
         canceled: &(dyn Fn() -> bool + Sync),
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let backup = Library::create_staged_copy(stage, self.id)?;
         {
             // 読み取りの接続から一度に写す。書き手を待たせず、一つの時点の台帳になる。
@@ -102,6 +104,7 @@ impl Library {
         } else {
             fresh = chunks;
         }
+        let added = std::sync::atomic::AtomicU64::new(0);
         piep_storage::in_shares(&fresh, |chunks| {
             for chunk in chunks {
                 if canceled() {
@@ -110,6 +113,7 @@ impl Library {
                 // 圧縮したまま写し、読み出しと書き込みの両方で中身を確かめる。
                 let mut encoded = Vec::new();
                 self.objects.export_chunk(chunk, &mut encoded)?;
+                added.fetch_add(encoded.len() as u64, std::sync::atomic::Ordering::Relaxed);
                 backup
                     .objects
                     .import_chunk(chunk, std::io::Cursor::new(encoded))?;
@@ -129,7 +133,8 @@ impl Library {
         if let Some(sequence) = self.received_sequence()? {
             write_received(stage, sequence)?;
         }
-        Ok(())
+        let database = fs::metadata(stage.join("library.db"))?.len();
+        Ok(added.into_inner() + database)
     }
 }
 

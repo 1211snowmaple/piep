@@ -1843,6 +1843,14 @@ impl Library {
         Ok(())
     }
 
+    /// 棚に入っている作品の数。
+    pub(crate) fn item_count(&self) -> Result<u64> {
+        let count: i64 =
+            self.reader()?
+                .query_row("SELECT count(*) FROM library_items", [], |r| r.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
     pub fn works(&self, limit: usize) -> Result<Vec<WorkSummary>> {
         let conn = self.reader()?;
         let mut stmt = conn.prepare("SELECT work_id,snapshot_id,title,author_name,text_length,logical_size,published_at FROM work_current_projection ORDER BY title,work_id LIMIT ?1")?;

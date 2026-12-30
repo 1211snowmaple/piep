@@ -162,20 +162,13 @@ impl Library {
                 canceled: &|| false,
             })?;
             log::info!("送られたライブラリを検査しました（ファイル {files}、読み直し {read}）");
-            let works: i64 =
-                assembled
-                    .reader()?
-                    .query_row("SELECT count(*) FROM library_items", [], |r| r.get(0))?;
+            let works = assembled.item_count()?;
             {
                 let conn = assembled.conn.lock().map_err(|_| Error::Busy)?;
                 conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
             }
             write_received(&stage.path(), assembled.outbox_sequence()?)?;
-            Assembled {
-                works: u64::try_from(works).unwrap_or(0),
-                files,
-                read,
-            }
+            Assembled { works, files, read }
         };
         stage.publish(expected, LIBRARY_MARKER)?;
         Ok(assembled)

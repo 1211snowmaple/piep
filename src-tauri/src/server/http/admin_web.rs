@@ -585,7 +585,7 @@ pub(super) fn actor(headers: &HeaderMap) -> &'static str {
 }
 
 /// 大事な操作の前に通す。鍵で来たデスクトップ版には聞かない。
-fn require_recent(ctx: &ServerContext, headers: &AdminHeaders) -> Result<(), ApiError> {
+pub(super) fn require_recent(ctx: &ServerContext, headers: &AdminHeaders) -> Result<(), ApiError> {
     require_admin(ctx, headers)?;
     if bearer(headers).is_some() {
         return Ok(());
