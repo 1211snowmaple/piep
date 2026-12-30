@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { fillDocumentImages } from "./readerDocument";
+import { coveredTop, fillDocumentImages } from "./readerDocument";
 import type { PcPage } from "./pcApi";
 import { readerContentEnd } from "./ReaderContinuation";
 
@@ -11,7 +11,8 @@ export type ContinuousTarget = {
   ratio?: number;
   /** 区切りの高さに対する割合。文字の設定や画面の向きが変わったときに使う。 */
   fraction?: number;
-  heading?: number;
+  /** 区切りの中の、送り先の要素や字。見つからなければ区切りの先頭にする。 */
+  spot?: (document: HTMLElement) => Element | Range | null;
   /** 記録から戻す位置。読者が選んで移った先ではないので、読み進めた印にしない。 */
   restored?: boolean;
   nonce: number;
@@ -181,9 +182,9 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const base = node.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
     const height = node.getBoundingClientRect().height;
     let offset = 0;
-    if (goal.heading !== undefined) {
-      const heading = node.querySelectorAll<HTMLElement>(".online-document h2")[goal.heading];
-      offset = heading ? heading.getBoundingClientRect().top - node.getBoundingClientRect().top - 16 : 0;
+    if (goal.spot) {
+      const spot = goal.spot(node.querySelector<HTMLElement>(".online-document") ?? node);
+      offset = spot ? spot.getBoundingClientRect().top - node.getBoundingClientRect().top - coveredTop(viewport) : 0;
     } else if (goal.fraction !== undefined) offset = goal.fraction * height;
     else if (goal.top !== undefined) offset = Math.min(goal.top, height);
     else if (goal.ratio !== undefined) offset = goal.ratio * Math.max(0, height - viewport.clientHeight);

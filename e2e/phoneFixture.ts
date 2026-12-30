@@ -110,10 +110,10 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
       case "pc_cancel_update_check": return { ...(data.pc_update_check as Item), checking: false };
       case "pc_saved_works": return (args.ids as string[]).filter((_, index) => index % 3 === 0);
       case "pc_start_update_check": return { ...(data.pc_update_check as Item), checking: true };
-      case "pc_open": { const work = byId(args.work); return { key: `open-${work.id}`, entityId: work.id, view: args.view, edited: work.edited, pageCount: 4, sourcePageStarts: [0, 1, 2, 3], totalPlainTextChars: 24810, outline: [0, 1, 2, 3].map((index) => ({ page: index, index: 0, title: `第${index + 1}章　雨のあと` })) }; }
+      case "pc_open": { const work = byId(args.work); return { key: `open-${work.id}`, entityId: work.id, view: args.view, edited: work.edited, pageCount: 4, sourcePageStarts: [0, 1, 2, 3], totalPlainTextChars: 24810, outline: [0, 1, 2, 3].map((index) => ({ page: index + 1, index: 0, title: `第${index + 1}章　雨のあと` })) }; }
       case "pc_page": return lists.pages[args.page];
       case "offline_get_page": { const { work, readingScope } = lists.saved.find((item) => item.work.id === args.workId) ?? lists.saved[0]; return { ...lists.pages[args.page], generation: "1", readingScope, snapshotId: work.snapshotId, editId: work.editId }; }
-      case "offline_get_outline": return [0, 1, 2, 3].map((index) => ({ page: index, index: 0, title: `第${index + 1}章　雨のあと` }));
+      case "offline_get_outline": return [0, 1, 2, 3].map((index) => ({ page: index + 1, index: 0, title: `第${index + 1}章　雨のあと` }));
       case "offline_list_works": return lists.saved;
       case "offline_list_issues": return [];
       case "offline_search_text": return lists.saved.slice(0, 2).map((item) => ({ workId: item.work.id, page: 2, snippet: "窓辺に置いた本の表紙が少しだけ明るくなった。読みかけのページには", pages: 3 }));

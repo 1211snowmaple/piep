@@ -30,8 +30,10 @@ function marks(article: HTMLElement): HTMLElement[] {
  * どの段落もほぼ同じ高さになり、**最初の目印で必ず打ち切られて null になる**。
  * 目印が無ければ px へ落ちるが、縦書きの px（scrollTop）は常に 0 なので、
  * 縦書きで読んだ場所は一つも憶えられていなかった。
+ *
+ * `covered` は、窓の上端に重なる帯の高さ。隠れている行は読んでいる所に数えない。
  */
-export function currentAnchor(viewport: HTMLElement, article: HTMLElement, vertical = false): number | null {
+export function currentAnchor(viewport: HTMLElement, article: HTMLElement, vertical = false, covered = 0): number | null {
   const found = marks(article);
   if (!found.length) return null;
   const box = viewport.getBoundingClientRect();
@@ -39,7 +41,7 @@ export function currentAnchor(viewport: HTMLElement, article: HTMLElement, verti
   for (let index = 0; index < found.length; index += 1) {
     const rect = found[index].getBoundingClientRect();
     // まだ読んでいない側へ出たら、その手前が現在地。
-    const beyond = vertical ? box.right - rect.right : rect.top - box.top;
+    const beyond = vertical ? box.right - rect.right : rect.top - box.top - covered;
     if (beyond > 1) break;
     anchor = index;
   }
@@ -59,10 +61,12 @@ export function scrollElementIntoView(element: Element, options: ScrollIntoViewO
   return true;
 }
 
+/** その番号の目印。本文が変わって無くなっていれば null。 */
+export const anchorMark = (article: HTMLElement, anchor: number): HTMLElement | null => marks(article)[anchor] ?? null;
+
 /** 目印の番号まで送る。その番号が無ければ false を返し、呼び手が px へ落とす。 */
 export function scrollToAnchor(_viewport: HTMLElement, article: HTMLElement, anchor: number): boolean {
-  const found = marks(article);
-  const mark = found[anchor];
+  const mark = anchorMark(article, anchor);
   if (!mark) return false;
   return scrollElementIntoView(mark, { block: "start", inline: "start", behavior: "auto" });
 }
@@ -161,4 +165,29 @@ export function atFlowEdge(viewport: HTMLElement, vertical: boolean, direction: 
   const total = flowLength(viewport, vertical);
   // 2px は端末ごとの端数。ここを 0 にすると最後の一押しが効かない。
   return direction === 1 ? offset >= total - 2 : offset <= 2;
+}
+
+/**
+ * 画面の上端に見えている本文の書き出し。
+ *
+ * しおりの見出しが「3ページ · 42%」だけでは、並んだときにどれがどれだか
+ * 分からない。挟んだところに何が書いてあったかを一緒に憶えておく。
+ */
+export function excerptAt(viewport: HTMLElement | null, article: HTMLElement | null, vertical = false, covered = 0): string {
+  if (!viewport || !article || typeof document === "undefined") return "";
+  const box = viewport.getBoundingClientRect();
+  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    if (!text.data.trim()) continue;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const rect = range.getBoundingClientRect();
+    // 読み終えた側にあるものは飛ばす。縦書きでは「上」ではなく「右」が
+    // 読み終えた側 ―― 上端で測っていたころは、どこに挟んでも本文の
+    // 書き出しが控えられていた。
+    if (vertical ? rect.right > box.right + 1 : rect.bottom < box.top + covered) continue;
+    return text.data.trim().slice(0, 40);
+  }
+  return "";
 }

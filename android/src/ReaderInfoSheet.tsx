@@ -6,13 +6,13 @@ import { ReaderContinuation } from "./ReaderContinuation";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkFacts, workFacts } from "./WorkFacts";
 import { AuthorAvatar } from "./WorkCard";
-import type { PcMetadata, PcCollection, PcOutlineEntry, PcWork } from "./pcApi";
+import type { PcMetadata, PcCollection, PcWork } from "./pcApi";
 import { useAppNavigation } from "./appHistory";
 import { plainText, progressLabel, readingPercent } from "./workText";
 
-export type InfoTab = "outline" | "info" | "next";
+export type InfoTab = "info" | "next";
 
-export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVersion, tab, onTabChange, onClose, work, isEdited, offline, offlineAuthorCover, snapshotGeneration, outline, currentPage, pageCount, progress, collections, saving, saveMessage, saved, onSave, onOutline }: {
+export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVersion, tab, onTabChange, onClose, work, isEdited, offline, offlineAuthorCover, snapshotGeneration, currentPage, pageCount, progress, collections, saving, saveMessage, saved, onSave }: {
   versions: PcMetadata["versions"];
   selectedVersion: number | null;
   latestEdited: boolean;
@@ -25,7 +25,6 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   offline: boolean;
   offlineAuthorCover: boolean;
   snapshotGeneration?: number;
-  outline: PcOutlineEntry[];
   currentPage: number;
   pageCount: number;
   progress: number;
@@ -35,7 +34,6 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   /** 端末への保存が済んだ。知らせの文を閉じても残る。 */
   saved: boolean;
   onSave: () => void;
-  onOutline: (entry: PcOutlineEntry) => void;
 }) {
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [descriptionLong, setDescriptionLong] = useState(false);
@@ -46,8 +44,6 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   const description = plainText(work.excerpt);
   const navigation = useAppNavigation();
   const percent = readingPercent(progress, pageCount);
-  const hasOutline = outline.length > 0;
-  const activeTab = tab === "outline" && !hasOutline ? "info" : tab;
   // 版を選んだときは、その版の UUID が分かってから表紙の有無をサーバーへ問い合わせる。
   const hasCover = selectedVersion === null
     ? work.hasCover
@@ -56,30 +52,21 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
   useLayoutEffect(() => {
     if (!descriptionOpen && descriptionRef.current) setDescriptionLong(descriptionRef.current.scrollHeight > descriptionRef.current.clientHeight + 1);
     if (!titleOpen && titleRef.current) setTitleLong(titleRef.current.scrollHeight > titleRef.current.clientHeight + 1);
-  }, [activeTab, description, descriptionOpen, titleOpen, work.title]);
-
-  // 同じページに見出しがいくつあっても、読んでいるページの最後のものを今の章として示す。
-  const currentEntry = outline.reduce<PcOutlineEntry | null>((found, entry) => entry.page - 1 <= currentPage ? entry : found, null);
+  }, [tab, description, descriptionOpen, titleOpen, work.title]);
 
   return <div className="reader-sheet-layer">
     <button className="reader-sheet-scrim" type="button" onClick={onClose} aria-label="作品情報を閉じる" />
-    <aside className="reader-sheet reader-info-sheet" role="dialog" aria-modal="true" aria-label={hasOutline ? "目次と作品情報" : "作品情報"}>
+    <aside className="reader-sheet reader-info-sheet" role="dialog" aria-modal="true" aria-label="作品情報">
       <span className="reader-sheet-grab" aria-hidden="true" />
       <header className="reader-sheet-header">
         <div className="reader-sheet-tabs" role="tablist" aria-label="表示する内容">
-          {hasOutline && <button type="button" role="tab" aria-selected={activeTab === "outline"} onClick={() => onTabChange("outline")}>目次</button>}
-          <button type="button" role="tab" aria-selected={activeTab === "info"} onClick={() => onTabChange("info")}>作品情報</button>
-          <button type="button" role="tab" aria-selected={activeTab === "next"} onClick={() => onTabChange("next")}>次に読む</button>
+          <button type="button" role="tab" aria-selected={tab === "info"} onClick={() => onTabChange("info")}>作品情報</button>
+          <button type="button" role="tab" aria-selected={tab === "next"} onClick={() => onTabChange("next")}>次に読む</button>
         </div>
         <button type="button" className="reader-icon-button" onClick={onClose} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button>
       </header>
       <div className="reader-sheet-body">
-        {activeTab === "outline" ? <ol className="reader-toc">
-          {outline.map((entry) => {
-            const current = entry === currentEntry;
-            return <li key={`${entry.page}:${entry.index}`}><button type="button" aria-current={current ? "true" : undefined} onClick={() => onOutline(entry)}><span className="reader-toc-title">{entry.title}</span>{pageCount > 1 && <span className="reader-toc-page">{entry.page}</span>}</button></li>;
-          })}
-        </ol> : activeTab === "next" ? <ReaderContinuation work={work} /> : <>
+        {tab === "next" ? <ReaderContinuation work={work} /> : <>
           {/* 作品の詳細と同じ組み立て。ラベル、シリーズ、題名、作者、事実の一行。 */}
           <div className="reader-info-hero">
             <span className="reader-info-cover"><WorkThumbnail work={work} hasCover={hasCover} offline={offline} snapshotGeneration={snapshotGeneration} variant="detail" /></span>
@@ -115,7 +102,7 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
         </>}
       </div>
       {/* 保存は読むボタンと同じく、面のいちばん下に横いっぱいで置く。 */}
-      {activeTab === "info" && !offline && <footer className="reader-info-footer">
+      {tab === "info" && !offline && <footer className="reader-info-footer">
         {saved
           ? <span className="reader-info-save" data-done="true" role="status"><Icons.confirm aria-hidden="true" />端末に保存しました</span>
           : <button type="button" className="reader-info-save" data-busy={saving || undefined} disabled={saving} onClick={onSave}>{saving ? <Icons.busy aria-hidden="true" /> : <Icons.saveOffline aria-hidden="true" />}{saving ? "保存しています…" : selectedVersion !== null ? "最新版を端末に保存" : "端末に保存"}</button>}

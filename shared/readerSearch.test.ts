@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findMatchRanges, foldForSearch, highlightMatches } from "./readerSearch";
+import { findMatchRanges, foldForSearch, highlightMatches, matchRanges, matchSnippets } from "./readerSearch";
 
 describe("本文内検索の畳み方", () => {
   it("棚の検索と同じ表記ゆれを吸収する", () => {
@@ -71,5 +71,18 @@ describe("本文への印付け", () => {
   it("印の中身は元の表記のまま", () => {
     const { html } = highlightMatches("<p>カタカナ</p>", "かたかな");
     expect(html).toContain(">カタカナ<");
+  });
+
+  it("一覧と本文の一致は、同じ数を同じ順で返す", () => {
+    const source = "<p>雨が降り、アメは<b>雨</b>のまま。</p><p>　</p><ruby>雨<rt>あめ</rt></ruby>";
+    const body = document.createElement("div");
+    body.innerHTML = source;
+    for (const term of ["雨", "あめ"]) {
+      expect(matchSnippets(source, term).map(({ match }) => match)).toEqual(matchRanges(body, term).map(String));
+      expect(highlightMatches(source, term).count).toBe(matchRanges(body, term).length);
+    }
+    expect(body.innerHTML).toBe(source);
+    expect(matchSnippets(`<p>${"前".repeat(20)}雨${"後".repeat(50)}</p>`, "雨")).toEqual([{ before: `…${"前".repeat(14)}`, match: "雨", after: `${"後".repeat(40)}…` }]);
+    expect(matchSnippets(source, " ")).toEqual([]);
   });
 });
