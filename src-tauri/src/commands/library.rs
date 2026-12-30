@@ -582,6 +582,9 @@ pub struct AcceptedCollection {
 
 /// 候補を採り、コレクションを作る。作ったコレクションの ID と名前を返す。
 ///
+/// `collection` を渡すと、新しく作らずにそのコレクションへ足す。今の並びは変えず、
+/// 新しい作品だけを `memberKeys` の順で隣り合う位置へ入れる。
+///
 /// **候補の段階で並べ替えはできない。** 順序を直すのは採ったあと、
 /// `db_reorder_work_collection_members` で行う。
 #[tauri::command]

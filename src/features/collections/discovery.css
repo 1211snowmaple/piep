@@ -12,6 +12,11 @@
 .discovery-rejected > li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--mantine-color-default-border); }
 .discovery-rejected > li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .discovery-rejected > li > button { flex: 0 0 auto; }
+.discovery-overlaps { margin: 0 0 18px; }
+.discovery-overlaps ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.discovery-overlaps li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--mantine-color-default-border); }
+.discovery-overlaps li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.discovery-overlaps li > button { flex: 0 0 auto; }
 .discovery-inbox { min-height: 0; display: flex; flex: 1; flex-direction: column; gap: 12px; }
 .discovery-filters { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .discovery-filters .mantine-SegmentedControl-root { flex-shrink: 0; }

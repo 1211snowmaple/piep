@@ -18,7 +18,7 @@ use crate::library_suggestion_corpus::ShelfSuggestions;
 use crate::models::{
     AcceptCollectionSuggestionInput, CollectionAdditionResult, CollectionNameCandidate,
     CollectionSuggestion, CollectionSuggestionEvidence, CollectionSuggestionMember,
-    CollectionSweepResult, SuggestionDraft, WorkKey,
+    CollectionSweepResult, SuggestionDraft, SuggestionOverlap, WorkKey,
 };
 use rusqlite::{params, OptionalExtension, Transaction};
 use std::collections::HashSet;
@@ -97,6 +97,40 @@ fn delete_suggestion(tx: &Transaction<'_>, id: &[u8]) -> Result<()> {
     tx.execute("DELETE FROM collection_suggestions WHERE id=?1", [id])
         .map_err(err)?;
     Ok(())
+}
+
+/// 候補の作品がすでに入っているコレクションを、共通の作品が多い順に返す。
+fn suggestion_overlaps(
+    conn: &rusqlite::Connection,
+    suggestion: LibraryId,
+) -> Result<Vec<SuggestionOverlap>> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT c.id,c.title,m.work_id FROM collection_suggestion_members s
+             JOIN collection_members m ON m.work_id=s.work_id
+             JOIN collections c ON c.id=m.collection_id
+             JOIN entities e ON e.id=c.id AND e.deleted_at IS NULL
+             WHERE s.suggestion_id=?1 ORDER BY c.title,c.id,s.position",
+        )
+        .map_err(err)?;
+    let mut rows = stmt
+        .query([suggestion.as_bytes().as_slice()])
+        .map_err(err)?;
+    let mut overlaps: Vec<SuggestionOverlap> = Vec::new();
+    while let Some(row) = rows.next().map_err(err)? {
+        let collection = uuid(&row.get::<_, Vec<u8>>(0).map_err(err)?)?.to_string();
+        let work = uuid(&row.get::<_, Vec<u8>>(2).map_err(err)?)?.to_string();
+        match overlaps.last_mut() {
+            Some(last) if last.collection == collection => last.shared.push(work),
+            _ => overlaps.push(SuggestionOverlap {
+                collection,
+                name: row.get(1).map_err(err)?,
+                shared: vec![work],
+            }),
+        }
+    }
+    overlaps.sort_by_key(|overlap| std::cmp::Reverse(overlap.shared.len()));
+    Ok(overlaps)
 }
 
 fn delete_review(tx: &Transaction<'_>, id: &[u8]) -> Result<()> {
@@ -489,6 +523,7 @@ impl Library {
             state: decision,
             held,
             draft: draft.and_then(|json| serde_json::from_str(&json).ok()),
+            overlaps: suggestion_overlaps(&conn, id)?,
             members,
             created_at: time(created),
             updated_at: time(updated),
@@ -741,7 +776,8 @@ impl Library {
         Ok(true)
     }
 
-    /// 候補を採り、コレクションを作る。作ったコレクションの ID を返す。
+    /// 候補を採り、コレクションを作る。`collection` を渡すと、作らずにそこへ足す。
+    /// 作った（足した）コレクションの ID を返す。
     pub fn accept_collection_suggestion_view(
         &self,
         input: &AcceptCollectionSuggestionInput,
@@ -780,6 +816,20 @@ impl Library {
                     .ok_or_else(|| "候補の作品が不正です".to_string())
             })
             .collect::<Result<Vec<_>>>()?;
+        let suggestion_id = parse_id(&suggestion.id, "提案")?;
+        if let Some(target) = &input.collection {
+            let target = parse_id(target, "コレクション")?;
+            self.edit_collection(
+                LibraryId::now_v7(),
+                target,
+                CollectionEdit::Insert {
+                    works: works.clone(),
+                },
+            )
+            .map_err(err)?;
+            self.finish_acceptance(suggestion_id, &works, &suggestion.rule_version)?;
+            return Ok(target);
+        }
         let title = input
             .name
             .clone()
@@ -794,7 +844,6 @@ impl Library {
         let name_source = accepted_suggestion_name_source(&suggestion, input.name.as_deref());
         // 提案の ID をコレクションの ID に使う。途中で止まってから採り直しても、二度押しに
         // なっても、同じ提案から二つ目のコレクションを作らない。
-        let suggestion_id = parse_id(&suggestion.id, "提案")?;
         let collection = suggestion_id;
         let edit = if self.collection_exists(collection).map_err(err)? {
             CollectionEdit::Add {
@@ -832,12 +881,23 @@ impl Library {
             },
         )
         .map_err(err)?;
+        self.finish_acceptance(suggestion_id, &works, &suggestion.rule_version)?;
+        Ok(collection)
+    }
+
+    /// 採った作品どうしの組を覚え、候補を判断済みにする。
+    fn finish_acceptance(
+        &self,
+        suggestion_id: LibraryId,
+        works: &[LibraryId],
+        rule_version: &str,
+    ) -> Result<()> {
         let now = chrono::Utc::now().timestamp_millis();
         let mut conn = self.conn.lock().map_err(|_| "棚が使用中です".to_string())?;
         let tx = conn.transaction().map_err(err)?;
         for (index, left) in works.iter().enumerate() {
             for right in &works[index + 1..] {
-                save_pair(&tx, *left, *right, "accept", &suggestion.rule_version, now)?;
+                save_pair(&tx, *left, *right, "accept", rule_version, now)?;
             }
         }
         let changed = tx
@@ -852,8 +912,7 @@ impl Library {
         }
         delete_review(&tx, suggestion_id.as_bytes().as_slice())?;
         bump(&tx)?;
-        tx.commit().map_err(err)?;
-        Ok(collection)
+        tx.commit().map_err(err)
     }
 
     /// 候補のモデルの名前の案を、最新の生成結果へ入れ替える。ほかの案は消さない。

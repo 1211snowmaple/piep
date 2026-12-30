@@ -389,6 +389,7 @@ function demoSuggestion(
     state: "pending",
     held: false,
     draft: null,
+    overlaps: [],
     members: members.map(demoSuggestionMember),
     createdAt: isoDaysAgo(1),
     updatedAt: isoDaysAgo(1),
@@ -416,7 +417,10 @@ export const demoSuggestions: CollectionSuggestion[] = [
     "demo-sug-long",
     "星の航路と秘密の図書室をめぐる長い連載の関連作品",
     [demoWorks[0], demoWorks[4], demoWorks[1]],
-    { evidenceSummary: "題名が連番になっている3作です（作者2人）" },
+    {
+      evidenceSummary: "題名が連番になっている3作です（作者2人）",
+      overlaps: [{ collection: "demo-overlap", name: "星の航路のシリーズ", shared: [demoWorks[0].id, demoWorks[4].id] }],
+    },
   ),
   // 12作。畳んだ一覧の側を見る。
   demoSuggestion(

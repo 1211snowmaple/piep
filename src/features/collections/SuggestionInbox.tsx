@@ -18,7 +18,7 @@ import { acceptCollectionSuggestion, listCollectionSuggestions, rejectCollection
 import { isTauriRuntime } from "@/services/dbApi";
 import { shelfContent, shelfFileUrl } from "@/services/shelfApi";
 import { invalidateShelf } from "@/features/library/shelf";
-import type { CollectionSuggestion, CollectionSuggestionMember, SavedSearchSuggestion, SuggestionDraft, WorkKey } from "@/types/collections";
+import type { CollectionSuggestion, CollectionSuggestionMember, SavedSearchSuggestion, SuggestionDraft, SuggestionOverlap, WorkKey } from "@/types/collections";
 import { saveReview, settleReviews } from "./suggestionReviews";
 import "./discovery.css";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
@@ -45,6 +45,8 @@ type Track = "sequence" | "theme";
  * 棚そのものには何も残らない。 */
 const SHOWN_CHOICES = [6, 12, 24, 48] as const;
 const DEFAULT_SHOWN = 12;
+/** 足す先として並べるコレクションの数。共通の作品が多いものから出す。 */
+const SHOWN_OVERLAPS = 3;
 
 /** 順番を混ぜる。同じ種を渡すかぎり同じ並びになる。
  *
@@ -108,6 +110,11 @@ function selectedMembers(suggestion: CollectionSuggestion, draft: ReviewDraft): 
   return orderedMembers(suggestion, draft).filter((member) => !draft.excluded.includes(memberKey(member)));
 }
 
+/** 選んだ作品のうち、そのコレクションにまだ入っていないもの。 */
+function newTo(overlap: SuggestionOverlap, chosen: CollectionSuggestionMember[]): CollectionSuggestionMember[] {
+  return chosen.filter((member) => !member.work || !overlap.shared.includes(member.work));
+}
+
 /** 一覧に出す見出し。
  *
  * 名前が共通タグの羅列なら、**先頭の作品の題を主にする。** タグの羅列は
@@ -141,7 +148,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   const [resolved, setResolved] = useState<ReadonlyMap<string, string>>(new Map());
   const [showDeferred, setShowDeferred] = useState(false);
   const [savedSearchOpen, setSavedSearchOpen] = useState(false);
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; name: string; added?: number } | null>(null);
   const [rejected, setRejected] = useState<{ id: string; name: string } | null>(null);
   const [mobileDetail, setMobileDetail] = useState(false);
   /** 引き直しの種。押すたびに別の顔ぶれを見せる。 */
@@ -196,12 +203,16 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     invalidate();
   };
   const accept = useMutation({
-    mutationFn: ({ suggestion, draft: review }: { suggestion: CollectionSuggestion; draft: ReviewDraft }) => settleReviews().then(() => acceptCollectionSuggestion({
+    mutationFn: ({ suggestion, draft: review, target }: { suggestion: CollectionSuggestion; draft: ReviewDraft; target?: SuggestionOverlap }) => settleReviews().then(() => acceptCollectionSuggestion({
       suggestionId: suggestion.id,
       memberKeys: selectedMembers(suggestion, review).map(({ source, sourceId }) => ({ source, sourceId })),
-      name: suggestionNameOverride(suggestion.proposedName, review.name.trim()),
+      ...(target ? { collection: target.collection } : { name: suggestionNameOverride(suggestion.proposedName, review.name.trim()) }),
     })),
-    onSuccess: (collection, { suggestion, draft: review }) => { finish(suggestion); setRejected(null); setCreated({ id: collection.id, name: review.name.trim() }); },
+    onSuccess: (collection, { suggestion, draft: review, target }) => {
+      finish(suggestion);
+      setRejected(null);
+      setCreated(target ? { id: target.collection, name: target.name, added: newTo(target, selectedMembers(suggestion, review)).length } : { id: collection.id, name: review.name.trim() });
+    },
     onError: (error) => notifications.show({ color: "red", title: "採用できません", message: errorMessage(error) }),
   });
   const reject = useMutation({
@@ -260,7 +271,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       </div>
       {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">棚を調べています。確認中の候補はそのまま残ります。</Text></div>}
       {!sweeping && note && <Alert color="yellow" title="一部しか探せていません" icon={<Icons.info size={IconSize.action} />}>{note}</Alert>}
-      {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">「{created.name}」を作りました。</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
+      {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">{created.added ? `「${created.name}」に${formatNumber(created.added)}作品を足しました。` : `「${created.name}」を作りました。`}</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
       {rejected && <div className="discovery-notice" role="status"><Icons.info size={IconSize.action} /><Text size="sm">「{rejected.name}」の組合せを候補から外しました。</Text><Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => restore.mutate(rejected.id)}>元に戻す</Button></div>}
       {suggestionsQuery.isPending ? (
         <div className="discovery-empty" role="status"><Loader size="sm" /><Text c="dimmed">候補を読み込んでいます</Text></div>
@@ -303,7 +314,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
           </aside>
           <section className="discovery-detail" aria-label="選んだ候補の詳細">
             {selected && draft ? <SuggestionReview key={selected.id} suggestion={selected} draft={draft} busy={busy} accepting={accept.isPending} runtime={runtime} deferred={showDeferred} canNext={selectedIndex + 1 < filtered.length} namingAvailable={Boolean(engine)}
-              onDraft={(change) => updateDraft(selected, change)} onAccept={() => accept.mutate({ suggestion: selected, draft })} onDefer={() => defer(selected)} onReject={() => confirmReject(selected, draft)}
+              onDraft={(change) => updateDraft(selected, change)} onAccept={(target) => accept.mutate({ suggestion: selected, draft, target })} onDefer={() => defer(selected)} onReject={() => confirmReject(selected, draft)}
               onNext={() => { const next = filtered[selectedIndex + 1]; if (next) setSelectedId(next.id); }} onBack={() => setMobileDetail(false)} onName={() => askModel.mutate(selected)}
             /> : <div className="discovery-empty"><Button className="discovery-mobile-back" variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={() => setMobileDetail(false)}>候補の一覧へ</Button><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text size="sm" c="dimmed">{showDeferred ? "保留した候補を、ここで引き続き確認できます。" : "候補を選ぶと、構成作品と読む順を確認できます。"}</Text></div>}
           </section>
@@ -317,7 +328,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
 function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferred, canNext, namingAvailable, onDraft, onAccept, onDefer, onReject, onNext, onBack, onName }: {
   suggestion: CollectionSuggestion; draft: ReviewDraft; busy: boolean; accepting: boolean; runtime: boolean; deferred: boolean; canNext: boolean; namingAvailable: boolean;
   onDraft: (change: (current: ReviewDraft) => ReviewDraft) => void;
-  onAccept: () => void; onDefer: () => void; onReject: () => void; onNext: () => void; onBack: () => void; onName: () => void;
+  onAccept: (target?: SuggestionOverlap) => void; onDefer: () => void; onReject: () => void; onNext: () => void; onBack: () => void; onName: () => void;
 }) {
   const [namesOpen, setNamesOpen] = useState(false);
   const [preview, setPreview] = useState<CollectionSuggestionMember | null>(null);
@@ -341,6 +352,17 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
       <Button className="discovery-mobile-back" variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>候補の一覧へ</Button>
       <header className="discovery-review__heading"><Group gap="xs"><Badge variant="light" color="gray" size="sm">{suggestion.track === "theme" ? "テーマ" : "続き物"}</Badge><Text size="xs" c="dimmed">{formatNumber(members.length)}作品 · {sources.join(" / ")}</Text></Group><h2 ref={headingRef} tabIndex={-1}>{suggestion.proposedName}</h2><Text size="sm" c="dimmed">{authors.join("、")}</Text></header>
       <div className="discovery-evidence"><Icons.link size={IconSize.action} /><div><Text size="xs" fw={650}>まとまりの手がかり</Text><Text size="sm">{suggestion.evidenceSummary || "作品の内容と並びを確認してください。"}</Text></div></div>
+      {suggestion.overlaps.length > 0 && <section className="discovery-overlaps" aria-label="作品の重なるコレクション">
+        <Text size="xs" fw={650}>すでにあるコレクションに足す<Text span inherit fw={400} c="dimmed">　今の並びは変えません</Text></Text>
+        <ul>{suggestion.overlaps.slice(0, SHOWN_OVERLAPS).map((overlap) => {
+          const fresh = newTo(overlap, chosen).length;
+          return <li key={overlap.collection}>
+            <div><Text size="sm" fw={600}>{overlap.name}</Text><Text size="xs" c="dimmed">{formatNumber(overlap.shared.length)}作品が入っています</Text></div>
+            <Button variant="default" size="compact-sm" aria-label={fresh > 0 ? `「${overlap.name}」に${fresh}作品を足す` : `「${overlap.name}」に足す作品はありません`} disabled={!runtime || busy || fresh === 0} onClick={() => onAccept(overlap)}>{fresh > 0 ? `${formatNumber(fresh)}作品を足す` : "足す作品なし"}</Button>
+          </li>;
+        })}</ul>
+        {suggestion.overlaps.length > SHOWN_OVERLAPS && <Text size="xs" c="dimmed">ほか{formatNumber(suggestion.overlaps.length - SHOWN_OVERLAPS)}件のコレクションにも入っています。</Text>}
+      </section>}
       {reviewNotes.length > 0 && <div className="discovery-review-notes"><Text size="xs" fw={650}>確認しておきたいこと</Text><ul>{reviewNotes.map((note) => <li key={note}>{note}</li>)}</ul></div>}
       <section className="discovery-members-section" aria-label="構成作品の確認">
         <Group justify="space-between" align="baseline" gap="xs"><Text component="h3" size="sm" fw={700}>{ordered ? "読む順と構成作品" : "構成作品"}</Text><Text size="xs" c="dimmed">{formatNumber(chosen.length)} / {formatNumber(members.length)}作品を選択</Text></Group>
@@ -370,7 +392,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
       </section>
       <Button variant="subtle" color="gray" size="compact-xs" className="discovery-reject" disabled={!runtime || busy || chosen.length < 2} onClick={onReject}>この組合せを候補から外す</Button>
     </div>
-    <footer className="discovery-review__actions"><div className="discovery-review__secondary"><Button variant="default" size="sm" disabled={busy} onClick={onDefer}>{deferred ? "保留を戻す" : "保留して次へ"}</Button><Tooltip label="保存せずに次の候補を確認"><ActionIcon variant="default" size={36} aria-label="次の候補" disabled={busy || !canNext} onClick={onNext}><Icons.next size={IconSize.nav} /></ActionIcon></Tooltip></div><Tooltip label={!runtime ? "プレビューではコレクションを作成できません" : chosen.length < 2 ? "2作品以上を選んでください" : !draft.name.trim() ? "コレクション名を入力してください" : "この順序でコレクションを作成"}><Button size="sm" leftSection={<Icons.confirm size={IconSize.menu} />} loading={accepting} disabled={!runtime || busy || chosen.length < 2 || !draft.name.trim()} onClick={onAccept}>{formatNumber(chosen.length)}作品で作る</Button></Tooltip></footer>
+    <footer className="discovery-review__actions"><div className="discovery-review__secondary"><Button variant="default" size="sm" disabled={busy} onClick={onDefer}>{deferred ? "保留を戻す" : "保留して次へ"}</Button><Tooltip label="保存せずに次の候補を確認"><ActionIcon variant="default" size={36} aria-label="次の候補" disabled={busy || !canNext} onClick={onNext}><Icons.next size={IconSize.nav} /></ActionIcon></Tooltip></div><Tooltip label={!runtime ? "プレビューではコレクションを作成できません" : chosen.length < 2 ? "2作品以上を選んでください" : !draft.name.trim() ? "コレクション名を入力してください" : "この順序でコレクションを作成"}><Button size="sm" leftSection={<Icons.confirm size={IconSize.menu} />} loading={accepting} disabled={!runtime || busy || chosen.length < 2 || !draft.name.trim()} onClick={() => onAccept()}>{formatNumber(chosen.length)}作品で作る</Button></Tooltip></footer>
   </>;
 }
 

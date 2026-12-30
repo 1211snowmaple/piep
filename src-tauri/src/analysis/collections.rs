@@ -649,6 +649,7 @@ mod collection_write_tests {
             state: "pending".to_string(),
             held: false,
             draft: None,
+            overlaps: Vec::new(),
             members: Vec::new(),
             created_at: String::new(),
             updated_at: String::new(),

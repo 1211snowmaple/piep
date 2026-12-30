@@ -127,6 +127,13 @@ export interface CollectionNameCandidate {
   createdAt?: string | null;
 }
 
+/** 候補と作品の重なるコレクション。`shared` は、すでに入っている作品（UUID）。 */
+export interface SuggestionOverlap {
+  collection: string;
+  name: string;
+  shared: string[];
+}
+
 /** 候補を確かめている途中の、直しかけの内容。 */
 export interface SuggestionDraft {
   name: string;
@@ -152,6 +159,8 @@ export interface CollectionSuggestion {
   held: boolean;
   /** 直しかけの名前・順・選択。まだ直していなければ null。 */
   draft: SuggestionDraft | null;
+  /** 候補の作品がすでに入っているコレクション。共通の作品が多い順。 */
+  overlaps: SuggestionOverlap[];
   members: CollectionSuggestionMember[];
   createdAt: string;
   updatedAt: string;

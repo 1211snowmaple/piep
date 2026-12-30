@@ -139,6 +139,7 @@ fn a_seed_suggestion_follows_the_body_links_and_accepting_it_makes_a_collection(
             name: Some("雨の連作".to_string()),
             collection_kind: None,
             member_keys: None,
+            collection: None,
         })
         .unwrap();
     let detail = library.collection_detail(collection).unwrap();
@@ -159,6 +160,7 @@ fn a_seed_suggestion_follows_the_body_links_and_accepting_it_makes_a_collection(
             name: None,
             collection_kind: None,
             member_keys: None,
+            collection: None,
         })
         .is_err());
 }
@@ -176,6 +178,7 @@ fn accepting_again_after_a_stop_reuses_the_collection() {
             name: Some("雨の連作".to_string()),
             collection_kind: None,
             member_keys: None,
+            collection: None,
         })
     };
     let first = accept().unwrap();
@@ -351,6 +354,70 @@ fn a_held_or_edited_candidate_survives_closing_and_sweeping_again() {
         .unwrap());
     library.dismiss_swept_collection_suggestions().unwrap();
     assert!(kept(&library).is_none());
+}
+
+/// 前編・後編のコレクションに、候補から中編だけを足す。手で決めた並びと名前は変わらない。
+#[test]
+fn a_candidate_can_fill_the_gap_of_an_existing_collection_and_is_not_offered_again() {
+    let (_temp, library) = shelf();
+    let [first, middle, last] = chain(&library);
+    let extra = save(&library, "900", "手で入れた作品", "本文。");
+    let collection = LibraryId::now_v7();
+    library
+        .edit_collection(
+            LibraryId::now_v7(),
+            collection,
+            CollectionEdit::Create {
+                title: "雨の本棚".into(),
+                description: None,
+                ordered: true,
+                works: vec![extra, first, last],
+            },
+        )
+        .unwrap();
+    let full = |library: &Library| {
+        let bundles = library.sweep_collection_suggestions().unwrap().bundles;
+        bundles.into_iter().find(|b| b.members.len() == 3)
+    };
+    let bundle = full(&library).expect("足りない作品のある候補は出ること");
+    assert_eq!(bundle.overlaps.len(), 1);
+    assert_eq!(bundle.overlaps[0].name, "雨の本棚");
+    assert_eq!(
+        bundle.overlaps[0].shared,
+        [first.to_string(), last.to_string()]
+    );
+
+    let target = library
+        .accept_collection_suggestion_view(&AcceptCollectionSuggestionInput {
+            suggestion_id: bundle.id.clone(),
+            name: None,
+            collection_kind: None,
+            member_keys: None,
+            collection: Some(collection.to_string()),
+        })
+        .unwrap();
+    assert_eq!(target, collection);
+    let conn = library.reader().unwrap();
+    let order: Vec<Vec<u8>> = conn
+        .prepare("SELECT work_id FROM collection_members WHERE collection_id=?1 ORDER BY position")
+        .unwrap()
+        .query_map([collection.as_bytes().as_slice()], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let expected = [extra, first, middle, last].map(|w| w.as_bytes().to_vec());
+    assert_eq!(order, expected);
+    let count: i64 = conn
+        .query_row("SELECT count(*) FROM collections", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+    drop(conn);
+
+    let again = library.sweep_collection_suggestions().unwrap().bundles;
+    assert!(
+        again.iter().all(|b| b.track != "sequence"),
+        "すべて入っている続き物は、もう出さない"
+    );
 }
 
 #[test]
