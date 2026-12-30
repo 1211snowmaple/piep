@@ -72,6 +72,32 @@ describe("LibraryPage search", () => {
     }
   });
 
+  it.each([
+    { indexed: 0, pending: 1284, title: "意味検索はまだ使えません" },
+    { indexed: 1000, pending: 284, title: "意味検索のデータがまだ揃っていません" },
+  ])("意味検索のデータが $indexed 作品ぶんのとき、標準検索へ移れる", async ({ indexed, pending, title }) => {
+    window.location.hash = "#/library?q=雨&intent=semantic";
+    const ipc = getIpc();
+    const original = ipc.invoke;
+    const invoke = vi.spyOn(ipc, "invoke").mockImplementation(async (name, ...args) => {
+      // 検索データが一つも無いと、棚は意味検索を断る。
+      if (name === "shelf_search" && indexed === 0 && JSON.stringify(args).includes("meaning")) throw new Error("ResourceUnavailable");
+      const value = await original(name, ...args);
+      return name === "get_search_index_status" ? { ...value as object, semanticIndexedWorks: indexed, semanticPendingWorks: pending } : value;
+    });
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+      expect(await screen.findByText(title)).toBeVisible();
+      expect(screen.queryByText("読み込みに失敗しました")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "標準検索で探す" }));
+      await waitFor(() => expect(window.location.hash).not.toContain("intent=semantic"));
+      await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    } finally {
+      invoke.mockRestore();
+    }
+  });
+
   it("shows and clears the revision shelf through the common active filter",async()=>{
     window.location.hash="#/library?revised=1";
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
@@ -712,8 +738,8 @@ describe("library optimistic flag rollback", () => {
 
     await waitFor(() => expect(window.location.hash).toContain("page=251"));
     const notice = await screen.findByRole("status");
-    expect(notice).toHaveTextContent("直接開けるのは251ページ目まで");
-    expect(notice).toHaveTextContent("自動");
+    expect(notice).toHaveTextContent("251ページ目までを直接開けます");
+    expect(notice).toHaveTextContent("続けて表示");
   });
 });
 

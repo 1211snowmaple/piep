@@ -23,16 +23,22 @@ export function EmptyState({
   description,
   action,
   icon: Icon = Icons.empty,
+  tone,
+  bare = false,
 }: {
   title: string;
   description: ReactNode;
   action?: ReactNode;
   icon?: LucideIcon;
+  /** 失敗を伝えるときだけ赤い印にする。 */
+  tone?: "bad";
+  /** 画面や窓の全体を使うときは、枠を付けない。 */
+  bare?: boolean;
 }) {
   return (
-    <Paper className="empty-state" p="xl" withBorder>
+    <Paper className="empty-state" data-bare={bare || undefined} p="xl" withBorder={!bare}>
       <Stack align="center" gap="sm" ta="center">
-        <ThemeIcon size={52} radius="xl" variant="light"><Icon size={24} /></ThemeIcon>
+        <ThemeIcon size={52} radius="xl" variant="light" color={tone === "bad" ? "red" : undefined}><Icon size={24} /></ThemeIcon>
         <Title order={3}>{title}</Title>
         <Text c="dimmed" size="sm" maw={480}>{description}</Text>
         {action}

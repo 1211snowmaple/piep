@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, CopyButton, Group, Paper, Stack, Text } from "@mantine/core";
 import { formatNumber } from "@/lib/format";
+import { Icons, IconSize } from "@/lib/icons";
 
 export const JSON_INITIAL_RENDER_CHARS = 50_000;
 const JSON_RENDER_STEP_CHARS = 50_000;
@@ -21,7 +22,7 @@ function stringifyJson(value: unknown): string {
 export function BoundedJsonView({
   value,
   jsonText,
-  description = "保存されている情報を表示します（JSON形式）",
+  description = "保存している情報（JSON形式）",
   actions,
 }: {
   value?: unknown;
@@ -45,15 +46,15 @@ export function BoundedJsonView({
 
   return (
     <Stack gap="sm">
-      <Group justify="space-between" align="flex-start">
-        <Text size="sm" c="dimmed">{description}（{formatNumber(json.length)}文字）。</Text>
+      <Group justify="space-between">
+        <Text size="sm" c="dimmed">{description}・{formatNumber(json.length)}字</Text>
         <Group gap="xs">
-          <CopyButton value={json}>{({ copied, copy }) => <Button size="xs" variant="light" onClick={copy}>{copied ? "コピー済み" : "全体をコピー"}</Button>}</CopyButton>
+          <CopyButton value={json}>{({ copied, copy }) => <Button variant="default" leftSection={copied ? <Icons.confirm size={IconSize.menu} /> : <Icons.copy size={IconSize.menu} />} onClick={copy}>{copied ? "コピーしました" : "すべてコピー"}</Button>}</CopyButton>
           {actions}
         </Group>
       </Group>
       <Paper className="json-view" withBorder>
-        <pre>{visibleJson}{visibleLength < json.length ? `\n\n… 残り${formatNumber(json.length - visibleLength)}文字は省略されています` : ""}</pre>
+        <pre>{visibleJson}{visibleLength < json.length ? `\n\n… 残り${formatNumber(json.length - visibleLength)}字は省略しています` : ""}</pre>
       </Paper>
       {canShowMore && (
         <Group justify="center">
@@ -62,7 +63,7 @@ export function BoundedJsonView({
           </Button>
         </Group>
       )}
-      {capped && <Text size="xs" c="dimmed" ta="center">表示性能を保つため先頭{formatNumber(JSON_MAX_RENDER_CHARS)}文字まで表示しています。全体はコピーできます。</Text>}
+      {capped && <Text size="xs" c="dimmed" ta="center">先頭の{formatNumber(JSON_MAX_RENDER_CHARS)}字までを表示しています。「すべてコピー」では全体をコピーします</Text>}
     </Stack>
   );
 }

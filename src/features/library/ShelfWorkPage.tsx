@@ -3,7 +3,6 @@ import { WorkRecap } from "@/features/assist/RecapPanel";
 import { WorkAssist } from "@/features/assist/WorkAssist";
 import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import {
-  Alert,
   Badge,
   Button,
   Group,
@@ -18,7 +17,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
-import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
+import { NoticeButton, ScreenNotice } from "@/components/ScreenNotice";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
 import { PageTrail } from "@/app/PageTrail";
@@ -47,7 +47,7 @@ import { invalidateShelf, shelfWorkCollections } from "@/features/library/shelf"
 import { AssetCard, AssetGrid, ContentPagination, parseWorkTab } from "@/features/library/workPageParts";
 import { revisionDate, WorkHistory } from "@/features/library/WorkHistory";
 import { WorkHero } from "@/features/library/WorkHero";
-import { NoticeButton, WorkNotice, WorkOverview } from "@/features/library/WorkOverview";
+import { WorkOverview } from "@/features/library/WorkOverview";
 import { useWorkOrders, WorkRelated } from "@/features/library/WorkRelated";
 import { EditStatusStrip } from "@/features/library/EditStatusStrip";
 import type { WorkEditRevision } from "@/types/library";
@@ -272,6 +272,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const staleBase = staleEditBaseOf(work);
   const current = versions.find((version) => version.snapshot === work.snapshot_id) ?? versions[0] ?? null;
   const media = mediaQuery.data ?? [];
+  const versionOf = (snapshot: string) => versions.find((version) => version.snapshot === snapshot)?.version ?? "?";
   const visibleMedia = media.slice(0, visibleAssetCount);
   const previewImage = (item: ShelfMedia) => {
     const src = shelfFileUrl(item.file);
@@ -329,7 +330,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         <Tabs.Panel value="overview" pt="md">
           <Stack gap="md">
             {pendingRevision && (
-              <WorkNotice
+              <ScreenNotice
                 tone="warning"
                 title="取得元に未保存の改稿があります"
                 actions={<>
@@ -338,30 +339,30 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
                 </>}
               >
                 {formatFreshness(pendingRevision.foundAt)}に検出{edited && "・保存しても編集版の表示は変わりません"}
-              </WorkNotice>
+              </ScreenNotice>
             )}
             {edited && (
-              <WorkNotice
+              <ScreenNotice
                 tone={staleBase === null ? "info" : "warning"}
                 title={staleBase === null ? "編集版を表示しています" : `取り込み済みの v${work.version_number} は表示されていません`}
                 actions={<NoticeButton icon={Icons.undo} loading={changing === "revert"} onClick={confirmRevert}>取り込んだ本文に戻す</NoticeButton>}
               >
                 {work.editBaseVersion === null ? "取り込んだ本文も残っています" : `v${work.editBaseVersion} をもとに編集した本文です。取り込んだ本文も残っています`}
-              </WorkNotice>
+              </ScreenNotice>
             )}
             {editHistory?.draft && (
-              <WorkNotice
+              <ScreenNotice
                 tone="warning"
                 title="反映していない下書きがあります"
                 actions={<NoticeButton icon={Icons.edit} onClick={() => navigate(`/editor/${workId}`)}>編集画面で開く</NoticeButton>}
               >
                 {revisionDate(editHistory.draft)}に保存・読書画面とEPUBにはまだ使われません
-              </WorkNotice>
+              </ScreenNotice>
             )}
             {archived.length > 0 && (
-              <WorkNotice title={`以前の編集版が${formatNumber(archived.length)}件あります`} actions={<NoticeButton icon={Icons.versionHistory} onClick={() => setTab("history")}>履歴を見る</NoticeButton>}>
+              <ScreenNotice title={`以前の編集版が${formatNumber(archived.length)}件あります`} actions={<NoticeButton icon={Icons.versionHistory} onClick={() => setTab("history")}>履歴を見る</NoticeButton>}>
                 履歴からもう一度反映できます
-              </WorkNotice>
+              </ScreenNotice>
             )}
             <WorkOverview work={work} version={current?.version ?? work.version_number} captionHtml={captionHtml} onLink={openContentLink} collections={workCollectionsQuery.data ?? []} />
             {/* モデルの手伝い。設定していなければ何も出ない。 */}
@@ -372,7 +373,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         </Tabs.Panel>
         <Tabs.Panel value="content" pt="lg">
           {contentQuery.isLoading ? <LoadingState label="本文を読み込んでいます" /> : contentQuery.error ? <ErrorState error={contentQuery.error} retry={() => contentQuery.refetch()} /> : !contentReady ? <LoadingState label="本文を読み込んでいます" /> : <Stack gap="sm">
-            {contentSnapshot !== null && <Group justify="space-between"><Text size="xs" c="dimmed">保存済み v{versions.find((version) => version.snapshot === contentSnapshot)?.version ?? "?"}</Text><Button variant="subtle" size="xs" onClick={() => showVersionContent(null)}>現在の本文へ</Button></Group>}
+            {contentSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`v${versionOf(contentSnapshot)} の本文です`} actions={<NoticeButton onClick={() => showVersionContent(null)}>現在の本文を表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
             {contentSnapshot === null && editHistory?.draft && <EditStatusStrip activeRevision={null} draftRevision={stripRevision(editHistory.draft, "draft")} onEdit={() => navigate(`/editor/${workId}`)} />}
             {contentSnapshot === null && edited && <Text size="xs" c="dimmed">{work.editBaseVersion === null ? "編集版の本文です。" : `v${work.editBaseVersion} をもとに編集した本文です。`}{staleBase !== null && `取り込み済みの v${work.version_number} は表示されていません。`}</Text>}
             {/* 取得元の応答に本文が無い作品（公開範囲の外の投稿など）。空の枠だけを出さない。 */}
@@ -380,7 +381,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
               locations.set(historyIndex, { workId, snapshot: contentSnapshot, page: contentPage, top: event.currentTarget.scrollTop });
             }}>
               <div ref={contentBodyRef} className="content-preview content-preview--paged" onClick={handleContentClick} dangerouslySetInnerHTML={preparedMarkup} />
-            </Paper> : <Alert color="gray">この版には本文がありません。</Alert>}
+            </Paper> : <EmptyState icon={Icons.textLength} title="この版に本文はありません" description="取得元の公開範囲などにより、保存したときに本文を受け取れませんでした。" action={work.media_count > 0 && <Button variant="default" onClick={() => setTab("assets")}>画像・添付を見る</Button>} />}
             <ContentPagination current={contentPage} total={contentQuery.data?.pageCount ?? 1} onChange={goToContentPage} />
           </Stack>}
         </Tabs.Panel>
@@ -415,8 +416,8 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           />
         </Tabs.Panel>
         <Tabs.Panel value="json" pt="lg"><Stack gap="sm">
-          {originalSnapshot !== null && <Group justify="space-between"><Text size="xs" c="dimmed">保存済み v{versions.find((version) => version.snapshot === originalSnapshot)?.version ?? "?"} の保存データ</Text><Button size="xs" variant="subtle" onClick={() => showVersionOriginal(null)}>現在の保存データへ</Button></Group>}
-          {originalQuery.isLoading ? <LoadingState /> : originalQuery.error ? <ErrorState error={originalQuery.error} retry={() => originalQuery.refetch()} /> : originalQuery.data ? <BoundedJsonView jsonText={originalQuery.data} description={originalSnapshot === null ? "現在の版を作ったときに取得元から受け取ったデータを表示します（JSON形式）" : "選んだ版の取得元のデータを表示します（JSON形式）"} /> : <Alert color="gray">この版には取得元から受け取ったデータが残っていません。</Alert>}
+          {originalSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`v${versionOf(originalSnapshot)} の保存データです`} actions={<NoticeButton onClick={() => showVersionOriginal(null)}>現在の保存データを表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
+          {originalQuery.isLoading ? <LoadingState /> : originalQuery.error ? <ErrorState error={originalQuery.error} retry={() => originalQuery.refetch()} /> : originalQuery.data ? <BoundedJsonView jsonText={originalQuery.data} description="保存したときに取得元から受け取った内容（JSON形式）" /> : <EmptyState icon={Icons.textLength} title="この版に保存データはありません" description="取得元から受け取ったデータが残っていない版です。本文と画像はそのまま読めます。" />}
         </Stack></Tabs.Panel>
       </Tabs>
       <PdfOriginalViewer target={pdfOriginal} onClose={() => setPdfOriginal(null)} />

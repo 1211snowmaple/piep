@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ActionIcon, Group, Highlight, Kbd, Tabs, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Highlight, Kbd, Loader, Tabs, Text } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { Spotlight, spotlight, type SpotlightActionData } from "@mantine/spotlight";
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ import { useDefaultSearchMode } from "@/lib/searchPreferences";
 import { SearchMethodMenu } from "@/components/SearchMethodMenu";
 import { WorkCover } from "@/components/WorkCover";
 import { ProviderMark } from "@/lib/providers";
-import { formatDateNumeric, formatNumber } from "@/lib/format";
+import { errorMessage, formatDateNumeric, formatNumber } from "@/lib/format";
 import { listSavedSearches } from "@/services/savedSearchApi";
 import { shelfContinueReading, shelfSearchSuggest } from "@/services/shelfApi";
 import { shelfCounts } from "@/services/shelfHealthApi";
@@ -144,9 +144,18 @@ export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }
         {tags.map((item) => <PlainAction key={item.value} id={`tag-${item.value}`} icon={Icons.tag} label={<>タグ「<Highlight component="span" highlight={typed}>{item.label}</Highlight>」の作品</>} aside={countOf(item.count ?? undefined)} onClick={() => navigate(`/library?tag=${encodeURIComponent(item.label)}`, { scroll: "top" })} />)}
       </Spotlight.ActionsGroup>}
     </>}
-    {(results.isFetching || !current) && <Spotlight.Empty>作品を検索中…</Spotlight.Empty>}
-    {current && results.error && <Spotlight.Empty>候補を取得できません。検索結果から再試行できます。</Spotlight.Empty>}
-    {current && !results.isFetching && results.isSuccess && !works.length && <Spotlight.Empty>一致する作品はありません。検索結果で条件を調整できます。</Spotlight.Empty>}
+    {(results.isFetching || !current) && !works.length && <Spotlight.Empty><Loader size={18} aria-hidden />検索しています</Spotlight.Empty>}
+    {current && !results.isFetching && results.error && <Spotlight.Empty role="alert">
+      <Icons.failure size={IconSize.nav} className="global-search__failure" aria-hidden />
+      検索できませんでした
+      <span>{errorMessage(results.error)}</span>
+      <Button variant="default" leftSection={<Icons.retry size={IconSize.menu} />} onClick={() => void results.refetch()}>再試行</Button>
+    </Spotlight.Empty>}
+    {current && !results.isFetching && results.isSuccess && !works.length && <Spotlight.Empty>
+      一致する作品はありません
+      <span>検索結果の画面では、検索方法や条件を変えて探せます</span>
+      <Button variant="default" onClick={() => { spotlight.close(); openResults(); }}>検索結果の画面を開く</Button>
+    </Spotlight.Empty>}
   </>;
 
   const start = <>
@@ -164,7 +173,7 @@ export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }
 
   const commands = matchingActions.length
     ? [...new Set(matchingActions.map((action) => action.group ?? "画面・操作"))].map((group) => <Spotlight.ActionsGroup key={group} label={group}>{matchingActions.filter((action) => (action.group ?? "画面・操作") === group).map(({ group: _group, ...action }) => <Spotlight.Action {...action} key={action.id} />)}</Spotlight.ActionsGroup>)
-    : <Spotlight.Empty>一致する画面・操作はありません。</Spotlight.Empty>;
+    : <Spotlight.Empty>一致する画面・操作はありません</Spotlight.Empty>;
 
   return <Spotlight.Root size={680} zIndex={1000} shortcut={null} attributes={{ content: { "aria-label": "検索と画面移動" } }} query={query} onQueryChange={setQuery} onSpotlightOpen={() => setOpened(true)} onCompositionStartCapture={() => setComposing(true)} onCompositionEndCapture={() => setComposing(false)} onKeyDownCapture={(event) => { if ((composing || event.nativeEvent.isComposing) && event.key === "Enter") event.stopPropagation(); }} onSpotlightClose={() => { setOpened(false); setQuery(""); setComposing(false); setMethod(null); }} maxHeight="none" yOffset={56} classNames={{ body: "global-search" }}>
     <div className="global-search__field">

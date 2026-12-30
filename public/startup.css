@@ -10,6 +10,7 @@ html {
   --startup-text: #4a5462;
   --startup-ring: #d8e0e8;
   --startup-ring-active: #0d86f4;
+  --startup-action: #0b6fcb;
   background: var(--startup-background);
 }
 
@@ -66,11 +67,32 @@ html[data-mantine-color-scheme="dark"] {
 .startup-splash__detail {
   max-width: min(640px, 100%);
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
+.startup-splash__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+.startup-splash__actions button {
+  height: 36px;
+  padding: 0 18px;
+  border: 1px solid var(--startup-ring);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.startup-splash__actions button[data-primary] { border-color: var(--startup-action); background: var(--startup-action); color: #fff; }
+.startup-splash__actions button:disabled { cursor: default; opacity: 0.6; }
+.startup-splash__actions button:focus-visible { outline: 2px solid var(--startup-ring-active); outline-offset: 2px; }
+
+.startup-splash[data-failed] { gap: 14px; }
+.startup-splash[data-failed] .startup-splash__message { font-weight: 700; }
 .startup-splash[data-failed] .startup-splash__ring { display: none; }
 
 @keyframes startup-appear {

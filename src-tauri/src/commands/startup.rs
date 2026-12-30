@@ -105,6 +105,14 @@ pub async fn startup_wait_for_library(gate: State<'_, StartupGate>) -> Result<()
     gate.wait().await
 }
 
+/// 棚を開けなかったときに、起動し直す。
+///
+/// 起動の途中で失敗した後は `AppState` が無く、その場では開き直せない。
+#[tauri::command]
+pub fn startup_restart(app: tauri::AppHandle) {
+    app.request_restart();
+}
+
 /// 配色の設定を、次の起動で窓の色に使えるように残す。
 #[tauri::command]
 pub fn startup_remember_color_scheme(

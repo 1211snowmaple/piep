@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useAppNavigate } from "@/app/router";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
+import { SettingRow, SettingRows } from "@/components/SettingRow";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
 import { formatBytes, formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
@@ -24,8 +25,27 @@ const TOP_TAG_COUNT = 24;
 /** 最近の保存を引く数。日ごとに分け、同じ作者をまとめてから、入るだけ出す。 */
 const RECENT_LIMIT = 60;
 
-export default function DashboardPage() {
+/** 一作も無いときの入口。保存・復元・サーバーのどれから始めるかを選べる。 */
+function FirstSteps() {
   const navigate = useAppNavigate();
+  return <Stack gap="md">
+    <EmptyState
+      icon={Icons.library}
+      title="読みたい作品を保存しましょう"
+      description="取得元に接続して、作品のページや一覧から選んで保存します。保存した作品は、通信が無くても読めます。"
+      action={<Group justify="center" gap="xs">
+        <Button leftSection={<Icons.collect size={IconSize.menu} />} onClick={() => navigate("/save/pixiv")}>pixivから保存</Button>
+        <Button variant="default" leftSection={<Icons.collect size={IconSize.menu} />} onClick={() => navigate("/save/fanbox")}>FANBOXから保存</Button>
+      </Group>}
+    />
+    <SettingRows label="ほかの始め方">
+      <SettingRow label="バックアップから復元" description="ほかの PC で使っていたライブラリを、バックアップから戻します" control={<Button variant="default" onClick={() => navigate("/settings?section=library")}>復元の設定を開く</Button>} />
+      <SettingRow label="サーバーに接続" description="保存した作品を、携帯で読めるようにします" control={<Button variant="default" onClick={() => navigate("/settings?section=server")}>サーバーの設定を開く</Button>} />
+    </SettingRows>
+  </Stack>;
+}
+
+export default function DashboardPage() {
   // 数も最近の保存も棚から出す（一覧と同じ棚）。
   const summary = useQuery({
     queryKey: ["dashboard"],
@@ -50,7 +70,7 @@ export default function DashboardPage() {
         {summary.isLoading ? <LoadingState label="ホームを準備しています" />
           : !data ? <ErrorState error={summary.error} retry={() => summary.refetch()} />
             : data.recentWorks.length === 0
-              ? <EmptyState icon={Icons.database} title="まだ作品がありません" description="Webから最初の作品を保存すると、ここからすぐに読み返せます。" action={<Button leftSection={<Icons.collect size={IconSize.menu} />} onClick={() => navigate("/save/pixiv")}>作品を保存する</Button>} />
+              ? <FirstSteps />
               : <>
                 <ContinueReading />
                 <div className="home-main">
