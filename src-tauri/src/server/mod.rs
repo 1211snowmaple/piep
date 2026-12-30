@@ -13,6 +13,7 @@ pub mod http;
 pub mod install;
 #[cfg(windows)]
 mod install_acl;
+mod phone_edits;
 pub mod reader;
 mod save_requests;
 mod shelf_captures;

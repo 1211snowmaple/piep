@@ -59,6 +59,10 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/works/{work}/cover?snapshot={UUID}&size={card\|large}` | 指定した版の表紙を WebP で返す（GIF はそのまま）。`snapshot` を省くと今の版。`size` の既定は `card`（320×480 / 640×960 に収める） |
 | `PUT …/works/{work}/favorite` | お気に入りを付け外しする（下の「書く口」） |
 | `PUT …/works/{work}/reading` | 読書位置を書く（下の「書く口」） |
+| `PUT …/works/{work}/watching` | 作品の改稿の監視を付け外しする（下の「書く口」） |
+| `PUT …/watching` | 作者・シリーズの新作の監視を付け外しする（下の「書く口」） |
+| `POST …/collections` | コレクションを作る（下の「書く口」） |
+| `PUT …/collections/{collection}/works` | コレクションに作品を足す・外す（下の「書く口」） |
 | `GET …/reading?cursor&limit` | 利用者の読書位置。初めは全部、そのあとは変わった分（既定 200・上限 500） |
 | `GET …/works/{work}/collections` | 作品の入ったコレクションと、その中の位置 |
 | `GET …/works/{work}/neighbors` | シリーズと読む順ありのコレクションの中での位置（棚にある作品で数える）と、前後の作品。並びが無ければ空 |
@@ -87,7 +91,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 
 ### 書く口
 
-携帯が棚へ直接書けるのは、お気に入りと読書位置だけ（作品の保存は「保存を頼む口」でサーバーに頼む）。サーバーは `GET /api/identity` の `capabilities.mutations` に `true` を返す。携帯は送信前に同じ棚・利用者・同期 epoch の応答で `true` を確認する。値が `false` か省略なら PUT を送らず、未送信の読書位置を端末に置いたまま棚の位置を取得する。どちらの PUT も要求 UUID と期待する更新世代を添え、端末の時刻で勝者を決めない。
+携帯が棚へ直接書けるのは、お気に入り・読書位置・監視・コレクションだけ（作品の保存は「保存を頼む口」でサーバーに頼む）。サーバーは `GET /api/identity` の `capabilities.mutations` に `true` を返す。携帯は送信前に同じ棚・利用者・同期 epoch の応答で `true` を確認する。値が `false` か省略なら PUT を送らず、未送信の読書位置を端末に置いたまま棚の位置を取得する。お気に入りと読書位置の PUT は要求 UUID と期待する更新世代を添え、端末の時刻で勝者を決めない。
 要求には、開いている棚の `x-piep-subject-id` と `x-piep-sync-epoch` を一つずつ付ける。サーバーは書き込む前に、
 認証済みの利用者と配信中の同期世代に照合する。値の食い違い・欠落・重複があれば、書き込まず 409 `{"code": "library_changed"}` を返す。
 
@@ -106,7 +110,18 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 - 返す位置は `{"work", "location", "finished", "mine", "updatedAt", "generation"}`。`location` が空なのは、消した位置かページで表せない位置。`mine` は要求した端末が書いた位置か
 - 一覧は `cursor` を空で始めると利用者の位置を全部返し、返し終えると変わった分の印になる。印は棚の変更の記録の番号で、返し始める前に控えるので、途中で変わった位置も次で届く。印には同期の世代が入り、別の写しの印は 400 `reading_cursor_expired`（端末は空から取り直す）
 
-デスクトップ版は、棚の持ち主の位置とお気に入りを `/api/admin/shelf/reading`・`/api/admin/shelf/favorites` から取り込む。
+**監視とコレクション**は、値ではなく変更そのものを頼む。更新世代は要らない。どの本文にも `requestId`（UUID）が入り、同じ `requestId` を送り直しても一度だけ効く。
+
+- 作品の監視：`{"requestId", "watching"}`。応答は `{"watching"}`
+- 作者・シリーズの監視：`{"requestId", "kind": "author"|"series", "source", "sourceKey", "watching"}`。応答は `{"watching"}`
+- コレクションを作る：`{"requestId", "title", "works": [<棚の作品の UUID>]}`。題は前後の空白を除いて 1〜200 字。応答は `{"id"}`
+- コレクションの作品：`{"requestId", "add": […], "remove": […]}`。先に外してから、足す作品を末尾に並べる。もう入っている作品と、入っていない作品は飛ばす。どちらも空なら 400。応答は `{"id"}`
+- 作品はそれぞれ 300 件まで。足す作品が一つでも棚に無ければ 404 で、何も変えない
+- 変えられるのは棚の持ち主だけ。監視には、作品の保存と同じ端末ごとの許可も要る。どちらも足りなければ 403 `save_not_allowed`
+
+今の値は、作品の `watching`、作者・シリーズの行と画面の `watching` で返す。
+
+デスクトップ版は、棚の持ち主の位置とお気に入りを `/api/admin/shelf/reading`・`/api/admin/shelf/favorites` から、監視とコレクションの変更を `/api/admin/shelf/edits` から取り込む。
 
 ### 保存を頼む口
 

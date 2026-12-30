@@ -16,7 +16,7 @@ const scope = { libraryId: "library", subjectId: "reader", syncEpoch: "epoch", c
 const saved = (id: string, title: string, authorId: string, order: number | null) => {
   const work = {
     id, source: "pixiv", sourceId: id, snapshotId: id, editId: null, title, authorName: authorId, authorId, contentType: "novel", tags: [], excerpt: null,
-    textLength: 1200, assetCount: 0, hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1", seriesTitle: null, seriesId: null,
+    textLength: 1200, assetCount: 0, hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1", watching: false, seriesTitle: null, seriesId: null,
     sourceCreatedAt: null, savedAt: "2026-12-01T00:00:00.000Z",
   };
   return { work, readingScope: scope, savedAtMs: 1, pageCount: 1, series: order === null ? [] : [{ source: "pixiv", key: "s", title: "連載", contentOrder: order }] };

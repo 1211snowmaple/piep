@@ -41,7 +41,7 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   const work: PcWork = {
     id: "series-work", source: "pixiv", sourceId: "43", snapshotId: "saved", editId: null, title: "作品", readingScope: scope,
     authorName: "作者", authorId: "7", contentType: "novel", tags: ["冒険"], excerpt: null, textLength: 10, assetCount: 0,
-    hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1",
+    hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1", watching: false,
     seriesTitle: "連載", seriesId: "3", sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
   };
   let unavailable = false;
@@ -94,7 +94,7 @@ it("作品情報で版を確定してから本文を開き、食い違ったら�
   const work: PcWork = {
     id: "work", source: "pixiv", sourceId: "42", snapshotId: "older", editId: null, title: "作品", readingScope: scope,
     authorName: "作者", authorId: "7", contentType: "novel", tags: [], excerpt: null, textLength: 10, assetCount: 0,
-    hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1",
+    hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1", watching: false,
     seriesTitle: null, seriesId: null, sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
   };
   const metadata = (snapshotId: string) => ({ work: { ...work, snapshotId }, people: [], series: [], versions: [] });

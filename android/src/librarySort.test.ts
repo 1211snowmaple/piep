@@ -6,7 +6,7 @@ function saved(id: string, sourceCreatedAt: string | null, savedAt: string, save
   const work: PcWork = {
     readingScope: { libraryId: "l1", subjectId: "u1" }, id, source: "pixiv", sourceId: id, title: id, authorName: "作者", authorId: "1", contentType: "novel",
     tags: [], excerpt: null, textLength: 100, assetCount: 0, hasCover: false, favorite: false, seriesTitle: null, seriesId: null,
-    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", sourceCreatedAt, savedAt,
+    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", watching: false, sourceCreatedAt, savedAt,
   };
   return { work, savedAtMs, pageCount: 1 };
 }

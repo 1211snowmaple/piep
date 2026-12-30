@@ -1,5 +1,6 @@
 //! 携帯が棚を読む認証付きの API（`/api/identity`・`/api/libraries/...`）。
 mod auth;
+mod edits;
 mod favorite;
 mod groups;
 mod list;
@@ -66,6 +67,8 @@ pub struct Context {
     saves: OnceLock<Arc<super::save_requests::SaveDesk>>,
     /// アプリへの知らせの窓口。単独サーバーにだけある。
     inbox: OnceLock<Arc<super::app_notices::NoticeInbox>>,
+    /// 監視とコレクションの変更の控え。単独サーバーにだけある。
+    edits: OnceLock<Arc<super::store::ServerStore>>,
 }
 
 /// 管理画面の「最近保存した作品」の一つ。
@@ -113,6 +116,7 @@ impl Context {
             page_counts: Default::default(),
             saves: OnceLock::new(),
             inbox: OnceLock::new(),
+            edits: OnceLock::new(),
         })
     }
 
@@ -142,6 +146,11 @@ impl Context {
                 Arc::new(super::app_notices::NoticeInbox::new(store, self.library_id))
             }),
         )
+    }
+
+    /// 携帯からの監視とコレクションの変更を受け付ける。
+    pub(super) fn take_edits(&self, store: Arc<super::store::ServerStore>) {
+        let _ = self.edits.set(store);
     }
 
     /// 管理画面に出す、最近保存した作品。新しい順。
@@ -466,6 +475,9 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/works/{work}/cover",get(list::cover))
         .route("/api/libraries/{library}/works/{work}/favorite",put(favorite::put))
         .route("/api/libraries/{library}/works/{work}/reading",put(reading::put))
+        .route("/api/libraries/{library}/works/{work}/watching",put(edits::watch_work))
+        .route("/api/libraries/{library}/watching",put(edits::watch_target))
+        .route("/api/libraries/{library}/collections/{collection}/works",put(edits::collection_works))
         .route("/api/libraries/{library}/reading",get(reading::list))
         .route("/api/libraries/{library}/update-check",get(saves::update_check).post(saves::start_update_check))
         .route("/api/libraries/{library}/save-requests",get(saves::list).post(saves::post))
@@ -479,7 +491,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/series",get(groups::series))
         .route("/api/libraries/{library}/series/detail",get(groups::series_detail))
         .route("/api/libraries/{library}/series/cover",get(groups::series_cover))
-        .route("/api/libraries/{library}/collections",get(groups::collections))
+        .route("/api/libraries/{library}/collections",get(groups::collections).post(edits::create_collection))
         .route("/api/libraries/{library}/collections/{collection}",get(groups::collection))
         .route("/api/libraries/{library}/collections/{collection}/cover/{slot}",get(groups::collection_cover))
         .route("/api/libraries/{library}/entities/{entity}/views/{view_kind}/{view_id}/bundle",get(bundle))

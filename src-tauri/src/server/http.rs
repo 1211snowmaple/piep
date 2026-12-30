@@ -346,6 +346,7 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/backups/{name}", delete(backup_admin::remove))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
+        .route("/api/admin/shelf/edits", get(admin_shelf_edits))
         .route("/api/admin/notices", get(admin_notices))
         .route("/api/admin/shelf/captures", get(shelf_admin::captures))
         .route(
@@ -644,6 +645,32 @@ async fn admin_shelf_favorites(
         .cloned()
         .ok_or_else(ApiError::not_found)?;
     Ok(shelf.owner_favorites(query.cursor, query.limit).await)
+}
+
+/// 携帯が変えた監視とコレクション（デスクトップ版が自分の棚へ取り込む）。
+async fn admin_shelf_edits(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    Query(query): Query<ShelfReadingQuery>,
+) -> Result<Response, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let shelf = ctx
+        .reader_shelf
+        .get()
+        .cloned()
+        .ok_or_else(ApiError::not_found)?;
+    let limit = usize::try_from(query.limit.unwrap_or(200).clamp(1, 500)).unwrap_or(1);
+    tokio::task::spawn_blocking(move || {
+        shelf.owner_edits(query.cursor.as_deref().unwrap_or(""), limit)
+    })
+    .await
+    .map_err(|_| ApiError::internal())?
+    .ok_or_else(ApiError::not_found)?
+    .map(|page| Json(page).into_response())
+    .map_err(|error| {
+        log::error!("携帯の変更を読めません: {error}");
+        ApiError::internal()
+    })
 }
 
 #[derive(Debug, Deserialize)]

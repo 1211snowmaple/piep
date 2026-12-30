@@ -1833,3 +1833,109 @@ fn hex_bytes(hex: &str) -> Vec<u8> {
         .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
         .collect()
 }
+
+#[test]
+fn phone_edits_survive_each_swap_until_the_desktop_has_them() {
+    use crate::library_phone_edits::{phone_request, PhoneEdit, PhoneEditOutcome, PhoneWork};
+    let temp = TestRoot::created("v2-shipment-edits");
+    let paths = paths_with_config(&temp.0);
+    let desktop = Library::create(&temp.0.join("desktop")).unwrap();
+    save(&desktop, "1", "本文");
+    save(&desktop, "2", "本文");
+    ship(&ShelfShipments::new(paths.clone(), None), &desktop, &temp.0);
+    apply_pending(&paths);
+    let serving = || {
+        let shelf = load_config(&paths).unwrap().shelf.unwrap();
+        Arc::new(Library::open(&shelf.root(&paths).unwrap()).unwrap())
+    };
+    let store = ServerStore::open(&paths.store()).unwrap();
+    let ask = |served: &Library, edit: &PhoneEdit| {
+        let request = phone_request(LibraryId::now_v7());
+        assert!(store
+            .keep_phone_edit(desktop.id, "phone", request, edit)
+            .unwrap());
+        assert_eq!(
+            served.apply_phone_edit(request, edit, None).unwrap(),
+            PhoneEditOutcome::Applied
+        );
+        request
+    };
+    let watch = |key: &str| PhoneEdit::WatchWork {
+        work: PhoneWork {
+            provider: "pixiv".into(),
+            key: key.into(),
+        },
+        watching: true,
+    };
+    let served = serving();
+    let shipments = ShelfShipments::new(paths.clone(), Some(Arc::clone(&served)));
+    let kept = ask(&served, &watch("1"));
+    let overruled = ask(&served, &watch("2"));
+    let collection = ask(
+        &served,
+        &PhoneEdit::CreateCollection {
+            title: "あとで".into(),
+            works: vec![],
+        },
+    );
+    // その間に、デスクトップ版は二つ目の作品の監視を自分で外した（一度付けてから）。
+    let second = desktop.work_by_key("pixiv", "2").unwrap().unwrap();
+    for watching in [true, false] {
+        let generation = desktop.user_state(second, desktop.id).unwrap().generation;
+        desktop
+            .set_user_state(
+                LibraryId::now_v7(),
+                second,
+                desktop.id,
+                generation,
+                crate::library::UserStateChange {
+                    favorite: None,
+                    watching: Some(watching),
+                },
+            )
+            .unwrap();
+    }
+    ship(&shipments, &desktop, &temp.0);
+    drop((shipments, served));
+    // 引き継いだところで止まっても、控えを失わずにやり直す。
+    std::panic::catch_unwind(|| {
+        apply_pending_with(&paths, |stage| {
+            if stage == SwapStage::AfterAdoption {
+                std::panic::panic_any(stage);
+            }
+        })
+        .unwrap();
+    })
+    .unwrap_err();
+    let requests = || -> Vec<LibraryId> {
+        let kept = store.phone_edits(desktop.id, 0, 10).unwrap();
+        kept.into_iter().map(|kept| kept.request).collect()
+    };
+    assert_eq!(requests(), [kept, collection]);
+    apply_pending(&paths);
+    assert_eq!(requests(), [kept, collection]);
+    let served = serving();
+    let watching = |library: &Library, key: &str| {
+        let work = library.work_by_key("pixiv", key).unwrap().unwrap();
+        library.user_state(work, library.id).unwrap().watching
+    };
+    assert!(watching(&served, "1"));
+    assert!(!watching(&served, "2"), "{overruled}");
+    assert!(served.collection_exists(collection).unwrap());
+
+    // デスクトップ版が取り込んで送り直すと、控えは空になり、変更は棚に残る。
+    for item in store.phone_edits(desktop.id, 0, 10).unwrap() {
+        desktop
+            .apply_phone_edit(item.request, &item.edit, None)
+            .unwrap();
+    }
+    let shipments = ShelfShipments::new(paths.clone(), Some(Arc::clone(&served)));
+    ship(&shipments, &desktop, &temp.0);
+    drop((shipments, served));
+    apply_pending(&paths);
+    assert!(requests().is_empty());
+    let served = serving();
+    assert!(watching(&served, "1"));
+    assert!(served.collection_exists(collection).unwrap());
+    served.verify().unwrap();
+}

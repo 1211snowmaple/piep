@@ -145,7 +145,8 @@ fn render_struct(item: &ItemStruct, known: &BTreeSet<String>) -> Result<String> 
     );
     for arg in &container {
         ensure!(
-            arg == "rename_all=\"camelCase\"",
+            // 知らない項目を断るのは受け取る側だけの決まりで、型は変わらない。
+            arg == "rename_all=\"camelCase\"" || arg == "deny_unknown_fields",
             "{name}: 知らない serde の指定: {arg}"
         );
     }

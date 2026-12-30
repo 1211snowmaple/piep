@@ -64,6 +64,8 @@ struct DesktopServerSettings {
     pub shelf_reading_cursor: String,
     /// 単独サーバーの棚から、携帯のお気に入りをどこまで取り込んだか（サーバーの印）。
     pub shelf_favorites_cursor: String,
+    /// 携帯が変えた監視とコレクションを、どこまで取り込んだか（サーバーの印）。
+    pub shelf_edits_cursor: String,
     /// 単独サーバーの棚で保存した作品を、どこまで受け取ったか（サーバーの印）。
     pub shelf_captures_cursor: String,
     pub last_received: LastReceived,
@@ -84,6 +86,14 @@ struct DesktopServerSettings {
 struct ShelfFavoritesPage {
     library_id: crate::library::LibraryId,
     items: Vec<ShelfFavoriteItem>,
+    cursor: String,
+    more: bool,
+}
+
+#[derive(Deserialize)]
+struct ShelfEditsPage {
+    library_id: crate::library::LibraryId,
+    items: Vec<super::phone_edits::KeptEdit>,
     cursor: String,
     more: bool,
 }
@@ -744,6 +754,7 @@ impl DesktopServer {
             // 別のサーバーの記録の番号は、このサーバーでは意味を持たない。
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
+            settings.shelf_edits_cursor.clear();
             settings.shelf_captures_cursor.clear();
             settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
@@ -783,6 +794,7 @@ impl DesktopServer {
             settings.last_send = LastSend::default();
             settings.shelf_reading_cursor.clear();
             settings.shelf_favorites_cursor.clear();
+            settings.shelf_edits_cursor.clear();
             settings.shelf_captures_cursor.clear();
             settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
@@ -842,7 +854,14 @@ impl DesktopServer {
                 0
             }
         };
-        if applied > 0 || read > 0 {
+        let edited = match self.pull_shelf_edits_locked(state).await {
+            Ok(edited) => edited,
+            Err(error) => {
+                log::warn!("携帯で変えた監視とコレクションを取り込めません: {error}");
+                0
+            }
+        };
+        if applied > 0 || read > 0 || edited > 0 {
             state.shelf.forget_derived();
             self.notify_favorites();
         }
@@ -1000,6 +1019,66 @@ impl DesktopServer {
             cursor = next;
         }
         Ok(applied)
+    }
+
+    /// 携帯が変えた監視とコレクションを棚へ取り込む。要求 ID ごとに一度だけ効く。
+    /// 前に送ってからこの棚でも変えた監視は、この棚の値を残す。
+    async fn pull_shelf_edits_locked(&self, state: &Arc<AppState>) -> Result<usize, String> {
+        let Ok(library) = state.shelf.library() else {
+            return Ok(0);
+        };
+        let Some(remote) = self.settings().remote else {
+            return Ok(0);
+        };
+        let Some(token) = credential::load(&remote.url)? else {
+            return Ok(0);
+        };
+        let mut cursor = self.settings().shelf_edits_cursor;
+        if !cursor
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
+        {
+            cursor.clear();
+        }
+        let mut applied = 0;
+        loop {
+            let path = format!("shelf/edits?cursor={cursor}&limit={SHELF_READING_PAGE}");
+            let Some(page) = admin_get_if_present(&self.clients, &remote, &token, &path).await?
+            else {
+                return Ok(applied);
+            };
+            let page: ShelfEditsPage = serde_json::from_value(page)
+                .map_err(|_| "サーバーの変更の控えを読み取れません".to_string())?;
+            if page.library_id != library.id {
+                return Err("サーバーのライブラリは、このライブラリの写しではありません".into());
+            }
+            let shelf = Arc::clone(&library);
+            let items = page.items;
+            let shipped = Some(self.shipped_for(&page.cursor)).filter(|sequence| *sequence > 0);
+            applied += tokio::task::spawn_blocking(move || {
+                let mut applied = 0;
+                for item in &items {
+                    match shelf.apply_phone_edit(item.request, &item.edit, shipped) {
+                        Ok(crate::library_phone_edits::PhoneEditOutcome::Applied) => applied += 1,
+                        Ok(_) => {}
+                        // この棚では成り立たない変更。飛ばして次へ進む。
+                        Err(crate::library::Error::Integrity(error)) => {
+                            log::warn!("携帯の変更を取り込めません: {error}");
+                        }
+                        Err(error) => return Err(error.to_string()),
+                    }
+                }
+                Ok::<_, String>(applied)
+            })
+            .await
+            .map_err(|error| format!("携帯の変更を書けません: {error}"))??;
+            let next = page.cursor;
+            self.change_settings(|settings| settings.shelf_edits_cursor = next.clone())?;
+            if !page.more || next == cursor {
+                return Ok(applied);
+            }
+            cursor = next;
+        }
     }
 
     /// 単独サーバーの棚から、携帯が付け外ししたお気に入りを棚へ取り込む。
