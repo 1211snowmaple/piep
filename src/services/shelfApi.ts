@@ -738,7 +738,7 @@ export function shelfSaveEditor(work: string, save: {
 }
 
 /** 作品の編集のようす（下書き・反映中の版・以前の編集版を新しい順に）。 */
-interface ShelfEditHistory {
+export interface ShelfEditHistory {
   generation: number;
   active: ShelfEditorRevision | null;
   draft: ShelfEditorRevision | null;
@@ -747,6 +747,11 @@ interface ShelfEditHistory {
 
 export function shelfEditHistory(work: string): Promise<ShelfEditHistory> {
   return getIpc().invoke<ShelfEditHistory>("shelf_edit_history", { work });
+}
+
+/** 編集版と、その基準にした版の本文。基準の版の本文を組めないときは `before` が null。 */
+export function shelfCompareEdit(work: string, edit: string): Promise<{ before: string | null; after: string }> {
+  return getIpc().invoke<{ before: string | null; after: string }>("shelf_compare_edit", { work, edit });
 }
 
 /**

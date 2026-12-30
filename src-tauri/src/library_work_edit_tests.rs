@@ -231,6 +231,12 @@ fn the_editor_opens_the_source_saves_drafts_once_publishes_and_goes_back() {
     let opened = library.editor_view(work).unwrap();
     assert!(opened.draft.is_some() && opened.active.is_none());
     assert_eq!(opened.draft.as_ref().unwrap().title, None);
+    // 基準の版と同じ書き方で比べられる。
+    let compared = library
+        .compare_edit(work, opened.draft.as_ref().unwrap().id)
+        .unwrap();
+    assert_eq!(compared.after, "直した本文\n［画像］");
+    assert!(compared.before.unwrap().contains("一行目"));
     assert_eq!(opened.blocks.len(), 2);
     assert_eq!(opened.blocks[1].asset_id, Some(1));
     assert_eq!(opened.media[0].file, image.id.to_string());

@@ -319,6 +319,7 @@ pub fn run() -> tauri::Result<()> {
             commands::shelf::shelf_edit_collection,
             commands::shelf::shelf_editor,
             commands::shelf::shelf_edit_history,
+            commands::shelf::shelf_compare_edit,
             commands::shelf::shelf_save_editor,
             commands::shelf::shelf_edit_pointer,
             commands::shelf::shelf_import_edit_image,

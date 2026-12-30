@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
-import { Alert, Badge, Box, Button, Group, SegmentedControl, Stack, Text, Tooltip } from "@mantine/core";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { ActionIcon, Alert, Badge, Box, Button, Group, Modal, SegmentedControl, Text, Tooltip } from "@mantine/core";
 import { useDebouncedValue, useElementSize, useLocalStorage } from "@mantine/hooks";
 import { RevisionMetadataDiff } from "./RevisionMetadataDiff";
 import { LoadingState } from "./AsyncState";
@@ -23,10 +23,23 @@ interface RevisionDiffProps {
   afterText: string;
   beforeLabel?: string;
   afterLabel?: string;
+  /** 見出しの横に添える一言。 */
+  note?: string;
   actions?: ReactNode;
 }
 
-export function RevisionDiff({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, actions }: RevisionDiffProps) {
+/** 版どうしの違い。狭ければ、同じ中身を窓いっぱいに広げて読み比べられる。 */
+export function RevisionDiff(props: RevisionDiffProps) {
+  const [wide, setWide] = useState(false);
+  return <>
+    <RevisionDiffView {...props} onToggleWide={() => setWide(true)} />
+    <Modal fullScreen opened={wide} onClose={() => setWide(false)} withCloseButton={false} aria-label="変更を広げて表示" classNames={{ body: "revision-diff-wide" }}>
+      <RevisionDiffView {...props} wide onToggleWide={() => setWide(false)} />
+    </Modal>
+  </>;
+}
+
+function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, note, actions, wide = false, onToggleWide }: RevisionDiffProps & { wide?: boolean; onToggleWide: () => void }) {
   const [view, setView] = useState<"changes" | "text">("changes");
   // 読み比べ方は版ごとに変わるものではないので、次に開いたときも同じにする。
   const [layout, setLayout] = useLocalStorage<DiffLayout>({ key: "piep.revision-diff-layout", defaultValue: "side", getInitialValueInEffect: false });
@@ -44,54 +57,90 @@ export function RevisionDiff({ beforeMetadata, afterMetadata, beforeVersion, aft
 
   useEffect(() => setView("changes"), [afterVersion, beforeVersion, resolvedAfterLabel, resolvedBeforeLabel]);
 
-  return <Stack gap="md" ref={sizeRef}>
-    <Group justify="space-between" align="flex-start" gap="sm">
-      <Box>
-        <Text fw={700}>{resolvedBeforeLabel === null ? `${resolvedAfterLabel}の本文` : `${resolvedBeforeLabel} → ${resolvedAfterLabel} の変更`}</Text>
-        {diff?.changed && <Group gap={6} mt={6} aria-label={`追加${diff.addedCharacters}字、削除${diff.removedCharacters}字`}>
-          <Badge size="sm" color="green" variant="light">+{diff.addedCharacters.toLocaleString("ja-JP")}字</Badge>
-          <Badge size="sm" color="red" variant="light">−{diff.removedCharacters.toLocaleString("ja-JP")}字</Badge>
-          {diff.granularity === "range" && <Badge size="sm" color="gray" variant="light">大きな変更</Badge>}
-        </Group>}
-      </Box>
-      <Group gap="xs" justify="flex-end">
-        {beforeVersion !== null && <SegmentedControl
-          size="xs"
-          aria-label="履歴の表示方法"
-          value={view === "text" ? "text" : effectiveLayout}
-          onChange={(value) => {
-            if (value === "text") return setView("text");
-            setView("changes");
-            setLayout(value as DiffLayout);
-          }}
-          data={[
-            ...(roomy ? [{ value: "side", label: "並べて" }] : []),
-            { value: "inline", label: roomy ? "1列" : "差分" },
-            { value: "text", label: `${resolvedAfterLabel}全文` },
-          ]}
-        />}
-        {actions}
-      </Group>
-    </Group>
+  const views = beforeVersion !== null && <SegmentedControl
+    size="sm"
+    aria-label="履歴の表示方法"
+    value={view === "text" ? "text" : effectiveLayout}
+    onChange={(value) => {
+      if (value === "text") return setView("text");
+      setView("changes");
+      setLayout(value as DiffLayout);
+    }}
+    data={[
+      ...(roomy ? [{ value: "side", label: "左右に並べる" }] : []),
+      { value: "inline", label: "1列" },
+      { value: "text", label: "全文" },
+    ]}
+  />;
+  const wideLabel = wide ? "元の大きさに戻す" : "窓いっぱいに広げる";
+  const WideIcon = wide ? Icons.fullscreenExit : Icons.maximize;
+  const expand = <Tooltip label={wideLabel}><ActionIcon variant="default" size={36} aria-label={wideLabel} onClick={onToggleWide}><WideIcon size={IconSize.action} /></ActionIcon></Tooltip>;
+  const showsDiff = view === "changes" && beforeVersion !== null && !pending && Boolean(diff?.changed);
+
+  return <div className="revision-diff" ref={sizeRef} data-wide={wide || undefined}>
+    <div className="revision-diff__header">
+      <Text fw={700}>{resolvedBeforeLabel === null ? `${resolvedAfterLabel}の本文` : `${resolvedBeforeLabel} → ${resolvedAfterLabel} の変更`}</Text>
+      {diff?.changed && <Group gap={10} wrap="nowrap" className="revision-diff__counts" aria-label={`追加${diff.addedCharacters}字、削除${diff.removedCharacters}字`}>
+        <span data-kind="added">+{diff.addedCharacters.toLocaleString("ja-JP")}字</span>
+        <span data-kind="removed">−{diff.removedCharacters.toLocaleString("ja-JP")}字</span>
+        {diff.granularity === "range" && <Badge size="sm" color="gray" variant="light">大きな変更</Badge>}
+      </Group>}
+      {note && <Text size="xs" c="dimmed" className="revision-diff__note">{note}</Text>}
+      {!wide && actions && <div className="revision-diff__actions">{actions}</div>}
+    </div>
 
     {beforeMetadata && afterMetadata && <RevisionMetadataDiff before={beforeMetadata} after={afterMetadata} />}
 
-    {view === "text" || beforeVersion === null
-      ? <div className="version-preview__text">{afterText || "本文がありません"}</div>
-      : pending
-        ? slow ? <LoadingState label="本文の差分を計算しています" /> : <Box mih={160} aria-busy="true" />
-        : !diff?.changed
-          ? <Alert color="gray">本文の変更はありません。</Alert>
-          : <DiffContent parts={displayParts} layout={effectiveLayout} beforeLabel={resolvedBeforeLabel ?? ""} afterLabel={resolvedAfterLabel} label={`${resolvedBeforeLabel}から${resolvedAfterLabel}への本文差分`} />}
-  </Stack>;
+    {showsDiff
+      ? <DiffContent parts={displayParts} layout={effectiveLayout} beforeLabel={resolvedBeforeLabel ?? ""} afterLabel={resolvedAfterLabel} label={`${resolvedBeforeLabel}から${resolvedAfterLabel}への本文差分`} views={views} expand={expand} />
+      : <>
+        <div className="revision-diff__toolbar">{views}<div className="revision-diff__tools">{expand}</div></div>
+        {view === "text" || beforeVersion === null
+          ? <FilledText>{afterText || "本文がありません"}</FilledText>
+          : pending
+            ? slow ? <LoadingState label="本文の差分を計算しています" /> : <Box mih={160} aria-busy="true" />
+            : <Alert color="gray">本文の変更はありません。</Alert>}
+      </>}
+  </div>;
+}
+
+function FilledText({ children }: { children: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFillHeight(ref);
+  return <div ref={ref} className="version-preview__text piep-scroll-y" role="region" aria-label="本文" tabIndex={0}>{children}</div>;
+}
+
+/**
+ * 本文の枠を、画面を送る前に見えている残りの高さに合わせる。枠の中だけを送れば読み比べられ、
+ * 上の操作は動かない。画面を送った量では高さを変えない（送るたびに枠が伸び縮みするため）。
+ */
+function useFillHeight(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const root = element?.closest<HTMLElement>(".revision-diff-wide, .page");
+    if (!element || !root) return;
+    const measure = () => {
+      const top = element.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      const above = root.classList.contains("page") ? 48 : 0;
+      element.style.setProperty("--diff-height", `${Math.floor(window.innerHeight - above - top - 24)}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    if (typeof ResizeObserver === "undefined") return () => window.removeEventListener("resize", measure);
+    // 上の差分（作品情報や画像）が後から伸びると、枠の始まる位置が変わる。
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  });
 }
 
 /**
  * 差分の本文。横に、どこが変わったかを示す帯（エディタの概観ルーラーにあたる）と、
  * 変更を一つずつ前後へ辿る操作を添える。
  */
-function DiffContent({ parts, layout, beforeLabel, afterLabel, label }: { parts: DisplayDiffPart[]; layout: DiffLayout; beforeLabel: string; afterLabel: string; label: string }) {
+function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, expand }: { parts: DisplayDiffPart[]; layout: DiffLayout; beforeLabel: string; afterLabel: string; label: string; views: ReactNode; expand: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null);
+  useFillHeight(contentRef);
   const hunkTops = useRef<number[]>([]);
   const [marks, setMarks] = useState<OverviewMark[]>([]);
   const [viewport, setViewport] = useState<{ top: number; height: number } | null>(null);
@@ -205,19 +254,22 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label }: { parts:
     element.scrollTo({ top: fraction * element.scrollHeight - element.clientHeight / 2 });
   };
 
-  return <Stack gap={6} onKeyDown={onKeyDown}>
-    <Group justify="space-between" gap="xs">
-      <Text size="xs" c="dimmed">N・P キーでも移動できます</Text>
+  return <div onKeyDown={onKeyDown}>
+    <div className="revision-diff__toolbar">
+      {views}
       {/* 小さな矢印の四角が数字の両脇に浮いていて、押しにくく、部品の残骸に
           見えた。言葉の付いたボタンを一つにつないで、押す場所を広くする。 */}
+      <div className="revision-diff__tools">
       <Button.Group className="revision-diff__stepper">
-        <Tooltip label="P キー"><Button variant="default" size="sm" leftSection={<Icons.up size={IconSize.action} />} aria-label="前の変更" disabled={current === 0} onClick={() => go(-1)}>前へ</Button></Tooltip>
+        <Tooltip label="P キー"><Button variant="default" size="sm" leftSection={<Icons.up size={IconSize.action} />} aria-label="前の変更" disabled={current === 0} onClick={() => go(-1)}>前の変更</Button></Tooltip>
         <Button.GroupSection variant="default" size="sm" className="revision-diff__position" aria-live="polite" aria-label={current < 0 ? `変更${total}か所` : `${total}か所中${current + 1}か所目の変更`}>
           {current < 0 ? "–" : (current + 1).toLocaleString("ja-JP")} / {total.toLocaleString("ja-JP")}
         </Button.GroupSection>
-        <Tooltip label="N キー"><Button variant="default" size="sm" rightSection={<Icons.down size={IconSize.action} />} aria-label="次の変更" disabled={current === total - 1} onClick={() => go(1)}>次へ</Button></Tooltip>
+        <Tooltip label="N キー"><Button variant="default" size="sm" rightSection={<Icons.down size={IconSize.action} />} aria-label="次の変更" disabled={current === total - 1} onClick={() => go(1)}>次の変更</Button></Tooltip>
       </Button.Group>
-    </Group>
+      {expand}
+      </div>
+    </div>
     <div className="revision-diff__frame" data-overview={viewport ? "" : undefined}>
       <div ref={contentRef} className="revision-diff__content" data-layout={layout} role="region" tabIndex={0} aria-label={label}>
         {rows ? <>
@@ -242,5 +294,5 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label }: { parts:
         <span className="revision-diff__overview-viewport" style={{ top: `${viewport.top * 100}%`, height: `${viewport.height * 100}%` }} />
       </div>}
     </div>
-  </Stack>;
+  </div>;
 }
