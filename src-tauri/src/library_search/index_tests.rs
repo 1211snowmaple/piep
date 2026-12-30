@@ -509,3 +509,87 @@ fn the_list_counts_the_text_of_attachments_without_changing_the_source_length() 
         .unwrap();
     assert_eq!(counted, (crate::attachment::RECIPE, 8));
 }
+
+/// 画像の PDF から読み取った文字は控え、検索にも文字数にも入れる。ファイルが無くなれば控えも消す。
+#[test]
+fn text_recognized_from_a_scanned_attachment_is_kept_and_searchable() {
+    use crate::pdf::{RecognizedLine, RecognizedPage, RecognizedPages};
+    let temp =
+        Temp(std::env::temp_dir().join(format!("piep-search-scanned-{}", LibraryId::now_v7())));
+    let library = Library::create(&temp.0).unwrap();
+    let dir = crate::pdf::fixture::temp_dir();
+    let pdf = std::fs::read(crate::pdf::fixture::write_scanned_pdf(&dir)).unwrap();
+    let mut post = capture("1", "画像の話", "", 1_000);
+    post.provider = "fanbox".into();
+    post.body = Some(SourceBody::FanboxBody(json!({
+        "text": "挨拶",
+        "files": [{"id": "f1", "name": "本文", "extension": "pdf"}],
+    })));
+    post.attachments = vec![CapturedAttachment {
+        slot: "f1".into(),
+        original_name: "本文_f1.pdf".into(),
+        mime_type: Some("application/pdf".into()),
+        bytes: pdf.into(),
+    }];
+    let work = library.capture(post).unwrap().entity_id;
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+
+    // 読み取りの無い環境では、使える環境で開かれるのを待つ。
+    let waiting: bool = library
+        .reader()
+        .unwrap()
+        .query_row("SELECT waiting FROM attachment_text_stats", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(waiting, !crate::pdf::can_recognize());
+
+    // 読み取った結果を決まった文に置き換え、どの環境でも同じように確かめる。
+    let pages = RecognizedPages::from([(
+        0,
+        RecognizedPage {
+            lines: vec![RecognizedLine {
+                text: "灯台守の手紙".into(),
+                left: 20.0,
+                right: 80.0,
+                bottom: 150.0,
+                top: 160.0,
+                vertical: false,
+            }],
+            broken: false,
+        },
+    )]);
+    let conn = library.conn.lock().unwrap();
+    conn.execute(
+        "INSERT INTO attachment_recognitions SELECT file_id,?1,?2 FROM snapshot_files WHERE role='attachment'
+         ON CONFLICT(file_id) DO UPDATE SET recipe=excluded.recipe,pages_json=excluded.pages_json",
+        rusqlite::params![
+            crate::pdf::RECOGNITION_RECIPE,
+            serde_json::to_string(&pages).unwrap()
+        ],
+    )
+    .unwrap();
+    conn.execute("UPDATE attachment_text_stats SET recipe=recipe+1", [])
+        .unwrap();
+    drop(conn);
+    library.sync_search_index(&mut |_, _| {}).unwrap();
+    assert_eq!(library.work_card(work).unwrap().attached_length, 6);
+    assert_eq!(found(&library, "灯台守").len(), 1);
+
+    let conn = library.conn.lock().unwrap();
+    conn.execute(
+        "INSERT INTO attachment_recognitions VALUES(zeroblob(32),1,'{}')",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    library.reclaim(Default::default()).unwrap();
+    let kept: i64 = library
+        .reader()
+        .unwrap()
+        .query_row("SELECT count(*) FROM attachment_recognitions", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(kept, 1);
+}

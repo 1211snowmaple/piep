@@ -1,7 +1,9 @@
 //! PDF 一冊ぶんの取り出し。
 
+use super::arrange::arrange;
 use super::engine::{bindings, read_pdf_bytes};
 use super::layout::{self, Glyph, Line, Metrics};
+use super::recognize::{drawn_text, RecognizedLine, RecognizedPages};
 use pdfium_render::prelude::*;
 use std::collections::HashMap;
 use std::path::Path;
@@ -21,6 +23,8 @@ pub enum ExtractMethod {
     Reflowed,
     /// ページによって経路が違う。
     Mixed,
+    /// すべてのページを絵から読み取った。
+    Recognized,
 }
 
 impl ExtractMethod {
@@ -29,6 +33,7 @@ impl ExtractMethod {
             ExtractMethod::Tagged => "tagged",
             ExtractMethod::Reflowed => "reflowed",
             ExtractMethod::Mixed => "mixed",
+            ExtractMethod::Recognized => "recognized",
         }
     }
 }
@@ -40,6 +45,10 @@ pub struct PdfDocumentText {
     pub paragraphs: Vec<String>,
     pub method: ExtractMethod,
     pub page_count: usize,
+    /// 絵から読み取ったページ数。字の間違いがありうる。
+    pub recognized_pages: usize,
+    /// 文字が画像や図形になっていそうで、まだ読み取っていないか、読み取れなかったページ数。
+    pub unread_pages: usize,
     /// 空白を除いた文字数。
     pub char_count: usize,
 }
@@ -61,29 +70,57 @@ struct PageWork {
     /// 来る行はフッターであって本文の続きではない。
     body: Vec<Line>,
     char_count: usize,
+    /// 絵から読み取った行を使ったか。
+    recognized: bool,
 }
 
-/// 添付 PDF から本文を取り出す。
-pub fn extract_text(path: &Path) -> Result<PdfDocumentText, String> {
+/// 添付 PDF から本文を取り出す。`recognized` は [`super::recognize`] の結果（無ければ空）。
+pub fn extract_text(path: &Path, recognized: &RecognizedPages) -> Result<PdfDocumentText, String> {
     let bindings = bindings()?;
     // 経路をファイル名に依存させない。pdfium の `FPDF_LoadDocument` が受け取る
     // のは C の文字列で、日本語を含む道の扱いが環境で変わる。読み込みはこちらで
     // 済ませ、pdfium には中身だけ渡す。
     let bytes = read_pdf_bytes(path)?;
-    let document = unsafe { bindings.FPDF_LoadMemDocument64(&bytes, None) };
+    with_document(bindings, &bytes, |document| {
+        read_document(bindings, document, recognized)
+    })
+}
+
+/// 中身から文書を開き、使い終わったら閉じる。文書を閉じるまで、pdfium は `bytes` を読み続ける。
+pub(super) fn with_document<T>(
+    bindings: &dyn PdfiumLibraryBindings,
+    bytes: &[u8],
+    read: impl FnOnce(FPDF_DOCUMENT) -> Result<T, String>,
+) -> Result<T, String> {
+    let document = unsafe { bindings.FPDF_LoadMemDocument64(bytes, None) };
     if document.is_null() {
         return Err("PDF として開けません（壊れているか、鍵がかかっています）".to_string());
     }
-    let result = read_document(bindings, document);
+    let result = read(document);
     unsafe { bindings.FPDF_CloseDocument(document) };
-    // 文書を閉じるまで、pdfium はこの領域を読み続ける。
-    drop(bytes);
+    result
+}
+
+/// ページを開き、使い終わったら閉じる。`index` は 0 から数える。
+pub(super) fn with_page<T>(
+    bindings: &dyn PdfiumLibraryBindings,
+    document: FPDF_DOCUMENT,
+    index: i32,
+    read: impl FnOnce(FPDF_PAGE) -> Result<T, String>,
+) -> Result<T, String> {
+    let page = unsafe { bindings.FPDF_LoadPage(document, index) };
+    if page.is_null() {
+        return Err(format!("{} ページ目を開けません", index + 1));
+    }
+    let result = read(page);
+    unsafe { bindings.FPDF_ClosePage(page) };
     result
 }
 
 fn read_document(
     bindings: &dyn PdfiumLibraryBindings,
     document: FPDF_DOCUMENT,
+    recognized: &RecognizedPages,
 ) -> Result<PdfDocumentText, String> {
     let page_count = unsafe { bindings.FPDF_GetPageCount(document) };
     if page_count <= 0 {
@@ -96,14 +133,29 @@ fn read_document(
     }
     let mut pages = Vec::with_capacity(page_count as usize);
     let mut remaining_chars = MAX_DOCUMENT_CHARS;
+    let mut unread_pages = 0;
     for index in 0..page_count {
-        let page = read_page(bindings, document, index, remaining_chars)?;
-        remaining_chars -= page.char_count;
+        let page = match recognized.get(&(index as usize)) {
+            Some(page) if !page.lines.is_empty() => recognized_page(&page.lines),
+            Some(page) => {
+                unread_pages += usize::from(page.broken);
+                read_page(bindings, document, index, remaining_chars)?
+            }
+            None => {
+                let drawn = with_page(bindings, document, index, |page| {
+                    Ok(drawn_text(bindings, page).is_some())
+                })?;
+                unread_pages += usize::from(drawn);
+                read_page(bindings, document, index, remaining_chars)?
+            }
+        };
+        remaining_chars = remaining_chars.saturating_sub(page.char_count);
         pages.push(page);
     }
 
     let mut every: Vec<&mut Vec<Line>> = pages
         .iter_mut()
+        .filter(|page| !page.recognized)
         .flat_map(|page| [&mut page.lines, &mut page.body])
         .collect();
     layout::join_columns(&mut every);
@@ -114,8 +166,18 @@ fn read_document(
         .collect();
     layout::drop_page_numbers(&mut untagged);
 
-    let line_pages: Vec<&[Line]> = pages.iter().map(|page| page.lines.as_slice()).collect();
-    let metrics = layout::measure(&line_pages);
+    // 絵から読み取った枠は字の形に沿うので、文字の層の寸法と混ぜて測らない。
+    let measure = |recognized: bool, grain: f64| {
+        let lines: Vec<&[Line]> = pages
+            .iter()
+            .filter(|page| page.recognized == recognized)
+            .map(|page| page.lines.as_slice())
+            .collect();
+        layout::measure(&lines, grain)
+    };
+    let layer = measure(false, 0.1);
+    let drawn = measure(true, 1.0);
+    let metrics = |page: &PageWork| if page.recognized { &drawn } else { &layer };
 
     let mut tagged_pages = 0usize;
     let mut reflowed_pages = 0usize;
@@ -139,23 +201,28 @@ fn read_document(
             }
             None => {
                 reflowed_pages += 1;
-                per_page.push(layout::reflow(&page.lines, &metrics));
+                per_page.push(layout::reflow(&page.lines, metrics(page)));
             }
         }
     }
 
-    let paragraphs = join_pages(&per_page, &pages, &metrics);
+    let paragraphs = join_pages(&per_page, &pages, metrics);
     if reflowed_pages > 0 && layout::looks_scrambled(&paragraphs) {
         return Err(
             "行の並びから本文を組み直せません（まだ扱えない組みかもしれません）".to_string(),
         );
     }
+    let recognized_pages = pages.iter().filter(|page| page.recognized).count();
     let method = match (tagged_pages, reflowed_pages) {
+        _ if recognized_pages == pages.len() => ExtractMethod::Recognized,
         (_, 0) => ExtractMethod::Tagged,
         (0, _) => ExtractMethod::Reflowed,
         _ => ExtractMethod::Mixed,
     };
     let char_count = ink_count(paragraphs.iter().map(String::as_str));
+    if char_count == 0 && unread_pages > 0 {
+        return Err("文字が画像になっていて、読み取れていません".to_string());
+    }
     if char_count == 0 {
         return Err("この PDF には文字が入っていません（画像だけかもしれません）".to_string());
     }
@@ -163,6 +230,8 @@ fn read_document(
         paragraphs,
         method,
         page_count: page_count as usize,
+        recognized_pages,
+        unread_pages,
         char_count,
     })
 }
@@ -237,7 +306,21 @@ fn read_page(
         unmarked,
         body,
         char_count: count as usize,
+        recognized: false,
     })
+}
+
+/// 絵から読み取った行を一ページにする。文字の層は使わない（同じ字が二度出る）。
+fn recognized_page(lines: &[RecognizedLine]) -> PageWork {
+    PageWork {
+        lines: arrange(lines),
+        tagged: None,
+        ink: 0,
+        unmarked: 0,
+        body: Vec::new(),
+        char_count: lines.iter().map(|line| line.text.chars().count()).sum(),
+        recognized: true,
+    }
 }
 
 /// 構造ツリーから段落を取り出す。タグが無ければ `None`。
@@ -492,7 +575,11 @@ fn decode_utf16(buffer: &[u8]) -> String {
 /// **ページの最後の行が行の終わりまで届いていれば、その段落は次のページへ続いている。**
 /// 文末の約物で見分ける方法もあるが、段落の途中の改ページが句点の直後に来ると
 /// 切り違える。棚の実物 63 か所では、二つの判定は完全に一致した。
-fn join_pages(per_page: &[Vec<String>], pages: &[PageWork], metrics: &Metrics) -> Vec<String> {
+fn join_pages<'a>(
+    per_page: &[Vec<String>],
+    pages: &'a [PageWork],
+    metrics: impl Fn(&'a PageWork) -> &'a Metrics,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for (index, paragraphs) in per_page.iter().enumerate() {
         let continues = index > 0 && {
@@ -501,7 +588,7 @@ fn join_pages(per_page: &[Vec<String>], pages: &[PageWork], metrics: &Metrics) -
                 Some(_) => &previous.body,
                 None => &previous.lines,
             };
-            layout::reaches(body, metrics).last() == Some(&true)
+            layout::reaches(body, metrics(previous)).last() == Some(&true)
         };
         for (position, paragraph) in paragraphs.iter().enumerate() {
             let merge = position == 0

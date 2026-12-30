@@ -18,15 +18,20 @@
 //! で構造ツリーの結果を正解として測ると、段落の一致率は 92〜99% だった。
 //! 完全ではないので、こちらを使ったときは呼び出し側へそう伝える。
 //!
+//! **文字が画像や図形になっているページは、絵から読み取る。** 読み取りは遅いので別に済ませ
+//! （[`recognize`]）、[`extract_text`] には結果を渡す。
+//!
 //! # 落とさないことを毎ページ確かめる
 //!
 //! 構造ツリーは、要素に属さない文字を取りこぼしうる。そこで**ページごとに、
 //! pdfium が返す全文字数と、経路が拾った文字数を突き合わせる。** 合わなければ
 //! そのページだけ行から組み直す。黙って本文が欠けるより、段落の精度を落とす。
 
+mod arrange;
 mod engine;
 mod extract;
 mod layout;
+mod recognize;
 mod render;
 
 #[cfg(test)]
@@ -37,4 +42,10 @@ mod tests;
 pub(crate) use engine::MAX_PDF_BYTES;
 pub use engine::{library_path, set_library_path};
 pub use extract::{extract_text, ExtractMethod, PdfDocumentText};
+#[cfg(test)]
+pub(crate) use recognize::RecognizedLine;
+pub use recognize::{
+    available as can_recognize, needs_recognition, recognize, RecognizedPage, RecognizedPages,
+    RECIPE as RECOGNITION_RECIPE,
+};
 pub use render::{render_page, render_page_bytes, RenderedPage};

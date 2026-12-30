@@ -116,6 +116,11 @@ argon2 = { version = "0.5", features = ["std"] }
 # `webview2-com ^0.39` を使う。異なる版にすると COM の型が一致しない。
 webview2-com = "0.39.1"
 windows = { version = "0.62.2", features = [
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

@@ -133,6 +133,7 @@ const TABLES: &[&str] = &[
     "work_user_tag_state",
     "work_user_tags",
     "body_text_stats",
+    "attachment_recognitions",
     "ai_notes",
     "library_items",
     "work_links",
@@ -805,6 +806,7 @@ fn copy_history(
     copy("entity_current", "entity_id IN px_e")?;
     copy("source_entity_state", "entity_id IN px_e")?;
     copy("body_text_stats", "file_id IN px_f")?;
+    copy("attachment_recognitions", "file_id IN px_f")?;
     Ok(())
 }
 
