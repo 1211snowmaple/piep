@@ -2,7 +2,6 @@ import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
 import { memo, useCallback } from "react";
 import { ActionIcon, Avatar, Badge, Card, Group, Menu, Text, Tooltip, UnstyledButton } from "@mantine/core";
-import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EpubQueueGlyph } from "@/components/EpubQueueGlyph";
@@ -22,8 +21,8 @@ import { getAssetUrl, isTauriRuntime } from "@/services/dbApi";
 import { listPendingRevisionsCommand } from "@/services/updateJobApi";
 import type { ShelfEntry } from "@/types/library";
 import { invalidateShelf } from "@/features/library/shelf";
-import { shelfRemoveWork, shelfSetUserState } from "@/services/shelfApi";
-import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { confirmRemoveWork } from "@/features/library/removeWork";
+import { shelfSetUserState } from "@/services/shelfApi";
 
 interface WorkCardProps {
   work: ShelfEntry;
@@ -37,6 +36,8 @@ interface WorkCardProps {
   /** 一枚ごとの選択の受け口。あれば `onSelect` より先。 */
   onToggleSelect?: (selected: boolean) => void;
   compact?: boolean;
+  /** 並びの中での立場（「前の話」など）。タグの行の先頭に出す。 */
+  lead?: string;
 }
 
 const CARD_CONTROL_SELECTOR = "a, button, input, select, textarea, [role='button'], [role='link'], [role='menuitem'], [data-card-control]";
@@ -263,6 +264,7 @@ export const WorkCard = memo(function WorkCard({
   onSelect,
   onToggleSelect,
   compact = false,
+  lead,
 }: WorkCardProps) {
   const navigate = useAppNavigate();
   const { addToEpubQueue, removeFromEpubQueue, isQueuedForEpub } = useWorkspace();
@@ -349,7 +351,12 @@ export const WorkCard = memo(function WorkCard({
         <div className={compact ? "work-row__excerpt" : "work-card__excerpt"}>{excerpt}</div>
       </ClippedTooltip>
     ) : null,
-    count: work.assetCount > 0 ? <span className="work-card__count"><Icons.assets size={IconSize.inline} />{formatNumber(work.assetCount)}</span> : null,
+    count: lead || work.assetCount > 0 ? (
+      <>
+        {lead && <span className="work-card__lead">{lead}</span>}
+        {work.assetCount > 0 && <span className="work-card__count"><Icons.assets size={IconSize.inline} />{formatNumber(work.assetCount)}</span>}
+      </>
+    ) : null,
     tags: work.tags.length > 0 ? <TagRow tags={work.tags} interactive={interactive} /> : null,
     facts: (
       <>
@@ -430,21 +437,6 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
       notifications.show({ color: next ? "piep" : "gray", message: next ? "更新監視をオンにしました" : "更新監視をオフにしました" });
     }
   };
-  const confirmRemove = () => modals.openConfirmModal({
-    title: "この作品を棚から外しますか？",
-    children: <Text size="sm">「{work.title}」を一覧から外します。保存した版・編集・コレクションの記録は残り、もう一度保存すると戻ります。</Text>,
-    labels: { confirm: "外す", cancel: "キャンセル" },
-    confirmProps: DANGER_CONFIRM,
-    onConfirm: async () => {
-      try {
-        await shelfRemoveWork(work.id);
-        await invalidateShelf(queryClient);
-        notifications.show({ color: "green", message: "作品を棚から外しました" });
-      } catch (error) {
-        notifications.show({ color: "red", title: "外せません", message: errorMessage(error) });
-      }
-    },
-  });
   const readLabel = work.reading === "reading" ? "続きを読む" : "読む";
   const favoriteLabel = work.favorite ? "お気に入りを解除" : "お気に入りに追加";
   const watchLabel = work.watchUpdates ? "更新監視をオフにする" : "更新監視をオンにする";
@@ -474,7 +466,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
         <Menu.Dropdown>
           <Menu.Item leftSection={<Icons.workDetail size={IconSize.menu} />} onClick={() => navigate(`/works/${work.id}`)}>詳細</Menu.Item>
           <Menu.Divider />
-          <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>棚から外す</Menu.Item>
+          <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>棚から外す</Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </Group>

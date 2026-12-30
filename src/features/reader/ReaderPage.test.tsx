@@ -90,6 +90,7 @@ const work: ShelfWork = {
   authorKey: "77",
   seriesKey: null,
   editBaseVersion: null,
+  lastCheckedAt: null,
   versions: [
     { snapshot: FIRST, version: 1, saved_at: Date.UTC(2026, 0, 1), text_length: 3 },
     { snapshot: SECOND, version: 2, saved_at: Date.UTC(2026, 0, 2), text_length: 7 },

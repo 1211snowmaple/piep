@@ -710,7 +710,6 @@ test("detail headers keep long names and many marks clear of their actions", asy
   await expect(page.locator(".work-hero__title")).toBeVisible();
   const work = await page.evaluate(([title, series]) => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const utilityTop = box(".work-hero__utility").top;
     document.querySelector(".work-hero__title")!.textContent = title;
     const link = document.querySelector<HTMLElement>(".work-hero__series-link")!;
     link.textContent = series;
@@ -723,16 +722,19 @@ test("detail headers keep long names and many marks clear of their actions", asy
     return {
       marksRight: box(".work-hero__marks").right,
       utilityLeft: box(".work-hero__utility").left,
-      utilityMoved: Math.abs(box(".work-hero__utility").top - utilityTop),
+      utilityOffset: Math.abs(box(".work-hero__utility").top - box(".work-hero__marks").top),
+      titleBottom: box(".work-hero__title").bottom,
+      marksTop: box(".work-hero__marks").top,
       marksBottom: box(".work-hero__marks").bottom,
-      seriesTop: box(".work-hero__series-link").top,
+      actionsTop: box(".work-hero__actionbar").top,
       seriesOverflow: link.scrollWidth - link.clientWidth,
       pageOverflow: document.documentElement.scrollWidth - innerWidth,
     };
   }, [longJapanese, longLatin]);
   expect(work.marksRight).toBeLessThanOrEqual(work.utilityLeft);
-  expect(work.utilityMoved).toBeLessThanOrEqual(1);
-  expect(work.seriesTop).toBeGreaterThanOrEqual(work.marksBottom);
+  expect(work.utilityOffset).toBeLessThanOrEqual(1);
+  expect(work.marksTop).toBeGreaterThanOrEqual(work.titleBottom);
+  expect(work.actionsTop).toBeGreaterThanOrEqual(work.marksBottom);
   expect(work.seriesOverflow).toBeLessThanOrEqual(0);
   expect(work.pageOverflow).toBeLessThanOrEqual(0);
 

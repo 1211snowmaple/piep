@@ -271,6 +271,8 @@ export type ShelfWork = ShelfCard & {
   versions: ShelfVersion[];
   /** 有効な編集の基準の版の番号。編集が無ければ null。 */
   editBaseVersion: number | null;
+  /** 取得元を最後に確かめた時刻（ミリ秒）。一度も確かめていなければ null。 */
+  lastCheckedAt: number | null;
 };
 
 /** 編集版が今の版より古い版の上に載っているとき、その基準の版。 */

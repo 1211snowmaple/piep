@@ -1449,43 +1449,23 @@ textarea { scrollbar-gutter: stable; }
 .selection-bar__count[data-empty] { color: var(--mantine-color-dimmed); background: light-dark(#f2f4f6, #272e38); }
 
 .work-hero {
-  overflow: hidden;
-}
-
-.work-hero__cover-stage {
-  position: relative;
-  min-height: 320px;
   display: grid;
-  place-items: center;
-  overflow: hidden;
-  padding: 28px;
-  background: var(--mantine-color-body);
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px 20px 16px 16px !important;
+  container-type: inline-size;
+  container-name: work-hero;
 }
+/* 高さはどの作品でも同じ。題や操作の場所を表紙の形で動かさず、横長の表紙は中央に置く。 */
+.work-hero__cover { width: 120px; height: 168px; border-radius: 8px; }
+.work-hero__cover .work-cover__empty { gap: 8px; padding: 12px 11px 11px; }
+.work-hero__cover .work-cover__empty-title,
+.work-hero__cover .work-cover__empty-title[data-scale="lg"] { font-size: 13px; }
 
-@media (min-width: 48em) {
-  .work-hero__cover-stage {
-    height: 100%;
-    align-items: start;
-    padding-top: var(--work-cover-mark-offset, 28px);
-  }
-}
-
-/* 表紙の形は表紙が決める。棚のタイルは揃っていないと読めないので固定の枠に
-   入れるが、作品ページには揃える相手がいない。2/3 に固定していたころ、pixiv の
-   表紙（240x338 = 0.71）は幅で合わされて上下に余白ができ、カードより小さく、
-   **下が詰まって見えた**。読み込めた表紙の比を `--work-cover-ratio` で受け取り、
-   表紙が無いときだけ 2/3 に戻す。 */
-.work-hero__cover {
-  position: relative;
-  width: min(100%, 190px);
-  aspect-ratio: var(--work-cover-ratio, 2 / 3);
-  overflow: hidden;
-  border-radius: 8px;
-}
-
-
+.work-hero__copy { display: flex; min-width: 0; flex-direction: column; }
+.work-hero__series { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); font-weight: 650; overflow-wrap: anywhere; }
+.work-hero__position { flex: none; font-weight: 500; }
 .work-hero__title {
-  max-width: 960px;
   font-size: clamp(20px, 1.65vw, 26px);
   line-height: 1.35;
   letter-spacing: -0.025em;
@@ -1502,27 +1482,16 @@ textarea { scrollbar-gutter: stable; }
 .work-caption p { margin: 0 0 0.55em; }
 .work-caption a { color: var(--mantine-color-piep-7); text-decoration: underline; text-underline-offset: 2px; }
 
-.work-hero__series-link,
-.work-hero__author-link {
-  width: fit-content;
-  max-width: 100%;
-  border-radius: var(--mantine-radius-sm);
-  text-decoration: none;
-}
-/* 空白のない長い名前（英数字だけのシリーズ名など）も、はみ出さずに折り返す。 */
-.work-hero__series-link { padding: 3px 0; overflow-wrap: anywhere; }
+.work-hero__series-link { min-width: 0; border-radius: var(--mantine-radius-sm); color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: none; }
+.work-hero__author-link { display: inline-flex; min-width: 0; align-items: center; gap: 8px; border-radius: var(--mantine-radius-sm); font-size: var(--mantine-font-size-sm); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
 .work-hero__series-link:hover,
-.work-hero__author-link:hover {
-  color: var(--mantine-color-piep-7);
-  background: transparent;
-}
+.work-hero__author-link:not(:disabled):hover { color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-2)); text-decoration: underline; text-underline-offset: 3px; }
 .work-hero__series-link:focus-visible,
 .work-hero__author-link:focus-visible {
   outline: 2px solid var(--mantine-color-piep-5);
   outline-offset: 2px;
 }
 
-.work-hero__tags { min-height: 32px; }
 .work-hero__tag {
   height: 30px;
   padding-inline: 11px;
@@ -1538,39 +1507,60 @@ textarea { scrollbar-gutter: stable; }
 }
 .work-hero__tag:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 
-/* 操作と同じ行の左に置く。入りきらなければ先に事実の側を折り、それでも
-   足りなくなったら操作を次の行の右端へ送る。 */
-.work-hero__facts { flex: 1 1 240px; min-width: 0; }
-.work-hero__facts > .mantine-Text-root { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* 印と、取得元への操作の段。印は左から流れ、増えたら印の中で折り返す。操作は右上から動かない。 */
+.work-hero__toprow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-block: 6px 8px; }
+.work-hero__marks { display: flex; min-width: 0; min-height: 34px; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.work-hero__mark-link { cursor: pointer; text-decoration: none; }
+.work-hero__utility { flex: none; }
+.work-hero__utility .action-bar__item { height: 34px; min-height: 34px; }
 
-.work-hero__actionbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  /* 説明やタグが無くて表紙より短い作品でも、操作の列は表紙の下端の近くに置く。 */
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid light-dark(#e3e7ec, #303945);
-}
-.work-hero__actions { min-width: 0; flex: 0 1 auto; margin-left: auto; }
-/* 作者ページの行と同じ位置と重さにし、2 つの詳細画面を 1 つの設計に見せる。 */
-.work-hero__utility { flex: 0 0 auto; }
-/* 印と操作の段。印は左から流れ、増えたら印の中で折り返す。操作は右上から動かない。
-   1行のときは操作の高さの中で中央に置き、2行になったら下へ伸びる。 */
-.work-hero__toprow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-.work-hero__marks { flex: 1 1 0; min-width: 0; min-height: 38px; align-content: center; }
+/* 題の行数によらず、操作の列は表紙の下端にそろえる。 */
+.work-hero__actionbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: auto; padding-top: 12px; border-top: 1px solid light-dark(#e3e7ec, #303945); }
+.work-hero__facts { display: flex; min-width: 0; flex: 1 1 0; flex-wrap: wrap; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); line-height: 1.45; }
+.work-hero__fact { white-space: nowrap; }
+.work-hero__fact + .work-hero__fact::before { content: "・"; }
+.work-hero__facts-break { flex-basis: 100%; }
+.work-hero__actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.work-hero__gap { width: 6px; }
 
-/* 右の柱は、余った高さを2枚で分け合う。中身は上から流れるので、伸びても
-   文字の位置は動かない。 */
-.work-side-column > * { flex: 1 1 auto; }
+/* 説明とタグが左、作品情報が右。短い説明は、右の表の高さの中央に置く。 */
+.work-overview { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); }
+@media (min-width: 100em) {
+  .work-overview { grid-template-columns: minmax(0, 1fr) 640px; }
+  .work-overview .work-info { display: block; align-self: center; columns: 2; column-gap: 44px; }
+  .work-overview .work-info__row { padding-block: 2.5px; break-inside: avoid; }
+}
+.work-overview__copy { display: grid; align-content: center; gap: 14px; padding: 18px 22px; }
+.work-info { display: grid; align-self: stretch; align-content: center; gap: 5px; margin: 14px 0; padding: 0 22px; border-left: 1px solid light-dark(#e3e7ec, #303945); font-size: var(--mantine-font-size-sm); }
+.work-info__row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.work-info dt { flex: none; color: var(--mantine-color-dimmed); }
+.work-info dd { display: flex; min-width: 0; flex-direction: column; margin: 0; align-items: flex-end; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.work-info__link { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: none; }
+.work-info__link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.work-notice { display: flex; min-height: 52px; flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px 8px 18px !important; }
+.work-notice__icon { flex: none; color: var(--mantine-color-dimmed); }
+.work-notice[data-tone="warning"] .work-notice__icon { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.work-notice__copy { min-width: 0; flex: 1 1 0; }
+.work-notice__copy span { margin-left: 10px; color: var(--mantine-color-dimmed); }
+.work-notice__actions { display: flex; flex: none; gap: 8px; }
+
+/* 前後の話と近い作品。広い窓では、二枚のまとまりが横に二つ並ぶ。 */
+.work-related { display: grid; margin-top: 24px; gap: 24px 16px; grid-template-columns: minmax(0, 1fr); }
+.work-related__section { min-width: 0; }
+.work-related__heading { display: flex; min-height: 34px; align-items: center; gap: 10px; margin-bottom: 8px; }
+.work-related__heading h2 { overflow: hidden; min-width: 0; font-size: 1.0625rem; text-overflow: ellipsis; white-space: nowrap; }
+.work-related__heading > span { flex: none; }
+.work-related__more { flex: none; margin-left: auto; }
+.work-related__grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.work-related__end { display: grid; min-height: 168px; align-content: center; justify-items: center; gap: 12px; text-align: center; }
+@media (min-width: 100em) {
+  .work-related { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-related__section[data-wide] { grid-column: 1 / -1; }
+  .work-related__section[data-wide] .work-related__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .work-related__section:not([data-wide]) .work-card:nth-child(n + 3) { display: none; }
+}
+
 .work-hero__action {
   flex: 0 0 auto;
   min-height: 38px;
@@ -1581,7 +1571,14 @@ textarea { scrollbar-gutter: stable; }
 .work-hero__action:hover { border-color: light-dark(#bdcddd, #465567); box-shadow: 0 5px 14px rgb(20 32 45 / 9%); }
 .work-hero__action:active { box-shadow: none; }
 /* 列の中でいちばん横長にして、どこを押せば読み始められるかを探させない。 */
-.work-hero__read { min-width: 136px; }
+.work-hero__read { min-width: 144px; }
+.work-hero__action.watch-switch { min-width: 7.2rem; }
+@container work-hero (max-width: 860px) {
+  .work-hero__read { min-width: 118px; }
+  .work-hero__action.watch-switch { min-width: 6.4rem; }
+  .work-hero__actionbar { gap: 10px; }
+  .work-hero__actions { gap: 4px; }
+}
 
 .content-preview {
   max-width: 880px;
@@ -1785,7 +1782,8 @@ textarea { scrollbar-gutter: stable; }
 .asset-card__preview { position: relative; display: grid; aspect-ratio: 4 / 3; place-items: center; overflow: hidden; padding: 8px; background: light-dark(#f1f4f7, #0f151d); }
 .asset-card__image { width: 100%; height: 100%; object-fit: contain; }
 .asset-card__badge { position: absolute; top: 7px; right: 7px; }
-.asset-card__meta { padding: 8px 10px 9px; }
+.asset-card__meta { padding: 8px 10px 9px; text-align: center; }
+.asset-card__type { text-transform: uppercase; }
 .asset-card__name { white-space: normal; overflow-wrap: anywhere; }
 /* 本体の丸めと切り抜きは、窓ぜんぶに効く規則が引き受けるようになった。
    ここに残すのは、この窓だけ角を一段大きく取ること。 */
@@ -3012,14 +3010,6 @@ textarea { scrollbar-gutter: stable; }
   border-color: light-dark(var(--mantine-color-red-2), var(--mantine-color-red-8));
   background: light-dark(var(--mantine-color-red-0), rgb(104 31 38 / 58%));
   color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-1));
-}
-
-@media (max-width: 48em) {
-  .work-hero__cover-stage { min-height: 280px; }
-  .work-hero__cover { width: 168px; }
-  .work-hero__actionbar { align-items: stretch; flex-direction: column; }
-  .work-hero__facts { flex: 0 0 auto; }
-  .work-hero__actions { flex-wrap: wrap !important; }
 }
 
 @media (max-width: 61.99em) {
