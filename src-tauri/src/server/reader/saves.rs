@@ -16,7 +16,7 @@ use axum::{
 };
 use piep_mobile_api::{
     MobileSaveRequest, MobileSaveRequests, MobileSaveWithdrawal, MobileUpdateCheck,
-    MobileUpdateOrder, MobileWorkKeys, MAX_WORK_KEYS,
+    MobileUpdateOrder, MobileUpdateRun, MobileUpdateSettings, MobileWorkKeys, MAX_WORK_KEYS,
 };
 use std::sync::Arc;
 
@@ -195,6 +195,45 @@ pub(super) async fn start_update_check(
         .await?
         .map(Json)
         .ok_or(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed))
+}
+
+/// 自動保存の入切・間隔・上限を変える。始める時刻は変えない。
+pub(super) async fn set_update_schedule(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    headers: HeaderMap,
+    body: Result<Json<MobileUpdateSettings>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<MobileUpdateCheck>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
+    let Json(settings) = body.map_err(|_| invalid())?;
+    check_write_scope(&headers, &principal, &ctx)?;
+    run(move || {
+        if !desk.allowed(&principal.device)? {
+            return Ok(Err(ApiError(
+                StatusCode::FORBIDDEN,
+                ErrorCode::SaveNotAllowed,
+            )));
+        }
+        let paths = desk.paths.get().ok_or("設定の置き場がありません")?;
+        if !updates.set_from_phone(paths, &settings)? {
+            return Ok(Err(invalid()));
+        }
+        desk.audit_schedule(settings.enabled);
+        updates.phone_status(true).map(|status| Ok(Json(status)))
+    })
+    .await?
+}
+
+/// これまでの確認の結果。新しい順。
+pub(super) async fn update_history(
+    State(ctx): State<Arc<Context>>,
+    path: LibraryPath,
+) -> Result<Json<Vec<MobileUpdateRun>>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
+    run(move || updates.phone_history()).await.map(Json)
 }
 
 /// 待っているか動いている確認を中止する。取得中の作品が区切れるまでは、確認中のまま返る。予定は変えない。

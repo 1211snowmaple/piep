@@ -440,6 +440,31 @@ export interface MobileUpdateOrder {
   newWorksOnly: boolean;
 }
 
+/** 取得元ひとつの自動保存の間隔と上限。 */
+export interface MobileUpdatePlan {
+  source: string;
+  /** 新作を確かめる間隔（時間）。0 なら確かめない。 */
+  newWorksHours: number;
+  /** 改稿の確認が監視対象を一周する日数。0 なら確かめない。 */
+  revisionDays: number;
+  /** 一日に保存する作品の上限。 */
+  dailySaves: number;
+}
+
+/** 自動保存の設定を変える。無い取得元はそのまま残す。 */
+export interface MobileUpdateSettings {
+  enabled: boolean;
+  plans: MobileUpdatePlan[];
+}
+
+/** 取得元ひとつの自動保存の設定と、今日の数・次に始めるころ（UNIX 時刻のミリ秒）。 */
+export interface MobileUpdateSchedule {
+  plan: MobileUpdatePlan;
+  savedToday: number;
+  nextNewWorks: number | null;
+  nextRevisions: number | null;
+}
+
 /** サーバーの新作・改稿の確認の様子。 */
 export interface MobileUpdateCheck {
   /** この端末から始められるか。作品の保存と同じ許可。 */
@@ -450,6 +475,10 @@ export interface MobileUpdateCheck {
   checking: boolean;
   /** 予定の確認を次に始めるころ（UNIX 時刻のミリ秒）。予定が無ければ無い。 */
   next: number | null;
+  /** 自動保存を入れているか。 */
+  enabled: boolean;
+  /** 接続を預かっている取得元ごとの設定。 */
+  schedules: MobileUpdateSchedule[];
   /** いちばん新しく始めた確認。 */
   last: MobileUpdateRun | null;
 }
@@ -471,6 +500,7 @@ export interface MobileUpdateSource {
   totals: number;
   saved: number;
   errors: number;
+  held: number;
 }
 
 /** 端末あての知らせ。文はサーバーが書き、携帯は種類ごとに出し方だけを決める。 */

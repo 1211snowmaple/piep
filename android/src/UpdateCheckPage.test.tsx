@@ -9,8 +9,8 @@ vi.mock("./pcApi", () => ({ pcErrorMessage: (error: { message: string }) => erro
 vi.mock("./shelf", () => ({ connectedShelf: () => api.shelf, connectedShelfKey: () => api.shelf ? "shelf" : null }));
 vi.mock("./workList", () => ({ statusQueryKey: ["pc-status"] }));
 
-const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv", "fanbox"], checking: false, next: null, last: null, ...patch });
-const pixiv = { source: "pixiv", newWorksOnly: true, status: "completed", processed: 1200, totals: 1200, saved: 3, errors: 1 };
+const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv", "fanbox"], checking: false, next: null, enabled: false, schedules: [], last: null, ...patch });
+const pixiv = { source: "pixiv", newWorksOnly: true, status: "completed", processed: 1200, totals: 1200, saved: 3, errors: 1, held: 0 };
 let answers: Record<string, () => Promise<unknown>>;
 
 /** サーバーの返事を待つ間だけ出る文。 */
@@ -28,7 +28,7 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", {
 beforeEach(() => {
   vi.resetAllMocks();
   api.shelf = { libraryId: "shelf" };
-  answers = { pc_update_check: () => Promise.resolve(check()), pc_start_update_check: () => Promise.resolve(check({ checking: true })) };
+  answers = { pc_update_history: () => Promise.resolve([]), pc_update_check: () => Promise.resolve(check()), pc_start_update_check: () => Promise.resolve(check({ checking: true })) };
   api.invoke.mockImplementation((command: string) => answers[command]());
 });
 afterEach(cleanup);
@@ -71,6 +71,29 @@ it("始められないときは理由を出す", async () => {
     expect(button("確認を開始").disabled).toBe(true);
     cleanup();
   }
+});
+
+it("間隔を変えると、その取得元だけをサーバーに送り、返ってきた設定を出す", async () => {
+  const plan = { source: "pixiv", newWorksHours: 6, revisionDays: 7, dailySaves: 300 };
+  const schedules = [{ plan, savedToday: 300, nextNewWorks: null, nextRevisions: null }];
+  answers.pc_update_check = () => Promise.resolve(check({ enabled: true, schedules }));
+  answers.pc_update_history = () => Promise.resolve([{ startedAt: 0, runs: [pixiv] }]);
+  answers.pc_set_update_schedule = () => Promise.resolve(check({ enabled: true, schedules: [{ ...schedules[0], plan: { ...plan, newWorksHours: 12 } }] }));
+  await show();
+  expect(screen.getByText("今日 300作品・上限に達しました")).toBeTruthy();
+  expect(await screen.findByText("3作品を保存・失敗 1件")).toBeTruthy();
+  const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "pixivの新作の確認" });
+  await act(async () => { fireEvent.change(select, { target: { value: "12" } }); });
+  expect(api.invoke).toHaveBeenCalledWith("pc_set_update_schedule", { library: { libraryId: "shelf" }, settings: { enabled: true, plans: [{ ...plan, newWorksHours: 12 }] } });
+  expect(select.value).toBe("12");
+  await act(async () => { fireEvent.click(screen.getByRole("switch", { name: /決めた間隔で確認する/ })); });
+  expect(api.invoke).toHaveBeenLastCalledWith("pc_set_update_schedule", { library: { libraryId: "shelf" }, settings: { enabled: false, plans: [] } });
+});
+
+it("許可の無い端末では、設定を見るだけにする", async () => {
+  answers.pc_update_check = () => Promise.resolve(check({ allowed: false, enabled: true, schedules: [{ plan: { source: "pixiv", newWorksHours: 6, revisionDays: 7, dailySaves: 300 }, savedToday: 0, nextNewWorks: null, nextRevisions: null }] }));
+  await show();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "pixivの1日の保存上限" }).disabled).toBe(true);
 });
 
 it("終わった確認を画面で見たら、同じ結果を知らせない", async () => {

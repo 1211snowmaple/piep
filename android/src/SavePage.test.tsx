@@ -19,7 +19,7 @@ const request = { requestId: "r", source: "pixiv", sourceId: "42", status: "acce
 const failed = { ...request, requestId: "f", sourceId: "43", status: "attention", reason: "source_busy", title: "失敗した作品", updatedAt: 5 };
 const delivery = (patch: object = {}) => ({ accepted: 0, refused: [], waiting: 0, message: null, ...patch });
 const list = (patch: object = {}) => ({ allowed: true, items: [], waiting: [], refused: [], ...patch });
-const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv"], checking: false, next: null, last: null, ...patch });
+const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv"], checking: false, next: null, enabled: false, schedules: [], last: null, ...patch });
 let answers: Record<string, (args: Record<string, unknown>) => Promise<unknown>>;
 const calls = { onSharedDone: vi.fn(), onOpenWork: vi.fn(), onOpenDetail: vi.fn(), onOpenList: vi.fn(), onOpenPage: vi.fn(), onShowJobs: vi.fn(), onShowUpdates: vi.fn(), onShowLibrary: vi.fn(), onShowSettings: vi.fn() };
 

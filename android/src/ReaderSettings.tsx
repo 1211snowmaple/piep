@@ -54,8 +54,9 @@ function Segmented<T extends string>({ label, value, options, onChange, help }: 
   </div>;
 }
 
-function Toggle({ label, help, checked, onChange }: { label: string; help?: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <button type="button" className="reader-toggle" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}>
+/** 押すたびに入り切りする一行。 */
+export function Toggle({ label, help, checked, disabled, onChange }: { label: string; help?: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
+  return <button type="button" className="reader-toggle" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}>
     <span className="reader-toggle-text"><span>{label}</span>{help && <small>{help}</small>}</span>
     <span className="reader-toggle-track" aria-hidden="true"><span /></span>
   </button>;

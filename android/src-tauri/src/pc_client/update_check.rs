@@ -6,7 +6,9 @@
 use super::save_requests::{connection, refusal};
 use super::shelf::{ShelfScope, check_scope, response_code};
 use super::*;
-use piep_mobile_api::{MobileUpdateCheck, MobileUpdateOrder};
+use piep_mobile_api::{
+    MobileUpdateCheck, MobileUpdateOrder, MobileUpdateRun, MobileUpdateSettings,
+};
 use reqwest::{RequestBuilder, StatusCode};
 use tauri::State;
 
@@ -20,11 +22,11 @@ fn endpoint(saved: &SavedConnection, library: ShelfScope) -> String {
     )
 }
 
-async fn status(
+async fn status<T: serde::de::DeserializeOwned>(
     request: RequestBuilder,
     saved: &SavedConnection,
     library: ShelfScope,
-) -> Result<MobileUpdateCheck, ClientError> {
+) -> Result<T, ClientError> {
     let response = request
         .bearer_auth(&saved.token)
         .timeout(REQUEST_TIMEOUT)
@@ -66,6 +68,33 @@ pub async fn pc_start_update_check(
         .header("x-piep-subject-id", library.subject_id().get().to_string())
         .header("x-piep-sync-epoch", library.sync_epoch().get().to_string())
         .json(&MobileUpdateOrder { new_works_only });
+    status(request, &saved, library).await
+}
+
+/// 自動保存の入切・間隔・上限を変える。
+#[tauri::command]
+pub async fn pc_set_update_schedule(
+    state: State<'_, PcClientState>,
+    library: ShelfScope,
+    settings: MobileUpdateSettings,
+) -> Result<MobileUpdateCheck, ClientError> {
+    let (client, saved) = connection(&state, library)?;
+    let request = client
+        .put(format!("{}/settings", endpoint(&saved, library)))
+        .header("x-piep-subject-id", library.subject_id().get().to_string())
+        .header("x-piep-sync-epoch", library.sync_epoch().get().to_string())
+        .json(&settings);
+    status(request, &saved, library).await
+}
+
+/// これまでの確認の結果。新しい順。
+#[tauri::command]
+pub async fn pc_update_history(
+    state: State<'_, PcClientState>,
+    library: ShelfScope,
+) -> Result<Vec<MobileUpdateRun>, ClientError> {
+    let (client, saved) = connection(&state, library)?;
+    let request = client.get(format!("{}/history", endpoint(&saved, library)));
     status(request, &saved, library).await
 }
 

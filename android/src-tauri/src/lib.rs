@@ -87,6 +87,8 @@ pub fn run() {
             pc_client::save_requests::pc_saved_works,
             pc_client::save_requests::pc_save_requests,
             pc_client::update_check::pc_update_check,
+            pc_client::update_check::pc_set_update_schedule,
+            pc_client::update_check::pc_update_history,
             pc_client::update_check::pc_start_update_check,
             pc_client::update_check::pc_cancel_update_check,
             pc_client::epubs::pc_epubs,
