@@ -70,6 +70,8 @@ function answers(state: PhoneState): Answers {
     fallbackDetail: detail("people", "pixiv", "8001"),
     pages: Array.from({ length: 4 }, (_, page) => ({ page, pageCount: 4, html: `<h2>第${page + 1}章　雨のあと</h2>${paragraph.repeat(6)}<p><img data-asset-id="${page}" width="${page % 2 ? 600 : 1200}" height="900" alt="挿絵"></p>${paragraph.repeat(6)}`, totalPlainTextChars: 24810, sourcePageStarts: [0, 1, 2, 3] })),
     pc_save_requests: { allowed: true, refused: [], waiting: trouble ? [{ requestId: uuid(6, 1), source: "pixiv", sourceId: "7100", title: null }] : [], items: empty ? [] : trouble ? [save(3, "attention", { reason: "auth_required", source: "fanbox" }), save(4, "attention", { reason: "restricted" }), save(5, "saved", { reason: "incomplete" })] : [save(3, "saving"), save(1, "accepted"), save(0, "saved"), save(2, "saved"), save(5, "saved")] },
+    pc_epubs: empty ? [] : (trouble ? ["expired", "failed", "ready"] : ["building", "ready", "ready"]).map((status, index) => ({ requestId: uuid(8, index), kind: index ? "work" : "collection", targetId: uuid(4, 1), title: ["時計と終点の話", "放課後の温室と十一の鍵　第十三話　返された鍵", "冬の標本 二"][index], template: "auto", writingMode: null, shrinkImages: true, status, done: 3, total: index ? 1 : 9, missing: trouble && index === 2 ? 2 : 0, skippedImages: 0, fileName: "本.epub", size: 13_002_342, createdAt: NOW - index * HOUR, readyUntil: status === "ready" ? NOW + 5 * 24 * HOUR : null })),
+    epub_downloaded: empty ? [] : [{ requestId: uuid(8, 2), title: "冬の標本 二", fileName: "冬の標本 二.epub", size: 13_002_342 }],
     pc_update_check: { allowed: true, sources: empty ? [] : ["pixiv", "fanbox"], checking: false, next: empty ? null : NOW + 3.5 * HOUR, last: empty ? null : { startedAt: NOW - 2.5 * HOUR, runs: trouble ? [run("pixiv", { status: "paused", processed: 202, errors: 2 }), run("fanbox", { status: "auth_required", processed: 0, totals: 12, saved: 0 })] : [run("pixiv"), run("fanbox", { processed: 12, totals: 12, saved: 0 })] } },
     shelfReading: items.slice(3, 9).map((work, index) => ({ key: { scope: readingScope, workId: work.id }, snapshotId: work.snapshotId, editId: work.editId, page: 1, position: null, progress: [0.42, 0.08, 0.9][index % 3], finished: false, shelved: true, readAt: NOW - index * 7 * HOUR, work: { ...work, readingScope } })),
   };
@@ -89,6 +91,8 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
         const { text = "", favorite, revision, tag = [] } = args.criteria as Item;
         return page(list.filter((work) => (!text || work.title.includes(text)) && (!favorite || work.favorite) && (!revision || (work.currentVersion > 1) === (revision === "revised")) && (tag as string[]).every((name) => work.tags.includes(name)) && (!args.scope || work[args.scope.kind === "person" ? "authorId" : "seriesId"] === args.scope.key)), args);
       }
+      case "pc_remove_epub": return data.pc_epubs = lists.pc_epubs.filter((item) => item.requestId !== args.book);
+      case "pc_order_epub": { const book = { ...args.order, title: "放課後の温室と十一の鍵", status: "waiting", done: 0, total: 0, missing: 0, skippedImages: 0, fileName: null, size: 0, createdAt: Date.now(), readyUntil: null }; data.pc_epubs = [book, ...lists.pc_epubs]; return book; }
       case "pc_work_revision": {
         const latest = lists.works.some((item) => item.snapshotId === args.snapshot);
         const lines = Array.from({ length: 40 }, (_, line) => `${line + 1}日目の朝、測量士は霧の中へ杭を打ち直しに出かけた。`);
@@ -145,6 +149,7 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
       },
     },
     __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => undefined },
+    piepAndroidBooks: { open: () => "started", share: () => "started", save: () => "started" },
     piepAndroidClipboard: { read: () => "題名 https://www.pixiv.net/novel/show.php?id=42" },
     piepAndroidBrowser: { open() {}, place() {}, show() {}, back() {}, forward() {}, reload() {}, read() {} },
     piepAndroidNotices: { status: () => JSON.stringify({ enabled: true, allowed: true, checkedAt: Date.now() - 600_000, issue: null, updates: true }), turnOn() {}, turnOff() {}, soon() {}, seen() {}, openSettings() {}, turnOnUpdates() {}, turnOffUpdates() {}, seenUpdate() {}, takeOpened: () => null },

@@ -8,6 +8,7 @@ import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
 import { CollectSheet } from "./CollectSheet";
+import { EpubSheet } from "./EpubSheet";
 import { WorkImages } from "./WorkImages";
 import { WorkRevisions } from "./WorkRevisions";
 import { WorkFacts, workFacts } from "./WorkFacts";
@@ -53,6 +54,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
   const [problem, setProblem] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collecting, setCollecting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [viewingImages, setViewingImages] = useState(false);
   const collectable = online && navigation.canWriteFavorites;
   const [expanded, setExpanded] = useState(false);
@@ -99,7 +101,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
 
   const readLabel = resume ? "続きから読む" : selected.offline ? "端末の保存で読む" : "読む";
 
-  const menu = saved && <div className="detail-menu-root"><button className="detail-icon" type="button" aria-label="その他の操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icons.more aria-hidden="true" /></button>{menuOpen && <div className="detail-menu"><button type="button" disabled={removing} onClick={() => void remove()}><Icons.delete aria-hidden="true" />{removing ? "削除中…" : "端末から削除"}</button></div>}</div>;
+  const menu = (saved || online) && <div className="detail-menu-root"><button className="detail-icon" type="button" aria-label="その他の操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}><Icons.more aria-hidden="true" /></button>{menuOpen && <div className="detail-menu">{online && <button type="button" onClick={() => { setMenuOpen(false); setExporting(true); }}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}{saved && <button type="button" disabled={removing} onClick={() => void remove()}><Icons.delete aria-hidden="true" />{removing ? "削除中…" : "端末から削除"}</button>}</div>}</div>;
 
   return <div className="detail" role="dialog" aria-modal="true" aria-label={`${work.title}の詳細`}>
     <main className="detail-scroll">
@@ -152,6 +154,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
         <WorkWatchButton work={work} className="icon-button icon-button--large" readOnly={selected.offline} />
       </div>
     </footer>
+    {exporting && <EpubSheet target={{ kind: "work", targetId: work.id, title: work.title }} onClose={() => setExporting(false)} />}
     {viewingImages && <WorkImages work={work} offline={selected.offline} onClose={() => setViewingImages(false)} />}
     {collecting && <CollectSheet works={[work]} onClose={() => setCollecting(false)} />}
   </div>;

@@ -2,4 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- インストーラーへ渡す、取ってきた新しい版だけ。 -->
   <cache-path name="updates" path="updates/" />
+  <!-- 受け取った EPUB。押された一冊だけを、読む許可を付けて渡す。 -->
+  <files-path name="epub" path="epub/" />
 </paths>

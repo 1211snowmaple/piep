@@ -5,6 +5,8 @@ import { dayTime } from "@shared/dayTime";
 import type { MobileUpdateCheck } from "@shared/mobileApi";
 import type { SavesPageState } from "./appHistory";
 import { showNotice } from "./editNotice";
+import { useEpubs } from "./epubs";
+import { EpubRow } from "./EpubSheet";
 import { Icons } from "./icons";
 import { useSeenJobs } from "./JobsPage";
 import { defaultPcSearch, lookupPcWork, pcErrorMessage, searchPcWorks, type PcConnectionStatus, type PcWork } from "./pcApi";
@@ -20,6 +22,8 @@ import { WorkThumbnail } from "./WorkThumbnail";
 const count = (value: number) => value.toLocaleString("ja-JP");
 /** 失敗を続けて並べる数。それより多ければ処理状況で見る。 */
 const SHOWN_FAILURES = 2;
+/** 書き出した本を並べる数。それより多ければ処理状況で見る。 */
+const SHOWN_EPUBS = 3;
 const RECENT = 12;
 
 type SourceList = { source: BrowserSource; label: string; url: string };
@@ -89,6 +93,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
 
   const { shelf, list, data } = useSaveRequests();
   const { data: check } = useUpdateCheck();
+  const epubs = useEpubs();
   const groups = useJobGroups(data);
   const actions = useSaveActions(onOpenDetail);
   useSeenJobs(data);
@@ -129,13 +134,15 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
           {LISTS.map((item) => <button type="button" key={item.label} disabled={!canBrowse} onClick={() => openList(item)}><ProviderMark source={item.source} compact /><span>{item.label}</span></button>)}
           <button type="button" disabled={!canBrowse} onClick={() => setMore(true)}><Icons.more aria-hidden="true" /><span>ほかの一覧</span></button>
         </div>
-        {shelf && <ul className="job-list">
-          <li><button type="button" className="job-row job-row--link" onClick={onShowUpdates}>
+        {(shelf || epubs.length > 0) && <ul className="job-list">
+          {shelf && <li><button type="button" className="job-row job-row--link" onClick={onShowUpdates}>
             <span className="job-mark"><Icons.updates aria-hidden="true" /></span>
             <span className="job-text"><span className="job-title"><strong>自動保存</strong></span><span className="job-state"><b data-tone={summary?.tone}>{summary?.text ?? "読み込んでいます"}</b>{check?.last && !check.checking && summary?.tone !== "failed" && <span>{dayTime(new Date(check.last.startedAt))}</span>}</span></span>
             {check?.next && !check.checking && <span className="job-next">次回<br />{dayTime(new Date(check.next))}ごろ</span>}
             <Onward />
-          </button></li>
+          </button></li>}
+          {epubs.slice(0, SHOWN_EPUBS).map((item) => <EpubRow key={item.requestId} item={item} />)}
+          {epubs.length > SHOWN_EPUBS && <li><button type="button" className="job-more" onClick={onShowJobs}>ほか{epubs.length - SHOWN_EPUBS}冊のEPUBを見る</button></li>}
           {groups.unsent.length > 0 && <UnsentRow items={groups.unsent} actions={actions} />}
           {groups.busy.length > 0 && <BusyRow items={groups.busy} actions={actions} />}
           {groups.failed.slice(0, SHOWN_FAILURES).map((item) => <FailedRow key={item.requestId} item={item} actions={actions} onReconnect={setReconnect} onOpenPage={onOpenPage} />)}

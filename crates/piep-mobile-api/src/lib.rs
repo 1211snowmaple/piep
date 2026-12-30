@@ -505,6 +505,52 @@ pub struct MobileSaveWithdrawal {
     pub request_ids: Vec<String>,
 }
 
+/// EPUB の書き出しで選べるテンプレート。`auto` は取得元に合わせる。
+pub const EPUB_TEMPLATES: [&str; 4] = ["auto", "default", "pixiv", "fanbox"];
+
+/// EPUB の書き出しをサーバーに頼む。`request_id` は端末で作り、送り直しても同じ物を使う。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileEpubOrder {
+    pub request_id: String,
+    /// `work`（作品）・`collection`（コレクションを一冊に）。
+    pub kind: String,
+    pub target_id: String,
+    /// `EPUB_TEMPLATES` のどれか。
+    pub template: String,
+    /// `vertical`・`horizontal`。空はテンプレートに従う。
+    pub writing_mode: Option<String>,
+    pub shrink_images: bool,
+}
+
+/// サーバーに頼んだ EPUB。時刻は UNIX 時刻のミリ秒。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileEpub {
+    pub request_id: String,
+    pub kind: String,
+    pub target_id: String,
+    pub title: String,
+    pub template: String,
+    pub writing_mode: Option<String>,
+    pub shrink_images: bool,
+    /// `waiting`（待機中）・`building`（作成中）・`ready`（受け取れる）・`failed`（失敗）・`expired`（期限切れ）。
+    pub status: String,
+    /// 読み込んだ作品の数と、全部の数。
+    pub done: u32,
+    pub total: u32,
+    /// 本文が無く、入れられなかった作品の数。
+    pub missing: u32,
+    /// 入れられなかった画像の数。
+    pub skipped_images: u32,
+    /// 受け取るときの名前。
+    pub file_name: Option<String>,
+    pub size: i64,
+    pub created_at: i64,
+    /// 受け取れる期限。
+    pub ready_until: Option<i64>,
+}
+
 /// 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

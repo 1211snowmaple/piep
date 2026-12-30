@@ -1,6 +1,7 @@
 //! 携帯が棚を読む認証付きの API（`/api/identity`・`/api/libraries/...`）。
 mod auth;
 mod edits;
+mod epubs;
 mod favorite;
 mod groups;
 mod list;
@@ -69,6 +70,8 @@ pub struct Context {
     inbox: OnceLock<Arc<super::app_notices::NoticeInbox>>,
     /// 監視とコレクションの変更の控え。単独サーバーにだけある。
     edits: OnceLock<Arc<super::store::ServerStore>>,
+    /// EPUB の書き出しの窓口。単独サーバーにだけある。
+    epubs: OnceLock<Arc<super::epub_desk::EpubDesk>>,
 }
 
 /// 管理画面の「最近保存した作品」の一つ。
@@ -117,6 +120,7 @@ impl Context {
             saves: OnceLock::new(),
             inbox: OnceLock::new(),
             edits: OnceLock::new(),
+            epubs: OnceLock::new(),
         })
     }
 
@@ -151,6 +155,17 @@ impl Context {
     /// 携帯からの監視とコレクションの変更を受け付ける。
     pub(super) fn take_edits(&self, store: Arc<super::store::ServerStore>) {
         let _ = self.edits.set(store);
+    }
+
+    /// 携帯からの EPUB の書き出しを受け付ける。作った本は `root` に置く。
+    pub(super) fn take_epubs(
+        &self,
+        store: Arc<super::store::ServerStore>,
+        root: std::path::PathBuf,
+    ) -> Result<(), String> {
+        let desk = super::epub_desk::EpubDesk::open(store, Arc::clone(&self.library), root)?;
+        let _ = self.epubs.set(desk);
+        Ok(())
     }
 
     /// 管理画面に出す、最近保存した作品。新しい順。
@@ -483,6 +498,9 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/update-check",get(saves::update_check).post(saves::start_update_check).delete(saves::cancel_update_check))
         .route("/api/libraries/{library}/save-requests",get(saves::list).post(saves::post))
         .route("/api/libraries/{library}/save-requests/withdraw",post(saves::withdraw))
+        .route("/api/libraries/{library}/epubs",get(epubs::list).post(epubs::post))
+        .route("/api/libraries/{library}/epubs/{book}",axum::routing::delete(epubs::remove))
+        .route("/api/libraries/{library}/epubs/{book}/file",get(epubs::file))
         .route("/api/libraries/{library}/works/{work}/collections",get(groups::work_collections))
         .route("/api/libraries/{library}/works/{work}/neighbors",get(groups::work_neighbors))
         .route("/api/libraries/{library}/works/{work}/next-reads",get(groups::work_next_reads))

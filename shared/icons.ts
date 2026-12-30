@@ -104,6 +104,7 @@ import {
   ScanLine,
   Search,
   SearchCheck,
+  Share2,
   Settings,
   Settings2,
   ShieldCheck,
@@ -254,6 +255,8 @@ export const Icons = {
   externalLink: ExternalLink,
   link: Link2,
   openFolder: FolderOpen,
+  /** ほかのアプリへ渡す。 */
+  share: Share2,
 
   // 状態
   success: CheckCircle2,

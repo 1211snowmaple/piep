@@ -847,11 +847,9 @@ type CollectionParts = (CollectionBook, Vec<(bool, EpubWork, String)>, Vec<Strin
 
 /// 棚のコレクション。表紙は表紙に選んだ作品の表紙と同じ画像の回。
 fn collection_parts_on_shelf(
-    shelf: &crate::commands::shelf::Shelf,
-    id: &str,
+    library: &crate::library::Library,
+    target: crate::library::LibraryId,
 ) -> Result<CollectionParts, String> {
-    let library = shelf.library()?;
-    let target = crate::commands::shelf::collection_target(id)?;
     let detail = library
         .collection_detail(target)
         .map_err(|e| e.to_string())?;
@@ -902,7 +900,8 @@ pub async fn export_collection_epub(
     let collection_shelf = shelf_state.clone();
     // 本の情報と、収録する回（表紙に選ばれているか・作品・題）と、収録できない回の題。
     let (book, exportable, missing) = tokio::task::spawn_blocking(move || {
-        collection_parts_on_shelf(&collection_shelf, &collection_id)
+        let target = crate::commands::shelf::collection_target(&collection_id)?;
+        collection_parts_on_shelf(&*collection_shelf.library()?, target)
     })
     .await
     .map_err(|error| format!("コレクションの読み込みが途中で止まりました: {error}"))??;
@@ -1030,6 +1029,111 @@ pub async fn export_collection_epub(
         },
     );
     Ok(reported_destination.to_string_lossy().to_string())
+}
+
+// ============================================================
+// サーバーでの書き出し
+// ============================================================
+
+/// サーバーが一冊にする物。
+pub(crate) enum ShelfBook {
+    Work(crate::library::LibraryId),
+    Collection(crate::library::LibraryId),
+}
+
+pub(crate) struct BookOptions {
+    /// 組み込みのテンプレート。`auto` は取得元に合わせる。
+    pub template: String,
+    pub writing_mode: Option<String>,
+    /// 画像を縮小するときの長い辺。
+    pub longest_edge: Option<u32>,
+}
+
+#[derive(Debug)]
+pub(crate) struct BuiltBook {
+    pub title: String,
+    pub file_name: String,
+    /// 本文が無く、入れられなかった作品の数。
+    pub missing: u32,
+    pub skipped_images: u32,
+}
+
+/// 棚の作品かコレクションを、組み込みのテンプレートで一冊にして `destination` に置く。
+///
+/// 作品を読むたびに `progress` へ済んだ数と全部の数を渡す。`false` が返ったらやめて `None`。
+/// 使う側はサーバーなので、コレクションの本文が無い回は断らずに外し、その数を返す。
+pub(crate) fn build_shelf_book(
+    library: &crate::library::Library,
+    target: ShelfBook,
+    options: &BookOptions,
+    destination: &Path,
+    progress: &mut dyn FnMut(u32, u32) -> bool,
+) -> Result<Option<BuiltBook>, String> {
+    // 作品の画像は、本を組み終えるまで一時の置き場に置いておく。
+    let mut stagings = Vec::new();
+    let (manifest, source, title, file_name, missing) = match target {
+        ShelfBook::Work(work) => {
+            if !progress(0, 1) {
+                return Ok(None);
+            }
+            let (manifest, source, title, staging) = load_shelf_manifest(library, work)?;
+            stagings.push(staging);
+            let file_name = batch_output_filename(&title, &source, &manifest, work);
+            (manifest, source, title, file_name, 0)
+        }
+        ShelfBook::Collection(collection) => {
+            let (book, exportable, missing) = collection_parts_on_shelf(library, collection)?;
+            let total = exportable.len() as u32;
+            let mut manifests = Vec::with_capacity(exportable.len());
+            for (index, (chosen_cover, work, _)) in exportable.into_iter().enumerate() {
+                if !progress(index as u32, total) {
+                    return Ok(None);
+                }
+                let (manifest, _, _, staging) = load_shelf_manifest(library, work)?;
+                stagings.push(staging);
+                manifests.push((chosen_cover, manifest));
+            }
+            let manifest = merge_collection_manifests(&book, manifests)?;
+            let file_name = collection_output_filename(&book);
+            // 取得元固有の情報ページは混在本に合わないため、自動時は共通テンプレート。
+            (
+                manifest,
+                "default".to_string(),
+                book.name,
+                file_name,
+                missing.len() as u32,
+            )
+        }
+    };
+    let template = match options.template.as_str() {
+        "auto" if crate::epub::template::BUILTIN_TEMPLATES.contains(&source.as_str()) => &source,
+        "auto" => "default",
+        chosen => chosen,
+    };
+    let (contents, settings) = crate::epub::template::load_builtin_template(template)?;
+    let compress = ImageCompressOptions {
+        enabled: options.longest_edge.is_some(),
+        max_width: options.longest_edge,
+        max_height: options.longest_edge,
+        ..Default::default()
+    };
+    let builder = EpubBuilder::new(manifest, contents, settings, compress)
+        .with_writing_mode(options.writing_mode.as_deref());
+    let mut issues = Vec::new();
+    let valid = build_validate_and_publish(
+        destination,
+        |staged| builder.build(staged),
+        |staged| validate_and_collect(staged, destination, &mut issues),
+    )?;
+    if !valid {
+        return Err("生成後のEPUB検証を通過しませんでした".to_string());
+    }
+    Ok(Some(BuiltBook {
+        title,
+        file_name,
+        missing,
+        skipped_images: builder.skipped_images().len() as u32,
+    }))
 }
 
 // ============================================================
