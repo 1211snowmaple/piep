@@ -26,5 +26,5 @@ test("save notifications leave editor and reader actions accessible", async ({ p
   expect(readerNotification).not.toBeNull();
   expect(readerNotification!.y).toBeGreaterThanOrEqual(readerToolbar!.y + readerToolbar!.height);
   await page.getByRole("button", { name: "リーダーの表示設定" }).click();
-  await expect(page.getByRole("dialog", { name: "読書設定" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "表示設定" })).toBeVisible();
 });
