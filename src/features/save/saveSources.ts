@@ -36,8 +36,6 @@ interface SaveSourceProfile {
   supportedPages: string;
   /** 作者にあたる人の呼び方。 */
   person: string;
-  /** フォロー一覧を読むボタンの名前。 */
-  followingAction: string;
   /** URL から候補を取れるページの説明と取り方。 */
   targets: Partial<Record<DownloadTargetKind, { label: string; fetch: CandidateFetcher }>>;
 }
@@ -58,7 +56,6 @@ export const SAVE_SOURCES: Record<SaveSource, SaveSourceProfile> = {
     pageType: "pixiv_page",
     supportedPages: "小説、シリーズ、作者、一覧のページ",
     person: "作者",
-    followingAction: "フォローユーザーを読み取る",
     targets: {
       pixiv_single: {
         label: "小説を保存できます",
@@ -93,7 +90,6 @@ export const SAVE_SOURCES: Record<SaveSource, SaveSourceProfile> = {
     pageType: "fanbox_page",
     supportedPages: "投稿、クリエイター、一覧のページ",
     person: "クリエイター",
-    followingAction: "クリエイターを読み取る",
     targets: {
       fanbox_single: {
         label: "投稿を保存できます",
@@ -122,7 +118,7 @@ export const SAVE_SOURCE_ORDER: SaveSource[] = ["pixiv", "fanbox"];
 
 /** 開いているページについての一行の説明。 */
 export function targetLabel(source: SaveSource, kind: DownloadTargetKind): string {
-  return SAVE_SOURCES[source].targets[kind]?.label ?? "作品・シリーズ・作者・一覧のページを開いてください";
+  return SAVE_SOURCES[source].targets[kind]?.label ?? "作品・シリーズ・作者・一覧のページで使えます";
 }
 
 const historyPageLabels: Record<SidebarDownloadType, string> = {
@@ -136,7 +132,7 @@ const historyPageLabels: Record<SidebarDownloadType, string> = {
 };
 
 export function saveHistoryDetail(source: SaveSource, kind: SidebarDownloadType, id: string | null): string {
-  return [getProvider(source).label, [historyPageLabels[kind], id].filter(Boolean).join(" ")].join(" · ");
+  return [getProvider(source).label, [historyPageLabels[kind], id].filter(Boolean).join(" ")].join("・");
 }
 
 /**

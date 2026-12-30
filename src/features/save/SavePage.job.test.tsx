@@ -130,20 +130,20 @@ describe("SavePage の Rust 保存ジョブ", () => {
   it("選んだ作品を本文ではなく取得元IDで Rust へ一度だけ預ける", async () => {
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
 
     await waitFor(() => expect(jobs.start).toHaveBeenCalledTimes(1));
     expect(jobs.start).toHaveBeenCalledWith([
       { source: "pixiv", sourceId: "1", title: "第一話" },
       { source: "pixiv", sourceId: "2", title: "第二話" },
     ], expect.any(Boolean));
-    await waitFor(() => expect(screen.getByRole("button", { name: "選択したものは保存済みです" })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole("button", { name: "作品を保存" })).toBeDisabled());
   });
 
   it("保存元のクエリとフラグメントを処理状況に書かない", async () => {
     renderSavePage();
     await collectCandidates(`${SERIES}?tracking=example#private`);
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(jobs.start).toHaveBeenCalledOnce());
     const detail = getOperationJobs()[0].detail;
     expect(detail).toContain("シリーズ 1000");
@@ -162,9 +162,9 @@ describe("SavePage の Rust 保存ジョブ", () => {
       });
       renderSavePage();
       await collectCandidates();
-      expect(screen.getByRole("button", { name: "2件をライブラリに保存" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "2作品を保存" })).toBeEnabled();
       expect(show).toHaveBeenCalledWith(expect.objectContaining({
-        message: "件数の上限で候補の取得を打ち切りました。",
+        message: "作品が多いため、途中までを表示しています。",
       }));
     } finally {
       show.mockRestore();
@@ -208,8 +208,8 @@ describe("SavePage の Rust 保存ジョブ", () => {
     }));
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
-    fireEvent.click(await screen.findByRole("button", { name: "失敗した1件をやり直す" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
+    fireEvent.click(await screen.findByRole("button", { name: "失敗した1作品を再試行" }));
     await waitFor(() => expect(finish).toBeDefined());
     const running = readSaveDraft("pixiv").items[0];
     act(() => reportPreviousItem(failed));
@@ -230,7 +230,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     });
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(jobs.states).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(hasUnsavedWork("close")).toBe(false));
     expect(readSaveDraft("pixiv").items.map((item) => item.status)).toEqual(["pending", "pending"]);
@@ -247,11 +247,11 @@ describe("SavePage の Rust 保存ジョブ", () => {
     renderSavePage();
     await collectCandidates();
     show.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(hasUnsavedWork("close")).toBe(false));
     expect(show).toHaveBeenCalledWith(expect.objectContaining({
       title: savedCount ? "保存が一部失敗しました" : "保存できませんでした",
-      message: `保存 ${savedCount} · 保存済み 0 · 失敗 0 · 未処理 ${2 - savedCount}`,
+      message: `保存 ${savedCount}・保存済み 0・失敗 0・未処理 ${2 - savedCount}`,
     }));
     expect(getOperationJobs()[0].status).toBe("failed");
     show.mockRestore();
@@ -276,7 +276,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const first = renderSavePage();
     await collectCandidates();
     show.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(hasUnsavedWork("close")).toBe(false));
     expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "作品ごとの保存結果を確認できませんでした" }));
 
@@ -307,10 +307,10 @@ describe("SavePage の Rust 保存ジョブ", () => {
     jobs.states.mockResolvedValueOnce(queued).mockRejectedValueOnce(new Error("照会に失敗しました"));
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "前回の結果を確認して保存" }));
-    expect(await screen.findByRole("button", { name: "選択したものは保存済みです" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "作品を保存" })).toBeDisabled();
     expect(jobs.start).toHaveBeenCalledTimes(1);
   });
 
@@ -326,7 +326,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
     fireEvent.click(await screen.findByRole("button", { name: "候補を取得" }));
     expect(await screen.findByText("限定投稿")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "1件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "1作品を保存" }));
     await waitFor(() => expect(jobs.start).toHaveBeenCalledWith([
       { source: "fanbox", sourceId: "9", title: "限定投稿", fanboxAccess: { accountKey: "取得時", isRestricted: true, feeRequired: 500, creatorId: "creator" } },
     ], expect.any(Boolean)));
@@ -337,12 +337,12 @@ describe("SavePage の Rust 保存ジョブ", () => {
     jobs.wait.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
     const first = renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(jobs.start).toHaveBeenCalledTimes(1));
 
     first.unmount();
     renderSavePage();
-    const button = await screen.findByRole("button", { name: "保存・更新の処理中です" });
+    const button = await screen.findByRole("button", { name: "ほかの保存・確認が終わるまで待っています" });
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(jobs.start).toHaveBeenCalledTimes(1);
@@ -355,7 +355,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     jobs.summaries = [summary()];
     renderSavePage();
     await collectCandidates();
-    expect(screen.getByRole("button", { name: "保存・更新の処理中です" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "ほかの保存・確認が終わるまで待っています" })).toBeDisabled();
     expect(jobs.start).not.toHaveBeenCalled();
   });
 
@@ -365,7 +365,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.change(address, { target: { value: "https://evil.example/www.pixiv.net/novel/series/1000" } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
 
-    expect(await screen.findByText("作品・シリーズ・作者・一覧のページを開いてください")).toBeInTheDocument();
+    expect(await screen.findByText("作品・シリーズ・作者・一覧のページで使えます")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "候補を取得" })).toBeDisabled();
     expect(downloadApi.fetchPixivSeriesNovels).not.toHaveBeenCalled();
   });
@@ -385,14 +385,14 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.change(address, { target: { value: page } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "このページから読み取る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページの候補を取得" }));
 
     expect(await screen.findByText("第一話")).toBeInTheDocument();
     expect(browserApi.readBrowserPageWorkCandidates).toHaveBeenCalledWith("embedded", "pixiv");
     expect(downloadApi.fetchPixivSeriesNovels).not.toHaveBeenCalled();
     expect(screen.getByText("保存済み")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "1件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "1作品を保存" }));
 
     await waitFor(() => expect(jobs.start).toHaveBeenCalledTimes(1));
     expect(jobs.start).toHaveBeenCalledWith([{ source: "pixiv", sourceId: "1", title: "第一話" }], false);
@@ -408,16 +408,16 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const address = await screen.findByLabelText("ブラウザのアドレス");
     fireEvent.change(address, { target: { value: first } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    fireEvent.click(await screen.findByRole("button", { name: "このページから読み取る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページの候補を取得" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "第一話を保存対象にする" }));
 
     fireEvent.change(address, { target: { value: second } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    fireEvent.click(await screen.findByRole("button", { name: "このページから読み取る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページの候補を取得" }));
 
     expect(await screen.findByText("第二話")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "第一話を保存対象にする" })).not.toBeChecked();
-    expect(screen.getByText("1 / 2件を選択")).toBeInTheDocument();
+    expect(screen.getByText("1作品を選択中")).toBeInTheDocument();
     expect(browserApi.navigateEmbeddedBrowser).not.toHaveBeenCalledWith(`${first}?p=3`);
   });
 
@@ -434,14 +434,15 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const read = async (url: string) => {
       fireEvent.change(address, { target: { value: url } });
       fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-      await act(async () => fireEvent.click(screen.getByRole("button", { name: "このページから読み取る" })));
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "このページの候補を取得" })));
     };
 
     await read(first);
     await read(second);
     const checkboxes = () => screen.getAllByRole("checkbox", { name: /を保存対象にする$/ });
-    expect(checkboxes().map((box) => box.getAttribute("aria-label"))).toEqual(["作品1を保存対象にする", "作品2を保存対象にする", "作品5を保存対象にする", "作品3を保存対象にする", "作品4を保存対象にする"]);
-    expect(checkboxes()[0]).toBeDisabled();
+    expect(checkboxes().map((box) => box.getAttribute("aria-label"))).toEqual(["作品2を保存対象にする", "作品5を保存対象にする", "作品3を保存対象にする", "作品4を保存対象にする"]);
+    // 保存済みの作品は、選べない印に替えて同じ並びに残す。
+    expect([...document.querySelectorAll(".candidate-row")][0]).toHaveTextContent(/作品1.*保存済み/);
 
     await read(first);
     expect(screen.queryByText("作品5")).not.toBeInTheDocument();
@@ -459,7 +460,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const address = await screen.findByLabelText("ブラウザのアドレス");
     fireEvent.change(address, { target: { value: "https://www.pixiv.net/" } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    await screen.findByRole("button", { name: "このページから読み取る" });
+    await screen.findByRole("button", { name: "このページの候補を取得" });
     expect(screen.queryByRole("button", { name: "読み取りの設定" })).not.toBeInTheDocument();
 
     fireEvent.change(address, { target: { value: "https://www.pixiv.net/novel/bookmark_new.php" } });
@@ -467,8 +468,8 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.click(await screen.findByRole("button", { name: "読み取りの設定" }));
     fireEvent.change(await screen.findByLabelText("ページ数"), { target: { value: "5" } });
 
-    expect(await screen.findByRole("button", { name: "5ページ読み取る" })).toBeInTheDocument();
-    expect(screen.getByText(/5ページ · 5秒ごと/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "5ページの候補を取得" })).toBeInTheDocument();
+    expect(screen.getByText(/5ページ・5秒ごと/)).toBeInTheDocument();
     expect(screen.getByText(/その分の通信が増えます/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("ページ数"), { target: { value: "1" } });
   });
@@ -489,22 +490,22 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const address = await screen.findByLabelText("ブラウザのアドレス");
     fireEvent.change(address, { target: { value: page } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    fireEvent.click(await screen.findByRole("button", { name: "フォローユーザーを読み取る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページの作者を取得" }));
 
-    expect(await screen.findByRole("checkbox", { name: "作者二を監視に追加する" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("checkbox", { name: "作者三を監視に追加する" }));
-    fireEvent.click(screen.getByRole("button", { name: "1人を監視に追加" }));
+    expect(await screen.findByRole("checkbox", { name: "作者二を監視対象に追加する" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "作者三を監視対象に追加する" }));
+    fireEvent.click(screen.getByRole("button", { name: "1人を監視対象に追加" }));
 
     await waitFor(() => expect(upsertTarget).toHaveBeenCalledTimes(1));
     expect(upsertTarget).toHaveBeenCalledWith({ targetType: "author", source: "pixiv", sourceKey: "1", displayName: "作者一", enabled: true, metadataJson: null });
     expect(browserApi.readBrowserPageWorkCandidates).not.toHaveBeenCalled();
-    expect(await screen.findByRole("checkbox", { name: "作者一を監視に追加する" })).toBeDisabled();
+    expect(await screen.findByRole("checkbox", { name: "作者一を監視対象に追加する" })).toBeDisabled();
   });
 
   it("保存ジョブの集計は画面で使う項目を返す", () => {
     expect(summarizeSaveJob(summary("completed"))).toEqual({
       outcome: "completed",
-      tally: "保存 2 · 保存済み 0 · 失敗 0",
+      tally: "保存 2・保存済み 0・失敗 0",
       failed: 0,
       held: 0,
       partial: false,
@@ -525,11 +526,11 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const address = await screen.findByLabelText("ブラウザのアドレス");
     fireEvent.change(address, { target: { value: page } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    fireEvent.click(await screen.findByRole("button", { name: "クリエイターを読み取る" }));
-    fireEvent.click(await screen.findByRole("button", { name: "1人を監視に追加" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページのクリエイターを取得" }));
+    fireEvent.click(await screen.findByRole("button", { name: "1人を監視対象に追加" }));
 
     await waitFor(() => expect(upsertTarget).toHaveBeenCalledTimes(1));
-    expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: "件数の上限で打ち切ったページがあります。" }));
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ message: "作品が多いため、途中までを読み取ったページがあります。" }));
     show.mockRestore();
     expect(browserApi.readBrowserPageUserCandidates).toHaveBeenCalledWith("embedded", "fanbox");
     expect(upsertTarget).toHaveBeenCalledWith({ targetType: "author", source: "fanbox", sourceKey: "mizu-atelier", displayName: "mizu atelier", enabled: true, metadataJson: null });
@@ -541,7 +542,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.change(address, { target: { value: "https://www.fanbox.cc/@creator/posts/100" } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
 
-    expect(await screen.findByText("作品・シリーズ・作者・一覧のページを開いてください")).toBeInTheDocument();
+    expect(await screen.findByText("作品・シリーズ・作者・一覧のページで使えます")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "候補を取得" })).toBeDisabled();
   });
 
@@ -554,10 +555,10 @@ describe("SavePage の Rust 保存ジョブ", () => {
       const address = await screen.findByLabelText("ブラウザのアドレス");
       fireEvent.change(address, { target: { value: page } });
       fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-      fireEvent.click(await screen.findByRole("button", { name: "フォローユーザーを読み取る" }));
+      fireEvent.click(await screen.findByRole("button", { name: "このページの作者を取得" }));
       await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({
         color: "yellow",
-        message: "件数の上限で打ち切ったページがあります。",
+        message: "作品が多いため、途中までを読み取ったページがあります。",
       })));
     } finally {
       show.mockRestore();
@@ -574,14 +575,14 @@ describe("SavePage の Rust 保存ジョブ", () => {
     const address = await screen.findByLabelText("ブラウザのアドレス");
     fireEvent.change(address, { target: { value: page } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-    const read = await screen.findByRole("button", { name: "フォローユーザーを読み取る" });
+    const read = await screen.findByRole("button", { name: "このページの作者を取得" });
     fireEvent.click(read);
-    fireEvent.click(await screen.findByRole("checkbox", { name: "作者3を監視に追加する" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "作者3を監視対象に追加する" }));
     fireEvent.click(read);
-    await screen.findByRole("checkbox", { name: "作者4を監視に追加する" });
+    await screen.findByRole("checkbox", { name: "作者4を監視対象に追加する" });
 
-    const checkboxes = screen.getAllByRole("checkbox", { name: /を監視に追加する$/ });
-    expect(checkboxes.map((box) => box.getAttribute("aria-label"))).toEqual(["作者4を監視に追加する", "作者3を監視に追加する", "作者2を監視に追加する", "作者1を監視に追加する"]);
+    const checkboxes = screen.getAllByRole("checkbox", { name: /を監視対象に追加する$/ });
+    expect(checkboxes.map((box) => box.getAttribute("aria-label"))).toEqual(["作者4を監視対象に追加する", "作者3を監視対象に追加する", "作者2を監視対象に追加する", "作者1を監視対象に追加する"]);
     expect(checkboxes[1]).not.toBeChecked();
     expect(checkboxes[2]).toBeDisabled();
     expect(checkboxes[3]).toBeEnabled();
@@ -596,7 +597,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     fireEvent.change(address, { target: { value: page } });
     fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "このページから読み取る" }));
+    fireEvent.click(await screen.findByRole("button", { name: "このページの候補を取得" }));
 
     await waitFor(() => expect(browserApi.readBrowserPageWorkCandidates).toHaveBeenCalled());
     expect(screen.getByText("第一話")).toBeInTheDocument();
@@ -614,7 +615,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
       const address = await screen.findByLabelText("ブラウザのアドレス");
       fireEvent.change(address, { target: { value: url } });
       fireEvent.click(screen.getByRole("button", { name: "URLを開く" }));
-      fireEvent.click(await screen.findByRole("button", { name: "このページから読み取る" }));
+      fireEvent.click(await screen.findByRole("button", { name: "このページの候補を取得" }));
     };
     const oldUrl = "https://www.pixiv.net/novel/bookmark_new.php";
     await open(oldUrl);
@@ -627,7 +628,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     await act(async () => finishOld({ url: oldUrl, truncated: false, works: [{ sourceId: "old", title: "古い実行の作品", author: "", saved: false }] }));
     expect(readSaveDraft("pixiv").items).toEqual([]);
     expect(screen.queryByText("古い実行の作品")).toBeNull();
-    expect(screen.getByRole("button", { name: "このページから読み取る" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "このページの候補を取得" })).toBeDisabled();
     await act(async () => finishNew({ url: newUrl, truncated: false, works: [{ sourceId: "new", title: "新しい実行の作品", author: "", saved: false }] }));
     expect(await screen.findByText("新しい実行の作品")).toBeInTheDocument();
     expect(readSaveDraft("fanbox").items.map((item) => item.id)).toEqual(["new"]);
@@ -640,15 +641,14 @@ describe("SavePage の Rust 保存ジョブ", () => {
     ]);
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
 
     const held = await screen.findByRole("checkbox", { name: "第一話を保存対象にする" });
     await waitFor(() => expect(held).toBeDisabled());
     expect(held).not.toBeChecked();
-    expect(screen.getByText("1 / 2件を選択")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "すべて" }));
-    expect(held).not.toBeChecked();
-    expect(screen.getByText("1 / 2件を選択")).toBeInTheDocument();
+    expect(screen.getByText("保存済み 1作品")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "すべて選択" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "作品を保存" })).toBeDisabled();
   });
 
   it("実行中は終了を守り、中止を同じ Rust ジョブへ渡す", async () => {
@@ -656,7 +656,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     jobs.wait.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
 
     await waitFor(() => expect(jobs.start).toHaveBeenCalled());
     expect(hasUnsavedWork("close")).toBe(true);
@@ -673,7 +673,7 @@ describe("SavePage の Rust 保存ジョブ", () => {
     jobs.wait.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
     renderSavePage();
     await collectCandidates();
-    fireEvent.click(screen.getByRole("button", { name: "2件をライブラリに保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品を保存" }));
     await waitFor(() => expect(jobs.start).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole("button", { name: "保存候補をたたむ" }));

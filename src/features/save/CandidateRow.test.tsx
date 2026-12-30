@@ -12,11 +12,10 @@ function row(item: Partial<SidebarItem>) {
 }
 
 describe("保存候補の行の状態", () => {
-  it("状態が無いときも、状態の欄が同じ場所を取っている", () => {
+  it("状態が無いときも、札の入る行と左の印が同じ場所を取っている", () => {
     const { container } = row({});
-    const status = container.querySelector(".candidate-status");
-    expect(status).not.toBeNull();
-    expect(status).toBeEmptyDOMElement();
+    expect(container.querySelector(".candidate-row__facts")).toHaveTextContent(/^ID 101$/);
+    expect(container.querySelector(".candidate-row__mark")).not.toBeEmptyDOMElement();
   });
 
   it.each([
@@ -27,7 +26,7 @@ describe("保存候補の行の状態", () => {
     ["failed", "失敗"],
   ] as const)("%s は、文字で読める札を状態の欄に出す", (status, label) => {
     const { container } = row({ status });
-    expect(container.querySelector(".candidate-status")).toHaveTextContent(label);
+    expect(container.querySelector(".candidate-row__facts")).toHaveTextContent(label);
   });
 
   it("失敗の理由は行に出さず、札から開いて全文を読める", async () => {

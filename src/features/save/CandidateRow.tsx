@@ -1,8 +1,9 @@
 import { memo } from "react";
-import { Box, Card, Checkbox, Group, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Checkbox, Loader } from "@mantine/core";
 import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
 import { Icons, IconSize } from "@/lib/icons";
 import type { SidebarItem } from "@/features/browser/downloadCandidates";
+import { isSelectableItem } from "./saveJobRows";
 
 /**
  * 候補の一行。**メモ化しておく。**
@@ -25,42 +26,38 @@ export const CandidateRow = memo(function CandidateRow({
   onToggle: (id: string) => void;
 }) {
   const status = item.status;
+  const saved = status === "success" || status === "skipped";
   return (
-    <Card
-      p="sm"
+    <div
       className="candidate-row"
-      data-selected={(item.selected && status !== "held") || undefined}
+      data-selected={(item.selected && isSelectableItem(item)) || undefined}
+      data-saved={saved || undefined}
     >
-      <Group wrap="nowrap" align="flex-start">
-        <Checkbox
-          checked={item.selected && status !== "held"}
-          disabled={disabled || status === "success" || status === "skipped" || status === "held"}
-          onChange={() => onToggle(item.id)}
-          aria-label={`${item.title}を保存対象にする`}
-          mt={3}
-        />
-        <Stack gap={3} flex={1} miw={0}>
-          <Text size="sm" fw={650} className="line-clamp-2">
-            {item.title}
-          </Text>
-          {item.subtitle && (
-            <Text size="xs" c="dimmed" className="line-clamp-1">
-              {item.subtitle}
-            </Text>
-          )}
-          <Text size="10px" c="dimmed">
-            ID {item.id}
-          </Text>
-        </Stack>
-        {/* 状態の欄は、何も出ていないときも同じ幅を取る。状態が変わるたびに題名の幅が変わらないように。
-            理由は行に出さず札から開く。失敗したとたんに行が伸びて下の行が動くのを避けるため。 */}
-        <Box className="candidate-status">
+      {/* 左の印はどの状態でも同じ幅。保存が進んでも題名の位置が変わらない。 */}
+      <span className="candidate-row__mark">
+        {saved ? <Icons.confirm size={IconSize.action} aria-hidden />
+          : status === "downloading" ? <Loader size={16} aria-hidden />
+            : (
+              <Checkbox
+                checked={item.selected && status !== "held"}
+                disabled={disabled || status === "held"}
+                onChange={() => onToggle(item.id)}
+                aria-label={`${item.title}を保存対象にする`}
+              />
+            )}
+      </span>
+      <div className="candidate-row__copy">
+        <p className="candidate-row__title line-clamp-2" title={item.title}>{item.title}</p>
+        {/* 状態の札は二行目の右に置く。札が付いても行の高さと題名の折り返しは変わらない。
+            理由は行に出さず、札から開く。 */}
+        <div className="candidate-row__facts">
+          <span className="line-clamp-1">{[item.subtitle, `ID ${item.id}`].filter(Boolean).join("・")}</span>
           {status && STATUS[status] && (
             <DetailedStatusBadge title={item.title} {...STATUS[status]} detail={item.error} />
           )}
-        </Box>
-      </Group>
-    </Card>
+        </div>
+      </div>
+    </div>
   );
 });
 
@@ -72,19 +69,3 @@ const STATUS: Partial<Record<NonNullable<SidebarItem["status"]>, { label: string
   skipped: { label: "保存済み", color: "gray" },
   failed: { label: "失敗", color: "red" },
 };
-
-export function EmptyCandidates({ supportedPages }: { supportedPages: string }) {
-  return (
-    <Stack align="center" ta="center" py={48} px="md">
-      <ThemeIcon size={48} radius="xl" variant="light" color="gray">
-        <Icons.link size={IconSize.feature} />
-      </ThemeIcon>
-      <Text size="sm" fw={700}>
-        ページを開いて候補を取得
-      </Text>
-      <Text size="xs" c="dimmed">
-        {supportedPages}に対応しています。
-      </Text>
-    </Stack>
-  );
-}

@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Group, Stack, Text } from "@mantine/core";
+import { Badge, Checkbox } from "@mantine/core";
 import { mergePageRows, type PageRows } from "@/features/browser/downloadCandidates";
 
 /** フォロー一覧から読み取った作者（クリエイター）の行。`watched` は監視に登録済みかどうか。 */
@@ -20,38 +20,28 @@ export function mergeFollowedUsers(
   ));
 }
 
-export function FollowedUsersList({ rows, adding, person, onToggle, onAdd }: {
+export function FollowedUsersList({ rows, disabled, onToggle }: {
   rows: FollowedUserRow[];
-  adding: boolean;
-  /** 作者にあたる人の呼び方（pixiv は作者、FANBOX はクリエイター）。 */
-  person: string;
+  disabled: boolean;
   onToggle: (userId: string, selected: boolean) => void;
-  onAdd: () => void;
 }) {
-  const count = rows.filter((row) => row.selected && !row.watched).length;
-  return (
-    <Stack gap="xs" pb="md">
-      <Button size="xs" loading={adding} disabled={!count} onClick={onAdd}>
-        {count ? `${count}人を監視に追加` : `監視に追加する${person}を選択`}
-      </Button>
-      {rows.map((row) => (
-        <Group key={row.userId} gap="xs" wrap="nowrap" justify="space-between">
-          <Checkbox
-            size="xs"
-            label={row.name}
-            aria-label={`${row.name}を監視に追加する`}
-            disabled={row.watched || adding}
-            checked={row.selected && !row.watched}
-            onChange={(event) => onToggle(row.userId, event.currentTarget.checked)}
-            styles={{ label: { overflowWrap: "anywhere" } }}
-          />
-          {row.watched && (
-            <Badge size="xs" variant="light" color="gray" tt="none" style={{ flexShrink: 0 }}>
-              <Text span size="xs" inherit>監視に登録済み</Text>
-            </Badge>
-          )}
-        </Group>
-      ))}
-    </Stack>
-  );
+  return rows.map((row) => (
+    <div key={row.userId} className="candidate-row" data-selected={(row.selected && !row.watched) || undefined} data-saved={row.watched || undefined}>
+      <span className="candidate-row__mark">
+        <Checkbox
+          aria-label={`${row.name}を監視対象に追加する`}
+          disabled={row.watched || disabled}
+          checked={row.selected && !row.watched}
+          onChange={(event) => onToggle(row.userId, event.currentTarget.checked)}
+        />
+      </span>
+      <div className="candidate-row__copy">
+        <p className="candidate-row__title">{row.name}</p>
+        <div className="candidate-row__facts">
+          <span className="line-clamp-1">ID {row.userId}</span>
+          {row.watched && <Badge size="sm" variant="light" color="gray" tt="none">監視中</Badge>}
+        </div>
+      </div>
+    </div>
+  ));
 }

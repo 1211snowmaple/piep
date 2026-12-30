@@ -95,7 +95,7 @@ describe("SavePage handover to the large window", () => {
     await waitFor(() => expect(browserApi.destroyEmbeddedBrowser).toHaveBeenCalled());
     expect(await screen.findByText("大きいウィンドウで表示中")).toBeInTheDocument();
     // 候補のサイドバーは引き渡しの目的そのものなので、残る。
-    expect(screen.getByRole("button", { name: "このページから読み取る" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "このページの候補を取得" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "大きいウィンドウで開く" })).toBeNull();
   });
 

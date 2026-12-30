@@ -4,7 +4,7 @@ export const MAX_LIST_PAGES = 100;
 export const MIN_LIST_INTERVAL_SECONDS = 3;
 export const MAX_LIST_INTERVAL_SECONDS = 60;
 
-interface ListReadOptions {
+export interface ListReadOptions {
   /** 表示中のページを含めて読むページ数。1 なら次のページを開かない。 */
   pages: number;
   /** 次のページを開くまでに待つ秒数。 */

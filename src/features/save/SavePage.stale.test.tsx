@@ -113,15 +113,15 @@ describe("SavePage stale candidates", () => {
     await goTo(SERIES);
     fireEvent.click(await screen.findByRole("button", { name: "候補を取得" }));
     expect(await screen.findByText("第一話")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2件をライブラリに保存" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "2作品を保存" })).toBeEnabled();
     expect(document.querySelector(".candidate-list[data-stale]")).toBeNull();
 
     await goTo(OTHER);
 
     // 取り直す先は取得ボタンなので、そこが言う。
-    expect(await screen.findByRole("button", { name: "候補を再取得" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "このページの候補を取得" })).toBeEnabled();
     // 古いのは一覧なので、一覧の見出しに印が付き、中身は退がる。
-    expect(screen.getByText("古い")).toBeInTheDocument();
+    expect(screen.getByText("前のページの候補")).toBeInTheDocument();
     expect(document.querySelector(".candidate-list[data-stale]")).not.toBeNull();
     // 選んだものは消さない。取り直せば戻ってくる話ではないので。
     expect(screen.getByText("第一話")).toBeInTheDocument();
@@ -142,8 +142,8 @@ describe("SavePage stale candidates", () => {
 
     await goTo(OTHER);
 
-    expect(await screen.findByText("古い")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "2件をライブラリに保存" })).toBeEnabled();
+    expect(await screen.findByText("前のページの候補")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2作品を保存" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "取り直すと保存できます" })).toBeNull();
   });
 
@@ -160,9 +160,9 @@ describe("SavePage stale candidates", () => {
     await goTo(SAME_SERIES_DRIFT);
 
     expect(await screen.findByRole("button", { name: "候補を取得" })).toBeEnabled();
-    expect(screen.queryByText("古い")).toBeNull();
+    expect(screen.queryByText("前のページの候補")).toBeNull();
     expect(document.querySelector(".candidate-list[data-stale]")).toBeNull();
-    expect(screen.getByRole("button", { name: "2件をライブラリに保存" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "2作品を保存" })).toBeEnabled();
   });
 
   it("画面を離れて戻っても候補、選択、取得元を復元する", async () => {
@@ -180,7 +180,7 @@ describe("SavePage stale candidates", () => {
 
     expect(await screen.findByRole("checkbox", { name: "第一話を保存対象にする" })).not.toBeChecked();
     expect(screen.getByRole("checkbox", { name: "第二話を保存対象にする" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "1件をライブラリに保存" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "1作品を保存" })).toBeEnabled();
     await waitFor(() => expect(screen.getByLabelText("ブラウザのアドレス")).toHaveValue(SERIES));
     expect(pixivApi.fetchPixivSeriesNovels).toHaveBeenCalledTimes(1);
   });
@@ -195,7 +195,7 @@ describe("SavePage stale candidates", () => {
     fireEvent.click(screen.getByRole("button", { name: "候補を取得" }));
     await waitFor(() => expect(pixivApi.fetchPixivSeriesNovels).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("checkbox", { name: "第一話を保存対象にする" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "2件をライブラリに保存" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "2作品を保存" })).toBeEnabled();
   });
 
   it("Pixiv と FANBOX の候補を混ぜない", async () => {

@@ -1,30 +1,16 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import {
-  ActionIcon,
-  Badge,
-  Box,
   Button,
-  Divider,
   Group,
-  Loader,
-  Menu,
-  NumberInput,
-  Progress,
-  ScrollArea,
-  SegmentedControl,
   Stack,
-  Switch,
   Text,
-  TextInput,
   ThemeIcon,
   Title,
-  Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useLocalStorage } from "@mantine/hooks";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icons, IconSize } from "@/lib/icons";
-import { DangerButton } from "@/components/DangerButton";
 import {
   useAppNavigate,
   useAppSearchParams,
@@ -42,14 +28,16 @@ import {
   type PageRows,
   type SidebarItem,
 } from "@/features/browser/downloadCandidates";
-import { CandidateRow, EmptyCandidates } from "./CandidateRow";
-import { SAVE_SOURCE_ORDER, SAVE_SOURCES, saveHistoryDetail, saveJobWork, targetLabel } from "./saveSources";
-import { applyJobItemState, isPendingSave, jobItemStatesById, summarizeSaveJob } from "./saveJobRows";
-import { FollowedUsersList, mergeFollowedUsers, type FollowedUserRow } from "./FollowedUsersList";
-import { DEFAULT_LIST_READ_OPTIONS, MAX_LIST_INTERVAL_SECONDS, MAX_LIST_PAGES, MIN_LIST_INTERVAL_SECONDS, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
+import { CandidatePane, type CandidateNotice, type SaveNote } from "./CandidatePane";
+import { CandidateRail } from "./CandidateRail";
+import { SaveToolbar } from "./SaveToolbar";
+import { SAVE_SOURCES, saveHistoryDetail, saveJobWork, targetLabel } from "./saveSources";
+import { applyJobItemState, isPendingSave, isSelectableItem, jobItemStatesById, summarizeSaveJob } from "./saveJobRows";
+import { mergeFollowedUsers, type FollowedUserRow } from "./FollowedUsersList";
+import { DEFAULT_LIST_READ_OPTIONS, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
 import { beginSaveDraftAnalysis, consumeListRead, isLatestSaveDraftAnalysis, readSaveDraft, subscribeSaveDraft, updateSaveDraft, type SaveJobRun, type SaveSource } from "./saveDraft";
-import { errorMessage } from "@/lib/format";
-import { getProvider, ProviderMark } from "@/lib/providers";
+import { errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { getProvider } from "@/lib/providers";
 import { registerUnsavedGuard } from "@/lib/unsavedGuard";
 import { useEmbeddedBrowserOverlay } from "@/features/browser/useEmbeddedBrowserOverlay";
 import {
@@ -82,6 +70,7 @@ import {
   startOperation,
   useOperationJobs,
   type OperationController,
+  type OperationJob,
 } from "@/features/jobs/operationJobs";
 import { isUpdateJobActive, useUpdateJobSummaries, waitForUpdateJob } from "@/features/updates/updateJobs";
 import {
@@ -95,12 +84,30 @@ import {
 
 /** `person` は作者を読んだときの呼び方。作品を読んだときは null。 */
 function listReadStopMessage(stop: ListReadStop, pages: number, truncated: boolean, person: string | null): string {
-  if (truncated) return "件数の上限で打ち切ったページがあります。";
-  if (stop === "saved") return `${person ? "登録済み" : "保存済み"}だけのページに着いたので止めました。`;
+  if (truncated) return "作品が多いため、途中までを読み取ったページがあります。";
+  if (stop === "saved") return `${person ? "監視中" : "保存済み"}だけのページに着いたので止めました。`;
   if (stop === "end") return `新しい${person ?? "作品"}が無くなったので止めました。`;
   if (stop === "moved") return "別のページへ移ったので止めました。";
   if (stop === "cancelled") return "途中で止めました。";
   return pages > 1 ? "指定のページ数を読みました。" : "表示されている分だけです。";
+}
+
+/** 保存ボタンの上の一行。いま進んでいる処理か、前の保存がどうなったかを言う。 */
+function saveNote(jobs: OperationJob[], busy: boolean, open: { library: () => void; operations: () => void }): SaveNote {
+  const operations = { label: "処理状況", onClick: open.operations };
+  const saves = jobs.filter((job) => job.kind === "save");
+  const active = saves.find((job) => ["queued", "running", "canceling"].includes(job.status));
+  if (active) return { tone: "quiet", text: `保存しています ${formatNumber(active.current)} / ${formatNumber(active.total ?? 0)}`, link: operations };
+  if (busy) return { tone: "quiet", text: "新作・改稿の処理が進んでいます", link: operations };
+  const library = { label: "ライブラリ", onClick: open.library };
+  const last = saves[0];
+  if (!last) return { tone: "quiet", text: "保存した作品はライブラリに入ります", link: library };
+  const at = formatDate(last.finishedAt ?? last.updatedAt, true);
+  const what = last.total === null ? "保存" : `${formatNumber(last.total)}作品の保存`;
+  if (last.status === "completed") return { tone: "ok", text: `${at}に${what}が終わりました`, link: library };
+  if (last.status === "canceled") return { tone: "quiet", text: `${at}に${what}を中止しました`, link: operations };
+  if (last.status === "failed") return { tone: "bad", text: `${at}の${what}で、保存できない作品がありました`, link: operations };
+  return { tone: "warn", text: `${at}の${what}が途中で止まりました`, link: operations };
 }
 
 const SAVE_RESULT_UNCONFIRMED = "作品ごとの保存結果を確認できませんでした";
@@ -184,6 +191,7 @@ export default function SavePage() {
   // 同じ取得元の窓が二つあるとログインの状態が競合し、
   // 埋め込み WebView もアプリの画面に重なり続ける。
   const [detached, setDetached] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const browserViewportRef = useRef<HTMLDivElement>(null);
   const layoutRef = useRef<HTMLDivElement>(null);
@@ -213,6 +221,7 @@ export default function SavePage() {
   }, [source]);
   useEffect(() => {
     setAnalyzing(false);
+    setAnalysisError(null);
     setListProgress(null);
   }, [source]);
   const executeRef = useRef<() => void>(() => undefined);
@@ -534,7 +543,6 @@ export default function SavePage() {
     [],
   );
 
-  const selectedCount = items.filter((item) => item.selected && item.status !== "held").length;
   // 保存ボタンが名乗る件数は、実際に取りに行く件数と同じでなければならない。
   // 済んだものは対象から外れるので、失敗が混じったあとは選択数と食い違う。
   const pendingCount = items.filter(isPendingSave).length;
@@ -543,21 +551,16 @@ export default function SavePage() {
   ).length;
   const saveActionDisabled = !nativeBrowser || (!pendingCount && !unconfirmedJob) || activeJob || analyzing || checkingSaveResult;
   const saveActionLabel = activeJob && !saving
-    ? "保存・更新の処理中です"
+    ? "ほかの保存・確認が終わるまで待っています"
     : checkingSaveResult
     ? "前回の結果を確認しています"
     : unconfirmedJob
     ? pendingCount ? "前回の結果を確認して保存" : "前回の保存結果を確認"
     : !pendingCount
-    ? selectedCount
-      ? "選択したものは保存済みです"
-      : items.some((item) => item.status === "held") &&
-          items.every((item) => ["held", "success", "skipped"].includes(item.status ?? ""))
-        ? "保留は「新作・改稿」の画面で確かめ直せます"
-        : "保存する項目を選択"
+    ? "作品を保存"
     : retryCount === pendingCount
-      ? `失敗した${pendingCount}件をやり直す`
-      : `${pendingCount}件をライブラリに保存`;
+      ? `失敗した${formatNumber(pendingCount)}作品を再試行`
+      : `${formatNumber(pendingCount)}作品を保存`;
   // 取得元の外の作品のページは、この取得元では扱わない。pixiv の画面で FANBOX の
   // 投稿を開いても、FANBOX の候補を pixiv の下書きへ入れない。
   const describedKind = describeDownloadTarget(currentUrl).kind;
@@ -570,7 +573,7 @@ export default function SavePage() {
   const followedRows = readsFollowing && followedUsers.key === downloadTargetKey(currentUrl) ? followedUsers.items : [];
   const listRead = normalizeListReadOptions(listReadSettings);
   // 古いのは一覧のほう。一覧が無いうちは、古くなりようがない。
-  const analyzeLabel = readsFollowing ? (canReadNextPages && listRead.pages > 1 ? `${listRead.pages}ページの${profile.followingAction}` : profile.followingAction) : canReadNextPages && listRead.pages > 1 ? `${listRead.pages}ページ読み取る` : canReadPage ? "このページから読み取る" : lastAnalysisKey && lastAnalysisKey !== downloadTargetKey(currentUrl) ? "候補を再取得" : "候補を取得";
+  const analyzeLabel = `${canReadNextPages && listRead.pages > 1 ? `${listRead.pages}ページの` : canReadPage || (lastAnalysisKey && lastAnalysisKey !== downloadTargetKey(currentUrl)) ? "このページの" : ""}${readsFollowing ? profile.person : "候補"}を取得`;
   const analysisStale =
     items.length > 0 &&
     Boolean(lastAnalysisKey) &&
@@ -607,7 +610,7 @@ export default function SavePage() {
         await upsertUpdateTarget({ targetType: "author", source, sourceKey: row.userId, displayName: row.name, enabled: true, metadataJson: null });
         added.add(row.userId);
       }
-      notifications.show({ color: "green", title: `${added.size}人を監視に追加しました`, message: "「新作・改稿」の確認に入ります" });
+      notifications.show({ color: "green", title: `${added.size}人を監視対象に追加しました`, message: "「新作・改稿」で確認できます" });
     } catch (error) {
       notifications.show({ color: "red", title: `${added.size} / ${rows.length}人まで追加しました`, message: errorMessage(error) });
     } finally {
@@ -641,7 +644,7 @@ export default function SavePage() {
           ? "大きいウィンドウへ切り替えました"
           : "大きいウィンドウで開きました",
         message:
-          "右の保存候補はそのまま使えます。ウィンドウを閉じるとアプリ内に戻ります。",
+          "候補の取得と保存は、この画面で続けられます。ウィンドウを閉じるとアプリ内に戻ります。",
       });
     } catch (error) {
       notifications.show({
@@ -755,7 +758,7 @@ export default function SavePage() {
       return notifications.show({
         color: "yellow",
         title: `${getProvider(source).label}に接続してください`,
-        message: "設定画面からログインすると候補を取得できます",
+        message: "設定で取得用の接続をすると、候補を取得できます",
       });
     if (target === "unsupported" && !readsPage)
       return notifications.show({
@@ -771,6 +774,7 @@ export default function SavePage() {
     const isCurrent = () => !run.cancelled && analysisRunRef.current === run && isLatestSaveDraftAnalysis(source, analysisRevision);
     analyzingRef.current = true;
     setAnalyzing(true);
+    setAnalysisError(null);
     setProgress(null);
     try {
       if (readsPage) {
@@ -831,11 +835,11 @@ export default function SavePage() {
           });
           return;
         }
-        const unit = readsUsers ? "人" : "件";
+        const unit = readsUsers ? "人" : "作品";
         notifications.show({
           color: "green",
           title: `${result.pagesRead > 1 ? `${result.pagesRead}ページ` : "このページ"}から${result.total}${unit}を読み取りました`,
-          message: `${result.saved ? `${result.saved}${unit}は${readsUsers ? "監視に登録済み" : "保存済み"}です。` : ""}${listReadStopMessage(result.stop, options.pages, result.truncated, readsUsers ? person : null)}`,
+          message: `${result.saved ? `${result.saved}${unit}は${readsUsers ? "監視中" : "保存済み"}です。` : ""}${listReadStopMessage(result.stop, options.pages, result.truncated, readsUsers ? person : null)}`,
         });
         return;
       }
@@ -852,13 +856,17 @@ export default function SavePage() {
       }));
       notifications.show({
         color: truncated ? "yellow" : "green",
-        title: `${next.length}件の候補を取得しました`,
-        message: truncated ? "件数の上限で候補の取得を打ち切りました。" : "保存する項目を確認してください",
+        title: `${formatNumber(next.length)}作品の候補を取得しました`,
+        message: truncated ? "作品が多いため、途中までを表示しています。" : "保存する作品を選んでください",
       });
     } catch (error) {
-      if (isCurrent()) notifications.show({
+      if (!isCurrent()) return;
+      // 候補が無ければ列の中に理由を残す。すぐ消える知らせだけだと、
+      // 空の列を見ても、取得できなかったのか、まだ取得していないのか分からない。
+      setAnalysisError(errorMessage(error));
+      if (candidateCollapsed || readSaveDraft(source).items.length > 0) notifications.show({
         color: "red",
-        title: "候補を取得できません",
+        title: "候補を取得できませんでした",
         message: errorMessage(error),
       });
     } finally {
@@ -930,12 +938,12 @@ export default function SavePage() {
       setProgress({
         current: done,
         total,
-        text: snapshot.activeLabel || `${done}/${total} 件を処理しました`,
+        text: snapshot.activeLabel || `${done} / ${total}作品を処理しました`,
       });
       operation.progress(
         done,
         total,
-        snapshot.activeLabel || `${done}/${total} 件を処理しました`,
+        snapshot.activeLabel || `${done} / ${total}作品を処理しました`,
       );
       // ジョブのログはそのまま作業の記録へ流す。同じ行を二度出さないよう、
       // どこまで送ったかを覚えておく。
@@ -976,7 +984,7 @@ export default function SavePage() {
       return notifications.show({
         color: "yellow",
         title: `${getProvider(source).label}に接続してください`,
-        message: "保存には、設定の「サービス接続」で取得用の接続が必要です",
+        message: "保存には取得用の接続が必要です。設定から接続できます",
       });
     // 下書きは取得元ごとに分かれているので、候補の取得元はこの画面の取得元である。
     const itemSource = source;
@@ -1000,7 +1008,7 @@ export default function SavePage() {
     if (!current.downloadType || !selected.length || analyzingRef.current) return;
     const operation = startOperation({
       kind: "save",
-      label: `${selected.length}件をライブラリに保存`,
+      label: `${formatNumber(selected.length)}作品の保存`,
       // 一覧の出どころは、いま開いているページではなく取ってきたページ。
       detail: saveHistoryDetail(itemSource, current.downloadType, current.analysisTargetId),
       total: selected.length,
@@ -1091,7 +1099,7 @@ export default function SavePage() {
         );
         color = "yellow";
         title = "保存を中断しました";
-        message = `${tally} · 新作・改稿の画面から再開できます`;
+        message = `${tally}。「新作・改稿」から再開できます`;
       } else if (outcome === "failed") {
         color = partial ? "yellow" : "red";
         title = partial ? "保存が一部失敗しました" : "保存できませんでした";
@@ -1133,202 +1141,59 @@ export default function SavePage() {
   // 最新の execute を再試行へ届けるための一段。render ごとに差し替わる。
   executeRef.current = execute;
 
+  const saveProgress = saving ? {
+    text: progress?.text ?? "保存の準備をしています",
+    current: progress?.current ?? 0,
+    total: progress?.total ?? pendingCount,
+    canceling,
+    onCancel: () => { if (saveOperationRef.current) void requestOperationCancel(saveOperationRef.current.id); },
+  } : null;
+  const save = { label: saveActionLabel, disabled: saveActionDisabled, onStart: execute };
+  const analysis = {
+    label: analyzeLabel,
+    running: analyzing,
+    disabled: saving || !canAnalyze,
+    onStart: () => { void analyze(); },
+    pages: listProgress && { ...listProgress, unit: readsFollowing ? "人" : "作品" },
+    onStop: () => { if (analysisRunRef.current) analysisRunRef.current.cancelled = true; },
+  };
+  const known = readsFollowing ? "監視中" : "保存済み";
+  const notice: CandidateNotice = analysisError
+    ? { icon: Icons.failure, tone: "bad", title: "候補を取得できませんでした", description: analysisError, action: canAnalyze ? { label: "再試行", onClick: analysis.onStart } : undefined }
+    : authConnected === false && !canReadPage
+      ? { icon: Icons.credentials, title: `${getProvider(source).label}に接続していません`, description: "候補の取得と保存には、取得用の接続が必要です。開いているページでのログインとは別のものです。", action: { label: "接続する", onClick: () => navigate("/settings") } }
+      : { icon: Icons.collect, title: "候補はまだありません", description: `${profile.supportedPages}を開いて、候補を取得してください。` };
+
   return (
     <div className="save-page">
-      <div className="save-page__header">
-        <Group justify="space-between" h="100%" px="md" wrap="nowrap">
-          <Group gap="md" wrap="nowrap">
-            <Title order={1} fz="h2">
-              Webから保存
-            </Title>
-            <SegmentedControl
-              aria-label="保存元サービス"
-              value={source}
-              onChange={switchSource}
-              data={SAVE_SOURCE_ORDER.map((value) => ({
-                value,
-                label: (
-                  <Group gap={6} wrap="nowrap">
-                    <ProviderMark provider={value} compact />
-                    <Text size="xs" fw={700}>
-                      {getProvider(value).label}
-                    </Text>
-                  </Group>
-                ),
-              }))}
-            />
-          </Group>
-          <Group gap="xs">
-            <Badge
-              color={authConnected ? "green" : "gray"}
-              variant="light"
-              leftSection={<span className="status-dot" />}
-            >
-              {authConnected ? "取得用接続済み" : "取得用未接続"}
-            </Badge>
-            <Button
-              variant="subtle"
-              size="xs"
-              onClick={() => navigate("/settings")}
-            >
-              接続設定
-            </Button>
-          </Group>
-        </Group>
-      </div>
+      <h1 className="visually-hidden">{getProvider(source).label}から保存</h1>
+      <SaveToolbar
+        source={source}
+        onSource={switchSource}
+        pageControls={nativeBrowser && !detached}
+        onBack={() => goBackEmbeddedBrowser()}
+        onForward={() => goForwardEmbeddedBrowser()}
+        onReload={() => reloadEmbeddedBrowser()}
+        onHome={() => navigateBrowser(getProvider(source).homeUrl!)}
+        history={history}
+        onVisit={navigateBrowser}
+        address={address}
+        onAddress={setAddress}
+        onAddressFocus={(focused) => { addressFocusedRef.current = focused; }}
+        onPaste={pasteUrl}
+        detached={detached}
+        onDetach={openSourceInWindow}
+        onReturn={returnToApp}
+        connected={authConnected}
+        onConnection={() => navigate("/settings")}
+      />
       <div
         ref={layoutRef}
         className="save-layout"
         data-candidate-collapsed={candidateCollapsed || undefined}
-        style={
-          {
-            "--piep-candidate-width": `${candidateWidth}px`,
-          } as React.CSSProperties
-        }
+        style={{ "--piep-candidate-width": `${candidateWidth}px` } as React.CSSProperties}
       >
         <section className="browser-pane">
-          <div className="browser-toolbar">
-            <Group gap={4} wrap="nowrap">
-              <Tooltip label="戻る">
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="ブラウザで戻る"
-                  disabled={!nativeBrowser || detached}
-                  onClick={() => goBackEmbeddedBrowser()}
-                >
-                  <Icons.back size={IconSize.action} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="進む">
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="ブラウザで進む"
-                  disabled={!nativeBrowser || detached}
-                  onClick={() => goForwardEmbeddedBrowser()}
-                >
-                  <Icons.forward size={IconSize.action} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="再読み込み">
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="ページを再読み込み"
-                  disabled={!nativeBrowser || detached}
-                  onClick={() => reloadEmbeddedBrowser()}
-                >
-                  <Icons.retry size={IconSize.action} />
-                </ActionIcon>
-              </Tooltip>
-              <Tooltip label="ホーム">
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="サービスのホームを開く"
-                  onClick={() => navigateBrowser(getProvider(source).homeUrl!)}
-                >
-                  <Icons.home size={IconSize.action} />
-                </ActionIcon>
-              </Tooltip>
-              {history.length > 1 && (
-                <Menu position="bottom-start" width={420} withinPortal>
-                  <Menu.Target>
-                    <Tooltip label="今回開いたページ">
-                      <ActionIcon
-                        variant="subtle"
-                        color="gray"
-                        aria-label="今回開いたページ"
-                      >
-                        <Icons.versionHistory size={IconSize.action} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Label>今回開いたページ</Menu.Label>
-                    {history.map((url) => (
-                      <Menu.Item key={url} onClick={() => navigateBrowser(url)}>
-                        <Text size="xs" className="line-clamp-1">
-                          {url}
-                        </Text>
-                      </Menu.Item>
-                    ))}
-                  </Menu.Dropdown>
-                </Menu>
-              )}
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  navigateBrowser(address);
-                }}
-                style={{ flex: 1 }}
-              >
-                <TextInput
-                  value={address}
-                  onChange={(event) => setAddress(event.currentTarget.value)}
-                  onFocus={() => {
-                    addressFocusedRef.current = true;
-                  }}
-                  onBlur={() => {
-                    addressFocusedRef.current = false;
-                  }}
-                  leftSection={
-                    <Icons.secureConnection size={IconSize.inline} />
-                  }
-                  rightSection={
-                    <Group gap={0} wrap="nowrap">
-                      <Tooltip label="クリップボードのURLを開く">
-                        <ActionIcon
-                          type="button"
-                          variant="subtle"
-                          size="sm"
-                          aria-label="クリップボードのURLを開く"
-                          onClick={pasteUrl}
-                        >
-                          <Icons.paste size={IconSize.menu} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <ActionIcon
-                        type="submit"
-                        variant="subtle"
-                        size="sm"
-                        aria-label="URLを開く"
-                      >
-                        <Icons.forward size={IconSize.menu} />
-                      </ActionIcon>
-                    </Group>
-                  }
-                  rightSectionWidth={58}
-                  size="sm"
-                  aria-label="ブラウザのアドレス"
-                />
-              </form>
-              {detached ? (
-                <Tooltip label="アプリ内の表示に戻す">
-                  <ActionIcon
-                    variant="light"
-                    color="piep"
-                    aria-label="アプリ内の表示に戻す"
-                    onClick={returnToApp}
-                  >
-                    <Icons.minimize size={IconSize.action} />
-                  </ActionIcon>
-                </Tooltip>
-              ) : (
-                <Tooltip label="大きいウィンドウで開く（Ctrl+Sで候補取得）">
-                  <ActionIcon
-                    variant="subtle"
-                    color="gray"
-                    aria-label="大きいウィンドウで開く"
-                    onClick={openSourceInWindow}
-                  >
-                    <Icons.maximize size={IconSize.action} />
-                  </ActionIcon>
-                </Tooltip>
-              )}
-            </Group>
-          </div>
           <div
             ref={browserViewportRef}
             className="browser-viewport"
@@ -1346,12 +1211,12 @@ export default function SavePage() {
                 <ThemeIcon size={64} radius="xl" variant="light">
                   <Icons.externalLink size={IconSize.hero} />
                 </ThemeIcon>
-                <Title order={3} fz="h4">
+                <Title order={2} fz="h4">
                   大きいウィンドウで表示中
                 </Title>
                 <Text size="sm" c="dimmed" maw={460}>
                   {getProvider(source).label}
-                  は別ウィンドウで開いています。右の保存候補はそのまま使えます。ウィンドウを閉じると、このページがここに戻ります。
+                  のページは別のウィンドウで開いています。候補の取得と保存は、この画面で続けられます。
                 </Text>
                 <Text size="xs" c="dimmed" maw={460} className="line-clamp-2">
                   {currentUrl}
@@ -1424,399 +1289,52 @@ export default function SavePage() {
 
         <aside
           className="candidate-pane"
+          aria-label="保存候補"
           data-collapsed={candidateCollapsed || undefined}
         >
           {candidateCollapsed ? (
-            <Stack
-              className="candidate-rail"
-              align="center"
-              gap={4}
-              py="sm"
-              h="100%"
-            >
-              <ActionIcon
-                className="candidate-rail__action"
-                variant="subtle"
-                color="gray"
-                size="lg"
-                aria-label="保存候補を開く"
-                onClick={() => setCandidateCollapsed(false)}
-              >
-                <Icons.panelOpen size={IconSize.nav} />
-              </ActionIcon>
-              <Divider w={30} />
-              <ActionIcon
-                className="candidate-rail__action"
-                variant="light"
-                color={analysisStale ? "yellow" : "piep"}
-                size="lg"
-                loading={analyzing}
-                disabled={saving || !canAnalyze}
-                aria-label={analyzeLabel}
-                onClick={() => analyze()}
-              >
-                {analysisStale ? (
-                  <Icons.retry size={IconSize.action} />
-                ) : (
-                  <Icons.search size={IconSize.action} />
-                )}
-              </ActionIcon>
-              <div
-                className="candidate-rail__summary"
-                role="status"
-                aria-label={
-                  items.length
-                    ? `保存候補 ${items.length}件中${selectedCount}件を選択`
-                    : "保存候補はまだありません"
-                }
-              >
-                <Icons.select size={IconSize.action} />
-                <Text component="span" fz={9} fw={700}>
-                  {items.length ? `${selectedCount}/${items.length}` : "–"}
-                </Text>
-              </div>
-              <div className="candidate-rail__spacer" />
-              {saving && (
-                <div
-                  className="candidate-rail__progress"
-                  role="status"
-                  aria-label={
-                    progress
-                      ? `${canceling ? "中止しています" : progress.text} ${progress.current}/${progress.total}`
-                      : "保存の準備をしています"
-                  }
-                >
-                  {canceling ? (
-                    <Icons.pending size={IconSize.action} />
-                  ) : (
-                    <Loader size={IconSize.action} />
-                  )}
-                  <Text component="span" fz={9} fw={700}>
-                    {progress ? `${progress.current}/${progress.total}` : "…"}
-                  </Text>
-                  <Progress
-                    value={
-                      progress && progress.total > 0
-                        ? (progress.current / progress.total) * 100
-                        : 0
-                    }
-                    animated={!canceling}
-                    color={canceling ? "gray" : undefined}
-                    size={3}
-                    w={30}
-                    aria-hidden
-                  />
-                </div>
-              )}
-              {!saving && (
-                <ActionIcon
-                  className="candidate-rail__action"
-                  variant="light"
-                  color="piep"
-                  size="lg"
-                  disabled={saveActionDisabled}
-                  aria-label={saveActionLabel}
-                  onClick={execute}
-                >
-                  <Icons.collect size={IconSize.action} />
-                </ActionIcon>
-              )}
-              {saving && (
-                <ActionIcon
-                  className="candidate-rail__action"
-                  variant="outline"
-                  color="red"
-                  size="lg"
-                  loading={canceling}
-                  disabled={canceling}
-                  aria-label={canceling ? "中止しています" : "保存を中止"}
-                  onClick={() =>
-                    saveOperationRef.current &&
-                    requestOperationCancel(saveOperationRef.current.id)
-                  }
-                >
-                  <Icons.cancel size={IconSize.action} />
-                </ActionIcon>
-              )}
-              <Divider w={30} />
-              <ActionIcon
-                className="candidate-rail__action"
-                variant="subtle"
-                color="gray"
-                size="lg"
-                aria-label="ライブラリを開く"
-                onClick={() => navigate("/library")}
-              >
-                <Icons.library size={IconSize.action} />
-              </ActionIcon>
-            </Stack>
+            <CandidateRail
+              total={items.length}
+              selected={items.filter((item) => item.selected && item.status !== "held").length}
+              stale={analysisStale}
+              analysis={analysis}
+              saving={saveProgress}
+              save={save}
+              onOpen={() => setCandidateCollapsed(false)}
+              onLibrary={() => navigate("/library")}
+            />
           ) : (
-            <Stack h="100%" gap={0}>
-              <Box p="md">
-                <Group justify="space-between" mb="xs" wrap="nowrap" align="flex-start">
-                  <Box miw={0}>
-                    <Text fw={750}>保存候補</Text>
-                    <Text size="xs" c="dimmed">
-                      {/* 複数ページの指定は、常にある説明の段に出す。専用の段を立てると、
-                        一覧とそれ以外のページを行き来するたびにパネルが上下に動く。 */}
-                      {canReadNextPages && listRead.pages > 1
-                        ? `${listRead.pages}ページ · ${listRead.intervalSeconds}秒ごと${listRead.stopAtSaved ? (readsFollowing ? " · 登録済みで止める" : " · 保存済みで止める") : ""}`
-                        : readsFollowing ? `一覧から${profile.person}を読み取れます` : canReadPage ? "表示中の一覧から作品を読み取れます" : targetLabel(source, targetKind)}
-                    </Text>
-                  </Box>
-                  <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
-                    {canReadNextPages && (
-                      <Tooltip label="読み取りの設定">
-                        <ActionIcon
-                          variant={listOptionsOpen ? "light" : "subtle"}
-                          color="gray"
-                          aria-label="読み取りの設定"
-                          aria-expanded={listOptionsOpen}
-                          disabled={Boolean(listProgress)}
-                          onClick={() => setListOptionsOpen((open) => !open)}
-                        >
-                          <Icons.settings size={IconSize.action} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
-                    <Tooltip label="保存候補をたたむ">
-                      <ActionIcon
-                        variant="subtle"
-                        color="gray"
-                        aria-label="保存候補をたたむ"
-                        onClick={() => setCandidateCollapsed(true)}
-                      >
-                        <Icons.panelClose size={IconSize.action} />
-                      </ActionIcon>
-                    </Tooltip>
-                  </Group>
-                </Group>
-                {/* 帯を割り込ませない。取り直しを頼む相手は、取り直すボタンである。
-                  独立した警告として一段挟むと、押す場所と読む場所が離れるうえ、
-                  ページを移るたびにパネル全体が上下に飛ぶ。 */}
-                <Button
-                  fullWidth
-                  color={analysisStale ? "yellow" : undefined}
-                  leftSection={
-                    analyzing ? undefined : analysisStale ? (
-                      <Icons.retry size={IconSize.menu} />
-                    ) : (
-                      <Icons.search size={IconSize.menu} />
-                    )
-                  }
-                  loading={analyzing}
-                  disabled={saving || !canAnalyze}
-                  onClick={() => analyze()}
-                >
-                  {analyzeLabel}
-                </Button>
-                {listProgress && (
-                  <Group justify="space-between" gap="xs" mt={6} wrap="nowrap">
-                    <Text size="xs" c="dimmed" role="status">{listProgress.page} / {listProgress.pages}ページ目まで（{listProgress.works}{readsFollowing ? "人" : "件"}）</Text>
-                    <DangerButton size="compact-xs" style={{ flexShrink: 0 }} onClick={() => { if (analysisRunRef.current) analysisRunRef.current.cancelled = true; }}>止める</DangerButton>
-                  </Group>
-                )}
-                {canReadNextPages && listOptionsOpen && !listProgress && (
-                  <Stack gap={6} mt={6}>
-                    <Group gap="xs" grow align="flex-start">
-                      <NumberInput
-                        size="xs"
-                        label="ページ数"
-                        min={1}
-                        max={MAX_LIST_PAGES}
-                        allowDecimal={false}
-                        clampBehavior="blur"
-                        value={listReadSettings.pages}
-                        onChange={(value) => setListReadSettings((current) => ({ ...current, pages: Number(value) }))}
-                      />
-                      <NumberInput
-                        size="xs"
-                        label="間隔（秒）"
-                        min={MIN_LIST_INTERVAL_SECONDS}
-                        max={MAX_LIST_INTERVAL_SECONDS}
-                        allowDecimal={false}
-                        clampBehavior="blur"
-                        value={listReadSettings.intervalSeconds}
-                        onChange={(value) => setListReadSettings((current) => ({ ...current, intervalSeconds: Number(value) }))}
-                      />
-                    </Group>
-                    <Switch
-                      size="xs"
-                      label={readsFollowing ? "登録済みだけのページで止める" : "保存済みだけのページで止める"}
-                      checked={listRead.stopAtSaved}
-                      onChange={(event) => { const stopAtSaved = event.currentTarget.checked; setListReadSettings((current) => ({ ...current, stopAtSaved })); }}
-                    />
-                    <Text size="xs" c="dimmed">
-                      {listRead.pages > 1
-                        ? "ブラウザでログイン中のアカウントで次のページを開くので、その分の通信が増えます。保存は取得用の接続で行います。"
-                        : "手で次のページへ進んで読んでも、候補に足していきます。"}
-                    </Text>
-                  </Stack>
-                )}
-              </Box>
-              <Divider />
-              <Group
-                justify="space-between"
-                px="md"
-                py="sm"
-                gap="xs"
-                wrap="nowrap"
-              >
-                <Group gap={6} miw={0} wrap="nowrap">
-                  <Text size="xs" c="dimmed">
-                    {items.length
-                      ? `${selectedCount} / ${items.length}件を選択`
-                      : "候補はまだありません"}
-                  </Text>
-                  {/* 古いのは一覧そのものなので、印は一覧の見出しに付く。読み上げ
-                    にも出るよう status にしてある - 見えている人には色が、
-                    見えていない人には言葉が要る。 */}
-                  {analysisStale && items.length > 0 && (
-                    <Tooltip
-                      label="取得したときのページから移動しています"
-                      multiline
-                      w={220}
-                    >
-                      <Badge
-                        color="yellow"
-                        variant="light"
-                        size="sm"
-                        role="status"
-                        style={{ flexShrink: 0 }}
-                      >
-                        古い
-                      </Badge>
-                    </Tooltip>
-                  )}
-                </Group>
-                {items.length > 0 && (
-                  <Group gap={6} wrap="nowrap">
-                    <Button
-                      variant="subtle"
-                      size="compact-xs"
-                      onClick={() =>
-                        setItems((rows) =>
-                          rows.map((item) => item.status === "held" ? item : { ...item, selected: true }),
-                        )
-                      }
-                    >
-                      すべて
-                    </Button>
-                    <Button
-                      variant="subtle"
-                      color="gray"
-                      size="compact-xs"
-                      onClick={() =>
-                        setItems((rows) =>
-                          rows.map((item) => ({ ...item, selected: false })),
-                        )
-                      }
-                    >
-                      解除
-                    </Button>
-                  </Group>
-                )}
-              </Group>
-              <ScrollArea
-                flex={1}
-                px="md"
-                type="auto"
-                className="candidate-list"
-                data-stale={(analysisStale && items.length > 0) || undefined}
-              >
-                {followedRows.length > 0 ? (
-                  <FollowedUsersList
-                    rows={followedRows}
-                    adding={addingToWatch}
-                    person={profile.person}
-                    onToggle={(userId, selected) => setFollowedUsers((current) => ({ ...current, items: current.items.map((row) => row.userId === userId ? { ...row, selected } : row) }))}
-                    onAdd={addFollowedUsersToWatch}
-                  />
-                ) : (
-                  <Stack gap="xs" pb="md">
-                    {!items.length && !analyzing && (
-                      <EmptyCandidates supportedPages={profile.supportedPages} />
-                    )}
-                    {items.map((item) => (
-                      <CandidateRow
-                        key={item.id}
-                        item={item}
-                        disabled={saving}
-                        onToggle={toggleCandidate}
-                      />
-                    ))}
-                  </Stack>
-                )}
-              </ScrollArea>
-              <Divider />
-              <Box p="md">
-                {progress && (
-                  <Stack gap={5} mb="sm" role="status" aria-live="polite">
-                    <Group justify="space-between" wrap="nowrap">
-                      <Text size="xs" className="line-clamp-1" flex={1} miw={0}>
-                        {canceling
-                          ? `中止しています… ${progress.text}`
-                          : progress.text}
-                      </Text>
-                      <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-                        {progress.current}/{progress.total}
-                      </Text>
-                    </Group>
-                    <Progress
-                      value={(progress.current / progress.total) * 100}
-                      animated={!canceling}
-                      color={canceling ? "gray" : undefined}
-                      aria-label={`保存進捗 ${progress.current}/${progress.total}`}
-                    />
-                  </Stack>
-                )}
-                {saving ? (
-                  <Group grow>
-                    <Button
-                      size="md"
-                      leftSection={<Icons.collect size={IconSize.action} />}
-                      loading
-                    >
-                      {canceling ? "中止待ち" : "保存中"}
-                    </Button>
-                    {/* 押したことが返らないボタンは、押せなかったのと同じ。
-                        実際に止まるのは次の切れ目でも、返事はその場で返す。 */}
-                    <DangerButton
-                      size="md"
-                      leftSection={<Icons.cancel size={IconSize.action} />}
-                      loading={canceling}
-                      disabled={canceling}
-                      onClick={() =>
-                        saveOperationRef.current &&
-                        requestOperationCancel(saveOperationRef.current.id)
-                      }
-                    >
-                      {canceling ? "中止しています" : "中止"}
-                    </DangerButton>
-                  </Group>
-                ) : (
-                  <Button
-                    fullWidth
-                    size="md"
-                    leftSection={<Icons.collect size={IconSize.action} />}
-                    disabled={saveActionDisabled}
-                    onClick={execute}
-                  >
-                    {saveActionLabel}
-                  </Button>
-                )}
-                <Button
-                  fullWidth
-                  mt="xs"
-                  variant="subtle"
-                  color="gray"
-                  leftSection={<Icons.library size={IconSize.menu} />}
-                  onClick={() => navigate("/library")}
-                >
-                  ライブラリを開く
-                </Button>
-              </Box>
-            </Stack>
+            <CandidatePane
+              items={items}
+              stale={analysisStale}
+              onToggle={toggleCandidate}
+              onToggleAll={(selected) => setItems((rows) => rows.map((item) => isSelectableItem(item) ? { ...item, selected } : item))}
+              notice={notice}
+              followed={followedRows.length > 0 ? {
+                rows: followedRows,
+                adding: addingToWatch,
+                person: profile.person,
+                onToggle: (userId, selected) => setFollowedUsers((current) => ({ ...current, items: current.items.map((row) => row.userId === userId ? { ...row, selected } : row) })),
+                onToggleAll: (selected) => setFollowedUsers((current) => ({ ...current, items: current.items.map((row) => row.watched ? row : { ...row, selected }) })),
+                onAdd: addFollowedUsersToWatch,
+              } : null}
+              analysis={analysis}
+              options={canReadNextPages ? {
+                value: listRead,
+                raw: listReadSettings,
+                known,
+                opened: listOptionsOpen,
+                onOpened: setListOptionsOpen,
+                onChange: (patch) => setListReadSettings((current) => ({ ...current, ...patch })),
+              } : null}
+              summary={canReadNextPages && listRead.pages > 1
+                ? `${listRead.pages}ページ・${listRead.intervalSeconds}秒ごと${listRead.stopAtSaved ? `・${known}で止める` : ""}`
+                : readsFollowing ? `一覧から${profile.person}を読み取れます` : canReadPage ? "表示中の一覧から作品を読み取れます" : targetLabel(source, targetKind)}
+              onCollapse={() => setCandidateCollapsed(true)}
+              saving={saveProgress}
+              note={saveNote(operationJobs, activeJob, { library: () => navigate("/library"), operations: () => navigate("/operations") })}
+              save={save}
+            />
           )}
         </aside>
       </div>
