@@ -1,54 +1,35 @@
-import { NoImageMark } from "@/components/NoImageMark";
-import { getProvider } from "@/lib/providers";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { WorkRecap } from "@/features/assist/RecapPanel";
 import { WorkAssist } from "@/features/assist/WorkAssist";
 import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import {
-  ActionIcon,
   Alert,
-  Anchor,
-  Avatar,
   Badge,
-  Box,
   Button,
   Card,
-  Divider,
-  Grid,
   Group,
   Image,
-  Indicator,
   Paper,
   Select,
-  SimpleGrid,
   Stack,
-  Switch,
   Text,
-  Title,
-  Tooltip,
 } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
-import { ActionBar } from "@/components/ActionBar";
-import { AppLink, useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
+import { useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
-import { ExpandableText } from "@/components/ExpandableText";
-import { WorkCover } from "@/components/WorkCover";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
 import { RevisionDiff } from "@/components/RevisionDiff";
 import { RevisionMetadataDiff } from "@/components/RevisionMetadataDiff";
-import { Note } from "@/components/Note";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
 import { PageTrail } from "@/app/PageTrail";
-import { Icons, IconSize } from "@/lib/icons";
-import { ProviderMark, sourceUrl } from "@/lib/providers";
-import { contentTypeLabel, errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
+import { Icons } from "@/lib/icons";
+import { errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
 import { getIpc } from "@/services/ipc";
-import { openExternalUrl } from "@/services/openerApi";
 import {
   isShelfPdf,
   shelfContent,
@@ -67,12 +48,12 @@ import {
   type ShelfMedia,
   type ShelfVersion,
 } from "@/services/shelfApi";
-import { invalidateShelf, shelfEntry, shelfWorkCollections } from "@/features/library/shelf";
-import { EpubQueueGlyph } from "@/components/EpubQueueGlyph";
-import { useWorkspace } from "@/app/WorkspaceContext";
-import { AssetCard, AssetGrid, ContentPagination, Info, parseWorkTab } from "@/features/library/workPageParts";
-import { ActionRow } from "@/components/ActionRow";
+import { invalidateShelf, shelfWorkCollections } from "@/features/library/shelf";
+import { AssetCard, AssetGrid, ContentPagination, parseWorkTab } from "@/features/library/workPageParts";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { WorkHero } from "@/features/library/WorkHero";
+import { NoticeButton, WorkNotice, WorkOverview } from "@/features/library/WorkOverview";
+import { useWorkOrders, WorkRelated } from "@/features/library/WorkRelated";
 import { EditStatusStrip } from "@/features/library/EditStatusStrip";
 import type { WorkEditRevision } from "@/types/library";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
@@ -88,6 +69,13 @@ function locationsFor(client: object) {
     contentLocations.set(client, locations);
   }
   return locations;
+}
+
+/** 「画像 10枚・添付 1件」。無いほうは書かない。 */
+function mediaSummary(media: ShelfMedia[]): string {
+  const files = media.filter((item) => item.kind === "file").length;
+  const images = media.length - files;
+  return [images > 0 && `画像 ${formatNumber(images)}枚`, files > 0 && `添付 ${formatNumber(files)}件`].filter(Boolean).join("・") || "画像・添付";
 }
 
 function versionDate(version: ShelfVersion): string {
@@ -144,12 +132,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     queryFn: () => shelfWork(workId),
   });
   const work = workQuery.data;
-  const { addToEpubQueue, removeFromEpubQueue, isQueuedForEpub } = useWorkspace();
-  const queued = isQueuedForEpub(workId);
-  const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
-  const favoriteLabel = work?.favorite ? "お気に入りを解除" : "お気に入りに追加";
-  const editLabel = "編集";
-  const checkLabel = "更新を確認";
+  const orders = useWorkOrders(workId);
   // コレクションに入れる・関連作品からひな型を作る。
   const [collectionOpened, setCollectionOpened] = useState(false);
   const workCollectionsQuery = useQuery({
@@ -157,7 +140,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     queryFn: () => shelfWorkCollections(workId),
   });
   const collectionCount = workCollectionsQuery.data?.length ?? 0;
-  const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
   const [checking, setChecking] = useState(false);
   const [watchingChange, setWatchingChange] = useState<boolean | null>(null);
   const changeWatching = async (watching: boolean) => {
@@ -345,15 +327,10 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   if (workQuery.isLoading) return <div className="page"><LoadingState label="作品を開いています" /></div>;
   if (workQuery.error || !work) return <div className="page"><ErrorState error={workQuery.error ?? "作品が見つかりません"} retry={() => workQuery.refetch()} /></div>;
 
-  const entry = shelfEntry(work);
   const edited = work.edit_id !== null;
   // 編集のあとに取り込んだ改稿は、編集版を読んでいるあいだ見えない。
   const staleBase = staleEditBaseOf(work);
   const current = versions.find((version) => version.snapshot === work.snapshot_id) ?? versions[0] ?? null;
-  const url = sourceUrl(work.provider, work.external_key, work.content_type, work.authorKey);
-  const openSource = async () => {
-    if (url) await openExternalUrl(url);
-  };
   const media = mediaQuery.data ?? [];
   const visibleMedia = media.slice(0, visibleAssetCount);
   const previewImage = (item: ShelfMedia) => {
@@ -374,75 +351,20 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   return (
     <div className="page page--contained work-page">
       <PageTrail parent="ライブラリ" to="/library" current={work.title} />
-      <Card className="work-hero" padding={0}>
-        <Grid gap={0} align="stretch">
-          <Grid.Col span={{ base: 12, sm: 4, lg: 3 }}>
-            <Box className="work-hero__cover-stage">
-              <WorkCover work={entry} variant="detail" className="work-hero__cover" />
-            </Box>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, sm: 8, lg: 9 }}>
-            <Stack p={{ base: "lg", lg: "xl" }} h="100%" gap={0}>
-              <Stack gap="md" mb="md">
-                <Box>
-                  <div className="work-hero__toprow">
-                    <Group gap="xs" wrap="wrap" className="work-hero__marks"><ProviderMark provider={work.provider} /><Badge variant="light" color="gray">{contentTypeLabel(work.content_type)}</Badge>{edited && <Badge color="gray" variant="light">ローカル編集</Badge>}</Group>
-                    {url && <Box className="work-hero__utility">
-                      <ActionBar
-                        label="作品の外へ"
-                        items={[
-                          { key: "in-app", label: "アプリ内で開く", icon: Icons.inAppBrowser, onClick: () => navigate(`/save/${work.provider}?url=${encodeURIComponent(url)}`) },
-                          { key: "browser", label: "ブラウザで開く", icon: Icons.externalLink, onClick: openSource },
-                        ]}
-                      />
-                    </Box>}
-                  </div>
-                  {work.series_title && (work.seriesKey
-                    ? <Anchor component="button" type="button" size="sm" fw={650} c="dimmed" mb={5} display="block" ta="left" className="work-hero__series-link" onClick={() => navigate(`/series/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.seriesKey!)}`)}>{work.series_title}</Anchor>
-                    : <Text size="sm" c="dimmed" fw={650} mb={5}>{work.series_title}</Text>)}
-                  <Title order={1} className="work-hero__title">{work.title}</Title>
-                  {captionHtml && <ExpandableText className="work-caption" mt="sm" maw={820} lines={4} label="キャプション" html={captionHtml} onClick={openContentLink} />}
-                </Box>
-                <Group gap="lg">
-                  <Button
-                    variant="subtle"
-                    color="gray"
-                    px={0}
-                    className="work-hero__author-link button-plain"
-                    leftSection={<Avatar src={shelfFileUrl(work.authorIconFile)} size={22} radius="xl" color="gray">{!work.authorIconFile && work.authorKey && getProvider(work.provider).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>}
-                    disabled={!work.authorKey}
-                    onClick={() => work.authorKey && navigate(`/people/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.authorKey)}`)}
-                  >
-                    {work.author_name}
-                  </Button>
-                </Group>
-                <Group gap={8} className="work-hero__tags">{work.tags.map((tag) => <Badge key={tag} size="md" variant="light" color="gray" component={AppLink} className="work-hero__tag" to={`/library?q=${encodeURIComponent(`tag:${tag}`)}`}>#{tag}</Badge>)}</Group>
-              </Stack>
-              <div className="work-hero__actionbar">
-                <Group gap="md" style={{ rowGap: 2 }} className="work-hero__facts">
-                  <Text size="sm" c="dimmed"><Icons.publishedDate size={IconSize.menu} />公開 {formatDate(entry.sourceCreatedAt)}</Text>
-                  <Text size="sm" c="dimmed"><Icons.textLength size={IconSize.menu} />{edited && "取得元 "}{formatNumber(work.text_length)}字</Text>
-                  {work.media_count > 0 && <Text size="sm" c="dimmed"><Icons.assets size={IconSize.menu} />画像・添付 {formatNumber(work.media_count)}件</Text>}
-                </Group>
-                <Group gap="md" wrap="wrap" justify="flex-end" className="work-hero__actions">
-                  <Group gap={6} wrap="nowrap" role="group" aria-label="中身へ進む">
-                    <Button className="work-hero__action work-hero__read" leftSection={<Icons.read size={IconSize.action} />} onClick={() => navigate(`/reader/${workId}`)}>読む</Button>
-                    <Tooltip label={editLabel}><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={editLabel} onClick={() => navigate(`/editor/${workId}`)}><Icons.edit size={IconSize.action} /></ActionIcon></Tooltip>
-                  </Group>
-                  <Group gap={6} wrap="nowrap" role="group" aria-label="取得元を確認">
-                    <Tooltip label={checkLabel}><ActionIcon className="work-hero__action" size={38} variant="default" aria-label={checkLabel} disabled={readOnly} loading={checking} onClick={() => { void checkWork(); }}><Icons.watch size={IconSize.action} /></ActionIcon></Tooltip>
-                  </Group>
-                  <Group gap={6} wrap="nowrap" role="group" aria-label="手元の印">
-                    <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} disabled={readOnly} onClick={toggleFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
-                    <Tooltip label={queueLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={queued ? { "--ai-color": "var(--flag-epub)", "--ai-bg": "var(--flag-epub-bg)" } : undefined} aria-label={queueLabel} aria-pressed={queued} onClick={() => queued ? removeFromEpubQueue(workId) : addToEpubQueue(workId)}><EpubQueueGlyph queued={queued} /></ActionIcon></Tooltip>
-                    <Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} aria-haspopup="dialog" disabled={readOnly} onClick={() => setCollectionOpened(true)}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip>
-                  </Group>
-                </Group>
-              </div>
-            </Stack>
-          </Grid.Col>
-        </Grid>
-      </Card>
+      <WorkHero
+        work={work}
+        order={orders.data?.find((order) => order.kind === "series") ?? null}
+        pendingRevision={Boolean(pendingRevision)}
+        readOnly={readOnly}
+        checking={checking}
+        onCheck={() => { void checkWork(); }}
+        onFavorite={() => { void toggleFavorite(); }}
+        watching={watchingChange ?? work.watching}
+        watchingBusy={watchingChange !== null}
+        onWatching={(watching) => { void changeWatching(watching); }}
+        collectionCount={collectionCount}
+        onCollection={() => setCollectionOpened(true)}
+      />
       <AddToCollectionModal
         key={workId}
         opened={collectionOpened}
@@ -456,32 +378,57 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         }}
       />
 
-      <Tabs value={tab} onChange={setTab} mt="lg" keepMounted={false}>
+      <Tabs value={tab} onChange={setTab} mt="md" keepMounted={false}>
         <Tabs.List>
           <Tabs.Tab value="overview">概要</Tabs.Tab>
           <Tabs.Tab value="content">本文</Tabs.Tab>
           <Tabs.Tab value="assets">画像・添付 <Badge size="xs" variant="light" ml={4}>{work.media_count}</Badge></Tabs.Tab>
-          <Tabs.Tab value="history">履歴</Tabs.Tab>
+          <Tabs.Tab value="history">履歴 <Badge size="xs" variant="light" ml={4}>{versions.length}</Badge></Tabs.Tab>
           <Tabs.Tab value="json">保存データ</Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="overview" pt="lg">
-          {/* モデルの手伝い。設定していなければ何も出ない。 */}
-          <Box mb="lg"><WorkAssist workId={workId} /></Box>
-          <Grid gap="lg" align="stretch">
-            <Grid.Col span={{ base: 12, md: 8 }}>
-              <Card p="lg" h="100%"><Title order={3} mb="md">作品情報</Title><Text size="xs" c="dimmed" fw={700} mb="sm">取得元</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg"><Info label="作者" value={work.author_name} icon={<Icons.person size={IconSize.action} />} /><Info label="公開日" value={formatDate(entry.sourceCreatedAt, true)} icon={<Icons.publishedDate size={IconSize.action} />} />{entry.sourceUpdatedAt && entry.sourceUpdatedAt !== entry.sourceCreatedAt && <Info label="最終更新" value={formatDate(entry.sourceUpdatedAt, true)} icon={<Icons.updates size={IconSize.action} />} />}</SimpleGrid><Divider my="lg" /><Text size="xs" c="dimmed" fw={700} mb="sm">手元</Text><SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg"><Info label={edited ? "取得元の文字数" : "文字数"} value={`${formatNumber(work.text_length)}字`} icon={<Icons.read size={IconSize.action} />} /><Info label="容量" value={formatBytes(work.logical_size)} icon={<Icons.openFolder size={IconSize.action} />} /><Info label="バージョン" value={`v${current?.version ?? work.version_number}`} icon={<Icons.versionHistory size={IconSize.action} />} /><Info label="保存日" value={formatDate(entry.savedAt, true)} icon={<Icons.epubAdd size={IconSize.action} />} /></SimpleGrid></Card>
-            </Grid.Col>
-            <Grid.Col span={{ base: 12, md: 4 }}>
-              <Stack gap="lg">
-                <Card p="lg"><Group justify="space-between"><Box><Text fw={700}>更新監視</Text><Text size="xs" c="dimmed" mt={3}>保存元の変更をチェック</Text></Box><Switch checked={watchingChange ?? work.watching} disabled={readOnly || watchingChange !== null} onChange={(event) => { void changeWatching(event.currentTarget.checked); }} aria-label="更新監視" /></Group></Card>
-                {edited ? <Card p="lg"><Group justify="space-between" wrap="nowrap" mb="xs"><Box><Text fw={700}>ローカル編集</Text><Text size="xs" c="dimmed" mt={3}>いま読める本文は編集版です</Text></Box><Badge color="gray" variant="light">反映中</Badge></Group><Text size="xs" c="dimmed" mb="sm">取り込んだ本文はそのまま残っています。戻しても、編集した版は履歴から選び直せます。</Text>{editHistory?.draft && <Text size="xs" c="yellow.8" mb="sm">このほかに、反映していない下書きがあります（{revisionDate(editHistory.draft)}保存）。</Text>}<ActionRow><Button variant="default" size="xs" leftSection={<Icons.undo size={IconSize.menu} />} loading={changing === "revert"} onClick={() => modals.openConfirmModal({ title: "取り込んだ本文に戻しますか？", children: <Text size="sm">リーダーとEPUBは取り込んだままの本文を使うようになります。編集した版は履歴に残ります。</Text>, labels: { confirm: "元に戻す", cancel: "キャンセル" }, onConfirm: () => { void revertEdit(); } })}>取り込んだ本文に戻す</Button></ActionRow></Card>
-                  : editHistory?.draft ? <Card p="lg"><Group justify="space-between" wrap="nowrap" mb="xs"><Box><Text fw={700}>ローカル編集</Text><Text size="xs" c="dimmed" mt={3}>いま読める本文は取り込んだままです</Text></Box><Badge color="yellow" variant="light">下書きのみ</Badge></Group><Text size="xs" c="dimmed" mb="sm">{revisionDate(editHistory.draft)}に保存した下書きは、編集画面で「反映」を押すまで読書画面とEPUBに使われません。</Text><ActionRow><Button variant="default" size="xs" leftSection={<Icons.edit size={IconSize.menu} />} onClick={() => navigate(`/editor/${workId}`)}>編集画面で開く</Button></ActionRow></Card>
-                  : null}
-                {archived.length > 0 && <Note title="以前の編集版">以前に反映した編集版は、履歴タブからもう一度反映できます。</Note>}
-              </Stack>
-            </Grid.Col>
-          </Grid>
-          <WorkRecap workId={workId} />
+        <Tabs.Panel value="overview" pt="md">
+          <Stack gap="md">
+            {pendingRevision && (
+              <WorkNotice
+                tone="warning"
+                title="取得元に未保存の改稿があります"
+                actions={<>
+                  <NoticeButton onClick={() => { setPendingChosen(true); setTab("history"); }}>差分を見る</NoticeButton>
+                  <NoticeButton onClick={() => navigate("/updates")}>新作・改稿の画面で保存</NoticeButton>
+                </>}
+              >
+                {formatFreshness(pendingRevision.foundAt)}に検出{edited && "・保存しても編集版の表示は変わりません"}
+              </WorkNotice>
+            )}
+            {edited && (
+              <WorkNotice
+                tone={staleBase === null ? "info" : "warning"}
+                title={staleBase === null ? "編集版を表示しています" : `取り込み済みの v${work.version_number} は表示されていません`}
+                actions={<NoticeButton icon={Icons.undo} loading={changing === "revert"} onClick={() => modals.openConfirmModal({ title: "取り込んだ本文に戻しますか？", children: <Text size="sm">リーダーとEPUBは取り込んだままの本文を使うようになります。編集した版は履歴に残ります。</Text>, labels: { confirm: "元に戻す", cancel: "キャンセル" }, onConfirm: () => { void revertEdit(); } })}>取り込んだ本文に戻す</NoticeButton>}
+              >
+                {work.editBaseVersion === null ? "取り込んだ本文も残っています" : `v${work.editBaseVersion} をもとに編集した本文です。取り込んだ本文も残っています`}
+              </WorkNotice>
+            )}
+            {editHistory?.draft && (
+              <WorkNotice
+                tone="warning"
+                title="反映していない下書きがあります"
+                actions={<NoticeButton icon={Icons.edit} onClick={() => navigate(`/editor/${workId}`)}>編集画面で開く</NoticeButton>}
+              >
+                {revisionDate(editHistory.draft)}に保存・読書画面とEPUBにはまだ使われません
+              </WorkNotice>
+            )}
+            {archived.length > 0 && (
+              <WorkNotice title={`以前の編集版が${formatNumber(archived.length)}件あります`} actions={<NoticeButton icon={Icons.versionHistory} onClick={() => setTab("history")}>履歴を見る</NoticeButton>}>
+                履歴からもう一度反映できます
+              </WorkNotice>
+            )}
+            <WorkOverview work={work} version={current?.version ?? work.version_number} captionHtml={captionHtml} onLink={openContentLink} collections={workCollectionsQuery.data ?? []} />
+            {/* モデルの手伝い。設定していなければ何も出ない。 */}
+            <WorkAssist workId={workId} />
+            <WorkRecap workId={workId} />
+          </Stack>
+          <WorkRelated work={work} readOnly={readOnly} />
         </Tabs.Panel>
         <Tabs.Panel value="content" pt="lg">
           {contentQuery.isLoading ? <LoadingState label="本文を読み込んでいます" /> : contentQuery.error ? <ErrorState error={contentQuery.error} retry={() => contentQuery.refetch()} /> : !contentReady ? <LoadingState label="本文を読み込んでいます" /> : <Stack gap="sm">
@@ -498,7 +445,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           </Stack>}
         </Tabs.Panel>
         <Tabs.Panel value="assets" pt="lg">
-          <Group justify="space-between" mb="md"><Text size="xs" c="dimmed">選んだ保存版の画像・添付を表示します。</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetSnapshot ?? "current"} onChange={(value) => { setAssetSnapshot(value && value !== "current" ? value : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（v${current?.version ?? work.version_number}）` }, ...versions.filter((version) => version.snapshot !== current?.snapshot).map((version) => ({ value: version.snapshot, label: `保存済み v${version.version}` }))]} /></Group>
+          <Group justify="space-between" mb="md" wrap="nowrap"><Text fw={700}>{mediaQuery.data ? mediaSummary(media) : "画像・添付"}{media.length > 0 && <Text component="span" size="sm" c="dimmed" ml={10}>{formatBytes(media.reduce((sum, item) => sum + item.length, 0))}</Text>}</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetSnapshot ?? "current"} onChange={(value) => { setAssetSnapshot(value && value !== "current" ? value : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（v${current?.version ?? work.version_number}）` }, ...versions.filter((version) => version.snapshot !== current?.snapshot).map((version) => ({ value: version.snapshot, label: `保存済み v${version.version}` }))]} /></Group>
           {mediaQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : mediaQuery.error ? <ErrorState error={mediaQuery.error} retry={() => mediaQuery.refetch()} /> : <AssetGrid total={media.length} shown={visibleMedia.length} onShowMore={() => setVisibleAssetCount((count) => Math.min(media.length, count + 80))}>{visibleMedia.map((item, index) => {
             const src = item.kind === "media" ? shelfFileUrl(item.file) : null;
             const name = item.name ?? item.role;

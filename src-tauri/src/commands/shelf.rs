@@ -725,6 +725,8 @@ pub struct WorkView {
     /// 有効な編集の基準の版の番号。編集が無ければ None。今の版より古ければ、読む画面が
     /// 「編集版（v… 基準）」と出す。
     pub edit_base_version: Option<i64>,
+    /// 取得元を最後に確かめた時刻（ミリ秒）。
+    pub last_checked_at: Option<i64>,
 }
 
 /// 作品の画面の頭（一覧の項目・説明・作者とシリーズの ID）と、保存した版。
@@ -736,6 +738,7 @@ pub async fn shelf_work(state: State<'_, Arc<Shelf>>, work: LibraryId) -> Result
         let head = library.work_head(work).map_err(|e| e.to_string())?;
         Ok(WorkView {
             edit_base_version: head.edit_base_version,
+            last_checked_at: head.last_checked_at,
             caption: head.caption,
             author_key: head.author_key,
             series_key: head.series_key,

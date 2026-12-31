@@ -28,7 +28,7 @@ export function WorkRecap({ workId }: { workId: AssistWork }) {
   const orders = useQuery({ queryKey: ["shelf-neighbors", workId], queryFn: () => shelfNeighbors(workId), enabled: Boolean(engine), staleTime: 60_000 });
   const previous = orders.data?.find((order) => order.previous)?.previous;
   if (!engine || !previous) return null;
-  return <Box mt="lg"><RecapPanel currentId={workId} previous={{ id: previous.id, title: previous.title }} /></Box>;
+  return <Box><RecapPanel currentId={workId} previous={{ id: previous.id, title: previous.title }} /></Box>;
 }
 
 export function RecapPanel(props: RecapProps) {

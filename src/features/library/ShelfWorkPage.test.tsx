@@ -27,6 +27,9 @@ const api = vi.hoisted(() => ({
   shelfCollections: vi.fn(),
   shelfWorkCollections: vi.fn(),
   shelfEditCollection: vi.fn(),
+  shelfNeighbors: vi.fn(),
+  shelfNextReads: vi.fn(),
+  shelfRemoveWork: vi.fn(),
 }));
 vi.mock("@/services/shelfApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/services/shelfApi")>()),
@@ -80,6 +83,7 @@ const work: ShelfWork = {
   authorKey: "77",
   seriesKey: null,
   editBaseVersion: null,
+  lastCheckedAt: null,
   versions: [
     { snapshot: FIRST, version: 1, saved_at: Date.UTC(2026, 0, 1), text_length: 3 },
     { snapshot: SECOND, version: 2, saved_at: Date.UTC(2026, 0, 2), text_length: 7 },
@@ -101,6 +105,9 @@ describe("ShelfWorkPage", () => {
     updates.listPendingRevisionsCommand.mockReset().mockResolvedValue([]);
     updates.previewPendingRevisionCommand.mockReset();
     api.shelfWork.mockResolvedValue(work);
+    api.shelfNeighbors.mockResolvedValue([]);
+    api.shelfNextReads.mockResolvedValue([]);
+    api.shelfRemoveWork.mockResolvedValue(undefined);
     api.shelfEditHistory.mockResolvedValue({ generation: 0, active: null, draft: null, archived: [] });
     api.shelfContent.mockImplementation(async (_work: string, _snapshot: string | null, page: number) => ({
       page,
@@ -268,6 +275,38 @@ describe("ShelfWorkPage", () => {
     await waitFor(() => { expect(toggle).toBeEnabled(); expect(toggle).not.toBeChecked(); });
   });
 
+
+  it("offers the episode before and says where the saved ones end", async () => {
+    const card = { ...work, id: "0195f1c2-0000-7000-8000-000000000021", title: "前の題", resumable: false };
+    api.shelfWork.mockResolvedValue({ ...work, series_title: "続き物", seriesKey: "9" });
+    api.shelfNeighbors.mockResolvedValue([{ kind: "series", id: "s", title: "続き物", position: 2, total: 2, previous: card, next: null }]);
+    renderPage(`#/works/${WORK}`);
+    const section = await screen.findByRole("region", { name: "前後の話" });
+    expect(section).toHaveTextContent("前の話");
+    expect(section).toHaveTextContent("保存済みの分ではここまでです");
+    expect(screen.getByText("2 / 2話")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "続きを確認" }));
+    expect(runSingleCheck).toHaveBeenCalledWith({ kind: "series", source: "pixiv", sourceKey: "9", label: "続き物" }, expect.any(Function));
+  });
+
+  it("tells of an unsaved rewrite and opens the comparison", async () => {
+    updates.listPendingRevisionsCommand.mockResolvedValue([{ work: WORK, foundAt: "2026-09-01T00:00:00Z" }]);
+    updates.previewPendingRevisionCommand.mockResolvedValue({ work: WORK, baseVersion: 2, text: "二行目と追記", textLength: 6 });
+    renderPage(`#/works/${WORK}`);
+    expect(await screen.findByText("取得元に未保存の改稿があります")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "差分を見る" }));
+    expect(await screen.findByText("保存済み v2 → 取得元の改稿（未保存） の変更")).toBeInTheDocument();
+  });
+
+  it("takes the work off the shelf after a confirmation and leaves the page", async () => {
+    renderPage(`#/works/${WORK}`);
+    fireEvent.click(await screen.findByRole("button", { name: "その他" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "棚から外す" }));
+    expect(api.shelfRemoveWork).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "外す" }));
+    await waitFor(() => expect(api.shelfRemoveWork).toHaveBeenCalledWith(WORK));
+    await waitFor(() => expect(window.location.hash).toBe("#/library"));
+  });
 
   it("restores the current watching flag if a write fails", async () => {
     api.shelfStatus.mockResolvedValue({ state: "ready", path: "x" });

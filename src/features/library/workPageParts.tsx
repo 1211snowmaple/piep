@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Alert, Avatar, Box, Button, Card, Divider, Group, Image, Pagination, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Alert, Box, Button, Card, Divider, Group, Image, Pagination, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 import { formatBytes, formatNumber } from "@/lib/format";
 
@@ -25,10 +25,6 @@ export function ContentPagination({ current, total, onChange }: { current: numbe
   </Group>;
 }
 
-export function Info({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
-  return <Group wrap="nowrap" align="flex-start"><Avatar size="sm" variant="light" color="gray">{icon}</Avatar><Box><Text size="xs" c="dimmed">{label}</Text><Text size="sm" fw={650} mt={2}>{value}</Text></Box></Group>;
-}
-
 /**
  * 画像・添付の札の一枚。見本の作品と棚の作品で、同じ形に並べる。
  *
@@ -50,10 +46,7 @@ export function AssetCard({ name, src, badges, bytes, type, onOpen }: {
     </Box>
     <Stack gap={2} className="asset-card__meta">
       <Text size="xs" fw={650} className="asset-card__name" title={name}>{name}</Text>
-      <Group justify="space-between" gap="xs" wrap="nowrap">
-        <Text size="10px" c="dimmed">{formatBytes(bytes)}</Text>
-        <Text size="10px" c="dimmed" tt="uppercase">{type.split("/").pop()}</Text>
-      </Group>
+      <Text size="11px" c="dimmed"><span className="asset-card__type">{type.split("/").pop()}</span>・{formatBytes(bytes)}</Text>
     </Stack>
   </Card>;
 }

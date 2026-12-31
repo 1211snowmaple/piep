@@ -16,6 +16,7 @@ export function demoShelfWorkHead({ download, versions }: Pick<ReaderDocument, "
     authorIconFile: demoFileId(download.personIconPath),
     seriesKey: download.seriesId ?? null,
     editBaseVersion: null,
+    lastCheckedAt: Date.parse("2026-12-29T18:20:00+09:00"),
     versions: versions.map((version) => ({
       snapshot: demoSnapshotId(download.id, version.version),
       version: version.version,

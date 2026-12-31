@@ -100,6 +100,8 @@ pub struct WorkHead {
     pub versions: Vec<VersionView>,
     /// 有効な編集の基準の版の番号。編集が無ければ None。
     pub edit_base_version: Option<i64>,
+    /// 取得元を最後に確かめた時刻（ミリ秒）。一度も確かめていなければ None。
+    pub last_checked_at: Option<i64>,
 }
 
 /// 一覧の一件の作者・シリーズの、取得元での ID。カードから作者・シリーズの画面へ行くため。
@@ -146,6 +148,15 @@ impl Library {
             .edit_id
             .map(|edit| self.edit_base_version(work, edit))
             .transpose()?;
+        let last_checked_at = self
+            .reader()?
+            .query_row(
+                "SELECT last_checked_at FROM source_entity_state WHERE entity_id=?1",
+                [work.as_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
         Ok(WorkHead {
             caption: text_of(metadata.get("caption")).or_else(|| card.excerpt.clone()),
             author_key: text_of(metadata.get("author_key")),
@@ -153,6 +164,7 @@ impl Library {
             card,
             versions,
             edit_base_version,
+            last_checked_at,
         })
     }
 
