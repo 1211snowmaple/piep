@@ -335,6 +335,9 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(rgb(255 255 255 / 65%), rgb(18 23 31 / 65%));
 }
 .empty-state[data-bare] { border: 0; background: transparent; }
+/* 中央に置く短い文。最後の一字だけが次の行に落ちないようにする。 */
+:is(.empty-state, .candidate-panel__notice, .template-preview__message, .epub-sample__error, .work-related__end) p,
+[style*="text-align: center"].mantine-Text-root { text-wrap: balance; word-break: auto-phrase; }
 .async-error-message { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .stat-card {

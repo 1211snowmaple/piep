@@ -142,8 +142,10 @@
   box-shadow: 0 6px 18px rgb(20 31 43 / 18%);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.entity-card:hover .card-select__ring,
-.work-card:hover .card-select__ring { border-color: var(--piep-blue-5); color: light-dark(#b6c1cd, #55606d); }
+@media (hover: hover) {
+  .entity-card:hover .card-select__ring,
+  .work-card:hover .card-select__ring { border-color: var(--piep-blue-5); color: light-dark(#b6c1cd, #55606d); }
+}
 .card-select[data-checked] { background: color-mix(in srgb, var(--piep-blue-6) 16%, transparent); }
 .card-select[data-checked] .card-select__ring {
   border-color: var(--piep-blue-6);
