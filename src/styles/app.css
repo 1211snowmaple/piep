@@ -1788,37 +1788,66 @@ textarea { scrollbar-gutter: stable; }
 /* 本体の丸めと切り抜きは、窓ぜんぶに効く規則が引き受けるようになった。
    ここに残すのは、この窓だけ角を一段大きく取ること。 */
 .asset-preview-modal { border-radius: var(--mantine-radius-lg); }
-.version-row { width: 100%; color: inherit; text-align: left; cursor: pointer; background: var(--mantine-color-body); }
-.version-row--static { cursor: default; }
-.version-row[data-active] { border-color: var(--mantine-color-piep-5); box-shadow: 0 0 0 1px var(--mantine-color-piep-4); }
-.history-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--mantine-spacing-lg); align-items: start; }
-.history-layout__versions { display: flex; flex-direction: column; gap: 6px; }
-@media (max-width: 62em) {
-  .history-layout { grid-template-columns: minmax(0, 1fr); }
-  .history-layout__versions { flex-direction: row; overflow-x: scroll; }
-  .history-layout__versions .version-row { flex: 0 0 176px; }
-}
-.version-preview { position: sticky; top: 82px; min-height: 310px; }
-.version-preview__text { max-height: max(320px, calc(100vh - 280px)); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--piep-reading-font); line-height: 1.9; }
+.history-layout { display: grid; align-items: start; gap: 24px; grid-template-columns: 212px minmax(0, 1fr); }
+.history-layout__heading { display: flex; align-items: center; gap: 8px; margin: 14px 0 4px; }
+.history-layout__heading .mantine-ActionIcon-root { margin-left: auto; }
+.history-layout__empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+/* 版は一枚の面に続けて並べる。選んだ版は地の色で示す。 */
+.version-list { overflow: hidden; border: 1px solid light-dark(#dfe4e9, #303945); border-radius: 12px; background: var(--mantine-color-body); }
+.version-row { display: grid; width: 100%; gap: 1px; padding: 8px 12px 8px 14px; text-align: left; }
+.version-row + .version-row { border-top: 1px solid light-dark(#e6eaef, #29313b); }
+.version-row:hover { background: light-dark(#f6f8fa, #1c232c); }
+.version-row[data-active] { background: light-dark(var(--mantine-color-piep-0), rgb(26 62 88 / 64%)); }
+.version-row:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
+.version-row__head { display: flex; min-height: 22px; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--mantine-font-size-sm); }
+.version-row__note { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); font-variant-numeric: tabular-nums; }
+.version-preview { min-width: 0; }
+
+.revision-diff { display: grid; gap: 10px; }
+.revision-diff__header { display: flex; min-height: 34px; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.revision-diff__counts { font-size: var(--mantine-font-size-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.revision-diff__counts [data-kind="added"] { color: light-dark(var(--mantine-color-green-9), var(--mantine-color-green-3)); }
+.revision-diff__counts [data-kind="removed"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-3)); }
+/* 説明が長いときは説明の中で折り返し、右の操作の位置を動かさない。 */
+.revision-diff__note { min-width: 0; flex: 1 1 100px; }
+.revision-diff__actions { display: flex; gap: 8px; margin-left: auto; }
+.revision-diff__toolbar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.revision-diff__tools { display: flex; gap: 8px; margin-left: auto; }
+.revision-diff-wide { padding: 20px 24px !important; }
+.version-preview__text,
 .revision-diff__content {
-  max-height: max(320px, calc(100vh - 280px));
-  overflow: auto;
+  height: auto;
+  max-height: max(320px, var(--diff-height, 60vh));
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid light-dark(#dfe4e9, #303945);
+  border-radius: 12px;
+  background: var(--mantine-color-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font-family: var(--piep-reading-font);
   line-height: 1.9;
 }
+.version-preview__text { padding: 22px 28px; }
+.revision-diff__content { padding: 0 0 10px; }
+.revision-diff__content[data-layout="inline"] { padding: 12px 18px; }
 /* 左右は同じ行の中で揃える。段落の先頭が同じ高さにあると、どこが違うのかを
    目で往復せずに読める。 */
-.revision-diff__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; min-height: 1.9em; }
+.revision-diff__row { display: grid; min-height: 1.9em; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.revision-diff__row > div,
+.revision-diff__side-head > span { padding-inline: 16px; }
+.revision-diff__row > div + div,
+.revision-diff__side-head > span + span { border-left: 1px solid light-dark(#e6eaef, #29313b); }
 .revision-diff__side-head {
   position: sticky;
   top: 0;
   z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  padding-block: 2px 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid light-dark(#e6eaef, #29313b);
+  line-height: 34px;
   background: var(--mantine-color-body);
   color: var(--mantine-color-dimmed);
   font-family: var(--mantine-font-family);
@@ -1845,7 +1874,8 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 8%));
   pointer-events: none;
 }
-.revision-diff__content:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 4px; border-radius: 4px; }
+.version-preview__text:focus-visible,
+.revision-diff__content:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .revision-diff__part[data-current] { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 1px; }
 .revision-diff__part { border-radius: 3px; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .revision-diff__part[data-kind="added"] {
@@ -1859,7 +1889,9 @@ textarea { scrollbar-gutter: stable; }
 }
 .revision-diff__omission {
   display: block;
-  margin-block: 12px;
+  margin-block: 6px;
+  padding-block: 3px;
+  background: light-dark(#f5f7f9, #1a2029);
   color: var(--mantine-color-dimmed);
   font-family: var(--mantine-font-family);
   font-size: var(--mantine-font-size-xs);

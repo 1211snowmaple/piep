@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   shelfStatus: vi.fn(),
   shelfEditHistory: vi.fn(),
   shelfEditPointer: vi.fn(),
+  shelfCompareEdit: vi.fn(),
   shelfSetUserState: vi.fn(),
   shelfCollections: vi.fn(),
   shelfWorkCollections: vi.fn(),
@@ -106,6 +107,7 @@ describe("ShelfWorkPage", () => {
     updates.previewPendingRevisionCommand.mockReset();
     api.shelfWork.mockResolvedValue(work);
     api.shelfNeighbors.mockResolvedValue([]);
+    api.shelfCompareEdit.mockResolvedValue({ before: "元の文", after: "直した文" });
     api.shelfNextReads.mockResolvedValue([]);
     api.shelfRemoveWork.mockResolvedValue(undefined);
     api.shelfEditHistory.mockResolvedValue({ generation: 0, active: null, draft: null, archived: [] });
@@ -342,16 +344,22 @@ describe("ShelfWorkPage", () => {
 
     // 下書きは作品の画面でも知らせる。
     expect(await screen.findByText("未反映")).toBeInTheDocument();
-    const restore = await screen.findAllByRole("button", { name: "もう一度反映" });
-    fireEvent.click(restore[0]);
+    const rows = screen.getAllByRole("button", { name: /^v\d をもとに/ });
+    fireEvent.click(rows[0]);
+    expect(await screen.findByText("v2 → 以前の編集版 の変更")).toBeInTheDocument();
+    expect(api.shelfCompareEdit).toHaveBeenCalledWith(WORK, OLD);
+    fireEvent.click(screen.getByRole("button", { name: "もう一度反映" }));
     fireEvent.click(await screen.findByRole("button", { name: "反映する" }));
     await waitFor(() => expect(api.shelfEditPointer).toHaveBeenCalledWith(WORK, 6, { kind: "restore", edit: OLD }));
 
-    fireEvent.click(screen.getAllByRole("button", { name: "一覧から外す" })[1]);
+    fireEvent.click(rows[1]);
+    await waitFor(() => expect(api.shelfCompareEdit).toHaveBeenCalledWith(WORK, OLDER));
+    fireEvent.click(await screen.findByRole("button", { name: "一覧から外す" }));
     fireEvent.click(await screen.findByRole("button", { name: "外す" }));
     await waitFor(() => expect(api.shelfEditPointer).toHaveBeenCalledWith(WORK, 6, { kind: "forget", edit: OLDER }));
 
-    fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
+    fireEvent.click(screen.getByRole("button", { name: "以前の編集版の操作" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "すべて外す" }));
     expect(await screen.findByText("以前の編集版を2件すべて一覧から外しますか？")).toBeInTheDocument();
   });
 

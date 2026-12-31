@@ -78,6 +78,28 @@ pub struct EditHistory {
     pub archived: Vec<EditorRevision>,
 }
 
+/// 編集版と、その基準にした版の本文。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditComparison {
+    /// 基準の版の本文を組めないときは None。
+    pub before: Option<String>,
+    pub after: String,
+}
+
+/// 段を一行ずつの文にする。絵や区切りも、増減が分かるよう印で残す。
+fn comparable_text<'a>(blocks: impl Iterator<Item = (&'a str, Option<&'a str>)>) -> String {
+    blocks
+        .map(|(kind, text)| match kind {
+            "image" => "［画像］",
+            "separator" => "［区切り］",
+            "page_break" => "［改ページ］",
+            _ => text.unwrap_or_default(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// 編集画面からの保存。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -172,6 +194,91 @@ impl Library {
         })
     }
 
+    /// 取得元の版を、編集画面の段へ直す。
+    fn source_blocks(
+        &self,
+        work: LibraryId,
+        base: LibraryId,
+    ) -> Result<(Vec<WorkBlock>, Vec<EditorMedia>)> {
+        let (html, assets) = match self.reader_document(work, ResourceScope::Snapshot(base)) {
+            Ok(document) => (render_html(&document)?, bound_assets(&document)?),
+            // 本文の無い作品（公開範囲の外の投稿など）は空の本文から書く。
+            Err(Error::ResourceUnavailable) if self.source_body(work, base)?.is_none() => {
+                (String::new(), Vec::new())
+            }
+            // 本文はあるが、画像の対応表がまだ無い（古い版）。空の本文で開くと、そのまま
+            // 保存したとき本文を消した下書きになる。取得し直せば対応表が補われる。
+            Err(Error::ResourceUnavailable) => {
+                return Err(Error::Unsupported(
+                    "この版は本文の画像の対応がまだ整っていません。作品を取得し直してから編集してください"
+                        .into(),
+                ))
+            }
+            Err(error) => return Err(error),
+        };
+        // 変換が返す画像の番号（仮の添付の並び）を、ファイルごとの画面の番号へ。
+        let mut media: Vec<EditorMedia> = Vec::new();
+        let mut renumber: BTreeMap<i64, i64> = BTreeMap::new();
+        for asset in &assets {
+            let file = asset
+                .local_path
+                .split('/')
+                .next()
+                .unwrap_or_default()
+                .to_string();
+            let id = match media.iter().find(|item| item.file == file) {
+                Some(item) => item.id,
+                None => {
+                    let id = media.len() as i64 + 1;
+                    media.push(EditorMedia {
+                        id,
+                        file,
+                        name: asset.filename.clone(),
+                        mime_type: asset.mime_type.clone(),
+                        selection: None,
+                    });
+                    id
+                }
+            };
+            renumber.insert(asset.id, id);
+        }
+        let blocks = html_to_editor_blocks(&html, &assets)
+            .into_iter()
+            .enumerate()
+            .map(|(index, mut block)| {
+                block.id = index as i64;
+                block.order = index as i64;
+                block.asset_id = block.asset_id.and_then(|id| renumber.get(&id).copied());
+                block
+            })
+            .collect();
+        Ok((blocks, media))
+    }
+
+    /// 編集版と、その基準にした版の本文。どちらも編集画面の段から作り、同じ書き方で比べる。
+    pub fn compare_edit(&self, work: LibraryId, edit: LibraryId) -> Result<EditComparison> {
+        let info = self.edit(work, edit)?;
+        let before = match self.source_blocks(work, info.base) {
+            Ok((blocks, _)) => {
+                Some(comparable_text(blocks.iter().map(|block| {
+                    (block.block_type.as_str(), block.text.as_deref())
+                })))
+            }
+            // 画像の対応が無い古い版。編集した本文だけは見せる。
+            Err(Error::Unsupported(_)) => None,
+            Err(error) => return Err(error),
+        };
+        Ok(EditComparison {
+            before,
+            after: comparable_text(
+                info.content
+                    .blocks
+                    .iter()
+                    .map(|block| (block.kind.as_str(), block.text.as_deref())),
+            ),
+        })
+    }
+
     /// 編集画面を開く。下書き、反映中の版、今の版の本文の順に段へ直す。
     pub fn editor_view(&self, work: LibraryId) -> Result<EditorView> {
         let EditState {
@@ -246,58 +353,7 @@ impl Library {
             .find(|snapshot| snapshot.id == base)
             .map(|snapshot| snapshot.revision)
             .ok_or(Error::ResourceUnavailable)?;
-        let (html, assets) = match self.reader_document(work, ResourceScope::Snapshot(base)) {
-            Ok(document) => (render_html(&document)?, bound_assets(&document)?),
-            // 本文の無い作品（公開範囲の外の投稿など）は空の本文から書く。
-            Err(Error::ResourceUnavailable) if self.source_body(work, base)?.is_none() => {
-                (String::new(), Vec::new())
-            }
-            // 本文はあるが、画像の対応表がまだ無い（古い版）。空の本文で開くと、そのまま
-            // 保存したとき本文を消した下書きになる。取得し直せば対応表が補われる。
-            Err(Error::ResourceUnavailable) => {
-                return Err(Error::Unsupported(
-                    "この版は本文の画像の対応がまだ整っていません。作品を取得し直してから編集してください"
-                        .into(),
-                ))
-            }
-            Err(error) => return Err(error),
-        };
-        // 変換が返す画像の番号（仮の添付の並び）を、ファイルごとの画面の番号へ。
-        let mut media: Vec<EditorMedia> = Vec::new();
-        let mut renumber: BTreeMap<i64, i64> = BTreeMap::new();
-        for asset in &assets {
-            let file = asset
-                .local_path
-                .split('/')
-                .next()
-                .unwrap_or_default()
-                .to_string();
-            let id = match media.iter().find(|item| item.file == file) {
-                Some(item) => item.id,
-                None => {
-                    let id = media.len() as i64 + 1;
-                    media.push(EditorMedia {
-                        id,
-                        file,
-                        name: asset.filename.clone(),
-                        mime_type: asset.mime_type.clone(),
-                        selection: None,
-                    });
-                    id
-                }
-            };
-            renumber.insert(asset.id, id);
-        }
-        let blocks = html_to_editor_blocks(&html, &assets)
-            .into_iter()
-            .enumerate()
-            .map(|(index, mut block)| {
-                block.id = index as i64;
-                block.order = index as i64;
-                block.asset_id = block.asset_id.and_then(|id| renumber.get(&id).copied());
-                block
-            })
-            .collect();
+        let (blocks, media) = self.source_blocks(work, base)?;
         Ok(EditorView {
             base,
             base_version,

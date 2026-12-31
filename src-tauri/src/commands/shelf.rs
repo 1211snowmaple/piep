@@ -1760,6 +1760,24 @@ pub async fn shelf_edit_history(
     .map_err(|e| e.to_string())?
 }
 
+/// 編集版と、その基準にした版の本文（作品の画面の「履歴」）。
+#[tauri::command]
+pub async fn shelf_compare_edit(
+    state: State<'_, Arc<Shelf>>,
+    work: LibraryId,
+    edit: LibraryId,
+) -> Result<crate::library_work_edit::EditComparison, String> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .library()?
+            .compare_edit(work, edit)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 編集画面の段を下書きに保存する（`publish` なら続けて反映する）。
 #[tauri::command]
 pub async fn shelf_save_editor(

@@ -6,7 +6,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Group,
   Image,
   Paper,
@@ -21,12 +20,10 @@ import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
-import { RevisionDiff } from "@/components/RevisionDiff";
-import { RevisionMetadataDiff } from "@/components/RevisionMetadataDiff";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
 import { PageTrail } from "@/app/PageTrail";
 import { Icons } from "@/lib/icons";
-import { errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
+import { errorMessage, formatBytes, formatFreshness, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
 import { getIpc } from "@/services/ipc";
@@ -37,7 +34,6 @@ import {
   shelfEditPointer,
   shelfMedia,
   shelfOriginal,
-  shelfRevisionSnapshot,
   shelfSetUserState,
   shelfWork,
   shelfBodyUrl,
@@ -46,18 +42,17 @@ import {
   type ShelfEditChange,
   type ShelfEditorRevision,
   type ShelfMedia,
-  type ShelfVersion,
 } from "@/services/shelfApi";
 import { invalidateShelf, shelfWorkCollections } from "@/features/library/shelf";
 import { AssetCard, AssetGrid, ContentPagination, parseWorkTab } from "@/features/library/workPageParts";
-import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { revisionDate, WorkHistory } from "@/features/library/WorkHistory";
 import { WorkHero } from "@/features/library/WorkHero";
 import { NoticeButton, WorkNotice, WorkOverview } from "@/features/library/WorkOverview";
 import { useWorkOrders, WorkRelated } from "@/features/library/WorkRelated";
 import { EditStatusStrip } from "@/features/library/EditStatusStrip";
 import type { WorkEditRevision } from "@/types/library";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
-import { listPendingRevisionsCommand, previewPendingRevisionCommand } from "@/services/updateJobApi";
+import { listPendingRevisionsCommand } from "@/services/updateJobApi";
 
 type ContentLocation = { workId: string; snapshot: string | null; page: number; top: number };
 const contentLocations = new WeakMap<object, Map<number, ContentLocation>>();
@@ -76,14 +71,6 @@ function mediaSummary(media: ShelfMedia[]): string {
   const files = media.filter((item) => item.kind === "file").length;
   const images = media.length - files;
   return [images > 0 && `画像 ${formatNumber(images)}枚`, files > 0 && `添付 ${formatNumber(files)}件`].filter(Boolean).join("・") || "画像・添付";
-}
-
-function versionDate(version: ShelfVersion): string {
-  return formatDate(new Date(version.saved_at).toISOString(), true);
-}
-
-function revisionDate(revision: ShelfEditorRevision): string {
-  return formatDate(new Date(revision.createdAt).toISOString(), true);
 }
 
 /** 本文の上の知らせが読む形へ。 */
@@ -120,7 +107,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   // 履歴から「この版の本文を見る」で選んだ版。null は今読む本文。
   const [contentSnapshot, setContentSnapshot] = useState<string | null>(initialLocation?.snapshot ?? null);
   const [assetSnapshot, setAssetSnapshot] = useState<string | null>(null);
-  const [selectedSnapshot, setSelectedSnapshot] = useState<string | null>(null);
   const [originalSnapshot, setOriginalSnapshot] = useState<string | null>(null);
   const [visibleAssetCount, setVisibleAssetCount] = useState(80);
   const [pdfOriginal, setPdfOriginal] = useState<PdfOriginalTarget | null>(null);
@@ -182,23 +168,11 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     }
   };
   const revertEdit = () => changeEdit("revert", { kind: "unpublish" }, "取り込んだ本文に戻しました", "本文を戻せません");
-  const confirmRestore = (revision: ShelfEditorRevision) => modals.openConfirmModal({
-    title: "この編集版をもう一度反映しますか？",
-    children: <Text size="sm">読書画面とEPUBは、{revisionDate(revision)}の編集版を使うようになります。{editHistory?.active ? "いま反映している編集版は、ここに残ります。" : ""}</Text>,
-    labels: { confirm: "反映する", cancel: "やめる" },
-    onConfirm: () => { void changeEdit(`restore-${revision.id}`, { kind: "restore", edit: revision.id }, "編集版を反映しました", "編集版を反映できません"); },
-  });
-  // 一覧から外す。封をした版は棚に残るが、ここからはもう反映できない。
-  const confirmForget = (revision: ShelfEditorRevision | null) => modals.openConfirmModal({
-    title: revision ? "この編集版を一覧から外しますか？" : `以前の編集版を${formatNumber(archived.length)}件すべて一覧から外しますか？`,
-    children: <Text size="sm">{revision ? `${revisionDate(revision)}の編集版を一覧から外します。` : ""}外した編集版は、ここからはもう反映できません。取り込んだ本文と、いま反映している編集版・下書きは残ります。</Text>,
-    labels: { confirm: "外す", cancel: "やめる" },
-    confirmProps: DANGER_CONFIRM,
-    onConfirm: () => {
-      void (revision
-        ? changeEdit(`forget-${revision.id}`, { kind: "forget", edit: revision.id }, "編集版を一覧から外しました", "編集版を外せません")
-        : changeEdit("forget-all", { kind: "forget_all" }, "以前の編集版を一覧から外しました", "編集版を外せません"));
-    },
+  const confirmRevert = () => modals.openConfirmModal({
+    title: "取り込んだ本文に戻しますか？",
+    children: <Text size="sm">リーダーとEPUBは取り込んだままの本文を使うようになります。編集した版は履歴に残ります。</Text>,
+    labels: { confirm: "元に戻す", cancel: "キャンセル" },
+    onConfirm: () => { void revertEdit(); },
   });
   const toggleFavorite = async () => {
     if (!work) return;
@@ -235,36 +209,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     staleTime: 30_000,
   });
   const pendingRevision = pendingRevisions.data?.find((entry) => entry.work === workId);
-  // 未保存の改稿があれば、まずそれと保存済みの現在の版を比べる。版を選べばそちらへ移る。
-  const [pendingChosen, setPendingChosen] = useState<boolean | null>(null);
-  const showPending = Boolean(pendingRevision) && (pendingChosen ?? true);
-  const pendingPreview = useQuery({
-    queryKey: ["pending-revision-preview", workId],
-    queryFn: () => previewPendingRevisionCommand(workId),
-    enabled: tab === "history" && showPending,
-    staleTime: 0,
-  });
-  const chooseVersion = (snapshot: string) => {
-    setSelectedSnapshot(snapshot);
-    setPendingChosen(false);
-  };
-  // 履歴は、選んだ版と一つ前の版を比べる。何も選んでいなければ現在の版。
-  // 未保存の改稿を比べるときは、保存済みの現在の版を手前に置く。
-  const selected = showPending
-    ? versions.find((version) => version.snapshot === work?.snapshot_id) ?? versions[0] ?? null
-    : versions.find((version) => version.snapshot === selectedSnapshot) ?? versions[0] ?? null;
-  const previous = selected && !showPending ? versions.find((version) => version.version < selected.version) ?? null : null;
-  const selectedText = useQuery({
-    queryKey: ["shelf-revision-snapshot", workId, selected?.snapshot],
-    queryFn: () => shelfRevisionSnapshot(workId, selected!.snapshot),
-    enabled: tab === "history" && Boolean(selected),
-  });
-  const previousText = useQuery({
-    queryKey: ["shelf-revision-snapshot", workId, previous?.snapshot],
-    queryFn: () => shelfRevisionSnapshot(workId, previous!.snapshot),
-    enabled: tab === "history" && Boolean(previous),
-  });
-
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === contentPage - 1;
   const preparedHtml = useMemo(
     () => tab === "content" && contentReady ? prepareDocumentHtml(contentQuery.data?.html ?? "", shelfBodyUrl) : "",
@@ -308,10 +252,6 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
     setOriginalSnapshot(snapshot);
     setTab("json");
   };
-  const versionActions = selected ? <Group gap="xs">
-    <Button size="xs" variant="light" disabled={selectedText.data?.text == null} onClick={() => showVersionContent(selected.snapshot === current?.snapshot && !edited ? null : selected.snapshot)}>この版の本文を見る</Button>
-    <Button size="xs" variant="default" onClick={() => showVersionOriginal(selected.snapshot)}>この版の保存データを見る</Button>
-  </Group> : undefined;
   const handleContentClick = (event: React.MouseEvent<HTMLElement>) => {
     // 取り込んだ本文の頭の「原本を見る」。印はファイルの識別子を持つ。
     const original = (event.target as HTMLElement).closest<HTMLElement>("button.attachment-original");
@@ -393,7 +333,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
                 tone="warning"
                 title="取得元に未保存の改稿があります"
                 actions={<>
-                  <NoticeButton onClick={() => { setPendingChosen(true); setTab("history"); }}>差分を見る</NoticeButton>
+                  <NoticeButton onClick={() => setTab("history")}>差分を見る</NoticeButton>
                   <NoticeButton onClick={() => navigate("/updates")}>新作・改稿の画面で保存</NoticeButton>
                 </>}
               >
@@ -404,7 +344,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
               <WorkNotice
                 tone={staleBase === null ? "info" : "warning"}
                 title={staleBase === null ? "編集版を表示しています" : `取り込み済みの v${work.version_number} は表示されていません`}
-                actions={<NoticeButton icon={Icons.undo} loading={changing === "revert"} onClick={() => modals.openConfirmModal({ title: "取り込んだ本文に戻しますか？", children: <Text size="sm">リーダーとEPUBは取り込んだままの本文を使うようになります。編集した版は履歴に残ります。</Text>, labels: { confirm: "元に戻す", cancel: "キャンセル" }, onConfirm: () => { void revertEdit(); } })}>取り込んだ本文に戻す</NoticeButton>}
+                actions={<NoticeButton icon={Icons.undo} loading={changing === "revert"} onClick={confirmRevert}>取り込んだ本文に戻す</NoticeButton>}
               >
                 {work.editBaseVersion === null ? "取り込んだ本文も残っています" : `v${work.editBaseVersion} をもとに編集した本文です。取り込んだ本文も残っています`}
               </WorkNotice>
@@ -458,77 +398,21 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
             </>} />;
           })}</AssetGrid>}
         </Tabs.Panel>
-        <Tabs.Panel value="history" pt="lg">
-          {edited && <Alert color="piep" mb="md">編集しても取得元の版は増えません。編集版は{work.editBaseVersion === null ? "取得元の版" : ` v${work.editBaseVersion} `}の上に重ねて保存してあり、いま読む本文に使います。</Alert>}
-          <div className="history-layout">
-            <nav className="history-layout__versions" aria-label="保存した版">
-              {pendingRevision && <Paper component="button" type="button" p="xs" withBorder className="version-row" data-source-newer data-active={showPending || undefined} onClick={() => setPendingChosen(true)} title={`保存済み v${current?.version ?? "?"} と比較できます。開くだけでは保存されません`}>
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>取得元の改稿</Text><Badge size="xs" color="yellow">未保存</Badge></Group>
-                <Text size="xs" c="dimmed">{formatFreshness(pendingRevision.foundAt)}に検出</Text>
-              </Paper>}
-              {editHistory?.active && <Paper p="xs" withBorder className="version-row version-row--static">
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>編集版</Text><Badge size="xs" color="piep">現在</Badge></Group>
-                <Text size="xs" c="dimmed">v{editHistory.active.baseVersion} をもとに</Text>
-                <Text size="xs" c="dimmed">{revisionDate(editHistory.active)}</Text>
-              </Paper>}
-              {editHistory?.draft && <Paper p="xs" withBorder className="version-row version-row--static">
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>下書き</Text><Badge size="xs" color="yellow" variant="light">未反映</Badge></Group>
-                <Text size="xs" c="dimmed">{revisionDate(editHistory.draft)}</Text>
-                <Button mt={6} size="compact-xs" variant="default" fullWidth onClick={() => navigate(`/editor/${workId}`)}>編集画面で開く</Button>
-              </Paper>}
-              {archived.length >= 2 && <Group justify="space-between" wrap="nowrap" gap={6} px={4}>
-                <Text size="xs" c="dimmed">以前の編集版 {formatNumber(archived.length)}件</Text>
-                <DangerButton size="compact-xs" loading={changing === "forget-all"} onClick={() => confirmForget(null)}>すべて外す</DangerButton>
-              </Group>}
-              {archived.map((revision) => <Paper key={`edit-${revision.id}`} p="xs" withBorder className="version-row version-row--static">
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>以前の編集版</Text><Badge size="xs" color="gray" variant="light">未使用</Badge></Group>
-                <Text size="xs" c="dimmed">v{revision.baseVersion} をもとに</Text>
-                <Text size="xs" c="dimmed">{revisionDate(revision)}</Text>
-                <Button mt={6} size="compact-xs" variant="default" fullWidth loading={changing === `restore-${revision.id}`} onClick={() => confirmRestore(revision)}>もう一度反映</Button>
-                <DangerButton mt={4} size="compact-xs" fullWidth loading={changing === `forget-${revision.id}`} onClick={() => confirmForget(revision)}>一覧から外す</DangerButton>
-              </Paper>)}
-              {versions.map((version) => <Paper component="button" type="button" key={version.snapshot} p="xs" withBorder className="version-row" data-active={(!showPending && selected?.snapshot === version.snapshot) || undefined} onClick={() => chooseVersion(version.snapshot)}>
-                <Group justify="space-between" wrap="nowrap" gap={6}><Text size="sm" fw={700}>v{version.version}</Text>{version.snapshot === current?.snapshot && <Badge size="xs">{edited ? "取得元の最新版" : "現在"}</Badge>}</Group>
-                <Text size="xs" c="dimmed">{versionDate(version)}</Text>
-                {version.text_length !== null && <Text size="xs" c="dimmed">{formatNumber(version.text_length)}字</Text>}
-              </Paper>)}
-            </nav>
-            <Card p="lg" className="version-preview">
-              {!selected
-                ? <Alert color="gray">保存した版がありません。</Alert>
-                : showPending
-                  ? selectedText.isLoading || pendingPreview.isLoading
-                    ? <LoadingState label="変更内容を読み込んでいます" />
-                    : selectedText.error || pendingPreview.error
-                      ? <ErrorState error={selectedText.error ?? pendingPreview.error} retry={() => { selectedText.refetch(); pendingPreview.refetch(); }} />
-                      : <RevisionDiff
-                        beforeVersion={selected.version}
-                        afterVersion={selected.version + 1}
-                        beforeLabel={`保存済み v${selected.version}`}
-                        afterLabel="取得元の改稿（未保存）"
-                        beforeText={selectedText.data?.text ?? ""}
-                        beforeMetadata={selectedText.data?.metadata}
-                        afterMetadata={pendingPreview.data?.metadata}
-                        afterText={pendingPreview.data?.text ?? ""}
-                        actions={<Button size="xs" variant="default" onClick={() => navigate("/updates")}>新作・改稿の画面で保存</Button>}
-                      />
-                : selectedText.isLoading || (previous && previousText.isLoading)
-                  ? <LoadingState label="変更内容を読み込んでいます" />
-                  : selectedText.error || previousText.error
-                    ? <ErrorState error={selectedText.error ?? previousText.error} retry={() => { selectedText.refetch(); previousText.refetch(); }} />
-                    : selectedText.data?.text === null || (previous && previousText.data?.text === null)
-                      ? <Stack gap="md"><Alert color="gray">一方の版に本文が保存されていないため、本文の差分は比較できません。</Alert>{previousText.data?.metadata && selectedText.data?.metadata && <RevisionMetadataDiff before={previousText.data.metadata} after={selectedText.data.metadata} />}{versionActions}</Stack>
-                      : <RevisionDiff
-                        beforeVersion={previous?.version ?? null}
-                        afterVersion={selected.version}
-                        beforeText={previous ? previousText.data?.text ?? null : null}
-                        afterText={selectedText.data?.text ?? ""}
-                        beforeMetadata={previous ? previousText.data?.metadata : undefined}
-                        afterMetadata={selectedText.data?.metadata}
-                        actions={versionActions}
-                      />}
-            </Card>
-          </div>
+        <Tabs.Panel value="history" pt="md">
+          <WorkHistory
+            work={work}
+            versions={versions}
+            pendingRevision={pendingRevision ?? null}
+            editHistory={editHistory}
+            changing={changing}
+            onChange={(key, change, done, failed) => { void changeEdit(key, change, done, failed); }}
+            onRevert={confirmRevert}
+            onContent={showVersionContent}
+            onOriginal={showVersionOriginal}
+            readOnly={readOnly}
+            checking={checking}
+            onCheck={() => { void checkWork(); }}
+          />
         </Tabs.Panel>
         <Tabs.Panel value="json" pt="lg"><Stack gap="sm">
           {originalSnapshot !== null && <Group justify="space-between"><Text size="xs" c="dimmed">保存済み v{versions.find((version) => version.snapshot === originalSnapshot)?.version ?? "?"} の保存データ</Text><Button size="xs" variant="subtle" onClick={() => showVersionOriginal(null)}>現在の保存データへ</Button></Group>}
