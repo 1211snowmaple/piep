@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from "react";
 import { Badge, Divider, NavLink, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { useLocalStorage } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
+import { Icons, IconSize, SHELF_ICON, type LucideIcon } from "@/lib/icons";
 import { ProviderGlyph } from "@/lib/providers";
 import { useAppNavigate, useAppRouter, type NavigationOptions } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
@@ -15,7 +15,7 @@ import { subscribeReadingPositions } from "@/features/library/readingShelf";
 import { shelfCounts } from "@/services/shelfHealthApi";
 import { formatCompactCount, formatNumber } from "@/lib/format";
 import { listSavedSearches } from "@/services/savedSearchApi";
-import { activeShelf, LIBRARY_SHELVES, SHELF_ICON, type LibraryShelf } from "@/app/libraryShelves";
+import { activeShelf, LIBRARY_SHELVES, type LibraryShelf } from "@/app/libraryShelves";
 import { useLibrarySidebarVisibility } from "./librarySidebarPreferences";
 
 
@@ -165,7 +165,7 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
       onSelect={() => go(item.search ? `/library?${item.search}` : "/library", { scroll: "top" })}
     />
   ));
-  const attentionRow = visibleShelves.attention ? <Row key="attention" label="要確認" icon={Icons.pending} active={onAttention} railed={railed} count={attentionCount.data ?? null} onSelect={() => go("/library?acquisition=attention", { scroll: "top" })} /> : null;
+  const attentionRow = visibleShelves.attention ? <Row key="attention" label="要確認" icon={SHELF_ICON.attention} active={onAttention} railed={railed} count={attentionCount.data ?? null} onSelect={() => go("/library?acquisition=attention", { scroll: "top" })} /> : null;
   const savedRows = saved.map((item) => (
     <Row
       key={item.id}
