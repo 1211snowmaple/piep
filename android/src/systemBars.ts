@@ -2,7 +2,11 @@ import { useEffect } from "react";
 import type { ReaderTheme } from "./readerPrefs";
 
 type Appearance = "auto" | "light" | "dark";
-type SystemBarsWindow = Window & { piepAndroidAppearance?: { setDark?: (dark: boolean) => void } };
+type SystemBarsWindow = Window & { piepAndroidAppearance?: { setDark?: (dark: boolean, background: string) => void } };
+
+/** 画面の地の色。横向きで左右に残る帯に塗る。値は shared/design と同じ。 */
+const APP_GROUND = { light: "#ffffff", dark: "#12171f" };
+const READER_GROUND: Record<ReaderTheme, string> = { white: "#ffffff", paper: "#fffdf8", night: "#151a22" };
 
 /**
  * 時計や電池などの印の明暗を、その下に見えている地の色に合わせる。
@@ -14,7 +18,8 @@ export function useSystemBars(appearance: Appearance, readerTheme: ReaderTheme |
     const sync = () => {
       const appDark = appearance === "dark" || (appearance === "auto" && deviceTheme.matches);
       const dark = readerTheme === null ? appDark : readerTheme === "night";
-      (window as SystemBarsWindow).piepAndroidAppearance?.setDark?.(dark);
+      (window as SystemBarsWindow).piepAndroidAppearance?.setDark?.(dark,
+        readerTheme === null ? APP_GROUND[appDark ? "dark" : "light"] : READER_GROUND[readerTheme]);
     };
     sync();
     deviceTheme.addEventListener("change", sync);
