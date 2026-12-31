@@ -181,3 +181,11 @@ export async function servePhone(page: Page, state: PhoneState, origin?: string)
   });
   await page.goto(origin ?? `${ORIGIN}/`);
 }
+
+/** 端末の文字の大きさを変えた時の見え方。WebView は、画面が決めた文字の大きさに端末の倍率をそのまま掛ける。 */
+export async function enlargeText(page: Page, scale: number): Promise<void> {
+  await page.evaluate((value) => {
+    const sizes = [...document.body.querySelectorAll<HTMLElement>("*")].map((node) => [node, Number.parseFloat(getComputedStyle(node).fontSize)] as const);
+    for (const [node, size] of sizes) node.style?.setProperty("font-size", `${size * value}px`, "important");
+  }, scale);
+}

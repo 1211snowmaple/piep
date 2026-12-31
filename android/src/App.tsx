@@ -12,7 +12,7 @@ import "./App.desktop.css";
 import "./App.reader.css";
 import "./App.library.css";
 import { PiepLockup } from "./PiepLockup";
-import { AppSidebar, type Section, type Shelf } from "./AppSidebar";
+import { AppSidebar, drawerLayout, type Section, type Shelf } from "./AppSidebar";
 import { PcLibrary } from "./PcLibrary";
 import { takeOpenedNotice, type NoticeTarget } from "./notices";
 import { saveState } from "./saveRequests";
@@ -304,7 +304,7 @@ function App() {
 
   // 回転してサイドバーが常設になったら、開いたままの状態を残さない。
   useEffect(() => {
-    const drawer = window.matchMedia("(max-width: 599px), (max-width: 900px) and (orientation: portrait)");
+    const drawer = window.matchMedia(drawerLayout);
     const closeOnChange = () => setSidebarOpen(false);
     drawer.addEventListener("change", closeOnChange);
     return () => drawer.removeEventListener("change", closeOnChange);

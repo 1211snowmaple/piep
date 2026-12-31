@@ -28,7 +28,8 @@ function currentShelf(page: AppPage): Shelf | null {
 }
 
 /** サイドバーが引き出しになる幅。App.desktop.css と同じ条件。 */
-const drawerLayout = "(max-width: 599px), (max-width: 900px) and (orientation: portrait)";
+/** 行き先のサイドバーを、押して開く引き出しにする形。横向きの携帯は、左端に下メニューと同じ行き先を立てる。 */
+export const drawerLayout = "(max-width: 599px), (max-width: 900px) and (orientation: portrait), (max-height: 480px) and (orientation: landscape)";
 
 function useShelfCount(shelf: Exclude<Shelf, "reading" | "finished">, enabled: boolean): number | null {
   return useQuery({
