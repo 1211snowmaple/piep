@@ -30,12 +30,12 @@ it("restores the in-memory setting when writing the settings file fails", async 
 it("keeps the previous switch value and summary when saving fails", async () => {
   const onChanged = vi.fn();
   render(<MantineProvider><UpdateScheduleCard onChanged={onChanged} /></MantineProvider>);
-  const startup = screen.getByRole("switch", { name: /起動時に確認する/ });
+  const startup = screen.getByRole("switch", { name: "起動時に確認" });
   await waitFor(() => expect(startup).toBeEnabled());
   fireEvent.click(startup);
   await waitFor(() => expect(storage.save).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(startup).toBeEnabled());
   expect(startup).not.toBeChecked();
-  expect(screen.getByText("自動では実行しません")).toBeInTheDocument();
+  expect(screen.getByText("自動確認はオフです")).toBeInTheDocument();
   expect(onChanged).not.toHaveBeenCalled();
 });

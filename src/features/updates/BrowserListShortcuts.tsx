@@ -20,10 +20,10 @@ export function BrowserListShortcuts() {
     navigate(`/save/pixiv?url=${encodeURIComponent(url)}`);
   };
   return (
-    <Group gap="xs" mt="xs" wrap="wrap">
-      <Text size="xs" c="dimmed">ブラウザから読む</Text>
+    <Group gap={8} wrap="nowrap">
+      <Text size="sm" c="dimmed">pixivの一覧から選ぶ</Text>
       {LISTS.map((list) => (
-        <Button key={list.url} variant="light" size="compact-xs" onClick={() => open(list.url)}>{list.label}</Button>
+        <Button key={list.url} variant="default" size="xs" onClick={() => open(list.url)}>{list.label}</Button>
       ))}
     </Group>
   );

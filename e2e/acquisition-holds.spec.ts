@@ -2,10 +2,8 @@ import { expect, test } from "@playwright/test";
 
 test("deferred shelf remains reachable without changing watch settings", async ({ page }, testInfo) => {
   await page.goto("/#/updates");
-  await page.getByRole("tab", { name: "保留候補", exact: true }).click();
-  await expect(page.getByText("保留候補（0件）")).toBeVisible();
-  await expect(page.getByRole("button", { name: "候補に戻す（0）" })).toBeDisabled();
-  await expect(page.getByText("取得できなかった理由を残しています。", { exact: false })).toBeVisible();
+  await page.getByRole("tab", { name: "保留", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "保留の作品はありません" })).toBeVisible();
   const widths = await page.evaluate(() => ({ actual: document.documentElement.scrollWidth, viewport: document.documentElement.clientWidth }));
   expect(widths.actual).toBeLessThanOrEqual(widths.viewport + 1);
   await page.screenshot({ path: testInfo.outputPath("acquisition-holds.png"), fullPage: true });

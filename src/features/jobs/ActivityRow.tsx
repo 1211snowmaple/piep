@@ -21,12 +21,14 @@ function clock(value: string): string {
  *
  * 進み具合の棒は行の下端に重ね、現れても消えても行の高さを変えない。
  */
-export function ActivityRow({ view, actions, open, onToggle, children }: {
+export function ActivityRow({ view, actions, open = false, onToggle, trailing, children }: {
   view: ActivityView;
   actions?: ReactNode;
-  open: boolean;
+  open?: boolean;
   /** 記録がない処理では渡さない。 */
   onToggle?: () => void;
+  /** 記録の開閉の代わりに右端へ置く操作。 */
+  trailing?: ReactNode;
   children?: ReactNode;
 }) {
   const Icon = view.icon;
@@ -48,7 +50,7 @@ export function ActivityRow({ view, actions, open, onToggle, children }: {
               <Icons.expand size={IconSize.action} style={{ transform: open ? "rotate(180deg)" : undefined }} />
             </ActionIcon>
           </Tooltip>
-        ) : <span />}
+        ) : <span>{trailing}</span>}
       </div>
       {view.progress !== null && <Progress className="activity-row__bar" size={3} radius={0} value={view.progress} color={working ? undefined : "gray"} aria-label={`${view.title}の進み具合`} />}</div>
       {open && <div className="activity-row__logs">{children}</div>}

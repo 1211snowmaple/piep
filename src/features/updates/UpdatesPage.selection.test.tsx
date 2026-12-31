@@ -4,7 +4,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, it, expect, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { initializeIpc } from "@/services/ipc";
-import UpdatesPage, { CandidatesPanel } from "./UpdatesPage";
+import { CandidatesPanel } from "./CandidatesPanel";
+import UpdatesPage from "./UpdatesPage";
 
 beforeEach(() => initializeIpc(false));
 afterEach(() => initializeIpc(true));
@@ -32,8 +33,8 @@ it("監視対象を追加するときの取得元は提供元定義の名前で�
   window.location.hash = "#/updates";
   renderUpdatesPage();
   fireEvent.click(await screen.findByRole("tab", { name: "監視対象" }));
-  fireEvent.click(await screen.findByRole("button", { name: "IDで追加" }));
-  expect(screen.getByLabelText("ソース")).toHaveValue("小説の取得元");
+  fireEvent.click(await screen.findByRole("button", { name: "監視対象を追加" }));
+  expect(await screen.findByRole("combobox", { name: "取得元" })).toHaveValue("小説の取得元");
 });
 
 it("更新画面を離れて戻っても、外した候補のチェックは戻らない", async () => {
@@ -58,13 +59,13 @@ it("種類で隠れた選択を明示し、全解除は表示外にも適用す�
   await screen.findByRole("checkbox", { name: "制作ノート #25を選択" });
 
   fireEvent.click(screen.getByRole("radio", { name: "新作 1" }));
-  expect(screen.getByText(/全候補から\d+件を選択中.*表示外で\d+件を選択中/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "選択をすべて解除" }));
+  expect(screen.getByText(/\d+作品を選択中（うち\d+作品は表示していません）/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "選択を解除" }));
   expect(screen.getByRole("checkbox", { name: "制作ノート #25を選択" })).not.toBeChecked();
 
   fireEvent.click(screen.getByRole("radio", { name: "すべて 3" }));
   expect(screen.getByRole("checkbox", { name: "4月のまとめ（加筆）を選択" })).not.toBeChecked();
-  expect(screen.getByRole("button", { name: /選択候補.*まとめて保存/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "作品を保存" })).toBeDisabled();
 });
 
 it("一時停止中は保存待ちの候補を選べ、未読込の候補があっても選択分を保存できる", () => {
@@ -85,8 +86,7 @@ it("一時停止中は保存待ちの候補を選べ、未読込の候補があ�
         allowQueuedSelection
         hasMore
         jobActive
-        onToggle={() => {}}
-        onSelectMany={() => {}}
+        onSelect={() => {}}
         onClearSelection={() => {}}
         onSave={() => { saved = true; }}
         onLoadMore={() => {}}
@@ -96,7 +96,7 @@ it("一時停止中は保存待ちの候補を選べ、未読込の候補があ�
   );
 
   expect(screen.getByRole("checkbox", { name: "保存待ちの作品を選択" })).toBeEnabled();
-  const save = screen.getByRole("button", { name: "選択候補1件をまとめて保存" });
+  const save = screen.getByRole("button", { name: "1作品を保存" });
   expect(save).toBeEnabled();
   fireEvent.click(save);
   expect(saved).toBe(true);

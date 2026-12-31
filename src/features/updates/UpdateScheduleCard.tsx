@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Card, Group, NumberInput, SegmentedControl, Select, Stack, Switch, Text, Title } from "@mantine/core";
+import { NumberInput, SegmentedControl, Select, Switch, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { SettingRow, SettingRows } from "@/components/SettingRow";
 import { errorMessage } from "@/lib/format";
+import { providers } from "@/lib/providers";
 import { isTauriRuntime } from "@/services/dbApi";
 import {
   describeSchedule,
@@ -71,101 +73,62 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
   // グループが読めるまでは、範囲の名前を決められない。
   const summaryReady = loaded && (settings.groupId === null || groups !== undefined);
   const scopeOptions = [
-    { value: "all", label: "すべての監視対象（作品の監視も含む）" },
+    { value: "all", label: "すべての監視対象" },
     ...(groups ?? []).map((group) => ({ value: String(group.id), label: `${group.name}（${group.targetIds.length}件）` })),
     // 消えたグループを黙って「すべて」に見せない。選び直すまで、そうと名乗る。
     ...(settings.groupId !== null && groups && !scopeGroup ? [{ value: String(settings.groupId), label: "見つからないグループ" }] : []),
   ];
 
+  const disabled = !loaded || saving;
+  const missingGroup = summaryReady && settings.groupId !== null && !scopeGroup;
+  const servers = leftToServer.map((source) => providers[source as keyof typeof providers]?.label ?? source).join("と");
   return (
-    <Card p="lg">
-      <Stack gap="md">
-        <Box>
-          <Title order={3}>自動確認</Title>
-          <Text size="sm" c={summaryReady && settings.groupId !== null && !scopeGroup ? "red" : "dimmed"}>{summaryReady ? describeSchedule(settings, scopeGroup?.name ?? null) : "読み込んでいます…"}</Text>
-        </Box>
-
-        <Switch
-          label="起動時に確認する"
-          description="間隔を過ぎていれば、アプリを開いたあと一度だけ実行します"
-          checked={settings.onStartup}
-          disabled={!loaded || saving}
-          onChange={(event) => apply({ onStartup: event.currentTarget.checked })}
+    <div className="update-schedule">
+      <Text size="sm" fw={600} c={missingGroup ? "red" : undefined}>{summaryReady ? describeSchedule(settings, scopeGroup?.name ?? null) : "設定を読み込んでいます"}</Text>
+      <Text size="sm" c="dimmed">アプリを開いている間だけ確認します。閉じている間に過ぎた分は、次に開いたときに一度だけ確認します。</Text>
+      {servers && <Text size="sm" c="dimmed">{servers}はサーバーが確認しています。予定の時刻から1時間過ぎてもサーバーに接続できない時は、このPCで確認します。</Text>}
+      <SettingRows label="自動確認の設定">
+        <SettingRow
+          label="起動時に確認"
+          description="確認の間隔を過ぎていれば、起動した後に一度だけ確認します"
+          descriptionId="schedule-startup"
+          control={<Switch aria-label="起動時に確認" aria-describedby="schedule-startup" checked={settings.onStartup} disabled={disabled} onChange={(event) => apply({ onStartup: event.currentTarget.checked })} />}
         />
-
-        <NumberInput
+        <SettingRow
           label="確認の間隔"
-          description="0 で間隔による実行を止めます"
-          suffix=" 時間"
-          min={0}
-          max={336}
-          hideControls
-          allowDecimal={false}
-          allowNegative={false}
-          clampBehavior="strict"
-          value={settings.intervalHours}
-          disabled={!loaded || saving}
-          onChange={(value) => apply({ intervalHours: typeof value === "number" ? value : 0 })}
+          description="0にすると、間隔をおいた確認をしません"
+          descriptionId="schedule-interval"
+          control={<NumberInput w={120} aria-label="確認の間隔" aria-describedby="schedule-interval" suffix=" 時間" min={0} max={336} hideControls allowDecimal={false} allowNegative={false} clampBehavior="strict" styles={{ input: { textAlign: "right" } }} value={settings.intervalHours} disabled={disabled} onChange={(value) => apply({ intervalHours: typeof value === "number" ? value : 0 })} />}
         />
-
-        <Select
-          label="確認する範囲"
-          description="監視グループを選ぶと、その中の作者・シリーズだけを確認します"
-          data={scopeOptions}
-          value={settings.groupId === null ? "all" : String(scopeGroup?.id ?? settings.groupId)}
-          allowDeselect={false}
-          disabled={!loaded || saving}
-          onChange={(value) => apply({ groupId: watchGroupSelection(value, groups ?? []) })}
+        <SettingRow
+          label="対象"
+          description="「すべて」には作品の監視も入ります。グループを選ぶと、その中の作者・シリーズだけを確認します"
+          descriptionId="schedule-scope"
+          control={<Select w={250} aria-label="確認する対象" aria-describedby="schedule-scope" data={scopeOptions} value={settings.groupId === null ? "all" : String(scopeGroup?.id ?? settings.groupId)} allowDeselect={false} disabled={disabled} onChange={(value) => apply({ groupId: watchGroupSelection(value, groups ?? []) })} />}
         />
-
-        <Box>
-          <Text size="sm" fw={500} mb={6}>確認する内容</Text>
-          <SegmentedControl
-            fullWidth
-            aria-label="確認する内容"
-            data={[{ value: "new", label: "新作だけ" }, { value: "full", label: "改稿も" }]}
-            value={settings.newWorksOnly ? "new" : "full"}
-            disabled={!loaded || saving}
-            onChange={(value) => apply({ newWorksOnly: value === "new" })}
-          />
-          <Text size="xs" c="dimmed" mt={6}>新作だけなら通信が少なく、早く終わります。作品ごとの監視は確認しません。</Text>
-        </Box>
-
-        <Box>
-          <Text size="sm" fw={500} mb={6}>自動実行の動作</Text>
-          <SegmentedControl
-            fullWidth
-            aria-label="自動実行の動作"
-            data={[{ value: "check_only", label: "確認のみ" }, { value: "auto_save", label: "確認して保存" }]}
-            value={settings.mode}
-            disabled={!loaded || saving}
-            onChange={(value) => apply({ mode: value as UpdateScheduleSettings["mode"] })}
-          />
-        </Box>
-
-        <Switch
-          label="保存した作品を監視に追加"
-          description="更新確認で保存した作品を、そのまま追いかけます"
-          checked={settings.watchSaved}
-          disabled={!loaded || saving}
-          onChange={(event) => apply({ watchSaved: event.currentTarget.checked })}
+        <SettingRow
+          label="内容"
+          description="「新作だけ」は通信が少なく、早く終わります。作品ごとの監視は確認しません"
+          descriptionId="schedule-depth"
+          control={<SegmentedControl aria-label="確認する内容" aria-describedby="schedule-depth" data={[{ value: "new", label: "新作だけ" }, { value: "full", label: "改稿も" }]} value={settings.newWorksOnly ? "new" : "full"} disabled={disabled} onChange={(value) => apply({ newWorksOnly: value === "new" })} />}
         />
-
-        <Switch
-          label="結果を通知する"
-          description={runtime ? "確認が終わったら、OSの通知でお知らせします" : "デスクトップアプリでのみ動作します"}
-          checked={settings.notify}
-          disabled={!loaded || saving || !runtime}
-          onChange={(event) => apply({ notify: event.currentTarget.checked })}
+        <SettingRow
+          label="見つけた作品"
+          control={<SegmentedControl aria-label="見つけた作品" data={[{ value: "check_only", label: "確認のみ" }, { value: "auto_save", label: "確認して保存" }]} value={settings.mode} disabled={disabled} onChange={(value) => apply({ mode: value as UpdateScheduleSettings["mode"] })} />}
         />
-
-        <Group gap={6} wrap="nowrap">
-          <Text size="xs" c="dimmed">
-            自動確認はアプリを開いている間だけ動きます。閉じている間に過ぎた分は、次に開いたときに一度だけ実行されます。
-            {leftToServer.length > 0 && `${leftToServer.map((source) => (source === "fanbox" ? "FANBOX" : source)).join(" と ")} はサーバーが毎日確認しているため、この PC では自動確認しません。サーバーにつながらず、予定の時刻から 1 時間過ぎたときは、この PC が代わりに確認します。`}
-          </Text>
-        </Group>
-      </Stack>
-    </Card>
+        <SettingRow
+          label="保存した作品を監視対象に追加"
+          description="見つけて保存した作品の改稿も確認します"
+          descriptionId="schedule-watch"
+          control={<Switch aria-label="保存した作品を監視対象に追加" aria-describedby="schedule-watch" checked={settings.watchSaved} disabled={disabled} onChange={(event) => apply({ watchSaved: event.currentTarget.checked })} />}
+        />
+        <SettingRow
+          label="結果を通知"
+          description={runtime ? "確認が終わると、OSの通知でお知らせします" : "デスクトップアプリで使えます"}
+          descriptionId="schedule-notify"
+          control={<Switch aria-label="結果を通知" aria-describedby="schedule-notify" checked={settings.notify} disabled={disabled || !runtime} onChange={(event) => apply({ notify: event.currentTarget.checked })} />}
+        />
+      </SettingRows>
+    </div>
   );
 }

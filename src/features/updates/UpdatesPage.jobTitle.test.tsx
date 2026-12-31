@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
-import { JobActivityTitle } from "./UpdatesPage";
+import { JobActivityTitle } from "./UpdateProgressCard";
 
 it("keeps the whole title readable and the height steady while a job runs", () => {
   const title = "とても長い題名がそのまま読める";

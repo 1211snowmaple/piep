@@ -7,13 +7,11 @@ import {
   Button,
   Card,
   Checkbox,
-  Collapse,
   Divider,
   Grid,
   Group,
   Menu,
   Paper,
-  Select,
   Stack,
   Switch,
   Text,
@@ -21,21 +19,18 @@ import {
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import { useForm, type UseFormReturnType } from "@mantine/form";
+import { useForm } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { ActionRow } from "@/components/ActionRow";
 import { Icons, IconSize } from "@/lib/icons";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
-import { ProviderMark, providers } from "@/lib/providers";
+import { ProviderMark } from "@/lib/providers";
 import { getAssetUrl } from "@/services/dbApi";
 import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { AddWatchTargetModal, type TargetValues } from "./AddWatchTargetModal";
 
-type TargetValues = { targetType: string; source: string; sourceKey: string; displayName: string };
-const watchSourceOptions = Object.values(providers)
-  .filter((provider) => provider.capability === "available")
-  .map(({ id, label }) => ({ value: id, label }));
 /** `groupId` があれば、追加した対象をそのグループにも入れる。 */
 export type TargetAction = { action: "add" | "toggle" | "delete"; target?: UpdateTarget; enabled?: boolean; values?: TargetValues; groupId?: WatchId };
 export type GroupAction =
@@ -54,14 +49,13 @@ const PAGE_SIZE = 60;
 /** 行に並べるグループ名の数。それより多ければ「+N」に畳む。 */
 const ROW_GROUP_BADGES = 3;
 
-export function TargetsPanel({ targets, groups, loading, error, retry, form, mutation, groupMutation, onSetEnabled, onCheck, checkDisabled }: {
+export function TargetsPanel({ targets, groups, loading, error, retry, mutation, groupMutation, onSetEnabled, onCheck, checkDisabled }: {
   targets: UpdateTarget[];
   groups: WatchGroup[];
   loading: boolean;
   error: unknown;
   retry: () => void;
-  form: UseFormReturnType<TargetValues, TargetValues, any>;
-  mutation: { mutate: (input: TargetAction) => void; isPending: boolean };
+  mutation: { mutate: (input: TargetAction) => void; mutateAsync: (input: TargetAction) => Promise<unknown>; isPending: boolean };
   groupMutation: { mutateAsync: (input: GroupAction) => Promise<unknown>; isPending: boolean };
   /** まとめて止める・再開する。 */
   onSetEnabled: (targets: UpdateTarget[], enabled: boolean) => void;
@@ -115,9 +109,9 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
   });
 
   const confirmDelete = (target: UpdateTarget) => modals.openConfirmModal({
-    title: "監視対象を削除しますか？",
-    children: <Text size="sm">「{target.displayName}」を更新監視から削除します。保存済みの作品は削除されません。</Text>,
-    labels: { confirm: "削除する", cancel: "キャンセル" },
+    title: "監視対象から外しますか？",
+    children: <Text size="sm">「{target.displayName}」の新作と改稿を確認しなくなります。保存した作品は削除されません。</Text>,
+    labels: { confirm: "監視対象から外す", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => mutation.mutate({ action: "delete", target }),
   });
@@ -128,7 +122,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
     });
   };
   const createGroup = (addTargetIds?: WatchId[]) => askGroupName(
-    addTargetIds?.length ? `新しいグループに${formatNumber(addTargetIds.length)}件を入れる` : "監視グループを作る",
+    addTargetIds?.length ? `${formatNumber(addTargetIds.length)}件を新しいグループに入れる` : "グループを作成",
     "",
     async (name) => {
       const created = await groupMutation.mutateAsync({ action: "create", name, addTargetIds });
@@ -137,9 +131,9 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
     },
   );
   const confirmDeleteGroup = (group: WatchGroup) => modals.openConfirmModal({
-    title: "監視グループを消しますか？",
-    children: <Text size="sm">「{group.name}」を消します。中の監視対象{formatNumber(group.targetIds.length)}件は、監視対象のまま残ります。自動確認の範囲にしていた場合は、すべての監視対象に戻ります。</Text>,
-    labels: { confirm: "消す", cancel: "やめる" },
+    title: "グループを削除しますか？",
+    children: <Text size="sm">「{group.name}」を削除します。中の{formatNumber(group.targetIds.length)}件は、監視対象のまま残ります。自動確認の対象にしていた時は、すべての監視対象に戻ります。</Text>,
+    labels: { confirm: "グループを削除", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => void groupMutation.mutateAsync({ action: "delete", group }).then(() => changeView("all")).catch(() => undefined),
   });
@@ -169,7 +163,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
             <TargetHealthBadge target={target} />
           </Group>
           <Text size="xs" c="dimmed" className="line-clamp-1">
-            {target.targetType === "series" ? "シリーズ" : "作者"} · {target.sourceKey} · 最終確認 {formatDate(target.lastCheckedAt, true)} · 最後のヒット {target.lastHitAt ? formatDate(target.lastHitAt, true) : "なし"}
+            {target.targetType === "series" ? "シリーズ" : "作者"}・{target.sourceKey}・最終確認 {formatDate(target.lastCheckedAt, true)}・最後の新作・改稿 {target.lastHitAt ? formatDate(target.lastHitAt, true) : "なし"}
           </Text>
           {groupNames.length > 0 && (
             <Group gap={4} wrap="nowrap" className="watch-target__groups">
@@ -178,7 +172,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
             </Group>
           )}
         </Stack>
-        <Tooltip label={target.enabled ? "確認を止める（一覧では下に畳まれます）" : "確認を再開する"}>
+        <Tooltip label={target.enabled ? "監視を停止" : "監視を再開"}>
           <Switch
             checked={target.enabled}
             disabled={mutation.isPending}
@@ -186,8 +180,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
             aria-label={`${target.displayName}の監視`}
           />
         </Tooltip>
-        <Tooltip label="削除">
-          <ActionIcon variant="subtle" color="red" disabled={mutation.isPending} aria-label={`${target.displayName}を削除`} onClick={() => confirmDelete(target)}>
+        <Tooltip label="監視対象から外す">
+          <ActionIcon variant="subtle" color="red" disabled={mutation.isPending} aria-label={`${target.displayName}を監視対象から外す`} onClick={() => confirmDelete(target)}>
             <Icons.delete size={IconSize.menu} />
           </ActionIcon>
         </Tooltip>
@@ -197,7 +191,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
 
   const moreButton = (remaining: number, onClick: () => void) => remaining > 0 && <><Divider /><Button variant="subtle" fullWidth onClick={onClick}>さらに表示（残り{formatNumber(remaining)}件）</Button></>;
 
-  return (
+  return (<>
+    <AddWatchTargetModal opened={showAdd} group={viewGroup} onClose={() => setShowAdd(false)} onAdd={(values) => mutation.mutateAsync({ action: "add", values, groupId: viewGroup?.id })} />
     <Grid gap="lg" align="flex-start">
       <Grid.Col span={{ base: 12, md: 3 }}>
         <Card p="xs" className="watch-nav">
@@ -206,15 +201,15 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
               {navItems.map((item) => <WatchNavItem key={item.view} label={item.label} count={item.count} active={currentView === item.view} onClick={() => changeView(item.view)} />)}
               <Group justify="space-between" wrap="nowrap" px="xs" pt="sm" pb={4}>
                 <Text size="xs" fw={700} c="dimmed">監視グループ</Text>
-                <Tooltip label="グループを作る">
-                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label="監視グループを作る" onClick={() => createGroup()}>
+                <Tooltip label="グループを作成">
+                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label="グループを作成" onClick={() => createGroup()}>
                     <Icons.add size={IconSize.menu} />
                   </ActionIcon>
                 </Tooltip>
               </Group>
               {groups.length
                 ? groups.map((group) => <WatchNavItem key={group.id} label={group.name} count={group.targetIds.length} active={currentView === `group:${group.id}`} onClick={() => changeView(`group:${group.id}`)} />)
-                : <Text size="xs" c="dimmed" px="xs" pb="xs">よく見る作者などをグループにまとめておくと、そのグループだけを確認できます。</Text>}
+                : <Text size="xs" c="dimmed" px="xs" pb="xs">グループにまとめると、その中だけを確認できます。</Text>}
             </Stack>
           </nav>
         </Card>
@@ -228,16 +223,15 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                 <Box miw={0}>
                   <Text fw={700} className="line-clamp-1">{viewTitle}</Text>
                   <Text size="xs" c="dimmed">
-                    {search ? `${formatNumber(matching.length)} / ${formatNumber(scoped.length)}件が一致` : `監視中 ${formatNumber(scoped.filter((target) => target.enabled).length)}件 · 停止中 ${formatNumber(scoped.filter((target) => !target.enabled).length)}件`}
+                    {search ? `${formatNumber(matching.length)} / ${formatNumber(scoped.length)}件が一致` : `監視中 ${formatNumber(scoped.filter((target) => target.enabled).length)}件・停止中 ${formatNumber(scoped.filter((target) => !target.enabled).length)}件`}
                   </Text>
                 </Box>
                 <Group gap="xs" wrap="nowrap">
-                  <Button size="sm" variant="default" leftSection={<Icons.add size={IconSize.menu} />} aria-expanded={showAdd} onClick={() => setShowAdd((open) => !open)}>IDで追加</Button>
+                  <Button size="sm" variant="default" onClick={() => setShowAdd(true)}>監視対象を追加</Button>
                   {currentView !== "paused" && (
                     <Button
                       size="sm"
-                      variant="light"
-                      leftSection={<Icons.updates size={IconSize.menu} />}
+                      variant="default"
                       disabled={checkDisabled || !checkableIds.length}
                       onClick={() => onCheck(checkableIds, viewGroup ? `「${viewGroup.name}」` : viewTitle)}
                     >
@@ -250,34 +244,17 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                         <ActionIcon size={36} variant="default" aria-label={`「${viewGroup.name}」の操作`}><Icons.more size={IconSize.action} /></ActionIcon>
                       </Menu.Target>
                       <Menu.Dropdown>
-                        <Menu.Item leftSection={<Icons.edit size={IconSize.menu} />} onClick={() => askGroupName("グループの名前を変える", viewGroup.name, (name) => groupMutation.mutateAsync({ action: "rename", group: viewGroup, name }))}>名前を変える</Menu.Item>
-                        <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmDeleteGroup(viewGroup)}>グループを消す</Menu.Item>
+                        <Menu.Item leftSection={<Icons.edit size={IconSize.menu} />} onClick={() => askGroupName("グループの名前を変更", viewGroup.name, (name) => groupMutation.mutateAsync({ action: "rename", group: viewGroup, name }))}>名前を変更</Menu.Item>
+                        <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmDeleteGroup(viewGroup)}>グループを削除</Menu.Item>
                       </Menu.Dropdown>
                     </Menu>
                   )}
                 </Group>
               </Group>
 
-              <Collapse expanded={showAdd}>
-                <Paper withBorder p="sm" radius="md">
-                  <form onSubmit={form.onSubmit((values) => mutation.mutate({ action: "add", values, groupId: viewGroup?.id }))}>
-                    <Stack gap="xs">
-                      <Text size="xs" c="dimmed">ここに入るのは、自分で追加した作者とシリーズだけです。保存や更新確認で勝手に増えることはありません。{viewGroup && `追加した対象は「${viewGroup.name}」にも入ります。`}</Text>
-                      <Grid gap="xs" align="flex-end">
-                        <Grid.Col span={{ base: 6, sm: 2 }}><Select size="sm" label="種類" data={[{ value: "author", label: "作者" }, { value: "series", label: "シリーズ" }]} allowDeselect={false} {...form.getInputProps("targetType")} /></Grid.Col>
-                        <Grid.Col span={{ base: 6, sm: 2 }}><Select size="sm" label="ソース" data={watchSourceOptions} allowDeselect={false} {...form.getInputProps("source")} /></Grid.Col>
-                        <Grid.Col span={{ base: 12, sm: 3 }}><TextInput size="sm" label="ID" {...form.getInputProps("sourceKey")} /></Grid.Col>
-                        <Grid.Col span={{ base: 12, sm: 3 }}><TextInput size="sm" label="表示名" {...form.getInputProps("displayName")} /></Grid.Col>
-                        <Grid.Col span={{ base: 12, sm: 2 }}><Button size="sm" type="submit" fullWidth loading={mutation.isPending}>追加</Button></Grid.Col>
-                      </Grid>
-                    </Stack>
-                  </form>
-                </Paper>
-              </Collapse>
-
               <TextInput
-                aria-label="監視対象を探す"
-                placeholder="表示名・ID・ソース・グループ名で探す"
+                aria-label="監視対象を検索"
+                placeholder="名前・ID・グループ名を検索"
                 leftSection={<Icons.search size={IconSize.menu} />}
                 value={searchText}
                 onChange={(event) => {
@@ -300,16 +277,16 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                 </>}
               >
                 {viewGroup && <Button size="xs" variant="default" onClick={() => setMembers(viewGroup, false)}>このグループから外す</Button>}
-                {selectedTargets.some((target) => target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.pause size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => target.enabled), false); setSelected(new Set()); }}>止める</Button>}
-                {selectedTargets.some((target) => !target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.resume size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => !target.enabled), true); setSelected(new Set()); }}>再開する</Button>}
+                {selectedTargets.some((target) => target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.pause size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => target.enabled), false); setSelected(new Set()); }}>監視を停止</Button>}
+                {selectedTargets.some((target) => !target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.resume size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => !target.enabled), true); setSelected(new Set()); }}>監視を再開</Button>}
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target>
-                    <Button size="xs" variant="light" rightSection={<Icons.expand size={IconSize.inline} />} loading={groupMutation.isPending}>グループに入れる</Button>
+                    <Button size="xs" variant="default" rightSection={<Icons.expand size={IconSize.inline} />} loading={groupMutation.isPending}>グループに追加</Button>
                   </Menu.Target>
                   <Menu.Dropdown>
                     {groups.filter((group) => group.id !== viewGroup?.id).map((group) => <Menu.Item key={group.id} onClick={() => setMembers(group, true)}>{group.name}</Menu.Item>)}
                     {groups.some((group) => group.id !== viewGroup?.id) && <Menu.Divider />}
-                    <Menu.Item leftSection={<Icons.add size={IconSize.menu} />} onClick={() => createGroup([...selected])}>新しいグループを作って入れる…</Menu.Item>
+                    <Menu.Item leftSection={<Icons.add size={IconSize.menu} />} onClick={() => createGroup([...selected])}>新しいグループを作成</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </ActionRow>
@@ -318,8 +295,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
 
           {!scoped.length ? (
             viewGroup
-              ? <EmptyState icon={Icons.people} title="このグループは空です" description="「すべて」などで監視対象を選び、「グループに入れる」から加えてください。" />
-              : <EmptyState icon={Icons.people} title={currentView === "paused" ? "止めている対象はありません" : "監視対象はまだありません"} description={currentView === "paused" ? "確認を止めた対象は、ここに集まります。" : "作者やシリーズの画面で「新作・改稿を監視」を入れるか、「IDで追加」から加えてください。"} />
+              ? <EmptyState icon={Icons.people} title="このグループは空です" description="監視対象を選んで「グループに追加」を押すと、ここに並びます。" />
+              : <EmptyState icon={Icons.people} title={currentView === "paused" ? "停止中の対象はありません" : "監視対象はまだありません"} description={currentView === "paused" ? "監視を停止した対象が並びます。" : "作者やシリーズの画面で監視をオンにするか、「監視対象を追加」から追加できます。"} />
           ) : (
             <>
               {currentView !== "paused" && (
@@ -342,7 +319,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                   <Divider />
                   {active.length
                     ? active.slice(0, activeVisibleCount).map((target, index) => <Box key={target.id}>{index > 0 && <Divider />}{row(target)}</Box>)
-                    : <Text p="lg" c="dimmed" size="sm">{search ? "一致する監視中の対象はありません。" : "確認中の対象はありません。"}</Text>}
+                    : <Text p="lg" c="dimmed" size="sm">{search ? "条件に合う監視中の対象はありません。" : "監視中の対象はありません。"}</Text>}
                   {moreButton(active.length - activeVisibleCount, () => setActiveVisibleCount((count) => count + PAGE_SIZE))}
                 </Card>
               )}
@@ -364,7 +341,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                         })}
                         aria-label="表示している対象をすべて選択"
                       />
-                      <Text size="xs" c="dimmed">確認しない対象です。再開も削除もここからできます</Text>
+                      <Text size="xs" c="dimmed">確認しない対象です</Text>
                     </Group>
                   ) : (
                     <UnstyledButton className="update-paused__head" onClick={() => setShowPaused((open) => !open)} aria-expanded={showPaused}>
@@ -374,7 +351,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                           <Text size="sm" fw={650}>停止中</Text>
                           <Badge size="sm" variant="light" color="gray">{paused.length}</Badge>
                         </Group>
-                        <Text size="xs" c="dimmed">確認しない対象です。再開も削除もここからできます</Text>
+                        <Text size="xs" c="dimmed">確認しない対象です</Text>
                       </Group>
                     </UnstyledButton>
                   )}
@@ -384,13 +361,13 @@ export function TargetsPanel({ targets, groups, loading, error, retry, form, mut
                   </>}
                 </Card>
               )}
-              {currentView === "paused" && !paused.length && <Text c="dimmed" size="sm">一致する停止中の対象はありません。</Text>}
+              {currentView === "paused" && !paused.length && <Text c="dimmed" size="sm">条件に合う停止中の対象はありません。</Text>}
             </>
           )}
         </Stack>
       </Grid.Col>
     </Grid>
-  );
+  </>);
 }
 
 function WatchNavItem({ label, count, active, onClick }: { label: string; count: number; active: boolean; onClick: () => void }) {
@@ -441,7 +418,7 @@ function GroupNameForm({ current, onSubmit }: { current: string; onSubmit: (name
         <TextInput label="グループ名" placeholder="毎日見る作者" data-autofocus {...form.getInputProps("name")} />
         <ActionRow>
           <Button variant="default" disabled={pending} onClick={() => modals.closeAll()}>キャンセル</Button>
-          <Button type="submit" loading={pending}>{current ? "変更する" : "作る"}</Button>
+          <Button type="submit" loading={pending}>{current ? "変更" : "作成"}</Button>
         </ActionRow>
       </Stack>
     </form>

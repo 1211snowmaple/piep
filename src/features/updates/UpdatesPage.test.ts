@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-const { isSavableCandidateStatus, isSettledCandidateStatus, parseWorkId } = await import(
-  "@/features/updates/UpdatesPage"
-);
+import { isSavableCandidateStatus, isSettledCandidateStatus } from "./updateCandidates";
+import { parseWorkId } from "./UpdatesPage";
 
 describe("update candidate selection", () => {
   it("only allows new and failed candidates to be selected for saving", () => {
