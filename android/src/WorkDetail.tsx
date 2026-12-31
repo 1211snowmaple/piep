@@ -11,6 +11,7 @@ import { CollectSheet } from "./CollectSheet";
 import { EpubSheet } from "./EpubSheet";
 import { WorkImages } from "./WorkImages";
 import { WorkRevisions } from "./WorkRevisions";
+import { MissingImages, WorkNote } from "./WorkNotes";
 import { WorkFacts, workFacts } from "./WorkFacts";
 import { forgetReading } from "./recentReading";
 import { defaultPcSearch, deleteOfflineWork, getPcMetadata, getPcWorkCollections, listOfflineWorks, pcErrorMessage, sameSavedVersion, sameWork, saveOfflineWork, type OfflineWork, type PcCollection, type PcWork } from "./pcApi";
@@ -134,8 +135,10 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
           </div>
         </div>
         <div className="detail-content">
+          {metadata && metadata.missingImages > 0 && <MissingImages work={work} count={metadata.missingImages} />}
           {tags.length > 0 && <div className="detail-tags" aria-label="タグ">{tags.map((tag, index) => browsable ? <button key={`${tag}:${index}`} type="button" onClick={() => navigation.openTag(tag)}>{tag}</button> : <span key={`${tag}:${index}`}>{tag}</span>)}</div>}
           {description && <section className="detail-section" aria-label="概要"><p ref={descriptionRef} className="detail-description" data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="detail-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</section>}
+          {metadata?.notes.map((note) => <WorkNote key={note.kind} note={note} />)}
           {work.assetCount > 0 && <button type="button" className="quiet-button detail-images" onClick={() => setViewingImages(true)}><Icons.assets aria-hidden="true" />画像を見る</button>}
           {(collections.length > 0 || collectable) && <section className="detail-section"><div className="detail-section-head"><h2>コレクション</h2>{collectable && <button type="button" className="quiet-button" onClick={() => setCollecting(true)}><Icons.add aria-hidden="true" />追加・変更</button>}</div>{collections.length > 0 && <div className="detail-collections">{collections.map((collection) => browsable ? <button key={collection.id} type="button" onClick={() => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: collection.id }, detail: null, reader: null })}>{collection.name}<Icons.next aria-hidden="true" /></button> : <span key={collection.id}>{collection.name}</span>)}</div>}</section>}
           {neighbors.length > 0 && <section className="detail-section"><h2>前後の話</h2><div className="detail-neighbors">{neighbors.map(({ work: near, label, place }) => <button key={`${label}:${near.id}`} type="button" onClick={() => navigation.push({ detail: { work: near, offline: false }, reader: null })}><small>{label} · {place}</small><span>{near.title}</span></button>)}</div></section>}
@@ -150,10 +153,10 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
       <div className="detail-actions-row">
         <button className="primary-button detail-read" type="button" onClick={onRead}><Icons.read aria-hidden="true" />{readLabel}</button>
         {online && (saved && !outdated && !saving
-          ? <span className="card-saved card-saved--large" role="img" aria-label="端末に保存済み" title="端末に保存済み"><Icons.confirm aria-hidden="true" /></span>
-          : <button className="icon-button icon-button--large" type="button" data-tone={outdated ? "warn" : undefined} data-busy={saving || undefined} disabled={saving} aria-label={saving ? "保存しています" : outdated ? "端末の保存を更新" : "端末に保存"} title={outdated ? "端末の保存を更新" : "端末に保存"} onClick={() => void save()}>{saving ? <Icons.busy aria-hidden="true" /> : outdated ? <Icons.updates aria-hidden="true" /> : <Icons.saveOffline aria-hidden="true" />}</button>)}
-        <WorkFavoriteButton work={work} className="icon-button icon-button--large" readOnly={selected.offline} />
-        <WorkWatchButton work={work} className="icon-button icon-button--large" readOnly={selected.offline} />
+          ? <span className="dock-action" data-tone="ok" role="img" aria-label="端末に保存済み" title="端末に保存済み"><Icons.confirm aria-hidden="true" /><small aria-hidden="true">保存済み</small></span>
+          : <button className="dock-action" type="button" data-tone={outdated ? "warn" : undefined} data-busy={saving || undefined} disabled={saving} aria-label={saving ? "保存しています" : outdated ? "端末の保存を更新" : "端末に保存"} title={outdated ? "端末の保存を更新" : "端末に保存"} onClick={() => void save()}>{saving ? <Icons.busy aria-hidden="true" /> : outdated ? <Icons.updates aria-hidden="true" /> : <Icons.saveOffline aria-hidden="true" />}<small aria-hidden="true">{saving ? "保存中" : outdated ? "更新" : "端末に保存"}</small></button>)}
+        <WorkFavoriteButton work={work} className="dock-action" readOnly={selected.offline} named />
+        <WorkWatchButton work={work} className="dock-action" readOnly={selected.offline} named />
       </div>
     </footer>
     {exporting && <EpubSheet target={{ kind: "work", targetId: work.id, title: work.title }} onClose={() => setExporting(false)} />}

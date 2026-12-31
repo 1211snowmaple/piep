@@ -374,6 +374,21 @@ pub struct MobileWorkDetail {
     pub versions: Vec<MobileVersion>,
     /// 反映中の編集の基準の版。編集がなければ空。
     pub edit_base_version: Option<i64>,
+    /// 今の版の画像のうち、保存できていない数。
+    pub missing_images: i64,
+    /// デスクトップ版で作った覚え書き。
+    pub notes: Vec<MobileWorkNote>,
+}
+
+/// AI が作った覚え書き。携帯では読むだけ。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileWorkNote {
+    /// `synopsis`（この作品のあらすじ）か `recap`（前の話のあらすじ）。
+    pub kind: String,
+    pub text: String,
+    /// 作った時刻（ISO 8601）。
+    pub created_at: String,
 }
 
 /// 保存した一つの版の中身。版どうしを比べる画面が読む。

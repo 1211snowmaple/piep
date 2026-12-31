@@ -284,6 +284,19 @@ export interface MobileWorkDetail {
   versions: MobileVersion[];
   /** 反映中の編集の基準の版。編集がなければ空。 */
   editBaseVersion: number | null;
+  /** 今の版の画像のうち、保存できていない数。 */
+  missingImages: number;
+  /** デスクトップ版で作った覚え書き。 */
+  notes: MobileWorkNote[];
+}
+
+/** AI が作った覚え書き。携帯では読むだけ。 */
+export interface MobileWorkNote {
+  /** `synopsis`（この作品のあらすじ）か `recap`（前の話のあらすじ）。 */
+  kind: string;
+  text: string;
+  /** 作った時刻（ISO 8601）。 */
+  createdAt: string;
 }
 
 /** 保存した一つの版の中身。版どうしを比べる画面が読む。 */

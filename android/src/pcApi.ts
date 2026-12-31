@@ -1,5 +1,5 @@
 import type {
-  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityFilter, MobileGroupNext, MobileGroupReading, MobileEntityPage, MobileEntitySeriesPage,
+  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityFilter, MobileGroupNext, MobileGroupReading, MobileWorkNote, MobileEntityPage, MobileEntitySeriesPage,
   MobilePage, MobilePerson, MobileNextReads, MobileReadingOrder, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
   SEARCH_CONTENT_TYPES, SEARCH_SOURCES,
 } from "@shared/mobileApi";
@@ -164,6 +164,10 @@ export interface PcMetadata {
   series: PcSeriesMembership[];
   /** 古い順。 */
   versions: PcVersion[];
+  /** 今の版の画像のうち、サーバーに無い数。 */
+  missingImages: number;
+  /** デスクトップ版で作った覚え書き。 */
+  notes: MobileWorkNote[];
 }
 
 type PcPerson = MobilePerson;

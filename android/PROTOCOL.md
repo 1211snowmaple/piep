@@ -55,7 +55,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/works/lookup?provider&key` | 取得元の作品 ID から、棚の作品と今の読書用の版を照合（取得元の名前は 128 バイト、ID はデコード後 4096 バイトまで） |
 | `POST …/works/search` | 携帯の一覧：絞り込み・並べ替え・語の検索・ページ送り。本文は `MobileSearchRequest` |
 | `GET …/works/suggest?text&limit` | 検索欄の候補（既定 8・上限 12） |
-| `GET …/works/{work}` | 作品の画面：今の版のカード・説明・作者とシリーズ・版の一覧（版ごとの写しの ID つき） |
+| `GET …/works/{work}` | 作品の画面：今の版のカード・説明・作者とシリーズ・版の一覧（版ごとの写しの ID つき）・保存できていない画像の数（`missingImages`）・デスクトップ版で作ったあらすじ（`notes`） |
 | `GET …/works/{work}/cover?snapshot={UUID}&size={card\|large}` | 指定した版の表紙を WebP で返す（GIF はそのまま）。`snapshot` を省くと今の版。`size` の既定は `card`（320×480 / 640×960 に収める） |
 | `PUT …/works/{work}/favorite` | お気に入りを付け外しする（下の「書く口」） |
 | `PUT …/works/{work}/reading` | 読書位置を書く（下の「書く口」） |

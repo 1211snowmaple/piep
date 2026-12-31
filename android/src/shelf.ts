@@ -175,6 +175,8 @@ export async function shelfMetadata(workId: string): Promise<PcMetadata> {
     people: detail.people,
     series: detail.series,
     versions: detail.versions,
+    missingImages: detail.missingImages,
+    notes: detail.notes,
   };
 }
 

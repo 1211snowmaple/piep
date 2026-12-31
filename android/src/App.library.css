@@ -120,7 +120,6 @@ button.watch-state:active { background: var(--piep-active); }
 .card-action[data-busy] svg { animation: icon-spin 900ms linear infinite; }
 .card-saved { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; color: var(--piep-ok); }
 .card-saved svg { width: 18px; height: 18px; }
-.card-saved--large { width: 48px; height: 48px; }
 .quiet-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-small); font-weight: 600; }
 .quiet-button svg { flex: none; width: 15px; height: 15px; color: var(--piep-muted); }
 .quiet-button:active { background: var(--piep-active); }
@@ -562,7 +561,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .detail-utility { margin: -8px -12px 0 0; }
   .detail-actions { padding: 12px 28px; }
   .detail-read { min-height: 46px; }
-  .icon-button--large, .card-saved--large { width: 46px; height: 46px; }
+  .icon-button--large { width: 46px; height: 46px; }
 }
 @media (max-height: 520px) and (min-width: 600px) {
   .work-detail-overlay { padding: max(8px, var(--piep-safe-top)) 20px max(8px, var(--piep-safe-bottom)); }
@@ -826,3 +825,31 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .group-continue-actions:has(.group-continue-read) > .secondary-button { flex: 1 1 auto; }
   .group-continue-read { flex: 1 0 100%; }
 }
+
+/* 作品の画面の下の列。印の下に名前を出し、状態が変わっても幅は変えない。 */
+.dock-action { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 62px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 10px; background: transparent; color: light-dark(#6b7684, #a3adb8); }
+.dock-action svg { flex: none; width: 20px; height: 20px; }
+.dock-action small { font-size: var(--fs-tiny); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+button.dock-action:active { background: var(--piep-tag-bg); }
+.dock-action[data-tone="ok"] { color: var(--piep-ok); }
+.dock-action[data-tone="warn"] { color: var(--piep-warn); }
+.dock-action[data-busy] { color: var(--piep-active-text); }
+.dock-action[data-busy] svg { animation: icon-spin 900ms linear infinite; }
+@media (max-width: 379px) {
+  .detail-actions { padding-inline: 10px; }
+  .detail-actions-row { gap: 2px; }
+  .detail-actions .dock-action { width: 56px; }
+  .detail-actions .detail-read { padding-inline: 6px; }
+  .detail-read svg { display: none; }
+}
+.detail-missing { display: flex; align-items: center; gap: 9px; padding: 8px 10px 8px 13px; border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-control); font-size: var(--fs-body); }
+.detail-missing > svg { flex: none; width: 18px; height: 18px; color: var(--piep-warn); }
+.detail-missing p { flex: 1; min-width: 0; margin: 0; }
+.detail-missing button { flex: none; min-height: 40px; }
+.work-note { border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-control); }
+.work-note summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 13px 6px 9px; font-size: var(--fs-body); font-weight: 650; list-style: none; }
+.work-note summary::-webkit-details-marker { display: none; }
+.work-note summary svg { flex: none; width: 16px; height: 16px; color: var(--piep-muted); transition: transform 120ms ease; }
+.work-note[open] summary svg { transform: rotate(90deg); }
+.work-note summary small { margin-left: auto; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 400; }
+.work-note p { margin: 0; padding: 2px 14px 13px; font-size: var(--fs-body); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
