@@ -44,7 +44,7 @@ export function VirtualizedEntityGrid({ items, kind, selectionMode = false, sele
     widthKey: `entity-${kind}-${view}`,
     items,
     columnCount,
-    estimateSize: compact ? 66 : 134,
+    estimateSize: compact ? 62 : 126,
     rowKey: (entity, index) => `${entity?.source ?? "row"}:${entity?.sourceKey ?? index}`,
     gap,
     overscan: 4,

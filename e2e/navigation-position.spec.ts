@@ -192,6 +192,9 @@ test("an author cannot leak its scroll position into the library history entry",
   await expect(page).toHaveURL(/#\/people\//);
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeHidden();
 
+  // 一覧が出そろうまでは高さが決まらない。途中の下端を覚えると、戻った時の下端と合わない。
+  await expect(page.locator(MAIN).getByText(/^すべて表示しました/)).toBeVisible();
+  await page.waitForTimeout(200);
   await scrollMain(page, 1_000_000);
   const authorBottom = await mainScrollTop(page);
   expect(authorBottom).toBeGreaterThan(0);
