@@ -14,7 +14,7 @@ export function BookSample({ works, templateName, writingMode }: { works: ShelfE
   const work = works.find((item) => item.id === chosen) ?? works[0];
   const sample = useQuery({
     queryKey: ["epub-template-preview", templateName, work?.id ?? null, writingMode],
-    queryFn: () => previewEpubTemplate(templateName, work.id, writingMode),
+    queryFn: () => previewEpubTemplate(templateName, work.id, { writingMode }),
     enabled: Boolean(work),
     staleTime: 30_000,
   });

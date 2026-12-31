@@ -1524,6 +1524,15 @@ pub struct DataField {
     pub available: bool,
 }
 
+/// 保存していない書きかけ。見本にだけ重ね、ファイルには書かない。
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TemplateDraft {
+    /// ファイル名と中身。書き換えていないファイルは入れない。
+    pub files: HashMap<String, String>,
+    pub settings: Option<TemplateSettings>,
+}
+
 /// テンプレートの仕上がりを、書き出さずに見せる。
 ///
 /// `workId` を渡すとその作品で、省くと**同梱の見本**で組む。テンプレートを
@@ -1536,6 +1545,7 @@ pub async fn preview_epub_template(
     template_name: String,
     work_id: Option<EpubWork>,
     writing_mode: Option<String>,
+    draft: Option<TemplateDraft>,
 ) -> Result<TemplatePreview, String> {
     let state = app.state::<Arc<AppState>>().inner().clone();
     let shelf = app
@@ -1569,8 +1579,12 @@ pub async fn preview_epub_template(
     drop(library_snapshot_guard);
 
     let template_name = resolve_template(&tm, &template_name, &source);
-    let contents = tm.load_template_contents(&template_name)?;
-    let settings = tm.read_settings(&template_name);
+    let draft = draft.unwrap_or_default();
+    let contents = tm.load_draft_contents(&template_name, &draft.files)?;
+    let settings = match draft.settings {
+        Some(settings) => tm.draft_settings(&template_name, settings),
+        None => tm.read_settings(&template_name),
+    };
     let renderer = EpubRenderer::new(contents, settings.clone());
 
     // 画像はプレビューの中で完結させたいので、その場でデータ URI に変える。

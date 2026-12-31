@@ -494,7 +494,32 @@ impl TemplateManager {
         &self,
         template_name: &str,
     ) -> Result<HashMap<String, String>, String> {
-        load_template_contents(|filename| self.resolve_template_content(template_name, filename))
+        self.load_draft_contents(template_name, &HashMap::new())
+    }
+
+    /// 保存していない書きかけを重ねて読む。描く前に構文を確かめ、直す所を先に伝える。
+    pub fn load_draft_contents(
+        &self,
+        template_name: &str,
+        draft: &HashMap<String, String>,
+    ) -> Result<HashMap<String, String>, String> {
+        for (filename, content) in draft {
+            validate_template_filename(filename)?;
+            check_template_syntax(filename, content)?;
+        }
+        load_template_contents(|filename| match draft.get(filename) {
+            Some(content) => Ok(content.clone()),
+            None => self.resolve_template_content(template_name, filename),
+        })
+    }
+
+    /// 書きかけの設定を、保存したときと同じ形へ整える。
+    pub fn draft_settings(
+        &self,
+        template_name: &str,
+        settings: TemplateSettings,
+    ) -> TemplateSettings {
+        normalize_settings(template_name, settings)
     }
 
     fn existing_template_dir(&self, template_name: &str) -> Result<PathBuf, String> {
@@ -908,6 +933,26 @@ mod tests {
         let invalid_name = "../default";
         assert!(manager.load_template_contents(invalid_name).is_err());
         assert!(load_builtin_template(invalid_name).is_err());
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_draft_is_layered_without_touching_the_saved_files() {
+        let (root, manager) = manager();
+        manager.create_template("mine", "default").unwrap();
+        let saved = manager.load_template_contents("mine").unwrap();
+
+        let draft = HashMap::from([("nav.xhtml.j2".to_string(), "<nav>書きかけ</nav>".into())]);
+        let contents = manager.load_draft_contents("mine", &draft).unwrap();
+        assert_eq!(contents["nav.xhtml.j2"], "<nav>書きかけ</nav>");
+        assert_eq!(contents["info_page.xhtml.j2"], saved["info_page.xhtml.j2"]);
+        assert_eq!(manager.load_template_contents("mine").unwrap(), saved);
+
+        let broken = HashMap::from([("nav.xhtml.j2".to_string(), "{% nope %}".into())]);
+        assert!(manager.load_draft_contents("mine", &broken).is_err());
+        let outside = HashMap::from([("../secret".to_string(), String::new())]);
+        assert!(manager.load_draft_contents("mine", &outside).is_err());
 
         fs::remove_dir_all(root).unwrap();
     }

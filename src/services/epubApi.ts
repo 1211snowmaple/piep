@@ -4,6 +4,7 @@ import type {
   TemplateFile,
   TemplateFileKind,
   TemplateInfo,
+  TemplateDraft,
   TemplatePreview,
   TemplateSettings,
 } from "@/types/epub";
@@ -82,8 +83,11 @@ export function saveTemplateSettings(templateName: string, settings: TemplateSet
   return getIpc().invoke<TemplateSettings>("save_template_settings", { templateName, settings });
 }
 
-/** `workId` は棚の作品の ID。`writingMode` を渡すと、書き出しのときの組み方の指定も重ねる。 */
-export function previewEpubTemplate(templateName: string, workId: string | null, writingMode: string | null = null): Promise<TemplatePreview> {
-  return getIpc().invoke<TemplatePreview>("preview_epub_template", { templateName, workId, writingMode });
+/**
+ * `workId` は棚の作品の ID。`writingMode` は書き出しのときの組み方、`draft` は保存していない
+ * 書きかけで、どちらも見本にだけ重ねる。
+ */
+export function previewEpubTemplate(templateName: string, workId: string | null, { writingMode = null, draft = null }: { writingMode?: string | null; draft?: TemplateDraft | null } = {}): Promise<TemplatePreview> {
+  return getIpc().invoke<TemplatePreview>("preview_epub_template", { templateName, workId, writingMode, draft });
 }
 
