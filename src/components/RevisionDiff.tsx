@@ -39,7 +39,16 @@ export function RevisionDiff(props: RevisionDiffProps) {
   </>;
 }
 
-function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, note, actions, wide = false, onToggleWide }: RevisionDiffProps & { wide?: boolean; onToggleWide: () => void }) {
+/** 最初から窓いっぱいで見せる比べ方。ほかの画面の途中で、離れずに確かめるために使う。 */
+export function RevisionDiffModal({ opened, onClose, ...props }: RevisionDiffProps & { opened: boolean; onClose: () => void }) {
+  return (
+    <Modal fullScreen opened={opened} onClose={onClose} withCloseButton={false} aria-label="変更の比較" classNames={{ body: "revision-diff-wide" }}>
+      <RevisionDiffView {...props} wide onToggleWide={onClose} closes />
+    </Modal>
+  );
+}
+
+function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, note, actions, wide = false, closes = false, onToggleWide }: RevisionDiffProps & { wide?: boolean; closes?: boolean; onToggleWide: () => void }) {
   const [view, setView] = useState<"changes" | "text">("changes");
   // 読み比べ方は版ごとに変わるものではないので、次に開いたときも同じにする。
   const [layout, setLayout] = useLocalStorage<DiffLayout>({ key: "piep.revision-diff-layout", defaultValue: "side", getInitialValueInEffect: false });
@@ -72,8 +81,8 @@ function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterV
       { value: "text", label: "全文" },
     ]}
   />;
-  const wideLabel = wide ? "元の大きさに戻す" : "窓いっぱいに広げる";
-  const WideIcon = wide ? Icons.fullscreenExit : Icons.maximize;
+  const wideLabel = closes ? "閉じる" : wide ? "元の大きさに戻す" : "窓いっぱいに広げる";
+  const WideIcon = closes ? Icons.cancel : wide ? Icons.fullscreenExit : Icons.maximize;
   const expand = <Tooltip label={wideLabel}><ActionIcon variant="default" size={36} aria-label={wideLabel} onClick={onToggleWide}><WideIcon size={IconSize.action} /></ActionIcon></Tooltip>;
   const showsDiff = view === "changes" && beforeVersion !== null && !pending && Boolean(diff?.changed);
 

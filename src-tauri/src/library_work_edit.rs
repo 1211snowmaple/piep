@@ -66,6 +66,16 @@ pub struct EditorView {
     pub media: Vec<EditorMedia>,
 }
 
+/// 取得元の版の本文を、編集画面の段にしたもの。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorSourceView {
+    pub base: LibraryId,
+    pub base_version: i64,
+    pub blocks: Vec<WorkBlock>,
+    pub media: Vec<EditorMedia>,
+}
+
 /// 作品の画面に出す編集のようす：下書き・反映中の版・以前の編集版（新しい順）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -279,6 +289,32 @@ impl Library {
         })
     }
 
+    /// 取得元の版の本文を段で返す。版を渡さなければ今の版。編集を元の本文と比べるときと、
+    /// 改稿された本文から編集し直すときに使う。
+    pub fn editor_source(
+        &self,
+        work: LibraryId,
+        snapshot: Option<LibraryId>,
+    ) -> Result<EditorSourceView> {
+        let base = match snapshot {
+            Some(snapshot) => snapshot,
+            None => self.current_snapshot(work)?,
+        };
+        let base_version = self
+            .snapshots(work)?
+            .into_iter()
+            .find(|snapshot| snapshot.id == base)
+            .map(|snapshot| snapshot.revision)
+            .ok_or(Error::ResourceUnavailable)?;
+        let (blocks, media) = self.source_blocks(work, base)?;
+        Ok(EditorSourceView {
+            base,
+            base_version,
+            blocks,
+            media,
+        })
+    }
+
     /// 編集画面を開く。下書き、反映中の版、今の版の本文の順に段へ直す。
     pub fn editor_view(&self, work: LibraryId) -> Result<EditorView> {
         let EditState {
@@ -346,14 +382,12 @@ impl Library {
             });
         }
 
-        let base = self.current_snapshot(work)?;
-        let base_version = self
-            .snapshots(work)?
-            .into_iter()
-            .find(|snapshot| snapshot.id == base)
-            .map(|snapshot| snapshot.revision)
-            .ok_or(Error::ResourceUnavailable)?;
-        let (blocks, media) = self.source_blocks(work, base)?;
+        let EditorSourceView {
+            base,
+            base_version,
+            blocks,
+            media,
+        } = self.editor_source(work, None)?;
         Ok(EditorView {
             base,
             base_version,

@@ -115,7 +115,7 @@ describe("保存できないときに、その理由が出ること", () => {
     const first = await screen.findByDisplayValue("段落1");
 
     fireEvent.change(first, { target: { value: "   " } });
-    fireEvent.click(screen.getByRole("button", { name: "下書き保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
 
     expect(await screen.findByText("まだ保存できません")).toBeInTheDocument();
     expect(await screen.findByText(/1番目のブロック/)).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("保存できないときに、その理由が出ること", () => {
     const first = await screen.findByDisplayValue("段落1");
 
     fireEvent.change(first, { target: { value: "書き直した段落" } });
-    fireEvent.click(screen.getByRole("button", { name: "下書き保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
 
     await waitFor(() => expect(dbApi.saveWorkDraft).toHaveBeenCalled());
   });
@@ -150,7 +150,7 @@ describe("題を直せること", () => {
     expect(field).toHaveValue(getDemoEditor("101").download.title);
 
     fireEvent.change(field, { target: { value: "直した題名" } });
-    fireEvent.click(screen.getByRole("button", { name: "下書き保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
 
     await waitFor(() => expect(dbApi.saveWorkDraft).toHaveBeenCalled());
     const calls = dbApi.saveWorkDraft.mock.calls;
@@ -169,13 +169,41 @@ describe("本文の置き換え", () => {
     dbApi.saveWorkDraft.mockResolvedValue(null);
   });
 
+  it("一件ずつ確かめながら置き換え、次の一致へ進む", async () => {
+    renderEditor();
+    await screen.findByDisplayValue("雨と雨と雨");
+    fireEvent.click(screen.getByRole("button", { name: "本文を検索・置換" }));
+    const field = await screen.findByLabelText("本文から探す");
+    fireEvent.change(field, { target: { value: "雨" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByText("2 / 3件")).toBeInTheDocument();
+    // 置き換えた文字に探す語が残っても、同じ所を繰り返さない。
+    fireEvent.change(screen.getByLabelText("置き換える文字"), { target: { value: "小雨" } });
+    fireEvent.click(screen.getByRole("button", { name: "置換" }));
+    expect(await screen.findByDisplayValue("雨と小雨と雨")).toBeInTheDocument();
+    expect(screen.getByText("3 / 3件")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect(await screen.findByDisplayValue("雨と雨と雨")).toBeInTheDocument();
+  });
+
+  it("保存に失敗したら、押し直せる知らせを保存できるまで残す", async () => {
+    dbApi.saveWorkDraft.mockRejectedValueOnce(new Error("空き容量が足りません"));
+    renderEditor();
+    fireEvent.change(await screen.findByDisplayValue("晴れ"), { target: { value: "くもり" } });
+    fireEvent.click(screen.getByRole("button", { name: "下書きを保存" }));
+    expect(await screen.findByText("空き容量が足りません")).toBeInTheDocument();
+    expect(screen.getByText("保存できていません")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    await waitFor(() => expect(screen.queryByText("空き容量が足りません")).toBeNull());
+  });
+
   it("見つけた数を数え、まとめて置き換えられる", async () => {
     renderEditor();
     await screen.findByDisplayValue("雨と雨と雨");
 
     fireEvent.click(screen.getByRole("button", { name: "本文を検索・置換" }));
     fireEvent.change(await screen.findByLabelText("本文から探す"), { target: { value: "雨" } });
-    expect(await screen.findByText("3件")).toBeInTheDocument();
+    expect(await screen.findByText("1 / 3件")).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("置き換える文字"), { target: { value: "雪" } });
     fireEvent.click(screen.getByRole("button", { name: "すべて置換" }));

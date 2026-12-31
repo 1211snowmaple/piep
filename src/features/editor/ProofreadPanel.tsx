@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Badge, Button, Drawer, Group, Loader, Paper, Progress, Stack, Text } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Paper, Progress, Stack, Text, Tooltip } from "@mantine/core";
 import { BetaBadge } from "@/components/BetaBadge";
 import { DangerButton } from "@/components/DangerButton";
-import { ActionRow } from "@/components/ActionRow";
+import { EditorNotice } from "@/features/editor/EditorNotice";
 import { Icons, IconSize } from "@/lib/icons";
 import { errorMessage } from "@/lib/format";
 import {
@@ -103,15 +103,19 @@ export function useProofread() {
   // 離れた画面から、次の段落の本文を送り続けない。
   useEffect(() => () => { runRef.current += 1; }, []);
 
-  const start = useCallback(async (engine: AssistEngine, batches: ProofreadSegment[][]) => {
+  // 止まった所から続けるための控え。何十回のうちの一回が失敗しただけで、最初から送り直さない。
+  const planRef = useRef<{ engine: AssistEngine; batches: ProofreadSegment[][]; next: number } | null>(null);
+
+  const read = useCallback(async () => {
+    const plan = planRef.current;
+    if (!plan) return;
+    const { engine, batches } = plan;
     const run = ++runRef.current;
-    setItems([]);
     setError(null);
-    setProgress({ done: 0, total: batches.length });
     setRunning(true);
     try {
-      for (const [index, batch] of batches.entries()) {
-        const found = await proofreadSegments(engine, batch);
+      for (let index = plan.next; index < batches.length; index += 1) {
+        const found = await proofreadSegments(engine, batches[index]);
         if (runRef.current !== run) return;
         setItems((current) => {
           const seen = new Set(current.map((item) => `${item.segmentId}\u0001${item.before}`));
@@ -120,6 +124,7 @@ export function useProofread() {
             .map((item, offset) => ({ ...item, key: `${run}:${index}:${offset}`, status: "open" as const }));
           return [...current, ...fresh];
         });
+        plan.next = index + 1;
         setProgress({ done: index + 1, total: batches.length });
       }
     } catch (caught) {
@@ -128,6 +133,12 @@ export function useProofread() {
       if (runRef.current === run) setRunning(false);
     }
   }, []);
+  const start = useCallback((engine: AssistEngine, batches: ProofreadSegment[][]) => {
+    planRef.current = { engine, batches, next: 0 };
+    setItems([]);
+    setProgress({ done: 0, total: batches.length });
+    return read();
+  }, [read]);
   const cancel = useCallback(() => {
     runRef.current += 1;
     setRunning(false);
@@ -136,14 +147,7 @@ export function useProofread() {
     if (!keys.size) return;
     setItems((current) => current.map((item) => keys.has(item.key) ? { ...item, status } : item));
   }, []);
-  const clear = useCallback(() => {
-    runRef.current += 1;
-    setRunning(false);
-    setItems([]);
-    setError(null);
-    setProgress({ done: 0, total: 0 });
-  }, []);
-  return { items, progress, running, error, start, cancel, mark, clear };
+  return { items, progress, running, error, start, resume: read, cancel, mark };
 }
 
 /** 変わる部分だけを強めて見せる。前後が同じ長い文字列を、目で突き合わせなくて済む。 */
@@ -172,8 +176,8 @@ const STATUS_LABEL: Record<Exclude<ProofreadStatus, "open">, string> = {
   stale: "本文が変わったため当てられません",
 };
 
+/** 右の列に出す校正の結果。プレビューと入れ替わり、本文は左に見えたままになる。 */
 export function ProofreadPanel({
-  opened,
   onClose,
   items,
   progress,
@@ -184,8 +188,8 @@ export function ProofreadPanel({
   onDismiss,
   onJump,
   onCancel,
+  onResume,
 }: {
-  opened: boolean;
   onClose: () => void;
   items: ProofreadItem[];
   progress: { done: number; total: number };
@@ -196,51 +200,62 @@ export function ProofreadPanel({
   onDismiss: (item: ProofreadItem) => void;
   onJump: (segmentId: string) => void;
   onCancel: () => void;
+  onResume: () => void;
 }) {
   const open = items.filter((item) => item.status === "open");
   const finished = !running && progress.total > 0 && progress.done === progress.total;
+  const state = running
+    ? `${progress.done}/${progress.total}回`
+    : finished ? `候補${items.length}件・残り${open.length}件` : `${progress.done}/${progress.total}回で停止`;
   return (
-    <Drawer
-      opened={opened}
-      onClose={onClose}
-      position="right"
-      size={420}
-      withOverlay={false}
-      lockScroll={false}
-      trapFocus={false}
-      title={<Group gap="xs"><Icons.optimize size={IconSize.action} /><Text fw={750}>本文の校正</Text><BetaBadge /></Group>}
+    <section
+      className="editor-pane proofread-panel"
+      aria-label="本文の校正"
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); onClose(); } }}
     >
-      <Stack gap="sm">
-        <Text size="xs" c="dimmed">誤字・脱字・変換ミスの候補です。本文は、押したものだけが変わります。直したあとも「元に戻す」で取り消せます。</Text>
-        {progress.total > 0 && (
-          <Stack gap={4}>
-            <Group justify="space-between">
-              <Group gap={6}>{running && <Loader size={12} />}<Text size="xs" c="dimmed">{running ? `読んでいます（${progress.done}/${progress.total}）` : finished ? `読み終えました（${progress.total}回）` : `途中で止めました（${progress.done}/${progress.total}）`}</Text></Group>
-              {running && <DangerButton size="compact-xs" onClick={onCancel}>止める</DangerButton>}
-            </Group>
-            <Progress size="xs" value={progress.total ? (progress.done / progress.total) * 100 : 0} animated={running} />
-          </Stack>
-        )}
-        {error && <Alert color="red" variant="light" p="xs" title="校正を続けられません"><Text size="xs">{error}</Text></Alert>}
-        {open.length > 1 && <ActionRow><Button size="xs" variant="light" leftSection={<Icons.confirm size={IconSize.menu} />} onClick={() => onApply(open)}>残り{open.length}件をすべて直す</Button></ActionRow>}
-        {finished && !items.length && !error && <Text size="sm" c="dimmed" ta="center" py="md">直す候補は見つかりませんでした。</Text>}
-        {items.map((item) => {
-          const number = blockNumber(item.segmentId);
-          return (
-            <Paper key={item.key} withBorder p="xs" className="proofread-item" data-status={item.status}>
-              <Group justify="space-between" wrap="nowrap" mb={4}>
-                <Group gap={6} wrap="nowrap"><Badge size="xs" variant="light" color="grape">{item.kind}</Badge>{number !== null && <Text size="10px" c="dimmed">ブロック {number}</Text>}</Group>
-                <Button size="compact-xs" variant="subtle" color="gray" disabled={number === null} onClick={() => onJump(item.segmentId)}>その場所へ</Button>
-              </Group>
-              <DiffText before={item.before} after={item.after} />
-              {item.reason && <Text size="xs" c="dimmed" mt={2}>{item.reason}</Text>}
-              {item.status === "open"
-                ? <Group gap="xs" mt="xs" justify="flex-end"><Button size="compact-xs" variant="default" onClick={() => onDismiss(item)}>見送る</Button><Button size="compact-xs" onClick={() => onApply([item])}>直す</Button></Group>
-                : <Text size="xs" mt="xs" c={item.status === "stale" ? "yellow.8" : "dimmed"} ta="right">{STATUS_LABEL[item.status]}</Text>}
-            </Paper>
-          );
-        })}
-      </Stack>
-    </Drawer>
+      <div className="editor-pane__head">
+        <Text size="sm" fw={700}>本文の校正</Text>
+        <BetaBadge />
+        <Text size="xs" c="dimmed" className="editor-pane__stats" role="status">{state}</Text>
+        <Group gap={4} wrap="nowrap" className="editor-pane__end">
+          {running && <DangerButton size="compact-sm" onClick={onCancel}>中止</DangerButton>}
+          {!running && open.length > 1 && <Button size="compact-sm" variant="default" onClick={() => onApply(open)}>残り{open.length}件をすべて直す</Button>}
+          <Tooltip label="閉じてプレビューに戻る"><ActionIcon variant="subtle" color="gray" size={30} aria-label="校正を閉じる" onClick={onClose}><Icons.cancel size={IconSize.action} /></ActionIcon></Tooltip>
+        </Group>
+      </div>
+      <div className="proofread-panel__progress">{running && <Progress size={3} radius={0} value={progress.total ? (progress.done / progress.total) * 100 : 0} animated aria-label="校正の進み具合" />}</div>
+      <div className="proofread-panel__body piep-scroll-y">
+        <Stack gap="sm">
+          {!running && !finished && progress.total > 0 && <EditorNotice
+            kind={error ? "error" : "info"}
+            title={error ? "校正を続けられません" : "校正を途中で止めました"}
+            message={error}
+            actions={<Button size="xs" variant="default" onClick={onResume}>続きから校正</Button>}
+          />}
+          {finished && !items.length && <Text size="sm" c="dimmed" ta="center" py="xl">直す候補は見つかりませんでした。</Text>}
+          {items.length > 0 && <Paper withBorder className="proofread-list">
+            {items.map((item) => {
+              const number = blockNumber(item.segmentId);
+              return (
+                <div key={item.key} className="proofread-item" data-status={item.status}>
+                  <div className="proofread-item__text">
+                    <DiffText before={item.before} after={item.after} />
+                    <Group gap={6} mt={2}>
+                      <Badge size="xs" variant="light" color="gray">{item.kind}</Badge>
+                      {number !== null && <Button size="compact-xs" variant="subtle" color="gray" onClick={() => onJump(item.segmentId)}>ブロック {number}へ</Button>}
+                      {item.reason && <Text size="xs" c="dimmed">{item.reason}</Text>}
+                    </Group>
+                  </div>
+                  {item.status === "open"
+                    ? <Group gap={6} wrap="nowrap" className="proofread-item__actions"><Button size="compact-sm" variant="default" onClick={() => onDismiss(item)}>見送る</Button><Button size="compact-sm" variant="default" onClick={() => onApply([item])}>直す</Button></Group>
+                    : <Text size="xs" className="proofread-item__state" c={item.status === "stale" ? "yellow.8" : "dimmed"}>{STATUS_LABEL[item.status]}</Text>}
+                </div>
+              );
+            })}
+          </Paper>}
+          <Text size="xs" c="dimmed">誤字・脱字・変換ミスの候補をAIが挙げたものです。内容に誤りや抜けがある場合があります。本文は、押したものだけが変わり、直した後も「元に戻す」で取り消せます。</Text>
+        </Stack>
+      </div>
+    </section>
   );
 }

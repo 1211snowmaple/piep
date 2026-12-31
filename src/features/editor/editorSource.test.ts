@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 
 const api = vi.hoisted(() => ({
   shelfEditor: vi.fn(),
+  shelfEditorSourceBlocks: vi.fn(),
   shelfWork: vi.fn(),
   shelfSaveEditor: vi.fn(),
   shelfEditPointer: vi.fn(),
@@ -72,5 +73,32 @@ describe("the editor on the new shelf", () => {
     await shelfEditorSource(WORK).discard();
     expect(api.shelfEditPointer).toHaveBeenCalledWith(WORK, 4, { kind: "discard" });
     expect(api.shelfEditor).toHaveBeenCalledTimes(2);
+  });
+
+  it("反映中の版があれば、今の版の本文を下書きにして編集し直す", async () => {
+    const work = WORK.replace("1c2", "1c3");
+    const active = { id: "a", baseVersion: 2, title: null, createdAt: 1 };
+    const fresh = { base: "0195f1c2-0000-7000-8000-0000000000c3", baseVersion: 3, blocks: [{ ...view.blocks[0], blockType: "paragraph", text: "改稿された本文", assetId: null }], media: [] };
+    api.shelfEditor.mockResolvedValue({ ...view, active, draft: null });
+    api.shelfEditorSourceBlocks.mockResolvedValue(fresh);
+    const source = shelfEditorSource(work);
+    await source.load();
+    await source.restart();
+    // 反映中の版には触れず、新しい版を土台にした下書きだけを作る。
+    expect(api.shelfEditorSourceBlocks).toHaveBeenCalledWith(work, null);
+    expect(api.shelfSaveEditor).toHaveBeenCalledWith(work, {
+      base: fresh.base, expected: 3, title: null, media: [], publish: false,
+      blocks: [{ blockType: "paragraph", text: "改稿された本文", assetId: null, attrsJson: null }],
+    });
+    expect(api.shelfEditPointer).not.toHaveBeenCalled();
+    await expect(source.sourceText("current")).resolves.toEqual({ version: 3, text: "改稿された本文" });
+  });
+
+  it("下書きだけなら、捨てて今の版の本文に戻る", async () => {
+    const source = shelfEditorSource(WORK.replace("1c2", "1c4"));
+    await source.load();
+    await source.restart();
+    expect(api.shelfEditPointer).toHaveBeenCalledWith(expect.any(String), 3, { kind: "discard" });
+    expect(api.shelfSaveEditor).not.toHaveBeenCalled();
   });
 });

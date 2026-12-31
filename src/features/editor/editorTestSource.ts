@@ -40,6 +40,11 @@ export function editorTestSource(id: number, api: EditorTestApi): EditorSource {
       await api.discardWorkDraft?.(id);
       return toDoc(await api.getEditorDocument(id));
     },
+    restart: async () => {
+      await api.discardWorkDraft?.(id);
+      return toDoc(await api.getEditorDocument(id));
+    },
+    sourceText: async () => ({ version: 1, text: "取り込んだ本文" }),
     importImage: () => Promise.reject(new Error("試験では画像を取り込めません")),
     afterSave: () => undefined,
     afterPublish: () => undefined,

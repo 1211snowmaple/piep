@@ -285,6 +285,7 @@ export const previewIpc = {
         }
         break;
       case "shelf_editor":
+      case "shelf_editor_source":
         if (work !== null) return demoShelfEditor(work) as T;
         break;
       case "shelf_edit_history":

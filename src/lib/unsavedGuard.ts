@@ -14,27 +14,47 @@ type UnsavedGuardScope = "close" | "navigate";
 
 const ALL_SCOPES: readonly UnsavedGuardScope[] = ["close", "navigate"];
 
-const guards = new Map<Guard, readonly UnsavedGuardScope[]>();
+/** 書きかけを保存する。保存できたら `true`。できなければ理由を画面に出して `false`。 */
+type SaveWork = () => Promise<boolean>;
+
+const guards = new Map<Guard, { scopes: readonly UnsavedGuardScope[]; save?: SaveWork }>();
 
 /**
  * いま失われる作業があるかの確認を登録する。
  * 登録を解除する関数を返す。
  */
-export function registerUnsavedGuard(guard: Guard, scopes: readonly UnsavedGuardScope[] = ALL_SCOPES): () => void {
-  guards.set(guard, scopes);
+export function registerUnsavedGuard(guard: Guard, scopes: readonly UnsavedGuardScope[] = ALL_SCOPES, save?: SaveWork): () => void {
+  guards.set(guard, { scopes, save });
   return () => { guards.delete(guard); };
 }
 
-export function hasUnsavedWork(scope: UnsavedGuardScope = "close"): boolean {
-  for (const [guard, scopes] of guards) {
-    if (!scopes.includes(scope)) continue;
+function unsaved(scope: UnsavedGuardScope) {
+  return [...guards].filter(([guard, { scopes }]) => {
+    if (!scopes.includes(scope)) return false;
     try {
-      if (guard()) return true;
+      return guard();
     } catch {
       /* 壊れた guard のせいでウィンドウが閉じられなくなってはならない。 */
+      return false;
     }
-  }
-  return false;
+  }).map(([, entry]) => entry);
+}
+
+export function hasUnsavedWork(scope: UnsavedGuardScope = "close"): boolean {
+  return unsaved(scope).length > 0;
+}
+
+/**
+ * いま失われる作業を全部保存する手立て。一つでも保存できない作業があれば `null` を返し、
+ * 「保存して移動」を出さない（保存したつもりで残りが消えるのを防ぐ）。
+ */
+export function unsavedWorkSaver(scope: UnsavedGuardScope): SaveWork | null {
+  const saves = unsaved(scope).map((entry) => entry.save);
+  if (!saves.length || saves.some((save) => !save)) return null;
+  return async () => {
+    for (const save of saves) if (!(await save!())) return false;
+    return true;
+  };
 }
 
 /**

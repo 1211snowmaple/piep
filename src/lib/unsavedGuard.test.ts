@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hasUnsavedWork, installCloseGuard, registerUnsavedGuard } from "./unsavedGuard";
+import { hasUnsavedWork, installCloseGuard, registerUnsavedGuard, unsavedWorkSaver } from "./unsavedGuard";
 
 const nativeWindow = vi.hoisted(() => ({
   onCloseRequested: vi.fn(), destroy: vi.fn(), close: vi.fn(),
@@ -56,5 +56,20 @@ describe("native close confirmation", () => {
     await requestClose({ preventDefault: vi.fn() });
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(nativeWindow.destroy).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("離れる前の保存", () => {
+  it("保存できない作業が混じっていれば、保存して離れる道を出さない", async () => {
+    // 前もって登録した guard は保存の手立てを持たない。
+    expect(unsavedWorkSaver("navigate")).toBeNull();
+    unregister();
+    const save = vi.fn().mockResolvedValue(true);
+    const remove = registerUnsavedGuard(() => true, undefined, save);
+    await expect(unsavedWorkSaver("navigate")!()).resolves.toBe(true);
+    save.mockResolvedValue(false);
+    await expect(unsavedWorkSaver("close")!()).resolves.toBe(false);
+    remove();
+    expect(unsavedWorkSaver("navigate")).toBeNull();
   });
 });

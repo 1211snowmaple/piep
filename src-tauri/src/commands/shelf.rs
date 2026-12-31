@@ -1731,6 +1731,24 @@ pub async fn shelf_editor(
     .map_err(|e| e.to_string())?
 }
 
+/// 取得元の版の本文を、編集画面の段で返す（版を渡さなければ今の版）。
+#[tauri::command]
+pub async fn shelf_editor_source(
+    state: State<'_, Arc<Shelf>>,
+    work: LibraryId,
+    snapshot: Option<LibraryId>,
+) -> Result<crate::library_work_edit::EditorSourceView, String> {
+    let state = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || {
+        state
+            .library()?
+            .editor_source(work, snapshot)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// 編集した後の後始末。一覧の集計を捨て、本文の検索の索引を追いつかせる。
 fn after_edit(state: &Shelf, library: &Arc<Library>, work: LibraryId) {
     state.forget_derived();

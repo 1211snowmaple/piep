@@ -4,7 +4,7 @@ test("save notifications leave editor and reader actions accessible", async ({ p
   test.skip(!["900x600-light-100dpi", "1440x900-light-100dpi"].includes(info.project.name));
   await page.goto("/#/editor/101");
   await page.getByRole("textbox", { name: "この作品のタイトル" }).fill("通知の表示中も反映できる作品");
-  await page.getByRole("button", { name: "下書き保存", exact: true }).click();
+  await page.getByRole("button", { name: "下書きを保存", exact: true }).click();
   const notice = page.getByRole("alert").filter({ hasText: "下書きを保存しました" });
   await expect(notice).toBeVisible();
   const toolbar = await page.locator(".editor-toolbar").boundingBox();
