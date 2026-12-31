@@ -101,6 +101,13 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 [data-tone="favorite"][data-on] { color: light-dark(#fa5252, #ff8787); }
 .card-action[data-tone="favorite"][data-on], .icon-button[data-tone="favorite"][data-on] { background: light-dark(rgb(250 82 82 / 13%), transparent); }
 [data-tone="favorite"][data-on] svg { fill: currentColor; }
+/* 更新監視もデスクトップ版と同じ青。お気に入りと違って絵は塗れないので、薄い地で入っていることを示す。 */
+[data-tone="watch"][data-on] { color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
+.card-action[data-tone="watch"][data-on], .icon-button[data-tone="watch"][data-on] { background: light-dark(rgb(8 114 211 / 11%), transparent); }
+.watch-state { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 104px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
+.watch-state svg { width: 16px; height: 16px; }
+.watch-state[data-on] { border-color: color-mix(in srgb, var(--piep-active-text) 45%, transparent); background: light-dark(rgb(8 114 211 / 11%), transparent); color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
+button.watch-state:active { background: var(--piep-active); }
 .card-action[data-tone="ok"] { color: var(--piep-ok); background: light-dark(rgb(35 134 95 / 12%), transparent); }
 .card-action[data-tone="warn"] { color: var(--piep-warn); }
 .card-action[data-busy] { color: var(--piep-active-text); }
@@ -195,6 +202,23 @@ button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-te
 .filter-save { display: flex; align-items: center; gap: 6px; }
 .filter-save input { flex: 1; }
 .filter-save .secondary-button { flex: none; min-height: 42px; margin: 0; padding: 7px 14px; }
+.collect-list { flex: none; display: grid; margin: 0; padding: 0; border: 1px solid var(--piep-line); border-radius: 12px; list-style: none; overflow: hidden; }
+.collect-list li + li { border-top: 1px solid var(--piep-line); }
+.collect-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 14px; border: 0; background: transparent; color: var(--piep-text); text-align: left; }
+.collect-list button:active, .collect-list button[aria-checked="true"] { background: var(--piep-active); }
+.collect-name { display: grid; min-width: 0; gap: 2px; }
+.collect-name strong { overflow-wrap: anywhere; font-size: var(--fs-control); font-weight: 600; }
+.collect-name small { color: var(--piep-muted); font-size: var(--fs-small); }
+.check-box { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid light-dark(#aab4bf, #5b6673); border-radius: 6px; background: var(--piep-control); }
+.check-box[data-on] { border-color: var(--piep-blue); background: var(--piep-blue); color: #fff; }
+.check-box svg { width: 15px; height: 15px; }
+.collect-new { display: inline-flex; flex: 1 !important; align-items: center; justify-content: center; gap: 8px; }
+.collect-new svg { width: 17px; height: 17px; }
+.collect-form { display: grid; flex: 1; grid-template-columns: 1fr auto auto; gap: 8px; }
+.collect-form label, .collect-form input { grid-column: 1 / -1; }
+.collect-form label { font-size: var(--fs-body); font-weight: 600; }
+.collect-form input { min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-control); }
+.collect-form .secondary-button { grid-column: 2; }
 .filter-footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 18px calc(10px + var(--piep-safe-bottom)); border-top: 1px solid var(--piep-line); }
 .filter-summary { flex: 1; min-width: 0; color: var(--piep-muted); font-size: var(--fs-small); }
 .filter-footer button { flex: none; min-height: 44px; margin: 0; padding: 8px 16px; font-size: var(--fs-control); }
@@ -399,6 +423,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .detail-section { display: flex; flex-direction: column; }
 .detail-section h2 { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; }
+.detail-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.detail-section-head h2 { margin: 0; }
 .detail-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-description[data-expanded] { display: block; }
 /* 開け閉めは読んだ文の終わり、右下に置く。 */
@@ -452,6 +478,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-banner { margin: -16px -16px 12px; aspect-ratio: 8 / 3; max-height: 220px; width: calc(100% + 32px); background: var(--piep-tag-bg); }
 .entity-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .entity-hero-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.entity-labels .watch-state { min-height: 36px; margin-left: auto; }
 .entity-hero[data-banner] .entity-hero-main { align-items: flex-end; }
 .entity-hero[data-banner][data-kind="person"] .entity-art { margin-top: -40px; border: 3px solid var(--piep-surface); }
 .entity-art { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--piep-tag-bg); color: var(--piep-muted); }
@@ -460,7 +487,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-hero[data-kind="person"] .entity-art { width: 76px; height: 76px; border-radius: 50%; }
 .entity-hero[data-kind="series"] .entity-art { width: 84px; aspect-ratio: 112 / 158; border-radius: 8px; background: var(--piep-surface); border: 1px solid var(--piep-line); }
 .entity-hero[data-kind="series"] .entity-art img { object-fit: contain; }
-.entity-hero-text { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.entity-hero-text { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; }
 .entity-labels { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .entity-badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: var(--fs-tiny); font-weight: 650; }
 .entity-badge svg { width: 12px; height: 12px; }
