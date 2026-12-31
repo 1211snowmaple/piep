@@ -8,6 +8,8 @@ const themes: { id: ReaderTheme; label: string }[] = [
   { id: "night", label: "ナイト" },
 ];
 
+/** 読書背景の名前。 */
+export const readerThemeLabel = (theme: ReaderTheme) => themes.find((item) => item.id === theme)?.label ?? "";
 
 function round(value: number, digits = 2): number {
   const scale = 10 ** digits;

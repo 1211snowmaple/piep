@@ -37,9 +37,11 @@ export type OfflineTab = "works" | "people" | "series" | "collections";
 export type OfflinePageState = { name: "offline"; tab: OfflineTab; groupId: string | null };
 /** 作品を保存する入口の画面。`shared` は共有で受け取った文字列と、受け取った時刻。 */
 export type SavesPageState = { name: "saves"; shared: { text: string; at: number } | null };
+/** 設定の中の、一つ奥の画面。 */
+export type SettingsView = "server" | "type" | "behavior";
 /** 取得元のページをアプリの中で開き、作品を選んで保存を頼む画面。 */
 export type BrowsePageState = { name: "browse"; source: "pixiv" | "fanbox" };
-export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "jobs" } | { name: "updates" } | { name: "settings" };
+export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "jobs" } | { name: "updates" } | { name: "settings"; view?: SettingsView };
 type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
 type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
 type EntryPatch = Partial<Omit<AppEntry, "id">>;
@@ -56,6 +58,7 @@ function placeOf(page: AppPage): string {
   if (page.name === "offline") return `offline:${page.tab}:${page.groupId ?? ""}`;
   if (page.name === "entity") return `entity:${page.kind}:${page.source}:${page.key}:${page.tab}:${page.listPage}`;
   if (page.name === "browse") return `browse:${page.source}`;
+  if (page.name === "settings") return `settings:${page.view ?? ""}`;
   return page.name;
 }
 

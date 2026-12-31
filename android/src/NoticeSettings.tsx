@@ -1,8 +1,11 @@
 import { noticeBridge, useNoticeStatus, type NoticeStatus } from "./notices";
 import { useState } from "react";
+import { AppUpdateNoticeChoice } from "./appUpdate";
+import { Toggle } from "./ReaderSettings";
+import { SettingGroup, SettingLink } from "./SettingRows";
 
 function stateText({ enabled, allowed, checkedAt, issue }: NoticeStatus, connected: boolean): string {
-  if (!enabled) return "今は受け取りません。";
+  if (!enabled) return "アプリを閉じていても届きます。";
   if (!allowed) return "端末の設定で、このアプリの通知が切られています。";
   if (!connected) return "サーバーに登録すると受け取れます。";
   if (issue === "notices_unavailable") return "接続先のサーバーを新しい版にすると受け取れます。";
@@ -27,13 +30,10 @@ export function NoticeSettings({ connected }: { connected: boolean }) {
   };
   // 入れようとして OS に断られたとき。許可の画面は、二度断ると出なくなる。
   const refused = !enabled && !allowed && asked;
-  return <section className="settings-card">
-    <div className="setting-title"><div><h2>サーバーからの知らせ</h2><p>保存の結果と、自動保存した新しい作品を知らせます。アプリを閉じていても届きますが、時間がかかることがあります。</p></div></div>
-    <div className="setting-choice"><span>知らせ</span><div role="group" aria-label="サーバーからの知らせ">
-      <button type="button" className={enabled ? "selected" : ""} aria-pressed={enabled} onClick={() => turn(true)}>受け取る</button>
-      <button type="button" className={enabled ? "" : "selected"} aria-pressed={!enabled} onClick={() => turn(false)}>受け取らない</button>
-    </div></div>
+  return <SettingGroup title="通知">
+    <Toggle label="サーバーからの知らせ" help="保存の結果と、自動保存した新しい作品" checked={enabled} onChange={turn} />
     <p className="settings-help" role="status">{refused ? "受け取るには、端末の設定でこのアプリの通知を許可してください。" : stateText(status, connected)}</p>
-    <div className="settings-actions"><button type="button" className="secondary-button" onClick={() => bridge.openSettings()}>端末の通知の設定</button></div>
-  </section>;
+    <AppUpdateNoticeChoice />
+    <SettingLink title="端末の通知の設定" onClick={() => bridge.openSettings()} />
+  </SettingGroup>;
 }
