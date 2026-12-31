@@ -13,6 +13,7 @@ import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
 import { bytes, CERTIFICATE_WARNING_MS, dayTime, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
 import { PageHead, showFailure, useStatus } from "../shared";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 const SHARE_HELP = {
   share: "接続を渡していません。デスクトップ版の「設定 → サーバー」で渡せます",
@@ -68,7 +69,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
         return (
           <SettingRow
             key={key}
-            icon={<span style={{ color: provider.color, display: "flex" }}>{provider.icon}</span>}
+            icon={<ProviderGlyph provider={provider.id} />}
             label={`${label}の自動保存`}
             description={state.bad ? bad(state.text) : state.text}
             aside={!usable ? undefined : updates?.enabled ? nextLabel(nextCheck(source)) ?? undefined : "オフ"}
@@ -90,7 +91,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
         label="サーバーの更新"
         description={!update ? `この画面からは更新できません・${data.version}`
           : update.lastError ? bad(update.lastError)
-            : fresh ? `${fresh}に更新できます・今は${data.version}` : `最新のバージョンです・${data.version}`}
+            : fresh ? `${fresh}に更新できます・今は${data.version}` : `最新です・${data.version}`}
         aside={fresh && update?.auto ? `${windowLabel(update.window)}に更新します` : undefined}
         control={!update ? undefined : fresh
           ? act("update", "サーバーを今すぐ更新", "今すぐ更新", adminApi.applyUpdate, update.phase.state === "applying")
@@ -112,7 +113,7 @@ export function MiniWork({ work, end }: { work: Pick<RecentWork, "source" | "sou
       <WorkCover variant="compact" work={{ source: work.source, sourceId: work.sourceId, title: work.title, authorName: work.author, coverUrl }} />
       <div className="adm-work__copy">
         <b title={work.title}>{work.title}</b>
-        <span><span>{work.author || "作者不明"}</span><span className="adm-work__source" style={{ color: provider.color }} role="img" aria-label={provider.label}>{provider.icon}</span></span>
+        <span><span>{work.author || "作者不明"}</span><span className="adm-work__source" role="img" aria-label={provider.label}><ProviderGlyph provider={provider.id} /></span></span>
       </div>
       {end && <span className="adm-work__end">{end}</span>}
     </li>

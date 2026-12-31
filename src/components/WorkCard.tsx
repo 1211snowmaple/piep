@@ -14,7 +14,7 @@ import { WorkCover } from "@/components/WorkCover";
 import { WorkCardFrame, WorkRowFrame, type WorkCardParts } from "@shared/ui/WorkCardFrame";
 import { MATCH_FIELD_LABELS } from "@/features/library/matchLabels";
 import { splitSeriesTitle } from "@shared/workTitle";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { errorMessage, formatDateNumeric, formatNumber } from "@/lib/format";
 import { summaryText } from "@/lib/content";
 import { getAssetUrl, isTauriRuntime } from "@/services/dbApi";

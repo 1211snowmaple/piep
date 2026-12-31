@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Loader, Progress, Switch } from "@mantine/core";
-import { PiepLockup } from "@/components/PiepLockup";
+import { PiepLockup } from "@shared/ui/PiepLockup";
 import { SettingRow } from "@/components/SettingRow";
 import { Icons, IconSize } from "@/lib/icons";
 import { APP_VERSION } from "@/lib/version";

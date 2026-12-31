@@ -7,6 +7,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, sourceState, type ServerUpdates } from "@/lib/serverUpdates";
 import { serverRunRemoteUpdates, serverSetRemoteCredentials, serverSetRemoteUpdates } from "@/services/serverApi";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 interface Props {
   updates: ServerUpdates;
@@ -36,7 +37,7 @@ export function ServerUpdateRows({ updates, disabled, active, perform }: Props) 
     const share = () => void perform(() => serverSetRemoteCredentials(key, true), `credentials-${key}`);
     return <SettingRow
       key={key}
-      icon={<span style={{ color: provider.color }}>{provider.icon}</span>}
+      icon={<ProviderGlyph provider={provider.id} />}
       label={`${label}の自動保存`}
       description={<span className={state.bad ? "settings-error" : undefined}>{state.text}</span>}
       aside={source && connected ? nextLabel(nextCheck(source)) ?? undefined : undefined}

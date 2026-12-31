@@ -4,6 +4,7 @@ import { formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
 import { planOf, SERVER_UPDATE_SOURCES, type ServerSourcePlan, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
 import { choices, daysLabel, HOURS, hoursLabel, nextLabel, REVISION_DAYS } from "@shared/updatePlan";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 /** 取得元ごとの間隔と上限。デスクトップ版の設定と管理画面で同じ物を使う。 */
 export function ServerUpdatePlan({ updates, disabled, onChange }: {
@@ -30,7 +31,7 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
           <span role="columnheader" className="server-plan__label" aria-label="項目" />
           {SERVER_UPDATE_SOURCES.map(({ key, label }) => {
             const provider = getProvider(key);
-            return <div key={key} className="server-plan__cell" role="columnheader"><span aria-hidden style={{ color: provider.color, display: "flex" }}>{provider.icon}</span><b>{label}</b>{!source(key)?.connected && note("接続なし")}</div>;
+            return <div key={key} className="server-plan__cell" role="columnheader"><ProviderGlyph provider={provider.id} /><b>{label}</b>{!source(key)?.connected && note("接続なし")}</div>;
           })}
         </div>
         {row("新作の確認", (key, name) => <>

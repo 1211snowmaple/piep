@@ -25,7 +25,7 @@ import { ActionRow } from "@/components/ActionRow";
 import { Icons, IconSize } from "@/lib/icons";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { getAssetUrl } from "@/services/dbApi";
 import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
 import { DANGER_CONFIRM } from "@/components/DangerButton";

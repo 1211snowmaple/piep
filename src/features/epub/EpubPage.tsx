@@ -16,7 +16,7 @@ import { requestOperationCancel, useOperationJobs } from "@/features/jobs/operat
 import { shelfEntriesByIds } from "@/features/library/shelf";
 import { errorMessage, formatBytes, formatDate, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { chooseEpubOutputDirectory, listEpubTemplates } from "@/services/epubApi";
 import { getIpc } from "@/services/ipc";
 import { openFilesystemPath } from "@/services/openerApi";

@@ -13,7 +13,7 @@ import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { PageHeader } from "@/components/PageHeader";
 import { errorMessage } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { createEpubTemplate, deleteEpubTemplate, listEpubTemplates, previewEpubTemplate, renameEpubTemplate } from "@/services/epubApi";
 import { getIpc } from "@/services/ipc";
 import { shelfRouteWorkId } from "@/services/shelfApi";

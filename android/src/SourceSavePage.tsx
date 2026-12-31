@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { providerLabel } from "@shared/brand/providers";
 import { Icons } from "./icons";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { pcErrorMessage } from "./pcApi";
 import { requestSaves, savedWorkIds, saveState, type SaveTone } from "./saveRequests";
 import { isSourcePage, nativeBrowser, onBrowserState, readPageWorks, sourceHome, openSource, type BrowserSource, type BrowserState, type PageWork } from "./sourceBrowser";
@@ -192,7 +192,7 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
       <button type="button" className="source-icon" aria-label="ページを読み込み直す" onClick={() => state?.failed ? browser?.open(state.url || sourceHome[source]) : browser?.reload()}><Icons.retry aria-hidden="true" /></button>
       <span className="source-host" data-loading={state?.loading || undefined}>{state?.loading ? "読み込んでいます" : host}</span>
       <div className="source-switch" role="group" aria-label="取得元">
-        {SOURCES.map((id) => <button type="button" key={id} aria-label={providerLabel(id)} aria-pressed={id === source} className={id === source ? "selected" : ""} onClick={() => onSource(id)}><ProviderMark source={id} compact /></button>)}
+        {SOURCES.map((id) => <button type="button" key={id} aria-label={providerLabel(id)} aria-pressed={id === source} className={id === source ? "selected" : ""} onClick={() => onSource(id)}><ProviderMark provider={id} compact /></button>)}
       </div>
     </div>
     <div className="source-body">

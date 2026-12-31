@@ -283,51 +283,6 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 10px 32px rgb(28 53 82 / 9%);
 }
 
-/* どの取得元も同じ形のバッジにする。pixiv は角丸の四角、FANBOX は丸で、無関係な 2 つの
-   仕組みに見えた。周りの chip も同じ角の扱いにして、貼り合わせではなく揃った対に見せる。 */
-.provider-mark {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px 2px 4px;
-  border: 1px solid color-mix(in srgb, var(--provider-color) 28%, transparent);
-  border-radius: 9px;
-  color: light-dark(color-mix(in srgb, var(--provider-color) 78%, black), color-mix(in srgb, var(--provider-color) 72%, white));
-  background: light-dark(var(--provider-soft), color-mix(in srgb, var(--provider-color) 14%, transparent));
-  vertical-align: middle;
-}
-/* ラベルがないと chip は正方形なので、菱形に伸びず図に沿わせる。 */
-.provider-mark:not(:has(.mantine-Text-root)) { padding: 2px; }
-
-.provider-mark__icon {
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-}
-.brand-word-glyph {
-  display: inline-grid;
-  min-width: 18px;
-  height: 18px;
-  place-items: center;
-  border: 1.5px solid currentColor;
-  border-radius: 6px;
-  font-family: Arial, sans-serif;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  white-space: nowrap;
-}
-/* 2文字の印（Sk・Pe・Ci・Yt・Mi・Bs・Pv・Od・Az）は、1文字ぶんの字の大きさの
-   まま押し込まれて枠と重なっていた。**四角は変えず、字を詰める** ―― 印の
-   大きさが字数で変わると、並んだときに背の高さが揃わない。 */
-.brand-word-glyph[data-chars="2"] { font-size: 10px; }
-.brand-word-glyph svg { display: block; width: 15px; height: 15px; fill: currentColor; }
-/* 絵で描く印は正方形のまま。 */
-.brand-word-glyph--pixiv { width: 18px; color: var(--provider-pixiv-color); }
-.brand-word-glyph[data-wide] { color: var(--provider-fanbox-mark-ink); }
 .external-service-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--external-brand); }
 
 .empty-state {
@@ -335,9 +290,6 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(rgb(255 255 255 / 65%), rgb(18 23 31 / 65%));
 }
 .empty-state[data-bare] { border: 0; background: transparent; }
-/* 中央に置く短い文。最後の一字だけが次の行に落ちないようにする。 */
-:is(.empty-state, .candidate-panel__notice, .template-preview__message, .epub-sample__error, .work-related__end) p,
-[style*="text-align: center"].mantine-Text-root { text-wrap: balance; word-break: auto-phrase; }
 .async-error-message { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .stat-card {
@@ -1332,7 +1284,7 @@ textarea { scrollbar-gutter: stable; }
 }
 
 /* 骨組みは `shared/design/entity-card.css`。ここはデスクトップ版の面と印だけ。 */
-.entity-card, .collection-card { position: relative; container-type: inline-size; overflow: hidden; --ec-text: var(--mantine-color-text); --ec-muted: var(--mantine-color-dimmed); }
+.entity-card, .collection-card { position: relative; container-type: inline-size; overflow: hidden; --ec-text: var(--mantine-color-text); --ec-muted: var(--mantine-color-dimmed); --entity-name-size: var(--mantine-font-size-md); }
 .entity-card[data-selection-mode] { cursor: pointer; }
 .entity-card[data-selected] { outline: 2px solid var(--mantine-color-piep-6); outline-offset: -2px; }
 .entity-card__banner { position: absolute; inset: 0; overflow: hidden; background: light-dark(#e9eef3, #1c242e); }
@@ -3173,6 +3125,7 @@ textarea { scrollbar-gutter: stable; }
 .library-view-row .mantine-Tabs-tab { height: 44px; padding-inline: 10px; }
 .library-tab { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
 .library-tab__count { min-width: 2.6em; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: left; }
+.library-tab__count[data-known] { min-width: 0; }
 .library-tab__count:empty::before { content: "\00a0"; }
 .library-view-row__controls { display: flex; flex: none; align-items: center; gap: 8px; }
 .library-view-row__swap { position: relative; }
@@ -3314,7 +3267,8 @@ textarea { scrollbar-gutter: stable; }
   border-radius: var(--mantine-radius-md);
   background: light-dark(#fcfdfe, rgb(255 255 255 / 2%));
 }
-.note__icon { flex: 0 0 auto; margin-top: 2px; color: var(--mantine-color-dimmed); }
+/* 高さを本文の一行と同じにして、印を一行目の真ん中に置く。 */
+.note__icon { height: 1.7em; flex: 0 0 auto; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); }
 .note__title { margin-bottom: 2px; }
 .note__body { line-height: 1.7; }
 

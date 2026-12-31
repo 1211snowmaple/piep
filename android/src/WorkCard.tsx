@@ -4,7 +4,7 @@ import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
 import { pcErrorMessage, saveOfflineWork, type PcWork } from "./pcApi";
 import { WorkThumbnail } from "./WorkThumbnail";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { MobileTagRow } from "./MobileTagRow";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, savedEntityCoverUrl, SmoothImage } from "./images";
 import { useAppNavigation } from "./appHistory";
@@ -104,7 +104,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
       author={omit !== "author" && (browsable && work.authorId
         ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
         : <span className="work-card-author">{authorInner}</span>)}
-      provider={<ProviderMark source={work.source} compact />}
+      provider={<ProviderMark provider={work.source} compact />}
       status={(prefix || reading !== undefined || work.currentVersion > 1) && <>
         {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{midway ? `${reading}%` : "読了"}</span>}
         {prefix && <span className="work-card__mark">{prefix}</span>}

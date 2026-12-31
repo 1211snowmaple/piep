@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { detailAudit } from "../shared/testing/detailAudit.mjs";
 import { layoutAudit } from "../shared/testing/layoutAudit.mjs";
 import { enlargeText, servePhone, type PhoneState } from "./phoneFixture";
 
@@ -81,7 +82,7 @@ async function count(page: Page, state: PhoneState, name: string, scale = 1): Pr
     const main = document.querySelector(".main-content");
     return document.documentElement.scrollWidth > innerWidth + 1 || (main && main.scrollWidth > main.clientWidth + 1) ? ["横に送れてしまう"] : [];
   });
-  return [...real, ...sideways].map((line) => `${state} ${name}  ${line}`);
+  return [...real, ...sideways, ...(scale === 1 ? await page.evaluate(detailAudit) : [])].map((line) => `${state} ${name}  ${line}`);
 }
 
 // 形はここで決めるので、大きさや配色ごとの設定で繰り返さない。

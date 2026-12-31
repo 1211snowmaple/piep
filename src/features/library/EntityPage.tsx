@@ -46,7 +46,8 @@ import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";
 import { VirtualizedEntityGrid } from "@/features/library/VirtualizedEntityGrid";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
-import { externalBrand, ExternalServiceMark, getProvider, ProviderMark, sourceUrl } from "@/lib/providers";
+import { externalBrand, ExternalServiceMark, getProvider, sourceUrl } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { errorMessage, formatDate, formatFreshness, formatNumber } from "@/lib/format";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
 import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
@@ -88,6 +89,7 @@ import {
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
 import type { EntityFacet, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, ShelfEntry, PersonEntry, SeriesEntry, UpdateTarget } from "@/types/library";
+import { TabLabel } from "@/components/TabLabel";
 
 /**
  * どの選択肢も、何で並べるかと向きの両方を言う。
@@ -901,11 +903,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       {selection.active && <WorkSelectionBar selection={selection} />}
     </div>
   );
-}
-
-/** 件数の場所はいつも取っておく。あとから届いても、隣のタブが動かない。 */
-function TabLabel({ count, children }: { count: number | null; children: string }) {
-  return <span className="library-tab">{children}<span className="library-tab__count">{count === null ? "" : formatNumber(count)}</span></span>;
 }
 
 function Tools({ hidden, children }: { hidden: boolean; children: ReactNode }) {

@@ -1,0 +1,47 @@
+/* アプリが出す短い案内文の折り方。デスクトップ版・管理画面・携帯で同じにする。
+
+   題・概要・本文は行の端まで詰める（docs/policy/05-frontend.md「日本語はベタ組みで、禁則だけ守る」）。
+   一、二文の案内だけは、語の途中で折れたり「さい」「ます」だけが次の行に落ちたりするほうが目につくので、
+   語の切れ目で折る。新しい案内文は、この一覧にある形で出すか、`message` を付ける。 */
+.message,
+.setting-row__description,
+.setting-row__aside,
+.setting-row__label,
+.settings-note,
+.settings-footnotes p,
+.settings-step__body p,
+.work-note summary,
+.save-note,
+.save-head h1,
+.job-state,
+.version-row__note,
+.main-content :is(small, h2, td),
+[class*="sheet"] :is(small, h2, h3, p, li),
+.adm-body :is(td, th, p, small),
+.setting-rows p,
+.mantine-Title-root,
+.settings-group__description,
+.screen-notice__copy,
+.note__body,
+.mantine-InputWrapper-description,
+.mantine-InputWrapper-error,
+.mantine-Switch-description,
+.mantine-Checkbox-description,
+.mantine-Radio-description,
+.mantine-Alert-message,
+.mantine-Notification-description,
+.mantine-Modal-body p,
+.template-list__note,
+.page-intro,
+.app-toast,
+.reader-control-help,
+.sheet-note,
+[role="alert"],
+[role="status"] { text-wrap-style: pretty; word-break: auto-phrase; }
+
+/* 真ん中に置く文は、行の長さもそろえる。 */
+.empty-card p,
+.message--center,
+.reader-guide-empty,
+:is(.empty-state, .candidate-panel__notice, .template-preview__message, .epub-sample__error, .work-related__end) p,
+[style*="text-align: center"].mantine-Text-root { text-wrap-style: balance; word-break: auto-phrase; }

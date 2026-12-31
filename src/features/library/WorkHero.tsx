@@ -15,7 +15,8 @@ import { invalidateShelf, shelfEntry } from "@/features/library/shelf";
 import { formatReadingTime } from "@/features/reader/ReaderNextUp";
 import { contentTypeLabel, errorMessage, formatDate, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { getProvider, ProviderMark, sourceUrl } from "@/lib/providers";
+import { getProvider, sourceUrl } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { openExternalUrl } from "@/services/openerApi";
 import { shelfClearReadingPositions, shelfFileUrl, type ShelfNeighbors, type ShelfWork } from "@/services/shelfApi";
 

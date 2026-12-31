@@ -11,7 +11,7 @@ import "@shared/brand/lockup.css";
 /** `size` は文字の大きさ。図と間隔はこれに合わせて決まる。 */
 export function PiepLockup({ size = 26, className }: { size?: number; className?: string }) {
   return (
-    <span className={["piep-lockup", className].filter(Boolean).join(" ")} style={{ "--lockup-size": `${size}px` } as React.CSSProperties} aria-label="piep">
+    <span className={["piep-lockup", className].filter(Boolean).join(" ")} style={{ "--lockup-size": `${size}px` } as React.CSSProperties} role="img" aria-label="piep">
       <img src={piepMark} alt="" className="piep-lockup__mark" />
       <span className="piep-lockup__word" aria-hidden>
         <span className="piep-lockup__pi">pi</span><span className="piep-lockup__ep">ep</span>

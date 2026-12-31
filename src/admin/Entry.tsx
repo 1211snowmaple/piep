@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { Alert, Button, Loader, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
-import { PiepLockup } from "@/components/PiepLockup";
+import { PiepLockup } from "@shared/ui/PiepLockup";
 import { adminApi, ApiFailure, failureMessage } from "./api";
 import { CodeLine } from "./shared";
 

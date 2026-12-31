@@ -53,6 +53,7 @@ import { EditStatusStrip } from "@/features/library/EditStatusStrip";
 import type { WorkEditRevision } from "@/types/library";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
 import { listPendingRevisionsCommand } from "@/services/updateJobApi";
+import { TabLabel } from "@/components/TabLabel";
 
 type ContentLocation = { workId: string; snapshot: string | null; page: number; top: number };
 const contentLocations = new WeakMap<object, Map<number, ContentLocation>>();
@@ -323,8 +324,8 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         <Tabs.List>
           <Tabs.Tab value="overview">概要</Tabs.Tab>
           <Tabs.Tab value="content">本文</Tabs.Tab>
-          <Tabs.Tab value="assets">画像・添付 <Badge size="xs" variant="light" ml={4}>{work.media_count}</Badge></Tabs.Tab>
-          <Tabs.Tab value="history">履歴 <Badge size="xs" variant="light" ml={4}>{versions.length}</Badge></Tabs.Tab>
+          <Tabs.Tab value="assets"><TabLabel known count={work.media_count}>画像・添付</TabLabel></Tabs.Tab>
+          <Tabs.Tab value="history"><TabLabel known count={versions.length}>履歴</TabLabel></Tabs.Tab>
           <Tabs.Tab value="json">保存データ</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="overview" pt="md">

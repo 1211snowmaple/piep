@@ -17,7 +17,8 @@ import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from 
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
-import { ProviderMark, sourceUrl } from "@/lib/providers";
+import { sourceUrl } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { formatDate, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";

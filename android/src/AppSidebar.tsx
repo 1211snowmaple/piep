@@ -4,8 +4,8 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
 import { providerLabel } from "@shared/brand/providers";
-import { PiepLockup } from "./PiepLockup";
-import { ProviderMark } from "./ProviderMark";
+import { PiepLockup } from "@shared/ui/PiepLockup";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { BrowserSource } from "./sourceBrowser";
 import type { AppPage } from "./appHistory";
 import { defaultPcSearch, searchPcWorks, type PcConnectionStatus, type PcSearchCriteria } from "./pcApi";
@@ -118,7 +118,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
       <div className="side-destination side-saves">
         {destination("saves", "保存", <Icons.collect className="icon" aria-hidden="true" />)}
         <div className="shelf-list">
-          {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark source={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
+          {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark provider={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
           <ShelfItem icon={<Icons.updates aria-hidden="true" />} label="自動保存" count={null} active={page.name === "updates"} onClick={onUpdates} />
           <ShelfItem icon={<Icons.activity aria-hidden="true" />} label="処理状況" count={failed || null} attention active={page.name === "jobs"} onClick={onJobs} />
         </div>

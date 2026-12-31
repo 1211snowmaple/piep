@@ -5,7 +5,7 @@ import { WorkCard } from "@/components/WorkCard";
 import { WorkCover } from "@/components/WorkCover";
 import { formatNumber, parseDate } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { ShelfEntry } from "@/types/library";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
 import { splitSeriesTitle } from "@shared/workTitle";

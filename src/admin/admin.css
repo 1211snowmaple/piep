@@ -45,7 +45,6 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-body > .mantine-Button-root { display: block; }
 .adm-none { padding: 12px 0; color: var(--adm-dim); font-size: 14px; }
 .adm-line { display: block; }
-.adm-body :is(.setting-row__description, .settings-group__description) { text-wrap: pretty; }
 .adm-path { overflow-wrap: anywhere; }
 
 /* 数字の帯 */
@@ -65,7 +64,6 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-work__copy > span { display: flex; align-items: center; gap: 7px; color: var(--adm-dim); font-size: 12.5px; }
 .adm-work__copy > span > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-work__source { display: flex; flex: none; }
-.adm-work__source svg { width: 15px; height: 15px; }
 .adm-work__end { flex: none; color: var(--adm-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
 /* ライブラリとバックアップ：左に一覧、右に数字。 */
@@ -99,7 +97,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-table .adm-act { width: 40px; padding-block: 2px; text-align: right; }
 .adm-table .adm-act--text { width: 1%; white-space: nowrap; }
 .adm-kind-cell { width: 6em; }
-.adm-kind { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.adm-kind, .adm-kind > span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .adm-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .adm-toolbar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; margin: 20px 0 10px; }
 .adm-body [data-only-narrow] { display: none; }

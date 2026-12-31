@@ -8,7 +8,7 @@ import type { MobileEntityFilter } from "@shared/mobileApi";
 import { formatFreshness, formatNumber } from "@shared/format";
 import { isCardControl, WorkCard } from "./WorkCard";
 import { TargetWatchButton } from "./WatchButton";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { EpubSheet } from "./EpubSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { GroupContinue } from "./GroupContinue";
@@ -41,7 +41,7 @@ export function EntityCard({ kind, entity, onOpen }: { kind: "people" | "series"
   const series = kind === "series";
   return <GroupCard row name={entity.displayName} onOpen={onOpen}
     face={<GroupArtwork kind={kind} source={entity.source} src={entity.hasCover ? entityCoverUrl(kind, entity.source, entity.sourceKey) : null} />}
-    provider={<ProviderMark source={entity.source} compact />}
+    provider={<ProviderMark provider={entity.source} compact />}
     // 札は名前の幅を削らないよう、作者の行に続ける。
     author={(entity.authorName || entity.unsavedCount > 0 || entity.isConcluded !== null) && <span className="entity-card__byline">
       {entity.authorName && <span className="entity-card__author">{entity.authorName}</span>}

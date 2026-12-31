@@ -43,7 +43,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
 
 .empty-card { text-align: center; padding: 43px 24px; }
 .empty-card h2 { font-size: 18px; margin: 0 0 9px; }
-.empty-card p { font-size: var(--fs-control); color: #7d8b9a; line-height: 1.7; margin: 0 auto 22px; max-width: 430px; text-wrap: balance; word-break: auto-phrase; }
+.empty-card p { font-size: var(--fs-control); color: #7d8b9a; line-height: 1.7; margin: 0 auto 22px; max-width: 430px; }
 .primary-button, .secondary-button { border: 0; border-radius: 10px; font-weight: 750; padding: 11px 18px; }
 .primary-button { background: #168be0; color: #fff; box-shadow: 0 4px 10px #1188dd24; }
 .secondary-button { background: #eaf5fc; color: #117abf; }
