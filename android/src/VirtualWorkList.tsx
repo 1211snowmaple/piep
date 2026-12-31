@@ -6,7 +6,7 @@ const measured = new Map<string, VirtualItem[]>();
 const maxRememberedLists = 30;
 
 /** 画面の近くにある行だけを置く。列数は一覧自身の幅で決める。 */
-export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minColumn = 360, estimatedHeight = 190 }: {
+export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minColumn = 360, estimatedHeight = 176 }: {
   items: T[];
   itemKey: (item: T) => string | number;
   renderItem: (item: T) => ReactNode;

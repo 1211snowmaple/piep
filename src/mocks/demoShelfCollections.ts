@@ -40,6 +40,7 @@ export function demoShelfCard(work: ShelfEntry): ShelfCard {
     media_count: work.assetCount,
     version_number: work.currentVersion,
     favorite: work.favorite,
+    reading: work.reading ?? null,
     watching: work.watchUpdates,
     revised: false,
     image_count: work.assetCount,

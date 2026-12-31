@@ -1,6 +1,9 @@
 /** 既知の取得元。plugin が名前付きの取得元を足すこともできる。 */
 export type SourceKind = "pixiv" | "fanbox" | (string & {});
 
+/** 利用者の読書の状態。 */
+export type ReadingMark = "reading" | "finished";
+
 /**
  * 一覧のカードが読む作品の形。`id` は棚の作品の ID（UUID の文字列。プレビューの見本では
  * "101" のような短い文字列）。表紙は `coverUrl` に URL で持つ。
@@ -25,6 +28,8 @@ export interface ShelfEntry {
   watchUpdates: boolean;
   textLength: number;
   favorite: boolean;
+  /** どこまで読んだか。まだ読んでいない作品は無し。 */
+  reading?: ReadingMark | null;
   personId?: string | null;
   personName?: string | null;
   /** カードで作者名の横に出す、作者のアバター。 */

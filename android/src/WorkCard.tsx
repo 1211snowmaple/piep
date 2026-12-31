@@ -9,6 +9,9 @@ import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, 
 import { useAppNavigation } from "./appHistory";
 import { displayDate } from "./workText";
 import { useLongPress } from "./longPress";
+import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
+import { splitSeriesTitle } from "@shared/workTitle";
+import { formatNumber } from "@shared/format";
 
 export function AuthorAvatar({ work, offline, offlineAuthorCover, snapshotGeneration }: { work: PcWork; offline: boolean; offlineAuthorCover: boolean; snapshotGeneration?: number }) {
   const src = offline
@@ -56,11 +59,10 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
 }
 
 /**
- * デスクトップ版 WorkCard と同じ並び。表紙の横に、シリーズ・題名・作者と取得元・タグ・
- * 事実と操作を置く。デスクトップ版の下の段は端末では高さを取りすぎるので、
- * 本文の列の最後の行に収める。長押しで詳細を開く。
+ * 並びと寸法はデスクトップ版と同じ骨組み（`shared/ui/WorkCardFrame.tsx`）が決める。
+ * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか右端の印で作品情報を開く。
  */
-export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, prefix, omit, textHit }: {
+export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading, prefix, omit, textHit }: {
   work: PcWork;
   onRead: () => void;
   onDetail: () => void;
@@ -70,6 +72,9 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   savedState?: SavedState | null;
   /** 渡すとカードから保存できる。サーバーにつながっているときだけ。 */
   onSaved?: () => void;
+  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。 */
+  reading?: number | "finished";
+  /** 並びの中の順や、保存したページ数。 */
   prefix?: string;
   /** 作者やシリーズの画面では、その名前を全カードで繰り返さない。 */
   omit?: "author" | "series";
@@ -83,53 +88,52 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   const date = displayDate(work.sourceCreatedAt);
   const authorInner = <><AuthorAvatar work={work} offline={offline} offlineAuthorCover={offlineAuthorCover} snapshotGeneration={snapshotGeneration} /><span>{work.authorName}</span></>;
 
+  const series = omit !== "series" ? work.seriesTitle : null;
+  const split = splitSeriesTitle(work.title, work.seriesTitle);
+  const midway = typeof reading === "number";
+
   return <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>
-    <div className="work-card-inner">
-      <button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を読む`} onClick={onRead}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>
-      <div className="work-card-body">
-        <div className="work-card-main">
-          {omit !== "series" && work.seriesTitle && (browsable && work.seriesId
-            ? <button className="work-card-series" type="button" aria-label={`シリーズ ${work.seriesTitle} を開く`} onClick={() => navigation.openEntity("series", work.source, work.seriesId!, work.seriesTitle!)}>{work.seriesTitle}</button>
-            : <span className="work-card-series">{work.seriesTitle}</span>)}
-          <button className="work-card-title" type="button" onClick={onRead} aria-label={`${work.title}を読む`}>{work.title}</button>
-          {omit !== "author"
-            ? <div className="work-card-identity">
-              {browsable && work.authorId
-                ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
-                : <span className="work-card-author">{authorInner}</span>}
-              <span className="work-card-divider" aria-hidden="true" />
-              <ProviderMark source={work.source} compact />
-            </div>
-            : <div className="work-card-identity"><ProviderMark source={work.source} compact /></div>}
-          {(work.tags?.length ?? 0) > 0 && <div className="work-card-tags"><MobileTagRow tags={work.tags ?? []} onTag={browsable ? navigation.openTag : undefined} onMore={onDetail} /></div>}
-          {textHit && <button className="work-card-hit" type="button" aria-label={`本文の ${textHit.page + 1} ページ目を開く`} onClick={textHit.onOpen}>
-            <span className="work-card-hit-page">{textHit.page + 1} ページ目{textHit.pages > 1 ? `ほか ${textHit.pages - 1} ページ` : ""}</span>
-            <span className="work-card-hit-text">{markTerms(textHit.snippet, textHit.terms)}</span>
-          </button>}
-        </div>
-        <div className="work-card-bottom">
-          {problem ? <p className="work-card-problem" role="alert">{problem}</p> : <div className="work-card-facts">
-            {prefix && <span className="work-meta work-meta--strong">{prefix}</span>}
-            {date && <span className="work-meta" title="公開日"><Icons.publishedDate aria-hidden="true" />{date}</span>}
-            <span className="work-meta" title="文字数"><Icons.textLength aria-hidden="true" />{work.textLength.toLocaleString("ja-JP")}字</span>
-            {work.assetCount > 0 && <span className="work-meta" title="画像"><Icons.assets aria-hidden="true" />{work.assetCount.toLocaleString("ja-JP")}</span>}
-            {work.currentVersion > 1 && <span className="work-version">履歴 {work.currentVersion}版</span>}
-          </div>}
-          <div className="work-card-actions">
-            <button className="card-action" type="button" onClick={onDetail} aria-label={`${work.title}の作品情報`}><Icons.workInfo aria-hidden="true" /></button>
-            {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
-            <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
-          </div>
-        </div>
-      </div>
-    </div>
+    <WorkCardFrame
+      cover={<button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を読む`} onClick={onRead}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>}
+      series={series && (browsable && work.seriesId
+        ? <button className="work-card__series" type="button" aria-label={`シリーズ ${series} を開く`} onClick={() => navigation.openEntity("series", work.source, work.seriesId!, series)}>{series}</button>
+        : <span className="work-card__series">{series}</span>)}
+      title={<button className="work-card__title" type="button" data-lines={series ? 2 : 3} onClick={onRead} aria-label={`${work.title}を読む`}>{split.rest}</button>}
+      author={omit !== "author" && (browsable && work.authorId
+        ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
+        : <span className="work-card-author">{authorInner}</span>)}
+      provider={<ProviderMark source={work.source} compact />}
+      status={(prefix || reading !== undefined || work.currentVersion > 1) && <>
+        {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{midway ? `${reading}%` : "読了"}</span>}
+        {prefix && <span className="work-card__mark">{prefix}</span>}
+        {work.currentVersion > 1 && <span className="work-card__mark">履歴 {work.currentVersion}版</span>}
+      </>}
+      match={textHit && <button className="work-card-hit" type="button" aria-label={`本文の ${textHit.page + 1} ページ目を開く`} onClick={textHit.onOpen}>
+        <span className="work-card-hit-page">{textHit.page + 1} ページ目{textHit.pages > 1 ? `ほか ${textHit.pages - 1} ページ` : ""}</span>
+        <span className="work-card-hit-text">{markTerms(textHit.snippet, textHit.terms)}</span>
+      </button>}
+      count={work.assetCount > 0 && <span className="work-card__count" title="画像と添付"><Icons.assets aria-hidden="true" />{formatNumber(work.assetCount)}</span>}
+      tags={(work.tags?.length ?? 0) > 0 && <MobileTagRow tags={work.tags ?? []} onTag={browsable ? navigation.openTag : undefined} onMore={onDetail} />}
+      facts={problem ? <p className="work-card-problem" role="alert">{problem}</p> : <>
+        {date && <span className="work-card__fact" title="公開日"><Icons.publishedDate aria-hidden="true" />{date}</span>}
+        <span className="work-card__fact" title="文字数"><Icons.textLength aria-hidden="true" />{formatNumber(work.textLength)}字</span>
+      </>}
+      actions={<div className="work-card__actions">
+        <button className="work-card__read" type="button" aria-label={`${work.title}を${midway ? "続きから" : ""}読む`} onClick={onRead}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
+        <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
+        {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
+        <button className="card-action" type="button" onClick={onDetail} aria-label={`${work.title}の作品情報`}><Icons.workInfo aria-hidden="true" /></button>
+      </div>}
+    />
   </article>;
 }
 
 export function WorkCardSkeleton() {
-  return <div className="work-card work-card--skeleton" aria-hidden="true"><div className="work-card-inner">
-    <span className="work-card-cover"><span className="skeleton-block skeleton-cover" /></span>
-    <div className="work-card-body"><div className="work-card-main"><span className="skeleton-block skeleton-line skeleton-line--short" /><span className="skeleton-block skeleton-line skeleton-line--title" /><span className="skeleton-block skeleton-line" /><span className="skeleton-block skeleton-line skeleton-line--tags" /></div>
-      <div className="work-card-bottom"><span className="skeleton-block skeleton-line skeleton-line--short" /></div></div>
-  </div></div>;
+  return <div className="work-card work-card--skeleton" aria-hidden="true"><WorkCardFrame
+    cover={<span className="skeleton-block skeleton-cover" />}
+    title={<><span className="skeleton-block skeleton-line skeleton-line--short" /><span className="skeleton-block skeleton-line skeleton-line--title" /></>}
+    provider={<span className="skeleton-block skeleton-line" />}
+    tags={<span className="skeleton-block skeleton-line skeleton-line--tags" />}
+    facts={<span className="skeleton-block skeleton-line skeleton-line--short" />}
+  /></div>;
 }

@@ -58,6 +58,11 @@ JOIN revision_snapshots s ON s.id=c.snapshot_id
 JOIN source_revisions r ON r.id=s.revision_id
 LEFT JOIN attachment_text_stats a ON a.snapshot_id=c.snapshot_id";
 const COLUMNS: &str = "work_id,snapshot_id,edit_id,provider,external_key,content_type,title,author_name,saved_at,published_at,updated_at,text_length,logical_size,media_count,version_number,favorite,watching,has_cover,in_series,revised,image_count,file_count,attached_length,recipe";
+/// `reading_positions` の行が読みかけか。読み終えた・位置を消した・本文の先頭のままの作品は含めない。
+const PART_READ_SQL: &str = "cleared=0 AND finished=0
+   AND NOT (json_extract(anchor_json,'$.kind')='page'
+            AND json_extract(anchor_json,'$.page')=0
+            AND json_extract(anchor_json,'$.ratio_ppm')=0)";
 /// ページの問い合わせで、`COLUMNS` の後ろに付ける並べ替えの鍵の列の位置。
 const VALUE_COLUMN: usize = 24;
 
@@ -346,6 +351,19 @@ pub struct WorkCard {
     /// 作者のアイコンのファイル。カードの作者名の横に出す。
     #[serde(default)]
     pub author_icon: Option<Fingerprint>,
+    /// 利用者の読書の状態。
+    #[serde(default)]
+    pub reading: Option<ReadingMark>,
+}
+
+/// 利用者がその作品をどこまで読んだか。まだ読んでいない作品には無い。
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingMark {
+    /// 読みかけ。読みかけの棚に出る作品と同じ。
+    Reading,
+    /// 読み終えた。
+    Finished,
 }
 
 /// 前後の作品を引いた並びの種類。
@@ -636,6 +654,7 @@ fn card(row: Row) -> Result<WorkCard> {
         series_position: None,
         author_key: None,
         author_icon: None,
+        reading: None,
     })
 }
 
@@ -796,10 +815,7 @@ impl WorkFilter {
         if let Some(reading) = self.reading {
             let owner = c.bind(owner.as_bytes().to_vec());
             c.filters.push(format!(
-                "p.work_id {}IN (SELECT work_id FROM reading_positions WHERE user_id={owner} AND cleared=0 AND finished=0
-                   AND NOT (json_extract(anchor_json,'$.kind')='page'
-                            AND json_extract(anchor_json,'$.page')=0
-                            AND json_extract(anchor_json,'$.ratio_ppm')=0))",
+                "p.work_id {}IN (SELECT work_id FROM reading_positions WHERE user_id={owner} AND {PART_READ_SQL})",
                 if reading { "" } else { "NOT " }
             ));
         }
@@ -1671,6 +1687,19 @@ impl Library {
             card.series_title = Some(title);
             card.series_position = position;
         }
+        card.reading = conn
+            .prepare_cached(&format!(
+                "SELECT finished,{PART_READ_SQL} FROM reading_positions WHERE work_id=?1 AND user_id=?2"
+            ))?
+            .query_row(params![work, owner.as_bytes().as_slice()], |r| {
+                Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?))
+            })
+            .optional()?
+            .and_then(|state| match state {
+                (true, _) => Some(ReadingMark::Finished),
+                (false, true) => Some(ReadingMark::Reading),
+                (false, false) => None,
+            });
         Ok(card)
     }
 

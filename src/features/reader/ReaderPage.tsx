@@ -34,6 +34,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@/features/reader/bookmarks";
 import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@/features/reader/readerSearch";
+import type { ReadingMark } from "@/types/library";
+import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
 import { clearReadingPosition, readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
 import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
@@ -236,6 +238,8 @@ function Reader({ source }: { source: ReaderSource }) {
     inProgress: false,
     openedFinished: false,
     finished: false,
+    /** 一覧のカードに出ている、読みかけ・読了の印。 */
+    listed: null as ReadingMark | null,
   }), [id]);
   const shelfReadingQuery = useQuery({
     queryKey: ["shelf-reading", shelfWrite.workId, version],
@@ -255,6 +259,7 @@ function Reader({ source }: { source: ReaderSource }) {
     shelfWrite.inProgress = Boolean(remoteReading && !remoteReading.finished);
     shelfWrite.openedFinished = Boolean(remoteReading?.finished);
     shelfWrite.finished = shelfWrite.openedFinished;
+    shelfWrite.listed = shelfWrite.inProgress ? "reading" : shelfWrite.finished ? "finished" : null;
   }, [observedGeneration, remoteReading, shelfWrite]);
   const shelfQueueRef = useRef<Promise<void>>(Promise.resolve());
   const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(readingId ?? id, version);
@@ -638,6 +643,12 @@ function Reader({ source }: { source: ReaderSource }) {
         if (typeof shelfWrite.generation !== "string") return;
         try {
           shelfWrite.generation = await operation(shelfWrite.generation);
+          // 読みかけ・読了が変わったときだけ、一覧とホームのカードを取り直させる。
+          const mark = shelfWrite.inProgress ? "reading" : shelfWrite.finished ? "finished" : null;
+          if (mark !== shelfWrite.listed) {
+            shelfWrite.listed = mark;
+            void invalidateWorkFlagViews(queryClient, id);
+          }
         } catch {
           // 途中でほかの端末が書いた位置を、あとから並んだ要求で上書きしない。
           shelfWrite.generation = null;
@@ -763,7 +774,7 @@ function Reader({ source }: { source: ReaderSource }) {
       flush();
       if (shelfDirty) toShelf(false, true);
     };
-  }, [contentReady, hasSourcePages, positionKey, readingId, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
+  }, [contentReady, hasSourcePages, id, positionKey, queryClient, readingId, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
   // 手元にある作品・作者を指すリンクに印を付ける。押す前に、それがこの道具の
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);

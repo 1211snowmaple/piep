@@ -157,13 +157,36 @@ describe("WorkCard", () => {
   });
 
   it("keeps frequent actions directly available on the card", () => {
-    renderCard();
+    renderCard({ work: { ...demoWorks[0], reading: null } });
 
     expect(screen.getByRole("button", { name: /雨上がりの図書室で：読む/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：お気に入りを解除" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：EPUBキューに追加" })).toBeInTheDocument();
     // 監視はカード上の切り替えで、更新の画面へのリンクではない。
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：更新監視をオフにする" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it.each([
+    [null, "読む", null],
+    ["reading", "続きを読む", "読みかけ"],
+    ["finished", "読む", "読了"],
+  ] as const)("says how far the work has been read (%s) and always opens the reader", (reading, label, mark) => {
+    window.location.hash = "#/library";
+    const view = renderCard({ work: { ...demoWorks[0], reading } });
+    expect([...view.container.querySelectorAll(".work-card__mark")].map((node) => node.textContent)).toEqual(mark ? [mark] : []);
+    fireEvent.click(screen.getByRole("button", { name: `雨上がりの図書室で：${label}` }));
+    expect(window.location.hash).toBe("#/reader/101");
+  });
+
+  it("moves the repeated series name out of the card title but keeps the full name for the link and the row", () => {
+    const work = { ...demoWorks[0], title: "星を編む人 第十二話", seriesTitle: "星を編む人" };
+    const card = renderCard({ work });
+    const link = screen.getByRole("link", { name: "星を編む人 第十二話を開く" });
+    expect(link).toHaveTextContent(/^第十二話$/);
+    card.unmount();
+    // 行ではシリーズ名が題の上に来ないので、題を分けない。
+    renderCard({ work, compact: true });
+    expect(screen.getByRole("link", { name: "星を編む人 第十二話を開く" })).toHaveTextContent(/^星を編む人 第十二話$/);
   });
 
   it("offers the full text on hover only when the card had to clip it", async () => {
@@ -273,7 +296,7 @@ describe("WorkCard", () => {
     window.location.hash = "#/library";
     const shelfId = "0195f1c2-0000-7000-8000-000000000001";
     const { id: _legacy, ...rest } = demoWorks[0];
-    renderCard({ work: { ...rest, id: shelfId, coverUrl: "http://piep-library.localhost/abc" } });
+    renderCard({ work: { ...rest, id: shelfId, reading: null, coverUrl: "http://piep-library.localhost/abc" } });
 
     expect(screen.getByAltText("雨上がりの図書室での表紙")).toHaveAttribute("src", "http://piep-library.localhost/abc");
     // 改稿の印は作品 ID で照らすので、別の作品の改稿は出さない。EPUB のキューには作品の ID で積む。

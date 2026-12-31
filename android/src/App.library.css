@@ -31,28 +31,33 @@
 .work-results[data-stale], .group-browser[data-stale], .entity-section[data-stale] { opacity: .6; transition: opacity 120ms linear 120ms; }
 
 /* ---- 作品カード ---- */
-/* デスクトップ版 .work-card と同じ寸法。表紙の列、表紙の余白、題名や名前の太さと間隔を揃える。
+/* 骨組み（置き場所・字・間隔）はデスクトップ版と同じ `shared/design/work-card.css`。ここは指で使う面の
+   寸法と、差し込む部品の色だけを決める。
    長押しは詳細を開く操作なので、文字の選択や画像のメニュー、押した色の膜を出さない。 */
-.work-card { container-type: inline-size; width: 100%; min-width: 0; height: 100%; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
+.work-card { --wc-pad: 8px; --wc-gap: 12px; --wc-cover: 5.5rem; --wc-body: 8rem; --wc-body-pad: 6px; --wc-foot: 45px; --wc-title: var(--fs-control); --wc-title-line: 1.1875rem; --wc-text: var(--fs-small); width: 100%; height: 100%; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
+@media (min-width: 600px) { .work-card { --wc-cover: 6.375rem; --wc-body: 9.5rem; --wc-title-line: 1.3125rem; } }
 .work-card img { -webkit-user-drag: none; }
 .work-card:active:not(:has(button:active)) { border-color: light-dark(#cdd8e5, #384352); box-shadow: 0 10px 32px rgb(28 53 82 / 9%); }
-.work-card-inner { display: grid; grid-template-columns: clamp(104px, 31cqi, 132px) minmax(0, 1fr); height: 100%; min-width: 0; }
-.work-card-cover { display: flex; flex-direction: column; justify-content: center; width: 100%; padding: 12px; border: 0; background: transparent; }
+.work-card-cover { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
 .work-card-cover .work-cover { border-radius: 8px; overflow: hidden; }
-.work-card-body { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; padding: 10px 6px 4px 1px; }
-.work-card-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding-right: 6px; }
-/* 組になるものは近く、別のものは離す。デスクトップ版と同じく間隔は組ごとに決める。 */
-.work-card-series { display: block; width: fit-content; max-width: 100%; min-height: 20px; padding: 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; line-height: 20px; letter-spacing: .02em; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease; }
-.work-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: fit-content; max-width: 100%; min-height: 28px; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--piep-text); font-size: var(--fs-control); font-weight: 720; line-height: 1.32; text-align: left; overflow-wrap: anywhere; transition: color 120ms ease; }
-.work-card-identity { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; margin-top: 5px; }
-.work-card-author { display: inline-flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; min-width: 0; min-height: 28px; padding: 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); text-align: left; }
+.work-card__heading > * { display: block; width: fit-content; max-width: 100%; padding: 0; border: 0; background: transparent; text-align: left; transition: color 120ms ease; }
+.work-card--skeleton .work-card__heading { display: grid; gap: 8px; }
+.work-card--skeleton .work-card__heading > .skeleton-line { width: 42%; }
+.work-card--skeleton .work-card__heading > .skeleton-line--title { width: 88%; }
+.work-card__series { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-card__heading > .work-card__title { display: -webkit-box; overflow: hidden; color: var(--piep-text); -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.work-card__title[data-lines="2"] { -webkit-line-clamp: 2; }
+.work-card__identity { min-height: 26px; margin-top: 2px; }
+.work-card__tagslot { margin-top: 4px; }
+.work-card-author { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; min-width: 0; min-height: 26px; padding: 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); text-align: left; }
+/* 見た目は小さくても、指で押せる幅を上下へ広げる。 */
+button.work-card-author::after { position: absolute; inset: -5px -3px; content: ""; }
 .work-card-author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease; }
 .work-card-author .work-author-avatar { width: 20px; height: 20px; }
-.work-card-divider { flex: none; width: 1px; height: 18px; background: light-dark(#d5dae0, #38414c); }
-.work-card-identity .provider-mark { flex: none; }
-.work-card-tags { margin-top: 8px; min-width: 0; }
+.work-card__identity .provider-mark { flex: none; }
+.work-card__count svg, .work-card__fact svg { flex: none; width: 13px; height: 13px; }
 /* 本文で見つかった箇所。高さは 2 行で決め、抜き出しの長さでカードの高さを変えない。 */
-.work-card-hit { display: block; width: 100%; min-width: 0; margin-top: 8px; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--piep-active); color: var(--piep-text); font-size: var(--fs-small); line-height: 1.45; text-align: left; }
+.work-card-hit { display: block; width: 100%; min-width: 0; padding: 6px 8px; border: 0; border-radius: 8px; background: var(--piep-active); color: var(--piep-text); font-size: var(--fs-small); line-height: 1.45; text-align: left; }
 .work-card-hit-page { display: block; color: var(--piep-active-text); font-size: var(--fs-tiny); font-weight: 700; font-variant-numeric: tabular-nums; }
 .work-card-hit-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
 .work-card-hit mark { padding: 0 1px; border-radius: 3px; background: light-dark(#ffe58f, #6b5a17); color: inherit; }
@@ -61,27 +66,21 @@ button.work-card-hit:active { color: var(--piep-active-text); }
 .work-card .work-tag, .work-card .work-tag-overflow { height: 26px; line-height: 22px; }
 .work-card button.work-tag { border: 0; font-family: inherit; color: var(--piep-tag-text); transition: background-color 120ms ease, color 120ms ease; }
 /* 押したところだけが色を変える。デスクトップ版で指を乗せたときと同じ色。 */
-button.work-card-series:active, button.work-card-title:active, button.work-card-author:active > span:last-child { color: var(--piep-active-text); }
+button.work-card__series:active, button.work-card__title:active, button.work-card-author:active > span:last-child { color: var(--piep-active-text); }
 .work-card button.work-tag:active { background: var(--piep-active); color: var(--piep-active-text); }
 
-/* 事実は左、操作は右。事実は操作の高さ（40px）の中で 2 段まで折り返す。
-   1 段だと、スマホ幅では日付の横に 5 桁の文字数が入らず、たいていの小説で文字数が消えていた。
-   段の数が変わっても行の高さは 40px のままなので、カードの高さは動かない。3 段目は字の途中で切らずに隠す。 */
-.work-card-bottom { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; margin-top: 4px; color: var(--piep-muted); font-size: var(--fs-tiny); }
-.work-card-facts { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 0 10px; min-width: 0; max-height: 40px; overflow: hidden; }
-.work-card-facts .work-meta { flex: none; line-height: 20px; font-variant-numeric: tabular-nums; }
-.work-meta--strong { color: var(--piep-active-text); font-weight: 700; }
-.work-meta svg { width: 13px; height: 13px; }
-.work-version { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--piep-active); color: var(--piep-active-text); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.work-card-problem { flex: 1 1 auto; min-width: 0; margin: 0; color: #b33b35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.work-card-actions { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
 
-@container (min-width: 520px) {
-  .work-card-body { padding: 10px 8px 6px 1px; }
-  .work-card-main { padding-right: 5px; }
-  .work-card-title { font-size: var(--fs-title); }
-  .work-card-bottom { gap: 8px; }
-}
+/* 事実は操作の高さの中で 2 段まで折り返す。1 段だと、スマホ幅では日付の横に 5 桁の文字数が入らない。
+   段の数が変わっても足元の高さは同じなので、カードの高さは動かない。3 段目は字の途中で切らずに隠す。 */
+.work-card__facts { height: auto; max-height: 40px; gap: 0 9px; align-content: flex-start; }
+.work-card__facts .work-card__fact:not(:first-child) svg { display: block; }
+/* 表に見せないため、足元に罫線を引かない。 */
+.work-card__footer { padding: 0 4px 0 12px; border-top: 0; }
+.work-card__read { height: 40px; padding: 0; border: 0; background: transparent; font-family: inherit; }
+.work-card__read svg { width: 18px; height: 18px; color: var(--piep-active-text); }
+.work-card__read:active { background: var(--piep-tag-bg); }
+.work-card__actions .card-action { width: 38px; height: 40px; }
+.work-card-problem { flex: 1 1 auto; min-width: 0; margin: 0; color: #b33b35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- 共通の操作 ---- */
 /* 文字を書くのは主操作だけ。ほかは枠の付いた印にする。デスクトップ版の ActionIcon と同じ形。 */

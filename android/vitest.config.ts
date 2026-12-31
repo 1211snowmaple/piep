@@ -11,6 +11,8 @@ export default defineConfig({
   resolve: {
     alias: {
       "@shared": path.resolve(import.meta.dirname, "../shared"),
+      react: path.resolve(import.meta.dirname, "node_modules/react"),
+      "react-dom": path.resolve(import.meta.dirname, "node_modules/react-dom"),
       "lucide-react": path.resolve(import.meta.dirname, "node_modules/lucide-react"),
     },
   },

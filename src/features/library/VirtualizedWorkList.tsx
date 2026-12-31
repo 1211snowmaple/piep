@@ -45,7 +45,7 @@ export function VirtualizedWorkList({
     items,
     columnCount: (measured) => libraryColumnCount(measured, view),
     // 実測値。行の下限を変えたらここも合わせる。
-    estimateSize: view === "compact" ? 173 : 238,
+    estimateSize: view === "compact" ? 121 : 205,
     rowKey: (first, index) => String(first?.id ?? index),
     gap: view === "compact" ? LIST_GAP : GALLERY_GAP,
     overscan: view === "compact" ? 8 : 3,

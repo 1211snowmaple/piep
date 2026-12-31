@@ -20,7 +20,7 @@ export const demoWorks: ShelfEntry[] = [
   {
     id: "101", source: "pixiv", sourceId: "116041921", title: "雨上がりの図書室で", authorName: "青葉しおり", authorId: "8001234",
     contentType: "novel", tags: ["創作", "青春", "短編"], excerpt: "雨音が止んだ午後、閉館前の図書室で二人はもう一度出会った。",
-    coverUrl: null, assetCount: 3, fileSizeBytes: 2_480_000, savedAt: isoDaysAgo(1), sourceCreatedAt: isoDaysAgo(21), sourceUpdatedAt: isoDaysAgo(2), currentVersion: 3, watchUpdates: true, textLength: 18420, favorite: true,
+    coverUrl: null, assetCount: 3, fileSizeBytes: 2_480_000, savedAt: isoDaysAgo(1), sourceCreatedAt: isoDaysAgo(21), sourceUpdatedAt: isoDaysAgo(2), currentVersion: 3, watchUpdates: true, textLength: 18420, favorite: true, reading: "reading",
     personId: "8001234", personName: "青葉しおり", seriesId: "220041", seriesTitle: "季節の栞", matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
@@ -37,7 +37,7 @@ export const demoWorks: ShelfEntry[] = [
       <circle cx="240" cy="240" r="96" fill="#a8552e"/>
       <rect x="80" y="360" width="320" height="240" rx="34" fill="#a8552e"/>
       <text x="240" y="710" font-size="51" text-anchor="middle" fill="#a8552e">2:3</text>
-    </svg>`), assetCount: 1, fileSizeBytes: 1_120_000, savedAt: isoDaysAgo(4), sourceCreatedAt: isoDaysAgo(5), sourceUpdatedAt: isoDaysAgo(5), currentVersion: 1, watchUpdates: true, textLength: 32640, favorite: true,
+    </svg>`), assetCount: 1, fileSizeBytes: 1_120_000, savedAt: isoDaysAgo(4), sourceCreatedAt: isoDaysAgo(5), sourceUpdatedAt: isoDaysAgo(5), currentVersion: 1, watchUpdates: true, textLength: 32640, favorite: true, reading: "reading",
     personId: "4419281", personName: "遠野つむぎ", seriesId: "778120", seriesTitle: "星を編む人", matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
@@ -54,7 +54,7 @@ export const demoWorks: ShelfEntry[] = [
       <circle cx="400" cy="150" r="90" fill="#3d6349"/>
       <rect x="133" y="225" width="533" height="150" rx="32" fill="#3d6349"/>
       <text x="400" y="440" font-size="32" text-anchor="middle" fill="#3d6349">16:9</text>
-    </svg>`), assetCount: 2, fileSizeBytes: 1_640_000, savedAt: isoDaysAgo(3), sourceCreatedAt: isoDaysAgo(11), sourceUpdatedAt: isoDaysAgo(11), currentVersion: 1, watchUpdates: true, textLength: 12980, favorite: false,
+    </svg>`), assetCount: 2, fileSizeBytes: 1_640_000, savedAt: isoDaysAgo(3), sourceCreatedAt: isoDaysAgo(11), sourceUpdatedAt: isoDaysAgo(11), currentVersion: 1, watchUpdates: true, textLength: 12980, favorite: false, reading: "finished",
     personId: "6620117", personName: "七瀬あかり", seriesId: null, seriesTitle: null, matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
@@ -65,7 +65,7 @@ export const demoWorks: ShelfEntry[] = [
       <circle cx="300" cy="300" r="120" fill="#40506e"/>
       <rect x="100" y="450" width="400" height="300" rx="42" fill="#40506e"/>
       <text x="300" y="890" font-size="64" text-anchor="middle" fill="#40506e">2:3</text>
-    </svg>`), assetCount: 1, fileSizeBytes: 1_080_000, savedAt: isoDaysAgo(5), sourceCreatedAt: isoDaysAgo(19), sourceUpdatedAt: isoDaysAgo(19), currentVersion: 2, watchUpdates: true, textLength: 30110, favorite: false,
+    </svg>`), assetCount: 1, fileSizeBytes: 1_080_000, savedAt: isoDaysAgo(5), sourceCreatedAt: isoDaysAgo(19), sourceUpdatedAt: isoDaysAgo(19), currentVersion: 2, watchUpdates: true, textLength: 30110, favorite: false, reading: "finished",
     personId: "4419281", personName: "遠野つむぎ", seriesId: "778120", seriesTitle: "星を編む人", matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {
@@ -95,7 +95,7 @@ export const demoWorks: ShelfEntry[] = [
   {
     id: "111", source: "pixiv", sourceId: "114620935", title: "猫と喫茶店の午後", authorName: "三日月ゆの", authorId: "7714002",
     contentType: "novel", tags: ["日常", "ほのぼの", "猫"], excerpt: "看板猫が席を選ぶので、この店では座る場所を客が決められない。",
-    coverUrl: null, assetCount: 2, fileSizeBytes: 1_380_000, savedAt: isoDaysAgo(18), sourceCreatedAt: isoDaysAgo(45), sourceUpdatedAt: isoDaysAgo(45), currentVersion: 1, watchUpdates: false, textLength: 9860, favorite: false,
+    coverUrl: null, assetCount: 2, fileSizeBytes: 1_380_000, savedAt: isoDaysAgo(18), sourceCreatedAt: isoDaysAgo(45), sourceUpdatedAt: isoDaysAgo(45), currentVersion: 1, watchUpdates: false, textLength: 9860, favorite: false, reading: "finished",
     personId: "7714002", personName: "三日月ゆの", seriesId: null, seriesTitle: null, matchFields: [], scoreReasons: [], matchHighlights: [],
   },
   {

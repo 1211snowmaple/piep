@@ -845,14 +845,15 @@ pub async fn shelf_search_content(
 pub struct NeighborCardView {
     #[serde(flatten)]
     pub card: CardView,
-    pub reading: bool,
+    /// 今読む本文の途中に、保存した位置がある（続きから開ける）。
+    pub resumable: bool,
 }
 
 fn neighbor_card(library: &Library, card: &WorkCard) -> Result<NeighborCardView, String> {
     let position = library
         .reading_position(card.id, library.id)
         .map_err(|error| error.to_string())?;
-    let reading = !position.finished
+    let resumable = !position.finished
         && position.location.as_ref().is_some_and(|location| {
             let anchor = match location {
                 crate::library::ReadingLocation::Source { anchor, .. }
@@ -863,7 +864,7 @@ fn neighbor_card(library: &Library, card: &WorkCard) -> Result<NeighborCardView,
         });
     Ok(NeighborCardView {
         card: CardView::of(card),
-        reading,
+        resumable,
     })
 }
 

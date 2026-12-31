@@ -101,7 +101,7 @@ const NEXT = "0195f1c2-0000-7000-8000-000000000003";
 const COVER = "ef".repeat(32);
 
 function card(id: string, title: string, extra: Partial<ShelfNeighbor> = {}): ShelfNeighbor {
-  return { ...work, id, snapshot_id: id, title, text_length: 1100, excerpt: null, coverFile: null, reading: false, ...extra };
+  return { ...work, id, snapshot_id: id, title, text_length: 1100, excerpt: null, coverFile: null, resumable: false, ...extra };
 }
 
 /** 次に読む作品の候補の一件。 */
@@ -402,13 +402,13 @@ describe("ReaderPage library works", () => {
     api.shelfWork.mockResolvedValue({ ...work, seriesKey: "s1" });
     const collection = "0195f1c2-0000-7000-8000-0000000000c0";
     api.shelfNeighbors.mockResolvedValue([
-      { kind: "series", id: "s", title: "続き物", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, reading: true }) },
+      { kind: "series", id: "s", title: "続き物", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回", { coverFile: COVER, resumable: true }) },
       // 同じ作品がコレクションでも前後になっているとき、札は一組。
       { kind: "collection", id: "c", title: "雨の記憶", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回") },
     ] satisfies ShelfNeighbors[]);
     api.shelfNextReads.mockResolvedValue([
       { kind: "collection", collection, title: "夏の束", works: [offer("b1", "束の作品")] },
-      { kind: "author", collection: null, title: "作者", works: [offer("a1", "同じ作者の一作"), offer("a2", "同じ作者の二作", { reading: true })] },
+      { kind: "author", collection: null, title: "作者", works: [offer("a1", "同じ作者の一作"), offer("a2", "同じ作者の二作", { resumable: true })] },
       { kind: "similar", collection: null, title: "", works: ["一", "二", "三", "四", "五", "六", "七", "八"].map((name) => offer(`t${name}`, `似た作品${name}`, { author_name: "別の作者", sharedTags: ["灯台", "海"] })) },
     ] satisfies ShelfNextReads[]);
     renderReader(`#/reader/${WORK}`);
@@ -538,6 +538,20 @@ describe("ReaderPage library works", () => {
       await scrollTo(viewport, 1600);
       view.unmount();
       expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks the lists for new cards only when the work becomes part read or finished", async () => {
+      const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+      const told = () => invalidate.mock.calls.filter(([filter]) => filter?.queryKey?.[0] === "library").length;
+      const { view, viewport } = await openViewport();
+      expect(told()).toBe(0);
+      await scrollTo(viewport, 300);
+      await waitFor(() => expect(told()).toBe(1));
+      await scrollTo(viewport, 600);
+      await scrollTo(viewport, 1600);
+      await waitFor(() => expect(told()).toBe(2));
+      view.unmount();
+      expect(told()).toBe(2);
     });
 
     it("読了の書き込みに失敗した後は再確認せずに上書きしない", async () => {

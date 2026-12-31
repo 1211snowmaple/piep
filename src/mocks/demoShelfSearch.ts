@@ -4,7 +4,6 @@ import { demoWorks } from "./demoData";
 import { demoShelfCard } from "./demoShelfCollections";
 
 const revisionsPending = new Set(["101", "107", "110"]);
-const reading = new Set(["101", "103"]);
 const incomplete = new Set(["108", "112"]);
 
 export function demoEntityId(kind: "person" | "series", provider: string, key: string) {
@@ -38,7 +37,7 @@ function matchesFilter(work: ShelfEntry, filter: ShelfFilter) {
     && (!filter.content_type || work.contentType === filter.content_type)
     && matchesFlag(filter.favorite, work.favorite)
     && matchesFlag(filter.watching, work.watchUpdates)
-    && matchesFlag(filter.reading, reading.has(work.id))
+    && matchesFlag(filter.reading, work.reading === "reading")
     && matchesFlag(filter.edited, false)
     && matchesFlag(filter.has_cover, Boolean(work.coverUrl))
     && matchesFlag(filter.in_series, Boolean(work.seriesId))

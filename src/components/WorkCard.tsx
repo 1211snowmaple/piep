@@ -12,6 +12,8 @@ import { useWorkspace } from "@/app/WorkspaceContext";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { TagRow } from "@/components/TagRow";
 import { WorkCover } from "@/components/WorkCover";
+import { WorkCardFrame, WorkRowFrame, type WorkCardParts } from "@shared/ui/WorkCardFrame";
+import { splitSeriesTitle } from "@shared/workTitle";
 import { ProviderMark } from "@/lib/providers";
 import { errorMessage, formatDateNumeric, formatNumber } from "@/lib/format";
 import { summaryText } from "@/lib/content";
@@ -97,12 +99,18 @@ function PendingRevisionChip({ work, visible, interactive = true }: { work: Shel
   );
 }
 
+/** どこまで読んだか。まだ読んでいない作品には出さない。 */
+function ReadingChip({ work }: { work: ShelfEntry }) {
+  if (!work.reading) return null;
+  return <span className="work-card__mark" data-tone={work.reading === "reading" ? "reading" : undefined}>{work.reading === "reading" ? "読みかけ" : "読了"}</span>;
+}
+
 /** タイトルの上のシリーズ名は、シリーズへのリンクを兼ねる。 */
-function SeriesLink({ work, className, interactive = true }: { work: ShelfEntry; className?: string; interactive?: boolean }) {
+function SeriesLink({ work, interactive = true }: { work: ShelfEntry; interactive?: boolean }) {
   const navigate = useAppNavigate();
   if (!work.seriesTitle) return null;
   const key = work.seriesId;
-  const label = <Text className={["work-card__series identity-name", className].filter(Boolean).join(" ")}>{work.seriesTitle}</Text>;
+  const label = <Text className="work-card__series identity-name">{work.seriesTitle}</Text>;
   const content = !key ? label : (
     <UnstyledButton
       className="work-card__series-link"
@@ -180,11 +188,15 @@ const MATCH_TYPE_LABELS: Record<string, string> = {
   fuzzy: "近い表記",
 };
 
+function hasMatchReason(work: ShelfEntry) {
+  return (work.matchFields?.length ?? 0) > 0 || (work.matchedVersion ?? null) !== null;
+}
+
 function SearchMatchReason({ work }: { work: ShelfEntry }) {
   const navigate = useAppNavigate();
   const fields = (work.matchFields ?? []).slice(0, 3);
   const historicalVersion = work.matchedVersion ?? null;
-  if (!fields.length && historicalVersion === null) return null;
+  if (!hasMatchReason(work)) return null;
   const semantic = work.scoreReasons?.some((reason) => reason.matchType === "semantic") ?? false;
   const reasonDetails = (work.scoreReasons ?? [])
     .slice(0, 5)
@@ -320,53 +332,55 @@ export const WorkCard = memo(function WorkCard({
     />
   );
 
+  const interactive = !selectionMode;
+  // 行ではシリーズ名が題の上に無いので、分けずに全部を見せる。
+  const title = compact ? work.title : splitSeriesTitle(work.title, work.seriesTitle).rest;
+  const parts = {
+    series: work.seriesTitle ? <SeriesLink work={work} interactive={interactive} /> : null,
+    title: (
+      <ClippedTooltip label={work.title}>
+        <UnstyledButton className={compact ? "work-row__open" : "work-card__open"} onClick={open} onKeyDown={keyboardOpen} role={selectionMode ? undefined : "link"} aria-label={selectionMode ? undefined : `${work.title}を開く`} aria-hidden={selectionMode || undefined} tabIndex={selectionMode ? -1 : undefined}>
+          <span className={`work-card__title ${compact || work.seriesTitle ? "line-clamp-2" : "line-clamp-3"}`}>{title}</span>
+        </UnstyledButton>
+      </ClippedTooltip>
+    ),
+    author: <AuthorLine work={work} interactive={interactive} />,
+    provider: <ProviderMark provider={work.source} compact className={compact ? "work-row__provider" : "work-card__provider"} />,
+    status: revised || work.reading || work.currentVersion > 1 ? (
+      <>
+        <PendingRevisionChip work={work} visible={revised} interactive={interactive} />
+        <ReadingChip work={work} />
+        <VersionChip work={work} interactive={interactive} />
+      </>
+    ) : null,
+    match: hasMatchReason(work) ? <SearchMatchReason work={work} /> : null,
+    summary: excerpt ? (
+      <ClippedTooltip label={excerpt} disabled={selectionMode}>
+        <div className={compact ? "work-row__excerpt" : "work-card__excerpt"}>{excerpt}</div>
+      </ClippedTooltip>
+    ) : null,
+    count: work.assetCount > 0 ? <span className="work-card__count"><Icons.assets size={IconSize.inline} />{formatNumber(work.assetCount)}</span> : null,
+    tags: work.tags.length > 0 ? <TagRow tags={work.tags} interactive={interactive} /> : null,
+    facts: (
+      <>
+        <span className="work-card__fact"><Icons.publishedDate size={IconSize.inline} />{formatDateNumeric(work.sourceCreatedAt)}</span>
+        <span className="work-card__fact"><Icons.textLength size={IconSize.inline} />{formatNumber(work.textLength)}字</span>
+      </>
+    ),
+    actions: selectionMode ? null : actions,
+    inert: selectionMode,
+  } satisfies Omit<WorkCardParts, "cover">;
+
   if (compact) {
     // 縮めたカードではなく表。列が一覧の上から下まで揃うので、属性を 1 つずつ目で追える。
     // 広いウィンドウで増えた幅は、画面いっぱいに伸びたタイトルではなくタグに使う。
     return (
       <Card className="work-row surface--interactive" padding={0} onClick={openFromCardSurface} onClickCapture={selectFromCardCapture} onKeyDownCapture={selectFromKeyboardCapture} data-selection-mode={selectionMode || undefined} data-selected={selectionMode && selected || undefined}>
-        <div className="work-row__grid">
-          <div className="work-row__cover">
-            <WorkCover work={work} variant="compact" />
-            {selectionMode && <SelectionToggle work={work} selected={Boolean(selected)} compact onSelect={select} />}
-          </div>
-          <div className="work-row__main" inert={selectionMode || undefined} aria-hidden={selectionMode || undefined}>
-            <SeriesLink work={work} className="work-row__series" interactive={!selectionMode} />
-            <ClippedTooltip label={work.title}>
-              <UnstyledButton className="work-row__open" onClick={open} onKeyDown={keyboardOpen} role={selectionMode ? undefined : "link"} aria-label={selectionMode ? undefined : `${work.title}を開く`} aria-hidden={selectionMode || undefined} tabIndex={selectionMode ? -1 : undefined}>
-                <Text fw={650} size="sm" className="line-clamp-2">{work.title}</Text>
-              </UnstyledButton>
-            </ClippedTooltip>
-            <div className="work-row__identity">
-              <div className="work-row__byline">
-                <AuthorLine work={work} size={17} interactive={!selectionMode} />
-                <span className="work-card__identity-divider" aria-hidden />
-                <ProviderMark provider={work.source} compact className="work-row__provider" />
-              </div>
-              {work.excerpt && (
-                <div className="work-row__summary">
-                  <span className="work-card__identity-divider" aria-hidden />
-                  <ClippedTooltip label={excerpt} disabled={selectionMode}>
-                    <Text size="xs" c="dimmed" className="work-row__excerpt">{excerpt}</Text>
-                  </ClippedTooltip>
-                </div>
-              )}
-            </div>
-            <SearchMatchReason work={work} />
-            <div className="work-row__tags" inert={selectionMode || undefined} aria-hidden={selectionMode || undefined}><TagRow tags={work.tags} interactive={!selectionMode} /></div>
-          </div>
-          {/* 最後の行はカードの足元と同じ組み。事実が左、操作が右。 */}
-          <div className="work-row__footer">
-            <Group gap="sm" wrap="nowrap" className="work-row__facts" inert={selectionMode || undefined} aria-hidden={selectionMode || undefined}>
-              <Text size="xs" c="dimmed"><Icons.publishedDate size={IconSize.inline} />{formatDateNumeric(work.sourceCreatedAt)}</Text>
-              <Text size="xs" c="dimmed"><Icons.textLength size={IconSize.inline} />{formatNumber(work.textLength)}字</Text>
-              {work.assetCount > 0 && <Text size="xs" c="dimmed"><Icons.assets size={IconSize.inline} />{work.assetCount}</Text>}
-              <PendingRevisionChip work={work} visible={revised} interactive={!selectionMode} />
-              <VersionChip work={work} interactive={!selectionMode} />
-            </Group>
-            {!selectionMode && <div className="work-row__actions">{actions}</div>}
-          </div>
-        </div>
+        <WorkRowFrame
+          {...parts}
+          cover={<WorkCover work={work} variant="compact" />}
+          overlay={selectionMode && <SelectionToggle work={work} selected={Boolean(selected)} compact onSelect={select} />}
+        />
       </Card>
     );
   }
@@ -388,44 +402,13 @@ export const WorkCard = memo(function WorkCard({
       aria-pressed={selectionMode ? Boolean(selected) : undefined}
       aria-label={selectionMode ? `${work.title}を${selected ? "選択解除" : "選択"}` : undefined}
     >
-      <div className="work-card__inner">
-        <div className="work-card__cover-rail">
-          <WorkCover work={work} variant="card" className="work-card__cover" />
-        </div>
-        <div className="work-card__body" inert={selectionMode || undefined} aria-hidden={selectionMode || undefined}>
-          {work.seriesTitle && <div className="work-card__meta"><SeriesLink work={work} interactive={!selectionMode} /></div>}
-          <ClippedTooltip label={work.title}>
-            <UnstyledButton className="work-card__open" onClick={open} onKeyDown={keyboardOpen} role={selectionMode ? undefined : "link"} aria-label={selectionMode ? undefined : `${work.title}を開く`} aria-hidden={selectionMode || undefined} tabIndex={selectionMode ? -1 : undefined}>
-              <Text fw={720} className="work-card__title line-clamp-2" lh={1.32}>{work.title}</Text>
-            </UnstyledButton>
-          </ClippedTooltip>
-          <div className="work-card__identity">
-            <AuthorLine work={work} interactive={!selectionMode} />
-            <span className="work-card__identity-divider" aria-hidden />
-            <ProviderMark provider={work.source} compact className="work-card__provider" />
-          </div>
-          {work.excerpt && (
-            <ClippedTooltip label={excerpt} disabled={selectionMode}>
-              <Text size="xs" c="dimmed" className="line-clamp-2 work-card__excerpt">{excerpt}</Text>
-            </ClippedTooltip>
-          )}
-          <SearchMatchReason work={work} />
-          {work.tags.length > 0 && <div className="work-card__tagslot"><TagRow tags={work.tags} interactive={!selectionMode} /></div>}
-        </div>
-        <div className="work-card__footer" inert={selectionMode || undefined} aria-hidden={selectionMode || undefined}>
-          <Group gap="sm" wrap="nowrap" className="work-card__facts">
-            <Text size="xs" c="dimmed"><Icons.publishedDate size={IconSize.inline} />{formatDateNumeric(work.sourceCreatedAt)}</Text>
-            <Text size="xs" c="dimmed"><Icons.textLength size={IconSize.inline} />{formatNumber(work.textLength)}字</Text>
-            {work.assetCount > 0 && <Text size="xs" c="dimmed"><Icons.assets size={IconSize.inline} />{work.assetCount}</Text>}
-            <PendingRevisionChip work={work} visible={revised} interactive={!selectionMode} />
-            <VersionChip work={work} interactive={!selectionMode} />
-          </Group>
-          {!selectionMode && actions}
-        </div>
-        {/* カード全体を覆う。表紙の上だけに置くと、印がカードの中心ではなく
-            表紙の中心に来て、横長のカードでは左に寄って見える。 */}
-        {selectionMode && <SelectionToggle work={work} selected={Boolean(selected)} onSelect={select} />}
-      </div>
+      {/* 選ぶ印はカード全体を覆う。表紙の上だけに置くと、印がカードの中心ではなく
+          表紙の中心に来て、横長のカードでは左に寄って見える。 */}
+      <WorkCardFrame
+        {...parts}
+        cover={<WorkCover work={work} variant="card" className="work-card__cover" />}
+        overlay={selectionMode && <SelectionToggle work={work} selected={Boolean(selected)} onSelect={select} />}
+      />
     </Card>
   );
 });
@@ -472,16 +455,15 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
       }
     },
   });
+  const readLabel = work.reading === "reading" ? "続きを読む" : "読む";
   const favoriteLabel = work.favorite ? "お気に入りを解除" : "お気に入りに追加";
   const watchLabel = work.watchUpdates ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   return (
-    <Group gap={2} wrap="nowrap" justify="flex-end" className="work-card__actions" onClick={(event) => event.stopPropagation()}>
-      <Tooltip label="読む">
-        <ActionIcon variant="subtle" style={{ "--ai-color": "var(--flag-watch)" }} size="md" aria-label={`${work.title}：読む`} onClick={() => navigate(`/reader/${work.id}`)}>
-          <Icons.read size={IconSize.action} />
-        </ActionIcon>
-      </Tooltip>
+    <Group gap={0} wrap="nowrap" justify="flex-end" className="work-card__actions" onClick={(event) => event.stopPropagation()}>
+      <UnstyledButton className="work-card__read" aria-label={`${work.title}：${readLabel}`} onClick={() => navigate(`/reader/${work.id}`)}>
+        <Icons.read size={IconSize.action} aria-hidden />{work.reading === "reading" ? "続き" : "読む"}
+      </UnstyledButton>
       <Tooltip label={favoriteLabel}>
         <ActionIcon variant="subtle" color={work.favorite ? "red" : "gray"} style={{ "--ai-color": work.favorite ? "var(--flag-favorite)" : "var(--flag-off)", "--ai-bg": work.favorite ? "var(--flag-favorite-bg)" : "transparent" }} size="md" aria-label={`${work.title}：${favoriteLabel}`} aria-pressed={work.favorite} onClick={toggleFavorite}>
           <Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} />
