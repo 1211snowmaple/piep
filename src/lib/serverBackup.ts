@@ -38,6 +38,8 @@ export interface ServerBackupList {
   defaultFolder: boolean;
   /** 配っているライブラリと同じドライブか。 */
   sameDrive: boolean;
+  /** 保存先を開けない（ドライブが外れているなど）。 */
+  unreachable: boolean;
   freeBytes: number | null;
   copies: ServerBackupCopy[];
 }

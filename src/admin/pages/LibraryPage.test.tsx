@@ -12,7 +12,7 @@ import { LibraryPage } from "./LibraryPage";
 afterEach(() => vi.restoreAllMocks());
 
 const list: ServerBackupList = {
-  folder: "D:\\piep\\shelf-backups", defaultFolder: true, sameDrive: true, freeBytes: 4e11,
+  folder: "D:\\piep\\shelf-backups", defaultFolder: true, sameDrive: true, unreachable: false, freeBytes: 4e11,
   copies: [{ name: "2026-12-31-061500", at: "2026-12-31T06:15:00", works: 20, addedBytes: 1024 }, { name: "2026-12-30-061500", at: "2026-12-30T06:15:00", works: null, addedBytes: null }],
 };
 
@@ -96,4 +96,12 @@ it("前回の失敗を出し、もう一度作るよう頼める", async () => {
   expect(await screen.findByText(/前回は作れませんでした/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "今すぐバックアップ" }));
   await waitFor(() => expect(run).toHaveBeenCalledOnce());
+});
+
+it("保存先が開けなくても、別の場所へ変えられる", async () => {
+  show();
+  vi.spyOn(adminApi, "backups").mockResolvedValue({ folder: "E:\\backup", defaultFolder: false, sameDrive: false, unreachable: true, freeBytes: null, copies: [] });
+  expect(await screen.findByText(/開けません。/)).toBeInTheDocument();
+  expect(screen.queryByText("まだありません。")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "変更" })).toBeEnabled();
 });

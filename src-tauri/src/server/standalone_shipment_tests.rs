@@ -1512,8 +1512,8 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
         assert_eq!(row["ok"], true);
     }
     assert_eq!(audit[0]["detail"], format!("送信 ID {shipment_id}"));
-    assert_eq!(audit[1]["detail"], format!("端末 {}・切", phone.device_id));
-    assert_eq!(audit[5]["detail"], format!("端末 {}・入", phone.device_id));
+    assert_eq!(audit[1]["detail"], "携帯・切");
+    assert_eq!(audit[5]["detail"], "携帯・入");
     drop(shelf);
     stop(serving).await;
 }

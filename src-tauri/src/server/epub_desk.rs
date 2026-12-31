@@ -393,14 +393,22 @@ impl EpubDesk {
     }
 
     /// 進み具合を書く。行が消えていれば（取り下げられていれば）`false`。
+    /// 書けなかっただけなら続ける。止めると、頼んだ端末には「作成中」のまま見え続ける。
     fn progress(&self, id: &str, done: u32, total: u32) -> bool {
-        self.store.connection().is_ok_and(|conn| {
+        let written = self.store.connection().and_then(|conn| {
             conn.execute(
                 "UPDATE epub_books SET done = ?2, total = ?3 WHERE request_id = ?1",
                 params![id, done, total],
             )
-            .is_ok_and(|changed| changed > 0)
-        })
+            .map_err(db_error)
+        });
+        match written {
+            Ok(changed) => changed > 0,
+            Err(error) => {
+                log::warn!("EPUBの進み具合を控えられません: {error}");
+                true
+            }
+        }
     }
 
     fn fail(&self, id: &str) -> Result<(), String> {
