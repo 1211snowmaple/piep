@@ -3391,6 +3391,24 @@ textarea { scrollbar-gutter: stable; }
 .collection-card[data-view="compact"] .collection-cover { width: 40px; min-width: 40px; height: 40px; aspect-ratio: 1; }
 
 /* 束を選ぶ行。押せる範囲を行全体にする。丸だけを狙わせない。 */
+/* 文章から作った検索条件。名前を左、値を右に縦でそろえる。 */
+.search-intent { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-md); }
+.search-intent h3, .split-proposal h3 { margin: 0; }
+.search-intent__list { display: grid; margin: 0; gap: 8px; }
+.search-intent__list > div { display: grid; align-items: baseline; gap: 12px; grid-template-columns: 9rem minmax(0, 1fr); }
+.search-intent__list dt { color: var(--mantine-color-dimmed); font-size: 13px; }
+.search-intent__list dd { display: flex; min-width: 0; margin: 0; flex-wrap: wrap; gap: 6px; font-size: var(--mantine-font-size-sm); overflow-wrap: anywhere; }
+
+.split-proposal { display: grid; gap: 8px; }
+.split-proposal__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.split-proposal__head h3 span { margin-left: 10px; }
+.split-proposal__works { margin: 0; padding: 0; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-md); list-style: none; }
+.split-proposal__works li { display: grid; min-height: 52px; align-items: center; gap: 10px; padding: 5px 14px 5px 8px; grid-template-columns: 1.6rem 30px minmax(0, 1fr) auto; }
+.split-proposal__works li + li { border-top: 1px solid var(--piep-line); }
+.split-proposal__works .work-cover--compact { width: 30px; height: 40px; }
+.split-proposal__order { color: var(--mantine-color-dimmed); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.split-proposal__title { display: grid; min-width: 0; font-size: var(--mantine-font-size-sm); overflow-wrap: anywhere; }
+
 .collection-pick {
   display: flex;
   width: 100%;
@@ -3510,8 +3528,10 @@ textarea { scrollbar-gutter: stable; }
 /* 作品を追加するモーダル。棚と同じカードを、選ぶために並べる。 */
 .collection-add__grid { display: flex; max-height: 46vh; flex-direction: column; gap: 8px; overflow-y: auto; }
 .collection-add__slot { position: relative; }
-.collection-add__slot[data-member] { opacity: 0.55; pointer-events: none; }
-.collection-add__badge { position: absolute; top: 8px; right: 8px; }
+.collection-add__slot[data-member] { pointer-events: none; }
+.collection-add__slot[data-member] > :not(.collection-add__badge) { opacity: 0.55; }
+/* 表紙の下端に重ねる。右上は「読みかけ」「履歴」の札の場所。 */
+.collection-add__badge { position: absolute; bottom: 12px; left: 10px; }
 
 /* 表紙にする1作を選ぶ。 */
 .collection-cover-pick { display: flex; flex-wrap: wrap; gap: 8px; padding: 2px; }

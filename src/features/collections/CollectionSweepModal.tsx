@@ -42,9 +42,9 @@ export function CollectionSweepModal({ opened, onClose }: { opened: boolean; onC
       .catch(() => undefined);
   };
 
-  return <><Modal opened={opened} onClose={close} title="まとまりを探す" size="min(1040px, calc(100vw - 64px))" xOffset={12} yOffset={16} keepMounted closeButtonProps={{ "aria-label": "まとまりを探すを閉じる", disabled: reviewBusy }} classNames={{ content: "discovery-modal", body: "discovery-modal__body", header: "discovery-modal__header" }}>
-    <Group className="discovery-toolbar" justify="space-between" align="center" gap="sm"><Text size="sm" c="dimmed">作品を見比べて、読む順を決めてからコレクションに。</Text><Button variant={(pending.data?.length ?? 0) > 0 ? "default" : "filled"} size="sm" leftSection={<Icons.search size={IconSize.menu} />} loading={sweep.isPending} disabled={reviewBusy} onClick={() => sweep.mutate()}>{(pending.data?.length ?? 0) > 0 ? "ライブラリを探し直す" : "ライブラリから探す"}</Button></Group>
-    {sweep.error && <Alert color="red" title="ライブラリを調べられません">{errorMessage(sweep.error)}</Alert>}
+  return <><Modal opened={opened} onClose={close} title="コレクションの候補" size="min(1040px, calc(100vw - 64px))" xOffset={12} yOffset={16} keepMounted closeButtonProps={{ "aria-label": "コレクションの候補を閉じる", disabled: reviewBusy }} classNames={{ content: "discovery-modal", body: "discovery-modal__body", header: "discovery-modal__header" }}>
+    <Group className="discovery-toolbar" justify="space-between" align="center" gap="sm"><Text size="sm" c="dimmed">本文のリンク、シリーズ、作者、題、内容の近さを調べます。作成を押すまで、コレクションは作られません。</Text><Button variant={(pending.data?.length ?? 0) > 0 ? "default" : "filled"} size="sm" leftSection={<Icons.search size={IconSize.menu} />} loading={sweep.isPending} disabled={reviewBusy} onClick={() => sweep.mutate()}>{(pending.data?.length ?? 0) > 0 ? "探し直す" : "候補を探す"}</Button></Group>
+    {sweep.error && <Alert color="red" title="候補を探せません">{errorMessage(sweep.error)}</Alert>}
     <SuggestionInbox sweeping={sweep.isPending} savedSearchIdeas={savedSearchIdeas} note={note} onBusyChange={setReviewBusy} />
     <div className="discovery-modal__footnote"><Text size="xs" c="dimmed">閉じても、保留と直しかけの候補は残ります。ほかの候補は、次に開いたときにまた探せます。</Text><div><Button variant="subtle" color="gray" size="compact-sm" disabled={reviewBusy} onClick={() => setRejectedOpen(true)}>外した候補</Button><Button variant="subtle" color="gray" size="compact-sm" disabled={reviewBusy} onClick={close}>閉じる</Button></div></div>
   </Modal>

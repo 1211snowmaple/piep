@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Group, Modal, Stack, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation } from "@tanstack/react-query";
 import { WorkCover } from "@/components/WorkCover";
 import { errorMessage, formatNumber } from "@/lib/format";
@@ -39,9 +38,8 @@ export function CollectionAdditionsModal({ opened, onClose, collection, busy, on
 
   const search = useMutation({
     mutationFn: () => suggestCollectionAdditions(collection.id),
+    // 失敗は窓の中に出す。同じ文を右上の知らせにも重ねない。
     onSuccess: () => setDropped(new Set()),
-    onError: (error) =>
-      notifications.show({ color: "red", title: "候補を探せません", message: errorMessage(error) }),
   });
 
   // 開いたら探しに行く。「探す」と書かれたものを押して開いた窓で、もう一度
@@ -67,15 +65,14 @@ export function CollectionAdditionsModal({ opened, onClose, collection, busy, on
     <Modal
       opened={opened}
       onClose={onClose}
-      title="このコレクションに合う作品を探す"
+      title="追加する作品の候補"
       size="xl"
       closeOnClickOutside={!busy}
       closeOnEscape={!busy}
     >
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          「{collection.name}」に入っている作品を手がかりに、まだ入っていない作品から
-          合いそうなものを探します。押しても勝手には入りません。
+          「{collection.name}」に入っている作品と、本文のリンク・シリーズ・作者・題名・タグ・内容を比べて探します。
         </Text>
 
         {search.isPending && (
@@ -98,7 +95,7 @@ export function CollectionAdditionsModal({ opened, onClose, collection, busy, on
         {candidates.length > 0 && (
           <>
             <Group justify="space-between" wrap="nowrap">
-              <Text size="sm" fw={650}>{formatNumber(candidates.length)}作品の案</Text>
+              <Text size="sm" fw={650}>{formatNumber(candidates.length)}作品の候補</Text>
               {result && result.eligibleCount > candidates.length && (
                 <Text size="xs" c="dimmed">
                   条件を満たしたのは{formatNumber(result.eligibleCount)}作品。確かなものから出しています
@@ -121,7 +118,7 @@ export function CollectionAdditionsModal({ opened, onClose, collection, busy, on
         {search.isSuccess && candidates.length === 0 && !result?.note && (
           <Stack align="center" gap="xs" py="lg">
             <Icons.collectionSuggest size={IconSize.hero} />
-            <Text fw={700}>いま足せそうな作品はありません</Text>
+            <Text fw={700}>いま追加できそうな作品はありません</Text>
             <Text size="sm" c="dimmed" ta="center" maw={440}>
               確かだと言えるものだけを出しています。新しい作品を保存したあとに、もう一度探してみてください。
             </Text>
@@ -141,7 +138,7 @@ export function CollectionAdditionsModal({ opened, onClose, collection, busy, on
               disabled={busy}
               onClick={() => search.mutate()}
             >
-              もう一度探す
+              探し直す
             </Button>
             <Button
               leftSection={<Icons.add size={IconSize.action} />}
@@ -189,7 +186,7 @@ function AdditionRow({ candidate, dropped, onToggle }: {
           <WorkCover work={{ ...candidate, coverUrl: candidate.work ? shelfFileUrl(candidate.coverPath) : getAssetUrl(candidate.coverPath) }} variant="compact" />
         </span>
         <span className="suggestion-member__body">
-          {/* 題名は折らずに最後まで出す。1行で切っていたが、この束へ足す候補は
+          {/* 題名は折らずに最後まで出す。1行で切っていたが、コレクションへ足す候補は
               同じ連載の続きであることが多い。**同じ書き出しで始まる作品**を
               1行で切ると、どれも同じ文字列になって見分けられない。 */}
           <Text size="sm" fw={650}>{candidate.title}</Text>

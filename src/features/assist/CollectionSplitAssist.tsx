@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Group, Loader, Modal, Paper, Stack, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { Button, Modal, Stack, Text } from "@mantine/core";
 import { useMutation } from "@tanstack/react-query";
-import { errorMessage, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { NamedWorkList } from "@/components/NamedWorkList";
+import { ActionRow } from "@/components/ActionRow";
+import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
+import { Note } from "@/components/Note";
+import { WorkCover } from "@/components/WorkCover";
 import { useAssist } from "@/features/assist/useAssist";
 import { proposeSplits, type BundleSplit } from "@/services/assistApi";
 import type { WorkCollection } from "@/types/collections";
@@ -41,105 +43,85 @@ export function CollectionSplitAssist({
   /** いま作っている塊の名前。作成中の重ね押しを止める。 */
   const [creating, setCreating] = useState<string | null>(null);
 
-  // 開き直したら白紙から。前に開いたときの案が、いまの中身の案に見えてしまう。
-  useEffect(() => {
-    if (!opened) { setSplits(null); setCreating(null); }
-  }, [opened]);
-
   const run = useMutation({
     mutationFn: () => {
       if (!engine) return Promise.reject(new Error("AI機能の接続先が設定されていません"));
       return proposeSplits(engine, collection.id);
     },
     onSuccess: setSplits,
-    onError: (error) => notifications.show({ color: "red", title: "案を出せません", message: errorMessage(error) }),
   });
 
+  // 「分け方の候補」を選んで開いた窓で、もう一度押させない。閉じたら結果を捨てる ――
+  // 前に開いたときの案が、いまの中身の案に見えてしまう。
+  const { mutate: propose, reset: resetRun } = run;
+  const ready = Boolean(engine);
+  useEffect(() => {
+    if (opened && ready) propose();
+    if (!opened) { setSplits(null); setCreating(null); resetRun(); }
+  }, [opened, propose, ready, resetRun]);
+
   return (
-    <Modal opened={opened} onClose={onClose} title="分けたほうがよいか見てもらう" size="lg">
+    <Modal opened={opened} onClose={onClose} title="分け方の候補" size="xl">
       <Stack>
-        <Text size="sm" c="dimmed">
-          題名とタグから、二つ以上に分けたほうが読みやすいかを見ます。
-          分けるのは利用者で、ここは案を出すだけです。
-        </Text>
-
-        {engine ? (
-          <Button
-            variant="light"
-            color="grape"
-            leftSection={<Icons.optimize size={IconSize.action} />}
-            loading={run.isPending}
-            onClick={() => run.mutate()}
-          >
-            {splits ? "もう一度見てもらう" : "見てもらう"}
-          </Button>
-        ) : (
-          <Alert color="gray" icon={<Icons.info size={IconSize.action} />}>
-            <Text size="sm">
-              設定の「AI機能」でつなぎ先を選ぶと、ここで案を出せます。
-            </Text>
-          </Alert>
-        )}
-
-        {run.isPending && (
-          <Group gap={6}>
-            <Loader size="xs" />
-            <Text size="xs" c="dimmed">考えてもらっています…</Text>
-          </Group>
-        )}
-
-        {splits && splits.length === 0 && (
-          <Text size="sm" c="dimmed">このままで良さそうです。</Text>
-        )}
-
-        {splits && splits.length > 0 && (
-          <Stack gap={6}>
+        {!engine ? (
+          <Note>設定の「AI機能」で接続先とモデルを設定すると、分け方の候補を作れます。</Note>
+        ) : run.isPending ? (
+          <LoadingState label="題名とタグから、分け方の候補を作っています" />
+        ) : run.error ? (
+          <ErrorState error={run.error} retry={() => propose()} />
+        ) : splits && splits.length === 0 ? (
+          <EmptyState icon={Icons.collection} title="分ける必要はなさそうです" description="題名とタグを見た限りでは、一つのコレクションのままで読みやすい中身です。" />
+        ) : splits && (
+          <>
+            {/* 分けるのは利用者。ここは案を出すだけで、押しても元は変わらない。 */}
+            <Text size="sm" c="dimmed">作成しても、元の「{collection.name}」はそのまま残ります。</Text>
             {splits.map((split) => (
-              <Paper key={split.name} withBorder p="sm">
-                <Group justify="space-between" align="flex-start" wrap="nowrap">
-                  <div>
-                    <Group gap={6}>
-                      <Text size="sm" fw={650}>{split.name}</Text>
-                      <Badge size="xs" variant="light">{formatNumber(split.positions.length)}作品</Badge>
-                    </Group>
-                    <Text size="xs" c="dimmed">{split.reason}</Text>
-                    {/* どの作品がこちらへ行くのかを、題名で読めるようにする。
-                        「 / 」でつないで1行に切っていたので、2作目以降は
-                        ほぼ必ず省略の向こうにあった。**束を割る操作で、割った
-                        中身が見えない**のでは、案を比べようがない。 */}
-                    <NamedWorkList
-                      works={split.positions
-                        .map((position) => collection.members[position])
-                        .filter((member): member is NonNullable<typeof member> => Boolean(member))
-                        .map((member) => ({ title: member.title, authorName: member.authorName }))}
-                    />
-                  </div>
+              <section key={split.name} className="split-proposal" aria-label={split.name}>
+                <div className="split-proposal__head">
+                  <Text component="h3" fw={700}>{split.name}<Text span size="xs" c="dimmed" fw={400}>{formatNumber(split.positions.length)}作品</Text></Text>
                   <Button
-                    size="compact-xs"
-                    variant="light"
+                    variant="default"
+                    size="xs"
                     loading={creating === split.name}
                     disabled={creating !== null && creating !== split.name}
                     onClick={async () => {
                       setCreating(split.name);
                       try {
-                        // 作れたときだけ閉じる。失敗したら案を残したままにして、
-                        // もう一度押せるようにする。
+                        // 作れたときだけ閉じる。失敗したら案を残し、もう一度押せるようにする。
                         if (await onSplit(split.name, split.positions)) onClose();
                       } finally {
                         setCreating(null);
                       }
                     }}
                   >
-                    このコレクションを作る
+                    コレクションを作成
                   </Button>
-                </Group>
-              </Paper>
+                </div>
+                {split.reason && <Text size="xs" c="dimmed">{split.reason}</Text>}
+                {/* どの作品がこちらへ行くのかを、表紙と題名で全部見せる。割った中身が
+                    見えないと、案を比べようがない。 */}
+                <ol className="split-proposal__works">
+                  {split.positions
+                    .map((position) => collection.members[position])
+                    .filter((member): member is NonNullable<typeof member> => Boolean(member))
+                    .map((member, index) => (
+                      <li key={`${member.source}:${member.sourceId}`}>
+                        <span className="split-proposal__order">{index + 1}</span>
+                        <WorkCover work={member.work ?? { title: member.title, coverUrl: null, source: member.source, sourceId: member.sourceId, authorName: member.authorName }} variant="compact" />
+                        <span className="split-proposal__title">{member.title}<Text span size="xs" c="dimmed">{member.authorName}</Text></span>
+                        {member.work && member.work.textLength > 0 && <Text size="xs" c="dimmed">{formatNumber(member.work.textLength)}字</Text>}
+                      </li>
+                    ))}
+                </ol>
+              </section>
             ))}
-            <Text size="xs" c="dimmed">
-              新しいコレクションを作っても、<b>元のコレクションはそのまま残ります。</b>要らなくなったら手で外してください。
-            </Text>
-          </Stack>
+            <Text size="xs" c="dimmed">AIが作成しました。内容に誤りや抜けがある場合があります。</Text>
+          </>
         )}
+        <ActionRow>
+          <Button variant="default" onClick={onClose}>閉じる</Button>
+          {engine && <Button variant="default" leftSection={<Icons.optimize size={IconSize.action} />} loading={run.isPending} disabled={creating !== null} onClick={() => propose()}>候補を作り直す</Button>}
+        </ActionRow>
       </Stack>
     </Modal>
   );

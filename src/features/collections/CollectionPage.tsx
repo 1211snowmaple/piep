@@ -388,7 +388,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
 
   const deleteCollection = () => modals.openConfirmModal({
     title: "コレクションを削除しますか？",
-    children: <Text size="sm">作品そのものは削除されません。「{collection.name}」というまとまりと並びだけを削除します。</Text>,
+    children: <Text size="sm">作品そのものは削除されません。「{collection.name}」と、その並び順だけを削除します。</Text>,
     labels: { confirm: "削除する", cancel: "キャンセル" }, confirmProps: DANGER_CONFIRM,
     // 削除は、この画面のほかの編集と同じキャッシュに影響する。一覧だけを無効化すると、
     // 作品と作者のページの所属メニューはこのコレクションを数えたままになった。削除した
@@ -430,7 +430,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   const assistItems = [
     {
       id: "collection_naming",
-      label: "名前を考えてもらう",
+      label: "名前の候補",
       description: "題名とタグを見て名前と説明を提案します",
       enabled: !readOnly && Boolean(namingEngine),
       unavailableReason: readOnly ? "このコレクションは編集できません" : "設定で「コレクションの命名」を有効にすると使えます",
@@ -438,8 +438,8 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
     },
     {
       id: "collection_split",
-      label: "分け方を考えてもらう",
-      description: "内容のまとまりから分割案を作ります",
+      label: "分け方の候補",
+      description: "題名とタグを見て、分け方の候補を作ります",
       enabled: !editOff && collection.availableCount >= 4 && Boolean(splitEngine),
       unavailableReason: readOnly ? "このコレクションは編集できません" : collection.availableCount < 4 ? "4作品以上で利用できます" : "設定で「コレクションの分割案」を有効にすると使えます",
       onSelect: splitModal.open,

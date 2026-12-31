@@ -27,10 +27,10 @@ it("searches directly without an LLM and keeps the entered meaning", () => {
       </QueryClientProvider>
     </MantineProvider>,
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "どんなものが読みたいか" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "読みたい内容" }), {
     target: { value: "  旅先で出会った二人  " },
   });
-  fireEvent.click(screen.getByRole("button", { name: "この文で意味検索" }));
+  fireEvent.click(screen.getByRole("button", { name: "意味検索で探す" }));
 
   expect(onApply).toHaveBeenCalledWith({
     includeTags: [],
@@ -51,15 +51,15 @@ it("ignores a reply for a phrase edited while the request is pending", async () 
       <SearchAssistModal opened onClose={vi.fn()} onApply={vi.fn()} />
     </QueryClientProvider></MantineProvider>,
   );
-  const field = screen.getByRole("textbox", { name: "どんなものが読みたいか" });
+  const field = screen.getByRole("textbox", { name: "読みたい内容" });
   fireEvent.change(field, { target: { value: "古い条件" } });
-  fireEvent.click(screen.getByRole("button", { name: "AIで条件に言い換える" }));
+  fireEvent.click(screen.getByRole("button", { name: "検索条件に変換" }));
   await waitFor(() => expect(interpretSearch).toHaveBeenCalledOnce());
   fireEvent.change(field, { target: { value: "新しい条件" } });
   await act(async () => { resolve({ includeTags: ["古いタグ"], excludeTags: [], query: "", reading: "古い応答" }); });
-  await waitFor(() => expect(screen.getByRole("button", { name: "AIで条件に言い換える" })).not.toHaveAttribute("data-loading"));
+  await waitFor(() => expect(screen.getByRole("button", { name: "検索条件に変換" })).not.toHaveAttribute("data-loading"));
   expect(screen.queryByText("古い応答")).toBeNull();
-  expect(screen.getByRole("button", { name: "この条件でライブラリを絞る" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "この条件で探す" })).toBeNull();
 });
 
 it("ignores a reply after closing and reopening the modal", async () => {
@@ -71,14 +71,14 @@ it("ignores a reply after closing and reopening the modal", async () => {
     <SearchAssistModal opened={opened} onClose={vi.fn()} onApply={vi.fn()} />
   </QueryClientProvider></MantineProvider>;
   const result = render(view(true));
-  fireEvent.change(screen.getByRole("textbox", { name: "どんなものが読みたいか" }), { target: { value: "海辺" } });
-  fireEvent.click(screen.getByRole("button", { name: "AIで条件に言い換える" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "読みたい内容" }), { target: { value: "海辺" } });
+  fireEvent.click(screen.getByRole("button", { name: "検索条件に変換" }));
   await waitFor(() => expect(interpretSearch).toHaveBeenCalledOnce());
   result.rerender(view(false));
   result.rerender(view(true));
   await act(async () => { resolve({ includeTags: ["海"], excludeTags: [], query: "", reading: "前の応答" }); });
   await waitFor(() => expect(screen.queryByText("前の応答")).toBeNull());
-  expect(screen.getByRole("button", { name: "この条件でライブラリを絞る" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "この条件で探す" })).toBeNull();
 });
 
 it("shows what the model looked up on the shelf in plain words", async () => {
@@ -95,8 +95,8 @@ it("shows what the model looked up on the shelf in plain words", async () => {
       <SearchAssistModal opened onClose={vi.fn()} onApply={vi.fn()} />
     </QueryClientProvider></MantineProvider>,
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "どんなものが読みたいか" }), { target: { value: "催眠で壊れる話" } });
-  fireEvent.click(screen.getByRole("button", { name: "AIで条件に言い換える" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "読みたい内容" }), { target: { value: "催眠で壊れる話" } });
+  fireEvent.click(screen.getByRole("button", { name: "検索条件に変換" }));
   expect(await screen.findByText("ライブラリで調べたこと: 「催眠」を含むタグ · 催眠術／洗脳（NTRを除く）の件数")).toBeInTheDocument();
 });
 

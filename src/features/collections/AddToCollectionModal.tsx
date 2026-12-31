@@ -99,26 +99,26 @@ export function AddToCollectionModal({
       onClose();
       notifications.show({
         color: "green",
-        message: `「${collection.name}」に${formatNumber(count)}作品を入れました`,
+        message: `「${collection.name}」に${formatNumber(count)}作品を追加しました`,
         onClick: () => navigate(`/collections/${collection.id}`),
       });
       if (target === "__new__") navigate(`/collections/${collection.id}`);
     },
     onError: (error) =>
-      notifications.show({ color: "red", title: "コレクションに入れられません", message: errorMessage(error) }),
+      notifications.show({ color: "red", title: "コレクションに追加できません", message: errorMessage(error) }),
   });
 
   const blocked = useMemo(() => {
     if (collectionsQuery.isError) return "コレクションを読み込めません";
     if (count === 0) return "作品が選ばれていません";
     if (!target) return "追加先を選んでください";
-    if (target === "__new__" && !name.trim()) return "名前を入れてください";
+    if (target === "__new__" && !name.trim()) return "名前を入力してください";
     if (includedCollectionIds?.includes(target)) return "追加済みです";
     return null;
   }, [collectionsQuery.isError, count, name, target, includedCollectionIds]);
 
   return (
-    <Modal opened={opened} onClose={onClose} title={`${formatNumber(count)}作品をコレクションにまとめる`} size="lg">
+    <Modal opened={opened} onClose={onClose} title={`${formatNumber(count)}作品をコレクションに追加`} size="lg">
       <Stack>
         {!runtime && <Alert color="gray">プレビューではコレクションの変更は保存されません。</Alert>}
         <Radio.Group value={target} onChange={setTarget}>
@@ -128,9 +128,9 @@ export function AddToCollectionModal({
               data-selected={target === "__new__" || undefined}
               onClick={() => setTarget("__new__")}
             >
-              <Radio value="__new__" aria-label="新しいコレクションを作る" />
+              <Radio value="__new__" aria-label="コレクションを作成" />
               <Icons.add size={IconSize.action} />
-              <Text size="sm" fw={650}>新しいコレクションを作る</Text>
+              <Text size="sm" fw={650}>コレクションを作成</Text>
             </UnstyledButton>
 
             {collectionsQuery.isError ? (
@@ -148,7 +148,7 @@ export function AddToCollectionModal({
               <EmptyState
                 icon={Icons.collection}
                 title="まだコレクションはありません"
-                description="上の「新しいコレクションを作る」から始められます。"
+                description="上の「コレクションを作成」から始められます。"
               />
             ) : (
               <>
@@ -171,7 +171,7 @@ export function AddToCollectionModal({
                             disabled={included}
                             onClick={() => setTarget(collection.id)}
                           >
-                            <Radio value={collection.id} disabled={included} aria-label={`${collection.name}${included ? "（追加済み）" : "に入れる"}`} />
+                            <Radio value={collection.id} disabled={included} aria-label={`${collection.name}${included ? "（追加済み）" : "に追加"}`} />
                             <CollectionCover collection={collection} variant="card" className="collection-pick__cover" />
                             <span className="collection-pick__body">
                               {/* 長い名前の末尾も、同じ連載の別の束を見分ける手掛かりになる。 */}
@@ -209,7 +209,7 @@ export function AddToCollectionModal({
               </Group>
             </Radio.Group>
             <Text size="xs" c="dimmed">
-              並びは投稿日順で入ります。あとから詳細画面で入れ替えられます。
+              投稿日の順に並びます。順番はコレクションの画面で変えられます。
             </Text>
           </Stack>
         )}
@@ -222,7 +222,7 @@ export function AddToCollectionModal({
             loading={mutation.isPending}
             onClick={() => mutation.mutate()}
           >
-            {blocked ?? `${formatNumber(count)}作品を入れる`}
+            {blocked ?? `${formatNumber(count)}作品を追加`}
           </Button>
         </ActionRow>
       </Stack>

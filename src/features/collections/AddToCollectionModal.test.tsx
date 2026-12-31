@@ -69,7 +69,7 @@ describe("AddToCollectionModal", () => {
   it("sends only the works, leaving the ordering to the shelf", async () => {
     renderModal();
     fireEvent.change(screen.getByLabelText(/^名前/), { target: { value: "新しいコレクション" } });
-    fireEvent.click(screen.getByRole("button", { name: "3作品を入れる" }));
+    fireEvent.click(screen.getByRole("button", { name: "3作品を追加" }));
     await waitFor(() =>
       expect(api.editShelfCollection).toHaveBeenCalledWith(expect.any(String), { kind: "create", title: "新しいコレクション", description: null, ordered: true, works: WORKS }),
     );
@@ -80,14 +80,14 @@ describe("AddToCollectionModal", () => {
 
   it("refuses to create a collection with no name rather than inventing one", () => {
     renderModal();
-    expect(screen.getByRole("button", { name: "名前を入れてください" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "名前を入力してください" })).toBeDisabled();
   });
 
   it("adds to an existing collection when one is picked", async () => {
     renderModal();
     await screen.findByText("雨の記憶");
     fireEvent.click(screen.getByText("雨の記憶"));
-    fireEvent.click(screen.getByRole("button", { name: "3作品を入れる" }));
+    fireEvent.click(screen.getByRole("button", { name: "3作品を追加" }));
     await waitFor(() =>
       expect(api.editShelfCollection).toHaveBeenCalledWith("collection-1", { kind: "add", works: WORKS }),
     );
@@ -110,6 +110,6 @@ describe("AddToCollectionModal", () => {
     expect(screen.getByRole("button", { name: "コレクションを読み込めません" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
     expect(await screen.findByText("雨の記憶")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "3作品を入れる" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "3作品を追加" })).toBeEnabled();
   });
 });

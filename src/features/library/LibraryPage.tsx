@@ -896,7 +896,7 @@ export default function LibraryPage() {
   usePageAssist("library-search", "ライブラリで使えるAI機能", tab === "works" ? [{
     id: "search_interpretation",
     label: "文章で探す",
-    description: "書いた文を意味検索へ渡します。AIによる条件の言い換えも選べます",
+    description: "読みたい内容を文章で書いて探します。AIで検索条件にも変換できます",
     enabled: Boolean(semanticCapability.data?.semanticEnabled),
     unavailableReason: "作品単位の意味検索を有効にすると使えます",
     onSelect: searchAssist.open,

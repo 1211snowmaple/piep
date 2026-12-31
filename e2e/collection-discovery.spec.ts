@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.goto("/#/library?tab=collections");
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important}" });
-  await page.getByRole("button", { name: "まとまりを探す", exact: true }).click();
+  await page.getByRole("button", { name: "候補を探す", exact: true }).click();
   await expect(page.getByRole("button", { name: "保留して次へ" })).toBeVisible();
 });
 
@@ -25,10 +25,10 @@ test("discovery review keeps names, controls and both scroll panes inside the wi
 
 test("review edits survive reading a work and closing the discovery window", async ({ page }, info) => {
   test.skip(!info.project.name.endsWith("100dpi"));
-  const sweep = page.getByRole("button", { name: "ライブラリを探し直す" });
+  const sweep = page.getByRole("button", { name: "探し直す" });
   await sweep.click();
   await expect(sweep).not.toHaveAttribute("data-loading");
-  await expect(page.getByText("ライブラリを調べられません")).toHaveCount(0);
+  await expect(page.getByText("候補を探せません")).toHaveCount(0);
 
   const checks = page.getByRole("checkbox");
   const firstTitle = await checks.first().getAttribute("aria-label");
@@ -40,8 +40,8 @@ test("review edits survive reading a work and closing the discovery window", asy
   await expect(page.locator(".discovery-preview__text")).toBeVisible();
   await page.getByRole("button", { name: "候補の確認に戻る" }).click();
   await expect(checks.first()).not.toBeChecked();
-  await page.getByRole("button", { name: "まとまりを探すを閉じる" }).click();
-  await page.getByRole("button", { name: "まとまりを探す", exact: true }).click();
+  await page.getByRole("button", { name: "コレクションの候補を閉じる" }).click();
+  await page.getByRole("button", { name: "候補を探す", exact: true }).click();
   await expect(checks.first()).toHaveAttribute("aria-label", movedTitle!);
   await expect(checks.first()).not.toBeChecked();
 });

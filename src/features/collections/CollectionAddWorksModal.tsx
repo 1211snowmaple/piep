@@ -134,27 +134,27 @@ export function CollectionAddWorksModal({
     });
 
   return (
-    <Modal opened={opened} onClose={onClose} title="コレクションに作品を追加" size="xl" className="collection-add">
+    <Modal opened={opened} onClose={onClose} title="作品を追加" size="xl" className="collection-add">
       <Stack gap="sm">
         <TextInput
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
           leftSection={<Icons.search size={IconSize.action} />}
-          placeholder="題名・作者・本文から探す（空のままでもライブラリが出ます）"
+          placeholder="題名・作者・本文を検索"
           autoFocus
         />
         <Chip.Group multiple={false} value={scope} onChange={(value) => setScope(value as Scope)}>
           <Group gap={6} wrap="wrap">
             {authors.length > 0 && (
               <Chip value="authors" size="xs" variant="light">
-                このコレクションの作者{authors.length > 1 ? ` ${authors.length}人` : `「${authors[0]}」`}
+                {authors.length > 1 ? `同じ作者 ${authors.length}人` : `${authors[0]}の作品`}
               </Chip>
             )}
             {sharedTags.length > 0 && (
-              <Chip value="tags" size="xs" variant="light">共有タグ {sharedTags.slice(0, 2).join("・")}</Chip>
+              <Chip value="tags" size="xs" variant="light">同じタグ {sharedTags.slice(0, 2).join("・")}</Chip>
             )}
             {seriesKey && <Chip value="series" size="xs" variant="light">同じシリーズ</Chip>}
-            <Chip value="recent" size="xs" variant="light">最近保存した順</Chip>
+            <Chip value="recent" size="xs" variant="light">最近保存した作品</Chip>
             <Chip value="favorite" size="xs" variant="light">お気に入り</Chip>
           </Group>
         </Chip.Group>
@@ -164,7 +164,7 @@ export function CollectionAddWorksModal({
         ) : searchQuery.error ? (
           <ErrorState error={searchQuery.error} retry={() => searchQuery.refetch()} />
         ) : results.length === 0 ? (
-          <Text size="sm" c="dimmed" ta="center" py="xl">この絞り込みに当てはまる作品はありません。</Text>
+          <Text size="sm" c="dimmed" ta="center" py="xl">条件に合う作品はありません</Text>
         ) : (
           <div className="collection-add__grid">
             {results.map((work) => {
@@ -189,8 +189,8 @@ export function CollectionAddWorksModal({
         <Group justify="space-between">
           <Text size="xs" c="dimmed">
             {results.length >= PAGE_SIZE
-              ? `${formatNumber(PAGE_SIZE)}件まで表示しています。絞り込むか、検索語で狭めてください。`
-              : `${formatNumber(results.length)}件`}
+              ? `先頭の${formatNumber(PAGE_SIZE)}作品を表示しています。検索すると絞れます`
+              : `${formatNumber(results.length)}作品`}
           </Text>
           <Group gap="xs">
             <Button variant="default" onClick={onClose}>キャンセル</Button>

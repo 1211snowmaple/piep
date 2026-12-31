@@ -239,9 +239,9 @@ describe("ShelfWorkPage", () => {
     expect(await screen.findByRole("radio", { name: "入っているコレクション（追加済み）" })).toBeDisabled();
     fireEvent.change(screen.getByRole("textbox", { name: "コレクションを検索" }), { target: { value: "まだ" } });
     expect(screen.queryByRole("radio", { name: "入っているコレクション（追加済み）" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "まだのコレクションに入れる" }));
+    fireEvent.click(screen.getByRole("radio", { name: "まだのコレクションに追加" }));
     expect(api.shelfEditCollection).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "1作品を入れる" }));
+    fireEvent.click(screen.getByRole("button", { name: "1作品を追加" }));
     await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(OUT, {
       kind: "add", works: [{ source: "pixiv", sourceId: "12345" }],
     }));
