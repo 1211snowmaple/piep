@@ -1,81 +1,28 @@
 import { useMemo, useState } from "react";
-import {
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Card,
-  Grid,
-  Group,
-  Progress,
-  SimpleGrid,
-  Stack,
-  Text,
-  ThemeIcon,
-  Title,
-} from "@mantine/core";
+import { Alert, Badge, Box, Button, Card, Group, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useQuery } from "@tanstack/react-query";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useAppNavigate } from "@/app/router";
-import { WorkCard } from "@/components/WorkCard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { RuntimeNotice } from "@/components/RuntimeNotice";
 import { formatBytes, formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
-import { shelfDashboard, shelfSearchIndexStatus } from "@/services/shelfHealthApi";
+import { shelfDashboard } from "@/services/shelfHealthApi";
 import { searchShelf } from "@/features/library/shelf";
-import { getConnectionStatus } from "@/services/authApi";
+import type { DashboardCounts } from "@/types/library";
 import { PROVIDER_BRANDS } from "@shared/brand/providers";
-
-type QuickSaveSource = "pixiv" | "fanbox";
-
-export function quickSaveSource(value: string): QuickSaveSource | null {
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    const host = url.hostname.toLowerCase();
-    if (host === "pixiv.net" || host.endsWith(".pixiv.net")) return "pixiv";
-    if (host === "fanbox.cc" || host.endsWith(".fanbox.cc")) return "fanbox";
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/** 索引の状態を、ホームの一行で言うときの言葉。 */
-interface SearchIndexNoteInput {
-  pendingWorks: number;
-  isComplete: boolean;
-  semanticIndexedChunks: number;
-  semanticPendingWorks: number;
-}
-
-/**
- * 索引の様子を一文で言う。
- *
- * **意味索引の遅れを、全文索引の完成度で覆い隠さない。** この行は長らく
- * `isComplete` ひとつで「全文・意味検索は最新です」と書いていたが、その旗が
- * 見ているのは全文索引だけである。意味索引は作るのが桁違いに遅く、GPU と
- * 数百MBのモデルが要るので、まだ一度も作っていない棚もある。
- * 追いついているか知らないものを「最新」と呼ばない。
- *
- * 意味ベクトルが一つも無い棚には何も言わない。作っていないことは異常ではなく、
- * **既定の状態には印を付けない**。
- */
-export function searchIndexNote(status: SearchIndexNoteInput | undefined): string {
-  if (!status) return "";
-  if (!status.isComplete) return `${formatNumber(status.pendingWorks)}件を処理中`;
-  if (status.semanticIndexedChunks === 0) return "全文検索は最新です";
-  if (status.semanticPendingWorks > 0) {
-    return `全文検索は最新です · 意味検索は${formatNumber(status.semanticPendingWorks)}件が未反映`;
-  }
-  return "全文・意味検索は最新です";
-}
+import { ContinueReading } from "./ContinueReading";
+import { HomeStatus } from "./HomeStatus";
+import { quickSaveSource } from "./quickSaveSource";
+import { RecentWorks } from "./RecentWorks";
 
 /** カードの幅で列数が何になっても 4 行を埋められる数。最も広いときで 6 列×4。カードは
  * 最初の 4 行だけを見せて残りを切るので、数は余裕があればよく、正確でなくてよい。 */
 const TOP_TAG_COUNT = 24;
+
+/** 最近の保存を引く数。日ごとに分け、同じ作者をまとめてから、入るだけ出す。 */
+const RECENT_LIMIT = 60;
 
 export default function DashboardPage() {
   const navigate = useAppNavigate();
@@ -85,116 +32,101 @@ export default function DashboardPage() {
     queryFn: async () => {
       const [counts, recent] = await Promise.all([
         shelfDashboard(),
-        searchShelf({ sortBy: "saved", sortOrder: "desc", limit: 4 }),
+        searchShelf({ sortBy: "saved", sortOrder: "desc", limit: RECENT_LIMIT }),
       ]);
-      return { ...counts, recentWorks: recent.items };
+      return { ...counts, recentWorks: recent.items, moreWorks: recent.nextCursor !== null };
     },
-  });
-  const index = useQuery({
-    queryKey: ["search-index-status"],
-    queryFn: shelfSearchIndexStatus,
-  });
-  const auth = useQuery({
-    queryKey: ["auth-status"],
-    queryFn: async () => {
-      const status = await getConnectionStatus();
-      return { pixiv: Boolean(status.pixiv), fanbox: Boolean(status.fanbox) };
-    },
-  });
-  const quickSave = useForm({
-    mode: "uncontrolled",
-    initialValues: { url: "" },
-    validate: { url: (value) => quickSaveSource(value) ? null : "pixiv.netまたはfanbox.ccのURLを入力してください" },
   });
   const chartData = useMemo(() => buildTrend(summary.data?.monthlySaves ?? []), [summary.data]);
-
-  if (summary.isLoading) return <div className="page"><LoadingState label="ホームを準備しています" /></div>;
-  if (summary.error || !summary.data) return <div className="page"><ErrorState error={summary.error} retry={() => summary.refetch()} /></div>;
   const data = summary.data;
-  const indexProgress = index.data?.totalWorks ? Math.round(index.data.indexedWorks / index.data.totalWorks * 100) : 100;
 
   return (
     <div className="page page--contained dashboard-page">
-      <Stack gap="md">
+      <Stack gap="lg">
         <Title order={1} className="visually-hidden">ホーム</Title>
         <RuntimeNotice />
-        <Card className="dashboard-hero dashboard-quick-save" padding="lg">
-          <Group wrap="nowrap" align="center" gap="lg">
-            <ThemeIcon size={52} radius="lg" variant="light" className="dashboard-quick-save__logo"><Icons.collect size={IconSize.feature} /></ThemeIcon>
-            <Stack gap="sm" flex={1} miw={0}>
-              {/* 状態の chip は固有の幅が決まっている。縮むのを許すと、狭いウィンドウでラベルが半分に
-                  切れた。代わりに説明文のほうを切り詰める。 */}
-              <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm"><Box miw={0}><Text size="sm" fw={750} c="piep.6">Webから保存</Text><Text size="sm" c="dimmed" className="line-clamp-2">URLを貼るだけで作品・シリーズ・作者を判定します</Text></Box><Group gap="xs" wrap="nowrap" visibleFrom="sm" style={{ flex: "0 0 auto" }}><ConnectionBadge label="pixiv" connected={auth.isError ? null : auth.data?.pixiv} /><ConnectionBadge label="FANBOX" connected={auth.isError ? null : auth.data?.fanbox} /></Group></Group>
-              <form onSubmit={quickSave.onSubmit(({ url }) => { const source = quickSaveSource(url); if (source) navigate(`/save/${source}?url=${encodeURIComponent(url.trim())}`); })}>
-                <Group align="flex-start" wrap="nowrap">
-                  <Box flex={1}><input key={quickSave.key("url")} id="dashboard-save-url" className={`quick-save-input${quickSave.errors.url ? " quick-save-input--error" : ""}`} placeholder="作品ページのURLを貼り付け" aria-label="保存するページのURL" aria-invalid={Boolean(quickSave.errors.url)} aria-describedby={quickSave.errors.url ? "dashboard-save-url-error" : undefined} {...quickSave.getInputProps("url")} />{quickSave.errors.url && <Text id="dashboard-save-url-error" role="alert" size="xs" c="red" mt={4}>{quickSave.errors.url}</Text>}</Box>
-                  <Button type="submit" rightSection={<Icons.forward size={IconSize.menu} />}>候補を開く</Button>
-                </Group>
-              </form>
-              {auth.data && (!auth.data.pixiv || !auth.data.fanbox) && <Button variant="subtle" size="compact-xs" w="fit-content" onClick={() => navigate("/settings")}>未接続サービスを設定</Button>}
-              {auth.isError && <Button variant="default" size="compact-xs" w="fit-content" onClick={() => auth.refetch()}>接続状態を再確認</Button>}
-            </Stack>
-          </Group>
-        </Card>
-
-        {/* 各タイルは、数えた内容で絞り込んだライブラリを開く。数字と行き先が一致する。 */}
-        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="sm">
-          <StatCard icon={Icons.database} label="保存作品" value={formatNumber(data.stats.totalWorks)} hint={`pixiv ${formatNumber(data.stats.pixivCount)} · FANBOX ${formatNumber(data.stats.fanboxCount)}`} color="#0d86f4" onClick={() => navigate("/library")} />
-          <StatCard icon={Icons.storage} label="使用容量" value={formatBytes(data.stats.totalSizeBytes)} hint={`${formatNumber(data.stats.totalAssets)}件の画像・添付`} color="#31b497" onClick={() => navigate("/library?sort=size")} />
-          <StatCard icon={Icons.favorite} label="お気に入り" value={formatNumber(data.favoriteCount)} hint="すぐ読み返せる作品" color="#ef5b78" onClick={() => navigate("/library?favorite=1")} />
-          {/* 監視は作品ではなく作者とシリーズ単位なので、このタイルが以前数えていた作品ごとの
-              印はほぼ常に 0 になる (ライブラリの棚を外したのも同じ理由)。 */}
-          <StatCard icon={Icons.updates} label="更新監視" value={formatNumber(data.updateTargetCount)} hint="作者・シリーズを監視中" color="#86b918" onClick={() => navigate("/updates")} />
-        </SimpleGrid>
-
-        {/* 2 列にするのは大ではなく中の breakpoint から。普通のウィンドウ幅ではすべてが縦に積まれ、
-            全幅の帯が 3 本ページに並んでいた。 */}
-        <Grid gap="lg" align="stretch">
-          <Grid.Col span={{ base: 12, md: 6, lg: 7 }}>
-            <Card p="lg" h="100%" className="dashboard-trend-card">
-              <Group justify="space-between" mb="md">
-                <Box>
-                  <Text fw={700}>保存の推移</Text>
-                  {/* 件数は棒に並んだ月の合計。棚全体の数は下の「全期間の内訳」にある。 */}
-                  <Text size="xs" c="dimmed" mt={3}>直近{chartData.length}か月 · {formatNumber(chartData.reduce((sum, month) => sum + month.total, 0))}件</Text>
-                </Box>
-                <Group gap="md">
-                  {[PROVIDER_BRANDS.pixiv, PROVIDER_BRANDS.fanbox].map(({ label, chart }) => (
-                    <TrendLegend key={label} color={chart.legendColor} label={label} />
-                  ))}
-                </Group>
-              </Group>
-              <SourceTrend months={chartData} breakdown={data.sourceBreakdown} total={data.stats.totalWorks} />
-            </Card>
-          </Grid.Col>
-          <Grid.Col span={{ base: 12, md: 6, lg: 5 }}>
-            {/* 列が全幅になったら横に並べ、どちらも孤立した帯にならないようにする。 */}
-            <div className="dashboard-side">
-              <Card p="lg">
-                <Group justify="space-between" mb="sm"><Group gap="xs"><Icons.search size={IconSize.action} /><Text fw={700}>検索インデックス</Text></Group><Badge color={index.isError ? "red" : indexProgress === 100 ? "green" : "yellow"}>{index.isError ? "取得失敗" : `${indexProgress}%`}</Badge></Group>
-                {index.isError ? <Button variant="default" size="compact-xs" onClick={() => index.refetch()}>状態を再確認</Button> : <><Progress value={indexProgress} mb="sm" color={indexProgress === 100 ? "green" : "yellow"} aria-label={`検索インデックス ${indexProgress}%`} /><Text size="xs" c="dimmed">{searchIndexNote(index.data)}</Text></>}
-              </Card>
-              <Card p="lg" className="dashboard-tags-card">
-                <Text fw={700} mb="sm">よく使うタグ</Text>
-                {data.topTags.length === 0 && <Text size="sm" c="dimmed">作品を保存すると、付いているタグが多い順に並びます。</Text>}
-                <div className="dashboard-tags">{data.topTags.slice(0, TOP_TAG_COUNT).map((tag) => <Badge className="dashboard-tag" key={tag.name} variant="light" color="gray" component="button" title={`${tag.name}（${formatNumber(tag.count)}件）`} onClick={() => navigate(`/library?q=${encodeURIComponent(tag.name)}`)}><span className="dashboard-tag__name">{tag.name}</span><span className="dashboard-tag__count">{formatNumber(tag.count)}</span></Badge>)}</div>
-              </Card>
-            </div>
-          </Grid.Col>
-        </Grid>
-
-        <Box>
-          <Group justify="space-between" mb="md"><Box><Title order={2}>最近の保存</Title><Text size="sm" c="dimmed">続きから読む、整理する</Text></Box><Button variant="subtle" rightSection={<Icons.forward size={IconSize.menu} />} onClick={() => navigate("/library")}>すべて表示</Button></Group>
-          {data.recentWorks.length ? <div className="work-grid">{data.recentWorks.slice(0, 4).map((work) => <WorkCard key={work.id} work={work} />)}</div> : <EmptyState icon={Icons.database} title="まだ作品がありません" description="Webから最初の作品を保存すると、ここからすぐに読み返せます。" action={<Button leftSection={<Icons.collect size={IconSize.menu} />} onClick={() => navigate("/save/pixiv")}>作品を保存する</Button>} />}
-        </Box>
+        {/* 棚を読んでいる間も、読めなかったときも、同じ所から保存と確認ができる。 */}
+        <div className="home-top"><QuickSave /><HomeStatus /></div>
+        {summary.isLoading ? <LoadingState label="ホームを準備しています" />
+          : !data ? <ErrorState error={summary.error} retry={() => summary.refetch()} />
+            : data.recentWorks.length === 0
+              ? <EmptyState icon={Icons.database} title="まだ作品がありません" description="Webから最初の作品を保存すると、ここからすぐに読み返せます。" action={<Button leftSection={<Icons.collect size={IconSize.menu} />} onClick={() => navigate("/save/pixiv")}>作品を保存する</Button>} />
+              : <>
+                <ContinueReading />
+                <div className="home-main">
+                  <RecentWorks works={data.recentWorks} more={data.moreWorks} />
+                  <Statistics data={data} months={chartData} />
+                </div>
+              </>}
       </Stack>
     </div>
   );
 }
 
-function ConnectionBadge({ label, connected }: { label: string; connected?: boolean | null }) {
-  const status = connected === undefined ? "確認中" : connected === null ? "確認失敗" : connected ? "接続済み" : "未接続";
-  return <Badge color={connected === null ? "red" : connected ? "green" : "gray"} variant="light" leftSection={<span className="status-dot" />}>{label} {status}</Badge>;
+/** URL を貼って、保存の画面へ進む。 */
+function QuickSave() {
+  const navigate = useAppNavigate();
+  const form = useForm({
+    mode: "uncontrolled",
+    initialValues: { url: "" },
+    validate: { url: (value) => quickSaveSource(value) ? null : "pixiv.netまたはfanbox.ccのURLを入力してください" },
+  });
+  const error = form.errors.url;
+  return (
+    <form
+      className="quick-save"
+      onSubmit={form.onSubmit(({ url }) => {
+        const source = quickSaveSource(url);
+        if (source) navigate(`/save/${source}?url=${encodeURIComponent(url.trim())}`);
+      })}
+    >
+      <div className="quick-save__field" data-error={error ? true : undefined}>
+        <Icons.link size={IconSize.action} aria-hidden />
+        <input key={form.key("url")} placeholder="保存する作品・シリーズ・作者のURLを貼り付け" aria-label="保存するページのURL" aria-invalid={Boolean(error)} aria-describedby={error ? "dashboard-save-url-error" : undefined} {...form.getInputProps("url")} />
+        <Button type="submit" size="xs" variant="default">保存候補を見る</Button>
+      </div>
+      {error && <Text id="dashboard-save-url-error" role="alert" size="xs" c="red" mt={4}>{error}</Text>}
+    </form>
+  );
+}
+
+function Statistics({ data, months }: { data: DashboardCounts; months: TrendMonth[] }) {
+  const navigate = useAppNavigate();
+  return (
+    <section aria-labelledby="home-stats" className="home-stats">
+      <Title order={2} id="home-stats">ライブラリの統計</Title>
+      {/* 各タイルは、数えた内容で絞り込んだライブラリを開く。数字と行き先が一致する。 */}
+      <div className="home-stats__tiles">
+        <StatCard icon={Icons.database} label="保存作品" value={formatNumber(data.stats.totalWorks)} hint={`pixiv ${formatNumber(data.stats.pixivCount)} · FANBOX ${formatNumber(data.stats.fanboxCount)}`} color="#0d86f4" onClick={() => navigate("/library")} />
+        <StatCard icon={Icons.storage} label="使用容量" value={formatBytes(data.stats.totalSizeBytes)} hint={`${formatNumber(data.stats.totalAssets)}件の画像・添付`} color="#31b497" onClick={() => navigate("/library?sort=size")} />
+        <StatCard icon={Icons.favorite} label="お気に入り" value={formatNumber(data.favoriteCount)} hint="すぐ読み返せる作品" color="#ef5b78" onClick={() => navigate("/library?favorite=1")} />
+        {/* 監視は作品ではなく作者とシリーズ単位なので、作品ごとの印を数えるとほぼ常に 0 になる。 */}
+        <StatCard icon={Icons.updates} label="更新監視" value={formatNumber(data.updateTargetCount)} hint="作者・シリーズを監視中" color="#86b918" onClick={() => navigate("/updates")} />
+      </div>
+      <div className="home-stats__panels">
+        <Card p="lg" className="dashboard-trend-card">
+          <Group justify="space-between" mb="md">
+            <Box>
+              <Text fw={700}>保存の推移</Text>
+              {/* 件数は棒に並んだ月の合計。棚全体の数は下の「全期間の内訳」にある。 */}
+              <Text size="xs" c="dimmed" mt={3}>直近{months.length}か月 · {formatNumber(months.reduce((sum, month) => sum + month.total, 0))}件</Text>
+            </Box>
+            <Group gap="md">
+              {[PROVIDER_BRANDS.pixiv, PROVIDER_BRANDS.fanbox].map(({ label, chart }) => (
+                <TrendLegend key={label} color={chart.legendColor} label={label} />
+              ))}
+            </Group>
+          </Group>
+          <SourceTrend months={months} breakdown={data.sourceBreakdown} total={data.stats.totalWorks} />
+        </Card>
+        <Card p="lg" className="dashboard-tags-card">
+          <Text fw={700} mb="sm">よく使うタグ</Text>
+          {data.topTags.length === 0 && <Text size="sm" c="dimmed">作品を保存すると、付いているタグが多い順に並びます。</Text>}
+          <div className="dashboard-tags">{data.topTags.slice(0, TOP_TAG_COUNT).map((tag) => <Badge className="dashboard-tag" key={tag.name} variant="light" color="gray" component="button" title={`${tag.name}（${formatNumber(tag.count)}件）`} onClick={() => navigate(`/library?q=${encodeURIComponent(tag.name)}`)}><span className="dashboard-tag__name">{tag.name}</span><span className="dashboard-tag__count">{formatNumber(tag.count)}</span></Badge>)}</div>
+        </Card>
+      </div>
+    </section>
+  );
 }
 
 function StatCard({ icon: Icon, label, value, hint, color, onClick }: { icon: LucideIcon; label: string; value: string; hint: string; color: string; onClick: () => void }) {

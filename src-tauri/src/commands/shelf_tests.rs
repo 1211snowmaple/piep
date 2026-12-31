@@ -132,3 +132,118 @@ fn a_neighbor_badge_tracks_the_shelf_position_for_the_current_text() {
     assert_eq!(card().snapshot_id, latest.snapshot_id);
     assert!(!neighbor_card(&library, &card()).unwrap().resumable);
 }
+
+#[test]
+fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
+    use crate::library::{
+        Capture, CollectionMember, CollectionSave, EntityKind, ReadingAnchor, ReadingLocation,
+        ReadingUpdate, SourceBody,
+    };
+    let dir = temp("continue");
+    let state = Shelf::default();
+    state.open(&dir.0).unwrap();
+    let library = state.library().unwrap();
+    let saved: Vec<_> = (1..=4)
+        .map(|number| {
+            library
+                .capture(Capture {
+                    acquired_at: None,
+                    request_id: LibraryId::now_v7(),
+                    provider: "pixiv".into(),
+                    external_key: number.to_string(),
+                    kind: EntityKind::Work,
+                    route: "test".into(),
+                    raw: b"{}".to_vec().into(),
+                    metadata: Default::default(),
+                    field_states: Default::default(),
+                    body: Some(SourceBody::PixivText(
+                        "一ページ目[newpage]二ページ目".into(),
+                    )),
+                    media: vec![],
+                    attachments: vec![],
+                })
+                .unwrap()
+        })
+        .collect();
+    library
+        .save_collection(CollectionSave {
+            request_id: LibraryId::now_v7(),
+            id: LibraryId::now_v7(),
+            expected_generation: 0,
+            title: "順番".into(),
+            description: None,
+            ordered: true,
+            members: saved[..3]
+                .iter()
+                .map(|work| CollectionMember {
+                    work_id: work.entity_id,
+                    title_at_add: String::new(),
+                    author_at_add: String::new(),
+                    role: "main".into(),
+                    added_by: "manual".into(),
+                    pinned: false,
+                    note: None,
+                })
+                .collect(),
+        })
+        .unwrap();
+    let write = |index: usize, expected: i64, finished: bool| {
+        library
+            .set_reading_position(ReadingUpdate {
+                request: LibraryId::now_v7(),
+                work: saved[index].entity_id,
+                user: library.id,
+                device: LibraryId::now_v7(),
+                expected,
+                location: Some(ReadingLocation::Source {
+                    snapshot: saved[index].snapshot_id,
+                    anchor: ReadingAnchor::Page {
+                        page: 1,
+                        ratio_ppm: 500_000,
+                    },
+                }),
+                finished,
+                reader_pages: Some(2),
+            })
+            .unwrap();
+        // 書いた時刻の順を確かめるので、同じミリ秒に重ねない。
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let shown = || -> Vec<_> {
+        continue_reading(&state, &library, 4)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.card.card.id, row.next_episode, row.progress))
+            .collect()
+    };
+    assert!(shown().is_empty());
+    write(3, 0, false);
+    let part = Some(ReadingProgress {
+        page: 2,
+        pages: 2,
+        ratio: 0.75,
+    });
+    assert_eq!(shown(), vec![(saved[3].entity_id, false, part)]);
+    // 一話を読み終えると、まだ開いていない二話が先頭に出る。
+    write(0, 0, true);
+    assert_eq!(
+        shown(),
+        vec![
+            (saved[1].entity_id, true, None),
+            (saved[3].entity_id, false, part),
+        ]
+    );
+    // 二話を読み始めたら読みかけとして一度だけ出る。
+    write(1, 0, false);
+    assert_eq!(
+        shown(),
+        vec![
+            (saved[1].entity_id, false, part),
+            (saved[3].entity_id, false, part),
+        ]
+    );
+    // 最後の話まで読み終えたら、次の話は無い。
+    write(2, 0, true);
+    write(1, 1, true);
+    assert_eq!(shown(), vec![(saved[3].entity_id, false, part)]);
+}

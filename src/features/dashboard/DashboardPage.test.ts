@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { quickSaveSource, searchIndexNote } from "@/features/dashboard/DashboardPage";
+import { quickSaveSource } from "./quickSaveSource";
+import { searchIndexNote } from "./searchIndexNote";
 
 describe("quickSaveSource", () => {
   it("accepts provider hosts and their subdomains", () => {

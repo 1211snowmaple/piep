@@ -1,5 +1,5 @@
 import { demoAdvancedSettings, demoIndexStatus, demoServerStatus, updateDemoAdvancedSettings } from "@/mocks/demoSettings";
-import { demoNeighbors, demoNextReads } from "@/mocks/demoNextReads";
+import { demoContinueReading, demoNeighbors, demoNextReads } from "@/mocks/demoNextReads";
 import { demoShelfSearch } from "@/mocks/demoShelfSearch";
 import { demoEntities, demoEntityCollections, demoEntityHead, demoEntityTags, demoPersonSeries } from "@/mocks/demoShelfEntities";
 import type { SearchSuggestion } from "@/types/library";
@@ -63,7 +63,6 @@ const collectionSweep = {
 
 const collectionSummaries = demoShelfCollections.map(({ members: _members, ...summary }) => summary);
 
-const { recentWorks: _recentWorks, ...dashboard } = demoDashboard;
 
 export const previewIpc = {
   isPreview: true,
@@ -80,7 +79,7 @@ export const previewIpc = {
       case "shelf_status": return { state: "ready", path: "C:\\Users\\preview\\AppData\\Roaming\\io.github.u1211snowmaple.piep\\library" } as T;
       case "list_saved_searches": return [] as T;
       case "shelf_dashboard":
-        return structuredClone(dashboard) as T;
+        return structuredClone(demoDashboard) as T;
       case "shelf_search_index_status":
       case "get_search_index_status":
         return structuredClone(demoIndexStatus) as T;
@@ -263,6 +262,8 @@ export const previewIpc = {
           return hits as T;
         }
         break;
+      case "shelf_continue_reading":
+        return demoContinueReading() as T;
       case "shelf_neighbors":
         if (work !== null) return demoNeighbors(work) as T;
         break;

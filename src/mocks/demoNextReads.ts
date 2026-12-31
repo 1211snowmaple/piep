@@ -1,4 +1,4 @@
-import type { ShelfNeighbor, ShelfNeighbors, ShelfNextReads } from "@/services/shelfApi";
+import type { ShelfContinueReading, ShelfNeighbor, ShelfNeighbors, ShelfNextReads } from "@/services/shelfApi";
 import type { ShelfEntry } from "@/types/library";
 import { demoWorks, getDemoWork } from "./demoData";
 import { demoShelfCard } from "./demoShelfCollections";
@@ -19,6 +19,17 @@ export function demoNeighbors(id: string): ShelfNeighbors[] {
     previous: index > 0 ? neighbor(order[index - 1]) : null,
     next: index + 1 < order.length ? neighbor(order[index + 1]) : null,
   }];
+}
+
+/** 見本のホームの「読みかけ」。 */
+export function demoContinueReading(): ShelfContinueReading[] {
+  const row = (id: string, daysAgo: number, progress: ShelfContinueReading["progress"]): ShelfContinueReading =>
+    ({ ...demoShelfCard(getDemoWork(id)), progress, readAt: Date.now() - daysAgo * 86_400_000, nextEpisode: progress === null });
+  return [
+    row("101", 0, { page: 4, pages: 9, ratio: 0.42 }),
+    row("107", 1, null),
+    row("103", 3, { page: 1, pages: 1, ratio: 0.38 }),
+  ];
 }
 
 /** 見本の作品の、次に読む作品の候補。 */
