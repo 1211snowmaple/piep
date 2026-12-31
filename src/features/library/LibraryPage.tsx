@@ -893,9 +893,9 @@ export default function LibraryPage() {
   const scrollListToTop = useCallback(() => scrollViewportToTop(document.getElementById("main-content")), []);
   useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollListToTop);
 
-  usePageAssist("library-search", "ライブラリで使えるAIの手伝い", tab === "works" ? [{
+  usePageAssist("library-search", "ライブラリで使えるAI機能", tab === "works" ? [{
     id: "search_interpretation",
-    label: "言葉で探す",
+    label: "文章で探す",
     description: "書いた文を意味検索へ渡します。AIによる条件の言い換えも選べます",
     enabled: Boolean(semanticCapability.data?.semanticEnabled),
     unavailableReason: "作品単位の意味検索を有効にすると使えます",

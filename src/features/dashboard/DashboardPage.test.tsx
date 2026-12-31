@@ -48,7 +48,7 @@ const card: ShelfCard = {
   provider: "pixiv",
   external_key: "1",
   content_type: "novel",
-  title: "棚の作品",
+  title: "ライブラリの作品",
   author_name: "作者",
   saved_at: Date.UTC(2026, 10, 1),
   published_at: null,
@@ -117,7 +117,7 @@ describe("DashboardPage", () => {
 
   it("数も最近の保存も棚から出す", async () => {
     renderHome();
-    expect((await screen.findAllByText("棚の作品")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("ライブラリの作品")).length).toBeGreaterThan(0);
     expect(screen.getByText("27")).toBeTruthy();
     const [, query] = shelfApi.shelfSearch.mock.calls[0];
     expect(query).toMatchObject({ sort: "saved", descending: true });
@@ -171,9 +171,9 @@ describe("DashboardPage", () => {
   });
 
   it("棚を読めなくても、保存の欄と状態は同じ所に残る", async () => {
-    health.shelfDashboard.mockRejectedValue(new Error("棚を開けません"));
+    health.shelfDashboard.mockRejectedValue(new Error("ライブラリを開けません"));
     renderHome();
-    expect(await screen.findByText(/棚を開けません/)).toBeTruthy();
+    expect(await screen.findByText(/ライブラリを開けません/)).toBeTruthy();
     expect(screen.getByLabelText("保存するページのURL")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^状態：/ })).toBeTruthy();
   });

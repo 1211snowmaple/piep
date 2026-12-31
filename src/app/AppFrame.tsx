@@ -233,7 +233,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const pageAssistItems = useMemo(() => pageAssist.flatMap((registration) => registration.items), [pageAssist]);
   const pageAssistLabel = pageAssist.length === 1
     ? pageAssist[0].label
-    : "この画面で使えるAIの手伝い";
+    : "この画面で使えるAI機能";
 
   const pageTitle = useMemo(() => {
     if (location.pathname === "/") return "ホーム";

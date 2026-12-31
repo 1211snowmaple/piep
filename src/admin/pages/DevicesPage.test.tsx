@@ -60,12 +60,12 @@ it("携帯ごとに本棚を読む許可を表示する", async () => {
   renderDevices();
 
   const first = await screen.findByRole("row", { name: /一台目/ });
-  expect(within(first).getByText("本棚：許可あり")).toBeInTheDocument();
+  expect(within(first).getByText("ライブラリ：許可あり")).toBeInTheDocument();
   expect(within(first).getByText("保存の依頼：許可あり")).toBeInTheDocument();
   const second = screen.getByRole("row", { name: /二台目/ });
-  expect(within(second).getByText("本棚：許可なし")).toBeInTheDocument();
+  expect(within(second).getByText("ライブラリ：許可なし")).toBeInTheDocument();
   const admin = screen.getByRole("row", { name: /試験 PC/ });
-  expect(within(admin).queryByText(/本棚：許可/)).toBeNull();
+  expect(within(admin).queryByText(/ライブラリ：許可/)).toBeNull();
 });
 
 it("本棚を配っていないときも携帯で読めないことが分かる", async () => {
@@ -78,5 +78,5 @@ it("本棚を配っていないときも携帯で読めないことが分かる"
   renderDevices();
 
   const reader = await screen.findByRole("row", { name: /試験携帯/ });
-  expect(within(reader).getByText("本棚：配信なし")).toBeInTheDocument();
+  expect(within(reader).getByText("ライブラリ：配信なし")).toBeInTheDocument();
 });

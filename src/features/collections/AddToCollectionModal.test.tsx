@@ -68,10 +68,10 @@ describe("AddToCollectionModal", () => {
 
   it("sends only the works, leaving the ordering to the shelf", async () => {
     renderModal();
-    fireEvent.change(screen.getByLabelText(/^名前/), { target: { value: "新しい束" } });
+    fireEvent.change(screen.getByLabelText(/^名前/), { target: { value: "新しいコレクション" } });
     fireEvent.click(screen.getByRole("button", { name: "3作品を入れる" }));
     await waitFor(() =>
-      expect(api.editShelfCollection).toHaveBeenCalledWith(expect.any(String), { kind: "create", title: "新しい束", description: null, ordered: true, works: WORKS }),
+      expect(api.editShelfCollection).toHaveBeenCalledWith(expect.any(String), { kind: "create", title: "新しいコレクション", description: null, ordered: true, works: WORKS }),
     );
     // 読む順のある束は、棚が投稿日順に並べる。
     const created = api.editShelfCollection.mock.calls[0][0];
@@ -106,7 +106,7 @@ describe("AddToCollectionModal", () => {
     renderModal();
     expect(await screen.findByText("database unavailable")).toBeInTheDocument();
     expect(screen.queryByText("まだコレクションはありません")).toBeNull();
-    fireEvent.change(screen.getByLabelText(/^名前/), { target: { value: "新しい束" } });
+    fireEvent.change(screen.getByLabelText(/^名前/), { target: { value: "新しいコレクション" } });
     expect(screen.getByRole("button", { name: "コレクションを読み込めません" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
     expect(await screen.findByText("雨の記憶")).toBeInTheDocument();

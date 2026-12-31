@@ -43,7 +43,7 @@ function AuthorAssistForPerson({ source, personKey }: { source: string; personKe
       featureId="author_style"
       native
       title="題材のメモ"
-      hint="モデルや通信を使わず、手元の作品タグと件数をまとめます。本文の文体や、この棚にない作品については判断しません。"
+      hint="モデルや通信を使わず、手元の作品タグと件数をまとめます。本文の文体や、このライブラリにない作品については判断しません。"
       engineReady={Boolean(engine)}
       unavailableReason={unavailableReason}
       busy={run.isPending}

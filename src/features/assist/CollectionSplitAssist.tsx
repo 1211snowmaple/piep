@@ -48,7 +48,7 @@ export function CollectionSplitAssist({
 
   const run = useMutation({
     mutationFn: () => {
-      if (!engine) return Promise.reject(new Error("モデルの手伝いが設定されていません"));
+      if (!engine) return Promise.reject(new Error("AI機能の接続先が設定されていません"));
       return proposeSplits(engine, collection.id);
     },
     onSuccess: setSplits,
@@ -76,7 +76,7 @@ export function CollectionSplitAssist({
         ) : (
           <Alert color="gray" icon={<Icons.info size={IconSize.action} />}>
             <Text size="sm">
-              設定の「AIの手伝い」でつなぎ先を選ぶと、ここで案を出せます。
+              設定の「AI機能」でつなぎ先を選ぶと、ここで案を出せます。
             </Text>
           </Alert>
         )}
@@ -130,13 +130,13 @@ export function CollectionSplitAssist({
                       }
                     }}
                   >
-                    この束を作る
+                    このコレクションを作る
                   </Button>
                 </Group>
               </Paper>
             ))}
             <Text size="xs" c="dimmed">
-              新しい束を作っても、<b>元のコレクションはそのまま残ります。</b>要らなくなったら手で外してください。
+              新しいコレクションを作っても、<b>元のコレクションはそのまま残ります。</b>要らなくなったら手で外してください。
             </Text>
           </Stack>
         )}

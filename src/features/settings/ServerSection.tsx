@@ -490,7 +490,7 @@ function ConnectedRemote(props: CardProps) {
       <div className="sv-card sv-bar">
         <Switch
           label="自動で送る"
-          description={`棚の変更が止まって ${autoSendQuietMinutes()} 分後に送ります`}
+          description={`ライブラリの変更が止まって ${autoSendQuietMinutes()} 分後に送ります`}
           checked={status.autoSend}
           disabled={pending}
           onChange={(event) => { const enabled = event.currentTarget.checked; void perform(() => serverSetAutoSend(enabled)); }}

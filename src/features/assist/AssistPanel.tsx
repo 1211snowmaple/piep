@@ -76,12 +76,12 @@ export function AssistPanel({
   }];
   const headerHosted = usePageAssist(
     registrationKey ?? `assist-${featureId}`,
-    `${title}の手伝い`,
+    `${title}で使えるAI機能`,
     launcherItems,
     placement === "header",
   );
   const launcher = (
-    <AssistLauncher size="lg" label={`${title}の手伝い`} items={launcherItems} />
+    <AssistLauncher size="lg" label={`${title}で使えるAI機能`} items={launcherItems} />
   );
 
   // 結果が出る前は、この機能はアイコン 1 つだけを占める。使えるかどうか、説明、
@@ -105,7 +105,7 @@ export function AssistPanel({
         {blockedByBody && (
           <Alert color="gray" icon={<Icons.secure size={IconSize.action} />} p="xs">
             <Text size="xs">
-              これは本文をモデルへ送ります。設定の「AIの手伝い」で
+              これは本文をモデルへ送ります。設定の「AI機能」で
               <b>「本文を送ることも許可する」</b>を入れてください。
             </Text>
           </Alert>

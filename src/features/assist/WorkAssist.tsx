@@ -155,7 +155,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
     {
       id: "work_tagging",
       label: "タグを補完する",
-      description: "棚にあるタグから、足りなそうなものを挙げます",
+      description: "ライブラリにあるタグから、足りなそうなものを挙げます",
       enabled: Boolean(tagging.engine && !unavailableReason),
       unavailableReason: unavailableReason ?? "設定で「タグの補完」を有効にしてください",
       onSelect: () => setActive("tags" as const),
@@ -173,7 +173,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
   ];
   const headerHosted = usePageAssist(
     `work-assist-${workId}`,
-    "この作品で使えるAIの手伝い",
+    "この作品で使えるAI機能",
     launcherItems,
     true,
   );
@@ -181,7 +181,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
 
   return (
     <Stack gap="sm">
-      {!headerHosted && <ActionRow><AssistLauncher label="この作品で使える手伝い" items={launcherItems} /></ActionRow>}
+      {!headerHosted && <ActionRow><AssistLauncher label="この作品で使えるAI機能" items={launcherItems} /></ActionRow>}
 
       {note.data && (
         <AssistNoteBody
@@ -228,9 +228,9 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
           </Stack>
         ) : active === "tags" ? (
           <Stack>
-            <Text size="sm" c="dimmed">新しい語は作らず、棚にすでにあるタグだけを候補にします。採用するまでは作品を変更しません。</Text>
+            <Text size="sm" c="dimmed">新しい語は作らず、ライブラリにすでにあるタグだけを候補にします。採用するまでは作品を変更しません。</Text>
             {tagging.settings?.featureProfiles.work_tagging.inputPolicy.includeExcerpt === false && (
-              <Text size="sm" c="dimmed">いまは概要を送らない設定なので、題名と付いているタグだけで候補を探します。作品の内容も使いたいときは、設定の「AIの手伝い」で「タグの補完」の送る項目に概要を入れてください。</Text>
+              <Text size="sm" c="dimmed">いまは概要を送らない設定なので、題名と付いているタグだけで候補を探します。作品の内容も使いたいときは、設定の「AI機能」で「タグの補完」の送る項目に概要を入れてください。</Text>
             )}
             <ActionRow><Button loading={propose.isPending} onClick={() => propose.mutate()}>タグを提案してもらう</Button></ActionRow>
             {proposals && proposals.length > 0 && <Divider />}

@@ -98,7 +98,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
       return targets.length;
     },
     onSuccess: (removed) => {
-      notifications.show({ color: "green", message: `${formatNumber(removed)}件を棚から外しました` });
+      notifications.show({ color: "green", message: `${formatNumber(removed)}件をライブラリから外しました` });
       leave();
     },
     onError: (error) => notifications.show({ color: "red", title: "外せません", message: errorMessage(error) }),
@@ -130,7 +130,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
     },
   });
   const confirmRemove = () => modals.openConfirmModal({
-    title: "選択した作品を棚から外しますか？",
+    title: "選択した作品をライブラリから外しますか？",
     children: (
       <Stack gap="xs">
         <Text size="sm">
@@ -178,7 +178,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
                 棚に積まれ続けていた。 */}
             {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>}
             <Menu.Divider />
-            <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>棚から外す</Menu.Item>
+            <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>ライブラリから外す</Menu.Item>
           </Menu.Dropdown>
         </Menu>
       </SelectionBar>

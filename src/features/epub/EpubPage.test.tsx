@@ -186,7 +186,7 @@ it.each(["success", "failed", "invalid", "canceled"])("keeps later additions and
 
 it("exports works of the shelf by their id, in queue order, and keeps a failed one queued", async () => {
   window.localStorage.setItem("piep.epub-queue", JSON.stringify(["w-101", "w-1", "w-108"]));
-  shelf.byIds.mockImplementation(async (ids: string[]) => [...await shelfWorks(ids), { ...demoWorks[0], id: "w-1", shelf: true as const, title: "棚の一冊" }]);
+  shelf.byIds.mockImplementation(async (ids: string[]) => [...await shelfWorks(ids), { ...demoWorks[0], id: "w-1", shelf: true as const, title: "ライブラリの一冊" }]);
   api.exportEpubBatch.mockResolvedValue(batch(["w-101", "w-108"], { "w-1": "failed" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<MantineProvider><ModalsProvider><QueryClientProvider client={client}><AppRouter><WorkspaceProvider><EpubPage /><QueueProbe /></WorkspaceProvider></AppRouter></QueryClientProvider></ModalsProvider></MantineProvider>);

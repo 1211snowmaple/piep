@@ -61,7 +61,7 @@ impl StartupDeadline {
         if let Some(since) = self.checking_since {
             (now.duration_since(since) >= DATABASE_CHECK_LIMIT).then(|| {
                 format!(
-                    "棚の DB の検査が {} 秒以内に終わりませんでした",
+                    "ライブラリの DB の検査が {} 秒以内に終わりませんでした",
                     DATABASE_CHECK_LIMIT.as_secs()
                 )
             })
@@ -674,7 +674,7 @@ mod tests {
         assert!(deadline
             .timeout_reason(checking + DATABASE_CHECK_LIMIT)
             .unwrap()
-            .contains("棚の DB の検査"));
+            .contains("ライブラリの DB の検査"));
     }
 
     #[test]

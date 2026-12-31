@@ -234,7 +234,7 @@ describe("shelfCollectionSummary", () => {
   it("opens the collection by its shelf id and serves its covers by fingerprint", () => {
     const item: ShelfCollectionSummary = {
       id: "0195f1c2-0000-7000-8000-0000000000d1",
-      name: "束",
+      name: "コレクション",
       description: null,
       ordered: false,
       cover: null,

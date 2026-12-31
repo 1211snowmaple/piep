@@ -527,7 +527,7 @@ fn require_body_consent(engine: &AssistEngine) -> Result<(), String> {
     if engine.allow_body {
         Ok(())
     } else {
-        Err("本文を送る設定になっていません。設定の「AIの手伝い」で許可してください".to_string())
+        Err("本文を送る設定になっていません。設定の「AI機能」で許可してください".to_string())
     }
 }
 

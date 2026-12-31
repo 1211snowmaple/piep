@@ -1317,7 +1317,7 @@ fn read_database_backup(paths: &ServerPaths) -> Result<Option<(PathBuf, Database
     let manifest: DatabaseBackup = serde_json::from_slice(&bytes)
         .map_err(|error| format!("写しの目録を読めません: {error}"))?;
     if shelf_database(paths)? != manifest.shelf {
-        return Err("配信中の棚が更新前の写しと一致しません".into());
+        return Err("配信中のライブラリが更新前の写しと一致しません".into());
     }
     // どれかの写しが欠けていれば、いずれの DB にも手を付けない。
     for (_, name, was_present) in database_pairs(paths, &manifest) {
@@ -1374,7 +1374,7 @@ fn shelf_database(paths: &ServerPaths) -> Result<Option<PathBuf>, String> {
             regular_directory(&root).map_err(|error| error.to_string())?;
             let root = root
                 .canonicalize()
-                .map_err(|error| format!("配信中の棚を確かめられません: {error}"))?;
+                .map_err(|error| format!("配信中のライブラリを確かめられません: {error}"))?;
             Ok(root.join("library.db"))
         })
         .transpose()

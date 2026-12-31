@@ -239,7 +239,7 @@ impl Library {
                         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
                     )
                     .optional()?
-                    .ok_or_else(|| Error::Integrity("棚に載っていない作品は入れられません".into()))?;
+                    .ok_or_else(|| Error::Integrity("ライブラリに載っていない作品は入れられません".into()))?;
                 Ok(Member {
                     saved: CollectionMember {
                         work_id: *work,
@@ -522,7 +522,7 @@ impl Library {
                     |_| Ok(()),
                 )
                 .optional()?
-                .ok_or_else(|| Error::Integrity("表紙の画像が棚にありません".into()))?;
+                .ok_or_else(|| Error::Integrity("表紙の画像がライブラリにありません".into()))?;
             }
             tx.execute(
                 "UPDATE collections SET cover_file_id=?2 WHERE id=?1",

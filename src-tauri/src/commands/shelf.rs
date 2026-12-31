@@ -110,7 +110,7 @@ impl Shelf {
         self.library
             .get()
             .cloned()
-            .ok_or_else(|| "棚は開いていません".to_string())
+            .ok_or_else(|| "ライブラリは開いていません".to_string())
     }
 
     /// 書いたあと、覚えていた集計を捨てる（件数・印が変わる）。
@@ -128,8 +128,10 @@ impl Shelf {
     fn searchable(&self) -> Result<Arc<Library>, String> {
         match self.status() {
             ShelfState::Ready { .. } => self.library(),
-            ShelfState::Indexing { .. } => Err("棚の検索の索引を準備しています".to_string()),
-            _ => Err("棚は開いていません".to_string()),
+            ShelfState::Indexing { .. } => {
+                Err("ライブラリの検索の索引を準備しています".to_string())
+            }
+            _ => Err("ライブラリは開いていません".to_string()),
         }
     }
 
@@ -169,13 +171,16 @@ impl Shelf {
         let opened = if path.join("library.json").is_file() {
             Library::open(path)
         } else {
-            log::info!("棚が無いので、空の棚を作ります: {}", path.display());
+            log::info!(
+                "ライブラリが無いので、空のライブラリを作ります: {}",
+                path.display()
+            );
             Library::create(path)
         };
         let library = match opened {
             Ok(library) => Arc::new(library),
             Err(error) => {
-                let message = format!("棚を開けません: {error}");
+                let message = format!("ライブラリを開けません: {error}");
                 self.set(ShelfState::Failed {
                     path: path.into(),
                     message: message.clone(),
@@ -196,11 +201,11 @@ impl Shelf {
         let started = std::time::Instant::now();
         match library.sync_search_index(&mut |_, _| {}) {
             Ok(report) => log::info!(
-                "棚の索引を同期しました: {} ms, {report:?}",
+                "ライブラリの索引を同期しました: {} ms, {report:?}",
                 started.elapsed().as_millis()
             ),
             Err(error) => {
-                log::error!("棚の索引を同期できません: {error}");
+                log::error!("ライブラリの索引を同期できません: {error}");
                 self.set(ShelfState::Failed {
                     path: path.into(),
                     message: error.to_string(),
@@ -236,7 +241,7 @@ pub fn open_for_startup(state: Arc<Shelf>, app_data: &Path) -> Result<(), String
         .name("piep-library-index".into())
         .spawn(move || indexing.sync_index(&indexed_path));
     if let Err(error) = spawned {
-        log::error!("棚の索引を同期するスレッドを作れません: {error}");
+        log::error!("ライブラリの索引を同期するスレッドを作れません: {error}");
         // 索引中のままにすると、画面が終わらない準備を待ち続ける。
         state.set(ShelfState::Failed {
             path,
@@ -273,7 +278,7 @@ pub fn respond(state: &Shelf, path: &str) -> tauri::http::Response<Vec<u8>> {
     };
     let mut bytes = Vec::with_capacity(file.length as usize);
     if let Err(error) = library.objects.export(&file, &mut bytes) {
-        log::error!("棚のファイルを読めません: {id}: {error}");
+        log::error!("ライブラリのファイルを読めません: {id}: {error}");
         return respond(500, Vec::new(), None);
     }
     // 分からなければ付けない（WebView に推測させず、画像としては表示されない）。
@@ -601,7 +606,7 @@ pub async fn shelf_remove_work(
         let generation = library
             .library_item_generation(work)
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "棚に載っていない作品です".to_string())?;
+            .ok_or_else(|| "ライブラリに載っていない作品です".to_string())?;
         library
             .remove_work(request, work, generation)
             .map_err(|e| e.to_string())?;
@@ -1628,7 +1633,7 @@ fn collection_change(
         library
             .work_by_key(&key.source, &key.source_id)
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "棚に無い作品です".to_string())
+            .ok_or_else(|| "ライブラリに無い作品です".to_string())
     };
     let all = |keys: Vec<WorkKeyInput>| keys.into_iter().map(one).collect::<Result<Vec<_>, _>>();
     Ok(match change {

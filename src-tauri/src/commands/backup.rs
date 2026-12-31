@@ -34,7 +34,7 @@ impl Drop for RunGuard {
 fn claim() -> Result<RunGuard, String> {
     RUNNING
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-        .map_err(|_| "棚のバックアップか検査がすでに実行中です".to_string())?;
+        .map_err(|_| "ライブラリのバックアップか検査がすでに実行中です".to_string())?;
     Ok(RunGuard)
 }
 
@@ -130,7 +130,9 @@ fn read_request(path: &Path) -> Result<Option<RestoreRequest>, String> {
 fn ensure_restore_can_change(live: &Path, request: &Path) -> Result<(), String> {
     if let Some(pending) = read_request(request)? {
         if pending.prepared || exists(&pending.stage(live))? {
-            return Err("棚の入れ替えが始まっているため、復元の予約を変更できません".into());
+            return Err(
+                "ライブラリの入れ替えが始まっているため、復元の予約を変更できません".into(),
+            );
         }
     }
     Ok(())
@@ -153,7 +155,7 @@ pub(crate) fn inspect(
 ) -> Result<ShelfBackupInspection, String> {
     let partial = Library::is_part(path);
     if !partial && !path.join("library.json").is_file() {
-        return Err("棚のバックアップではありません（library.json がありません）".into());
+        return Err("ライブラリのバックアップではありません（library.json がありません）".into());
     }
     let library = if partial {
         Library::open_part(path)
@@ -194,7 +196,7 @@ pub async fn shelf_backup(app: tauri::AppHandle, destination: String) -> Result<
     tokio::task::spawn_blocking(move || {
         library
             .backup(&destination)
-            .map_err(|e| format!("棚のバックアップを作れません: {e}"))
+            .map_err(|e| format!("ライブラリのバックアップを作れません: {e}"))
     })
     .await
     .map_err(|e| format!("バックアップが途中で止まりました: {e}"))??;
@@ -254,7 +256,7 @@ pub async fn shelf_export_entity_archive(
         let entity = library
             .entity_by_key(kind, &provider, &key)
             .map_err(|e| e.to_string())?
-            .ok_or_else(|| "棚にない作者・シリーズです".to_string())?;
+            .ok_or_else(|| "ライブラリにない作者・シリーズです".to_string())?;
         let works = library
             .entity_works(kind, entity)
             .map_err(|e| e.to_string())?;
@@ -338,7 +340,7 @@ pub async fn shelf_schedule_restore(
         if canonical_backup.starts_with(&canonical_live)
             || canonical_live.starts_with(&canonical_backup)
         {
-            return Err("今の棚そのもの（またはその中）は復元に使えません".into());
+            return Err("今のライブラリそのもの（またはその中）は復元に使えません".into());
         }
     }
     let _guard = claim()?;
@@ -349,7 +351,7 @@ pub async fn shelf_schedule_restore(
         .map_err(|e| format!("検査が途中で止まりました: {e}"))??;
     if inspection.partial {
         return Err(
-            "作者・シリーズのアーカイブは、棚の入れ替えには使えません。取り込みを使ってください"
+            "作者・シリーズのアーカイブは、ライブラリの入れ替えには使えません。取り込みを使ってください"
                 .into(),
         );
     }
@@ -430,7 +432,9 @@ fn recover_pending_restore(live: &Path) -> Result<(), String> {
             Err(error)
                 if !pending.prepared && !exists(&stage)? && exists(&live.join("library.json"))? =>
             {
-                log::error!("棚の復元を行えませんでした（今の棚のまま開きます）: {error}");
+                log::error!(
+                    "ライブラリの復元を行えませんでした（今のライブラリのまま開きます）: {error}"
+                );
                 (None, Some(error))
             }
             Err(error) => return Err(error),
@@ -448,7 +452,7 @@ fn recover_pending_restore(live: &Path) -> Result<(), String> {
         .map_err(|error| format!("復元の結果を残せません: {error}"))?;
     }
     if !exists(&live.join("library.json"))? {
-        return Err("入れ替え後の棚が見つかりません".into());
+        return Err("入れ替え後のライブラリが見つかりません".into());
     }
     fs::remove_file(&request).map_err(|error| format!("復元の予約を片付けられません: {error}"))
 }
@@ -483,17 +487,17 @@ fn install_restore(live: &Path, stage: &Path, previous: &Path) -> Result<Option<
         }
         if exists(live)? {
             if exists(previous)? {
-                return Err("退けた棚の場所がすでに使われています".into());
+                return Err("退けたライブラリの場所がすでに使われています".into());
             }
             fs::rename(live, previous)
-                .map_err(|error| format!("今の棚を退けられません: {error}"))?;
+                .map_err(|error| format!("今のライブラリを退けられません: {error}"))?;
         }
         fs::rename(stage, live)
-            .map_err(|error| format!("復元用の写しを棚の場所に置けません: {error}"))?;
+            .map_err(|error| format!("復元用の写しをライブラリの場所に置けません: {error}"))?;
     }
     // 準備済みの予約で写しが無ければ、棚の場所への改名が済んでいる。
     if !exists(&live.join("library.json"))? {
-        return Err("入れ替え後の棚が見つかりません".into());
+        return Err("入れ替え後のライブラリが見つかりません".into());
     }
     Ok(exists(previous)?.then(|| previous.to_path_buf()))
 }

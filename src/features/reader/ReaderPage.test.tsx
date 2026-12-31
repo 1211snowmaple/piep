@@ -432,7 +432,7 @@ describe("ReaderPage library works", () => {
       { kind: "collection", id: "c", title: "雨の記憶", position: 2, total: 3, previous: card(PREVIOUS, "前の回"), next: card(NEXT, "次の回") },
     ] satisfies ShelfNeighbors[]);
     api.shelfNextReads.mockResolvedValue([
-      { kind: "collection", collection, title: "夏の束", works: [offer("b1", "束の作品")] },
+      { kind: "collection", collection, title: "夏のコレクション", works: [offer("b1", "コレクションの作品")] },
       { kind: "author", collection: null, title: "作者", works: [offer("a1", "同じ作者の一作"), offer("a2", "同じ作者の二作", { resumable: true })] },
       { kind: "similar", collection: null, title: "", works: ["一", "二", "三", "四", "五", "六", "七", "八"].map((name) => offer(`t${name}`, `似た作品${name}`, { author_name: "別の作者", sharedTags: ["灯台", "海"] })) },
     ] satisfies ShelfNextReads[]);
@@ -461,7 +461,7 @@ describe("ReaderPage library works", () => {
     expect(screen.getByRole("button", { name: "前の話へ：前の回" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "次の話へ：次の回" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "シリーズ「続き物」をすべて見る" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "コレクション「夏の束」をすべて見る" }));
+    fireEvent.click(screen.getByRole("button", { name: "コレクション「夏のコレクション」をすべて見る" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/collections/${collection}`));
   });
 

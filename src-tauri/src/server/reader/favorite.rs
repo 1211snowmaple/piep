@@ -105,7 +105,7 @@ pub(super) async fn put(
                 Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy))
             }
             Err(error) => {
-                log::error!("棚のお気に入りを書けません: {error}");
+                log::error!("ライブラリのお気に入りを書けません: {error}");
                 Err(internal())
             }
         }

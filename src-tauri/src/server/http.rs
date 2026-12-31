@@ -143,7 +143,7 @@ impl ServerContext {
     ) -> Result<(), String> {
         self.reader_shelf
             .set(Arc::clone(&shelf))
-            .map_err(|_| "棚は既に設定されています".to_owned())?;
+            .map_err(|_| "ライブラリは既に設定されています".to_owned())?;
         shelf.prepare_search();
         Ok(())
     }
@@ -711,7 +711,7 @@ async fn admin_status(
                 .await
                 .map_err(|_| ApiError::internal())?
                 .map_err(|error| {
-                    log::error!("棚の配信状態を確認できません: {error}");
+                    log::error!("ライブラリの配信状態を確認できません: {error}");
                     ApiError::internal()
                 })?,
         )

@@ -26,6 +26,6 @@ export function useAssist(featureId: AssistFeatureId): {
     engine: ready ? toEngine(settings, featureId) : null,
     body: ready ? settings.allowBody : false,
     loading: query.isLoading,
-    unavailableReason: getIpc().isPreview ? "手伝いの実行はデスクトップアプリで利用できます" : undefined,
+    unavailableReason: getIpc().isPreview ? "AI機能はデスクトップアプリで利用できます" : undefined,
   };
 }

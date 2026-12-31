@@ -150,7 +150,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
                   <Menu.Item leftSection={<Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>
                   <Menu.Divider />
                 </>}
-                <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, { id: work.id, title: work.title }, () => navigate("/library", { replace: true }))}>棚から外す</Menu.Item>
+                <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, { id: work.id, title: work.title }, () => navigate("/library", { replace: true }))}>ライブラリから外す</Menu.Item>
               </Menu.Dropdown>
             </Menu>
           </div>

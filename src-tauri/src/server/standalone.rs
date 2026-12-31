@@ -111,7 +111,7 @@ impl ReaderShelfConfig {
         let root = self.root(paths)?;
         let library = Arc::new(
             crate::library::Library::open_matching(&root, self.library_id.get())
-                .map_err(|error| format!("棚を開けません: {error}"))?,
+                .map_err(|error| format!("ライブラリを開けません: {error}"))?,
         );
         let authority = Arc::new(super::reader::DeviceAuthority::new(store));
         for (device, subject) in &self.readers {
@@ -528,10 +528,10 @@ public_url = ""              # 携帯の登録文字列に載せる https の UR
 # auto = true                # false ならデスクトップ版から操作したときだけ更新する
 # window = "03:00-06:00"     # 自動で更新する時間帯
 
-# [backup]                   # この節を書くと、配信中の棚を毎日バックアップする
+# [backup]                   # この節を書くと、配信中のライブラリを毎日バックアップする
 # enabled = true             # false なら時刻を残したまま止める
 # time = "04:00"             # この機械の時刻
-# keep = 7                   # 棚ごとに残す日ごとの写し（1〜30）
+# keep = 7                   # ライブラリごとに残す日ごとの写し（1〜30）
 # weekly = 4                 # それより古い分から、週ごとに一つ残す数（0〜52）
 # after = ["C:\\tools\\send.exe", "{snapshot}"]   # 作った後に動かすコマンド
 
@@ -658,7 +658,7 @@ fn command_status(data: &Path) -> Result<String, String> {
                 .unwrap_or_else(|| "読み手と同じ".to_string())
         ),
         format!(
-            "本棚の世代: {}",
+            "ライブラリの世代: {}",
             store
                 .meta("generation")?
                 .unwrap_or_else(|| "まだ送られていません".into())
@@ -732,7 +732,10 @@ fn command_restore(
         restored.source.display()
     )];
     if let Some(kept) = restored.kept {
-        lines.push(format!("戻す前の棚は {} に控えました。", kept.display()));
+        lines.push(format!(
+            "戻す前のライブラリは {} に控えました。",
+            kept.display()
+        ));
     }
     Ok(lines.join("\n"))
 }
@@ -1321,13 +1324,13 @@ const USAGE: &str = "piep-server <command>
   admin-web --data <dir> --enable|--disable
                                          管理画面を戻す、または止める
   status --data <dir>                    状態を出す
-  backup --data <dir>                    配信中の棚のバックアップを今すぐ作る。動いているサーバーにも頼める
+  backup --data <dir>                    配信中のライブラリのバックアップを今すぐ作る。動いているサーバーにも頼める
   restore --data <dir> [--snapshot <名前か場所>] [--skip-backup]
-                                         停止中のサーバーで、配信する棚をバックアップの時点に戻す。
+                                         停止中のサーバーで、配信するライブラリをバックアップの時点に戻す。
                                          --snapshot を省くと、残っているバックアップの名前を出す
   test-notify --data <dir>               [[notify]] のすべての送り先へ、試しの通知を送る
   stage-library --data <dir> --shelf <dir>
-                                         検証済みの棚の写しを用意し、世代の UUID を出す
+                                         検証済みのライブラリの写しを用意し、世代の UUID を出す
   activate-library --data <dir> --generation <UUID>
                                          停止中のサーバーで配信する写しを選ぶ
   --version                              版を出す
@@ -1407,7 +1410,7 @@ fn parse_arguments(args: &[String]) -> Result<Arguments, String> {
                 let value = take_argument_value(argument, parsed.generation.is_some(), &mut iter)?;
                 parsed.generation = Some(
                     serde_json::from_value(serde_json::Value::String(value.into()))
-                        .map_err(|error| format!("棚の世代が不正です: {error}"))?,
+                        .map_err(|error| format!("ライブラリの世代が不正です: {error}"))?,
                 );
             }
             _ => return Err(USAGE.to_string()),
@@ -1523,7 +1526,7 @@ pub async fn main_from_args(args: Vec<String>) -> i32 {
                     .await
                     .map_err(|error| error.to_string())??;
                 println!(
-                    "配信する棚に {} を指定しました。サーバーを起動してください。",
+                    "配信するライブラリに {} を指定しました。サーバーを起動してください。",
                     generation.get()
                 );
                 Ok(0)

@@ -632,8 +632,8 @@ function Reader({ source }: { source: ReaderSource }) {
           shelfWrite.generation = null;
           notifications.show({
             color: "red",
-            title: "読書位置を棚に保存できません",
-            message: "棚の位置を確認するには、読む画面を開き直してください。",
+            title: "読書位置をライブラリに保存できません",
+            message: "ライブラリの位置を確認するには、読む画面を開き直してください。",
           });
         }
       });

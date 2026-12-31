@@ -249,7 +249,7 @@ impl WebUpdateIndex {
             let library = self
                 .library
                 .as_ref()
-                .ok_or_else(|| "棚は開いていません".to_string())?;
+                .ok_or_else(|| "ライブラリは開いていません".to_string())?;
             let (library, author) = (Arc::clone(library), author_id.to_string());
             let ids: Vec<String> = tauri::async_runtime::spawn_blocking(move || {
                 shelf::author_cards(&library, "pixiv", &author)
@@ -3442,7 +3442,7 @@ async fn scan_pixiv_revisions(
     let library = web_index
         .library
         .clone()
-        .ok_or_else(|| "棚は開いていません".to_string())?;
+        .ok_or_else(|| "ライブラリは開いていません".to_string())?;
     shelf::scan_pixiv_revisions(state, &library, job_id, target, auto_save, web_index).await
 }
 

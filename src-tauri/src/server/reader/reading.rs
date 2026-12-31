@@ -225,7 +225,7 @@ impl Context {
                 }
             })()
             .map_err(|error| {
-                log::error!("棚のお気に入りを読めません: {error}");
+                log::error!("ライブラリのお気に入りを読めません: {error}");
                 internal()
             })?;
             let (rows, cursor, more) = page;
@@ -268,7 +268,7 @@ impl Context {
             let subject = ctx.library.id;
             let (rows, cursor, more) = reading_page(&ctx.library, subject, epoch, cursor, limit)
                 .map_err(|error| {
-                    log::error!("棚の読書位置を読めません: {error}");
+                    log::error!("ライブラリの読書位置を読めません: {error}");
                     internal()
                 })?;
             let items: Vec<OwnerReading<'_>> = rows
@@ -318,7 +318,7 @@ pub(super) async fn list(
         let _permit = permit;
         let (rows, cursor, more) = reading_page(&ctx.library, subject, epoch, cursor, limit)
             .map_err(|error| {
-                log::error!("棚の読書位置を読めません: {error}");
+                log::error!("ライブラリの読書位置を読めません: {error}");
                 internal()
             })?;
         let page = MobileReadingPage {
@@ -474,7 +474,7 @@ pub(super) async fn put(
                 ApiError(StatusCode::BAD_REQUEST, ErrorCode::InvalidReadingLocation),
             ),
             Err(error) => {
-                log::error!("棚の読書位置を書けません: {error}");
+                log::error!("ライブラリの読書位置を書けません: {error}");
                 Err(internal())
             }
         }

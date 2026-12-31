@@ -22,7 +22,7 @@ pub trait Authority: Send + Sync {
     }
     /// 端末に読む利用者を許す（`None` で外す）。管理者が端末ごとに付け外しする。
     fn allow(&self, _device: &str, _library: Id, _subject: Option<Id>) -> Result<(), String> {
-        Err("この棚では許可を変えられません".into())
+        Err("このライブラリでは許可を変えられません".into())
     }
 }
 

@@ -20,7 +20,7 @@ let scope: ShelfScope | null = null;
 const opened = new Map<string, Promise<OpenedShelfWork>>();
 
 /** 棚に届かない接続で、棚を使う操作をしたとき。 */
-export const NO_SHELF = { code: "library_changed", message: "接続先の本棚が変わりました。一覧を開き直してください" };
+export const NO_SHELF = { code: "library_changed", message: "接続先のライブラリが変わりました。一覧を開き直してください" };
 const READER_VIEW_CHANGED = { code: "reader_view_changed", message: "本文が変わりました。もう一度読み込んでください" };
 
 function shelfKey(shelf: ShelfScope): string {

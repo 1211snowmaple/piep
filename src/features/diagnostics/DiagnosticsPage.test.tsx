@@ -31,7 +31,7 @@ it("プレビューでも棚の診断、プロフィール、原寸画像の状�
   expect(screen.getByRole("button", { name: "原寸に取り直す" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "照合する" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "再確認" })).toBeEnabled();
-  expect(screen.getByText(/プレビューでは棚の照合・保守/)).toBeVisible();
+  expect(screen.getByText(/プレビューではライブラリの照合・保守/)).toBeVisible();
 });
 
 it("プレビューの未対応操作を呼び出すとエラーを返す", async () => {

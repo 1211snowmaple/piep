@@ -167,7 +167,7 @@ describe("編集画面の校正", () => {
     });
     renderEditor();
     const first = await screen.findByLabelText("文章 1");
-    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAIの手伝い" }));
+    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAI機能" }));
     fireEvent.click(await screen.findByText("本文全体を校正"));
 
     const apply = await screen.findByRole("button", { name: "直す" });
@@ -189,7 +189,7 @@ describe("編集画面の校正", () => {
     });
     renderEditor();
     const first = await screen.findByLabelText("文章 1");
-    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAIの手伝い" }));
+    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAI機能" }));
     fireEvent.click(await screen.findByText("本文全体を校正"));
     const apply = await screen.findByRole("button", { name: "直す" });
     fireEvent.change(first, { target: { value: "書き直した段落。" } });
@@ -202,8 +202,8 @@ describe("編集画面の校正", () => {
     assist.allowBody = false;
     renderEditor();
     await screen.findByLabelText("文章 1");
-    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAIの手伝い" }));
-    expect(await screen.findAllByText("本文を送る許可が要ります（設定の「AIの手伝い」）")).not.toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "編集で使えるAI機能" }));
+    expect(await screen.findAllByText("本文を送る許可が要ります（設定の「AI機能」）")).not.toHaveLength(0);
     expect(assist.proofreadSegments).not.toHaveBeenCalled();
   });
 });

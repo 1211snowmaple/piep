@@ -77,8 +77,8 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
   });
   const suggestionMutation = useMutation({
     mutationFn: (seed: string) => generateCollectionSuggestion([seed]),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["collection-suggestions"] }); notifications.show({ color: "green", message: "関連作品のひな型を作成しました" }); },
-    onError: (error) => notifications.show({ color: "red", title: "ひな型を作成できません", message: errorMessage(error) }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["collection-suggestions"] }); notifications.show({ color: "green", message: "関連作品からコレクションの候補を作成しました" }); },
+    onError: (error) => notifications.show({ color: "red", title: "候補を作成できません", message: errorMessage(error) }),
   });
 
   // 作品詳細の「関連作品からひな型を作る」からは ?suggest=<作品の ID> で来る。

@@ -42,7 +42,7 @@ function card(index: number): ShelfCard {
     provider: "pixiv",
     external_key: String(index),
     content_type: "novel",
-    title: `棚の作品${index}`,
+    title: `ライブラリの作品${index}`,
     author_name: "作者",
     saved_at: Date.UTC(2026, 10, index),
     published_at: null,
@@ -105,8 +105,8 @@ describe("デスクトップ版ライブラリの作品操作と絞り込み", (
   it("選んだ棚の作品をまとめてお気に入りにする", async () => {
     view();
     fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
-    fireEvent.click(await screen.findByRole("button", { name: /棚の作品1を選択/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /棚の作品2を選択/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /ライブラリの作品1を選択/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /ライブラリの作品2を選択/ }));
     expect((await screen.findAllByText("2件")).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "その他" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "お気に入りに追加" }));
@@ -117,10 +117,10 @@ describe("デスクトップ版ライブラリの作品操作と絞り込み", (
   it("選んだ作品を確かめてから棚から外す", async () => {
     view();
     fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
-    fireEvent.click(await screen.findByRole("button", { name: /棚の作品2を選択/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /ライブラリの作品2を選択/ }));
     fireEvent.click(screen.getByRole("button", { name: "その他" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "棚から外す" }));
-    const dialog = await screen.findByRole("dialog", { name: "選択した作品を棚から外しますか？" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "ライブラリから外す" }));
+    const dialog = await screen.findByRole("dialog", { name: "選択した作品をライブラリから外しますか？" });
     fireEvent.click(within(dialog).getByRole("button", { name: "外す" }));
     await waitFor(() => expect(shelfApi.shelfRemoveWork).toHaveBeenCalledWith(card(2).id));
   });

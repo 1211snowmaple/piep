@@ -42,10 +42,10 @@ it("reads the saved recap context without generating a new answer", async () => 
 });
 
 it("プレビューでも入口を表示してデスクトップ版を案内する", async () => {
-  mocks.unavailableReason = "手伝いの実行はデスクトップアプリで利用できます";
+  mocks.unavailableReason = "AI機能はデスクトップアプリで利用できます";
   mocks.loadNote.mockResolvedValue(null);
   recapView();
-  const trigger = screen.getByRole("button", { name: "前回のあらすじの手伝い" });
+  const trigger = screen.getByRole("button", { name: "前回のあらすじで使えるAI機能" });
   fireEvent.click(trigger);
   const generate = await screen.findByRole("menuitem", { name: /前の話を思い出す/ });
   expect(generate).toBeDisabled();

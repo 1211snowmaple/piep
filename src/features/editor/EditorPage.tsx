@@ -665,8 +665,8 @@ export default function EditorPage() {
     return index < 0 ? null : index + 1;
   }, [form]);
   const proofreadUnavailable = !proofreadAssist.engine
-    ? "設定の「AIの手伝い」で接続先を設定し、「本文の校正」を有効にしてください"
-    : !proofreadAssist.body ? "本文を送る許可が要ります（設定の「AIの手伝い」）" : undefined;
+    ? "設定の「AI機能」で接続先を設定し、「本文の校正」を有効にしてください"
+    : !proofreadAssist.body ? "本文を送る許可が要ります（設定の「AI機能」）" : undefined;
   const activeTextBlock = blocks.find((block) => block.clientId === activeBlock && isTextBlock(block));
   // 数え方は送る側と同じ文字の数。
   const proofreadChars = form.getValues().blocks.reduce((sum, block) => isTextBlock(block) ? sum + Array.from(String(block.text ?? "")).length : sum, 0);
@@ -677,7 +677,7 @@ export default function EditorPage() {
     ...(proofreadItems.length || proofreadRunning ? [{ id: "proofread-show", label: "校正の結果を開く", description: proofreadRunning ? "読んでいる途中の結果も見られます" : "直していない候補が残っています", enabled: true, badge: `${openProofreadItems}件`, onSelect: proofreadPanel.open }] : []),
   ];
   // 画面に一つの作品なので、入口はアプリのヘッダーの星に束ねる（AI 補助の方針）。
-  const assistInHeader = usePageAssist(`editor-assist-${id}`, "編集で使えるAIの手伝い", assistItems, nativeActions);
+  const assistInHeader = usePageAssist(`editor-assist-${id}`, "編集で使えるAI機能", assistItems, nativeActions);
 
   const insertBlock = useCallback((blockType: EditorBlockType, index = blocks.length) => {
     const nextBlocks = [...form.getValues().blocks];
@@ -783,7 +783,7 @@ export default function EditorPage() {
         </div>
         <EditStateBadge draft={hasDraft} active={Boolean(doc.activeRevision)} />
         <Group gap={2} wrap="nowrap" className="editor-toolbar__tools">
-          {!assistInHeader && <AssistLauncher label="編集で使えるAIの手伝い" size="md" items={assistItems} />}
+          {!assistInHeader && <AssistLauncher label="編集で使えるAI機能" size="md" items={assistItems} />}
           <Tooltip label="元に戻す (Ctrl+Z)"><ActionIcon variant="subtle" color="gray" aria-label="元に戻す" disabled={historyDepth.undo === 0} onClick={undo}><Icons.undo size={IconSize.nav} /></ActionIcon></Tooltip>
           <Tooltip label="やり直す (Ctrl+Shift+Z)"><ActionIcon variant="subtle" color="gray" aria-label="やり直す" disabled={historyDepth.redo === 0} onClick={redo}><Icons.redo size={IconSize.nav} /></ActionIcon></Tooltip>
           <Tooltip label="本文を検索・置換 (Ctrl+F)"><ActionIcon variant="subtle" color={findOpened ? "piep" : "gray"} aria-label="本文を検索・置換" aria-pressed={findOpened} onClick={findPanel.toggle}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>

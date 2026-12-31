@@ -17,5 +17,5 @@ it("プレビューの作品詳細から版を選ぶと、読書と改稿比較�
   expect((await shelfContent(work, original.snapshot, 0)).html).toContain("机には青い傘");
   expect(await shelfOutline(work, original.snapshot)).toEqual([{ page: 0, index: 0, title: "雨の図書室" }]);
   expect((await shelfRevisionSnapshot(work, original.snapshot)).text).toContain("机には青い傘");
-  await expect(shelfContent(work, "別の棚の版", 0)).rejects.toThrow("保存した版が見つかりません");
+  await expect(shelfContent(work, "別のライブラリの版", 0)).rejects.toThrow("保存した版が見つかりません");
 });

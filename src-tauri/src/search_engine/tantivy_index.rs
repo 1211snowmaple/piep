@@ -1128,7 +1128,7 @@ pub fn prune_missing_documents(
             .map_err(|e| format!("Tantivy orphan prune reload failed: {e}"))?;
         Ok(())
     })?;
-    log::info!("全文索引から、棚に無い {removed} 件を落としました");
+    log::info!("全文索引から、ライブラリに無い {removed} 件を落としました");
     Ok(removed)
 }
 

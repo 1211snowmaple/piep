@@ -31,7 +31,7 @@ impl Jobs {
         let library = self
             .library
             .as_ref()
-            .ok_or_else(|| "棚は開いていません".to_string())?;
+            .ok_or_else(|| "ライブラリは開いていません".to_string())?;
         Ok(Queue {
             library,
             conn: &library.conn,

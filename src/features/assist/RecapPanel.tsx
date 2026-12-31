@@ -53,7 +53,7 @@ function RecapForPair({
 
   const run = useMutation({
     mutationFn: () => {
-      if (!engine) return Promise.reject(new Error("モデルの手伝いが設定されていません"));
+      if (!engine) return Promise.reject(new Error("AI機能の接続先が設定されていません"));
       return recapPrevious(engine, previous.id, currentId);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),

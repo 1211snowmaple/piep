@@ -85,7 +85,7 @@ pub(crate) fn collection_additions(
     };
     if member_ids.is_empty() {
         return Ok(empty(
-            "この束にはまだ棚の作品が入っていないので、似ているものを測る起点がありません。",
+            "このコレクションにはまだライブラリの作品が入っていないので、似ているものを測る起点がありません。",
         ));
     }
 
@@ -98,7 +98,7 @@ pub(crate) fn collection_additions(
         .collect::<Vec<_>>();
     if members.is_empty() {
         return Ok(empty(
-            "このコレクションの作品が棚に見つかりません。保存し直すと候補を探せます。",
+            "このコレクションの作品がライブラリに見つかりません。保存し直すと候補を探せます。",
         ));
     }
 
@@ -607,7 +607,7 @@ fn rule_confidence(
     } else if profile.shares_oversized_series(work) {
         found.push((
             OVERSIZED_SERIES_CONFIDENCE,
-            "この束の作品と同じシリーズ欄に置かれています（大きなまとめなので、これだけでは決め手になりません）"
+            "このコレクションの作品と同じシリーズ欄に置かれています（大きなまとめなので、これだけでは決め手になりません）"
                 .to_string(),
             CollectionSuggestionEvidence {
                 kind: "series_bucket".to_string(),
@@ -697,7 +697,7 @@ fn combine(
         (None, Some((confidence, z))) => Some((
             confidence,
             format!(
-                "本文の内容が、このコレクションの作品に近いです（棚の平均の{:.1}倍近い）",
+                "本文の内容が、このコレクションの作品に近いです（ライブラリの平均の{:.1}倍近い）",
                 z
             ),
             vec![semantic_evidence()],

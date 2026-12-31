@@ -223,7 +223,7 @@ pub(super) async fn receive(
     let page: CapturePage =
         serde_json::from_value(page).map_err(|_| "サーバーの応答を読み取れません".to_string())?;
     if page.library_id != library.id {
-        return Err("サーバーの棚は、この棚の写しではありません".into());
+        return Err("サーバーのライブラリは、このライブラリの写しではありません".into());
     }
     let Some(offer) = page.offer else {
         return Ok(Some(Received {

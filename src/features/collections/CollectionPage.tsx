@@ -416,7 +416,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
         <Stack gap="xs">
           <Text size="sm">
             次の{formatNumber(chosen.length)}作品を「{collection.name}」から外します。
-            作品そのものは棚に残ります。
+            作品そのものはライブラリに残ります。
           </Text>
           <NamedWorkList works={chosen} />
         </Stack>
@@ -447,7 +447,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   ];
   const headerHosted = usePageAssist(
     `collection-assist-${collection.id}`,
-    "このコレクションで使えるAIの手伝い",
+    "このコレクションで使えるAI機能",
     assistItems,
   );
 

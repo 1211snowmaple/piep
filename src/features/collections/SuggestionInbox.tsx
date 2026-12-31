@@ -232,7 +232,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   });
   const askModel = useMutation({
     mutationFn: (suggestion: CollectionSuggestion) => {
-      if (!engine) return Promise.reject(new Error("モデルの手伝いが設定されていません"));
+      if (!engine) return Promise.reject(new Error("AI機能の接続先が設定されていません"));
       return nameCollectionSuggestion(suggestion.id, engine);
     },
     onSuccess: (updated) => {
@@ -269,7 +269,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
         <Text size="xs" c="dimmed">{track === "sequence" ? "シリーズの内側や、保存元をまたぐ続き物も確認できます。" : "読む順を持たない、題材の近い作品のまとまりです。"}</Text>
         <Select aria-label="一度に見せる候補の数" value={String(shownPerTrack)} onChange={(value) => setShownPerTrack(Number(value) || DEFAULT_SHOWN)} data={SHOWN_CHOICES.map((count) => ({ value: String(count), label: `${count}件ずつ` }))} size="xs" w={110} disabled={busy} comboboxProps={{ withinPortal: true }} />
       </div>
-      {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">棚を調べています。確認中の候補はそのまま残ります。</Text></div>}
+      {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">ライブラリを調べています。確認中の候補はそのまま残ります。</Text></div>}
       {!sweeping && note && <Alert color="yellow" title="一部しか探せていません" icon={<Icons.info size={IconSize.action} />}>{note}</Alert>}
       {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">{created.added ? `「${created.name}」に${formatNumber(created.added)}作品を足しました。` : `「${created.name}」を作りました。`}</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
       {rejected && <div className="discovery-notice" role="status"><Icons.info size={IconSize.action} /><Text size="sm">「{rejected.name}」の組合せを候補から外しました。</Text><Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => restore.mutate(rejected.id)}>元に戻す</Button></div>}
@@ -278,13 +278,13 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       ) : suggestionsQuery.error ? (
         <Alert color="red" title="候補を読み込めません"><Stack gap="sm"><Text size="sm">{errorMessage(suggestionsQuery.error)}</Text><Button variant="light" size="compact-sm" onClick={() => suggestionsQuery.refetch()}>もう一度読み込む</Button></Stack></Alert>
       ) : suggestions.length === 0 ? (
-        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created || rejected ? "すべての候補を確認しました" : "読む順のあるまとまりを見つける"}</Text><Text size="sm" c="dimmed">「棚から探す」で、保存した作品から候補を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
+        <div className="discovery-empty"><Icons.collection size={IconSize.hero} strokeWidth={1.3} /><Text fw={650}>{created || rejected ? "すべての候補を確認しました" : "読む順のあるまとまりを見つける"}</Text><Text size="sm" c="dimmed">「ライブラリから探す」で、保存した作品から候補を探します。</Text><Text size="xs" c="dimmed">採用するまで、コレクションは作成されません。</Text></div>
       ) : (
         <div className="discovery-workspace" data-detail={mobileDetail || undefined}>
           <aside className="discovery-sidebar" aria-label="まとまりの候補">
             <div className="discovery-sidebar__tools">
               <TextInput aria-label="候補を絞り込む" placeholder="題名・作者で絞り込む" value={search} onChange={(event) => setSearch(event.currentTarget.value)} leftSection={<Icons.search size={IconSize.menu} />} size="sm" disabled={busy} />
-              <Group justify="space-between" gap="xs"><Text size="xs" c="dimmed">{showDeferred ? "保留中" : "候補"} {formatNumber(filtered.length)}件{!showDeferred && !term && inTrack.length > filtered.length ? `（棚に ${formatNumber(inTrack.length)}件）` : ""}</Text>{!showDeferred && !term && inTrack.length > filtered.length && <Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => setSeed(Math.floor(Math.random() * 4294967296))}>別の候補を見る</Button>}<Button variant={showDeferred ? "light" : "subtle"} color="gray" size="compact-xs" disabled={busy} onClick={() => setShowDeferred((value) => !value)}>{showDeferred ? "候補に戻る" : `保留 ${formatNumber(deferredCount)}`}</Button></Group>
+              <Group justify="space-between" gap="xs"><Text size="xs" c="dimmed">{showDeferred ? "保留中" : "候補"} {formatNumber(filtered.length)}件{!showDeferred && !term && inTrack.length > filtered.length ? `（ライブラリに ${formatNumber(inTrack.length)}件）` : ""}</Text>{!showDeferred && !term && inTrack.length > filtered.length && <Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => setSeed(Math.floor(Math.random() * 4294967296))}>別の候補を見る</Button>}<Button variant={showDeferred ? "light" : "subtle"} color="gray" size="compact-xs" disabled={busy} onClick={() => setShowDeferred((value) => !value)}>{showDeferred ? "候補に戻る" : `保留 ${formatNumber(deferredCount)}`}</Button></Group>
             </div>
             <ol className="discovery-candidates">
               {filtered.map((suggestion, index) => {
@@ -320,7 +320,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
           </section>
         </div>
       )}
-      {savedSearchIdeas.length > 0 && <div className="discovery-search-ideas"><Button variant="subtle" color="gray" size="compact-xs" onClick={() => setSavedSearchOpen((value) => !value)} rightSection={<Icons.expand size={IconSize.inline} />}>タグから棚を見る {formatNumber(savedSearchIdeas.length)}</Button><Collapse expanded={savedSearchOpen}><Group gap="xs" pt="xs">{savedSearchIdeas.map((idea) => <Tooltip key={idea.tag} label={idea.reason}><Button variant="default" size="compact-xs" onClick={() => navigate(`/library?tag=${encodeURIComponent(idea.tag)}`)}>{idea.tag} · {formatNumber(idea.workCount)}</Button></Tooltip>)}</Group></Collapse></div>}
+      {savedSearchIdeas.length > 0 && <div className="discovery-search-ideas"><Button variant="subtle" color="gray" size="compact-xs" onClick={() => setSavedSearchOpen((value) => !value)} rightSection={<Icons.expand size={IconSize.inline} />}>タグからライブラリを見る {formatNumber(savedSearchIdeas.length)}</Button><Collapse expanded={savedSearchOpen}><Group gap="xs" pt="xs">{savedSearchIdeas.map((idea) => <Tooltip key={idea.tag} label={idea.reason}><Button variant="default" size="compact-xs" onClick={() => navigate(`/library?tag=${encodeURIComponent(idea.tag)}`)}>{idea.tag} · {formatNumber(idea.workCount)}</Button></Tooltip>)}</Group></Collapse></div>}
     </div>
   );
 }
@@ -387,7 +387,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
       </section>
       <section className="discovery-name" aria-label="コレクションの名前">
         <TextInput label="コレクション名" value={draft.name} onChange={(event) => { const value = event.currentTarget.value; onDraft((current) => ({ ...current, name: value })); }} disabled={busy} />
-        <Group justify="space-between" gap="xs" mt={6}>{otherNames.length > 0 && <Button variant="subtle" color="gray" size="compact-xs" rightSection={<Icons.expand size={IconSize.inline} />} onClick={() => setNamesOpen((value) => !value)}>他の名前の案 {formatNumber(otherNames.length)}</Button>}<AssistLauncher size="sm" label="この候補で使える手伝い" items={[{ id: "collection_naming", label: suggestion.nameOptions.some((option) => option.source === "llm") ? "名前案を作り直す" : "名前案を追加する", description: "候補作品の題名とタグから名前を考えます", enabled: namingAvailable && !busy, unavailableReason: namingAvailable ? "ほかの操作が終わるまで待ってください" : "設定でコレクション命名を有効にしてください", onSelect: onName }]} /></Group>
+        <Group justify="space-between" gap="xs" mt={6}>{otherNames.length > 0 && <Button variant="subtle" color="gray" size="compact-xs" rightSection={<Icons.expand size={IconSize.inline} />} onClick={() => setNamesOpen((value) => !value)}>他の名前の案 {formatNumber(otherNames.length)}</Button>}<AssistLauncher size="sm" label="この候補で使えるAI機能" items={[{ id: "collection_naming", label: suggestion.nameOptions.some((option) => option.source === "llm") ? "名前案を作り直す" : "名前案を追加する", description: "候補作品の題名とタグから名前を考えます", enabled: namingAvailable && !busy, unavailableReason: namingAvailable ? "ほかの操作が終わるまで待ってください" : "設定でコレクション命名を有効にしてください", onSelect: onName }]} /></Group>
         <Collapse expanded={namesOpen}><div className="discovery-name-options">{otherNames.map((option) => <button type="button" key={`${option.source}-${option.name}`} disabled={busy} onClick={() => onDraft((current) => ({ ...current, name: option.name }))}><span>{option.name}</span><small>{option.label}{option.source === "llm" && option.modelId ? ` · ${option.modelId}` : ""}{option.source === "llm" && option.createdAt ? ` · ${new Date(option.createdAt).toLocaleDateString("ja-JP")}` : ""}</small></button>)}</div></Collapse>
       </section>
       <Button variant="subtle" color="gray" size="compact-xs" className="discovery-reject" disabled={!runtime || busy || chosen.length < 2} onClick={onReject}>この組合せを候補から外す</Button>

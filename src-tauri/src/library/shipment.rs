@@ -153,12 +153,15 @@ impl Library {
                     chunk.id
                 )));
             }
-            log::info!("送られた棚の実体を置きました（{:?}）", started.elapsed());
+            log::info!(
+                "送られたライブラリの実体を置きました（{:?}）",
+                started.elapsed()
+            );
             let (files, read) = assembled.verify_scoped(VerifyScope {
                 previous: previous.map(|library| (library, &fresh)),
                 canceled: &|| false,
             })?;
-            log::info!("送られた棚を検査しました（ファイル {files}、読み直し {read}）");
+            log::info!("送られたライブラリを検査しました（ファイル {files}、読み直し {read}）");
             let works: i64 =
                 assembled
                     .reader()?

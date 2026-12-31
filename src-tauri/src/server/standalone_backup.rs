@@ -470,8 +470,8 @@ fn settings_text(text: &str, plan: &Plan) -> Result<String, String> {
 
 fn log_attempt(attempt: &Attempt) {
     match attempt.describe() {
-        (text, true) => log::info!("配信中の棚: {text}"),
-        (text, false) => log::error!("配信中の棚: {text}"),
+        (text, true) => log::info!("配信中のライブラリ: {text}"),
+        (text, false) => log::error!("配信中のライブラリ: {text}"),
     }
 }
 
@@ -606,7 +606,7 @@ pub(super) fn command(
 ) -> Result<Attempt, String> {
     if let Some(_lock) = super::try_lock_server(paths)? {
         let library = Library::open_matching(&shelf.root(paths)?, shelf.library_id.get())
-            .map_err(|error| format!("棚を開けません: {error}"))?;
+            .map_err(|error| format!("ライブラリを開けません: {error}"))?;
         return make(
             paths,
             &library,

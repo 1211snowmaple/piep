@@ -19,7 +19,7 @@ export function LibraryPage() {
             ["作品", data.shelf ? `${Number(data.shelf.works).toLocaleString("ja-JP")} 作品` : "まだ受け取っていません"],
             ["受け取り", shipmentLabel(shipment)],
             ...(shipment?.error ? [["前回の問題", shipment.error] as [string, string]] : []),
-            ["棚の UUID", data.shelf?.libraryId ?? "なし"],
+            ["ライブラリの UUID", data.shelf?.libraryId ?? "なし"],
             ["同期の世代", data.shelf?.syncEpoch ?? "なし"],
           ]} />
         )}

@@ -814,7 +814,7 @@ impl DesktopServer {
         let applied = match self.pull_shelf_favorites_locked(state).await {
             Ok(applied) => applied.unwrap_or(0),
             Err(error) => {
-                log::warn!("携帯のお気に入りを棚から取り込めません: {error}");
+                log::warn!("携帯のお気に入りをライブラリから取り込めません: {error}");
                 0
             }
         };
@@ -953,9 +953,9 @@ impl DesktopServer {
                 break;
             };
             let page: ShelfReadingPage = serde_json::from_value(page)
-                .map_err(|_| "サーバーの棚の読書位置を読み取れません".to_string())?;
+                .map_err(|_| "サーバーのライブラリの読書位置を読み取れません".to_string())?;
             if page.library_id != library.id {
-                return Err("サーバーの棚は、この棚の写しではありません".into());
+                return Err("サーバーのライブラリは、このライブラリの写しではありません".into());
             }
             let shelf = Arc::clone(&library);
             let items = page.items;
@@ -1017,9 +1017,9 @@ impl DesktopServer {
                 return Ok(None);
             };
             let page: ShelfFavoritesPage = serde_json::from_value(page)
-                .map_err(|_| "サーバーの棚のお気に入りを読み取れません".to_string())?;
+                .map_err(|_| "サーバーのライブラリのお気に入りを読み取れません".to_string())?;
             if page.library_id != library.id {
-                return Err("サーバーの棚は、この棚の写しではありません".into());
+                return Err("サーバーのライブラリは、このライブラリの写しではありません".into());
             }
             let shelf = Arc::clone(&library);
             let items = page.items;

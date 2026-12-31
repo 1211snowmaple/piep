@@ -196,7 +196,7 @@ pub(super) async fn discover(
 pub(super) fn library_changed() -> ClientError {
     ClientError {
         code: "library_changed",
-        message: "接続先の本棚が変わりました。一覧を開き直してください",
+        message: "接続先のライブラリが変わりました。一覧を開き直してください",
     }
 }
 
@@ -208,7 +208,7 @@ pub(super) fn check_scope(response: Response, scope: ShelfScope) -> Result<Respo
     if response.status() == StatusCode::UNAUTHORIZED {
         return Err(ClientError {
             code: "library_unavailable",
-            message: "この端末には棚を読む許可がありません",
+            message: "この端末にはライブラリを読む許可がありません",
         });
     }
     let response = check_response(response)?;
@@ -329,7 +329,7 @@ pub struct ShelfFavorite {
 fn favorite_missing() -> ClientError {
     ClientError {
         code: "favorite_missing",
-        message: "この作品は本棚から外されました。一覧を開き直してください",
+        message: "この作品はライブラリから外されました。一覧を開き直してください",
     }
 }
 
@@ -377,7 +377,7 @@ pub async fn pc_set_favorite(
     if !supports_mutations(&state, &client, &saved, library).await? {
         return Err(ClientError {
             code: "mutations_unavailable",
-            message: "接続先の本棚は書き込みに対応していません",
+            message: "接続先のライブラリは書き込みに対応していません",
         });
     }
     let body = MobileFavoriteUpdate {
