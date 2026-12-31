@@ -312,7 +312,7 @@ test("update checks and operation history keep a stable layout", async ({ page }
   await expect(page).toHaveScreenshot("updates.png", { fullPage: true });
   await page.goto("/#/operations");
   await expect(page.getByRole("heading", { name: "処理状況" })).toBeVisible();
-  const logs = page.getByRole("button", { name: /^ログ/ });
+  const logs = page.getByRole("button", { name: "新作・改稿の確認の記録を見る" });
   await expect(logs).toBeVisible();
   await expect(page).toHaveScreenshot("operations.png", { fullPage: true });
   if (testInfo.project.name === "900x600-light-100dpi") {

@@ -10,6 +10,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { PageHeader } from "@/components/PageHeader";
+import { PageStatus } from "@/components/PageStatus";
 import { WorkCover } from "@/components/WorkCover";
 import { requestOperationCancel, useOperationJobs } from "@/features/jobs/operationJobs";
 import { shelfEntriesByIds } from "@/features/library/shelf";
@@ -224,7 +225,7 @@ function ExportStatus({ run, nativeActions, onSelectOutput, onOpen }: { run: Exp
   const flagged = published.filter((book) => book.issues.length > 0).length;
   const place = run?.finishedAt ? `${formatDate(run.finishedAt, true)}・${run.outputDir}` : "";
   let icon: ReactNode = <Icons.info size={IconSize.action} />;
-  let tone: string | undefined;
+  let tone: "ok" | "warn" | "bad" | undefined;
   let title = "まだ書き出していません";
   let sub = "";
   let openable = last?.outputDir ?? null;
@@ -257,15 +258,18 @@ function ExportStatus({ run, nativeActions, onSelectOutput, onOpen }: { run: Exp
   const total = run ? run.works.length : 0;
   const finished = run ? Object.values(run.states).filter((state) => state !== "waiting" && state !== "running").length : 0;
   return (
-    <div className="epub-status" data-tone={tone}>
-      <span className="epub-status__icon">{icon}</span>
-      <div className="epub-status__copy" role="status" aria-live="polite"><b>{title}</b>{sub && <span>{sub}</span>}</div>
-      {run && !run.finishedAt && <Progress className="epub-status__bar" size="sm" value={total ? finished / total * 100 : 0} aria-label={`EPUBの書き出し ${finished}/${total}`} />}
-      <div className="epub-status__links">
+    <PageStatus
+      tone={tone}
+      icon={icon}
+      title={title}
+      sub={sub}
+      links={<>
         {run?.finishedAt && (run.error || broken.some((book) => book.status === "failed")) && <Anchor component="button" type="button" size="sm" fw={600} onClick={onSelectOutput}>保存先を変更</Anchor>}
         {openable && nativeActions && <Anchor component="button" type="button" size="sm" onClick={() => onOpen(openable)}>フォルダーを開く</Anchor>}
-      </div>
-    </div>
+      </>}
+    >
+      {run && !run.finishedAt && <Progress className="page-status__bar" size="sm" value={total ? finished / total * 100 : 0} aria-label={`EPUBの書き出し ${finished}/${total}`} />}
+    </PageStatus>
   );
 }
 

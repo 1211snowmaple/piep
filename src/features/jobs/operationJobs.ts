@@ -329,7 +329,7 @@ export function startOperation(
       ),
     pause: (message = "処理を中断しました") =>
       finish("paused", message, "warn"),
-    cancel: (message = "処理をキャンセルしました") =>
+    cancel: (message = "処理を中止しました") =>
       finish("canceled", message, "warn"),
     isCancelRequested: () => cancelRequests.has(jobId),
     linkExternalJob: (externalJobId) =>
@@ -348,7 +348,7 @@ export async function requestOperationCancel(jobId: string): Promise<void> {
   updateJob(
     jobId,
     (job) => ({
-      ...appendLog(job, "キャンセルを要求しました", "warn"),
+      ...appendLog(job, "中止を求めました", "warn"),
       status: "canceling",
       canCancel: false,
       updatedAt: now(),

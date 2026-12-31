@@ -86,6 +86,7 @@ vi.mock("./operationJobs", async (importOriginal) => ({
   }],
 }));
 
+import { AppRouter } from "@/app/router";
 import OperationsPage from "./OperationsPage";
 
 describe("OperationsPage update-job logs", () => {
@@ -98,12 +99,12 @@ describe("OperationsPage update-job logs", () => {
     render(
       <MantineProvider>
         <QueryClientProvider client={client}>
-          <OperationsPage />
+          <AppRouter><OperationsPage /></AppRouter>
         </QueryClientProvider>
       </MantineProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "更新確認を一時停止" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品の保存を一時停止" }));
     await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({
       title: "一時停止できません",
       message: "IPC unavailable",
@@ -124,15 +125,15 @@ describe("OperationsPage update-job logs", () => {
       <MantineProvider>
         <ModalsProvider>
           <QueryClientProvider client={client}>
-            <OperationsPage />
+            <AppRouter><OperationsPage /></AppRouter>
           </QueryClientProvider>
         </ModalsProvider>
       </MantineProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "完了履歴を消去" }));
+    fireEvent.click(screen.getByRole("button", { name: "完了した履歴を削除" }));
     expect(mocks.clearFinished).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole("button", { name: "消す" }));
+    fireEvent.click(await screen.findByRole("button", { name: "履歴を削除" }));
     await waitFor(() => expect(mocks.clearFinished).toHaveBeenCalled());
     expect(mocks.clearCompleted).not.toHaveBeenCalled();
   });
@@ -144,12 +145,14 @@ describe("OperationsPage update-job logs", () => {
     render(
       <MantineProvider>
         <QueryClientProvider client={client}>
-          <OperationsPage />
+          <AppRouter><OperationsPage /></AppRouter>
         </QueryClientProvider>
       </MantineProvider>,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("database unavailable");
-    expect(screen.getAllByText("—")).toHaveLength(3);
+    // 端末の操作だけを数えた「1」を、全体の件数として見せない。
+    expect(screen.getByRole("tab", { name: "すべて" })).toBeInTheDocument();
+    expect(screen.getByText("処理の記録を読み込めませんでした")).toBeInTheDocument();
     mocks.loadJobs.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "再試行" }));
     expect(mocks.loadJobs).toHaveBeenCalled();
@@ -164,13 +167,13 @@ describe("OperationsPage update-job logs", () => {
     render(
       <MantineProvider>
         <QueryClientProvider client={client}>
-          <OperationsPage />
+          <AppRouter><OperationsPage /></AppRouter>
         </QueryClientProvider>
       </MantineProvider>,
     );
 
-    const repair = screen.getByTestId("operation-maintenance");
-    const save = screen.getByText("2件をライブラリに保存").closest(".mantine-Card-root");
+    const repair = screen.getByText("作者・シリーズ情報を修復").closest("li")!;
+    const save = screen.getByText("2作品の保存").closest("li");
     expect(save).not.toBeNull();
     expect(repair.compareDocumentPosition(save!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -195,15 +198,15 @@ describe("OperationsPage update-job logs", () => {
     render(
       <MantineProvider>
         <QueryClientProvider client={client}>
-          <OperationsPage />
+          <AppRouter><OperationsPage /></AppRouter>
         </QueryClientProvider>
       </MantineProvider>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "ログ" }));
+    fireEvent.click(screen.getByRole("button", { name: "2作品の保存の記録を見る" }));
     expect(await screen.findByText("新しいログ")).toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "以前のログを読み込む" }),
+      screen.getByRole("button", { name: "以前の記録を読み込む" }),
     );
     expect(await screen.findByText("以前のログ")).toBeInTheDocument();
     expect(mocks.getJob).toHaveBeenCalledWith("save-history-1", null, 5);

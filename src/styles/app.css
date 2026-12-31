@@ -2854,22 +2854,60 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#f4faff, #10283b);
 }
 
+/* --- 題の下の一行（画面全体の状態） --- */
+/* 文が変わっても下の一覧が動かないよう、いつも一行ぶんの場所を取る。 */
+.page-status { display: flex; min-height: 28px; align-items: center; gap: 8px; margin-bottom: 14px; font-size: var(--mantine-font-size-sm); }
+.page-status__icon { display: grid; width: 20px; flex: none; place-items: center; color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-4)); }
+.page-status__copy { min-width: 0; overflow-wrap: anywhere; }
+.page-status__copy span { margin-left: 8px; color: var(--mantine-color-dimmed); }
+.page-status[data-tone="ok"] .page-status__icon { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
+.page-status[data-tone="warn"] :is(.page-status__icon, b) { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.page-status[data-tone="bad"] :is(.page-status__icon, b) { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.page-status__bar { width: 180px; flex: 0 1 180px; margin-left: 6px; }
+.page-status__links { display: flex; flex: none; gap: 14px; margin-left: auto; }
+
+/* --- 処理状況 --- */
+.operations-page .page-header { margin-bottom: 4px; }
+.operations-tabs { margin-top: 10px; }
+.operations-results { display: grid; gap: 22px; margin-top: 18px; }
+.operations-results h2 { margin: 0 0 8px; font-size: 1.0625rem; line-height: 1.4; }
+.activity-list { margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); list-style: none; }
+.activity-row__head { position: relative; }
+.activity-row + .activity-row { border-top: 1px solid var(--piep-line); }
+.activity-row__main { display: grid; min-height: 64px; align-items: center; gap: 12px; padding: 8px 10px 9px 14px; grid-template-columns: 34px minmax(0, 1fr) auto auto 32px; }
+.activity-row__icon { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: light-dark(#eef1f4, #252e39); color: light-dark(#4a5663, #b6c1cc); }
+.activity-row p { margin: 0; }
+.activity-row__copy { display: grid; min-width: 0; gap: 2px; }
+.activity-row__title { overflow-wrap: anywhere; }
+.activity-row__title b { font-weight: 600; }
+.activity-row__title span { margin-left: 8px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); }
+.activity-row__facts { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--mantine-color-dimmed); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.activity-row__facts > * { min-width: 0; overflow-wrap: anywhere; }
+.activity-row__facts b { font-weight: 600; }
+.activity-row[data-tone="active"] .activity-row__facts b { color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-4)); }
+.activity-row[data-tone="ok"] .activity-row__facts b { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
+.activity-row[data-tone="warn"] .activity-row__facts b { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.activity-row[data-tone="bad"] :is(.activity-row__facts b, .activity-row__icon) { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.activity-row__time { color: var(--mantine-color-dimmed); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.activity-row__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.activity-row__bar { position: absolute; inset: auto 0 0; }
+.activity-row__logs { display: grid; justify-items: center; gap: 10px; padding: 4px 14px 14px 60px; }
+.activity-log { width: 100%; margin: 0; padding: 0; list-style: none; }
+.activity-log li { display: grid; align-items: start; gap: 8px; padding: 5px 0; font-size: 13px; grid-template-columns: 9.5rem 16px minmax(0, 1fr); }
+.activity-log li + li { border-top: 1px solid light-dark(#eef1f5, #232a35); }
+.activity-log time { color: var(--mantine-color-dimmed); font-size: 12px; line-height: 1.7; font-variant-numeric: tabular-nums; }
+.activity-log li > span { display: grid; height: 1.65em; place-items: center; }
+.activity-log p { overflow-wrap: anywhere; }
+.activity-log [data-level="success"] > span { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
+.activity-log [data-level="warn"] > span { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.activity-log [data-level="error"] > span { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.activity-log__empty { color: var(--mantine-color-dimmed); font-size: 13px; }
+
 /* --- EPUBキュー --- */
 .epub-page { container: epub-page / inline-size; }
 .epub-page h2 { margin: 0; font-size: 1.0625rem; line-height: 1.4; }
 .epub-layout__side > h2 { display: flex; min-height: 34px; align-items: center; margin-bottom: -6px; }
 .epub-page .page-header { margin-bottom: 4px; }
-/* 書き出しの状態。文が変わっても下の一覧が動かないよう、いつも一行ぶんの場所を取る。 */
-.epub-status { display: flex; min-height: 28px; align-items: center; gap: 8px; margin-bottom: 14px; font-size: var(--mantine-font-size-sm); }
-.epub-status__icon { display: grid; width: 20px; flex: none; place-items: center; color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-4)); }
-.epub-status__copy { min-width: 0; overflow-wrap: anywhere; }
-.epub-status__copy span { margin-left: 8px; color: var(--mantine-color-dimmed); }
-.epub-status[data-tone="ok"] .epub-status__icon { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
-.epub-status[data-tone="warn"] :is(.epub-status__icon, b) { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
-.epub-status[data-tone="bad"] :is(.epub-status__icon, b) { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
-.epub-status__bar { width: 180px; flex: 0 1 180px; margin-left: 6px; }
-.epub-status__links { display: flex; flex: none; gap: 14px; margin-left: auto; }
-
 .epub-layout { display: grid; align-items: start; gap: 24px 32px; }
 .epub-layout__main { display: grid; min-width: 0; gap: 22px; }
 .epub-layout__side { display: grid; min-width: 0; gap: 12px; }

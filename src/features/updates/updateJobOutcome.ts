@@ -31,8 +31,13 @@ export function summarizeUpdateJobItems(items: UpdateJobItemState[]) {
   };
 }
 
+/** 確認する範囲の、画面での呼び方。 */
+export function updateJobScopeLabel(scope: string): string {
+  return ({ all: "すべての監視対象", work: "作品", author: "作者", series: "シリーズ", targets: "監視グループ", save: "候補", favorite: "お気に入り", reading: "読みかけ" } as Record<string, string>)[scope] ?? scope;
+}
+
 export function updateJobSubject(job: UpdateJobSummary): string {
-  const scope = ({ all: "すべての監視対象", work: "作品", author: "作者", series: "シリーズ", targets: "監視グループ", save: "候補", favorite: "お気に入り", reading: "読みかけ" } as Record<string, string>)[job.scope] ?? job.scope;
+  const scope = updateJobScopeLabel(job.scope);
   const action = ({ check_only: "確認のみ", auto_save: "確認と自動保存", save: "保存" } as Record<string, string>)[job.mode] ?? job.mode;
   const mode = job.newWorksOnly ? `新作だけ · ${action}` : action;
   if (!job.subjectLabel) return `${scope} · ${mode}`;
