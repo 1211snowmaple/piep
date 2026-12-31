@@ -280,6 +280,8 @@ export default function LibraryPage() {
   writeUrlRef.current = writeUrl;
   const searchTextRef = useRef(searchText);
   const queryWriteTimer = useRef<number | null>(null);
+  // 自分が URL へ書いた語。反映が届いたときに、その後の打鍵を消さないために覚える。
+  const writtenQuery = useRef<string | null>(null);
   const cancelPendingQueryWrite = () => {
     if (queryWriteTimer.current === null) return;
     window.clearTimeout(queryWriteTimer.current);
@@ -287,6 +289,10 @@ export default function LibraryPage() {
   };
   useEffect(() => {
     searchTextRef.current = searchText;
+    const own = writtenQuery.current !== null && writtenQuery.current.trim() === searchText.trim();
+    writtenQuery.current = null;
+    // 書いた後に次の語を打っていることがある。入力欄のほうが新しいので、戻さない。
+    if (own) return;
     cancelPendingQueryWrite();
     setQuery((current) => (current === searchText ? current : searchText));
   }, [searchText]);
@@ -296,7 +302,9 @@ export default function LibraryPage() {
     cancelPendingQueryWrite();
     queryWriteTimer.current = window.setTimeout(() => {
       queryWriteTimer.current = null;
-      if (value !== searchTextRef.current) writeUrlRef.current({ q: value });
+      if (value === searchTextRef.current) return;
+      writtenQuery.current = value;
+      writeUrlRef.current({ q: value });
     }, 260);
   }, []);
 

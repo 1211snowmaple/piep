@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
@@ -224,6 +224,24 @@ describe("LibraryPage search", () => {
     fireEvent.change(input, { target: { value: "存在しない" } });
     expect(document.querySelector(".library-search__suggestion-label")).toBeNull();
     expect(document.body.textContent).toContain("候補を検索中…");
+  });
+
+  it("keeps what is typed right after the previous word reaches the URL", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+    const input = await screen.findByLabelText("ライブラリを検索");
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input, { target: { value: "青葉" } });
+      // act で包まない。URL は書けたが、画面へまだ届いていない瞬間を作る。
+      vi.advanceTimersByTime(260);
+      expect(window.location.hash).toContain(encodeURIComponent("青葉"));
+      fireEvent.change(input, { target: { value: "存在しない" } });
+      expect(input).toHaveValue("存在しない");
+      act(() => { vi.advanceTimersByTime(260); });
+      expect(input).toHaveValue("存在しない");
+      expect(window.location.hash).toContain(encodeURIComponent("存在しない"));
+    } finally { vi.useRealTimers(); }
   });
 
   it("keeps a column sort selectable during a search and drops it when the query is cleared", async () => {
