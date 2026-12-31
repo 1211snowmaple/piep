@@ -28,6 +28,8 @@ export function Sheet({ title, onClose, children, footer, className }: { title: 
     const back = () => { close.current(); return true; };
     backWindow.piepAndroidSortBack = back;
     const keys = (event: KeyboardEvent) => {
+      // 上に別の面が重なっている間は、そちらに任せる。
+      if (sheet.current?.closest("[inert]")) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); close.current(); return; }
       if (event.key !== "Tab" || !sheet.current) return;
       event.stopImmediatePropagation();

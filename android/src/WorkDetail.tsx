@@ -8,6 +8,7 @@ import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
 import { CollectSheet } from "./CollectSheet";
+import { WorkImages } from "./WorkImages";
 import { WorkRevisions } from "./WorkRevisions";
 import { WorkFacts, workFacts } from "./WorkFacts";
 import { defaultPcSearch, deleteOfflineWork, getPcMetadata, getPcWorkCollections, listOfflineWorks, pcErrorMessage, sameSavedVersion, sameWork, saveOfflineWork, type OfflineWork, type PcCollection, type PcWork } from "./pcApi";
@@ -52,6 +53,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
   const [problem, setProblem] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collecting, setCollecting] = useState(false);
+  const [viewingImages, setViewingImages] = useState(false);
   const collectable = online && navigation.canWriteFavorites;
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
@@ -130,6 +132,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
         <div className="detail-content">
           {tags.length > 0 && <div className="detail-tags" aria-label="タグ">{tags.map((tag, index) => browsable ? <button key={`${tag}:${index}`} type="button" onClick={() => navigation.openTag(tag)}>{tag}</button> : <span key={`${tag}:${index}`}>{tag}</span>)}</div>}
           {description && <section className="detail-section" aria-label="概要"><p ref={descriptionRef} className="detail-description" data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="detail-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</section>}
+          {work.assetCount > 0 && <button type="button" className="quiet-button detail-images" onClick={() => setViewingImages(true)}><Icons.assets aria-hidden="true" />画像を見る</button>}
           {(collections.length > 0 || collectable) && <section className="detail-section"><div className="detail-section-head"><h2>コレクション</h2>{collectable && <button type="button" className="quiet-button" onClick={() => setCollecting(true)}><Icons.add aria-hidden="true" />追加・変更</button>}</div>{collections.length > 0 && <div className="detail-collections">{collections.map((collection) => browsable ? <button key={collection.id} type="button" onClick={() => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: collection.id }, detail: null, reader: null })}>{collection.name}<Icons.next aria-hidden="true" /></button> : <span key={collection.id}>{collection.name}</span>)}</div>}</section>}
           {neighbors.length > 0 && <section className="detail-section"><h2>前後の話</h2><div className="detail-neighbors">{neighbors.map(({ work: near, label, place }) => <button key={`${label}:${near.id}`} type="button" onClick={() => navigation.push({ detail: { work: near, offline: false }, reader: null })}><small>{label} · {place}</small><span>{near.title}</span></button>)}</div></section>}
           {metadata && <WorkRevisions work={work} versions={metadata.versions} />}
@@ -149,6 +152,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
         <WorkWatchButton work={work} className="icon-button icon-button--large" readOnly={selected.offline} />
       </div>
     </footer>
+    {viewingImages && <WorkImages work={work} offline={selected.offline} onClose={() => setViewingImages(false)} />}
     {collecting && <CollectSheet works={[work]} onClose={() => setCollecting(false)} />}
   </div>;
 }

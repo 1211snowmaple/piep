@@ -670,3 +670,21 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .revision-steps { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; }
 .revision-steps .icon-button { flex: none; width: 52px; height: 44px; }
 .revision-steps span { min-width: 120px; font-variant-numeric: tabular-nums; text-align: center; }
+
+/* 挿絵の一覧と、画面いっぱいの表示。 */
+.detail-images { align-self: center; min-height: 44px; padding: 5px 18px; }
+.images-sheet { min-height: 50dvh; }
+.image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 44%), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.image-grid button { display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-tag-bg); }
+.lazy-image { position: relative; display: grid; width: 100%; height: 100%; place-items: center; }
+.lazy-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.lazy-image-failed { color: var(--piep-muted); }
+.image-viewer { position: fixed; z-index: 60; inset: 0; display: flex; flex-direction: column; padding: var(--piep-safe-top) 0 var(--piep-safe-bottom); background: #0c0f14; color: #f1f3f6; outline: 0; }
+.image-viewer header { display: grid; grid-template-columns: 1fr auto 1fr; flex: none; align-items: center; min-height: 56px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.viewer-steps { justify-self: end; }
+.viewer-button { display: inline-grid; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: inherit; place-items: center; }
+.viewer-button:active { background: rgb(255 255 255 / 14%); }
+.viewer-button:disabled { opacity: .35; }
+.viewer-strip { display: flex; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.viewer-strip::-webkit-scrollbar { display: none; }
+.viewer-strip > div { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
