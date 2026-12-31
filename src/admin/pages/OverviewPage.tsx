@@ -11,7 +11,7 @@ import { getProvider } from "@/lib/providers";
 import { backupProblems, backupState, nextBackup } from "@/lib/serverBackup";
 import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/serverUpdates";
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
-import { bytes, CERTIFICATE_WARNING_MS, dayTime, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
+import { bytes, CERTIFICATE_WARNING_MS, dayTime, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
 import { PageHead, showFailure, useStatus } from "../shared";
 
 const SHARE_HELP = {
@@ -144,7 +144,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
         <Stat label="端末" value={data && `${data.devices.length}台`} />
         <Stat
           label="証明書の期限"
-          value={data && (certificate ? <time dateTime={certificate.expiresAt} title={stampWithOffset(new Date(certificate.expiresAt))}>{new Date(certificate.expiresAt).toLocaleDateString("ja-JP")}</time> : "使っていません")}
+          value={data && (certificate && endless(certificate.expiresAt) ? "期限なし" : certificate ? <time dateTime={certificate.expiresAt} title={stampWithOffset(new Date(certificate.expiresAt))}>{new Date(certificate.expiresAt).toLocaleDateString("ja-JP")}</time> : "使っていません")}
           bad={certificate ? Date.parse(certificate.expiresAt) - Date.now() < CERTIFICATE_WARNING_MS : false}
         />
       </dl>

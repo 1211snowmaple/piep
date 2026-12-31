@@ -274,7 +274,7 @@ pub(super) async fn set_reader(
     let store = Arc::clone(&ctx.store);
     let actor = actor(&headers);
     tokio::task::spawn_blocking(move || {
-        require_phone(&store, &device)?;
+        let name = require_phone(&store, &device)?;
         shipment::set_reader(&paths, &device, request.read, |subject| {
             shelf.allow_reader(&device, subject)
         })
@@ -292,7 +292,7 @@ pub(super) async fn set_reader(
             &store,
             actor,
             "ライブラリを読む許可の変更",
-            &device,
+            &name,
             request.read,
         );
         Ok(StatusCode::NO_CONTENT)
@@ -318,7 +318,7 @@ pub(super) async fn set_saves(
     let actor = actor(&headers);
     tokio::task::spawn_blocking(move || {
         let store = &ctx.store;
-        require_phone(store, &device)?;
+        let name = require_phone(store, &device)?;
         let reads = ctx
             .reader_shelf
             .get()
@@ -334,14 +334,15 @@ pub(super) async fn set_saves(
             log::error!("保存を頼む許可を保存できません: {error}");
             ApiError::internal()
         })?;
-        note_grant(store, actor, "保存を頼む許可の変更", &device, request.allow);
+        note_grant(store, actor, "保存を頼む許可の変更", &name, request.allow);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
     .map_err(|_| ApiError::internal())?
 }
 
-fn require_phone(store: &ServerStore, device: &str) -> Result<(), ApiError> {
+/// 携帯の登録か確かめ、付けた名前を返す。
+fn require_phone(store: &ServerStore, device: &str) -> Result<String, ApiError> {
     let found = store
         .list_devices()
         .map_err(|_| ApiError::internal())?
@@ -351,12 +352,12 @@ fn require_phone(store: &ServerStore, device: &str) -> Result<(), ApiError> {
     if found.role != Role::Reader {
         return Err(ApiError::invalid("携帯の登録だけに許可を付けられます"));
     }
-    Ok(())
+    Ok(found.name)
 }
 
-fn note_grant(store: &ServerStore, actor: &str, action: &str, device: &str, on: bool) {
+fn note_grant(store: &ServerStore, actor: &str, action: &str, name: &str, on: bool) {
     let state = if on { "入" } else { "切" };
-    let detail = format!("端末 {device}・{state}");
+    let detail = format!("{name}・{state}");
     store.audit("library", action, actor, None, true, Some(&detail));
 }
 

@@ -1541,9 +1541,15 @@ pub(super) fn require_for_admin_pairing(
     Ok(())
 }
 
-pub(super) fn note_device(ctx: &ServerContext, headers: &HeaderMap, ip: &ClientIp, action: &str) {
+pub(super) fn note_device(
+    ctx: &ServerContext,
+    headers: &HeaderMap,
+    ip: &ClientIp,
+    action: &str,
+    name: Option<&str>,
+) {
     ctx.store
-        .audit("device", action, actor(headers), ip.get(), true, None);
+        .audit("device", action, actor(headers), ip.get(), true, name);
 }
 
 /// Vite が出力する assets/ 以下の名前には、末尾に 8 文字のハッシュが付く。

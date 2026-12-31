@@ -585,13 +585,17 @@ async fn pair(
     };
     match result {
         Ok(paired) => {
+            let kind = match paired.role {
+                Role::Admin => "デスクトップ版",
+                Role::Reader => "携帯",
+            };
             ctx.store.audit(
                 "device",
                 "端末の登録",
                 "登録文字列",
                 None,
                 true,
-                Some(paired.role.as_str()),
+                Some(&format!("{}（{kind}）", request.device_name)),
             );
             Ok(Json(piep_library_protocol::PairReply {
                 device_id: paired.device_id,
@@ -932,7 +936,7 @@ async fn admin_pairing(
             "expiresInSeconds": lifetime.as_secs(),
         })));
     }
-    admin_web::note_device(&ctx, &headers, &ip, "携帯の登録文字列の発行");
+    admin_web::note_device(&ctx, &headers, &ip, "携帯の登録文字列の発行", None);
     let url = pairing_url(&ctx, request.url.as_deref(), Role::Reader)?;
     let secret = ctx
         .store
@@ -1031,12 +1035,20 @@ async fn admin_revoke(
     UrlPath(id): UrlPath<String>,
 ) -> Result<StatusCode, ApiError> {
     require_admin(&ctx, &headers)?;
+    // 消すと名前が分からなくなるので、記録に残す名前を先に読む。
+    let name = ctx
+        .store
+        .list_devices()
+        .map_err(|_| ApiError::internal())?
+        .into_iter()
+        .find(|device| device.id == id)
+        .map(|device| device.name);
     if ctx
         .store
         .revoke_device(&id)
         .map_err(|_| ApiError::internal())?
     {
-        admin_web::note_device(&ctx, &headers, &ip, "端末の解除");
+        admin_web::note_device(&ctx, &headers, &ip, "端末の解除", name.as_deref());
         shelf_admin::forget_reader(&ctx, id).await;
         Ok(StatusCode::NO_CONTENT)
     } else {

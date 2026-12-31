@@ -59,6 +59,12 @@ it.each([30, 31])("期限まで %i 日あれば警告を表示しない", (days)
   expect(screen.getByText("問題はありません")).toBeInTheDocument();
 });
 
+it("サーバーが自分で作った証明書の遠い期限は、日付にしない", () => {
+  renderOverview({ expiresAt: "4096-01-01T00:00:00Z", source: "self-signed" }, 0);
+
+  expect(screen.getByText("期限なし")).toBeInTheDocument();
+});
+
 it("証明書を使っていないときは、期限の代わりにそう言う", () => {
   renderOverview(null, 0);
 
