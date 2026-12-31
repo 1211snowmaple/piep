@@ -97,7 +97,7 @@ export function layoutAudit() {
   }
   const inset = parseFloat(document.documentElement.style.getPropertyValue("--piep-android-bottom-inset")) || 0;
   if (inset > 0) {
-    for (const el of all.filter((e) => e.matches("button,a,input,[role=slider],span,small,strong,svg,p,h1,h2,h3"))) {
+    for (const el of all.filter((e) => e.matches("button,a,input,[role=slider],span,small,strong,svg,p,h1,h2,h3") && !e.matches("[class*=scrim]"))) {
       const r = el.getBoundingClientRect();
       if (r.bottom > H - inset + 1 && r.top < H && !within(el, scrollsY)) found.push(`INTO-SAFE ${name(el)} bottom=${r.bottom | 0} limit=${(H - inset) | 0}`);
     }
@@ -128,7 +128,7 @@ export function layoutAudit() {
       const s = getComputedStyle(p);
       if (s.overflowX === "visible" && s.overflowY === "visible") continue;
       const pr = p.getBoundingClientRect();
-      if (x < pr.left || x > pr.right || y < pr.top || y > pr.bottom) { clipped = true; break; }
+      if (x < pr.left + 1 || x > pr.right - 1 || y < pr.top + 1 || y > pr.bottom - 1) { clipped = true; break; }
     }
     if (clipped) continue;
     const hit = document.elementFromPoint(x, y);

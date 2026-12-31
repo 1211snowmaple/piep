@@ -26,7 +26,7 @@ export function EntityCardFrame({ face, name, provider, author, description, fac
     <div className="entity-card__content" data-row={row || undefined}>
       {face}
       <div className="entity-card__main">
-        <div className="entity-card__name">{name}{provider}</div>
+        <div className="entity-card__name">{name}{provider && <span className="entity-card__provider">{provider}</span>}</div>
         {author}
         {!row && description}
       </div>

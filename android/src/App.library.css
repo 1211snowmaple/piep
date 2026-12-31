@@ -191,6 +191,8 @@ button.watch-state:active { background: var(--piep-active); }
 .filter-header h2 { margin: 0; font-size: var(--fs-heading); font-weight: 680; }
 .filter-header .icon-button { border-color: transparent; box-shadow: none; background: transparent; }
 .filter-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 18px; padding: 2px 18px 18px; }
+/* 下に操作の段が無い窓は、最後の行が端末の操作の帯にかからないように空ける。 */
+.filter-sheet:not(:has(> .filter-footer)) > .filter-body { padding-bottom: calc(18px + var(--piep-safe-bottom)); }
 .filter-section { display: flex; flex-direction: column; gap: 11px; }
 .filter-section h3 { margin: 0; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 700; }
 .filter-group { display: flex; flex-direction: column; gap: 6px; }
@@ -230,11 +232,11 @@ button.watch-state:active { background: var(--piep-active); }
 .filter-footer button { flex: none; min-height: 44px; margin: 0; padding: 8px 16px; font-size: var(--fs-control); }
 .filter-footer .primary-button { min-width: 96px; }
 @media (min-width: 600px) {
-  .filter-layer { align-items: center; padding: 24px; }
+  .filter-layer { align-items: center; padding: 24px 24px calc(24px + var(--piep-safe-bottom)); }
   .filter-sheet { width: min(680px, 100%); max-height: min(100%, 86dvh); margin-bottom: 0; border-radius: 16px; }
   .filter-grab { display: none; }
   .filter-header { padding: 12px 14px 8px 22px; }
-  .filter-body { padding: 2px 22px 20px; }
+  .filter-body, .filter-sheet:not(:has(> .filter-footer)) > .filter-body { padding: 2px 22px 20px; }
   .filter-footer { padding: 12px 22px; }
 }
 
@@ -526,7 +528,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-more, .entity-more { align-self: flex-start; min-width: 96px; min-height: 44px; margin-bottom: -6px; padding: 10px 24px 10px 0; text-align: left; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 650; }
 .detail-more:active, .entity-more:active { opacity: .6; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.detail-tags > * { max-width: 100%; height: 30px; padding: 0 11px; overflow: hidden; border: 1px solid transparent; border-radius: 999px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: var(--fs-small); font-weight: 600; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease; }
+/* 高さは行の高さで決める。決まった高さにすると、端末の文字を大きくした時に字が下へずれる。 */
+.detail-tags > * { max-width: 100%; min-height: 30px; padding: 0 11px; overflow: hidden; border: 1px solid transparent; border-radius: 999px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: var(--fs-small); font-weight: 600; line-height: 2.15; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease; }
 .detail-tags > span { display: inline-block; }
 .detail-tags > button:active { border-color: color-mix(in srgb, var(--piep-blue) 40%, transparent); background: var(--piep-active); color: var(--piep-active-text); }
 .detail-collections { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -703,8 +706,11 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .group-heading:has(.group-export) span { flex: none; }
 .group-export { flex: none; margin-left: auto; min-height: 40px; }
 
-/* 自動保存の設定と履歴。広い画面では、確認と結果を左、設定と履歴を右に並べる。 */
+/* 自動保存の設定と履歴。広い画面では、確認と結果を左、設定と履歴を右に並べる。
+   右に置く物がまだ無いときは、一枚を真ん中に置く。左半分にだけ寄せると、欠けて見える。 */
 .settings-page.update-check { max-width: 1080px; container-type: inline-size; }
+.settings-page.update-check:has(.update-column:empty) { max-width: 760px; }
+.update-column:empty { display: none; }
 .update-columns { display: grid; gap: 12px 16px; }
 .update-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 @container (max-width: 819px) { .update-check > *, .update-columns > * { width: 100%; max-width: 760px; margin-inline: auto; } }

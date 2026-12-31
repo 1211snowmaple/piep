@@ -72,17 +72,26 @@ const OTHER: [PhoneState, string[]][] = [
 
 async function count(page: Page, state: PhoneState, name: string, scale = 1): Promise<string[]> {
   await servePhone(page, state);
+  // 端末の下の操作の帯。ブラウザーには無いので、実物と同じ高さを入れて、字やボタンが入り込まないか見る。
+  await page.evaluate(() => document.documentElement.style.setProperty("--piep-android-bottom-inset", "32px"));
   await SCREENS[name](page);
   if (scale !== 1) await enlargeText(page, scale);
   await page.waitForTimeout(300);
   const { found } = await page.evaluate(layoutAudit);
   // 読書画面の操作は本文の上に重ねて出す。隠すと、下の本文がそのまま読める。
   const real = found.filter((line: string) => !/^COVERED .* under (header\.reader-toolbar|div\.reader-panel)/.test(line));
+  const hidden = await page.evaluate(() => {
+    const list = document.querySelector(".side-scroll"), current = [...list?.querySelectorAll("[aria-current=page]") ?? []].pop();
+    if (!list || !current || !list.checkVisibility()) return [];
+    const box = list.getBoundingClientRect(), row = current.getBoundingClientRect();
+    if (box.right <= 0) return [];
+    return row.bottom > box.bottom + 1 || row.top < box.top - 1 ? [`選択中の行き先が隠れている（${current.textContent}）`] : [];
+  });
   const sideways = await page.evaluate(() => {
     const main = document.querySelector(".main-content");
     return document.documentElement.scrollWidth > innerWidth + 1 || (main && main.scrollWidth > main.clientWidth + 1) ? ["横に送れてしまう"] : [];
   });
-  return [...real, ...sideways, ...(scale === 1 ? await page.evaluate(detailAudit) : [])].map((line) => `${state} ${name}  ${line}`);
+  return [...real, ...hidden, ...sideways, ...(scale === 1 ? await page.evaluate(detailAudit) : [])].map((line) => `${state} ${name}  ${line}`);
 }
 
 // 形はここで決めるので、大きさや配色ごとの設定で繰り返さない。
