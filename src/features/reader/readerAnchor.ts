@@ -67,6 +67,24 @@ export function scrollToAnchor(_viewport: HTMLElement, article: HTMLElement, anc
   return scrollElementIntoView(mark, { block: "start", inline: "start", behavior: "auto" });
 }
 
+/**
+ * 横書きで、行の並びが変わる前に画面の上端の段と、その中のどこまで読んだかを控える。
+ * 返した関数を並べ直した後に呼ぶと、同じ所を上端へ戻す。先頭の題が見えている間は動かさない。
+ */
+export function keepPlace(viewport: HTMLElement, article: HTMLElement): () => void {
+  const index = currentAnchor(viewport, article);
+  const mark = index === null ? null : marks(article)[index];
+  if (!mark) return () => undefined;
+  const before = mark.getBoundingClientRect();
+  const past = viewport.getBoundingClientRect().top - before.top;
+  const ratio = before.height > 0 ? Math.min(1, past / before.height) : 0;
+  const beyond = Math.max(0, past - before.height);
+  return () => {
+    const after = mark.getBoundingClientRect();
+    viewport.scrollTop += after.top + ratio * after.height + beyond - viewport.getBoundingClientRect().top;
+  };
+}
+
 /** 読み進んだ量。向きの取り決めに依らず、始まりからの距離で測る。 */
 export function flowOffset(viewport: HTMLElement, vertical: boolean): number {
   if (!vertical) return viewport.scrollTop;

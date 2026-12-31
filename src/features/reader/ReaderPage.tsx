@@ -1,102 +1,33 @@
 import { readingFinished, readingPercent } from "@shared/readingProgress";
 import { READER_SETTINGS_KEY, READING_FONT_VARIABLE } from "./readingFont";
-import { READER_FONTS, READER_TYPE_DEFAULTS, READER_TYPE_LIMITS, readerTypeFont, readerTypeNumber, type ReaderFont } from "@shared/readerType";
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ActionIcon,
-  Alert,
-  Badge,
-  Box,
-  Button,
-  Divider,
-  Drawer,
-  Group,
-  Modal,
-  NumberInput,
-  Pagination,
-  Paper,
-  Popover,
-  Radio,
-  ScrollArea,
-  SegmentedControl,
-  Select,
-  Slider,
-  Stack,
-  Text,
-  Title,
-  Tooltip,
-  TextInput,
-} from "@mantine/core";
-import { useDebouncedValue, useDisclosure, useLocalStorage } from "@mantine/hooks";
+import { READER_FONTS } from "@shared/readerType";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ActionIcon, Badge, Box, Button, Divider, Group, Menu, Modal, NumberInput, Pagination, Paper, Popover, ScrollArea, Select, Stack, Text, Title, Tooltip } from "@mantine/core";
+import { useDebouncedValue, useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { Icons, IconSize } from "@/lib/icons";
+import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@/features/reader/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@/features/reader/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
 import { clearReadingPosition, readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
 import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
 import { ProviderMark, sourceUrl } from "@/lib/providers";
 import { formatDate, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
 import { getIpc } from "@/services/ipc";
-import { shelfRouteWorkId } from "@/services/shelfApi";
+import { shelfEditHistory, shelfRouteWorkId } from "@/services/shelfApi";
 import { openExternalUrl } from "@/services/openerApi";
 import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSource";
-import { ReaderNextUp, formatReadingTime } from "@/features/reader/ReaderNextUp";
-
-function BookmarkControls({ bookmarks, addDisabled, onAdd, onOpen, onRemove }: {
-  bookmarks: Bookmark[];
-  addDisabled?: boolean;
-  onAdd: () => void;
-  onOpen: (bookmark: Bookmark) => void;
-  onRemove: (id: string) => void;
-}) {
-  const [opened, setOpened] = useState(false);
-  return (
-    <Group gap={2} wrap="nowrap">
-      <Tooltip label="現在の位置にしおりを挟む">
-        <ActionIcon variant="subtle" color="gray" aria-label="現在の位置にしおりを挟む" disabled={addDisabled} onClick={onAdd}><Icons.saveSearch size={IconSize.nav} /></ActionIcon>
-      </Tooltip>
-      <Popover opened={opened} onChange={setOpened} position="bottom-end" withArrow shadow="md" width={280}>
-        <Popover.Target>
-          <Tooltip label="しおり一覧">
-            {/* 隣と同じ素のアイコンボタンにし、件数は自分で描く。Mantine の Indicator は数字を切り、
-                図もバーのほかの部分からずれた。 */}
-            <ActionIcon className="reader-bookmark" variant="subtle" color="gray" aria-label={`しおり一覧（${bookmarks.length}件）`} onClick={() => setOpened((value) => !value)}>
-              <Icons.savedSearch size={IconSize.nav} />
-              {bookmarks.length > 0 && <span className="reader-bookmark__count">{bookmarks.length}</span>}
-            </ActionIcon>
-          </Tooltip>
-        </Popover.Target>
-        <Popover.Dropdown>
-          <Text size="xs" fw={700} mb="xs">しおり</Text>
-          {bookmarks.length ? (
-            <Stack gap={4}>
-              {bookmarks.map((bookmark) => (
-                <Group key={bookmark.id} gap={4} wrap="nowrap" align="flex-start">
-                  <Button className="button-plain" variant="subtle" color="gray" size="compact-xs" h="auto" py={5} justify="flex-start" flex={1} miw={0} onClick={() => { setOpened(false); onOpen(bookmark); }}>
-                    {/* 番号と割合だけでは、どれがどれだか分からなかった。 */}
-                    <Stack gap={1} align="flex-start" miw={0} w="100%">
-                      <Text size="xs" fw={700}>{bookmark.label}</Text>
-                      {bookmark.excerpt && <Text size="xs" c="dimmed" ta="left" lineClamp={2}>{bookmark.excerpt}</Text>}
-                    </Stack>
-                  </Button>
-                  <ActionIcon variant="subtle" color="red" size="sm" aria-label={`${bookmark.label}のしおりを削除`} onClick={() => onRemove(bookmark.id)}><Icons.cancel size={IconSize.menu} /></ActionIcon>
-                </Group>
-              ))}
-            </Stack>
-          ) : <Text size="xs" c="dimmed">まだしおりはありません。左のボタンで現在地を記録できます。</Text>}
-        </Popover.Dropdown>
-      </Popover>
-    </Group>
-  );
-}
+import { BookmarksPanel, FindPanel, HitSteps, InfoPanel, OutlinePanel, ReaderPanel, SettingsPanel } from "@/features/reader/ReaderPanels";
+import { defaults, readerSettings, type ReaderSettings } from "@/features/reader/readerSettings";
+import { ReaderFinish, ReaderFooter, ReaderNextUp, formatReadingTime } from "@/features/reader/ReaderNextUp";
 
 /**
  * 画面の上端に見えている本文の書き出し。
@@ -123,46 +54,17 @@ function excerptAt(viewport: HTMLElement | null, article: HTMLElement | null, ve
   return "";
 }
 
-interface ReaderSettings {
-  fontSize: number;
-  lineHeight: number;
-  maxWidth: number;
-  font: ReaderFont;
-  theme: "paper" | "white" | "night";
-  /**
-   * 縦書き。EPUB には最初からある設定なのに、読む画面にだけ無かった。
-   * 日本語の小説を読むための道具として、これは欠けたままにできない。
-   */
-  writing: "horizontal" | "vertical";
-}
-
-const defaults: ReaderSettings = {
-  fontSize: READER_TYPE_DEFAULTS.fontSize,
-  lineHeight: READER_TYPE_DEFAULTS.lineHeight,
-  maxWidth: READER_TYPE_DEFAULTS.width,
-  font: READER_TYPE_DEFAULTS.font,
-  theme: "white",
-  writing: "horizontal",
-};
-
-/** 覚えていた設定を、いまの範囲・刻み・選択肢に収める（範囲を変えても古い値で崩れない）。 */
-function readerSettings(stored: Partial<Record<keyof ReaderSettings, unknown>> | null | undefined): ReaderSettings {
-  const value = stored ?? {};
-  return {
-    fontSize: readerTypeNumber(value.fontSize, READER_TYPE_LIMITS.fontSize, defaults.fontSize),
-    lineHeight: readerTypeNumber(value.lineHeight, READER_TYPE_LIMITS.lineHeight, defaults.lineHeight),
-    maxWidth: readerTypeNumber(value.maxWidth, READER_TYPE_LIMITS.width, defaults.maxWidth),
-    font: readerTypeFont(value.font, Object.keys(READER_FONTS) as ReaderFont[], defaults.font),
-    theme: value.theme === "paper" || value.theme === "night" ? value.theme : "white",
-    writing: value.writing === "vertical" ? "vertical" : "horizontal",
-  };
-}
-
 /** 棚へ読書位置を書く間隔の下限（ミリ秒）。同じページを読んでいるあいだ。 */
 const SHELF_READING_INTERVAL = 15_000;
 
 /** 版の選択で「編集版」を表す値。数字の版番号と混ざらない印。 */
 const EDITED_VERSION = "edit";
+
+/** 右の面。 */
+type Panel = "outline" | "marks" | "find" | "settings" | "next" | "info";
+
+/** 面を本文の隣に並べる幅。これより狭ければ本文に重ねる。 */
+const DOCK_MIN_WIDTH = 1040;
 
 export default function ReaderPage() {
   const { workId } = useRouteParams("/reader/:workId");
@@ -190,10 +92,21 @@ function Reader({ source }: { source: ReaderSource }) {
   const [version, setVersion] = useState<number | null>(normalizedRequestedVersion);
   const [storedSettings, setSettings] = useLocalStorage<ReaderSettings>({ key: READER_SETTINGS_KEY, defaultValue: defaults });
   const settings = useMemo(() => readerSettings(storedSettings), [storedSettings]);
-  const [settingsOpened, settingsDrawer] = useDisclosure(false);
-  const [searchOpened, searchDrawer] = useDisclosure(false);
-  const [outlineOpened, outlineDrawer] = useDisclosure(false);
-  const [nextOpened, nextDrawer] = useDisclosure(false);
+  // 右の面はいつも一つだけ開く。
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const searchOpened = panel === "find";
+  // 本文の隣に面を並べられる幅があるか。縦書きは一画面の桁の数が変わるので、いつも重ねる。
+  const [roomy, setRoomy] = useState(false);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const measureRoot = useCallback((root: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!root || typeof ResizeObserver === "undefined") return;
+    observerRef.current = new ResizeObserver(([entry]) => setRoomy(entry.contentRect.width >= DOCK_MIN_WIDTH));
+    observerRef.current.observe(root);
+  }, []);
+  // 行の並びが変わる操作（面を並べる・字の大きさを変える）の前に、読んでいた行を控える。
+  const heldPlaceRef = useRef<(() => void) | null>(null);
   const [readerSearch, setReaderSearch] = useState("");
   const [debouncedReaderSearch] = useDebouncedValue(readerSearch, 180);
   // いま本文に印を入れている語。検索の窓を閉じても印は残す ―― 閉じた途端に
@@ -263,6 +176,13 @@ function Reader({ source }: { source: ReaderSource }) {
   }, [observedGeneration, remoteReading, shelfWrite]);
   const shelfQueueRef = useRef<Promise<void>>(Promise.resolve());
   const { bookmarks, add: addBookmark, remove: removeBookmark } = useBookmarks(readingId ?? id, version);
+  // 作品の画面と同じ問い合わせ。反映していない下書きが残っているかだけを見る。
+  const hasDraft = useQuery({
+    queryKey: ["shelf-edit-history", id],
+    queryFn: () => shelfEditHistory(id),
+    enabled: Boolean(source.shelfReading) && validId,
+    select: (history) => history.draft !== null,
+  }).data ?? false;
   const contentQuery = useQuery({
     queryKey: ["reader-content-page", id, version, sourcePage - 1],
     queryFn: () => source.page(version, sourcePage - 1),
@@ -307,9 +227,41 @@ function Reader({ source }: { source: ReaderSource }) {
   const marked = useMemo(() => highlightMatches(cleanHtml, markedTerm), [cleanHtml, markedTerm]);
   const preparedHtml = marked.html;
   const hitCount = marked.count;
-  const pageCount = contentQuery.data?.pageCount ?? 1;
+  // 途中のページを読めなかったときも、ページの数は覚えておき、前後のページへ移れるようにする。
+  const pageCountRef = useRef({ key: "", count: 1 });
+  const pageCountKey = `${id}.${version ?? ""}`;
+  if (contentQuery.data) pageCountRef.current = { key: pageCountKey, count: contentQuery.data.pageCount };
+  const pageCount = contentQuery.data?.pageCount ?? (pageCountRef.current.key === pageCountKey ? pageCountRef.current.count : 1);
   const hasSourcePages = pageCount > 1;
   const vertical = settings.writing === "vertical";
+  const docked = panel !== null && roomy && !vertical;
+  const holdPlace = () => {
+    const viewport = scrollRef.current;
+    const article = articleRef.current;
+    if (viewport && article && !vertical && heldPlaceRef.current === null) heldPlaceRef.current = keepPlace(viewport, article);
+  };
+  const togglePanel = (next: Panel | null) => {
+    if ((next === null) !== (panel === null)) holdPlace();
+    setPanel((value) => value === next ? null : next);
+  };
+  const openPanelRef = useRef<(next: Panel) => void>(() => undefined);
+  openPanelRef.current = (next) => { if (panel !== next) togglePanel(next); };
+  /** 本文に重ねているときだけ、選んだら面を閉じて行き先を見せる。 */
+  const closeOverlay = () => { if (!docked) togglePanel(null); };
+  const changeSettings = (next: ReaderSettings) => {
+    holdPlace();
+    setSettings(next);
+  };
+  useLayoutEffect(() => {
+    const restore = heldPlaceRef.current;
+    heldPlaceRef.current = null;
+    const viewport = scrollRef.current;
+    if (!restore || !viewport) return;
+    restore();
+    // 利用者が動かしたのではないので、位置を戻した直後の扱いを変えない。
+    const restored = restoredPositionRef.current;
+    if (restored && restored.offset !== null) restored.offset = flowOffset(viewport, vertical);
+  }, [docked, settings, vertical]);
   const positionKey = `piep.reader-position.${readingId ?? "pending"}.${version ?? "current"}`;
   // 残り時間の目安に使う全体の字数。編集版なら編集版の字数になる。
   const totalChars = contentQuery.data?.totalPlainTextChars || metadataQuery.data?.head.textLength || 0;
@@ -331,7 +283,7 @@ function Reader({ source }: { source: ReaderSource }) {
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
-        searchDrawer.open();
+        openPanelRef.current("find");
         return;
       }
       // 入力中の Escape は、その欄と窓のためのもの。印まで消してしまうと、
@@ -342,7 +294,7 @@ function Reader({ source }: { source: ReaderSource }) {
       }
       if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
       // 開いている窓の中で押した鍵は、その窓のもの。後ろの本文をめくらない。
-      if ((event.target as HTMLElement | null)?.closest?.("[role='dialog'], .mantine-Drawer-content, .mantine-Modal-content")) return;
+      if ((event.target as HTMLElement | null)?.closest?.("[role='dialog'], [role='menu'], .mantine-Modal-content")) return;
       const viewport = scrollRef.current;
       const turn = (delta: 1 | -1) => {
         event.preventDefault();
@@ -388,11 +340,11 @@ function Reader({ source }: { source: ReaderSource }) {
       }
       if (event.key === "Home") { event.preventDefault(); return goToPageRef.current(1); }
       if (event.key === "End") { event.preventDefault(); return goToPageRef.current(pageCount); }
-      if (event.key === "t") { event.preventDefault(); return outlineDrawer.open(); }
+      if (event.key === "t") { event.preventDefault(); return openPanelRef.current("outline"); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [outlineDrawer, pageCount, searchDrawer, vertical]);
+  }, [pageCount, vertical]);
   // 隣のページを先に取っておく。前後 1 ページだけ残して、あとは捨てる。
   //
   // 以前は現在ページ以外を**すべて**捨てていたので、前のページへ戻るたびに
@@ -422,6 +374,32 @@ function Reader({ source }: { source: ReaderSource }) {
     return () => document.removeEventListener("fullscreenchange", update);
   }, []);
   useEffect(() => { setJumpPage(sourcePage); }, [sourcePage]);
+  // 全画面で読み進めている間は、上下の帯を隠す。少し戻すか、帯のある所へ指すと出る。
+  // 帯の分の余白は空けたままなので、出しても隠しても本文は動かない。
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    const root = viewport?.closest<HTMLElement>(".reader-page");
+    if (!fullscreen || !viewport || !root || !contentReady) return;
+    let last = flowOffset(viewport, vertical);
+    const quiet = (value: boolean) => root.toggleAttribute("data-quiet", value);
+    const onScroll = () => {
+      const offset = flowOffset(viewport, vertical);
+      if (Math.abs(offset - last) < 8) return;
+      quiet(offset > last && !atReadingEnd(viewport, vertical));
+      last = offset;
+    };
+    const onPointer = (event: PointerEvent) => { if (event.clientY < 64 || event.clientY > window.innerHeight - 64) quiet(false); };
+    const onFocus = (event: FocusEvent) => { if (event.target !== viewport) quiet(false); };
+    viewport.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pointermove", onPointer, { passive: true });
+    root.addEventListener("focusin", onFocus);
+    return () => {
+      viewport.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointermove", onPointer);
+      root.removeEventListener("focusin", onFocus);
+      quiet(false);
+    };
+  }, [contentReady, fullscreen, vertical]);
 
   // 届いたページの先頭から読み始める。縦書きは右端が先頭なので、寸法が
   // 決まってから寄せる。
@@ -779,8 +757,9 @@ function Reader({ source }: { source: ReaderSource }) {
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);
 
-  if (metadataQuery.isLoading || contentQuery.isLoading) return <div className="page"><LoadingState label="リーダーを準備しています" /></div>;
-  if (metadataQuery.error || contentQuery.error || !metadataQuery.data || !contentQuery.data) return <div className="page"><ErrorState error={metadataQuery.error ?? contentQuery.error ?? "作品が見つかりません"} retry={() => { metadataQuery.refetch(); contentQuery.refetch(); }} /></div>;
+  if (metadataQuery.isLoading || (contentQuery.isLoading && pageCount <= 1)) return <div className="page"><LoadingState label="リーダーを準備しています" /></div>;
+  const pageFailed = Boolean(contentQuery.error) && !contentQuery.data && pageCount > 1;
+  if (metadataQuery.error || !metadataQuery.data || (!contentQuery.data && !pageFailed && !(contentQuery.isFetching && pageCount > 1))) return <div className="page"><ErrorState error={metadataQuery.error ?? contentQuery.error ?? "作品が見つかりません"} retry={() => { metadataQuery.refetch(); contentQuery.refetch(); }} /></div>;
   const work = metadataQuery.data.head;
   const currentVersion = version ?? work.currentVersion;
   // 反映中の編集が、いま手元にある版より古い本文の上に載っているか。
@@ -912,19 +891,30 @@ function Reader({ source }: { source: ReaderSource }) {
     goToSourcePage(target);
   };
 
-  const nextUp = source.shelfReading && <ReaderNextUp key={work.id} workId={String(work.id)} authorPath={work.authorKey ? `/people/${encodeURIComponent(work.source)}/${encodeURIComponent(work.authorKey)}` : null} seriesPath={work.seriesKey ? `/series/${encodeURIComponent(work.source)}/${encodeURIComponent(work.seriesKey)}` : null} onOpen={(path) => { nextDrawer.close(); navigate(path); }} />;
+  const openPath = (path: string) => navigate(path);
+  const authorPath = work.authorKey ? `/people/${encodeURIComponent(work.source)}/${encodeURIComponent(work.authorKey)}` : null;
+  const seriesPath = work.seriesKey ? `/series/${encodeURIComponent(work.source)}/${encodeURIComponent(work.seriesKey)}` : null;
+  const choosesVersion = work.isEdited || work.versions.length > 1 || version !== null;
+  const tool = (name: Panel, label: string, Icon: LucideIcon, ariaLabel = label) => (
+    <Tooltip label={label}><ActionIcon variant="subtle" color={panel === name ? "piep" : "gray"} aria-label={ariaLabel} aria-expanded={panel === name} onClick={() => togglePanel(name)}><Icon size={IconSize.nav} /></ActionIcon></Tooltip>
+  );
+  const steps = markedTerm ? <HitSteps
+    label={hitCount ? `${hitIndex + 1} / ${hitCount}` : markedPages.length ? `このページには無し（他${markedPages.length}ページ）` : "一致なし"}
+    canPrevious={canStepHit(-1)}
+    canNext={canStepHit(1)}
+    onStep={stepHit}
+  /> : null;
   return (
-    <div className={`reader-page reader-theme--${settings.theme}${vertical ? " reader-page--vertical" : ""}`}>
+    <div ref={measureRoot} className={`reader-page reader-theme--${settings.theme}${vertical ? " reader-page--vertical" : ""}`} data-docked={docked ? (panel === "next" || panel === "info" ? "wide" : "narrow") : undefined}>
       <header className="reader-toolbar">
         <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group wrap="nowrap" miw={0}>
+          <Group wrap="nowrap" miw={0} gap="sm">
             <Tooltip label="作品詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品詳細へ戻る" onClick={() => returnTo(`/works/${work.id}`)}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
-            <Divider orientation="vertical" h={24} />
             {/* タイトルだけにする。取得元と作者は文書の先頭にあり、ここで繰り返すとバーが混むだけ。 */}
-            <Text size="sm" fw={700} className="line-clamp-1">{work.title}</Text>
+            <ClippedTooltip label={work.title}><Text size="sm" fw={700} className="line-clamp-1">{work.title}</Text></ClippedTooltip>
             <Text component="span" ref={progressTextRef} size="xs" c="dimmed" className="reader-progress-text" aria-live="off" />
           </Group>
-          <Group gap="xs" wrap="nowrap">
+          <Group gap={6} wrap="nowrap">
             {/* 編集版が古い版の上に載っているときは、そう名乗る。取り込み直した
                 本文があるのに、読み手にはそれが見えないままだった。 */}
             {/* 狭い窓でも隠さない。隠していたころは、版の選択のいちばん上の
@@ -937,21 +927,11 @@ function Reader({ source }: { source: ReaderSource }) {
                 </Tooltip>)}
             {/* 自動保存の下書きは、反映するまでここには出ない。直したのに
                 変わらない、と思わせないよう、残っていることだけ告げる。 */}
-            {work.hasDraft && <Tooltip label="編集画面に反映していない下書きがあります。読書画面には反映した本文（無ければ取り込んだ本文）が出ています。"><Badge color="yellow" variant="light">未反映の下書き</Badge></Tooltip>}
-            <BookmarkControls
-              bookmarks={bookmarks}
-              addDisabled={!contentReady}
-              onAdd={addBookmarkHere}
-              onOpen={jumpToBookmark}
-              onRemove={removeBookmark}
-            />
-            {outlineQuery.data && outlineQuery.data.length > 0 && <Tooltip label="目次 (T)"><ActionIcon variant="subtle" color="gray" aria-label={`目次（${outlineQuery.data.length}章）`} onClick={outlineDrawer.open}><Icons.epubStructure size={IconSize.nav} /></ActionIcon></Tooltip>}
-            {source.shelfReading && <Tooltip label="次に読む作品"><ActionIcon variant="subtle" color="gray" aria-label="次に読む作品" onClick={nextDrawer.open}><Icons.nextReads size={IconSize.nav} /></ActionIcon></Tooltip>}
-            <Tooltip label="本文内を検索 (Ctrl+F)"><ActionIcon variant="subtle" color="gray" aria-label="本文内を検索" onClick={searchDrawer.open}><Icons.search size={IconSize.nav} /></ActionIcon></Tooltip>
+            {hasDraft && <Tooltip label="編集画面に反映していない下書きがあります。読書画面には反映した本文（無ければ取り込んだ本文）が出ています。"><Badge color="yellow" variant="light">未反映の下書き</Badge></Tooltip>}
             {/* 編集版はそれと名乗る。以前は反映中でも土台の版番号を出していた
                 ので、同じ番号を選び直すと黙って取り込んだ本文へ切り替わり、
-                何が起きたのか読み手には分からなかった。 */}
-            <Select
+                何が起きたのか読み手には分からなかった。選ぶ物が無いときは出さない。 */}
+            {choosesVersion && <Select
               size="xs"
               value={work.isEdited && version === null ? EDITED_VERSION : String(currentVersion)}
               onChange={(value) => setVersion(!value || value === EDITED_VERSION ? null : Number(value))}
@@ -959,12 +939,35 @@ function Reader({ source }: { source: ReaderSource }) {
                 ...(work.isEdited ? [{ value: EDITED_VERSION, label: "編集版" }] : []),
                 ...work.versions.map((item) => ({ value: String(item), label: `v${item}` })),
               ]}
+              allowDeselect={false}
               w={work.isEdited ? 108 : 84}
               aria-label="表示バージョン"
-            />
-            <Tooltip label="表示設定"><ActionIcon variant="subtle" color="gray" aria-label="リーダーの表示設定" onClick={settingsDrawer.open}><Icons.readerSettings size={IconSize.nav} /></ActionIcon></Tooltip>
+            />}
+            {outlineQuery.data && outlineQuery.data.length > 0 && tool("outline", "目次 (T)", Icons.tableOfContents, `目次（${outlineQuery.data.length}章）`)}
+            {tool("find", "本文内を検索 (Ctrl+F)", Icons.search, "本文内を検索")}
+            <Tooltip label="現在の位置にしおりを挟む">
+              <ActionIcon variant="subtle" color="gray" aria-label="現在の位置にしおりを挟む" disabled={!contentReady} onClick={addBookmarkHere}><Icons.saveSearch size={IconSize.nav} /></ActionIcon>
+            </Tooltip>
+            <Tooltip label="しおり一覧">
+              {/* 隣と同じ素のアイコンボタンにし、件数は自分で描く。Mantine の Indicator は数字を切り、
+                  図もバーのほかの部分からずれた。 */}
+              <ActionIcon className="reader-bookmark" variant="subtle" color={panel === "marks" ? "piep" : "gray"} aria-label={`しおり一覧（${bookmarks.length}件）`} aria-expanded={panel === "marks"} onClick={() => togglePanel("marks")}>
+                <Icons.savedSearch size={IconSize.nav} />
+                {bookmarks.length > 0 && <span className="reader-bookmark__count">{bookmarks.length}</span>}
+              </ActionIcon>
+            </Tooltip>
+            {source.shelfReading && tool("next", "次に読む作品", Icons.nextReads)}
+            {tool("settings", "表示設定", Icons.readerSettings, "リーダーの表示設定")}
             <Tooltip label={fullscreen ? "全画面を終了" : "全画面で読む"}><ActionIcon variant="subtle" color="gray" aria-label={fullscreen ? "全画面を終了" : "全画面表示"} onClick={() => fullscreen ? document.exitFullscreen() : document.documentElement.requestFullscreen()}>{fullscreen ? <Icons.fullscreenExit size={IconSize.nav} /> : <Icons.fullscreenEnter size={IconSize.nav} />}</ActionIcon></Tooltip>
-            <Button variant="subtle" color="gray" size="xs" leftSection={<Icons.edit size={IconSize.menu} />} onClick={() => navigate(`/editor/${work.id}`)}>編集</Button>
+            <Tooltip label="編集"><ActionIcon variant="subtle" color="gray" aria-label="編集" onClick={() => navigate(`/editor/${work.id}`)}><Icons.edit size={IconSize.nav} /></ActionIcon></Tooltip>
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target><Tooltip label="その他"><ActionIcon variant="subtle" color="gray" aria-label="その他"><Icons.more size={IconSize.nav} /></ActionIcon></Tooltip></Menu.Target>
+              <Menu.Dropdown>
+                {source.shelfReading && <Menu.Item leftSection={<Icons.info size={IconSize.menu} />} onClick={() => openPanelRef.current("info")}>作品情報</Menu.Item>}
+                {work.versions.length > 1 && <Menu.Item leftSection={<Icons.versionHistory size={IconSize.menu} />} onClick={() => navigate(`/works/${work.id}?tab=history`)}>版を比べる</Menu.Item>}
+                <Menu.Item leftSection={<Icons.externalLink size={IconSize.menu} />} onClick={() => { void openSource(); }}>元ページをブラウザで開く</Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
           </Group>
         </Group>
         <div ref={progressRef} className="reader-progress" role="progressbar" aria-label="読書進捗" aria-valuemin={0} aria-valuemax={100}>
@@ -992,7 +995,7 @@ function Reader({ source }: { source: ReaderSource }) {
               [READING_FONT_VARIABLE]: READER_FONTS[settings.font].family,
             }}
           >
-            {!contentReady ? <LoadingState label="読書位置のページを読み込んでいます" /> : <>
+            {pageFailed ? <Stack gap="md"><ErrorState error={contentQuery.error} retry={() => contentQuery.refetch()} />{sourcePage > 1 && <Button variant="default" size="xs" mx="auto" onClick={() => goToSourcePage(sourcePage - 1)}>前のページに戻る</Button>}</Stack> : !contentReady ? <LoadingState label="読書位置のページを読み込んでいます" /> : <>
               {sourcePage === 1 && <Box className="reader-title-page">
               {/* タイトルの上の 1 行に、左に取得元の印、右に元のページ。 */}
               <Group justify="space-between" align="center" gap="sm" wrap="nowrap" className="reader-title-page__head">
@@ -1014,42 +1017,49 @@ function Reader({ source }: { source: ReaderSource }) {
                 <Button variant="light" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => goToSourcePage(sourcePage + 1)}>次のページを読む</Button>
               </Box>}
               {sourcePage === pageCount && <Box className="reader-finish">
-                <Box className="reader-finish__done"><Icons.success size={IconSize.action} /><Text fw={700}>読了</Text><Button variant="subtle" color="gray" size="compact-sm" onClick={() => returnTo(`/works/${work.id}`)}>作品詳細へ戻る</Button></Box>
-                {nextUp}
+                <ReaderFinish
+                  workId={source.shelfReading ? String(work.id) : null}
+                  title={work.title}
+                  seriesTitle={work.seriesTitle}
+                  series={work.seriesKey ? { source: work.source, key: work.seriesKey } : null}
+                  authorPath={authorPath}
+                  seriesPath={seriesPath}
+                  onOpen={openPath}
+                  onTop={() => scrollRef.current && scrollToStart(scrollRef.current, vertical)}
+                  onBack={() => returnTo(`/works/${work.id}`)}
+                />
               </Box>}
             </>}
           </Box>
         </Box>
       </ScrollArea>
-      {hasSourcePages && <Paper className="reader-page-controls" shadow="lg" withBorder radius="md" p={5} aria-label="pixiv原稿のページ操作">
-        <Group gap={5} wrap="nowrap">
+      <ReaderFooter workId={source.shelfReading ? String(work.id) : null} onOpen={openPath}>
+        {hasSourcePages && <Group gap={5} wrap="nowrap" role="group" aria-label="pixiv原稿のページ操作">
           <Pagination total={pageCount} value={sourcePage} onChange={goToSourcePage} siblings={1} boundaries={1} withEdges size="sm" radius="sm" />
-          <Divider orientation="vertical" h={24} />
           <Popover opened={jumpOpened} onChange={setJumpOpened} position="top" withArrow shadow="md">
             <Popover.Target><Button variant="subtle" color="gray" size="compact-sm" onClick={() => setJumpOpened((value) => !value)} aria-label="ページ番号を指定">{sourcePage} / {pageCount}</Button></Popover.Target>
             <Popover.Dropdown>
-              <Stack gap="xs" w={180}>
-                <Text size="xs" fw={700}>移動先のページ</Text>
-                <NumberInput min={1} max={pageCount} value={jumpPage} onChange={setJumpPage} clampBehavior="strict" aria-label="移動先ページ" />
-                <Button size="xs" onClick={() => { goToSourcePage(Number(jumpPage) || 1); setJumpOpened(false); }}>移動</Button>
-              </Stack>
+              <form onSubmit={(event) => { event.preventDefault(); goToSourcePage(Number(jumpPage) || 1); setJumpOpened(false); }}>
+                <Stack gap="xs" w={180}>
+                  <NumberInput label="移動先のページ" min={1} max={pageCount} value={jumpPage} onChange={setJumpPage} clampBehavior="strict" aria-label="移動先ページ" />
+                  <Button size="xs" type="submit">移動</Button>
+                </Stack>
+              </form>
             </Popover.Dropdown>
           </Popover>
-        </Group>
-      </Paper>}
+        </Group>}
+      </ReaderFooter>
       <Tooltip label="先頭へ戻る"><ActionIcon ref={toTopRef} className="reader-to-top" size="lg" radius="xl" variant="filled" aria-label="本文の先頭へ戻る" onClick={() => scrollRef.current && scrollToStart(scrollRef.current, vertical)}><Icons.up size={IconSize.nav} /></ActionIcon></Tooltip>
 
       {/* 探した語の間を行き来する帯。ページ番号だけ返して終わりだったころは、
           結果を押しても本文の頭へ動くだけで、どこに在ったのかは自分で
           探し直しだった。ページが 1 つしかない作品では何も起きなかった。 */}
-      {markedTerm && <Paper className="reader-hit-bar" shadow="lg" withBorder radius="md" p={5} aria-label="本文内検索の移動">
+      {markedTerm && panel !== "find" && <Paper className="reader-hit-bar" shadow="lg" withBorder radius="md" p={5} aria-label="本文内検索の移動">
         <Group gap={6} wrap="nowrap">
           <Text size="xs" fw={700} px={4} className="line-clamp-1" maw={160}>{markedTerm}</Text>
-          <Text size="xs" c="dimmed">{hitCount ? `${hitIndex + 1} / ${hitCount}` : markedPages.length ? `このページには無し（他${markedPages.length}ページ）` : "一致なし"}</Text>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label="前の一致へ" disabled={!canStepHit(-1)} onClick={() => stepHit(-1)}><Icons.up size={IconSize.menu} /></ActionIcon>
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label="次の一致へ" disabled={!canStepHit(1)} onClick={() => stepHit(1)}><Icons.down size={IconSize.menu} /></ActionIcon>
+          {steps}
           <Divider orientation="vertical" h={20} />
-          <ActionIcon variant="subtle" color="gray" size="sm" aria-label="印を消す" onClick={() => setMarkedTerm("")}><Icons.cancel size={IconSize.menu} /></ActionIcon>
+          <Tooltip label="印を消す"><ActionIcon variant="subtle" color="gray" size={30} aria-label="印を消す" onClick={() => setMarkedTerm("")}><Icons.cancel size={IconSize.menu} /></ActionIcon></Tooltip>
         </Group>
       </Paper>}
 
@@ -1059,36 +1069,25 @@ function Reader({ source }: { source: ReaderSource }) {
         {zoomImage && <img src={zoomImage.src} alt={zoomImage.alt} className="reader-zoom__image" onClick={() => setZoomImage(null)} />}
       </Modal>
 
-      <Drawer opened={outlineOpened} onClose={outlineDrawer.close} position="left" title="目次" size={340}>
-        {outlineQuery.isLoading ? <LoadingState label="目次を読み込んでいます" /> : !outlineQuery.data?.length ? <Alert color="gray">この作品には見出しがありません。</Alert> : <Stack gap={2}>
-          {outlineQuery.data.map((entry) => (
-            <Button key={`${entry.page}-${entry.index}-${entry.title}`} variant={entry.page === sourcePage ? "light" : "subtle"} color="gray" size="compact-sm" h="auto" py={8} justify="flex-start" onClick={() => { goToOutline(entry); outlineDrawer.close(); }}>
-              <Stack gap={2} align="flex-start"><Text size="sm" ta="left" lineClamp={2}>{entry.title}</Text>{hasSourcePages && <Text size="xs" c="dimmed">{entry.page}ページ</Text>}</Stack>
-            </Button>
-          ))}
-        </Stack>}
-      </Drawer>
-
-      <Drawer opened={nextOpened} onClose={nextDrawer.close} position="right" title="次に読む作品" size={480} classNames={{ body: "reader-next-drawer" }}>{nextUp}</Drawer>
-
-      <Drawer opened={settingsOpened} onClose={settingsDrawer.close} position="right" title="読書設定" size={360}>
-        <Stack gap="xl">
-          <Box><Group justify="space-between" mb="sm"><Text size="sm" fw={700}>文字サイズ</Text><Text size="xs" c="dimmed">{settings.fontSize}px</Text></Group><Slider aria-label="文字サイズ" {...READER_TYPE_LIMITS.fontSize} value={settings.fontSize} onChange={(fontSize) => setSettings({ ...settings, fontSize })} marks={[{ value: READER_TYPE_LIMITS.fontSize.min, label: "小" }, { value: defaults.fontSize, label: "標準" }, { value: READER_TYPE_LIMITS.fontSize.max, label: "大" }]} /></Box>
-          <Box><Group justify="space-between" mb="sm"><Text size="sm" fw={700}>行間</Text><Text size="xs" c="dimmed">{settings.lineHeight.toFixed(2)}</Text></Group><Slider aria-label="行間" {...READER_TYPE_LIMITS.lineHeight} value={settings.lineHeight} onChange={(lineHeight) => setSettings({ ...settings, lineHeight })} /></Box>
-          <Box><Group justify="space-between" mb="sm"><Text size="sm" fw={700}>本文幅</Text><Text size="xs" c="dimmed">{settings.maxWidth}px</Text></Group><Slider aria-label="本文幅" {...READER_TYPE_LIMITS.width} value={settings.maxWidth} onChange={(maxWidth) => setSettings({ ...settings, maxWidth })} /></Box>
-          <Box><Text size="sm" fw={700} mb="sm">書体</Text><SegmentedControl aria-label="書体" fullWidth value={settings.font} onChange={(font) => setSettings({ ...settings, font: font as ReaderSettings["font"] })} data={(Object.keys(READER_FONTS) as ReaderFont[]).map((value) => ({ value, label: READER_FONTS[value].label }))} /><Text size="xs" c="dimmed" mt={6}>UD は字の形を見分けやすくした書体です。</Text></Box>
-          {/* EPUB には最初からあった設定が、読む画面にだけ無かった。 */}
-          <Box><Text size="sm" fw={700} mb="sm">組み方</Text><SegmentedControl aria-label="組み方" fullWidth value={settings.writing === "vertical" ? "vertical" : "horizontal"} onChange={(writing) => setSettings({ ...settings, writing: writing as ReaderSettings["writing"] })} data={[{ value: "horizontal", label: "横書き" }, { value: "vertical", label: "縦書き" }]} /><Text size="xs" c="dimmed" mt={6}>縦書きは右から左へ進みます。矢印キーの向きも入れ替わります。</Text></Box>
-          <Box><Text size="sm" fw={700} mb="sm">背景</Text><Radio.Group value={settings.theme} onChange={(theme) => setSettings({ ...settings, theme: theme as ReaderSettings["theme"] })}><Stack gap="xs"><Radio value="paper" label="紙の色" /><Radio value="white" label="白" /><Radio value="night" label="ナイト" /></Stack></Radio.Group></Box>
-          <Button variant="default" leftSection={<Icons.typography size={IconSize.menu} />} onClick={() => setSettings(defaults)}>初期設定に戻す</Button>
-        </Stack>
-      </Drawer>
-      <Drawer opened={searchOpened} onClose={searchDrawer.close} position="left" title="本文内を検索" size={380}>
-        <Stack gap="md">
-          <TextInput value={readerSearch} onChange={(event) => setReaderSearch(event.currentTarget.value)} leftSection={<Icons.search size={IconSize.action} />} placeholder="検索語を入力" autoFocus aria-label="本文内の検索語" />
-          {!readerSearch.trim() ? <Text size="sm" c="dimmed">全ページを対象に端末内で検索します。かな・カナ・全角半角の違いは吸収します。</Text> : readerSearchQuery.isLoading ? <LoadingState label="本文を検索しています" /> : readerSearchQuery.error ? <ErrorState error={readerSearchQuery.error} retry={() => readerSearchQuery.refetch()} /> : readerSearchQuery.data?.length ? <Stack gap="xs">{readerSearchQuery.data.map((hit) => <Button key={`${hit.page}-${hit.snippet}`} variant="default" h="auto" py="sm" px="md" justify="flex-start" onClick={() => { goToHit(hit.page, 0); searchDrawer.close(); }}><Stack gap={3} align="flex-start"><Text size="xs" fw={700}>{hasSourcePages ? `${hit.page}ページ · ` : ""}{hit.count}件</Text><Text size="xs" c="dimmed" ta="left" lineClamp={3}>{hit.snippet}</Text></Stack></Button>)}</Stack> : <Alert color="gray">一致する箇所はありません。</Alert>}
-        </Stack>
-      </Drawer>
+      {panel === "outline" && <OutlinePanel entries={outlineQuery.data ?? []} page={sourcePage} paged={hasSourcePages} onOpen={(entry) => { goToOutline(entry); closeOverlay(); }} onClose={() => togglePanel(null)} />}
+      {panel === "marks" && <BookmarksPanel bookmarks={bookmarks} addDisabled={!contentReady} onAdd={addBookmarkHere} onOpen={(bookmark) => { jumpToBookmark(bookmark); closeOverlay(); }} onRemove={removeBookmark} onClose={() => togglePanel(null)} />}
+      {panel === "find" && <FindPanel
+        value={readerSearch}
+        onChange={setReaderSearch}
+        term={debouncedReaderSearch}
+        hits={readerSearchQuery.data}
+        loading={readerSearchQuery.isLoading}
+        error={readerSearchQuery.error}
+        onRetry={() => { void readerSearchQuery.refetch(); }}
+        paged={hasSourcePages}
+        page={sourcePage}
+        steps={markedTerm && markedTerm === readerSearch.trim() ? steps : null}
+        onOpen={(hit) => { goToHit(hit.page, 0); closeOverlay(); }}
+        onClose={() => togglePanel(null)}
+      />}
+      {panel === "settings" && <SettingsPanel settings={settings} onChange={changeSettings} onClose={() => togglePanel(null)} />}
+      {panel === "next" && <ReaderPanel title="次に読む作品" wide onClose={() => togglePanel(null)}><div className="reader-next-panel"><ReaderNextUp workId={String(work.id)} authorPath={authorPath} seriesPath={seriesPath} onOpen={openPath} /></div></ReaderPanel>}
+      {panel === "info" && <InfoPanel workId={String(work.id)} onOpenWork={() => navigate(`/works/${work.id}`)} onClose={() => togglePanel(null)} />}
     </div>
   );
 }
