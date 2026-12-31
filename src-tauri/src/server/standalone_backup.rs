@@ -479,16 +479,22 @@ impl Backups {
             if !folder.is_absolute() {
                 return Ok(Some("D:\\backup の形で、フォルダーの場所を入れてください"));
             }
-            if folder.starts_with(&self.paths.root) || self.paths.root.starts_with(folder) {
-                return Ok(Some(
-                    "サーバーの置き場の中や、それを含むフォルダーには保存できません",
-                ));
+            const INSIDE: &str = "サーバーの置き場の中や、それを含むフォルダーには保存できません";
+            if overlaps(folder, &self.paths.root) {
+                return Ok(Some(INSIDE));
             }
             if let Err(error) = usable(folder) {
                 log::warn!("バックアップの保存先を使えません: {error}");
                 return Ok(Some(
                     "サーバーからそのフォルダーに書き込めません。場所と、サーバーの許可を確かめてください",
                 ));
+            }
+            // 大文字と小文字の違い、`..`、リンクは、実際の場所にしてから比べる。
+            if let (Ok(folder), Ok(root)) = (folder.canonicalize(), self.paths.root.canonicalize())
+            {
+                if overlaps(&folder, &root) {
+                    return Ok(Some(INSIDE));
+                }
             }
         }
         let chosen = folder.map(Path::to_path_buf);
@@ -916,6 +922,11 @@ fn usable(folder: &Path) -> Result<(), String> {
     fs::remove_file(&probe).map_err(|error| error.to_string())
 }
 
+/// どちらかがもう一方の中にあるか。
+fn overlaps(one: &Path, other: &Path) -> bool {
+    one.starts_with(other) || other.starts_with(one)
+}
+
 /// 同じドライブかを見分ける、場所の頭。
 fn drive(path: &Path) -> Option<std::ffi::OsString> {
     match path.components().next()? {
@@ -1219,6 +1230,10 @@ mod tests {
         for refused in [Path::new("backup"), root.path(), &server.join("inside")] {
             assert!(backups.set_folder(Some(refused)).unwrap().is_some());
         }
+        // 書き方が違っても、同じ場所なら断る。
+        let detour = root.path().join("other").join("..").join("server");
+        fs::create_dir_all(root.path().join("other")).unwrap();
+        assert!(backups.set_folder(Some(&detour)).unwrap().is_some());
         let other = root.path().join("other");
         assert_eq!(backups.set_folder(Some(&other)).unwrap(), None);
         assert!(names(&backups).1.is_empty());
