@@ -1,0 +1,100 @@
+/* 窓の形ごとの組み替え。
+ *
+ * 既定の窓（1200×800）の見え方は app.css が持つ。ここは、画面の半分に寄せた細い窓・縦長・低い窓・
+ * とても広い窓で、並べ方を変える規則だけを集める。幅の境目が画面ごとに散らばると、同じ窓で
+ * 一方は一列、もう一方は二列になっても気づけない。
+ *
+ *   細い窓      56em 未満（いちばん細い窓は 640px。横 1280px の画面を半分に分けた幅）
+ *   ごく細い窓  40em 未満（拡大率を上げたときにだけ現れる）
+ *   低い窓      高さ 32em 未満
+ *   広い窓      140em 以上
+ *
+ * 崩れは e2e/window-shapes.spec.ts が全画面で数える。
+ */
+
+/* ---- 広い窓：一覧だけを広げる。文章と設定は読める幅のまま中央に置く。 ---- */
+@media (min-width: 140em) {
+  .library-page, .entity-page, .page--members { max-width: min(2360px, 100% - 60px); }
+  /* ホームは日ごとに四作品ずつ並ぶ。四枚が一段に収まる幅で止める。 */
+  .dashboard-page { max-width: min(1980px, 100% - 60px); }
+}
+
+/* ---- 細い窓 ---- */
+@media (max-width: 55.99em) {
+  /* 種類のタブと一覧の操作を、それぞれ一段ずつにする。 */
+  .library-view-row { flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
+  .library-view-row > .mantine-Tabs-root { flex: 1 0 100%; border-bottom: 1px solid light-dark(#e2e7ed, #29313b); }
+  .library-view-row__controls { flex: 1 1 auto; justify-content: flex-end; }
+  .library-view-row__controls > :first-child { margin-right: auto; }
+
+  .updates-toolbar__row { flex-wrap: wrap; }
+  .updates-toolbar__scope { flex: 1 1 200px; }
+  .updates-toolbar .updates-toolbar__schedule-label { display: inline-block; }
+  .updates-toolbar .updates-toolbar__schedule .mantine-Button-section { margin-inline-end: var(--mantine-spacing-xs); }
+
+  /* 欄は二段目に一杯の幅で置く。横に縮めると、開いている場所が読めなくなる。 */
+  .save-page { grid-template-rows: 96px minmax(0, 1fr); }
+  .save-toolbar { flex-wrap: wrap; align-content: center; row-gap: 6px; }
+  .save-toolbar__address { flex: 1 0 100%; order: 1; }
+  .save-toolbar__connection { margin-left: auto; }
+
+  .editor-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+
+  .history-layout { gap: 16px; grid-template-columns: 168px minmax(0, 1fr); }
+}
+@media (max-width: 47.99em) {
+  /* 題と操作は同じ段に置く。題は一語なので、操作を下の段へ送る幅は要らない。 */
+  .page-header { flex-flow: row nowrap; align-items: center; }
+  .page-header__actions { width: auto; margin-left: auto; }
+  /* 二枚に分けると札とタグが隠れる幅では、一枚ずつにする。 */
+  .work-related__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 328px), 1fr)); }
+
+  .epub-page .epub-layout__side { max-width: none; }
+
+  .history-layout { grid-template-columns: minmax(0, 1fr); }
+  .history-layout__versions .version-list { max-height: 15rem; overflow-y: auto; scrollbar-gutter: stable; }
+  .revision-diff__row > div, .revision-diff__side-head > span { padding-inline: 10px; }
+}
+
+/* 縦長で細い窓では、左右の二面を上下に積む。横に二つ並べると、どちらも読めない幅になる。 */
+@media (max-width: 47.99em) and (orientation: portrait) {
+  .editor-layout { grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+  .editor-layout > :last-child { border-top: 1px solid var(--piep-line); }
+
+  .save-layout { grid-template-rows: minmax(0, 1fr) minmax(0, 46%); grid-template-columns: minmax(0, 1fr); }
+  .save-layout[data-candidate-collapsed] { grid-template-rows: minmax(0, 1fr) 54px; grid-template-columns: minmax(0, 1fr); }
+  .save-layout > .candidate-pane { border-top: 1px solid var(--piep-line); }
+  .save-resizer { display: none; }
+  .candidate-rail { flex-direction: row; padding: 0 12px; }
+  .candidate-rail__spacer { min-width: 8px; min-height: 0; }
+}
+
+/* 作品の見出し。事実と操作を一段ずつにして、操作の並びは変えない。 */
+@container work-hero (max-width: 680px) {
+  .work-hero__actionbar { flex-wrap: wrap; row-gap: 10px; }
+  .work-hero__facts { flex: 1 0 100%; }
+  .work-hero__actions { margin-left: auto; }
+  .work-hero__gap { width: 0; }
+  .work-hero__read { min-width: 108px; }
+}
+
+/* ---- ごく細い窓 ---- */
+@media (max-width: 39.99em) {
+  .library-view-row__controls { flex-wrap: wrap; }
+  .save-toolbar__source > span:last-child, .editor-toolbar > .mantine-Badge-root { display: none; }
+  .work-hero__cover { width: 88px; height: 123px; }
+  .work-hero__toprow, .work-hero__actions { flex-wrap: wrap; justify-content: flex-end; }
+  .work-hero__marks { flex-basis: 100%; }
+  .work-hero__actions { max-width: 100%; flex: 0 1 auto; }
+  .revision-diff { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .work-overview { grid-template-columns: minmax(0, 1fr); }
+  .work-overview .work-info { margin: 0 22px; padding: 14px 0; border-top: 1px solid light-dark(#e3e7ec, #303945); border-left: 0; }
+  .group-continue { flex-wrap: wrap; justify-content: flex-end; }
+  .group-continue__text { flex: 1 1 100%; flex-wrap: wrap; }
+  .home-top { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- 低い窓：貼り付く帯が一覧の場所を取りすぎないよう、一緒に送る。 ---- */
+@media (max-height: 32em) {
+  .library-head { position: static; }
+}

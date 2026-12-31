@@ -452,7 +452,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   );
 
   return (
-    <div className="page page--contained">
+    <div className="page page--contained page--members">
       <PageTrail parent="コレクション" to="/library?tab=collections" current={collection.name} />
       <Stack gap="md">
         {previewOnly && (
