@@ -23,6 +23,7 @@ pub mod library_epub;
 pub mod library_facets;
 pub mod library_health;
 pub mod library_original_images;
+mod library_phone_edits;
 pub mod library_search;
 pub mod library_suggest;
 pub mod library_suggestion_corpus;

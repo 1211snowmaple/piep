@@ -127,6 +127,8 @@ impl ServerStore {
             .map_err(db_error)?;
         conn.execute_batch(super::app_notices::NOTICE_TABLES)
             .map_err(db_error)?;
+        conn.execute_batch(super::phone_edits::EDIT_TABLES)
+            .map_err(db_error)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })

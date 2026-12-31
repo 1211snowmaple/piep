@@ -1070,6 +1070,7 @@ async fn run_locked(
         served = Some(Arc::clone(shelf.library()));
         saves = Some(shelf.take_saves(Arc::clone(&parts.context.store)));
         apps = Some(shelf.open_inbox(Arc::clone(&parts.context.store)));
+        shelf.take_edits(Arc::clone(&parts.context.store));
         parts.context.set_reader_shelf(shelf)?;
     }
     let store = Arc::clone(&parts.context.store);

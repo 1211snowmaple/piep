@@ -59,6 +59,11 @@ pub enum CollectionEdit {
     Remove {
         works: Vec<LibraryId>,
     },
+    /// 外してから足す（携帯の一回の変更）。もう入っている作品と、入っていない作品は飛ばす。
+    Change {
+        add: Vec<LibraryId>,
+        remove: Vec<LibraryId>,
+    },
     /// 回の並び。今の回をすべて一度ずつ渡す。
     Reorder {
         works: Vec<LibraryId>,
@@ -257,6 +262,14 @@ impl Library {
             .collect()
     }
 
+    /// まだ入っていない作品を末尾に足す。
+    fn append_works(&self, members: &mut Vec<Member>, works: Vec<LibraryId>) -> Result<()> {
+        let mut seen: HashSet<LibraryId> = members.iter().map(|m| m.saved.work_id).collect();
+        let fresh: Vec<LibraryId> = works.into_iter().filter(|w| seen.insert(*w)).collect();
+        members.extend(self.new_members(&fresh)?);
+        Ok(())
+    }
+
     /// 一回の編集を書く。作ったときは `collection` がその ID になる。
     pub fn edit_collection(
         &self,
@@ -349,14 +362,11 @@ impl Library {
             CollectionEdit::Delete => {
                 return self.write_collection_delete(request, collection, generation)
             }
-            CollectionEdit::Add { works } => {
-                let present: HashSet<LibraryId> = members.iter().map(|m| m.saved.work_id).collect();
-                let mut seen = HashSet::new();
-                let fresh: Vec<LibraryId> = works
-                    .into_iter()
-                    .filter(|w| !present.contains(w) && seen.insert(*w))
-                    .collect();
-                members.extend(self.new_members(&fresh)?);
+            CollectionEdit::Add { works } => self.append_works(&mut members, works)?,
+            CollectionEdit::Change { add, remove } => {
+                let doomed: HashSet<LibraryId> = remove.into_iter().collect();
+                members.retain(|m| !doomed.contains(&m.saved.work_id));
+                self.append_works(&mut members, add)?;
             }
             CollectionEdit::Insert { works } => {
                 let current: Vec<LibraryId> = members.iter().map(|m| m.saved.work_id).collect();

@@ -19,6 +19,7 @@ use crate::library::{
 };
 use crate::server::durable::write_atomic;
 use crate::server::shelf_captures::{CaptureOffers, CapturePage};
+use crate::server::store::ServerStore;
 use piep_storage::{ChunkState, StoredEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -1062,6 +1063,10 @@ fn apply_pending_with(
                 carried.positions,
                 carried.favorites
             );
+            let edits = ServerStore::open(&paths.store())?
+                .carry_phone_edits(new, old.received_sequence().map_err(|e| e.to_string())?)
+                .map_err(|error| format!("携帯の変更を写せません: {error}"))?;
+            log::info!("携帯の監視とコレクションの変更を {edits} 件写しました");
             if carried.captures.conflicts > 0 {
                 log::warn!(
                     "送られたライブラリにも別の版があり、前のライブラリの保存を {} 件写しませんでした",

@@ -2846,3 +2846,176 @@ async fn phone_positions_and_favorites_on_the_served_copy_come_back_to_the_deskt
 
     desktop.verify().unwrap();
 }
+
+#[tokio::test]
+async fn a_phone_changes_watching_and_collections_and_the_changes_are_kept_for_the_desktop() {
+    use piep_mobile_api::{MobileCollectionDetail, MobileEntityDetail, MobileWorkDetail};
+    let server = Server::start().await;
+    let works = grouped_shelf(&server.library);
+    let put = |method: reqwest::Method, rest: String, body: serde_json::Value, token: &str| {
+        let request = server
+            .client
+            .request(method, format!("{}{}", server.base, server.shelf(&rest)))
+            .bearer_auth(token)
+            .json(&body);
+        let request = server.with_write_scope(request, token);
+        async move {
+            let response = request.send().await.unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<serde_json::Value>().await.unwrap())
+        }
+    };
+    let id = || uuid::Uuid::now_v7().to_string();
+    let watch = format!("/works/{}/watching", works["w1"]);
+    let order = json!({"requestId": id(), "watching": true});
+    // 控えを置けないサーバーでは受け付けない（次の送信で消えるため）。
+    let refused = put(
+        reqwest::Method::PUT,
+        watch.clone(),
+        order.clone(),
+        "fixture",
+    )
+    .await;
+    assert_eq!(refused.0, 404);
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    let store = Arc::new(store);
+    server.context.take_edits(Arc::clone(&store));
+    let refused = put(
+        reqwest::Method::PUT,
+        watch.clone(),
+        order.clone(),
+        "fixture",
+    )
+    .await;
+    assert_eq!(refused, (403, json!({"code": "save_not_allowed"})));
+    store.allow_saves("phone", true).unwrap();
+    for _ in 0..2 {
+        let answer = put(
+            reqwest::Method::PUT,
+            watch.clone(),
+            order.clone(),
+            "fixture",
+        )
+        .await;
+        assert_eq!(answer, (200, json!({"watching": true})));
+    }
+    let reused = json!({"requestId": order["requestId"], "watching": false});
+    let answer = put(reqwest::Method::PUT, watch, reused, "fixture").await;
+    assert_eq!(answer, (400, json!({"code": "request_id_reused"})));
+    let detail: MobileWorkDetail = server
+        .read(&format!("/works/{}", works["w1"]), "fixture")
+        .await;
+    assert!(detail.work.watching);
+
+    let target = |watching: bool, key: &str| json!({"requestId": id(), "kind": "author", "source": "pixiv", "sourceKey": key, "watching": watching});
+    let watching = || async {
+        let detail: MobileEntityDetail = server
+            .read("/people/detail?provider=pixiv&key=p1", "fixture")
+            .await;
+        detail.watching
+    };
+    let answer = put(
+        reqwest::Method::PUT,
+        "/watching".into(),
+        target(false, "p1"),
+        "fixture",
+    )
+    .await;
+    assert_eq!(answer, (200, json!({"watching": false})));
+    let answer = put(
+        reqwest::Method::PUT,
+        "/watching".into(),
+        target(true, "p1"),
+        "fixture",
+    )
+    .await;
+    assert_eq!(answer, (200, json!({"watching": true})));
+    assert!(watching().await);
+    let answer = put(
+        reqwest::Method::PUT,
+        "/watching".into(),
+        target(true, "p9"),
+        "fixture",
+    )
+    .await;
+    assert_eq!(answer.0, 404);
+
+    // コレクションは、保存の許可が無くても変えられる。
+    store.allow_saves("phone", false).unwrap();
+    let make = json!({"requestId": id(), "title": " あとで ", "works": [works["w2"], works["w1"]]});
+    let (status, made) = put(
+        reqwest::Method::POST,
+        "/collections".into(),
+        make.clone(),
+        "fixture",
+    )
+    .await;
+    assert_eq!(status, 200);
+    let again = put(
+        reqwest::Method::POST,
+        "/collections".into(),
+        make,
+        "fixture",
+    )
+    .await;
+    assert_eq!(again, (200, made.clone()));
+    let collection = made["id"].as_str().unwrap().to_owned();
+    let change =
+        json!({"requestId": id(), "add": [works["w3"], works["w1"]], "remove": [works["w2"]]});
+    let path = format!("/collections/{collection}/works");
+    let (status, _) = put(reqwest::Method::PUT, path.clone(), change, "fixture").await;
+    assert_eq!(status, 200);
+    let detail: MobileCollectionDetail = server
+        .read(&format!("/collections/{collection}"), "fixture")
+        .await;
+    assert_eq!(detail.summary.name, "あとで");
+    let ids: Vec<_> = detail
+        .members
+        .iter()
+        .map(|member| member.work.as_ref().unwrap().id.clone())
+        .collect();
+    assert_eq!(ids, [works["w1"].to_string(), works["w3"].to_string()]);
+    let empty = json!({"requestId": id(), "add": [], "remove": []});
+    assert_eq!(
+        put(reqwest::Method::PUT, path, empty, "fixture").await.0,
+        400
+    );
+    for title in ["  ".to_owned(), "長".repeat(201)] {
+        let body = json!({"requestId": id(), "title": title, "works": []});
+        let answer = put(
+            reqwest::Method::POST,
+            "/collections".into(),
+            body,
+            "fixture",
+        )
+        .await;
+        assert_eq!(answer.0, 400);
+    }
+    // 棚の持ち主でない利用者は変えられない。
+    let body = json!({"requestId": id(), "title": "題", "works": []});
+    let answer = put(reqwest::Method::POST, "/collections".into(), body, "second").await;
+    assert_eq!(answer, (403, json!({"code": "save_not_allowed"})));
+
+    // 控えには効いた変更だけが頼まれた順に残り、印の続きから読める。
+    let page = |cursor: &str, limit: usize| {
+        let page = server.context.owner_edits(cursor, limit).unwrap().unwrap();
+        serde_json::to_value(page).unwrap()
+    };
+    let first = page("", 3);
+    let kinds = |page: &serde_json::Value| -> Vec<String> {
+        let items = page["items"].as_array().unwrap();
+        let kind = |item: &serde_json::Value| item["edit"]["kind"].as_str().unwrap().to_owned();
+        items.iter().map(kind).collect()
+    };
+    assert_eq!(
+        kinds(&first),
+        ["watch_work", "watch_target", "create_collection"]
+    );
+    assert_eq!(first["more"], true);
+    let rest = page(first["cursor"].as_str().unwrap(), 3);
+    assert_eq!(kinds(&rest), ["collection_works"]);
+    assert_eq!(rest["more"], false);
+    assert!(kinds(&page(rest["cursor"].as_str().unwrap(), 3)).is_empty());
+    // 別の写しの印なら、初めから返す。
+    assert_eq!(kinds(&page("other.9", 9)).len(), 4);
+}

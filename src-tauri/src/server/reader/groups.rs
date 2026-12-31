@@ -172,8 +172,18 @@ fn mobile_collection(summary: CollectionSummary, position: Option<i64>) -> Mobil
     }
 }
 
-fn entity_row(kind: EntityKind, row: EntityRow) -> MobileEntity {
+/// 見張っている作者かシリーズの、取得元と取得元の ID。
+type Watched = std::collections::HashSet<(String, String)>;
+
+fn is_watched(watched: &Watched, provider: &str, key: &str) -> bool {
+    watched
+        .iter()
+        .any(|(of, watched)| of == provider && watched == key)
+}
+
+fn entity_row(kind: EntityKind, row: EntityRow, watched: &Watched) -> MobileEntity {
     MobileEntity {
+        watching: is_watched(watched, &row.provider, &row.external_key),
         has_cover: match kind {
             EntityKind::Person => row.icon.is_some(),
             _ => row.cover.is_some(),
@@ -252,13 +262,14 @@ async fn list(
         let page = library
             .entity_page(&rows, kind, sort, ascending, offset, limit)
             .map_err(library_error)?;
+        let watched = library.watched_keys(kind).map_err(library_error)?;
         json(&MobileEntityPage {
             next_offset: next_offset(offset, page.items.len(), page.total),
             total: count(page.total as u64),
             items: page
                 .items
                 .into_iter()
-                .map(|row| entity_row(kind, row))
+                .map(|row| entity_row(kind, row, &watched))
                 .collect(),
         })
     })
@@ -354,7 +365,9 @@ async fn detail(
         } else {
             None
         };
+        let watched = library.watched_keys(kind).map_err(library_error)?;
         json(&MobileEntityDetail {
+            watching: is_watched(&watched, &provider, &key),
             source: head.provider,
             source_key: head.external_key,
             display_name: head.name,
@@ -451,6 +464,9 @@ pub(super) async fn person_series(
         let page = library
             .person_series(person, &needle, sort, ascending, offset, limit)
             .map_err(library_error)?;
+        let watched = library
+            .watched_keys(EntityKind::Series)
+            .map_err(library_error)?;
         json(&MobileEntitySeriesPage {
             next_cursor: page.next.and_then(offset_cursor),
             total: count(page.total as u64),
@@ -458,6 +474,7 @@ pub(super) async fn person_series(
                 .items
                 .into_iter()
                 .map(|series| MobileEntity {
+                    watching: is_watched(&watched, &series.provider, &series.external_key),
                     has_cover: series.cover.is_some(),
                     source: series.provider,
                     source_key: series.external_key,

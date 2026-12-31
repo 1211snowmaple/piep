@@ -133,6 +133,7 @@ pub(super) fn shelf_work(card: &WorkCard, keys: CardKeys, state: &UserState) -> 
         edit_id: card.edit_id.map(|id| id.to_string()),
         favorite: state.favorite,
         favorite_generation: state.generation.to_string(),
+        watching: state.watching,
         series_title: card.series_title.clone(),
         series_id: keys.series,
         source_created_at: card.published_at.map(iso),

@@ -21,7 +21,7 @@ it("最後のページも末尾に届くまでは読みかけとして記録す�
   const work = {
     readingScope: { libraryId: "l1", subjectId: "u1" }, id: "w1", source: "pixiv", sourceId: "1", title: "作品", authorName: "作者", authorId: "1", contentType: "novel",
     tags: [], excerpt: null, textLength: 100, assetCount: 0, hasCover: false, favorite: false, seriesTitle: null, seriesId: null,
-    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", sourceCreatedAt: null, savedAt: "2026-11-01T00:00:00Z",
+    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", watching: false, sourceCreatedAt: null, savedAt: "2026-11-01T00:00:00Z",
   } satisfies PcWork;
   api.getOfflinePage.mockResolvedValue({ page: 1, pageCount: 2, generation: "1", html: "<p>最後のページの本文</p>" });
   render(<QueryClientProvider client={new QueryClient()}><OnlineReader work={work} offline startPage={1}

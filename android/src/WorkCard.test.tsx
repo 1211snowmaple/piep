@@ -8,7 +8,7 @@ import { WorkCard } from "./WorkCard";
 const work: PcWork = {
   id: "0195f1c2-0000-7000-8000-000000000001", snapshotId: "s", source: "pixiv", sourceId: "1", title: "星を編む人 第十二話",
   authorName: "遠野つむぎ", authorId: "8", contentType: "novel", tags: ["連載"], excerpt: "夜空の糸をたどる。<br>二行目", textLength: 32640, assetCount: 2,
-  hasCover: false, currentVersion: 1, edited: false, editId: null, favorite: false, favoriteGeneration: "0", seriesTitle: "星を編む人", seriesId: "2",
+  hasCover: false, currentVersion: 1, edited: false, editId: null, favorite: false, favoriteGeneration: "0", watching: false, seriesTitle: "星を編む人", seriesId: "2",
   readingScope: { libraryId: "l1", subjectId: "u1" }, sourceCreatedAt: "2026-12-01T00:00:00Z", savedAt: "2026-12-02T00:00:00Z",
 };
 

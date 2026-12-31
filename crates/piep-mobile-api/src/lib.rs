@@ -27,6 +27,9 @@ pub struct MobileEntity {
     pub sample_title: Option<String>,
     pub has_cover: bool,
     pub is_concluded: Option<bool>,
+    /// 新作を見張っているか。
+    #[serde(default)]
+    pub watching: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +72,9 @@ pub struct MobileEntityDetail {
     pub links: Vec<String>,
     pub tags: Vec<MobileFacet>,
     pub series_count: Option<i64>,
+    /// 新作を見張っているか。
+    #[serde(default)]
+    pub watching: bool,
     pub collections: Vec<MobileCollection>,
 }
 
@@ -156,6 +162,9 @@ pub struct MobileWork {
     pub favorite: bool,
     /// この利用者のお気に入りの更新世代（十進の文字列）。付け外しの `expected` に渡す。
     pub favorite_generation: String,
+    /// 作品の改稿を見張っているか。
+    #[serde(default)]
+    pub watching: bool,
     pub series_title: Option<String>,
     pub series_id: Option<String>,
     /// 公開日（ISO 8601）。
@@ -173,6 +182,61 @@ pub struct MobileFavoriteUpdate {
     pub expected: String,
     pub favorite: bool,
 }
+
+/// 作品の更新の監視を付け外しする。`request_id` は端末が作る UUID で、送り直しても一度だけ効く。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileWatchOrder {
+    pub request_id: String,
+    pub watching: bool,
+}
+
+/// 作者・シリーズの新作の監視を付け外しする。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileTargetWatchOrder {
+    pub request_id: String,
+    /// `author`（作者）・`series`（シリーズ）。
+    pub kind: String,
+    pub source: String,
+    pub source_key: String,
+    pub watching: bool,
+}
+
+/// 監視の今の値。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileWatch {
+    pub watching: bool,
+}
+
+/// 新しいコレクションを作る。`works` は棚の作品の UUID で、渡した順に入る。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileCollectionOrder {
+    pub request_id: String,
+    pub title: String,
+    pub works: Vec<String>,
+}
+
+/// コレクションに作品を足す・外す。もう入っている作品と、入っていない作品は飛ばす。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileCollectionWorks {
+    pub request_id: String,
+    pub add: Vec<String>,
+    pub remove: Vec<String>,
+}
+
+/// 作った（変えた）コレクションの UUID。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileCreatedCollection {
+    pub id: String,
+}
+
+/// コレクションの名前の長さ。
+pub const MAX_COLLECTION_TITLE: usize = 200;
 
 /// お気に入りの今の値と更新世代（十進の文字列）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

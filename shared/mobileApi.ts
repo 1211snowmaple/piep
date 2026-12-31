@@ -11,6 +11,8 @@ export interface MobileEntity {
   sampleTitle: string | null;
   hasCover: boolean;
   isConcluded: boolean | null;
+  /** 新作を見張っているか。 */
+  watching: boolean;
 }
 
 export interface MobileEntityPage {
@@ -45,6 +47,8 @@ export interface MobileEntityDetail {
   links: string[];
   tags: MobileFacet[];
   seriesCount: number | null;
+  /** 新作を見張っているか。 */
+  watching: boolean;
   collections: MobileCollection[];
 }
 
@@ -119,6 +123,8 @@ export interface MobileWork {
   favorite: boolean;
   /** この利用者のお気に入りの更新世代（十進の文字列）。付け外しの `expected` に渡す。 */
   favoriteGeneration: string;
+  /** 作品の改稿を見張っているか。 */
+  watching: boolean;
   seriesTitle: string | null;
   seriesId: string | null;
   /** 公開日（ISO 8601）。 */
@@ -133,6 +139,46 @@ export interface MobileFavoriteUpdate {
   requestId: string;
   expected: string;
   favorite: boolean;
+}
+
+/** 作品の更新の監視を付け外しする。`request_id` は端末が作る UUID で、送り直しても一度だけ効く。 */
+export interface MobileWatchOrder {
+  requestId: string;
+  watching: boolean;
+}
+
+/** 作者・シリーズの新作の監視を付け外しする。 */
+export interface MobileTargetWatchOrder {
+  requestId: string;
+  /** `author`（作者）・`series`（シリーズ）。 */
+  kind: string;
+  source: string;
+  sourceKey: string;
+  watching: boolean;
+}
+
+/** 監視の今の値。 */
+export interface MobileWatch {
+  watching: boolean;
+}
+
+/** 新しいコレクションを作る。`works` は棚の作品の UUID で、渡した順に入る。 */
+export interface MobileCollectionOrder {
+  requestId: string;
+  title: string;
+  works: string[];
+}
+
+/** コレクションに作品を足す・外す。もう入っている作品と、入っていない作品は飛ばす。 */
+export interface MobileCollectionWorks {
+  requestId: string;
+  add: string[];
+  remove: string[];
+}
+
+/** 作った（変えた）コレクションの UUID。 */
+export interface MobileCreatedCollection {
+  id: string;
 }
 
 /** お気に入りの今の値と更新世代（十進の文字列）。 */

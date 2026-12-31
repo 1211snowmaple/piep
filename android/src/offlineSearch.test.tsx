@@ -26,7 +26,7 @@ function saved(id: number, title: string): OfflineWork {
     readingScope: { libraryId: "l1", subjectId: "u1" },
     id: `w${id}`, source: "pixiv", sourceId: String(id), title, authorName: "作者", authorId: "1", contentType: "novel",
     tags: [], excerpt: null, textLength: 100, assetCount: 0, hasCover: false, favorite: false, seriesTitle: null, seriesId: null,
-    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", sourceCreatedAt: null, savedAt: "2026-11-01T00:00:00Z",
+    currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", watching: false, sourceCreatedAt: null, savedAt: "2026-11-01T00:00:00Z",
   };
   return { work, savedAtMs: id, pageCount: 5 };
 }
