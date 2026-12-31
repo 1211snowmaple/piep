@@ -265,6 +265,16 @@ describe("author page", () => {
     ));
   });
 
+  it("keeps a tag chosen while the search text is still being typed", async () => {
+    renderAuthor();
+    const tag = await screen.findByText("ファンタジー");
+    fireEvent.change(screen.getByRole("textbox", { name: "青葉しおりの作品を検索" }), { target: { value: "目当て" } });
+    fireEvent.click(tag);
+
+    await waitFor(() => expect(new URLSearchParams(window.location.hash.split("?")[1]).get("q")).toBe("目当て"));
+    expect(new URLSearchParams(window.location.hash.split("?")[1]).getAll("tag")).toEqual(["ファンタジー"]);
+  });
+
   it("uses the complete work ordering vocabulary with both directions", async () => {
     renderAuthor();
     const sort = await screen.findByRole("combobox", { name: "並び順" });
