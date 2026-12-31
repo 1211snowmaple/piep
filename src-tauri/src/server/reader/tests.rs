@@ -776,6 +776,65 @@ async fn shelf_page(response: reqwest::Response) -> piep_mobile_api::MobileWorkP
 }
 
 #[tokio::test]
+async fn a_phone_narrows_a_list_by_what_needs_attention_and_what_is_unread() {
+    let server = Server::start().await;
+    for key in ["calm", "held"] {
+        save(&server.library, capture(key, None));
+    }
+    server
+        .library
+        .record_discovery(
+            crate::library::LibraryId::now_v7(),
+            crate::library::DiscoveryInput {
+                provider: "pixiv",
+                key: "held",
+                kind: "revision",
+                title: "候補",
+                payload: r#"{"holdKind":"unavailable"}"#,
+                target_type: Some("work"),
+            },
+            true,
+        )
+        .unwrap();
+    for (filter, expected) in [
+        (json!({"acquisitionFilter": "attention"}), vec!["held"]),
+        (json!({"readingFilter": "unread"}), vec!["calm", "held"]),
+        (json!({"readingFilter": "finished"}), vec![]),
+        (json!({"readingFilter": "reading"}), vec![]),
+    ] {
+        let page = shelf_page(server.search(filter).send().await.unwrap()).await;
+        let mut found: Vec<_> = page
+            .items
+            .iter()
+            .map(|work| work.source_id.as_str())
+            .collect();
+        found.sort_unstable();
+        assert_eq!(found, expected);
+    }
+    for (key, hold) in [("calm", None), ("held", Some("unavailable"))] {
+        let page = shelf_page(server.search(json!({})).send().await.unwrap()).await;
+        let work = page
+            .items
+            .iter()
+            .find(|work| work.source_id == key)
+            .unwrap();
+        let detail: piep_mobile_api::MobileWorkDetail =
+            server.read(&format!("/works/{}", work.id), "fixture").await;
+        assert_eq!(detail.hold.as_deref(), hold);
+    }
+    // 決めていない値は、黙って全部を返さずに断る。
+    for filter in [
+        json!({"acquisitionFilter": "error"}),
+        json!({"readingFilter": "done"}),
+    ] {
+        assert_eq!(
+            server.search(filter).send().await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+}
+
+#[tokio::test]
 async fn series_filter_treats_spaces_and_quotes_as_part_of_the_key() {
     let server = Server::start().await;
     let key = r#"連載 "第一部""#;

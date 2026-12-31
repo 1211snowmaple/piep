@@ -55,7 +55,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/works/lookup?provider&key` | 取得元の作品 ID から、棚の作品と今の読書用の版を照合（取得元の名前は 128 バイト、ID はデコード後 4096 バイトまで） |
 | `POST …/works/search` | 携帯の一覧：絞り込み・並べ替え・語の検索・ページ送り。本文は `MobileSearchRequest` |
 | `GET …/works/suggest?text&limit` | 検索欄の候補（既定 8・上限 12） |
-| `GET …/works/{work}` | 作品の画面：今の版のカード・説明・作者とシリーズ・版の一覧（版ごとの写しの ID つき）・保存できていない画像の数（`missingImages`）・デスクトップ版で作ったあらすじ（`notes`） |
+| `GET …/works/{work}` | 作品の画面：今の版のカード・説明・作者とシリーズ・版の一覧（版ごとの写しの ID つき）・保存できていない画像の数（`missingImages`）・要確認の理由（`hold`：`incomplete`・`unavailable`・`restricted`・`error`・`other`、無ければ空）・デスクトップ版で作ったあらすじ（`notes`） |
 | `GET …/works/{work}/cover?snapshot={UUID}&size={card\|large}` | 指定した版の表紙を WebP で返す（GIF はそのまま）。`snapshot` を省くと今の版。`size` の既定は `card`（320×480 / 640×960 に収める） |
 | `PUT …/works/{work}/favorite` | お気に入りを付け外しする（下の「書く口」） |
 | `PUT …/works/{work}/reading` | 読書位置を書く（下の「書く口」） |
@@ -80,7 +80,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 
 表の `…` は `/api/libraries/{library}` を表す。
 
-- **検索。** `limit` は 1〜50（省略時は番号付きのページで 20、続きの位置を使う一覧で 30）。`favorite: true` はお気に入りだけに絞り、省略するとすべてを対象にする。範囲外の件数と `favorite: false` は 400（`invalid_request`）。語の検索は、配る写しの索引が棚に追いつくまで 503（`search_indexing`）で断る。携帯は 503 とこのコードがそろったときに索引の準備中と案内する。絞り込みだけの一覧は先に答える
+- **検索。** `limit` は 1〜50（省略時は番号付きのページで 20、続きの位置を使う一覧で 30）。`favorite: true` はお気に入りだけに絞り、省略するとすべてを対象にする。`readingFilter` は `unread`・`reading`・`finished`、`acquisitionFilter` は `attention`（取得元の確認で保留になった作品）だけを受け付ける。範囲外の件数と `favorite: false` は 400（`invalid_request`）。語の検索は、配る写しの索引が棚に追いつくまで 503（`search_indexing`）で断る。携帯は 503 とこのコードがそろったときに索引の準備中と案内する。絞り込みだけの一覧は先に答える
 - **検索の継続位置。** 応答の `nextCursor` を次の要求の `cursor` に渡す。続きの位置は同期 epoch と利用者に結び付き、違えば 409（`stale_cursor`）なので最初から読み直す。`cursor` は 4096 バイトまで受け付ける。残りがない場合や次の位置がこの長さを超える場合は `nextCursor` が `null` になる。ページ番号で開いたページには続きの位置を付けない。件数は最初のページだけ数える
 - **作者・シリーズ・コレクション。** `limit` の既定は 30 件で、指定値は 1〜50 件に収める。作者とシリーズの一覧では `nextOffset` を `offset` に渡す。作者内シリーズとコレクションの一覧・詳細では、十進文字列の `nextCursor` を同じ口の `cursor` に渡す。位置は 0〜1,000,000 を受け付け、次の位置が上限を超える場合や続きがない場合は `null` を返す。コレクション詳細の件数は全体を数える。携帯は画面内の絞り込みに使うページを `nextCursor` がある間、順に取得する
 - **作者のプロフィールリンク。** ホストが明記され、利用者名やパスワードを含まない HTTP または HTTPS URL を解析して返す。解析前と解析後がそれぞれ 2048 バイト以内のものを、先頭から最大 20 件返す

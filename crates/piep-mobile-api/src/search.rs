@@ -132,6 +132,12 @@ pub struct MobileSearchRequest {
     pub edit_filter: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover_filter: Option<String>,
+    /// 読書の状態：`unread`・`reading`・`finished`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_filter: Option<String>,
+    /// 取得元の確認で保留になった作品：`attention`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acquisition_filter: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date_field: Option<MobileDateField>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -282,6 +288,11 @@ impl MobileSearchRequest {
             )
             || !allowed(self.edit_filter.as_deref(), &["edited", "unedited"])
             || !allowed(self.cover_filter.as_deref(), &["has_cover", "no_cover"])
+            || !allowed(
+                self.reading_filter.as_deref(),
+                &["unread", "reading", "finished"],
+            )
+            || !allowed(self.acquisition_filter.as_deref(), &["attention"])
         {
             return Err("検索条件の値が正しくありません".into());
         }

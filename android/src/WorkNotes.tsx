@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { providerLabel } from "@shared/brand/providers";
 import { formatDate } from "@shared/format";
 import type { MobileWorkNote } from "@shared/mobileApi";
 import { Icons } from "./icons";
@@ -14,6 +15,15 @@ export function WorkNote({ note }: { note: MobileWorkNote }) {
     <summary><Icons.next aria-hidden="true" /><span>{NOTE_TITLE[note.kind] ?? "覚え書き"}</span><small>AIが作成・{formatDate(note.createdAt)}</small></summary>
     <p>{note.text}</p>
   </details>;
+}
+
+/** 要確認になった理由。消えた作品でも、保存した版は読めることを先に伝える。 */
+export function WorkHold({ source, hold }: { source: string; hold: string }) {
+  const text = hold === "unavailable" ? `${providerLabel(source)}で見つかりません。保存した版は読めます`
+    : hold === "restricted" ? `${providerLabel(source)}で閲覧が制限されています。保存した版は読めます`
+      : hold === "incomplete" ? "一部を保存できていません"
+        : "前回の確認で取得できませんでした。保存した版は読めます";
+  return <div className="detail-missing" role="status"><Icons.warning aria-hidden="true" /><p>{text}</p></div>;
 }
 
 /** 保存できていない画像がある知らせ。もう一度取りに行くのはサーバーで、許可のある端末だけが頼める。 */

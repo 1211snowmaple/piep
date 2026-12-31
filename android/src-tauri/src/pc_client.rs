@@ -908,6 +908,8 @@ pub struct PcSearchCriteria {
     revision: Option<String>,
     edit: Option<String>,
     cover: Option<String>,
+    reading: Option<String>,
+    acquisition: Option<String>,
     date_field: Option<String>,
     date_from: Option<String>,
     date_to: Option<String>,
@@ -1004,6 +1006,8 @@ fn search_request(
         revision_filter: search_choice(criteria.revision.as_deref()),
         edit_filter: search_choice(criteria.edit.as_deref()),
         cover_filter: search_choice(criteria.cover.as_deref()),
+        reading_filter: search_choice(criteria.reading.as_deref()),
+        acquisition_filter: search_choice(criteria.acquisition.as_deref()),
         date_field: (date_from.is_some() || date_to.is_some()).then_some(date_field),
         date_from,
         date_to,
@@ -1568,6 +1572,7 @@ mod tests {
             "author": ["作者A", " 作者B ", "", "作者C"], "tag": ["猫", "海"],
             "tagMode": "or", "minAssets": "2", "maxAssets": "12",
             "revision": "revised", "edit": "edited", "cover": "has_cover",
+            "reading": "finished", "acquisition": "attention",
             "dateField": "published", "dateFrom": "2024-02-29", "dateTo": "2026-10-14",
             "sort": "published:asc"
         }));
@@ -1586,6 +1591,8 @@ mod tests {
         assert_eq!(payload["revisionFilter"], "revised");
         assert_eq!(payload["editFilter"], "edited");
         assert_eq!(payload["coverFilter"], "has_cover");
+        assert_eq!(payload["readingFilter"], "finished");
+        assert_eq!(payload["acquisitionFilter"], "attention");
         assert_eq!(payload["dateField"], "published");
         assert_eq!(payload["dateFrom"], "2024-02-29");
         assert_eq!(payload["dateTo"], "2026-10-14");
@@ -1597,7 +1604,7 @@ mod tests {
     fn empty_filters_are_left_out_of_the_request() {
         let criteria = search_criteria(serde_json::json!({
             "tagMode": "and", "minAssets": "", "maxAssets": "",
-            "revision": "", "edit": "", "cover": "",
+            "revision": "", "edit": "", "cover": "", "reading": "", "acquisition": "",
             "dateField": "saved", "dateFrom": "", "dateTo": ""
         }));
         let payload = serde_json::to_value(
@@ -1611,6 +1618,8 @@ mod tests {
             "revisionFilter",
             "editFilter",
             "coverFilter",
+            "readingFilter",
+            "acquisitionFilter",
             "dateField",
             "dateFrom",
             "dateTo",

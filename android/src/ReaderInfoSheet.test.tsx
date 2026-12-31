@@ -30,7 +30,7 @@ it("最新版に表紙がなくても、作品情報は選んだ版の写しの�
       seriesId: null, sourceCreatedAt: null, savedAt: "",
     },
     versions: [{ snapshotId: "old", version: 1, textLength: 100, savedAt: "" }, { snapshotId: "current", version: 2, textLength: 200, savedAt: "" }],
-    missingImages: 0, notes: [], people: [], series: [],
+    missingImages: 0, hold: null, notes: [], people: [], series: [],
   };
   const sheet = (work: PcMetadata["work"], versions: PcMetadata["versions"]) => <ReaderInfoSheet
     work={work} versions={versions} selectedVersion={1} latestEdited={false} tab="info"

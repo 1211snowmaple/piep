@@ -286,6 +286,8 @@ export interface MobileWorkDetail {
   editBaseVersion: number | null;
   /** 今の版の画像のうち、保存できていない数。 */
   missingImages: number;
+  /** 要確認の理由：`incomplete`・`unavailable`・`restricted`・`error`・`other`。要確認でなければ空。 */
+  hold: string | null;
   /** デスクトップ版で作った覚え書き。 */
   notes: MobileWorkNote[];
 }

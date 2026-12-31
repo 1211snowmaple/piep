@@ -35,7 +35,7 @@ beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   adoptShelf({ reachable: true, shelf: { scope, readerBundle: true } } as PcConnectionStatus);
   api.invoke.mockReset().mockImplementation(async (command: string, args: { page: number }) => {
-    if (command === "pc_work") return { work, people: [], series: [], versions: [], missingImages: 0, notes: [] };
+    if (command === "pc_work") return { work, people: [], series: [], versions: [], missingImages: 0, hold: null, notes: [] };
     if (command === "pc_open") return { key: "k", entityId: "w", view: { kind: "snapshot", id: "s" }, pageCount: 2, sourcePageStarts: [0, 1], totalPlainTextChars: 20, outline };
     if (command === "pc_page") {
       if (failing && args.page === 1) throw new Error("読めません");

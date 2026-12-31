@@ -123,6 +123,9 @@ export interface PcSearchCriteria {
   revision: "" | "revised" | "first_version";
   edit: "" | "edited" | "unedited";
   cover: "" | "has_cover" | "no_cover";
+  reading: "" | "unread" | "reading" | "finished";
+  /** 取得元で見つからない・画像が欠けたなどで、見て決める必要のある作品。 */
+  acquisition: "" | "attention";
   dateField: "saved" | "published" | "updated";
   dateFrom: string;
   dateTo: string;
@@ -142,7 +145,7 @@ export type PcSort = "standard" | FixedSort;
 export type PcWorkSort = PcSort | "series_order:asc" | "series_order:desc";
 export type PcWorkSearch = Omit<PcSearchCriteria, "sort"> & { sort: PcWorkSort };
 
-export const defaultPcSearch: PcSearchCriteria = { text: "", source: "", contentType: "", author: [], authorExclude: [], favorite: false, tag: [], tagExclude: [], tagMode: "and", minChars: "", maxChars: "", minAssets: "", maxAssets: "", revision: "", edit: "", cover: "", dateField: "saved", dateFrom: "", dateTo: "", sort: "remembered" };
+export const defaultPcSearch: PcSearchCriteria = { text: "", source: "", contentType: "", author: [], authorExclude: [], favorite: false, tag: [], tagExclude: [], tagMode: "and", minChars: "", maxChars: "", minAssets: "", maxAssets: "", revision: "", edit: "", cover: "", reading: "", acquisition: "", dateField: "saved", dateFrom: "", dateTo: "", sort: "remembered" };
 
 /** 入力欄に書いた作者・タグを一件ずつに分ける。分けるのは自由入力だけ。 */
 export function splitSearchTerms(text: string): string[] {
@@ -166,6 +169,8 @@ export interface PcMetadata {
   versions: PcVersion[];
   /** 今の版の画像のうち、サーバーに無い数。 */
   missingImages: number;
+  /** 要確認の理由。要確認でなければ空。 */
+  hold: string | null;
   /** デスクトップ版で作った覚え書き。 */
   notes: MobileWorkNote[];
 }
