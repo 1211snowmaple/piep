@@ -162,7 +162,7 @@ pub(super) async fn start_update_check(
         if !desk.allowed(&principal.device)? {
             return Ok(None);
         }
-        updates.ask(order.new_works_only)?;
+        updates.ask(order.new_works_only, Vec::new())?;
         desk.arrived.notify_one();
         updates.phone_status(true).map(Some)
     });

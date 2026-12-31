@@ -105,19 +105,19 @@ export function UpdateCheckPage({ onShowWorks, onOpenList }: {
     {sources.length > 0 && <>
       <h2 className="settings-group">{data?.checking ? "今の確認" : "前回の確認"}</h2>
       <section className="settings-card">
-        <p className="save-note">{last ? `${new Date(last.startedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} に開始・${last.newWorksOnly ? "新作だけ" : "新作と改稿"}` : "まだ確認していません"}</p>
-        <ul className="update-sources">{sources.map((source) => {
-          const run = last?.runs.find((item) => item.source === source);
-          return <li key={source}>
-            <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--attention" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
+        <p className="save-note">{last ? `${new Date(last.startedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} に開始` : "まだ確認していません"}</p>
+        <ul className="update-sources">{sources.flatMap((source): { source: string; run?: MobileUpdateSource }[] => {
+          const runs = (last?.runs ?? []).filter((item) => item.source === source);
+          return runs.length ? runs.map((run) => ({ source, run })) : [{ source }];
+        }).map(({ source, run }) => <li key={`${source}-${run?.newWorksOnly ?? ""}`}>
+            <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}{run && <span className="update-kind">{run.newWorksOnly ? "新作" : "新作と改稿"}</span>}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--attention" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
             <dl className="update-counts">
               <div><dt>確認</dt><dd>{run ? `${count(run.processed)} / ${count(run.totals)}` : "—"}</dd></div>
               <div><dt>保存</dt><dd>{run ? count(run.saved) : "—"}</dd></div>
               <div><dt>失敗</dt><dd>{run ? count(run.errors) : "—"}</dd></div>
             </dl>
             {run?.status && statusDetail[run.status] && <p className="save-note">{statusDetail[run.status]}</p>}
-          </li>;
-        })}</ul>
+          </li>)}</ul>
         <div className="settings-actions"><button type="button" className="secondary-button" onClick={onShowWorks}>保存した作品を見る</button></div>
       </section>
     </>}

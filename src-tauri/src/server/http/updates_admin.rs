@@ -5,10 +5,12 @@
 use super::admin_web::{actor, ClientIp};
 use super::{require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::auth::saved::{Vault, SOURCES};
-use crate::server::standalone::{parse_time, Schedule};
+use crate::server::standalone::{
+    parse_time, CheckState, SavedWork, Schedule, ScheduledUpdates, SourcePlan, UpdateSettings,
+};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
-use axum::Extension;
+use axum::{Extension, Json};
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -54,6 +56,10 @@ pub(super) async fn put_credentials(
         vault.replace(&shared)
     })
     .await?;
+    if ctx.updates.get().is_some() {
+        let source = source.clone();
+        read(&ctx, move |updates| updates.renewed(&source)).await?;
+    }
     note(&ctx, &headers, &ip, "取得元の接続を預かる", &source);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -73,39 +79,123 @@ pub(super) async fn delete_credentials(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct ScheduleRequest {
-    enabled: bool,
-    time: String,
+fn checked(plan: SourcePlan) -> Result<SourcePlan, ApiError> {
+    plan.checked().map_err(|error| {
+        log::warn!("定期の更新確認の設定を受け付けません: {error}");
+        ApiError::invalid("確認の間隔か、1日の保存上限が範囲を外れています")
+    })
+}
+
+fn scheduled(ctx: &Ctx) -> Result<Arc<ScheduledUpdates>, ApiError> {
+    ctx.updates.get().cloned().ok_or_else(|| {
+        ApiError::new(
+            StatusCode::CONFLICT,
+            "no_shelf",
+            "先にライブラリを同期してください",
+        )
+    })
 }
 
 pub(super) async fn put_schedule(
     State(ctx): State<Ctx>,
     Extension(ip): Extension<ClientIp>,
     headers: AdminHeaders,
-    ApiJson(request): ApiJson<ScheduleRequest>,
+    ApiJson(request): ApiJson<UpdateSettings>,
 ) -> Result<StatusCode, ApiError> {
     require_admin(&ctx, &headers)?;
     let at = parse_time(&request.time)
         .ok_or_else(|| ApiError::invalid("時刻は 03:00 の形で書いてください"))?;
-    let (Some(updates), Some(paths)) = (ctx.updates.get().cloned(), ctx.paths.get().cloned())
-    else {
-        return Err(ApiError::new(
-            StatusCode::CONFLICT,
-            "no_shelf",
-            "先にライブラリを送ってください",
-        ));
+    let next = Schedule {
+        enabled: request.enabled,
+        at,
+        pixiv: checked(request.pixiv)?,
+        fanbox: checked(request.fanbox)?,
     };
-    let enabled = request.enabled;
-    tokio::task::spawn_blocking(move || updates.set_schedule(&paths, Schedule { enabled, at }))
+    let updates = scheduled(&ctx)?;
+    let paths = ctx.paths.get().cloned().ok_or_else(ApiError::internal)?;
+    tokio::task::spawn_blocking(move || updates.set_schedule(&paths, next))
         .await
         .map_err(|_| ApiError::internal())?
         .map_err(|error| {
             log::error!("定期の更新確認の設定を書けません: {error}");
             ApiError::internal()
         })?;
-    let detail = format!("{}・{}", if enabled { "入" } else { "切" }, request.time);
+    let detail = format!(
+        "{}・{}",
+        if request.enabled { "入" } else { "切" },
+        request.time
+    );
     note(&ctx, &headers, &ip, "定期の更新確認の設定", &detail);
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RunRequest {
+    /// 確かめる取得元。無ければ預かっている全部。
+    source: Option<String>,
+}
+
+/// 予定を待たずに、監視している作者とシリーズの新作を確かめる。
+pub(super) async fn run(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+    ApiJson(request): ApiJson<RunRequest>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    if let Some(source) = &request.source {
+        if !SOURCES.contains(&source.as_str()) {
+            return Err(ApiError::not_found());
+        }
+    }
+    let detail = request.source.clone();
+    read(&ctx, move |updates| {
+        updates.ask(true, request.source.into_iter().collect())
+    })
+    .await?;
+    note(
+        &ctx,
+        &headers,
+        &ip,
+        "新作の確認を始める",
+        detail.as_deref().unwrap_or("すべて"),
+    );
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn read<T: Send + 'static>(
+    ctx: &Ctx,
+    work: impl FnOnce(&ScheduledUpdates) -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    let updates = scheduled(ctx)?;
+    tokio::task::spawn_blocking(move || work(&updates))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .map_err(|error| {
+            log::error!("更新確認の控えを扱えません: {error}");
+            ApiError::internal()
+        })
+}
+
+/// 控えてある確認。新しい順。
+pub(super) async fn checks(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+) -> Result<Json<Vec<CheckState>>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    read(&ctx, ScheduledUpdates::checks).await.map(Json)
+}
+
+/// 一回の確認で保存した作品。
+pub(super) async fn check_works(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    UrlPath(id): UrlPath<String>,
+) -> Result<Json<Vec<SavedWork>>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    read(&ctx, move |updates| updates.check_works(&id))
+        .await?
+        .map(Json)
+        .ok_or_else(ApiError::not_found)
 }

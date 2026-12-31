@@ -301,7 +301,7 @@ function ConnectedRemote(props: CardProps) {
     lastError,
     received.error && received.error !== connectionError ? `サーバーで保存した作品を受け取れませんでした: ${received.error}` : null,
   ].filter((note): note is string => Boolean(note));
-  const expired = (data?.updates?.lastRun?.runs ?? []).filter((run) => run.status === "auth_required").length;
+  const expired = (data?.updates?.sources ?? []).filter((source) => source.expired).length;
   const problems = syncProblems.length + expired + (data?.backup ? backupProblems(data.backup).length : 0) + (update?.lastError ? 1 : 0) + (unreachedHosts.length ? 1 : 0);
   const serverNewer = data ? isNewer(data.version, APP_VERSION) : false;
   const oddConnectionError = connectionError && !registrationLost && !connectionError.includes("接続できません") ? connectionError : null;

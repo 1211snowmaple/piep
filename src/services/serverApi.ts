@@ -1,3 +1,4 @@
+import type { ServerUpdates, ServerUpdateSettings } from "@/lib/serverUpdates";
 import { getIpc } from "./ipc";
 import { invoke } from "@tauri-apps/api/core";
 import type { ServerBackup } from "@/lib/serverBackup";
@@ -75,29 +76,11 @@ export interface RemoteServerStatus {
   /** 送った棚を組み終えて、サーバーの次の起動で配るのを待っている。棚を受け取れるサーバーだけにある。 */
   shelfPending?: boolean;
   shipment?: { state: string; restarting?: boolean | null };
-  updates?: RemoteServerUpdates;
+  updates?: ServerUpdates;
   /** 棚を配っているサーバーにだけある。 */
   backup?: ServerBackup;
   /** 通知の送り先。設定が無ければ届かない。 */
   notify?: { host: string; failed: boolean }[];
-}
-
-/** サーバーが行う、監視している作品の定期の確認と保存。 */
-export interface RemoteServerUpdates {
-  /** 配っている棚があり、入れられるか。 */
-  available: boolean;
-  enabled: boolean;
-  /** 始める時刻（`03:00`）。 */
-  time: string;
-  /** 接続を預かっている取得元。 */
-  credentials: string[];
-  lastRun: {
-    day: string;
-    /** 取得元ごとの結果。 */
-    runs: { source: string; status: string | null; processed: number; totals: number; saved: number; errors: number; held: number }[];
-  } | null;
-  /** 次に始める日。切っていれば null。 */
-  nextDay: string | null;
 }
 
 interface RemoteServerUpdate {
@@ -129,8 +112,10 @@ export const serverSetRemoteSaveRequests = (deviceId: string, allow: boolean) =>
 /** 取得元の接続を、サーバーに渡す・サーバーから消す。 */
 export const serverSetRemoteCredentials = (source: string, share: boolean) =>
   invoke<void>("server_set_remote_credentials", { source, share });
-export const serverSetRemoteUpdates = (enabled: boolean, time: string) =>
-  invoke<void>("server_set_remote_updates", { enabled, time });
+export const serverSetRemoteUpdates = (settings: ServerUpdateSettings) =>
+  invoke<void>("server_set_remote_updates", { settings });
+/** 予定を待たずに、取得元の新作をサーバーに確かめてもらう。 */
+export const serverRunRemoteUpdates = (source: string) => invoke<void>("server_run_remote_updates", { source });
 /** 配信中のライブラリのバックアップを、サーバーに今すぐ作ってもらう。 */
 export const serverBackUpRemote = () => invoke<void>("server_back_up_remote");
 export const serverRemoteStatus = () => invoke<RemoteServerStatus>("server_remote_status");

@@ -146,7 +146,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/update-check` | `{"allowed", "sources", "checking", "last"}`。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
 | `POST …/update-check` | 予定を待たずに確認を始める。本文は `{"newWorksOnly": true}`（改稿も見るなら `false`）、応答は `GET` と同じ形 |
 
-- `last` はいちばん新しく始めた確認で、`{"startedAt", "newWorksOnly", "runs"}`。`runs` は始めた取得元の順で、`{"source", "status", "processed", "totals", "saved", "errors"}`。確かめる相手が無かった取得元と、棚が入れ替わって記録が無い取得元の `status` は `null`
+- `last` はいちばん新しく始めた確認で、`{"startedAt", "runs"}`。`runs` は始めた順で、`{"source", "newWorksOnly", "status", "processed", "totals", "saved", "errors"}`。確かめる相手が無かった取得元と、棚が入れ替わって記録が無い取得元の `status` は `null`
 - 待っているか動いている間の `POST` は重ねて始めず、今の様子を返す。返事が届かなければ `GET` で確かめる
 - 送るときは `x-piep-subject-id` と `x-piep-sync-epoch` を付ける。許可が無ければ 403 `save_not_allowed`、係がまだ動いていないサーバーは 404
 - 携帯は、画面を開いていて `checking` の間だけ 4 秒ごとに読む

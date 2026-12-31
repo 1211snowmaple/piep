@@ -423,8 +423,7 @@ pub struct MobileUpdateCheck {
 pub struct MobileUpdateRun {
     /// UNIX 時刻のミリ秒。
     pub started_at: i64,
-    pub new_works_only: bool,
-    /// 始めた取得元から順に並ぶ。
+    /// 始めた順に並ぶ。定期の確認では、同じ取得元の新作と改稿が別々に入る。
     pub runs: Vec<MobileUpdateSource>,
 }
 
@@ -432,6 +431,8 @@ pub struct MobileUpdateRun {
 #[serde(rename_all = "camelCase")]
 pub struct MobileUpdateSource {
     pub source: String,
+    /// 新作だけを確かめたか。`false` なら改稿も確かめた。
+    pub new_works_only: bool,
     /// 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。
     pub status: Option<String>,
     pub processed: i64,

@@ -10,7 +10,7 @@ vi.mock("./shelf", () => ({ connectedShelf: () => api.shelf, connectedShelfKey: 
 vi.mock("./workList", () => ({ statusQueryKey: ["pc-status"] }));
 
 const check = (patch: object = {}) => ({ allowed: true, sources: ["pixiv", "fanbox"], checking: false, last: null, ...patch });
-const pixiv = { source: "pixiv", status: "completed", processed: 1200, totals: 1200, saved: 3, errors: 1 };
+const pixiv = { source: "pixiv", newWorksOnly: true, status: "completed", processed: 1200, totals: 1200, saved: 3, errors: 1 };
 let answers: Record<string, () => Promise<unknown>>;
 
 /** サーバーの返事を待つ間だけ出る文。 */
@@ -46,12 +46,12 @@ it("選んだ範囲で確認を始め、動いている間は重ねて始めら�
 });
 
 it("取得元ごとの結果と、接続が切れている理由を出す", async () => {
-  answers.pc_update_check = () => Promise.resolve(check({ sources: ["pixiv"], last: { startedAt: 0, newWorksOnly: true, runs: [pixiv, { ...pixiv, source: "fanbox", status: "auth_required", processed: 0 }] } }));
+  answers.pc_update_check = () => Promise.resolve(check({ sources: ["pixiv"], last: { startedAt: 0, runs: [pixiv, { ...pixiv, source: "fanbox", status: "auth_required", processed: 0 }] } }));
   await show();
   expect(screen.getByText("完了")).toBeTruthy();
   expect(screen.getByText("1,200 / 1,200")).toBeTruthy();
   expect(screen.getByText(/接続が切れています/)).toBeTruthy();
-  expect(screen.getByText(/新作だけ$/, { selector: "p" })).toBeTruthy();
+  expect(screen.getAllByText("新作", { selector: ".update-kind" })).toHaveLength(2);
 });
 
 it("始められなかった理由を出す", async () => {
@@ -79,7 +79,7 @@ it("終わった確認を画面で見たら、同じ結果を知らせない", a
   const seen = vi.fn();
   window.piepAndroidNotices = { seen } as unknown as typeof window.piepAndroidNotices;
   try {
-    const last = { startedAt: 7, newWorksOnly: true, runs: [pixiv] };
+    const last = { startedAt: 7, runs: [pixiv] };
     answers.pc_update_check = () => Promise.resolve(check({ checking: true, last }));
     await show();
     expect(seen).not.toHaveBeenCalled();

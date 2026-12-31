@@ -12,7 +12,11 @@ pub mod shipment;
 mod updates;
 pub(crate) use backup::{BackupSettings, BackupStatus, Backups};
 pub(crate) use notify::{tell_from_watchdog, Event, Notifier, NotifyStatus};
-pub(crate) use updates::{parse_time, updates_status, Schedule, ScheduledUpdates, UpdatesStatus};
+pub use updates::UpdateSettings;
+pub(crate) use updates::{
+    parse_time, updates_status, CheckState, SavedWork, Schedule, ScheduledUpdates, SourcePlan,
+    UpdatesStatus,
+};
 
 use super::admin_assets::ADMIN_ASSETS;
 use super::admin_store::TicketKind;

@@ -72,8 +72,11 @@ beforeEach(() => {
 
 describe("automatic update checks", () => {
   const url = "https://server.example";
-  const handled = (credentials: string[], runs: { source: string; status: string }[] = []) => ({
-    updates: { available: true, enabled: true, time: "03:00", credentials, lastRun: { day: "2026-12-23", runs } },
+  const handled = (connected: string[], expired: string[] = []) => ({
+    updates: {
+      available: true, enabled: true, time: "03:00", checking: false,
+      sources: ["pixiv", "fanbox"].map((source) => ({ source, connected: connected.includes(source), expired: expired.includes(source), nextNewWorks: 1 })),
+    },
   });
   const both = [{ id: 1, source: "pixiv" }, { id: 2, source: "fanbox" }];
 
@@ -87,7 +90,7 @@ describe("automatic update checks", () => {
     serverRemoteStatus.mockResolvedValue(handled(["pixiv"]));
     await runStartupTick();
     expect(startUpdateJobCommand).toHaveBeenLastCalledWith(expect.anything(), ["pixiv"]);
-    serverRemoteStatus.mockResolvedValue(handled(["pixiv", "fanbox"], [{ source: "pixiv", status: "auth_required" }]));
+    serverRemoteStatus.mockResolvedValue(handled(["pixiv", "fanbox"], ["pixiv"]));
     await runStartupTick();
     expect(startUpdateJobCommand).toHaveBeenLastCalledWith(expect.anything(), ["fanbox"]);
   });
@@ -95,11 +98,10 @@ describe("automatic update checks", () => {
   it("stands in only after an unreachable server has missed its time", async () => {
     serverStatus.mockResolvedValue({ remote: { url } });
     serverRemoteStatus.mockRejectedValue(new Error("offline"));
-    storeValues.set("server_updates_seen", { url, time: "03:00", sources: ["pixiv"], day: "2026-12-23" });
     const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
-    expect(await sourcesLeftToServer(at(23, 20))).toEqual(["pixiv"]);
-    expect(await sourcesLeftToServer(at(24, 3, 59))).toEqual(["pixiv"]);
-    expect(await sourcesLeftToServer(at(24, 4))).toEqual([]);
+    storeValues.set("server_updates_seen", { url, sources: [{ source: "pixiv", next: at(24, 3) }, { source: "fanbox", next: at(25, 3) }] });
+    expect(await sourcesLeftToServer(at(24, 3, 59))).toEqual(["pixiv", "fanbox"]);
+    expect(await sourcesLeftToServer(at(24, 4))).toEqual(["fanbox"]);
     serverStatus.mockResolvedValue({ remote: { url: "https://other.example" } });
     expect(await sourcesLeftToServer(at(23, 20))).toEqual([]);
   });
