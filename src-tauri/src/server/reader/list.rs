@@ -9,8 +9,8 @@ use super::{
 };
 use crate::library::protocol::Id;
 use crate::library::{
-    CountRange, DateField, DateRange, EntityKind, Fingerprint, LibraryId, RevisionFilter,
-    UserState, WorkCard, WorkCursor, WorkFilter, WorkListQuery, WorkSort,
+    CountRange, DateField, DateRange, EntityKind, Fingerprint, LibraryId, ResourceScope,
+    RevisionFilter, UserState, WorkCard, WorkCursor, WorkFilter, WorkListQuery, WorkSort,
 };
 use crate::library_search::{parse_query, QueryParts, SeriesRef, TextSearch};
 use crate::library_view::CardKeys;
@@ -26,7 +26,8 @@ use image::{DynamicImage, ImageDecoder, ImageError, ImageFormat, ImageReader, Li
 use piep_mobile_api::{
     MobileDateField, MobilePerson, MobileRevision, MobileRevisionAsset, MobileRevisionMetadata,
     MobileSearchRequest, MobileSearchSuggestion, MobileSearchSuggestions, MobileSeriesMembership,
-    MobileSortOrder, MobileVersion, MobileWork, MobileWorkDetail, MobileWorkPage, MobileWorkSort,
+    MobileSortOrder, MobileVersion, MobileWork, MobileWorkDetail, MobileWorkNote, MobileWorkPage,
+    MobileWorkSort,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -427,6 +428,31 @@ pub(super) async fn work(
                 })
                 .collect(),
             edit_base_version: head.edit_base_version,
+            missing_images: count(
+                ctx.library
+                    .work_media(
+                        card.id,
+                        card.edit_id.map_or(
+                            ResourceScope::Snapshot(card.snapshot_id),
+                            ResourceScope::Edit,
+                        ),
+                    )
+                    .map_err(library_error)?
+                    .iter()
+                    .filter(|media| media.kind == "media" && media.file.is_none())
+                    .count() as u64,
+            ),
+            notes: ctx
+                .library
+                .work_notes(card.id)
+                .map_err(library_error)?
+                .into_iter()
+                .map(|(kind, text, created_at)| MobileWorkNote {
+                    kind,
+                    text,
+                    created_at,
+                })
+                .collect(),
         };
         serde_json::to_vec(&detail).map_err(|_| internal())
     })

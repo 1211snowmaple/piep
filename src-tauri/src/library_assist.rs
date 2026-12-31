@@ -696,6 +696,25 @@ impl Library {
             .map_err(Error::Integrity)
     }
 
+    /// 作品について作ってある、あらすじと、その話を読む前に作った「前回のあらすじ」の新しいもの。
+    /// 種類・文・作った時刻。読むだけの画面のためのもので、材料が古いかは調べない。
+    pub fn work_notes(&self, work: LibraryId) -> Result<Vec<(String, String, String)>> {
+        let key = work.to_string();
+        let conn = self.reader()?;
+        let mut statement = conn.prepare_cached(
+            "SELECT note_kind,text,created_at FROM ai_notes
+             WHERE subject_type='work' AND subject_key=?1 AND note_kind='synopsis'
+             UNION ALL
+             SELECT * FROM (SELECT note_kind,text,created_at FROM ai_notes
+             WHERE subject_type='work' AND note_kind='recap' AND subject_key LIKE ?1 || ':%'
+             ORDER BY created_at DESC LIMIT 1)",
+        )?;
+        let notes = statement
+            .query_map([key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(notes)
+    }
+
     /// 覚え書きを消す。消したら true。
     pub fn delete_ai_note(
         &self,

@@ -274,6 +274,17 @@ fn notes_are_replaced_and_go_stale_when_their_input_changes() {
     );
     assert!(library.recap_memory_before(work).unwrap().is_none());
 
+    let id: LibraryId = key.parse().unwrap();
+    let kinds = |id| -> Vec<(String, String)> {
+        let notes = library.work_notes(id).unwrap();
+        notes
+            .into_iter()
+            .map(|(kind, text, _)| (kind, text))
+            .collect()
+    };
+    assert_eq!(kinds(id), [("synopsis".to_string(), "二度目".to_string())]);
+    // 前回のあらすじは、これから読む話のほうに出る。
+    assert_eq!(kinds(next), [("recap".to_string(), "前回".to_string())]);
     assert!(library.delete_ai_note("work", &key, "synopsis").unwrap());
     assert!(!library.delete_ai_note("work", &key, "synopsis").unwrap());
     assert!(library

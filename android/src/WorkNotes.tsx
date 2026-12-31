@@ -1,0 +1,29 @@
+import { useState } from "react";
+import { formatDate } from "@shared/format";
+import type { MobileWorkNote } from "@shared/mobileApi";
+import { Icons } from "./icons";
+import type { PcWork } from "./pcApi";
+import { useSaveActions } from "./saveJobs";
+import { useSaveRequests } from "./useSaveRequests";
+
+const NOTE_TITLE: Record<string, string> = { synopsis: "あらすじ", recap: "前回のあらすじ" };
+
+/** デスクトップ版で作った覚え書き。結末に触れることがあるので、開くまで中身を見せない。携帯では作らず、読むだけ。 */
+export function WorkNote({ note }: { note: MobileWorkNote }) {
+  return <details className="work-note">
+    <summary><Icons.next aria-hidden="true" /><span>{NOTE_TITLE[note.kind] ?? "覚え書き"}</span><small>AIが作成・{formatDate(note.createdAt)}</small></summary>
+    <p>{note.text}</p>
+  </details>;
+}
+
+/** 保存できていない画像がある知らせ。もう一度取りに行くのはサーバーで、許可のある端末だけが頼める。 */
+export function MissingImages({ work, count }: { work: PcWork; count: number }) {
+  const { data } = useSaveRequests();
+  const actions = useSaveActions(() => {});
+  const [asked, setAsked] = useState(false);
+  const waiting = asked || data?.items.some((item) => item.source === work.source && item.sourceId === work.sourceId && (item.status === "accepted" || item.status === "saving"));
+  return <div className="detail-missing" role="status">
+    <Icons.warning aria-hidden="true" /><p>画像 {count}枚が未保存です</p>
+    {data?.allowed && <button type="button" className="quiet-button" disabled={waiting || actions.busy} onClick={() => { setAsked(true); void actions.retry([work]).finally(() => setAsked(false)); }}>{waiting ? "取得中" : "画像を再取得"}</button>}
+  </div>;
+}

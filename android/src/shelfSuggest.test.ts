@@ -92,7 +92,7 @@ it("同じ棚と同期世代で保存版や反映中の編集が変われば、�
   shelf.adoptShelf(status());
   let current = { ...shelfItem, snapshotId: older };
   api.invoke.mockImplementation(async (command: string) => {
-    if (command === "pc_work") return { work: current, people: [], series: [], versions: [] };
+    if (command === "pc_work") return { work: current, people: [], series: [], versions: [], missingImages: 0, notes: [] };
     if (command === "pc_open") {
       const view = current.editId ? { kind: "edit", id: current.editId } : { kind: "snapshot", id: current.snapshotId };
       return { ...opened, key: view.id, view, edited: current.edited };
