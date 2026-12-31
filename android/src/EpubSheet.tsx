@@ -37,7 +37,7 @@ export function EpubSheet({ target, onClose }: { target: EpubTarget; onClose: ()
   </Sheet>;
 }
 
-const until = (at: number) => { const day = new Date(at); return `${day.getMonth() + 1}月${day.getDate()}日まで受け取れます`; };
+const until = (at: number) => { const day = new Date(at); return `${day.getMonth() + 1}月${day.getDate()}日まで保管`; };
 
 /** 書き出しの一行。作成中・受け取り待ち・ダウンロード中・受け取り済み・期限切れと失敗で、右の操作だけが変わる。 */
 export function EpubRow({ item }: { item: EpubItem }) {

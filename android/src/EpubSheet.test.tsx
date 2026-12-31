@@ -59,7 +59,7 @@ it("断られたら、面を閉じずに理由を出す", async () => {
 it("出来た本は期限を添えて受け取り、受け取ると開ける", async () => {
   server = [book({})];
   wrap(<Rows />);
-  expect(await screen.findByText("1月5日まで受け取れます")).toBeTruthy();
+  expect(await screen.findByText("1月5日まで保管")).toBeTruthy();
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "ダウンロード" })); });
   expect(calls("pc_download_epub")).toEqual([{ library: shelf, book: server[0] }]);
   expect(await screen.findByRole("button", { name: "開く" })).toBeTruthy();
