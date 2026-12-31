@@ -125,16 +125,22 @@ impl EpubShelf {
         self.root.join(id.get().to_string())
     }
 
+    /// 受け取り終えた本。途中でアプリが終わって残った受け取りかけは、ここで片付ける。
     fn list(&self) -> Vec<DownloadedBook> {
+        let Ok(active) = self.active.lock() else {
+            return Vec::new();
+        };
         let folders = std::fs::read_dir(&self.root).into_iter().flatten();
         folders
             .flatten()
-            .filter_map(|folder| {
-                let folder = folder.path();
-                let note = std::fs::read(folder.join(NOTE_FILE)).ok()?;
-                let book: DownloadedBook = serde_json::from_slice(&note).ok()?;
-                let size = std::fs::metadata(folder.join(BOOK_FILE)).ok()?.len();
-                (size == book.size).then_some(book)
+            .filter_map(|entry| {
+                let id: uuid::Uuid = entry.file_name().to_str()?.parse().ok()?;
+                let folder = entry.path();
+                let book = whole_book(&folder);
+                if book.is_none() && !active.contains_key(&id) {
+                    let _ = std::fs::remove_dir_all(&folder);
+                }
+                book
             })
             .collect()
     }
@@ -204,6 +210,14 @@ impl EpubShelf {
     async fn delete(&self, id: Id) -> Result<(), ClientError> {
         remove_folder(&self.folder(id)).await
     }
+}
+
+/// 最後まで受け取った本。
+fn whole_book(folder: &Path) -> Option<DownloadedBook> {
+    let note = std::fs::read(folder.join(NOTE_FILE)).ok()?;
+    let book: DownloadedBook = serde_json::from_slice(&note).ok()?;
+    let size = std::fs::metadata(folder.join(BOOK_FILE)).ok()?.len();
+    (size == book.size).then_some(book)
 }
 
 async fn remove_folder(folder: &Path) -> Result<(), ClientError> {
@@ -439,6 +453,22 @@ mod tests {
             assert!(shelf.list().is_empty());
             let _ = std::fs::remove_dir_all(&shelf.root);
         }
+    }
+
+    #[test]
+    fn a_book_cut_by_the_app_ending_is_cleared_but_not_one_still_coming() {
+        let root = std::env::temp_dir().join(format!("piep-epub-{}", uuid::Uuid::new_v4()));
+        let shelf = EpubShelf::new(root);
+        let ids = [(); 2].map(|()| Id::new(uuid::Uuid::new_v4()).unwrap());
+        for id in ids {
+            std::fs::create_dir_all(shelf.folder(id)).unwrap();
+            std::fs::write(shelf.folder(id).join(PART_FILE), b"PK").unwrap();
+        }
+        shelf.begin(ids[1]).unwrap();
+        assert!(shelf.list().is_empty());
+        assert!(!shelf.folder(ids[0]).exists());
+        assert!(shelf.folder(ids[1]).join(PART_FILE).exists());
+        let _ = std::fs::remove_dir_all(&shelf.root);
     }
 
     #[test]
