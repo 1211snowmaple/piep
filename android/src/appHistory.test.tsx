@@ -26,7 +26,7 @@ describe("見ていた場所の書き留めと戻し", () => {
   it("OS に終わらされたあとの起動では、見ていた場所と戻る先から始める", () => {
     launch(false);
     const first = render();
-    act(() => first.result.current.push({ page: author, detail: null, reader: null }));
+    act(() => first.result.current.push({ page: author, reader: null }));
     first.unmount();
 
     launch(true);
@@ -40,7 +40,7 @@ describe("見ていた場所の書き留めと戻し", () => {
   it("利用者が閉じたあとの起動では、最初の画面から始め、書き留めた場所を捨てる", () => {
     launch(false);
     const first = render();
-    act(() => first.result.current.push({ page: author, detail: null, reader: null }));
+    act(() => first.result.current.push({ page: author, reader: null }));
     first.unmount();
 
     const next = render();
@@ -64,13 +64,13 @@ describe("見ていた場所の書き留めと戻し", () => {
   it("戻したあとに開いた場所は、前の番号と重ならない", () => {
     launch(false);
     const first = render();
-    act(() => first.result.current.push({ page: author, detail: null, reader: null }));
+    act(() => first.result.current.push({ page: author, reader: null }));
     const authorId = first.result.current.entry.id;
     first.unmount();
 
     launch(true);
     const next = render();
-    act(() => next.result.current.push({ page: { name: "settings" }, detail: null, reader: null }));
+    act(() => next.result.current.push({ page: { name: "settings" }, reader: null }));
     expect(next.result.current.entry.id).toBeGreaterThan(authorId);
   });
 });

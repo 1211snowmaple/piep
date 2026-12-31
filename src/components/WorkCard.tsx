@@ -1,6 +1,6 @@
 import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useState } from "react";
 import { ActionIcon, Avatar, Badge, Card, Group, Menu, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import { useAppNavigate } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { TagRow } from "@/components/TagRow";
+import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import { WorkCover } from "@/components/WorkCover";
 import { WorkCardFrame, WorkRowFrame, type WorkCardParts } from "@shared/ui/WorkCardFrame";
 import { MATCH_FIELD_LABELS } from "@/features/library/matchLabels";
@@ -62,7 +63,7 @@ function VersionChip({ work, interactive = true }: { work: ShelfEntry; interacti
         variant="light"
         color="piep"
         className="work-card__version"
-        aria-label={`${work.title}のバージョン履歴を開く`}
+        aria-label={`${work.title}の変更の履歴を開く`}
         aria-hidden={interactive ? undefined : true}
         tabIndex={interactive ? undefined : -1}
         disabled={!interactive}
@@ -197,11 +198,11 @@ function SearchMatchReason({ work }: { work: ShelfEntry }) {
     .join("\n");
   const historyDetails = historicalVersion === null
     ? ""
-    : `現在版ではなく保存済みの v${historicalVersion} に一致しました${(work.historicalMatchCount ?? 0) > 1 ? `（一致した過去版: ${work.historicalMatchCount}版）` : ""}`;
+    : `現在版ではなく保存済みの第${historicalVersion}版に一致しました${(work.historicalMatchCount ?? 0) > 1 ? `（一致した過去版: ${work.historicalMatchCount}版）` : ""}`;
   const details = [historyDetails, reasonDetails].filter(Boolean).join("\n");
   return (
     <Tooltip label={details || (semantic ? "意味が近い候補です" : "検索語が一致した項目です")} multiline maw={360} withArrow>
-      <Group gap={4} wrap="nowrap" className="work-card__search-reason" aria-label={historicalVersion === null ? `${semantic ? "類似理由" : "一致理由"}: ${fields.map((field) => MATCH_FIELD_LABELS[field] ?? field).join("、")}` : `過去版 v${historicalVersion} に一致`}>
+      <Group gap={4} wrap="nowrap" className="work-card__search-reason" aria-label={historicalVersion === null ? `${semantic ? "類似理由" : "一致理由"}: ${fields.map((field) => MATCH_FIELD_LABELS[field] ?? field).join("、")}` : `過去の第${historicalVersion}版に一致`}>
         <Icons.searchMatch size={IconSize.inline} aria-hidden />
         <Text size="xs" c="piep" fw={650}>{semantic ? "類似" : "一致"}</Text>
         {historicalVersion !== null && (
@@ -211,13 +212,13 @@ function SearchMatchReason({ work }: { work: ShelfEntry }) {
             size="xs"
             variant="filled"
             color="piep"
-            aria-label={`${work.title}の過去版 v${historicalVersion} を読む`}
+            aria-label={`${work.title}の過去の第${historicalVersion}版を読む`}
             onClick={(event) => {
               event.stopPropagation();
               navigate(`/reader/${work.id}?version=${historicalVersion}`);
             }}
           >
-            過去版 v{historicalVersion}
+            過去の第{historicalVersion}版
           </Badge>
         )}
         {fields.map((field) => <Badge key={field} size="xs" variant="light" color="piep">{MATCH_FIELD_LABELS[field] ?? field}</Badge>)}
@@ -410,10 +411,11 @@ export const WorkCard = memo(function WorkCard({
   );
 });
 
-/** 棚の作品の操作（読む・お気に入り・更新監視・EPUB のキュー・棚から外す）。 */
+/** 棚の作品の操作（読む・お気に入り・更新監視・その他。EPUB のキューとコレクションは「その他」に置く）。 */
 function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: boolean; onQueue: () => void }) {
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
+  const [collecting, setCollecting] = useState(false);
   const off = { "--ai-color": "var(--flag-off)" } as React.CSSProperties;
   const change = async (next: { favorite?: boolean; watching?: boolean }, failure: string) => {
     // プレビューの見本は書き換えない。
@@ -442,7 +444,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
   const watchLabel = work.watchUpdates ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   return (
-    <Group gap={0} wrap="nowrap" justify="flex-end" className="work-card__actions" onClick={(event) => event.stopPropagation()}>
+    <Group gap={2} wrap="nowrap" justify="flex-end" className="work-card__actions" onClick={(event) => event.stopPropagation()}>
       <UnstyledButton className="work-card__read" aria-label={`${work.title}：${readLabel}`} onClick={() => navigate(`/reader/${work.id}`)}>
         <Icons.read size={IconSize.action} aria-hidden />{work.reading === "reading" ? "続き" : "読む"}
       </UnstyledButton>
@@ -456,19 +458,16 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
           <Icons.watch size={IconSize.action} />
         </ActionIcon>
       </Tooltip>
-      <Tooltip label={queueLabel}>
-        <ActionIcon variant="subtle" color={queued ? "leaf" : "gray"} style={{ "--ai-color": queued ? "var(--flag-epub)" : "var(--flag-off)", "--ai-bg": queued ? "var(--flag-epub-bg)" : "transparent" }} size="md" aria-label={`${work.title}：${queueLabel}`} aria-pressed={queued} onClick={onQueue}>
-          <EpubQueueGlyph queued={queued} />
-        </ActionIcon>
-      </Tooltip>
       <Menu position="bottom-end" withinPortal>
-        <Menu.Target><Tooltip label="その他"><ActionIcon variant="subtle" color="gray" style={off} size="md" aria-label={`${work.title}：その他`}><Icons.more size={IconSize.nav} /></ActionIcon></Tooltip></Menu.Target>
+        <Menu.Target><Tooltip label={queued ? "その他（EPUBキューに追加済み）" : "その他"}><ActionIcon variant="subtle" color="gray" style={off} size="md" className="work-card__more" data-queued={queued || undefined} aria-label={`${work.title}：その他`}><Icons.more size={IconSize.nav} /></ActionIcon></Tooltip></Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item leftSection={<Icons.workDetail size={IconSize.menu} />} onClick={() => navigate(`/works/${work.id}`)}>詳細</Menu.Item>
+          <Menu.Item leftSection={<EpubQueueGlyph queued={queued} size={IconSize.menu} />} onClick={onQueue}>{queueLabel}</Menu.Item>
+          <Menu.Item leftSection={<Icons.collection size={IconSize.menu} />} onClick={() => setCollecting(true)}>コレクションに追加</Menu.Item>
           <Menu.Divider />
           <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>ライブラリから外す</Menu.Item>
         </Menu.Dropdown>
       </Menu>
+      {collecting && <AddToCollectionModal opened onClose={() => setCollecting(false)} works={[{ source: work.source, sourceId: work.sourceId }]} />}
     </Group>
   );
 }

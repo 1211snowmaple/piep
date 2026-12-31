@@ -1,6 +1,6 @@
 import type { LucideIcon } from "@/lib/icons";
 import { Icons } from "@/lib/icons";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatDate } from "@/lib/format";
 import type { UpdateJobSummary } from "@/services/updateJobApi";
 import { isUpdateJobTerminal, updateJobStatusMeta } from "@/features/updates/updateJobs";
 import { updateJobScopeLabel } from "@/features/updates/updateJobOutcome";
@@ -138,7 +138,7 @@ export function groupByDay<T extends { updatedAt: string }>(rows: T[], now = new
   for (const row of rows) {
     const at = new Date(row.updatedAt);
     const days = Number.isNaN(at.getTime()) ? null : Math.round((today - start(at)) / 86_400_000);
-    const label = days === null ? "日時不明" : days === 0 ? "今日" : days === 1 ? "昨日" : at.toLocaleDateString("ja-JP");
+    const label = days === null ? "日時不明" : days === 0 ? "今日" : days === 1 ? "昨日" : formatDate(at);
     const last = groups[groups.length - 1];
     if (last?.label === label) last.rows.push(row);
     else groups.push({ label, rows: [row] });

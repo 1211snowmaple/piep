@@ -1,4 +1,4 @@
-import { dayTime } from "@/lib/serverFormat";
+import { dayTime } from "@/lib/format";
 import { checkResult } from "@shared/updatePlan";
 
 export { checkResult, daysLabel, hoursLabel, nextLabel } from "@shared/updatePlan";
@@ -100,7 +100,7 @@ export function sourceState(source: ServerUpdateSource | undefined, where: { sha
   if (source.expired) return { text: `接続の期限が切れています。${where.renew}`, bad: true };
   if (!last) return { text: "まだ確認していません", bad: false };
   if (last.status === "auth_required") return { text: "接続を渡し直しました。次の予定で確認します", bad: false };
-  return { text: `${dayTime(new Date(last.startedAt))} ${checkResult(last)}`, bad: last.status === "failed" };
+  return { text: `${dayTime(last.startedAt)} ${checkResult(last)}`, bad: last.status === "failed" };
 }
 
 export function nextCheck({ nextNewWorks, nextRevisions }: ServerUpdateSource): number | null {

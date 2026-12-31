@@ -33,7 +33,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); forgetWatchChanges(); invoke.mockReset(); });
 
 const show = (node: React.ReactNode) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-  <NavigationProvider value={{ entry: { id: 0, page: { name: "settings" }, detail: null, reader: null }, depth: 0, push: vi.fn(), replace: vi.fn(), back: () => false, canBrowseServer: true, canWriteFavorites: true }}>{node}</NavigationProvider>
+  <NavigationProvider value={{ entry: { id: 0, page: { name: "settings" }, reader: null }, depth: 0, push: vi.fn(), replace: vi.fn(), back: () => false, canBrowseServer: true, canWriteFavorites: true }}>{node}</NavigationProvider>
 </QueryClientProvider>);
 const sent = (command: string) => invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args as Record<string, unknown>);
 

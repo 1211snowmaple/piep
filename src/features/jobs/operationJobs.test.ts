@@ -18,7 +18,7 @@ describe("operation history", () => {
     const api = await import("./operationJobs");
     api.startOperation({ kind: "save", label: "保存" }).complete();
     const stored = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-    stored[0].detail = "取得元 · https://example.invalid/path?private=value#fragment";
+    stored[0].detail = "取得元・https://example.invalid/path?private=value#fragment";
     window.localStorage.setItem(key, JSON.stringify(stored));
     vi.resetModules();
     const reloaded = await import("./operationJobs");

@@ -1,7 +1,8 @@
+import { dayTime, formatNumber } from "@shared/format";
+import type { ReaderOpening } from "./OnlineReader";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { providerLabel } from "@shared/brand/providers";
-import { dayTime } from "@shared/dayTime";
 import type { MobileUpdateCheck } from "@shared/mobileApi";
 import type { SavesPageState } from "./appHistory";
 import { showNotice } from "./editNotice";
@@ -19,7 +20,7 @@ import { nativeBrowser, setSourcePage, sourceHome, type BrowserSource } from "./
 import { saveRequestsKey, useSaveRequests, useUpdateCheck } from "./useSaveRequests";
 import { WorkThumbnail } from "./WorkThumbnail";
 
-const count = (value: number) => value.toLocaleString("ja-JP");
+const count = (value: number) => formatNumber(value);
 /** 失敗を続けて並べる数。それより多ければ処理状況で見る。 */
 const SHOWN_FAILURES = 2;
 /** 書き出した本を並べる数。それより多ければ処理状況で見る。 */
@@ -70,7 +71,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
   status: PcConnectionStatus | null;
   /** 共有で受け取った文字列を履歴に残さない。戻ってきたときに同じ作品をまた頼む形にしないため。 */
   onSharedDone: () => void;
-  onOpenWork: (work: PcWork) => void;
+  onOpenWork: (work: PcWork, opening?: ReaderOpening) => void;
   onOpenDetail: (work: PcWork) => void;
   onOpenList: (source: BrowserSource) => void;
   onOpenPage: (source: BrowserSource, url: string) => void;
@@ -138,8 +139,8 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         {(shelf || epubs.length > 0) && <ul className="job-list">
           {shelf && <li><button type="button" className="job-row job-row--link" onClick={onShowUpdates}>
             <span className="job-mark"><Icons.updates aria-hidden="true" /></span>
-            <span className="job-text"><span className="job-title"><strong>自動保存</strong></span><span className="job-state"><b data-tone={summary?.tone}>{summary?.text ?? "読み込んでいます"}</b>{check?.last && !check.checking && summary?.tone !== "failed" && <span>{dayTime(new Date(check.last.startedAt))}</span>}</span></span>
-            {check?.next && !check.checking && <span className="job-next">次回<br />{dayTime(new Date(check.next))}ごろ</span>}
+            <span className="job-text"><span className="job-title"><strong>自動保存</strong></span><span className="job-state"><b data-tone={summary?.tone}>{summary?.text ?? "読み込んでいます"}</b>{check?.last && !check.checking && summary?.tone !== "failed" && <span>{dayTime(check.last.startedAt)}</span>}</span></span>
+            {check?.next && !check.checking && <span className="job-next">次回<br />{dayTime(check.next)}ごろ</span>}
             <Onward />
           </button></li>}
           {epubs.slice(0, SHOWN_EPUBS).map((item) => <EpubRow key={item.requestId} item={item} />)}
@@ -155,9 +156,9 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         {recent.data?.items.length ? <ul className="job-list">{recent.data.items.map((work) => <li key={work.id} className="recent-row">
           <button type="button" className="recent-open" onClick={() => onOpenDetail(work)}>
             <span className="recent-cover"><WorkThumbnail work={work} /></span>
-            <span className="job-text"><strong className="recent-title">{work.title}</strong><span className="recent-facts"><span>{work.authorName}</span><ProviderMark provider={work.source} compact /><span>{dayTime(new Date(work.savedAt))}</span></span></span>
+            <span className="job-text"><strong className="recent-title">{work.title}</strong><span className="recent-facts"><span>{work.authorName}</span><ProviderMark provider={work.source} compact /><span>{dayTime(work.savedAt)}</span></span></span>
           </button>
-          <button type="button" className="secondary-button" onClick={() => onOpenWork(work)}>読む</button>
+          <button type="button" className="secondary-button" onClick={() => onOpenWork(work, "body")}>読む</button>
         </li>)}</ul>
           : <p className="save-empty">{recent.data ? "保存した作品が、ここに並びます" : !shelf ? "接続すると、保存した作品が表示されます" : recent.error ? pcErrorMessage(recent.error) : "読み込んでいます"}</p>}
       </section>
@@ -223,7 +224,7 @@ function SaveSheet({ text, shared, blocked, onClose, onSent, onOpenDetail }: { t
       : checking ? <div className="save-sheet-empty" role="status"><p>作品を確認しています</p></div>
         : targets.length > 1 ? <ul className="job-list save-sheet-list">{targets.map((target, index) => <li key={keys[index]} className="job-row"><span className="job-mark"><ProviderMark provider={target.source} compact /></span><div className="job-text"><p className="job-title"><strong>{targetName(target)}</strong></p></div>{found.data?.saved.has(keys[index]) && <span className="job-next">保存済み</span>}</li>)}</ul>
           : <div className="save-sheet-work">{saved ? <span className="save-sheet-cover"><WorkThumbnail work={saved} /></span> : <span className="job-mark"><ProviderMark provider={first.source} compact /></span>}
-            <div className="job-text"><strong className="recent-title">{saved?.title ?? targetName(first)}</strong>{saved && <span className="recent-facts"><span>{saved.authorName}</span><ProviderMark provider={saved.source} compact /></span>}<span className="recent-facts">{saved ? `保存済み・${dayTime(new Date(saved.savedAt))}` : "未保存"}</span></div>
+            <div className="job-text"><strong className="recent-title">{saved?.title ?? targetName(first)}</strong>{saved && <span className="recent-facts"><span>{saved.authorName}</span><ProviderMark provider={saved.source} compact /></span>}<span className="recent-facts">{saved ? `保存済み・${dayTime(saved.savedAt)}` : "未保存"}</span></div>
           </div>}
   </Sheet>;
 }

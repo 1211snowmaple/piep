@@ -1,47 +1,53 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
-/** 短いタップ・スクロールを選択にしない。止めて長押ししたときは OS の選択へ渡す。 */
+/**
+ * 本文の文字の選択。
+ *
+ * 読んでいる指が少し止まっただけで選択が始まると、読むのを邪魔する。指では「文字を選ぶ」を押した
+ * 間だけ選べるようにし、選択を解くか本文を軽く押せば、そのまま読書へ戻る。範囲の広げ方・コピー・
+ * 検索は OS に任せる。マウスのドラッグは読む動きと重ならないので、いつでも選べる。
+ */
 export function useReaderSelection() {
-  const [enabled, setEnabled] = useState(false);
-  const hold = useRef<{ id: number; x: number; y: number } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const armed = useRef(false);
+  const [on, setOn] = useState(false);
+  const [mouse, setMouse] = useState(false);
+  const active = useRef(false);
+  const started = useRef(false);
   const root = useRef<HTMLElement | null>(null);
   const selected = () => {
     const selection = window.getSelection();
     return Boolean(selection && !selection.isCollapsed && selection.anchorNode && root.current?.contains(selection.anchorNode));
   };
-  const cancel = () => { if (timer.current !== null) clearTimeout(timer.current); timer.current = null; };
+  const change = (next: boolean) => { active.current = next; started.current = false; setOn(next); };
   useEffect(() => {
-    const changed = () => { if (!hold.current && !selected()) { armed.current = false; setEnabled(false); } };
+    // 選んだ範囲が消えたら（コピーした、ほかを押した）、選ぶのを終える。
+    const changed = () => {
+      if (selected()) started.current = true;
+      else if (started.current) change(false);
+    };
     document.addEventListener("selectionchange", changed);
-    return () => { cancel(); document.removeEventListener("selectionchange", changed); if (selected()) window.getSelection()?.removeAllRanges(); };
+    return () => { document.removeEventListener("selectionchange", changed); if (selected()) window.getSelection()?.removeAllRanges(); };
   }, []);
   return {
-    enabled,
-    selecting: () => armed.current || selected(),
+    /** 「文字を選ぶ」を押してある。 */
+    on,
+    /** 本文の文字を選べる。 */
+    enabled: on || mouse,
+    toggle: () => {
+      if (active.current && selected()) window.getSelection()?.removeAllRanges();
+      change(!active.current);
+    },
+    selecting: () => active.current || selected(),
+    /** 本文を軽く押した。選ぶのを終えたときは true を返し、その一押しでページや帯を動かさない。 */
+    finish: () => {
+      if (!active.current) return selected();
+      if (!selected()) change(false);
+      return true;
+    },
     handlers: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
-        cancel();
         root.current = event.currentTarget;
-        if (selected()) return;
-        armed.current = false;
-        if (event.pointerType === "mouse") { setEnabled(true); return; }
-        setEnabled(false);
-        if (!event.isPrimary || (event.target as Element).closest("a, button, input")) return;
-        hold.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        // Android が長押しを認識する前に許可する。選択範囲・ハンドル・検索は OS に任せる。
-        timer.current = setTimeout(() => { timer.current = null; armed.current = true; setEnabled(true); }, 280);
+        setMouse(event.pointerType === "mouse");
       },
-      onPointerMove: (event: PointerEvent<HTMLElement>) => {
-        const start = hold.current;
-        if (!start || start.id !== event.pointerId) return;
-        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 8 && !selected()) {
-          cancel(); hold.current = null; armed.current = false; setEnabled(false);
-        }
-      },
-      onPointerUp: () => { cancel(); hold.current = null; if (!armed.current && !selected()) setEnabled(false); },
-      onPointerCancel: () => { cancel(); hold.current = null; if (!selected()) { armed.current = false; setEnabled(false); } },
     },
   };
 }

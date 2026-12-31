@@ -1,3 +1,4 @@
+import { formatFreshness } from "@shared/format";
 import { useState } from "react";
 import { Alert, Button, SegmentedControl, Skeleton, Text, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
@@ -8,7 +9,6 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type AdminSession } from "../api";
 import { NewPasswordFields, newPasswordReady } from "../Entry";
-import { relativeTime } from "../format";
 import { PageHead, showFailure, useReauth } from "../shared";
 
 /** ブラウザの名前を読める形にする。正確さより見分けやすさを優先する。 */
@@ -64,10 +64,10 @@ function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]
           const name = browserLabel(session.label);
           return (
             <tr key={session.id}>
-              <td><b>{name}</b>{current && <small>このブラウザ</small>}<small data-only-narrow>{session.ip ?? "不明"}・最後の操作 {relativeTime(session.lastSeenAt)}</small></td>
+              <td><b>{name}</b>{current && <small>このブラウザ</small>}<small data-only-narrow>{session.ip ?? "不明"}・最後の操作 {formatFreshness(session.lastSeenAt)}</small></td>
               <td className="adm-num" data-only-wide data-tone="dim">{session.ip ?? "不明"}</td>
-              <td className="adm-end" data-only-wide>{relativeTime(session.createdAt)}</td>
-              <td className="adm-end" data-only-wide>{relativeTime(session.lastSeenAt)}</td>
+              <td className="adm-end" data-only-wide>{formatFreshness(session.createdAt)}</td>
+              <td className="adm-end" data-only-wide>{formatFreshness(session.lastSeenAt)}</td>
               <td className="adm-act adm-act--text">{!current && <DangerButton size="xs" aria-label={`${name}をログアウト`} onClick={() => onEnd(session.id)}>ログアウト</DangerButton>}</td>
             </tr>
           );

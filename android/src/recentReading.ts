@@ -49,7 +49,7 @@ export function useReadingShelf(finished = false): RecentWork[] {
 
 /**
  * 開く作品の端末の記録を読み込み、そろったかを返す。そろうまで画面を出さないので、
- * 「続きから読む」や開く位置が後から変わらない。履歴から戻ったときも同じ。
+ * 「続きを読む」や開く位置が後から変わらない。履歴から戻ったときも同じ。
  */
 export function useLocalReadingsReady(works: (WorkIdentity | null | undefined)[]): boolean {
   const [, setLoaded] = useState(0);

@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { providerLabel } from "@shared/brand/providers";
@@ -65,7 +66,7 @@ function serverState(status: PcConnectionStatus | null): { text: string; tone?: 
 
 function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, readerType, readerBehavior, appearance, onAppearance, pagingMode, onPagingMode, continueShelf, onContinueShelf, appUpdate, onAppUpdate, updateOpened }: Props) {
   const { push } = useAppNavigation();
-  const open = (view: SettingsView) => push({ page: { name: "settings", view }, detail: null, reader: null });
+  const open = (view: SettingsView) => push({ page: { name: "settings", view }, reader: null });
   const [syncReading, setSyncReading] = useState(readingSyncEnabled);
   const { data: check } = useUpdateCheck();
   const saved = useQuery({ queryKey: ["offline-works", savedRevision], queryFn: listOfflineWorks, staleTime: Infinity });
@@ -83,7 +84,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
             detail={check.enabled ? [hoursLabel(plan.newWorksHours), nextLabel(nextNewWorks)].filter(Boolean).join("・") : "停止中"} onClick={onShowUpdates} />)}
         </SettingGroup>}
         <SettingGroup title="端末内の作品">
-          <SettingLink title={saved.data ? `${saved.data.length.toLocaleString("ja-JP")}作品` : "端末内の作品"} detail="サーバーに届かない時も読めます" onClick={onShowOffline} />
+          <SettingLink title={saved.data ? `${formatNumber(saved.data.length)}作品` : "端末内の作品"} detail="サーバーに届かない時も読めます" onClick={onShowOffline} />
         </SettingGroup>
         <NoticeSettings connected={status?.paired === true} />
       </div>
@@ -94,7 +95,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
         </SettingGroup>
         <SettingGroup title="表示">
           <SettingChoice label="テーマ" name="アプリのカラーテーマ" value={appearance} options={[["auto", "システム"], ["light", "ライト"], ["dark", "ダーク"]]} onChange={onAppearance} />
-          <SettingChoice label="作品一覧の続き" name="一覧の読み込み方" value={pagingMode} options={[["auto", "スクロールで自動"], ["pages", "ページ番号"]]} onChange={onPagingMode} />
+          <SettingChoice label="作品一覧の続き" name="一覧の読み込み方" value={pagingMode} options={[["auto", "続けて表示"], ["pages", "ページ番号"]]} onChange={onPagingMode} />
           {pagingMode === "pages" && <p className="settings-help">関連度順の検索は自動で続きを読み込みます。ページ番号は先頭251ページまで選べます。</p>}
           <Toggle label="「続きを読む」を表示" help="消しても、読みかけの作品はサイドバーの「読みかけ」から開けます" checked={continueShelf === "show"} onChange={(on) => onContinueShelf(on ? "show" : "hide")} />
         </SettingGroup>

@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { UpdateWorkLinks, formatUpdateSubtitle } from "./UpdateWorkLinks";
 
 it("shows provider timestamps in the app's local date format", () => {
-  expect(formatUpdateSubtitle("蟹紅茶 · 2018-10-06T00:01:55+09:00"))
+  expect(formatUpdateSubtitle("蟹紅茶・2018-10-06T00:01:55+09:00"))
     .not.toContain("2018-10-06T00:01:55+09:00");
 });
 

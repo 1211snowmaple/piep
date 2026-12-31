@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAppNavigate } from "@/app/router";
 import { isUpdateJobActive, useUpdateJobSummaries } from "@/features/updates/updateJobs";
 import { formatFreshness, formatNumber } from "@/lib/format";
-import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
+import { Icons, SHELF_ICON, IconSize, type LucideIcon } from "@/lib/icons";
 import { getConnectionStatus, type ConnectionStatus } from "@/services/authApi";
 import { serverStatus, type DesktopServerStatus } from "@/services/serverApi";
 import { shelfSearchIndexStatus } from "@/services/shelfHealthApi";
@@ -95,7 +95,7 @@ export function HomeStatus() {
     },
     serverRow(read(server), () => go("/settings?section=server")),
     indexRow(read(index)),
-    attention.data ? { id: "attention", icon: Icons.pending, label: "要確認", note: `${formatNumber(attention.data)}作品`, action: { label: "見る", run: () => go("/library?acquisition=attention") } } : null,
+    attention.data ? { id: "attention", icon: SHELF_ICON.attention, label: "要確認", note: `${formatNumber(attention.data)}作品`, action: { label: "見る", run: () => go("/library?acquisition=attention") } } : null,
   ]);
   const problems = rows.filter((row) => row.problem);
   const checking = !auth.data && !auth.isError;

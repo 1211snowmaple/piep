@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { RevisionDiff } from "@/components/RevisionDiff";
 import { RevisionMetadataDiff } from "@/components/RevisionMetadataDiff";
-import { formatDate, formatFreshness, formatNumber } from "@/lib/format";
+import { formatFreshness, formatNumber, formatDateTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { shelfCompareEdit, shelfRevisionSnapshot, type ShelfEditChange, type ShelfEditHistory, type ShelfEditorRevision, type ShelfVersion, type ShelfWork } from "@/services/shelfApi";
 import { previewPendingRevisionCommand, type PendingRevision } from "@/services/updateJobApi";
@@ -17,10 +17,10 @@ type Choice = { kind: "pending" } | { kind: "version"; snapshot: string } | { ki
 type EditRole = "active" | "draft" | "archived";
 
 export function revisionDate(revision: ShelfEditorRevision): string {
-  return formatDate(new Date(revision.createdAt).toISOString(), true);
+  return formatDateTime(revision.createdAt);
 }
 
-const at = (milliseconds: number) => formatDate(new Date(milliseconds).toISOString(), true);
+const at = (milliseconds: number) => formatDateTime(milliseconds);
 
 function VersionRow({ title, badge, note, active, onClick }: { title: string; badge?: ReactNode; note: ReactNode; active: boolean; onClick: () => void }) {
   return (
@@ -84,9 +84,9 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
   const editRow = ({ role, revision }: { role: EditRole; revision: ShelfEditorRevision }) => (
     <VersionRow
       key={revision.id}
-      title={role === "active" ? "編集版" : role === "draft" ? "下書き" : `v${revision.baseVersion} をもとに`}
+      title={role === "active" ? "編集版" : role === "draft" ? "下書き" : `第${revision.baseVersion}版をもとに`}
       badge={role === "active" ? <Badge size="xs" color="piep">現在</Badge> : role === "draft" ? <Badge size="xs" color="yellow" variant="light">未反映</Badge> : undefined}
-      note={<>{role !== "archived" && `v${revision.baseVersion} をもとに・`}{revisionDate(revision)}</>}
+      note={<>{role !== "archived" && `第${revision.baseVersion}版をもとに・`}{revisionDate(revision)}</>}
       active={edit?.revision.id === revision.id}
       onClick={() => setChoice({ kind: "edit", edit: revision.id })}
     />
@@ -100,7 +100,7 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
           {versions.map((version) => (
             <VersionRow
               key={version.snapshot}
-              title={`v${version.version}`}
+              title={`第${version.version}版`}
               badge={version.snapshot === current?.snapshot ? <Badge size="xs" variant={edited ? "light" : "filled"}>{edited ? "取得元の最新版" : "現在"}</Badge> : undefined}
               note={<>{at(version.saved_at)}{version.text_length !== null && `・${formatNumber(version.text_length)}字`}</>}
               active={!showPending && selected?.snapshot === version.snapshot}
@@ -173,7 +173,7 @@ function PendingChanges({ workId, base, note }: { workId: string; base: ShelfVer
   return <RevisionDiff
     beforeVersion={base.version}
     afterVersion={base.version + 1}
-    beforeLabel={`保存済み v${base.version}`}
+    beforeLabel={`保存済みの第${base.version}版`}
     afterLabel="取得元の改稿（未保存）"
     beforeText={before.data?.text ?? ""}
     beforeMetadata={before.data?.metadata}
@@ -203,7 +203,7 @@ function VersionChanges({ workId, selected, previous, onContent, onOriginal, sin
   if (single) return <EmptyState
     icon={Icons.versionHistory}
     title="まだ改稿はありません"
-    description={`改稿を保存すると、ここで前の版と比べられます。${single.lastCheckedAt ? `最後の確認は${formatFreshness(new Date(single.lastCheckedAt).toISOString())}です。` : ""}`}
+    description={`改稿を保存すると、ここで前の版と比べられます。${single.lastCheckedAt ? `最後の確認は${formatFreshness(single.lastCheckedAt)}です。` : ""}`}
     action={<div className="history-layout__empty-actions">
       {actions}
       <Button size="xs" variant="default" leftSection={<Icons.checkNow size={IconSize.menu} />} disabled={single.readOnly} loading={single.checking} onClick={single.onCheck}>改稿を確認</Button>
@@ -212,7 +212,7 @@ function VersionChanges({ workId, selected, previous, onContent, onOriginal, sin
   if (after.isLoading || before.isLoading) return <LoadingState label="変更内容を読み込んでいます" />;
   if (after.error || before.error) return <ErrorState error={after.error ?? before.error} retry={() => { void after.refetch(); if (previous) void before.refetch(); }} />;
   if (after.data?.text === null || (previous && before.data?.text === null)) return <Stack gap="md">
-    <div className="revision-diff__header"><Text fw={700}>v{selected.version}</Text><div className="revision-diff__actions">{actions}</div></div>
+    <div className="revision-diff__header"><Text fw={700}>第{selected.version}版</Text><div className="revision-diff__actions">{actions}</div></div>
     <Alert color="gray">一方の版に本文が保存されていないため、本文の差分は比較できません。</Alert>
     {before.data?.metadata && after.data?.metadata && <RevisionMetadataDiff before={before.data.metadata} after={after.data.metadata} />}
   </Stack>;
@@ -243,7 +243,7 @@ function EditChanges({ workId, revision, role, actions }: { workId: string; revi
   return <RevisionDiff
     beforeVersion={before === null ? null : revision.baseVersion}
     afterVersion={revision.baseVersion}
-    beforeLabel={before === null ? undefined : `v${revision.baseVersion}`}
+    beforeLabel={before === null ? undefined : `第${revision.baseVersion}版`}
     afterLabel={EDIT_LABEL[role]}
     beforeText={before}
     afterText={after}

@@ -21,7 +21,7 @@ it("ライブラリ内の作品は読書画面へ開き、ない作品は外部�
   const work = { source: "pixiv", sourceId: "123", id: 7 };
   api.lookupPcWork.mockResolvedValueOnce(work).mockResolvedValueOnce(null);
   await followContentLink("https://www.pixiv.net/novel/show.php?id=123", nav);
-  expect(nav.push).toHaveBeenCalledWith({ detail: null, reader: { kind: "online", work } });
+  expect(nav.push).toHaveBeenCalledWith({ reader: { kind: "online", work } });
   expect(api.openUrl).not.toHaveBeenCalled();
   await followContentLink("https://www.pixiv.net/novel/show.php?id=456", nav);
   expect(api.openUrl).toHaveBeenCalledWith("https://www.pixiv.net/novel/show.php?id=456");
@@ -31,9 +31,9 @@ it("圏外でも端末にある作品と作者へ移動できる", async () => {
   const saved = { work: { source: "fanbox", sourceId: "9", authorId: "name" } };
   api.listOfflineWorks.mockResolvedValue([saved]);
   await followContentLink("https://name.fanbox.cc/posts/9", nav);
-  expect(nav.push).toHaveBeenCalledWith({ detail: null, reader: { kind: "offline", work: saved } });
+  expect(nav.push).toHaveBeenCalledWith({ reader: { kind: "offline", work: saved } });
   await followContentLink("https://name.fanbox.cc", nav);
-  expect(nav.push).toHaveBeenLastCalledWith({ page: { name: "offline", tab: "people", groupId: "fanbox:name" }, detail: null, reader: null });
+  expect(nav.push).toHaveBeenLastCalledWith({ page: { name: "offline", tab: "people", groupId: "fanbox:name" }, reader: null });
   expect(api.lookupPcWork).not.toHaveBeenCalled();
 });
 it("本文のリンクを安全な https に直し、危険な href や属性を残さない", () => {

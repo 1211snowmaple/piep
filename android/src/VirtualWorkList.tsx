@@ -1,3 +1,4 @@
+import { WORK_CARD_MIN_WIDTH } from "@shared/ui/workGrid";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 
@@ -5,8 +6,8 @@ import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 const measured = new Map<string, VirtualItem[]>();
 const maxRememberedLists = 30;
 
-/** 画面の近くにある行だけを置く。列数は一覧自身の幅で決め、一枚の下限はデスクトップ版と同じ 328 px にする。 */
-export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minColumn = 328, estimatedHeight = 176 }: {
+/** 画面の近くにある行だけを置く。列数は一覧自身の幅で決め、一枚の下限はデスクトップ版と同じ値にする。 */
+export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minColumn = WORK_CARD_MIN_WIDTH, estimatedHeight = 176 }: {
   items: T[];
   itemKey: (item: T) => string | number;
   renderItem: (item: T) => ReactNode;

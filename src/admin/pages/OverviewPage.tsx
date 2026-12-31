@@ -5,13 +5,13 @@ import { ScreenNotice } from "@/components/ScreenNotice";
 import { SettingRow } from "@/components/SettingRow";
 import { WorkCover } from "@/components/WorkCover";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatDateNumeric, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { backupProblems, backupState, nextBackup } from "@/lib/serverBackup";
 import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/serverUpdates";
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
-import { bytes, CERTIFICATE_WARNING_MS, dayTime, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
+import { bytes, CERTIFICATE_WARNING_MS, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
 import { PageHead, showFailure, useStatus } from "../shared";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
@@ -53,7 +53,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
   const bad = (text: string): ReactNode => <span className="settings-error">{text}</span>;
   const sync = shipment && shipment.state !== "idle"
     ? shipment.state === "failed" ? bad(shipment.error ?? shipmentLabel(shipment)) : shipmentLabel(shipment)
-    : data.syncedAt ? `${dayTime(new Date(data.syncedAt))}に同期しました` : shelf ? "同期済みです" : "まだ同期していません";
+    : data.syncedAt ? `${dayTime(data.syncedAt)}に同期しました` : shelf ? "同期済みです" : "まだ同期していません";
   const problems = backup ? backupProblems(backup) : [];
   const lowSpace = typeof storage?.freeBytes === "number" && storage.freeBytes < LOW_FREE_BYTES;
   const next = backup ? nextBackup(backup) : null;
@@ -145,14 +145,14 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
         <Stat label="端末" value={data && `${data.devices.length}台`} />
         <Stat
           label="証明書の期限"
-          value={data && (certificate && endless(certificate.expiresAt) ? "期限なし" : certificate ? <time dateTime={certificate.expiresAt} title={stampWithOffset(new Date(certificate.expiresAt))}>{new Date(certificate.expiresAt).toLocaleDateString("ja-JP")}</time> : "使っていません")}
+          value={data && (certificate && endless(certificate.expiresAt) ? "期限なし" : certificate ? <time dateTime={certificate.expiresAt} title={stampWithOffset(new Date(certificate.expiresAt))}>{formatDateNumeric(certificate.expiresAt)}</time> : "使っていません")}
           bad={certificate ? Date.parse(certificate.expiresAt) - Date.now() < CERTIFICATE_WARNING_MS : false}
         />
       </dl>
       <SettingsGroup title="最近保存した作品" bare>
         {works.isPending ? <Skeleton height={200} radius="lg" /> : (works.data ?? []).length === 0
           ? <Text className="adm-none">{works.isError ? "読み込めませんでした。" : "自動保存や同期で入った作品が、ここに並びます。"}</Text>
-          : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(new Date(work.savedAt))} />)}</ul>}
+          : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(work.savedAt)} />)}</ul>}
       </SettingsGroup>
       <SettingsGroup title="最近の記録" bare action={<Button variant="default" size="xs" onClick={() => go("records")}>すべて表示</Button>}>
         {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? <Text className="adm-none">{records.isError ? "読み込めませんでした。" : "まだ何もありません。"}</Text> : (
@@ -160,7 +160,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
             <tbody>
               {(records.data ?? []).slice(0, 6).map((entry) => (
                 <tr key={entry.id}>
-                  <td className="adm-time-cell">{dayTime(new Date(entry.at))}</td>
+                  <td className="adm-time-cell">{dayTime(entry.at)}</td>
                   <td data-tone={entry.ok ? undefined : "bad"}>{entry.action}{!entry.ok && "（失敗）"}<small data-only-narrow>{entry.actor}</small></td>
                   <td className="adm-end" data-only-wide>{entry.actor}</td>
                 </tr>

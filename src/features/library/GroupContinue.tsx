@@ -51,5 +51,5 @@ export function GroupContinue({ kind, group, children }: {
 function place({ progress, readAt }: NonNullable<ShelfGroupReading["next"]>): string {
   if (!progress) return "";
   const at = progress.pages > 1 ? `${progress.page} / ${progress.pages}ページ` : `${Math.round(progress.ratio * 100)}%`;
-  return readAt === null ? at : `${at}・${formatFreshness(new Date(readAt).toISOString())}`;
+  return readAt === null ? at : `${at}・${formatFreshness(readAt)}`;
 }

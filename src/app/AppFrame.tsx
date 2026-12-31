@@ -244,7 +244,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     if (location.pathname.startsWith("/works")) return "作品";
     if (location.pathname.startsWith("/people")) return "作者";
     if (location.pathname.startsWith("/series")) return "シリーズ";
-    // 抜けていた。コレクションを開くと窓の題が「piep · piep」になっていた。
+    // 抜けていた。コレクションを開くと窓の題が「piep・piep」になっていた。
     if (location.pathname.startsWith("/collections")) return "コレクション";
     if (location.pathname.startsWith("/epub/templates")) return "テンプレートスタジオ";
     if (location.pathname.startsWith("/epub")) return "EPUBキュー";
@@ -254,7 +254,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     return "piep";
   }, [location.pathname]);
 
-  useEffect(() => { document.title = `${pageTitle} · piep`; }, [pageTitle]);
+  useEffect(() => { document.title = `${pageTitle}・piep`; }, [pageTitle]);
   // 自動の更新確認は、どの画面を開いていても回っていてほしい。
   useUpdateScheduler();
   // こちらは piep 自身の版。見つけたら知らせるだけで、入れ替えは押させる。

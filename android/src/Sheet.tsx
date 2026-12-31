@@ -5,12 +5,12 @@ import { Icons } from "./icons";
 type BackWindow = Window & { piepAndroidSortBack?: () => boolean };
 
 /** 開いている面の下になる所。面を閉じるまで押せないようにする。 */
-const BENEATH = ".app-shell, .work-detail-overlay, .selection-bar";
+const BENEATH = ".app-shell, .reader-overlay, .selection-bar";
 
 /**
  * 下から出る面。広い画面では中央の窓になる。
  * 閉じる・戻る・Escape・外側を押すのどれでも閉じ、開く前に押していた所へ戻る。
- * 作品の詳細の上でも開くので、キーは窓より先に受け取って下の面へ渡さない。
+ * 作品の画面の上でも開くので、キーは窓より先に受け取って下の面へ渡さない。
  */
 export function Sheet({ title, onClose, children, footer, className }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string }) {
   const sheet = useRef<HTMLElement>(null);

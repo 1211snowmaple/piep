@@ -1,3 +1,4 @@
+import { WORK_CARD_MIN_WIDTH } from "@shared/ui/workGrid";
 import { WorkCard } from "@/components/WorkCard";
 import { useVirtualRows, VirtualRows } from "@/features/library/virtualRows";
 import type { ShelfEntry } from "@/types/library";
@@ -15,17 +16,13 @@ interface VirtualizedWorkListProps {
   revisedIds?: ReadonlySet<string>;
 }
 
-// 作者・シリーズのページでは詳細欄と幅を分け合い、既定の窓幅だと作品欄は約 680 px。
-// カードの下限を 328 px にすると、幅 104 px の表紙と下の五つの操作を保ち、
-// 672 px でギャラリーの二列が収まる。
-const GALLERY_MIN_WIDTH = 328;
 const GALLERY_GAP = 16;
 const LIST_GAP = 10;
 const INITIAL_RENDER_LIMIT = 120;
 
 export function libraryColumnCount(width: number, view: WorkListView): number {
   if (view === "compact") return 1;
-  return Math.max(1, Math.floor((Math.max(0, width) + GALLERY_GAP) / (GALLERY_MIN_WIDTH + GALLERY_GAP)));
+  return Math.max(1, Math.floor((Math.max(0, width) + GALLERY_GAP) / (WORK_CARD_MIN_WIDTH + GALLERY_GAP)));
 }
 
 /**

@@ -177,7 +177,7 @@ export function localFinished(work: WorkIdentity): boolean {
   return cache.get(localReadingKey(work))?.finished ?? false;
 }
 
-/** 詳細画面の「続きから読む」のため。開いただけのものと読み終えたものは続きとして扱わない。 */
+/** 詳細画面の「続きを読む」のため。開いただけのものと読み終えたものは続きとして扱わない。 */
 export function hasLocalPosition(work: WorkIdentity): boolean {
   const saved = localFinished(work) ? null : localPosition(work);
   return saved !== null && (saved.page > 0 || partRead(saved.ratio));

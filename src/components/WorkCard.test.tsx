@@ -161,7 +161,9 @@ describe("WorkCard", () => {
 
     expect(screen.getByRole("button", { name: /雨上がりの図書室で：読む/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：お気に入りを解除" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "雨上がりの図書室で：EPUBキューに追加" })).toBeInTheDocument();
+    // 毎回は使わない操作は「その他」に入れ、カードの足元を読む・お気に入り・更新監視だけにする。
+    expect(screen.queryByRole("button", { name: /EPUBキュー/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "雨上がりの図書室で：その他" })).toBeInTheDocument();
     // 監視はカード上の切り替えで、更新の画面へのリンクではない。
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：更新監視をオフにする" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -222,12 +224,12 @@ describe("WorkCard", () => {
 
   it("only offers the version chip once a work has more than one revision", () => {
     const single = renderCard({ work: { ...demoWorks[0], currentVersion: 1 } });
-    expect(screen.queryByRole("button", { name: /バージョン履歴/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /変更の履歴を開く/ })).toBeNull();
     single.unmount();
 
     renderCard({ work: { ...demoWorks[0], currentVersion: 3 } });
     window.location.hash = "#/library";
-    fireEvent.click(screen.getByRole("button", { name: /バージョン履歴/ }));
+    fireEvent.click(screen.getByRole("button", { name: /変更の履歴を開く/ }));
     expect(window.location.hash).toBe("#/works/101?tab=history");
   });
 
@@ -244,8 +246,8 @@ describe("WorkCard", () => {
       },
     });
 
-    const historicalHit = screen.getByRole("button", { name: /過去版 v1 を読む/ });
-    expect(historicalHit).toHaveTextContent("過去版 v1");
+    const historicalHit = screen.getByRole("button", { name: /過去の第1版を読む/ });
+    expect(historicalHit).toHaveTextContent("過去の第1版");
     fireEvent.click(historicalHit);
     expect(window.location.hash).toBe("#/reader/101?version=1");
   });
@@ -268,7 +270,7 @@ describe("WorkCard", () => {
     renderCard({ work: { ...demoWorks[0], currentVersion: 2 } });
 
     expect(await screen.findByRole("button", { name: /未保存の改稿を比較/ })).toHaveTextContent("未保存の改稿");
-    expect(screen.getByRole("button", { name: /バージョン履歴/ })).toHaveTextContent("履歴 2版");
+    expect(screen.getByRole("button", { name: /変更の履歴を開く/ })).toHaveTextContent("履歴 2版");
     fireEvent.click(screen.getByRole("button", { name: /未保存の改稿を比較/ }));
     expect(window.location.hash).toBe("#/works/101?tab=history&compare=pending");
   });
@@ -300,10 +302,12 @@ describe("WorkCard", () => {
 
     expect(screen.getByAltText("雨上がりの図書室での表紙")).toHaveAttribute("src", "http://piep-library.localhost/abc");
     // 改稿の印は作品 ID で照らすので、別の作品の改稿は出さない。EPUB のキューには作品の ID で積む。
-    const queue = screen.getByRole("button", { name: /雨上がりの図書室で：EPUBキューに追加/ });
+    const more = screen.getByRole("button", { name: "雨上がりの図書室で：その他" });
+    fireEvent.click(more);
+    const queue = await screen.findByRole("menuitem", { name: "EPUBキューに追加" });
     expect(queue).toBeEnabled();
     fireEvent.click(queue);
-    expect(screen.getByRole("button", { name: /雨上がりの図書室で：EPUBキューから外す/ })).toHaveAttribute("aria-pressed", "true");
+    expect(more).toHaveAttribute("data-queued", "true");
     expect(screen.getByRole("button", { name: /雨上がりの図書室で：読む$/ })).toBeEnabled();
     await vi.waitFor(() => expect(updateJobApi.listPendingRevisionsCommand).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /未保存の改稿を比較/ })).toBeNull();

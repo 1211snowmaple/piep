@@ -70,6 +70,6 @@ describe("source extract notes", () => {
     expect(screen.queryByText(/原文から選んだ抜粋です/)).not.toBeInTheDocument();
     rerender(<MantineProvider><AssistNoteBody text="タグの集計" modelId="piep:tag-statistics" promptVersion="author_style/v6" /></MantineProvider>);
     expect(screen.queryByText(/原文から選んだ抜粋です/)).not.toBeInTheDocument();
-    expect(screen.getByText("対象作品のタグ集計です · 集計条件 author_style/v6")).toBeInTheDocument();
+    expect(screen.getByText("対象作品のタグ集計です・集計条件 author_style/v6")).toBeInTheDocument();
   });
 });

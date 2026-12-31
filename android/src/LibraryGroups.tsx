@@ -1,3 +1,4 @@
+import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { getPcCollection, listPcCollections, listPcEntities, pcErrorMessage, typ
 import { connectedShelfKey } from "./shelf";
 import { EntityCardFrame, type EntityCardParts } from "@shared/ui/EntityCardFrame";
 import type { MobileEntityFilter } from "@shared/mobileApi";
-import { formatFreshness, formatNumber } from "@shared/format";
+import { formatNumber, formatDateNumeric } from "@shared/format";
 import { isCardControl, WorkCard } from "./WorkCard";
 import { TargetWatchButton } from "./WatchButton";
 import { ProviderMark } from "@shared/ui/ProviderMark";
@@ -28,7 +29,7 @@ export function GroupArtwork({ kind, src, initial, source }: { kind: "people" | 
   </span>;
 }
 
-const savedDate = (at: number) => formatFreshness(new Date(at).toISOString());
+const savedDate = (at: number) => formatDateNumeric(at);
 
 /** 作者・シリーズ・コレクションの一枚。骨組みはデスクトップ版と同じで、どこを押しても開く。 */
 export function GroupCard({ name, onOpen, row, ...parts }: Omit<EntityCardParts, "name"> & { name: string; onOpen: () => void }) {
@@ -89,7 +90,7 @@ export function EntityBrowser({ kind, query, sort, onOpen }: {
 
   return <section className="group-browser" data-stale={list.isPlaceholderData || undefined}>
     <div className="quick-filters" role="group" aria-label={`${noun}を絞り込む`}>{([[null, "すべて"], ...filters[kind]] as [MobileEntityFilter | null, string][]).map(([value, label]) => <button key={label} type="button" aria-pressed={filter === value} onClick={() => choose(value)}>{label}</button>)}</div>
-    <div className="results-bar">{list.data && <span>{total.toLocaleString("ja-JP")}件</span>}</div>
+    <div className="results-bar">{list.data && <span>{formatNumber(total)}件</span>}</div>
     {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
     {list.isPending ? <GroupSkeleton /> : items.length ? <VirtualWorkList listKey={`entities:${kind}:${query}:${sort}:${filter ?? ""}`} minColumn={300} estimatedHeight={72} items={items} itemKey={(entity) => `${entity.source}:${entity.sourceKey}`} renderItem={(entity) => <EntityCard kind={kind} entity={entity} onOpen={() => onOpen(entity)} />} />
       : !list.error && <section className="empty-card"><h2>{noun}が見つかりません</h2><p>{query ? "検索語を変えて試してください。" : filter ? "条件に合うものがありません。" : `作品を保存すると、${noun}がここに並びます。`}</p></section>}
@@ -124,7 +125,7 @@ export function CollectionBrowser({ query, onOpen }: { query: string; onOpen: (c
   </section>;
 }
 
-export function CollectionMembers({ collectionId, query, savedRevision, onOpenWork, onOpenDetail, onSaved }: { collectionId: string; query: string; savedRevision: number; onOpenWork: (work: PcWork) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
+export function CollectionMembers({ collectionId, query, savedRevision, onOpenWork, onOpenDetail, onSaved }: { collectionId: string; query: string; savedRevision: number; onOpenWork: (work: PcWork, opening?: ReaderOpening) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
   const detail = useQuery({ queryKey: ["collection", collectionId, connectedShelfKey()], queryFn: () => getPcCollection(collectionId) });
   useStatusRecovery(detail.error);
   const selected = detail.data;
@@ -144,7 +145,7 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
       {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}
       {works.length > 0 && <div className="results-bar"><span>{selected.collectionKind === "ordered" ? "読む順" : ""}</span><SelectButton selection={selection} /></div>}
       <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} />
-      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={() => onOpenWork(member.work!)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName} · サーバーに作品データがありません</span></div>} />
+      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={(opening) => onOpenWork(member.work!, opening)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName}・サーバーに作品データがありません</span></div>} />
         : <section className="empty-card"><h2>作品が見つかりません</h2><p>このコレクション内の検索語を変えてください。</p></section>}
     </>}
   </section>;

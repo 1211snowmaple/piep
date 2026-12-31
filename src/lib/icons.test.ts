@@ -55,6 +55,12 @@ describe("icon registry", () => {
       ["pagingContinuous", "pagingNumbered"],
       ["pagingContinuous", "viewList"],
       ["pagingNumbered", "viewGrid"],
+      ["pagingNumbered", "collection"],
+      ["workDetail", "series"],
+      // 棚の並びと、保存の入口やカードの操作に同時に出る。
+      ["revised", "watch"],
+      ["revised", "updates"],
+      ["notice", "pending"],
       ["appMenu", "sidebarOpen"],
       ["appMenu", "sidebarClose"],
     ];

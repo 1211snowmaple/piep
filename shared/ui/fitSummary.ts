@@ -7,10 +7,25 @@ const MAX_LINES = 2;
  * 場所のぶんだけ切ると字の途中で切れるので、紹介を外して残りを測り、行の単位で決める。
  */
 export function fitSummary(body: HTMLElement): void {
-  const slot = body.querySelector<HTMLElement>("[data-summary]");
-  // 並んでいない（隠れている・試験の環境）ときは測れない。
-  if (!slot || body.clientHeight <= 0) return;
-  slot.setAttribute("data-lines", "0");
+  fitSummaries([body]);
+}
+
+/**
+ * 並んだカードをまとめて測る。紹介を全部外してから測らないと、隣のカードの紹介で伸びた段の
+ * 高さを「空き」と数えてしまい、段ごとにカードの高さが変わる。
+ */
+export function fitSummaries(bodies: HTMLElement[]): void {
+  const cards = bodies.flatMap((body) => {
+    const slot = body.querySelector<HTMLElement>("[data-summary]");
+    // 並んでいない（隠れている・試験の環境）ときは測れない。
+    return slot && body.clientHeight > 0 ? [{ body, slot }] : [];
+  });
+  for (const { slot } of cards) slot.setAttribute("data-lines", "0");
+  const lines = cards.map(({ body, slot }) => linesFor(body, slot));
+  cards.forEach(({ slot }, index) => slot.setAttribute("data-lines", String(lines[index])));
+}
+
+function linesFor(body: HTMLElement, slot: HTMLElement): number {
   const rest = [...body.children].filter((child) => child !== slot).map((child) => child.getBoundingClientRect());
   const used = Math.max(...rest.map((box) => box.bottom)) - Math.min(...rest.map((box) => box.top));
   const frame = getComputedStyle(body);
@@ -18,8 +33,7 @@ export function fitSummary(body: HTMLElement): void {
   const free = body.clientHeight - px(frame.paddingTop) - px(frame.paddingBottom) - used - px(own.marginTop);
   const line = px(own.lineHeight);
   // 端数の丸めで一行を失わない。
-  const lines = line > 0 ? Math.max(0, Math.min(MAX_LINES, Math.floor((free + 0.75) / line))) : MAX_LINES;
-  slot.setAttribute("data-lines", String(lines));
+  return line > 0 ? Math.max(0, Math.min(MAX_LINES, Math.floor((free + 0.75) / line))) : MAX_LINES;
 }
 
 function px(value: string): number {

@@ -247,7 +247,7 @@ textarea { scrollbar-gutter: stable; }
 :root[data-density="compact"] .page { --page-padding: clamp(12px, 1.2vw, 18px); }
 :root[data-density="compact"] .library-grid,
 :root[data-density="compact"] .work-grid { gap: 10px; }
-:root[data-density="compact"] .work-card { --wc-cover: 5.75rem; --wc-body: 8.5rem; --wc-body-pad: 5px; --wc-foot: 2.25rem; }
+:root[data-density="compact"] .work-card { --wc-cover: 7.5625rem; --wc-body: 8.375rem; --wc-body-pad: 5px; }
 :root[data-density="compact"] .work-card .work-cover__empty { padding: 9px 8px 7px; }
 :root[data-density="compact"] .work-card .work-cover__empty-title { -webkit-line-clamp: 2; }
 :root[data-density="compact"] .work-card .work-cover__empty-series { display: none; }
@@ -407,6 +407,8 @@ textarea { scrollbar-gutter: stable; }
 }
 .work-cover__empty-title[data-scale="lg"] { font-size: 15px; -webkit-line-clamp: 3; }
 .work-cover__empty-title[data-scale="sm"] { font-size: 11px; -webkit-line-clamp: 5; }
+/* 狭いカードの小さな表紙では、大きな字だと一行に三字しか入らない。 */
+@container (max-width: 6rem) { .work-cover__empty-title[data-scale="lg"] { font-size: 12.5px; -webkit-line-clamp: 4; } }
 
 /* 46px では印しか残らないので、タイルいっぱいに描く。 */
 .work-cover--compact { width: 46px; height: 58px; flex: 0 0 46px; border-radius: 6px; }
@@ -1011,7 +1013,7 @@ textarea { scrollbar-gutter: stable; }
 .work-card__search-reason { min-width: 0; overflow: hidden; color: var(--mantine-color-teal-7); }
 .work-card__search-reason .mantine-Badge-root { flex: 0 0 auto; }
 /* 押せる札も、押せない札（読みかけ・読了）と同じ大きさと字にそろえる。 */
-.work-card__status .mantine-Badge-root { height: 1.25rem; padding: 0 6px; border-radius: 6px; font-size: 0.6875rem; font-weight: 650; cursor: pointer; font-variant-numeric: tabular-nums; }
+.work-card__status .mantine-Badge-root { flex: none; width: max-content; max-width: none; height: 1.25rem; padding: 0 6px; border-radius: 6px; font-size: 0.6875rem; font-weight: 650; cursor: pointer; font-variant-numeric: tabular-nums; }
 .work-card__status .mantine-Badge-root:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
 /* 幅は題名の分だけ。行いっぱいに広げると、押した合図の枠も、切れた題名を
@@ -1090,6 +1092,9 @@ textarea { scrollbar-gutter: stable; }
 .work-row__open { display: flex; width: fit-content; max-width: 100%; min-width: 0; color: inherit; text-align: left; }
 .work-card__read { height: 28px; cursor: pointer; }
 .work-card__read svg { color: var(--flag-watch); }
+/* EPUB のキューに入っていることを、その他の印の右上の点で示す。 */
+.work-card__more[data-queued] { position: relative; overflow: visible; }
+.work-card__more[data-queued]::after { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--flag-epub); box-shadow: 0 0 0 2px var(--mantine-color-body); content: ""; }
 .work-card__read:hover { background: var(--mantine-color-default-hover); }
 .work-card__read:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
@@ -1264,7 +1269,7 @@ textarea { scrollbar-gutter: stable; }
    ライブラリの格子と同じ固有のカード幅に合わせる。 */
 .work-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--work-card-min)), 1fr));
   gap: 16px;
 }
 
@@ -1278,8 +1283,8 @@ textarea { scrollbar-gutter: stable; }
 .library-grid {
   display: grid;
   /* VirtualizedWorkList が測るしきい値と一致させる。仮想化しない最初の描画もこれで決まるので、
-     両方の並べ方が 672px で列を変える。 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 328px), 1fr));
+     両方の並べ方が同じ幅で列を変える。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--work-card-min)), 1fr));
   gap: 16px;
 }
 
@@ -1394,6 +1399,7 @@ textarea { scrollbar-gutter: stable; }
   font-size: var(--mantine-font-size-sm);
   line-height: 1.75;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .work-caption br { display: block; content: ""; }
 .work-caption p { margin: 0 0 0.55em; }
@@ -1440,14 +1446,29 @@ textarea { scrollbar-gutter: stable; }
 .work-hero__actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .work-hero__gap { width: 6px; }
 
-/* 説明とタグが左、作品情報が右。短い説明は、右の表の高さの中央に置く。 */
-.work-overview { display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) minmax(290px, 340px); }
-@media (min-width: 100em) {
-  .work-overview { grid-template-columns: minmax(0, 1fr) 640px; }
-  .work-overview .work-info { display: block; align-self: center; columns: 2; column-gap: 44px; }
-  .work-overview .work-info__row { padding-block: 2.5px; break-inside: avoid; }
+/* 説明とタグの下に、作品情報を名前と値の升で並べる。高さは中身の量だけで決まる。 */
+.work-overview { container-type: inline-size; }
+.work-overview__copy { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; padding: 18px 22px; }
+.work-overview .expandable { max-width: 64em; }
+.work-overview .work-info { gap: 12px 24px; margin: 0 22px; padding: 14px 0 16px; border-left: 0; }
+.work-overview__body[data-copy] .work-info { border-top: 1px solid light-dark(#e3e7ec, #303945); }
+@container (min-width: 440px) {
+  .work-overview .work-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .work-overview .work-info__row { display: grid; gap: 1px; align-content: start; justify-content: start; }
+  .work-overview .work-info dd { align-items: flex-start; text-align: left; }
+  .work-overview .work-info dt { font-size: var(--mantine-font-size-xs); }
 }
-.work-overview__copy { display: grid; align-content: center; gap: 14px; padding: 18px 22px; }
+@container (min-width: 720px) {
+  .work-overview .work-info { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+/* とても広い窓では、右に二列の表を置いて横の余りを使う。 */
+@container (min-width: 1240px) {
+  .work-overview__body[data-copy] { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) 640px; }
+  .work-overview__body[data-copy] .work-info { display: block; align-content: start; margin: 16px 0; padding: 0 22px; border-top: 0; border-left: 1px solid light-dark(#e3e7ec, #303945); columns: 2; column-gap: 44px; }
+  .work-overview__body[data-copy] .work-info__row { display: flex; justify-content: space-between; padding-block: 2.5px; break-inside: avoid; }
+  .work-overview__body[data-copy] .work-info dt { font-size: inherit; }
+  .work-overview__body[data-copy] .work-info dd { align-items: flex-end; text-align: right; }
+}
 .work-info { display: grid; align-self: stretch; align-content: center; gap: 5px; margin: 14px 0; padding: 0 22px; border-left: 1px solid light-dark(#e3e7ec, #303945); font-size: var(--mantine-font-size-sm); }
 .work-info__row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .work-info dt { flex: none; color: var(--mantine-color-dimmed); }
@@ -1490,10 +1511,8 @@ textarea { scrollbar-gutter: stable; }
 .work-hero__action:active { box-shadow: none; }
 /* 列の中でいちばん横長にして、どこを押せば読み始められるかを探させない。 */
 .work-hero__read { min-width: 144px; }
-.work-hero__action.watch-switch { min-width: 7.2rem; }
 @container work-hero (max-width: 860px) {
   .work-hero__read { min-width: 118px; }
-  .work-hero__action.watch-switch { min-width: 6.4rem; }
   .work-hero__actionbar { gap: 10px; }
   .work-hero__actions { gap: 4px; }
 }
@@ -1825,16 +1844,6 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#fff, #141a22);
 }
 
-.entity-hero__banner {
-  height: clamp(160px, 18vw, 240px);
-  overflow: hidden;
-  background: light-dark(#edf1f4, #1b222b);
-}
-.entity-hero__banner img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 .entity-description {
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-sm);
@@ -2178,26 +2187,16 @@ textarea { scrollbar-gutter: stable; }
 /* 区切り線は Mantine が要素そのものに色を置くので、上の置き換えが届かない。 */
 .reader-page .reader-stage .mantine-Divider-root { --divider-color: var(--reader-line); }
 
-/* 題のページは中央寄せにせず、読む列に沿わせる。出典は左に始め、作者は右で閉じ、
-   タイトルは釣り合いを取る折り返しで狭めず、全幅を使う。 */
-.reader-title-page {
-  padding-block: 22px 16px;
-  text-align: left;
-}
+/* 読む画面の道具は、探す・しおり・読み方・この作品の四つに区切る。 */
+.reader-toolbar__divider { flex: none; width: 1px; height: 18px; margin-inline: 2px; background: light-dark(#d5dae0, #38414c); }
 
-.reader-title-page h1 {
-  max-width: 100%;
-  margin: 14px 0 10px;
-  font-family: var(--piep-reading-font);
-  font-size: clamp(21px, 2.1vw, 29px);
-  line-height: 1.36;
-  letter-spacing: -0.025em;
-  text-align: center;
-}
-.reader-title-page__head { min-height: 30px; }
-.reader-title-page__author,
-.reader-title-page__meta { text-align: right; }
-.reader-title-page__meta { margin-top: 3px; }
+/* 扉。印・シリーズ・題・作者・日付と字数を中央の一つの軸にそろえ、本文の前で一息つかせる。 */
+.reader-title-page { display: flex; flex-direction: column; align-items: center; padding-block: 22px 16px; text-align: center; }
+.reader-title-page h1 { max-width: 100%; margin: 0; font-family: var(--piep-reading-font); font-size: clamp(21px, 2.1vw, 29px); line-height: 1.4; letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.reader-title-page__series { margin-top: 18px; margin-bottom: 4px; font-size: var(--mantine-font-size-sm); }
+.reader-title-page .provider-mark + h1 { margin-top: 18px; }
+.reader-title-page__author { margin-top: 12px; color: inherit; font-size: var(--mantine-font-size-md); }
+.reader-title-page__meta { margin-top: 4px; }
 
 /* 件数は切れないようボタンの中に描き、ボタンはバーのほかの操作部と同じ形を保つ。 */
 .reader-bookmark { overflow: visible; }
@@ -2421,6 +2420,7 @@ textarea { scrollbar-gutter: stable; }
   writing-mode: horizontal-tb;
   width: min(62vw, var(--reader-max-width));
   height: 100%;
+  justify-content: center;
   padding: 0 26px;
 }
 
@@ -3141,6 +3141,8 @@ textarea { scrollbar-gutter: stable; }
 }
 @media (max-width: 75em) {
   .library-view-row .mantine-Tabs-tab { padding-inline: 6px; }
+  /* コレクションの操作が一つ増えても、右の列が動かない余りを残す。 */
+  .library-view-row__controls, .library-view-row__last { gap: 6px; }
 }
 @media (max-width: 64em) {
   /* 狭い窓では、読み込み方は印だけにする。名前は吹き出しと読み上げに残る。 */

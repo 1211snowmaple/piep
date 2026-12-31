@@ -1,9 +1,9 @@
-import { relativeTime } from "@/lib/serverFormat";
+import { formatBytes, formatFreshness } from "@shared/format";
 import { backupProblems } from "@/lib/serverBackup";
 import { SERVER_UPDATE_SOURCES } from "@/lib/serverUpdates";
 import type { AdminStatus, Connection, ShipmentStatus, Storage } from "./api";
 
-export { dayTime, isNewer, relativeTime, windowLabel } from "@/lib/serverFormat";
+export { isNewer, windowLabel } from "@/lib/serverFormat";
 
 const two = (value: number) => String(value).padStart(2, "0");
 
@@ -34,14 +34,7 @@ export function stampWithOffset(at: Date): string {
 
 export function bytes(value: number | null | undefined): string {
   if (value === null || value === undefined) return "不明";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let amount = value;
-  let unit = 0;
-  while (amount >= 1024 && unit < units.length - 1) {
-    amount /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 || amount >= 100 ? Math.round(amount) : amount.toFixed(1)} ${units[unit]}`;
+  return formatBytes(value);
 }
 
 /** `update-history` は設定の中の頁で、左の項目には出さない。 */
@@ -126,7 +119,7 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
     issues.push({ message: `ドライブの空きが少なくなっています（${bytes(storage.freeBytes)}）`, page: "library" });
   }
   if (status.update?.lastError) {
-    issues.push({ message: `更新に失敗しました（${relativeTime(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
+    issues.push({ message: `更新に失敗しました（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
   }
   for (const version of status.update?.skipped ?? []) {
     issues.push({ message: `${version}は起動できなかったため、飛ばしています`, page: "settings" });

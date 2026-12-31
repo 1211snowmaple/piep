@@ -212,10 +212,10 @@ describe("書きかけの捨て方と、土台の版", () => {
     renderEditor();
 
     expect(await screen.findByText("取り込み直した本文があります")).toBeInTheDocument();
-    expect(screen.getByText(/v1 の本文をもとに/)).toBeInTheDocument();
+    expect(screen.getByText(/第1版の本文をもとに/)).toBeInTheDocument();
     // 取り込み直した本文から始められる。書きかけが無ければ、消える物の話はしない。
-    fireEvent.click(screen.getByRole("button", { name: "v3から編集し直す" }));
-    expect(await screen.findByText("v3の本文から編集し直しますか？")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "第3版から編集し直す" }));
+    expect(await screen.findByText("第3版の本文から編集し直しますか？")).toBeInTheDocument();
     expect(screen.queryByText(/いまの下書きは消えます/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "編集し直す" }));
     await waitFor(() => expect(dbApi.discardWorkDraft).toHaveBeenCalled());

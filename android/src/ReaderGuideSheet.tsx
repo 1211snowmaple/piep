@@ -1,5 +1,4 @@
-import { dayTime } from "@shared/dayTime";
-import { formatNumber } from "@shared/format";
+import { formatNumber, dayTime } from "@shared/format";
 import type { Bookmark } from "@shared/bookmarks";
 import { Icons } from "./icons";
 import type { PcOutlineEntry } from "./pcApi";
@@ -57,7 +56,7 @@ export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPa
         </ol> : active === "marks" ? <>
           {bookmarks.length > 0 ? <ol className="reader-toc reader-marks">
             {bookmarks.map((bookmark) => <li key={bookmark.id}>
-              <button type="button" onClick={() => onBookmark(bookmark)}><span className="reader-toc-title">{bookmark.excerpt || bookmark.label}<small>{bookmark.excerpt && `${bookmark.label}・`}{dayTime(new Date(bookmark.createdAt))}</small></span></button>
+              <button type="button" onClick={() => onBookmark(bookmark)}><span className="reader-toc-title">{bookmark.excerpt || bookmark.label}<small>{bookmark.excerpt && `${bookmark.label}・`}{dayTime(bookmark.createdAt)}</small></span></button>
               <button type="button" className="reader-icon-button reader-mark-delete" aria-label={`${bookmark.excerpt || bookmark.label}のしおりを削除`} onClick={() => onRemoveBookmark(bookmark.id)}><Icons.delete aria-hidden="true" /></button>
             </li>)}
           </ol> : <GuideEmpty title="しおりはまだありません" text="読んでいる所に挟むと、ここから戻れます。" />}

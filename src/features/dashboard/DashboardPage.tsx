@@ -117,7 +117,7 @@ function Statistics({ data, months }: { data: DashboardCounts; months: TrendMont
       <Title order={2} id="home-stats">ライブラリの統計</Title>
       {/* 各タイルは、数えた内容で絞り込んだライブラリを開く。数字と行き先が一致する。 */}
       <div className="home-stats__tiles">
-        <StatCard icon={Icons.database} label="保存作品" value={formatNumber(data.stats.totalWorks)} hint={`pixiv ${formatNumber(data.stats.pixivCount)} · FANBOX ${formatNumber(data.stats.fanboxCount)}`} color="#0d86f4" onClick={() => navigate("/library")} />
+        <StatCard icon={Icons.database} label="保存作品" value={formatNumber(data.stats.totalWorks)} hint={`pixiv ${formatNumber(data.stats.pixivCount)}・FANBOX ${formatNumber(data.stats.fanboxCount)}`} color="#0d86f4" onClick={() => navigate("/library")} />
         <StatCard icon={Icons.storage} label="使用容量" value={formatBytes(data.stats.totalSizeBytes)} hint={`${formatNumber(data.stats.totalAssets)}件の画像・添付`} color="#31b497" onClick={() => navigate("/library?sort=size")} />
         <StatCard icon={Icons.favorite} label="お気に入り" value={formatNumber(data.favoriteCount)} hint="すぐ読み返せる作品" color="#ef5b78" onClick={() => navigate("/library?favorite=1")} />
         {/* 監視は作品ではなく作者とシリーズ単位なので、作品ごとの印を数えるとほぼ常に 0 になる。 */}
@@ -129,7 +129,7 @@ function Statistics({ data, months }: { data: DashboardCounts; months: TrendMont
             <Box>
               <Text fw={700}>保存の推移</Text>
               {/* 件数は棒に並んだ月の合計。棚全体の数は下の「全期間の内訳」にある。 */}
-              <Text size="xs" c="dimmed" mt={3}>直近{months.length}か月 · {formatNumber(months.reduce((sum, month) => sum + month.total, 0))}件</Text>
+              <Text size="xs" c="dimmed" mt={3}>直近{months.length}か月・{formatNumber(months.reduce((sum, month) => sum + month.total, 0))}件</Text>
             </Box>
             <Group gap="md">
               {[PROVIDER_BRANDS.pixiv, PROVIDER_BRANDS.fanbox].map(({ label, chart }) => (
@@ -184,7 +184,7 @@ function buildTrend(points: { bucket: string; count: number; pixivCount: number;
     const month = index % 12;
     months.push({
       key: `${year}-${month}`,
-      label: new Intl.DateTimeFormat("ja-JP", { month: "short" }).format(new Date(year, month, 1)),
+      label: `${month + 1}月`,
       total: point?.count ?? 0,
       pixiv: point?.pixivCount ?? 0,
       fanbox: point?.fanboxCount ?? 0,
@@ -227,7 +227,7 @@ function SourceTrend({ months, breakdown, total }: { months: TrendMonth[]; break
         onPin={(key) => setPinned((current) => current === key ? null : key)}
       />
       <SourceComposition
-        month={active ? `${active.label}の内訳 · ${formatNumber(active.total)}件` : null}
+        month={active ? `${active.label}の内訳・${formatNumber(active.total)}件` : null}
         breakdown={active ? monthBreakdown(active) : breakdown}
         total={active ? active.total : total}
       />
@@ -307,7 +307,7 @@ function SourceComposition({ month, breakdown, total }: { month: string | null; 
           <Group key={item.source} gap={7} wrap="nowrap">
             <Box className="source-composition__dot" data-source={item.source} />
             <Text size="sm" fw={650}>{getProvider(item.source).label}</Text>
-            <Text size="sm" c="dimmed">{formatNumber(item.count)}件 · {Math.round(item.count / Math.max(1, total) * 100)}%</Text>
+            <Text size="sm" c="dimmed">{formatNumber(item.count)}件・{Math.round(item.count / Math.max(1, total) * 100)}%</Text>
           </Group>
         ))}
       </Group>

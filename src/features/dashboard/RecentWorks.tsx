@@ -3,7 +3,7 @@ import { useAppNavigate } from "@/app/router";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { WorkCard } from "@/components/WorkCard";
 import { WorkCover } from "@/components/WorkCover";
-import { formatNumber, parseDate } from "@/lib/format";
+import { formatNumber, formatDayHeading } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { ShelfEntry } from "@/types/library";
@@ -18,7 +18,7 @@ const GROUP_TITLES = 4;
 /** 出すまとまりの数。 */
 const SECTIONS = 3;
 
-const DAY = new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "numeric", day: "numeric", weekday: "short" });
+
 
 /** 最近保存した作品。保存した日で分け、同じ作者の続けての保存は一枚にまとめる。 */
 export function RecentWorks({ works, more }: { works: ShelfEntry[]; more: boolean }) {
@@ -43,9 +43,9 @@ function periodQuery({ from, to }: RecentSection): URLSearchParams {
 function Section({ section }: { section: RecentSection }) {
   const navigate = useAppNavigate();
   const { from, to, works, cards, complete } = section;
-  const day = (date: string) => DAY.format(parseDate(date));
+  
   const name = dayName(to);
-  const dates = from === to ? day(to) : `${day(from)} 〜 ${day(to)}`;
+  const dates = from === to ? formatDayHeading(to) : `${formatDayHeading(from)} 〜 ${formatDayHeading(to)}`;
   const count = complete ? `${formatNumber(works.length)}作品` : null;
   return (
     <section aria-label={`${name && from === to ? name : dates}に保存した作品`}>

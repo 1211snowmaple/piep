@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { Icons } from "./icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { searchPcSuggestions, type SearchSuggestion } from "./pcApi";
@@ -65,7 +66,7 @@ export function SearchField({ value, placeholder, label, onChange, onSubmit, onS
         key={`${item.kind}:${item.source ?? ""}:${item.sourceKey ?? item.value}`} id={`${id}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={active === index}
         onMouseDown={(event) => event.preventDefault()} onClick={() => choose(item)}>
         <span className="search-suggestion-kind">{{ tag: "タグ", author: "作者", series: "シリーズ", title: "作品" }[item.kind] ?? "検索"}</span>
-        <span>{item.label}</span>{item.count !== null && <small>{item.count.toLocaleString("ja-JP")}</small>}
+        <span>{item.label}</span>{item.count !== null && <small>{formatNumber(item.count)}</small>}
       </button>)}</div>}
     </div>
     {children}

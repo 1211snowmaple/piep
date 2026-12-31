@@ -5,12 +5,11 @@ import { EmptyState } from "@/components/AsyncState";
 import { DangerButton } from "@/components/DangerButton";
 import { ServerUpdatePlan } from "@/components/ServerUpdatePlan";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
 import { adminApi } from "../api";
-import { dayTime } from "../format";
 import { PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
@@ -38,7 +37,7 @@ function SavedWorks({ check, onClose }: { check: ServerUpdateCheck | null; onClo
   const id = check?.id ?? null;
   const works = useQuery({ queryKey: ["check-works", id], queryFn: () => adminApi.checkWorks(id!), enabled: id !== null });
   return (
-    <Modal opened={check !== null} onClose={onClose} centered size="lg" title={check && `${dayTime(new Date(check.startedAt))}に保存した作品`}>
+    <Modal opened={check !== null} onClose={onClose} centered size="lg" title={check && `${dayTime(check.startedAt)}に保存した作品`}>
       {works.isPending ? <Skeleton height={200} /> : works.isError ? <Text className="adm-none">この回の作品の記録は、もう残っていません。</Text>
         : works.data.length === 0 ? <Text className="adm-none">保存した作品はありません。</Text>
           : <ul className="adm-works" data-single>{works.data.map((work) => <MiniWork key={`${work.source}-${work.sourceId}`} work={{ ...work, author: work.author ?? "" }} />)}</ul>}
@@ -63,11 +62,11 @@ function History() {
                 const bad = check.status === "auth_required" || check.status === "failed";
                 return (
                   <tr key={`${check.startedAt}-${check.source}-${check.newWorksOnly}`}>
-                    <td className="adm-time-cell">{dayTime(new Date(check.startedAt))}</td>
+                    <td className="adm-time-cell">{dayTime(check.startedAt)}</td>
                     <td className="adm-kind-cell"><span className="adm-kind"><span role="img" aria-label={provider.label}><ProviderGlyph provider={provider.id} /></span>{check.newWorksOnly ? "新作" : "改稿"}</span></td>
                     <td data-tone={bad ? "bad" : check.saved === 0 ? "dim" : undefined}>{checkResult(check)}</td>
                     <td className="adm-end" data-only-wide>{check.totals > 0 && `${formatNumber(check.processed)} / ${formatNumber(check.totals)}件を確認`}</td>
-                    <td className="adm-act">{check.saved > 0 && check.id && <ActionIcon size={36} variant="subtle" color="gray" aria-label={`${dayTime(new Date(check.startedAt))}に保存した作品を見る`} onClick={() => setOpened(check)}><Icons.next size={IconSize.action} /></ActionIcon>}</td>
+                    <td className="adm-act">{check.saved > 0 && check.id && <ActionIcon size={36} variant="subtle" color="gray" aria-label={`${dayTime(check.startedAt)}に保存した作品を見る`} onClick={() => setOpened(check)}><Icons.next size={IconSize.action} /></ActionIcon>}</td>
                   </tr>
                 );
               })}
@@ -107,7 +106,7 @@ export function AutoSavePage() {
         actions={<>
           {updates?.checking
             ? <DangerButton w={128} loading={pending === "run"} onClick={() => void perform("run", adminApi.cancelUpdates)}>中止</DangerButton>
-            : <Button w={128} variant="default" leftSection={<Icons.updates size={IconSize.menu} />} disabled={!usable || !connected || pending !== null} loading={pending === "run"} onClick={() => void perform("run", () => adminApi.runUpdates(null))}>今すぐ実行</Button>}
+            : <Button w={128} variant="default" leftSection={<Icons.checkNow size={IconSize.menu} />} disabled={!usable || !connected || pending !== null} loading={pending === "run"} onClick={() => void perform("run", () => adminApi.runUpdates(null))}>今すぐ実行</Button>}
           <Switch
             label="自動保存"
             labelPosition="left"

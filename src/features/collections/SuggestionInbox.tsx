@@ -10,7 +10,7 @@ import { NamedWorkList } from "@/components/NamedWorkList";
 import { WorkCover } from "@/components/WorkCover";
 import { AssistLauncher } from "@/features/assist/AssistLauncher";
 import { useAssist } from "@/features/assist/useAssist";
-import { errorMessage, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber, formatDateNumeric } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { nameCollectionSuggestion } from "@/services/assistApi";
@@ -304,7 +304,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
                     }}
                   >
                     <span className="discovery-candidate__number">{String(index + 1).padStart(2, "0")}</span>
-                    <span className="discovery-candidate__body"><span className="discovery-candidate__title">{label.title}</span>{label.note && <span className="discovery-candidate__meta">{label.note}</span>}<span className="discovery-candidate__meta">{formatNumber(suggestion.members.length)}作品 · {authors.join("、")}</span><span className="discovery-candidate__source">{sources.join(" / ")}{discoveryScope ? ` · ${discoveryScope}` : ""}{isEdited(suggestion) ? " · 直しかけ" : ""}</span></span>
+                    <span className="discovery-candidate__body"><span className="discovery-candidate__title">{label.title}</span>{label.note && <span className="discovery-candidate__meta">{label.note}</span>}<span className="discovery-candidate__meta">{formatNumber(suggestion.members.length)}作品・{authors.join("、")}</span><span className="discovery-candidate__source">{sources.join(" / ")}{discoveryScope ? `・${discoveryScope}` : ""}{isEdited(suggestion) ? "・直しかけ" : ""}</span></span>
                     <Icons.next size={IconSize.menu} className="discovery-candidate__arrow" />
                   </button>
                 </li>;
@@ -320,7 +320,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
           </section>
         </div>
       )}
-      {savedSearchIdeas.length > 0 && <div className="discovery-search-ideas"><Button variant="subtle" color="gray" size="compact-xs" onClick={() => setSavedSearchOpen((value) => !value)} rightSection={<Icons.expand size={IconSize.inline} />}>タグからライブラリを見る {formatNumber(savedSearchIdeas.length)}</Button><Collapse expanded={savedSearchOpen}><Group gap="xs" pt="xs">{savedSearchIdeas.map((idea) => <Tooltip key={idea.tag} label={idea.reason}><Button variant="default" size="compact-xs" onClick={() => navigate(`/library?tag=${encodeURIComponent(idea.tag)}`)}>{idea.tag} · {formatNumber(idea.workCount)}</Button></Tooltip>)}</Group></Collapse></div>}
+      {savedSearchIdeas.length > 0 && <div className="discovery-search-ideas"><Button variant="subtle" color="gray" size="compact-xs" onClick={() => setSavedSearchOpen((value) => !value)} rightSection={<Icons.expand size={IconSize.inline} />}>タグからライブラリを見る {formatNumber(savedSearchIdeas.length)}</Button><Collapse expanded={savedSearchOpen}><Group gap="xs" pt="xs">{savedSearchIdeas.map((idea) => <Tooltip key={idea.tag} label={idea.reason}><Button variant="default" size="compact-xs" onClick={() => navigate(`/library?tag=${encodeURIComponent(idea.tag)}`)}>{idea.tag}・{formatNumber(idea.workCount)}</Button></Tooltip>)}</Group></Collapse></div>}
     </div>
   );
 }
@@ -350,7 +350,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
   return <>
     <div className="discovery-review__scroll">
       <Button className="discovery-mobile-back" variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>候補の一覧へ</Button>
-      <header className="discovery-review__heading"><Group gap="xs"><Badge variant="light" color="gray" size="sm">{suggestion.track === "theme" ? "テーマ" : "続き物"}</Badge><Text size="xs" c="dimmed">{formatNumber(members.length)}作品 · {sources.join(" / ")}</Text></Group><h2 ref={headingRef} tabIndex={-1}>{suggestion.proposedName}</h2><Text size="sm" c="dimmed">{authors.join("、")}</Text></header>
+      <header className="discovery-review__heading"><Group gap="xs"><Badge variant="light" color="gray" size="sm">{suggestion.track === "theme" ? "テーマ" : "続き物"}</Badge><Text size="xs" c="dimmed">{formatNumber(members.length)}作品・{sources.join(" / ")}</Text></Group><h2 ref={headingRef} tabIndex={-1}>{suggestion.proposedName}</h2><Text size="sm" c="dimmed">{authors.join("、")}</Text></header>
       <div className="discovery-evidence"><Icons.link size={IconSize.action} /><div><Text size="xs" fw={650}>候補にした理由</Text><Text size="sm">{suggestion.evidenceSummary || "作品の内容と並びを確認してください。"}</Text></div></div>
       {suggestion.overlaps.length > 0 && <section className="discovery-overlaps" aria-label="作品の重なるコレクション">
         <Text size="xs" fw={650}>すでにあるコレクションに足す<Text span inherit fw={400} c="dimmed">　今の並びは変えません</Text></Text>
@@ -388,7 +388,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
       <section className="discovery-name" aria-label="コレクションの名前">
         <TextInput label="コレクション名" value={draft.name} onChange={(event) => { const value = event.currentTarget.value; onDraft((current) => ({ ...current, name: value })); }} disabled={busy} />
         <Group justify="space-between" gap="xs" mt={6}>{otherNames.length > 0 && <Button variant="subtle" color="gray" size="compact-xs" rightSection={<Icons.expand size={IconSize.inline} />} onClick={() => setNamesOpen((value) => !value)}>他の名前の案 {formatNumber(otherNames.length)}</Button>}<AssistLauncher size="sm" label="この候補で使えるAI機能" items={[{ id: "collection_naming", label: suggestion.nameOptions.some((option) => option.source === "llm") ? "名前案を作り直す" : "名前案を追加する", description: "候補作品の題名とタグから名前を考えます", enabled: namingAvailable && !busy, unavailableReason: namingAvailable ? "ほかの操作が終わるまで待ってください" : "設定でコレクション命名を有効にしてください", onSelect: onName }]} /></Group>
-        <Collapse expanded={namesOpen}><div className="discovery-name-options">{otherNames.map((option) => <button type="button" key={`${option.source}-${option.name}`} disabled={busy} onClick={() => onDraft((current) => ({ ...current, name: option.name }))}><span>{option.name}</span><small>{option.label}{option.source === "llm" && option.modelId ? ` · ${option.modelId}` : ""}{option.source === "llm" && option.createdAt ? ` · ${new Date(option.createdAt).toLocaleDateString("ja-JP")}` : ""}</small></button>)}</div></Collapse>
+        <Collapse expanded={namesOpen}><div className="discovery-name-options">{otherNames.map((option) => <button type="button" key={`${option.source}-${option.name}`} disabled={busy} onClick={() => onDraft((current) => ({ ...current, name: option.name }))}><span>{option.name}</span><small>{option.label}{option.source === "llm" && option.modelId ? `・${option.modelId}` : ""}{option.source === "llm" && option.createdAt ? `・${formatDateNumeric(option.createdAt)}` : ""}</small></button>)}</div></Collapse>
       </section>
       <Button variant="subtle" color="gray" size="compact-xs" className="discovery-reject" disabled={!runtime || busy || chosen.length < 2} onClick={onReject}>この組合せを候補から外す</Button>
     </div>
@@ -414,7 +414,7 @@ function ReaderPreview({ member, onBack }: { member: CollectionSuggestionMember;
   const pageCount = content.data?.pageCount ?? knownPageCount;
   const changePage = (next: number) => { setPage(next); contentRef.current?.scrollTo({ top: 0 }); };
   return <div className="discovery-preview">
-    <header className="discovery-preview__heading"><Button variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>候補の確認に戻る</Button><Text size="sm" fw={650}>{member.title}</Text><Text size="xs" c="dimmed">{getProvider(member.source).label} · {member.authorName}</Text></header>
+    <header className="discovery-preview__heading"><Button variant="subtle" size="compact-sm" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>候補の確認に戻る</Button><Text size="sm" fw={650}>{member.title}</Text><Text size="xs" c="dimmed">{getProvider(member.source).label}・{member.authorName}</Text></header>
     <div ref={contentRef} className="discovery-preview__content" tabIndex={0} aria-label="作品の本文">{content.isPending ? <div className="discovery-empty" role="status"><Loader size="sm" /><Text size="sm" c="dimmed">本文を読み込んでいます</Text></div> : content.error ? <Alert color="red" title="本文を読み込めません"><Text size="sm">{errorMessage(content.error)}</Text><Button variant="subtle" size="compact-sm" onClick={() => content.refetch()}>もう一度読み込む</Button></Alert> : content.data?.plainText.trim() ? <div className="discovery-preview__text">{content.data.plainText}</div> : <div className="discovery-empty"><Text size="sm" c="dimmed">この作品の本文は保存されていません。</Text></div>}</div>
     <footer className="discovery-preview__actions"><Group gap={4}><Button variant="subtle" size="compact-xs" disabled={page === 0 || content.isPending} onClick={() => changePage(0)}>冒頭</Button><Button variant="subtle" size="compact-xs" disabled={page === pageCount - 1 || content.isPending} onClick={() => changePage(pageCount - 1)}>末尾</Button></Group><Group gap="xs"><ActionIcon variant="default" aria-label="本文の前のページ" disabled={page === 0 || content.isPending} onClick={() => changePage(page - 1)}><Icons.previous size={IconSize.menu} /></ActionIcon><Text size="xs" c="dimmed" aria-live="polite">{page + 1} / {pageCount}</Text><ActionIcon variant="default" aria-label="本文の次のページ" disabled={page + 1 >= pageCount || content.isPending} onClick={() => changePage(page + 1)}><Icons.next size={IconSize.menu} /></ActionIcon></Group></footer>
   </div>;

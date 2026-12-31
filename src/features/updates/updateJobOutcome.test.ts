@@ -31,7 +31,7 @@ describe("update job outcome", () => {
 
   it("names a one-off author check in history", () => {
     const job = { scope: "author", mode: "check_only", subjectLabel: "氷砂糖", subjectSource: "fanbox" } as UpdateJobSummary;
-    expect(updateJobSubject(job)).toBe("氷砂糖 · FANBOX · 作者 · 確認のみ");
-    expect(updateJobSubject({ ...job, subjectLabel: null })).toBe("作者 · 確認のみ");
+    expect(updateJobSubject(job)).toBe("氷砂糖・FANBOX・作者・確認のみ");
+    expect(updateJobSubject({ ...job, subjectLabel: null })).toBe("作者・確認のみ");
   });
 });

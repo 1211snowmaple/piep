@@ -46,7 +46,7 @@ export function ChoiceMenu<T extends string>({ current, label, groups, note, mar
 
   return <div className="sort-menu" ref={root}>
     <button ref={trigger} type="button" className="sort-button" data-condition={marked ? "" : undefined} aria-haspopup="menu" aria-expanded={open} aria-label={`並び替え（現在は${label}）`} onClick={() => setOpen((value) => !value)}>
-      <Icons.sort aria-hidden="true" />
+      <Icons.sort aria-hidden="true" /><span className="tool-label" aria-hidden="true">{label}</span>
     </button>
     {open && <div className="sort-popover" role="menu" aria-label="並び替え">
       {note && <p className="sort-popover-note">{note}</p>}

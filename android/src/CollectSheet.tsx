@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons } from "./icons";
@@ -27,7 +28,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
   const needle = query.trim().toLocaleLowerCase();
   const shown = (list.data ?? []).filter((collection) => collection.name.toLocaleLowerCase().includes(needle));
   const ids = works.map((work) => work.id);
-  const noun = single ? "" : `${works.length.toLocaleString("ja-JP")}作品を`;
+  const noun = single ? "" : `${formatNumber(works.length)}作品を`;
 
   const change = async (label: string, run: (shelf: NonNullable<ReturnType<typeof connectedShelf>>) => Promise<unknown>, done: string) => {
     const shelf = connectedShelf();
@@ -64,7 +65,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
       <button type="button" className="secondary-button" onClick={() => setTitle(null)}>キャンセル</button>
       <button type="submit" className="primary-button" disabled={!title.trim() || busy !== null}>作成して追加</button>
     </form>}>
-    {!single && <p className="filter-hint">{works.length.toLocaleString("ja-JP")}作品を追加するコレクションを選びます。</p>}
+    {!single && <p className="filter-hint">{formatNumber(works.length)}作品を追加するコレクションを選びます。</p>}
     {problem && <p className="inline-alert" role="alert">{problem}</p>}
     {(list.data?.length ?? 0) > 6 && <label className="entity-search-field"><Icons.search aria-hidden="true" /><input type="search" aria-label="コレクションを検索" placeholder="コレクションを検索" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}
     {list.isPending || (single && joined.isPending) ? <p className="filter-hint" role="status">読み込んでいます…</p>
@@ -73,7 +74,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
           const on = member.has(collection.id);
           return <li key={collection.id}><button type="button" role={single ? "checkbox" : undefined} aria-checked={single ? on : undefined} disabled={busy !== null} onClick={() => void toggle(collection)}>
             {single && <span className="check-box" data-on={on || undefined} aria-hidden="true">{busy === collection.id ? <Icons.busy /> : on && <Icons.confirm />}</span>}
-            <span className="collect-name"><strong>{collection.name}</strong><small>{collection.memberCount.toLocaleString("ja-JP")}作品{collection.collectionKind === "ordered" ? " · 順序あり" : ""}</small></span>
+            <span className="collect-name"><strong>{collection.name}</strong><small>{formatNumber(collection.memberCount)}作品{collection.collectionKind === "ordered" ? "・順序あり" : ""}</small></span>
           </button></li>;
         })}</ul>
           : <p className="filter-hint">{needle ? "該当するコレクションがありません。" : "コレクションはまだありません。下のボタンから作れます。"}</p>}

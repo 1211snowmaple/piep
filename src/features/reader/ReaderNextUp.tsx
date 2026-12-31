@@ -52,7 +52,7 @@ function NeighborTile({ side, card, onOpen }: { side: "previous" | "next"; card:
           {side === "next" && <Icons.next size={IconSize.inline} aria-hidden />}
         </Box>
         <Text fw={700} className="line-clamp-2">{card.title}</Text>
-        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字 · ${formatReadingTime(work.textLength)}`}</Text>
+        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
       </Box>
     </UnstyledButton>
   );
@@ -180,14 +180,14 @@ export function ReaderFinish({ workId, title, seriesTitle, series, authorPath, s
     <>
       <Box className="reader-finish__done"><Icons.success size={IconSize.action} aria-hidden /><Text fw={700}>読了</Text></Box>
       {(orders || workId === null) && <Box component="section" className="reader-finish__next" aria-label={next ? "次の話" : "この作品の終わり"}>
-        {order && <Text size="xs" className="reader-finish__order">{orderTitle(order)} · {formatNumber(order.position)} / {formatNumber(order.total)}</Text>}
+        {order && <Text size="xs" className="reader-finish__order">{orderTitle(order)}・{formatNumber(order.position)} / {formatNumber(order.total)}</Text>}
         {next && work
           ? <>
             <Box className="reader-finish__work">
               <WorkCover work={work} variant="compact" />
               <Box className="reader-finish__copy">
                 <Text fw={700}>{splitSeriesTitle(next.title, order!.kind === "series" ? order!.title || seriesTitle : null).rest}</Text>
-                <Text size="xs" c={next.resumable ? "piep" : "dimmed"}>{next.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字 · ${formatReadingTime(work.textLength)}`}</Text>
+                <Text size="xs" c={next.resumable ? "piep" : "dimmed"}>{next.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
               </Box>
             </Box>
             <Button size="md" leftSection={<Icons.read size={IconSize.action} />} aria-label={`次の話：${next.title}`} onClick={() => onOpen(`/reader/${next.id}`)}>次の話を読む</Button>
@@ -196,11 +196,11 @@ export function ReaderFinish({ workId, title, seriesTitle, series, authorPath, s
             <Text fw={700} className="reader-finish__title">{order ? "保存済みの分ではここまでです" : title}</Text>
             {order?.kind === "series" && series
               ? <Button size="md" variant="default" leftSection={<Icons.checkNow size={IconSize.action} />} disabled={preview} onClick={() => { void runSingleCheck({ kind: "series", source: series.source, sourceKey: series.key, label: order.title || title }, () => onOpen("/updates")); }}>続きを確認</Button>
-              : <Button size="md" variant="default" onClick={onBack}>作品詳細へ戻る</Button>}
+              : <Button size="md" variant="default" onClick={onBack}>作品の詳細へ戻る</Button>}
           </>}
         <Box className="reader-finish__links">
           <Button variant="subtle" color="gray" size="compact-sm" leftSection={<Icons.up size={IconSize.inline} />} onClick={onTop}>先頭へ戻る</Button>
-          {(next || (order?.kind === "series" && series)) && <Button variant="subtle" color="gray" size="compact-sm" onClick={onBack}>作品詳細へ戻る</Button>}
+          {(next || (order?.kind === "series" && series)) && <Button variant="subtle" color="gray" size="compact-sm" onClick={onBack}>作品の詳細へ戻る</Button>}
           {listPath && <Button variant="subtle" color="gray" size="compact-sm" aria-label={`${orderTitle(order)}をすべて見る`} onClick={() => onOpen(listPath)}>すべての話</Button>}
         </Box>
       </Box>}

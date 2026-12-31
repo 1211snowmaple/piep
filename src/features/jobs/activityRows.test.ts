@@ -46,6 +46,6 @@ describe("処理状況の行", () => {
     const now = new Date(2026, 7, 3, 9);
     const at = (day: number) => ({ updatedAt: new Date(2026, 7, day, 23, 59).toISOString() });
     expect(groupByDay([at(3), at(2), at(1), at(1), { updatedAt: "" }], now).map((group) => [group.label, group.rows.length]))
-      .toEqual([["今日", 1], ["昨日", 1], ["2026/8/1", 2], ["日時不明", 1]]);
+      .toEqual([["今日", 1], ["昨日", 1], ["2026年8月1日", 2], ["日時不明", 1]]);
   });
 });

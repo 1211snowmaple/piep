@@ -1,3 +1,5 @@
+import { formatNumber } from "@shared/format";
+import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,7 +24,6 @@ import { AppUpdateNotice, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";
 import { OnlineReader } from "./OnlineReader";
 import { OfflineLibrary } from "./OfflineLibrary";
-import { WorkDetail } from "./WorkDetail";
 import { SettingsPage } from "./SettingsPage";
 import { EntityPage } from "./EntityPage";
 import { SavePage } from "./SavePage";
@@ -131,10 +132,10 @@ function App() {
   // 本棚を離れても、戻ったときの条件は保つ。
   const lastLibrary = useRef<LibraryPage>(homePage);
   if (currentPage.name === "library") lastLibrary.current = currentPage;
-  const selectedWork = entry.detail;
   const onlineWork = entry.reader?.kind === "online" ? entry.reader.work : null;
   const offlineWork = entry.reader?.kind === "offline" ? entry.reader.work : null;
   const offlineStartPage = entry.reader?.kind === "offline" ? entry.reader.page : undefined;
+  const opening = entry.reader && entry.reader.kind !== "preview" ? entry.reader.opening : undefined;
   const reading = entry.reader?.kind === "preview";
   const [exitHint, setExitHint] = useState(false);
   const lastBackAt = useRef(0);
@@ -148,8 +149,6 @@ function App() {
   const previewKeyboardPageChange = useRef(false);
   const previewKeyboardEnd = useRef(false);
   const readerReturnFocusRef = useRef<HTMLElement | null>(null);
-  const detailOverlayRef = useRef<HTMLDivElement>(null);
-  const detailReturnFocusRef = useRef<HTMLElement | null>(null);
   const [savedRevision, setSavedRevision] = useState(0);
   const queryClient = useQueryClient();
   // つながっていない間は定期的に確かめ、戻ったらそのまま本棚を出す。
@@ -222,8 +221,7 @@ function App() {
     wasReading.current = readerOpen;
   }, [readerOpen, queryClient]);
   // 読書の記録は SQLite から読む。開く前に読み終えておき、位置や表示が後から変わらないようにする。
-  const recordsReady = useLocalReadingsReady([selectedWork?.work, onlineWork, offlineWork?.work]);
-  const detailOpen = selectedWork !== null;
+  const recordsReady = useLocalReadingsReady([onlineWork, offlineWork?.work]);
 
   useLayoutEffect(() => {
     if (!reading || !previewKeyboardPageChange.current) return;
@@ -263,7 +261,7 @@ function App() {
       if ((window as Window & { piepAndroidSortBack?: () => boolean }).piepAndroidSortBack?.()) return true;
       if (readerOpen && backWindow.piepAndroidReaderLayerBack?.()) return true;
       if (sidebarOpen) { setSidebarOpen(false); return true; }
-      if (!detailOpen && !readerOpen && (window as Window & { piepAndroidSourceBack?: () => boolean }).piepAndroidSourceBack?.()) return true;
+      if (!readerOpen && (window as Window & { piepAndroidSourceBack?: () => boolean }).piepAndroidSourceBack?.()) return true;
       if (back()) return true;
       const now = Date.now();
       if (now - lastBackAt.current < 2000) return false;
@@ -272,7 +270,7 @@ function App() {
       return true;
     };
     return () => { delete backWindow.piepAndroidBack; };
-  }, [readerOpen, detailOpen, sidebarOpen, back]);
+  }, [readerOpen, sidebarOpen, back]);
 
   useEffect(() => {
     if (!exitHint) return;
@@ -400,28 +398,16 @@ function App() {
   }, [readerOpen]);
 
   useEffect(() => {
-    if (detailOpen) detailOverlayRef.current?.querySelector("button")?.focus();
-    else if (detailReturnFocusRef.current) {
-      detailReturnFocusRef.current.focus();
-      detailReturnFocusRef.current = null;
-    }
-  }, [detailOpen]);
-
-  useEffect(() => {
-    if (!readerOpen && !detailOpen) return;
+    if (!readerOpen) return;
     const handleModalKeys = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (readerOpen) {
-          const backWindow = window as Window & { piepAndroidReaderLayerBack?: () => boolean };
-          if (!backWindow.piepAndroidReaderLayerBack?.()) back();
-        } else {
-          back();
-        }
+        const backWindow = window as Window & { piepAndroidReaderLayerBack?: () => boolean };
+        if (!backWindow.piepAndroidReaderLayerBack?.()) back();
         event.preventDefault();
         return;
       }
       if (event.key !== "Tab") return;
-      const overlay = readerOpen ? readerOverlayRef.current : detailOverlayRef.current;
+      const overlay = readerOverlayRef.current;
       if (!overlay) return;
       const scope = overlay.querySelector<HTMLElement>('[role="dialog"]') ?? overlay;
       const focusable = [...scope.querySelectorAll<HTMLElement>(
@@ -444,7 +430,7 @@ function App() {
     };
     window.addEventListener("keydown", handleModalKeys);
     return () => window.removeEventListener("keydown", handleModalKeys);
-  }, [readerOpen, detailOpen, back]);
+  }, [readerOpen, back]);
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -457,12 +443,12 @@ function App() {
 
   const showLibrary = (page: LibraryPage) => {
     setSidebarOpen(false);
-    push({ page, detail: null, reader: null });
+    push({ page, reader: null });
   };
 
   const showSection = (next: Section) => {
     setSidebarOpen(false);
-    if (next === "saves" && currentPage.name !== "saves") { push({ page: { name: "saves", shared: null }, detail: null, reader: null }); return; }
+    if (next === "saves" && currentPage.name !== "saves") { push({ page: { name: "saves", shared: null }, reader: null }); return; }
     const inside = currentPage.name === "settings" && currentPage.view !== undefined;
     if (next === section && next !== "pc" && !inside) { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (next === "pc") {
@@ -470,7 +456,7 @@ function App() {
       else showLibrary(lastLibrary.current);
       return;
     }
-    push({ page: next === "offline" ? { name: "offline", tab: "works", groupId: null } : { name: "settings" }, detail: null, reader: null });
+    push({ page: next === "offline" ? { name: "offline", tab: "works", groupId: null } : { name: "settings" }, reader: null });
   };
 
   const showBrowser = (source: BrowserSource) => {
@@ -478,29 +464,29 @@ function App() {
     const page = { name: "browse" as const, source };
     // 取得元の切り替えは同じ画面の中のこと。戻るたびに取得元を行き来させない。
     if (currentPage.name === "browse") replace({ page });
-    else push({ page, detail: null, reader: null });
+    else push({ page, reader: null });
   };
 
   const showUpdates = () => {
     setSidebarOpen(false);
-    push({ page: { name: "updates" }, detail: null, reader: null });
+    push({ page: { name: "updates" }, reader: null });
   };
 
   const showJobs = () => {
     setSidebarOpen(false);
-    push({ page: { name: "jobs" }, detail: null, reader: null });
+    push({ page: { name: "jobs" }, reader: null });
   };
 
   // ほかのアプリの共有で受け取った文字列は、入力欄に置いた画面を開くだけにする。送るのは利用者が押したとき。
   const onSavesPage = useRef(false);
-  onSavesPage.current = currentPage.name === "saves" && !entry.detail && !entry.reader;
+  onSavesPage.current = currentPage.name === "saves" && !entry.reader;
   useEffect(() => {
     const shareWindow = window as Window & { piepAndroidShare?: { take?: () => string | null }; piepAndroidShared?: () => void };
     const receive = () => {
       const text = shareWindow.piepAndroidShare?.take?.();
       if (!text) return;
       setSidebarOpen(false);
-      const patch = { page: { name: "saves" as const, shared: { text, at: Date.now() } }, detail: null, reader: null };
+      const patch = { page: { name: "saves" as const, shared: { text, at: Date.now() } }, reader: null };
       if (onSavesPage.current) replace(patch);
       else push(patch);
     };
@@ -525,12 +511,12 @@ function App() {
     setSidebarOpen(false);
     if (openedNotice.page === "appUpdate") {
       setUpdateOpened((times) => times + 1);
-      push({ page: { name: "settings" }, detail: null, reader: null });
+      push({ page: { name: "settings" }, reader: null });
       return;
     }
     // 閉じている間に増えた作品を、前に読んだ一覧のまま見せない。
     refreshAfterSave(queryClient, "");
-    const show = (page: AppPage, work: PcWork | null = null) => push({ page, detail: work && { work, offline: false }, reader: null });
+    const show = (page: AppPage, work: PcWork | null = null) => push({ page, reader: work && { kind: "online", work } });
     if (openedNotice.page !== "work") {
       show(openedNotice.page === "library" ? homePage : openedNotice.page === "saves" ? { name: "jobs" } : { name: "updates" });
       return;
@@ -595,39 +581,32 @@ function App() {
     push({ reader: { kind: "preview" } });
   };
 
-  const openOnlineWork = (work: PcWork) => {
+  const openOnlineWork = (work: PcWork, opening?: ReaderOpening) => {
     readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ reader: { kind: "online", work } });
+    push({ reader: { kind: "online", work, opening } });
   };
 
   const openOnlineDetail = (work: PcWork) => {
-    detailReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ detail: { work, offline: false } });
+    readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    push({ reader: { kind: "online", work, opening: "front" } });
   };
 
-  const openOfflineWork = (work: OfflineWork, page?: number) => {
+  const openOfflineWork = (work: OfflineWork, page?: number, opening?: ReaderOpening) => {
     readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ reader: { kind: "offline", work, page } });
+    push({ reader: { kind: "offline", work, page, opening } });
   };
 
   const openOfflineDetail = (work: OfflineWork) => {
-    detailReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ detail: { work: work.work, offline: true, snapshot: work } });
-  };
-
-  const startReading = () => {
-    if (!selectedWork) return;
     readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ reader: selectedWork.offline ? { kind: "offline", work: selectedWork.snapshot } : { kind: "online", work: selectedWork.work } });
+    push({ reader: { kind: "offline", work, opening: "front" } });
   };
 
-  const closeDetail = () => { back(); };
   const savedWorkChanged = () => setSavedRevision((revision) => revision + 1);
   // 一覧の一番上で下へ引くと読み込み直す。サーバーの一覧は接続の確認ごと取り直し、端末内は保存の一覧を読み直す。
   const refreshList = currentPage.name === "library" || currentPage.name === "entity" || currentPage.name === "saves" || currentPage.name === "jobs" || currentPage.name === "updates"
     ? () => queryClient.refetchQueries({ type: "active" })
     : currentPage.name === "offline" ? savedWorkChanged : null;
-  const listPull = usePullToRefresh(mainRef, mainRef, readerOpen || detailOpen ? null : refreshList);
+  const listPull = usePullToRefresh(mainRef, mainRef, readerOpen ? null : refreshList);
 
   const closeReader = () => { back(); };
 
@@ -668,9 +647,9 @@ function App() {
   const bulkSave = useBulkSave();
   useEpubFinished();
 
-  const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
+  const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, opening };
   const activeReader = !recordsReady ? null : offlineWork
-    ? <OnlineReader key={`saved:${localReadingKey(offlineWork.work)}`} work={offlineWork.work} offline offlineCollections={offlineWork.collections ?? []} offlineAuthorCover={Boolean(offlineWork.hasAuthorCover)} snapshotGeneration={offlineWork.savedAtMs} startPage={offlineStartPage} {...readerProps} />
+    ? <OnlineReader key={`saved:${localReadingKey(offlineWork.work)}`} work={offlineWork.work} snapshot={offlineWork} startPage={offlineStartPage} onSaved={savedWorkChanged} {...readerProps} />
     : onlineWork
       ? <OnlineReader key={`pc:${localReadingKey(onlineWork)}:${entry.reader?.kind === "online" ? entry.reader.version ?? "latest" : "latest"}`} selectedVersion={entry.reader?.kind === "online" ? entry.reader.version : undefined} work={onlineWork} onSaved={savedWorkChanged} {...readerProps} />
       : reading ? (
@@ -682,7 +661,7 @@ function App() {
         </header>
         <main className="reader-scroll" key={page} ref={previewScrollRef} tabIndex={0} aria-label="表示サンプルの本文。Page Up、Page Down、左右矢印、Spaceで移動" onKeyDown={(event) => handleReaderKeyboard(event, page, preview.pages.length, (next, edge) => { previewKeyboardPageChange.current = true; previewKeyboardEnd.current = edge === "end"; setPage(next); })}>
             <article className="reading-paper" style={{ fontFamily: READER_FONTS[fontFamily].family, maxWidth: `${readerWidth}px`, fontSize: `${fontSize}px`, lineHeight }}>
-            <div className="reader-eyebrow">PIEP · READING PREVIEW</div>
+            <div className="reader-eyebrow">PIEP・READING PREVIEW</div>
             {page === 0 && <><h1>{preview.title}</h1><p className="reader-author">{preview.author}</p><div className="reader-rule" /></>}
             <h2>{preview.pages[page].heading}</h2>
             {preview.pages[page].paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
@@ -698,7 +677,7 @@ function App() {
 
   return (
     <NavigationProvider value={navigation}>
-    <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen || detailOpen} inert={readerOpen || detailOpen}>
+    <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen} inert={readerOpen}>
       <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onJobs={showJobs} failed={failedJobs} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
       <div className="main-column">
         <header className="mobile-header"><button ref={sidebarToggleRef} className="sidebar-toggle" type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"} aria-expanded={sidebarOpen} aria-controls="app-navigation"><Icon name="menu" /></button><PiepLockup size={22} /></header>
@@ -706,7 +685,7 @@ function App() {
         {/* 一覧の上端に高さ 0 の足場を置き、そこから吊るす。上の見出しの高さや端末の余白に依らず、必ず一覧の上に乗る。 */}
         <div className="scroll-top-anchor"><PullIndicator {...listPull} />{scrolledFar && <button className="scroll-top" type="button" onClick={() => { setScrolledFar(false); mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icons.up aria-hidden="true" />一番上へ</button>}</div>
         <main className={currentPage.name === "browse" ? "main-content main-content--browser" : "main-content"} ref={mainRef}>
-          {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || detailOpen || readerOpen} onSource={showBrowser} onOpenRequests={showJobs} />}
+          {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || readerOpen} onSource={showBrowser} onOpenRequests={showJobs} />}
           {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => { setUpdateOpened((count) => count + 1); showSection("settings"); }} />}
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
@@ -722,9 +701,8 @@ function App() {
         <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedJobs > 0 && <small className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</small>}</button>)}</nav>
       </div>
     </div>
-    {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}
     {activeReader && <div className="reader-overlay" ref={readerOverlayRef}>{activeReader}</div>}
-    {bulkSave && !readerOpen && !detailOpen && <div className="app-toast app-toast--progress" role="group" aria-label="端末への保存"><span>{bulkSave.stopping ? "保存を中止しています" : "端末に保存中"} {bulkSave.done.toLocaleString("ja-JP")} / {bulkSave.total.toLocaleString("ja-JP")}作品</span><progress max={bulkSave.total} value={bulkSave.done} aria-label="端末への保存の進み具合" /><button type="button" disabled={bulkSave.stopping} onClick={stopBulkSave}>中止</button></div>}
+    {bulkSave && !readerOpen && <div className="app-toast app-toast--progress" role="group" aria-label="端末への保存"><span>{bulkSave.stopping ? "保存を中止しています" : "端末に保存中"} {formatNumber(bulkSave.done)} / {formatNumber(bulkSave.total)}作品</span><progress max={bulkSave.total} value={bulkSave.done} aria-label="端末への保存の進み具合" /><button type="button" disabled={bulkSave.stopping} onClick={stopBulkSave}>中止</button></div>}
     {exitHint && <div className="app-toast" role="status">もう一度押すと閉じます</div>}
     {editNotice && !exitHint && <div className="app-toast" role={editNotice.problem ? "alert" : "status"}>{editNotice.text}{editNotice.action && <button type="button" onClick={() => { const { run } = editNotice.action!; clearNotice(); run(); }}>{editNotice.action.label}</button>}</div>}
     </NavigationProvider>

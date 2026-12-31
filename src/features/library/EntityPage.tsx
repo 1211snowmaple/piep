@@ -48,7 +48,7 @@ import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
 import { externalBrand, ExternalServiceMark, getProvider, sourceUrl } from "@/lib/providers";
 import { ProviderMark } from "@shared/ui/ProviderMark";
-import { errorMessage, formatDate, formatFreshness, formatNumber } from "@/lib/format";
+import { errorMessage, formatDate, formatFreshness, formatNumber, formatDateTime } from "@/lib/format";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
 import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
 import { openSingleDialog } from "@/services/dialogApi";
@@ -631,7 +631,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               leftSection={<Icons.watch size={IconSize.menu} />}
               onClick={() => targetMutation.mutate(!watching)}
             >
-              <span>{watching ? "監視中" : target.data ? "停止中" : "監視する"}</span>
+              <span>{watching ? "監視中" : target.data ? "停止中" : "更新監視"}</span>
             </Button>
           </Tooltip>
         )}
@@ -647,7 +647,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
           残っていて、まっさらな複製を push すると捨ててしまう。 */}
       <PageTrail parent={kind === "person" ? "作者" : "シリーズ"} to={`/library?tab=${kind === "person" ? "people" : "series"}`} current={displayName} />
       <Card ref={entityHeroRef} className="entity-hero" data-kind={kind} padding={0}>
-        {kind === "person" && coverPath && <Box className="entity-hero__banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box>}
+        {kind === "person" && coverPath && <Box className="entity-banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box>}
         <Box className="entity-hero__body">
           <Box className="entity-hero__primary">
             {/* 操作は人物情報とは別の段として扱う。作者名のまとまりをアイコンの
@@ -889,11 +889,11 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     ))}</div>}
               </Stack>
             </Tabs.Panel>
-            <Tabs.Panel value="history" pt={0}><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`バージョン ${version.version}`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{formatDate(version.createdAt, true)}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
+            <Tabs.Panel value="history" pt={0}><Paper p="lg" withBorder>{versions.isLoading ? <LoadingState /> : <Timeline active={versions.data?.length ?? 0}>{versions.data?.map((version) => <Timeline.Item key={version.id} bullet={<Icons.versionHistory size={IconSize.inline} />} title={`第${version.version}版`}><Text size="sm" c="dimmed">{version.changeSummary || "プロフィールを保存"}</Text><Text size="xs" c="dimmed" mt={4}>{formatDateTime(version.createdAt)}</Text></Timeline.Item>)}</Timeline>}</Paper></Tabs.Panel>
             <Tabs.Panel value="json" pt={0}>
               <div className="entity-data">
                 <div className="entity-data__json">{tab !== "json" ? null : profileJson.isLoading ? <LoadingState /> : profileJson.error ? <ErrorState error={profileJson.error} retry={() => profileJson.refetch()} /> : <BoundedJsonView value={profileJson.data ?? {}} />}</div>
-                <Card p="lg" className="entity-data__facts"><Text fw={700} mb="md">プロフィール情報</Text><Stack gap="sm">{profileData.account && <Meta label="アカウント" value={`@${profileData.account}`} />}{profileStats && <><Meta label="小説" value={typeof profileStats.totalNovels === "number" ? `${formatNumber(profileStats.totalNovels)}作品` : "未確認"} /><Meta label="小説シリーズ" value={typeof profileStats.totalNovelSeries === "number" ? `${formatNumber(profileStats.totalNovelSeries)}件` : "未確認"} /></>}{typeof profileData.sampleNovelCount === "number" && <Meta label="取得済み構成作品" value={`${formatNumber(profileData.sampleNovelCount)}件`} />}<Meta label="現在のバージョン" value={entry.currentVersion > 0 ? `v${entry.currentVersion}` : "なし"} /><Meta label="最終取得" value={formatDate(entry.lastFetchedAt, true)} /><Meta label="最終確認" value={formatDate(entry.lastCheckedAt, true)} /></Stack></Card>
+                <Card p="lg" className="entity-data__facts"><Text fw={700} mb="md">プロフィール情報</Text><Stack gap="sm">{profileData.account && <Meta label="アカウント" value={`@${profileData.account}`} />}{profileStats && <><Meta label="小説" value={typeof profileStats.totalNovels === "number" ? `${formatNumber(profileStats.totalNovels)}作品` : "未確認"} /><Meta label="小説シリーズ" value={typeof profileStats.totalNovelSeries === "number" ? `${formatNumber(profileStats.totalNovelSeries)}件` : "未確認"} /></>}{typeof profileData.sampleNovelCount === "number" && <Meta label="取得済み構成作品" value={`${formatNumber(profileData.sampleNovelCount)}件`} />}<Meta label="現在の版" value={entry.currentVersion > 0 ? `第${entry.currentVersion}版` : "なし"} /><Meta label="最終取得" value={formatDateTime(entry.lastFetchedAt)} /><Meta label="最終確認" value={formatDateTime(entry.lastCheckedAt)} /></Stack></Card>
               </div>
             </Tabs.Panel>
           </Tabs>

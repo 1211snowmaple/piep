@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { pcErrorMessage, type PcWork } from "./pcApi";
@@ -118,5 +119,5 @@ export async function favoriteWorks(shelf: ShelfScope, works: PcWork[], next: bo
   emit();
   refresh(queryClient);
   if (problem) { showNotice(problem); return null; }
-  return changed ? `${changed.toLocaleString("ja-JP")}作品を${next ? "お気に入りに追加しました" : "お気に入りから外しました"}` : `すべて${next ? "お気に入りに入っています" : "お気に入りに入っていません"}`;
+  return changed ? `${formatNumber(changed)}作品を${next ? "お気に入りに追加しました" : "お気に入りから外しました"}` : `すべて${next ? "お気に入りに入っています" : "お気に入りに入っていません"}`;
 }

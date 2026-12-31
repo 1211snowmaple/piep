@@ -286,7 +286,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
       radius: "lg",
       closeButtonProps: { "aria-label": "閉じる" },
       classNames: { content: "asset-preview-modal" },
-      children: <div className="asset-preview"><div className="asset-preview__canvas"><Image src={src} alt={name} fit="contain" /></div><Group className="asset-preview__footer" justify="space-between"><Text size="sm" c="dimmed">{formatBytes(item.length)}{item.mime_type ? ` · ${item.mime_type.replace("image/", "").toUpperCase()}` : ""}</Text></Group></div>,
+      children: <div className="asset-preview"><div className="asset-preview__canvas"><Image src={src} alt={name} fit="contain" /></div><Group className="asset-preview__footer" justify="space-between"><Text size="sm" c="dimmed">{formatBytes(item.length)}{item.mime_type ? `・${item.mime_type.replace("image/", "").toUpperCase()}` : ""}</Text></Group></div>,
     });
   };
 
@@ -345,10 +345,10 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
             {edited && (
               <ScreenNotice
                 tone={staleBase === null ? "info" : "warning"}
-                title={staleBase === null ? "編集版を表示しています" : `取り込み済みの v${work.version_number} は表示されていません`}
+                title={staleBase === null ? "編集版を表示しています" : `取り込み済みの第${work.version_number}版は表示されていません`}
                 actions={<NoticeButton icon={Icons.undo} loading={changing === "revert"} onClick={confirmRevert}>取り込んだ本文に戻す</NoticeButton>}
               >
-                {work.editBaseVersion === null ? "取り込んだ本文も残っています" : `v${work.editBaseVersion} をもとに編集した本文です。取り込んだ本文も残っています`}
+                {work.editBaseVersion === null ? "取り込んだ本文も残っています" : `第${work.editBaseVersion}版をもとに編集した本文です。取り込んだ本文も残っています`}
               </ScreenNotice>
             )}
             {editHistory?.draft && (
@@ -374,9 +374,9 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
         </Tabs.Panel>
         <Tabs.Panel value="content" pt="lg">
           {contentQuery.isLoading ? <LoadingState label="本文を読み込んでいます" /> : contentQuery.error ? <ErrorState error={contentQuery.error} retry={() => contentQuery.refetch()} /> : !contentReady ? <LoadingState label="本文を読み込んでいます" /> : <Stack gap="sm">
-            {contentSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`v${versionOf(contentSnapshot)} の本文です`} actions={<NoticeButton onClick={() => showVersionContent(null)}>現在の本文を表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
+            {contentSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`第${versionOf(contentSnapshot)}版の本文です`} actions={<NoticeButton onClick={() => showVersionContent(null)}>現在の本文を表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
             {contentSnapshot === null && editHistory?.draft && <EditStatusStrip activeRevision={null} draftRevision={stripRevision(editHistory.draft, "draft")} onEdit={() => navigate(`/editor/${workId}`)} />}
-            {contentSnapshot === null && edited && <Text size="xs" c="dimmed">{work.editBaseVersion === null ? "編集版の本文です。" : `v${work.editBaseVersion} をもとに編集した本文です。`}{staleBase !== null && `取り込み済みの v${work.version_number} は表示されていません。`}</Text>}
+            {contentSnapshot === null && edited && <Text size="xs" c="dimmed">{work.editBaseVersion === null ? "編集版の本文です。" : `第${work.editBaseVersion}版をもとに編集した本文です。`}{staleBase !== null && `取り込み済みの第${work.version_number}版は表示されていません。`}</Text>}
             {/* 取得元の応答に本文が無い作品（公開範囲の外の投稿など）。空の枠だけを出さない。 */}
             {contentQuery.data?.html.trim() ? <Paper className="content-frame" withBorder ref={contentFrameRef} onScroll={(event) => {
               locations.set(historyIndex, { workId, snapshot: contentSnapshot, page: contentPage, top: event.currentTarget.scrollTop });
@@ -387,7 +387,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           </Stack>}
         </Tabs.Panel>
         <Tabs.Panel value="assets" pt="lg">
-          <Group justify="space-between" mb="md" wrap="nowrap"><Text fw={700}>{mediaQuery.data ? mediaSummary(media) : "画像・添付"}{media.length > 0 && <Text component="span" size="sm" c="dimmed" ml={10}>{formatBytes(media.reduce((sum, item) => sum + item.length, 0))}</Text>}</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetSnapshot ?? "current"} onChange={(value) => { setAssetSnapshot(value && value !== "current" ? value : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（v${current?.version ?? work.version_number}）` }, ...versions.filter((version) => version.snapshot !== current?.snapshot).map((version) => ({ value: version.snapshot, label: `保存済み v${version.version}` }))]} /></Group>
+          <Group justify="space-between" mb="md" wrap="nowrap"><Text fw={700}>{mediaQuery.data ? mediaSummary(media) : "画像・添付"}{media.length > 0 && <Text component="span" size="sm" c="dimmed" ml={10}>{formatBytes(media.reduce((sum, item) => sum + item.length, 0))}</Text>}</Text><Select size="xs" w={160} aria-label="画像・添付の保存版" value={assetSnapshot ?? "current"} onChange={(value) => { setAssetSnapshot(value && value !== "current" ? value : null); setVisibleAssetCount(80); }} allowDeselect={false} data={[{ value: "current", label: `現在（第${current?.version ?? work.version_number}版）` }, ...versions.filter((version) => version.snapshot !== current?.snapshot).map((version) => ({ value: version.snapshot, label: `保存済みの第${version.version}版` }))]} /></Group>
           {mediaQuery.isLoading ? <LoadingState label="画像・添付を読み込んでいます" /> : mediaQuery.error ? <ErrorState error={mediaQuery.error} retry={() => mediaQuery.refetch()} /> : <AssetGrid total={media.length} shown={visibleMedia.length} onShowMore={() => setVisibleAssetCount((count) => Math.min(media.length, count + 80))}>{visibleMedia.map((item, index) => {
             const src = item.kind === "media" ? shelfFileUrl(item.file) : null;
             const name = item.name ?? item.role;
@@ -417,7 +417,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
           />
         </Tabs.Panel>
         <Tabs.Panel value="json" pt="lg"><Stack gap="sm">
-          {originalSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`v${versionOf(originalSnapshot)} の保存データです`} actions={<NoticeButton onClick={() => showVersionOriginal(null)}>現在の保存データを表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
+          {originalSnapshot !== null && <ScreenNotice icon={Icons.versionHistory} title={`第${versionOf(originalSnapshot)}版の保存データです`} actions={<NoticeButton onClick={() => showVersionOriginal(null)}>現在の保存データを表示</NoticeButton>}>以前に保存した版です</ScreenNotice>}
           {originalQuery.isLoading ? <LoadingState /> : originalQuery.error ? <ErrorState error={originalQuery.error} retry={() => originalQuery.refetch()} /> : originalQuery.data ? <BoundedJsonView jsonText={originalQuery.data} description="保存したときに取得元から受け取った内容（JSON形式）" /> : <EmptyState icon={Icons.textLength} title="この版に保存データはありません" description="取得元から受け取ったデータが残っていない版です。本文と画像はそのまま読めます。" />}
         </Stack></Tabs.Panel>
       </Tabs>

@@ -1,3 +1,4 @@
+import { formatNumber } from "@/lib/format";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { ActionIcon, Alert, Badge, Box, Button, Group, Modal, SegmentedControl, Text, Tooltip } from "@mantine/core";
 import { useDebouncedValue, useElementSize, useLocalStorage } from "@mantine/hooks";
@@ -61,8 +62,8 @@ function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterV
   // 待ちが長引いたときだけ出す。
   const [slow] = useDebouncedValue(pending, 250);
   const displayParts = useMemo(() => diff ? compactTextDiff(diff.parts) : [], [diff]);
-  const resolvedBeforeLabel = beforeLabel ?? (beforeVersion === null ? null : `v${beforeVersion}`);
-  const resolvedAfterLabel = afterLabel ?? `v${afterVersion}`;
+  const resolvedBeforeLabel = beforeLabel ?? (beforeVersion === null ? null : `第${beforeVersion}版`);
+  const resolvedAfterLabel = afterLabel ?? `第${afterVersion}版`;
 
   useEffect(() => setView("changes"), [afterVersion, beforeVersion, resolvedAfterLabel, resolvedBeforeLabel]);
 
@@ -90,8 +91,8 @@ function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterV
     <div className="revision-diff__header">
       <Text fw={700}>{resolvedBeforeLabel === null ? `${resolvedAfterLabel}の本文` : `${resolvedBeforeLabel} → ${resolvedAfterLabel} の変更`}</Text>
       {diff?.changed && <Group gap={10} wrap="nowrap" className="revision-diff__counts" aria-label={`追加${diff.addedCharacters}字、削除${diff.removedCharacters}字`}>
-        <span data-kind="added">+{diff.addedCharacters.toLocaleString("ja-JP")}字</span>
-        <span data-kind="removed">−{diff.removedCharacters.toLocaleString("ja-JP")}字</span>
+        <span data-kind="added">+{formatNumber(diff.addedCharacters)}字</span>
+        <span data-kind="removed">−{formatNumber(diff.removedCharacters)}字</span>
         {diff.granularity === "range" && <Badge size="sm" color="gray" variant="light">大きな変更</Badge>}
       </Group>}
       {note && <Text size="xs" c="dimmed" className="revision-diff__note">{note}</Text>}
@@ -272,7 +273,7 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, exp
       <Button.Group className="revision-diff__stepper">
         <Tooltip label="P キー"><Button variant="default" size="sm" leftSection={<Icons.up size={IconSize.action} />} aria-label="前の変更" disabled={current === 0} onClick={() => go(-1)}>前の変更</Button></Tooltip>
         <Button.GroupSection variant="default" size="sm" className="revision-diff__position" aria-live="polite" aria-label={current < 0 ? `変更${total}か所` : `${total}か所中${current + 1}か所目の変更`}>
-          {current < 0 ? "–" : (current + 1).toLocaleString("ja-JP")} / {total.toLocaleString("ja-JP")}
+          {current < 0 ? "–" : formatNumber(current + 1)} / {formatNumber(total)}
         </Button.GroupSection>
         <Tooltip label="N キー"><Button variant="default" size="sm" rightSection={<Icons.down size={IconSize.action} />} aria-label="次の変更" disabled={current === total - 1} onClick={() => go(1)}>次の変更</Button></Tooltip>
       </Button.Group>

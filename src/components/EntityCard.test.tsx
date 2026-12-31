@@ -28,7 +28,7 @@ function renderCard(onToggleWatch = vi.fn()) {
 describe("EntityCard", () => {
   it("keeps keyboard activation of the watch button inside the card", () => {
     const onToggleWatch = renderCard();
-    const watchButton = screen.getByRole("button", { name: "この作者の更新を監視する" });
+    const watchButton = screen.getByRole("button", { name: "この作者の更新監視をオンにする" });
 
     for (const key of ["Enter", " "]) {
       fireEvent.keyDown(watchButton, { key });

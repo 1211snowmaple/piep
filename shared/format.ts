@@ -41,16 +41,65 @@ export function parseDate(value: string): Date {
   return new Date(timestamp);
 }
 
-export function formatDate(value: string | null | undefined, withTime = false): string {
-  if (!value) return "—";
-  const date = parseDate(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("ja-JP", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
-  }).format(date);
+const pad = (part: number) => String(part).padStart(2, "0");
+type DateInput = string | number | Date | null | undefined;
+
+function readDate(value: DateInput): Date | null {
+  if (value === null || value === undefined || value === "") return null;
+  return value instanceof Date ? value : typeof value === "number" ? new Date(value) : parseDate(value);
+}
+const unreadable = (value: DateInput) => typeof value === "string" ? value : "不明";
+const clock = (at: Date) => `${at.getHours()}:${pad(at.getMinutes())}`;
+const fullDay = (at: Date) => `${at.getFullYear()}年${at.getMonth() + 1}月${at.getDate()}日`;
+
+/*
+ * 日付と時刻の書き方。置く場所で一つに決める（`docs/policy/05-frontend.md` の「日付と数」）。
+ * 画面の側で `toLocaleDateString` などを直に呼ばない（`shared/formatRule.test.ts` が見張る）。
+ *
+ *   formatDateNumeric  一覧・カード・行・表の日付        2026/12/11
+ *   formatDate         詳細と文章の中の日付              2026年12月11日
+ *   formatDateTime     作品や版が持つ日時                2026年12月11日 2:10
+ *   dayTime            アプリがした事・次にする事の時刻  今日 20:40 / 12月9日 6:04
+ *   formatFreshness    最後に確かめた・つながった・読んだ 3時間前
+ */
+
+/** 詳細と文章の中の日付。 */
+export function formatDate(value: DateInput): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  return Number.isNaN(at.getTime()) ? unreadable(value) : fullDay(at);
+}
+
+/** 作品や版が持つ日時。 */
+export function formatDateTime(value: DateInput): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  return Number.isNaN(at.getTime()) ? unreadable(value) : `${fullDay(at)} ${clock(at)}`;
+}
+
+/** 日ごとに分けた行の中の時刻。 */
+export function formatClock(value: DateInput): string {
+  const at = readDate(value);
+  return !at || Number.isNaN(at.getTime()) ? "" : clock(at);
+}
+
+/** 日ごとの見出し。「2026年12月11日（金）」。 */
+export function formatDayHeading(value: DateInput): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  return Number.isNaN(at.getTime()) ? unreadable(value) : `${fullDay(at)}（${"日月火水木金土"[at.getDay()]}）`;
+}
+
+/** アプリがした事・次にする事の時刻。近い日は「今日」「昨日」「明日」にし、今年のうちは年を省く。 */
+export function dayTime(value: DateInput, now: Date = new Date()): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  if (Number.isNaN(at.getTime())) return unreadable(value);
+  const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(at)) / 86_400_000);
+  const near = days === 0 ? "今日" : days === 1 ? "昨日" : days === -1 ? "明日" : null;
+  if (near) return `${near} ${clock(at)}`;
+  return at.getFullYear() === now.getFullYear() ? `${at.getMonth() + 1}月${at.getDate()}日 ${clock(at)}` : `${fullDay(at)} ${clock(at)}`;
 }
 
 /**
@@ -63,28 +112,25 @@ export function formatDate(value: string | null | undefined, withTime = false): 
  *
  * 基準時刻を渡せるようにしてあるのは、時計を止めて試せるようにするため。
  */
-export function formatFreshness(value: string | null | undefined, now: Date = new Date()): string {
-  if (!value) return "—";
-  const date = parseDate(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const elapsedMs = now.getTime() - date.getTime();
+export function formatFreshness(value: DateInput, now: Date = new Date()): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  if (Number.isNaN(at.getTime())) return unreadable(value);
   // 未来の時刻は「これから」ではなく、時計のずれとして扱う。
-  if (elapsedMs < 0) return "さっき";
-  const hours = Math.floor(elapsedMs / 3_600_000);
-  if (hours < 1) return "さっき";
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return "たった今";
+  if (minutes < 60) return `${minutes}分前`;
+  const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}時間前`;
   const days = Math.floor(hours / 24);
-  if (days <= 30) return `${days}日前`;
-  return formatDate(value);
+  return days <= 30 ? `${days}日前` : formatDate(at);
 }
 
-/** 幅の狭い行に収まる数字だけの日付。 */
-export function formatDateNumeric(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = parseDate(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())}`;
+/** 一覧・カード・行・表の日付。桁がそろい、狭い所に収まる。 */
+export function formatDateNumeric(value: DateInput): string {
+  const at = readDate(value);
+  if (!at) return "—";
+  return Number.isNaN(at.getTime()) ? unreadable(value) : `${at.getFullYear()}/${pad(at.getMonth() + 1)}/${pad(at.getDate())}`;
 }
 
 /** 1 分未満は、進捗の欄で読みやすい秒だけの表記にする。 */

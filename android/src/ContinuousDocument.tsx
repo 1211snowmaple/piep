@@ -13,6 +13,8 @@ export type ContinuousTarget = {
   fraction?: number;
   /** 区切りの中の、送り先の要素や字。見つからなければ区切りの先頭にする。 */
   spot?: (document: HTMLElement) => Element | Range | null;
+  /** 本文の前の扉を見せる。 */
+  front?: boolean;
   /** 記録から戻す位置。読者が選んで移った先ではないので、読み進めた印にしない。 */
   restored?: boolean;
   nonce: number;
@@ -74,7 +76,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
   // 画像が埋まるまでは、読者が触らないかぎり目標の位置へ合わせ直す。
   const settling = useRef<ContinuousTarget | null>(null);
   const anchor = useRef<{ page: number; offset: number } | null>(null);
-  const live = useRef<{ page: number; fraction: number; width: number; height: number } | null>(null);
+  const live = useRef<{ page: number; fraction: number; front: boolean; width: number; height: number } | null>(null);
   const latest = useRef<LivePosition | null>(null);
   const restoredAt = useRef<{ page: number; offset: number } | null>(null);
   const dirty = useRef(false);
@@ -111,7 +113,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const offset = Math.max(0, top - current.rect.top);
     const height = current.rect.height;
     const length = Math.max(0, height - viewport.clientHeight);
-    live.current = { page: current.page, fraction: height > 0 ? offset / height : 0, width: viewport.clientWidth, height: viewport.clientHeight };
+    live.current = { page: current.page, fraction: height > 0 ? offset / height : 0, front: current.page === 0 && current.rect.top > top + coveredTop(viewport) + 2, width: viewport.clientWidth, height: viewport.clientHeight };
     const lastSection = sectionsRef.current[sectionsRef.current.length - 1];
     const contentEnd = readerContentEnd(viewport);
     const atEnd = lastSection.page === count - 1 && viewport.scrollTop >= contentEnd - 2;
@@ -181,14 +183,19 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     if (!viewport || !node) return false;
     const base = node.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
     const height = node.getBoundingClientRect().height;
-    let offset = 0;
+    if (goal.front) {
+      viewport.scrollTop = 0;
+      restoredAt.current = { page: goal.page, offset: 0 };
+      return true;
+    }
+    let offset = goal.page === 0 && !goal.spot ? -coveredTop(viewport) : 0;
     if (goal.spot) {
       const spot = goal.spot(node.querySelector<HTMLElement>(".online-document") ?? node);
       offset = spot ? spot.getBoundingClientRect().top - node.getBoundingClientRect().top - coveredTop(viewport) : 0;
-    } else if (goal.fraction !== undefined) offset = goal.fraction * height;
-    else if (goal.top !== undefined) offset = Math.min(goal.top, height);
-    else if (goal.ratio !== undefined) offset = goal.ratio * Math.max(0, height - viewport.clientHeight);
-    viewport.scrollTop = base + Math.max(0, offset);
+    } else if (goal.fraction) offset = goal.fraction * height;
+    else if (goal.top) offset = Math.min(goal.top, height);
+    else if (goal.ratio) offset = goal.ratio * Math.max(0, height - viewport.clientHeight);
+    viewport.scrollTop = Math.max(0, base + offset);
     // 目次やつまみで移った先は、動かさずに閉じても残す。
     restoredAt.current = goal.restored ? { page: goal.page, offset: Math.max(0, viewport.getBoundingClientRect().top - node.getBoundingClientRect().top) } : null;
     return true;
@@ -316,7 +323,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const resize = new ResizeObserver(() => {
       const state = live.current;
       if (!state || (state.width === viewport.clientWidth && state.height === viewport.clientHeight)) return;
-      applyTarget({ page: state.page, fraction: state.fraction, restored: true, nonce: 0 });
+      applyTarget({ page: state.page, fraction: state.fraction, front: state.front, restored: true, nonce: 0 });
       measure();
     });
     viewport.addEventListener("scroll", onScroll, { passive: true });
@@ -343,16 +350,18 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const state = live.current;
     if (!state) return;
     settling.current = null;
-    applyTarget({ page: state.page, fraction: state.fraction, restored: true, nonce: 0 });
+    applyTarget({ page: state.page, fraction: state.fraction, front: state.front, restored: true, nonce: 0 });
     measure();
   }, [applyTarget, measure, typeKey]);
 
   useEffect(() => () => flush(), [flush]);
 
   const lastLoaded = sections[sections.length - 1]?.page;
+  // 扉は本文の区切りに含めない。読んだ割合は、扉の高さに左右されない。
+  const front = sections.length ? sections[0].page === 0 : startGoal.current?.front;
   return <>
+    {front && header}
     {sections.map((section) => <section key={section.page} data-page={section.page} ref={(node) => { if (node) nodes.current.set(section.page, node); else nodes.current.delete(section.page); }}>
-      {section.page === 0 && header}
       <SectionBody html={section.html} onClick={onLink} />
     </section>)}
     {!sections.length && !failure && <p>本文を読み込んでいます…</p>}

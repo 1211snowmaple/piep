@@ -43,7 +43,7 @@ function MatchNote({ work }: { work: ShelfEntry }) {
   const version = work.matchedVersion ?? null;
   const hit = work.matchHighlights?.find((item) => item.field !== "title" && item.field !== "author_name" && item.segments.some((segment) => segment.matched));
   if (version === null && !hit) return null;
-  const label = version === null ? `${MATCH_FIELD_LABELS[hit!.field] ?? hit!.field}に一致` : `過去版 v${version}に一致`;
+  const label = version === null ? `${MATCH_FIELD_LABELS[hit!.field] ?? hit!.field}に一致` : `過去の第${version}版に一致`;
   return (
     <span className="global-search__match">
       <b>{label}</b>
@@ -164,7 +164,7 @@ export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }
     </Spotlight.ActionsGroup>}
     <Spotlight.ActionsGroup label="作品の状態">
       {LIBRARY_SHELVES.filter((item) => item.value !== "all").map((item) => <PlainAction key={item.value} id={`shelf-${item.value}`} label={item.label} aside={countOf(counts.data?.[item.value as Exclude<typeof item.value, "all">])} icon={SHELF_ICON[item.value]} onClick={() => navigate(`/library?${item.search}`, { scroll: "top" })} />)}
-      <PlainAction id="attention" label="要確認" aside={countOf(attention.data)} icon={Icons.pending} onClick={() => navigate("/library?acquisition=attention", { scroll: "top" })} />
+      <PlainAction id="attention" label="要確認" aside={countOf(attention.data)} icon={SHELF_ICON.attention} onClick={() => navigate("/library?acquisition=attention", { scroll: "top" })} />
     </Spotlight.ActionsGroup>
     {Boolean(reading.data?.length) && <Spotlight.ActionsGroup label="続きを読む">
       {reading.data!.slice(0, READING_SHOWN).map((row) => { const work = shelfEntry(row); return <WorkAction key={work.id} work={work} query="" onOpen={() => readWork(work)} onRead={() => readWork(work)} />; })}

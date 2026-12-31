@@ -31,7 +31,7 @@ interface ExpandableTextProps {
  * 画面の下へ追いやっていた。多作の作者は両方を書くので、固定の行数で切るのも
  * 切らないのも合わない。
  *
- * 操作は実際に隠れているものがあるときだけ出す。2 行の説明の下に「続きを読む」があると、
+ * 操作は実際に隠れているものがあるときだけ出す。2 行の説明の下に「すべて表示」があると、
  * 押しても何も起きないボタンになる。
  */
 export function ExpandableText({
@@ -92,7 +92,7 @@ export function ExpandableText({
             aria-label={expanded ? `${label}をたたむ` : `${label}を表示`}
             onClick={() => setExpanded((value) => !value)}
           >
-            {expanded ? "たたむ" : "続きを読む"}
+            {expanded ? "たたむ" : "すべて表示"}
           </Anchor>
         </Group>
       )}

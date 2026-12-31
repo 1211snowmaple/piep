@@ -2,7 +2,7 @@ import { cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ContinuousDocument, type ContinuousTarget } from "./ContinuousDocument";
 
-vi.mock("./readerDocument", () => ({ fillDocumentImages: async () => {} }));
+vi.mock("./readerDocument", () => ({ fillDocumentImages: async () => {}, coveredTop: () => 0 }));
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });

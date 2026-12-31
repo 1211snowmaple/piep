@@ -14,7 +14,7 @@ import { PageStatus } from "@/components/PageStatus";
 import { updateActivity } from "@/features/jobs/activityRows";
 import { reportJobAction } from "@/features/jobs/operationJobs";
 import { useShelfStatus } from "@/features/library/shelf";
-import { errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { createWatchGroup, deleteUpdateTarget, deleteWatchGroup, listUpdateTargets, listWatchGroups, renameWatchGroup, setUpdateTargetEnabled, setWatchGroupMembers, upsertUpdateTarget } from "@/services/dbApi";
 import { getIpc } from "@/services/ipc";
@@ -457,7 +457,7 @@ export default function UpdatesPage() {
                 <span className="updates-toolbar__schedule-label">自動確認：{scheduleSummary}</span>
               </Button>
             </Tooltip>
-            <Button leftSection={<Icons.updates size={IconSize.menu} />} disabled={running} loading={startMutation.isPending} onClick={() => form.onSubmit((values) => startMutation.mutate(values))()}>確認を開始</Button>
+            <Button leftSection={<Icons.checkNow size={IconSize.menu} />} disabled={running} loading={startMutation.isPending} onClick={() => form.onSubmit((values) => startMutation.mutate(values))()}>確認を開始</Button>
           </Group>
         </Group>
         {/* 選んだときだけ必要な注意は、列を崩さず下に出す。 */}
@@ -581,10 +581,10 @@ function describeSchedule(schedule: UpdateScheduleSettings | undefined, groups: 
   if (schedule.onStartup) when.push("起動時");
   if (schedule.intervalHours > 0) when.push(`${schedule.intervalHours}時間ごと`);
   if (!when.length) return "オフ";
-  if (schedule.groupId === null) return `${when.join(" · ")}・${mode}`;
+  if (schedule.groupId === null) return `${when.join("・")}・${mode}`;
   if (!groups) return "…";
   const group = groups.find((item) => item.id === schedule.groupId);
-  return group ? `${when.join(" · ")}・「${group.name}」を${mode}` : "グループが見つからず停止中";
+  return group ? `${when.join("・")}・「${group.name}」を${mode}` : "グループが見つからず停止中";
 }
 
 /** 題の下の一行。いまの確認か、前の確認がどうなったかを言う。 */
@@ -600,7 +600,7 @@ function UpdatesStatus({ job, loading, failed, links }: { job: UpdateJobSnapshot
       tone={tone}
       icon={tone === "bad" ? <Icons.error size={IconSize.action} /> : tone === "warn" ? <Icons.warning size={IconSize.action} /> : tone === "ok" ? <Icons.confirm size={IconSize.action} /> : <Icons.info size={IconSize.action} />}
       title={job.mode === "save" && job.status === "completed" ? "候補の保存が終わりました" : title}
-      sub={[formatDate(job.finishedAt ?? job.updatedAt, true), ...view.facts].join("・")}
+      sub={[dayTime(job.finishedAt ?? job.updatedAt), ...view.facts].join("・")}
       links={links}
     />
   );

@@ -1,3 +1,5 @@
+import { formatNumber } from "@shared/format";
+import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -80,15 +82,15 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
         <div className="entity-labels"><ProviderMark provider={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}{detail && <TargetWatchButton target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />}</div>
         <h1>{detail?.displayName ?? page.displayName}</h1>
         {workCount != null && <p className="entity-stats">
-          {differs ? <span>手元 <strong>{workCount.toLocaleString("ja-JP")}</strong>話 / 取得元 <strong>{published!.toLocaleString("ja-JP")}</strong>話</span> : <span><strong>{workCount.toLocaleString("ja-JP")}</strong> {isPerson ? "作品" : "話"}</span>}
-          {isPerson && (detail?.seriesCount ?? 0) > 0 && <span><strong>{detail!.seriesCount!.toLocaleString("ja-JP")}</strong> シリーズ</span>}
+          {differs ? <span>手元 <strong>{formatNumber(workCount)}</strong>話 / 取得元 <strong>{formatNumber(published!)}</strong>話</span> : <span><strong>{formatNumber(workCount)}</strong> {isPerson ? "作品" : "話"}</span>}
+          {isPerson && (detail?.seriesCount ?? 0) > 0 && <span><strong>{formatNumber(detail!.seriesCount!)}</strong> シリーズ</span>}
         </p>}
       </div>
     </div>
     {description && <div className="entity-description"><p ref={descriptionRef} data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="entity-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</div>}
     {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" onClick={() => void openUrl(link)}><Icons.externalLink aria-hidden="true" />{hostName(link)}</button>)}</div>}
     {detail && <GroupContinue reading={detail.reading} unit="話" onRead={onRead}>
-      {missing > 0 && sourcePage && <button type="button" className="secondary-button" onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, detail: null, reader: null }); }}><Icons.saveOffline aria-hidden="true" />未保存の話を選ぶ</button>}
+      {missing > 0 && sourcePage && <button type="button" className="secondary-button" onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, reader: null }); }}><Icons.saveOffline aria-hidden="true" />未保存の話を選ぶ</button>}
       <CheckTargetButton kind={isPerson ? "author" : "series"} source={page.source} sourceKey={page.key} name={detail.displayName} />
     </GroupContinue>}
   </header>;
@@ -103,7 +105,7 @@ function TagFilter({ detail, selected, onToggle }: { detail: PcEntityDetail | un
   const shown = open ? tags : tags.filter((tag, index) => index < tagsShownFirst || chosen.has(tag.name));
   const rest = tags.length - shown.length;
   return <div className="entity-tags" data-open={open || undefined} role="group" aria-label="タグで絞り込む">
-    {shown.map((tag) => <button key={tag.name} type="button" aria-pressed={chosen.has(tag.name)} onClick={() => onToggle(tag.name)}><span>#{tag.name}</span><small>{tag.count.toLocaleString("ja-JP")}</small></button>)}
+    {shown.map((tag) => <button key={tag.name} type="button" aria-pressed={chosen.has(tag.name)} onClick={() => onToggle(tag.name)}><span>#{tag.name}</span><small>{formatNumber(tag.count)}</small></button>)}
     {(rest > 0 || open) && <button type="button" className="entity-tags-more" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{open ? "閉じる" : `+${rest}`}</button>}
   </div>;
 }
@@ -113,7 +115,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   status: PcConnectionStatus | null;
   savedRevision: number;
   pagingMode: "auto" | "pages";
-  onOpenWork: (work: PcWork) => void;
+  onOpenWork: (work: PcWork, opening?: ReaderOpening) => void;
   onOpenDetail: (work: PcWork) => void;
   onSaved: () => void;
 }) {
@@ -199,12 +201,12 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
     <Hero page={page} detail={detail} onRead={onOpenWork} />
     {!reachable && <section className="empty-card"><h2>サーバーにつながっていません</h2><p>つながると、この{isPerson ? "作者" : "シリーズ"}の作品がここに並びます。</p></section>}
     {reachable && <>
-      {tabs.length > 1 && <nav className="library-tabs entity-tabs" ref={tabsRef} aria-label={`${isPerson ? "作者" : "シリーズ"}の中身`}>{tabs.map((tab) => <button key={tab.id} type="button" className={page.tab === tab.id ? "active" : ""} aria-current={page.tab === tab.id ? "page" : undefined} onClick={() => update({ tab: tab.id, listPage: 1 })}>{tab.label}{tab.count != null && <small>{tab.count.toLocaleString("ja-JP")}</small>}</button>)}</nav>}
+      {tabs.length > 1 && <nav className="library-tabs entity-tabs" ref={tabsRef} aria-label={`${isPerson ? "作者" : "シリーズ"}の中身`}>{tabs.map((tab) => <button key={tab.id} type="button" className={page.tab === tab.id ? "active" : ""} aria-current={page.tab === tab.id ? "page" : undefined} onClick={() => update({ tab: tab.id, listPage: 1 })}>{tab.label}{tab.count != null && <small>{formatNumber(tab.count)}</small>}</button>)}</nav>}
       {tabs.length <= 1 && <span ref={tabsRef as React.RefObject<HTMLSpanElement>} className="entity-tabs-anchor" />}
 
       {page.tab === "works" && <section className="entity-section">
         <LiveSearch value={page.query} label={isPerson ? "この作者の作品を検索" : "このシリーズの作品を検索"} onCommit={(query) => update({ query, listPage: 1 })}>
-          <button type="button" className="filter-button" data-active={filterCount > 0 || undefined} aria-haspopup="dialog" aria-label={filterCount ? `絞り込み（${filterCount} 個の条件）` : "絞り込み"} onClick={() => setFilterOpen(true)}><Icons.filter aria-hidden="true" />{filterCount > 0 && <small aria-hidden="true">{filterCount}</small>}</button>
+          <button type="button" className="filter-button" data-active={filterCount > 0 || undefined} aria-haspopup="dialog" aria-label={filterCount ? `絞り込み（${filterCount} 個の条件）` : "絞り込み"} onClick={() => setFilterOpen(true)}><Icons.filter aria-hidden="true" /><span className="tool-label" aria-hidden="true">絞り込み</span>{filterCount > 0 && <small aria-hidden="true">{filterCount}</small>}</button>
           <ChoiceMenu<PcWorkSort> current={sentSort} label={workLabel} groups={workGroups} onSelect={(sort) => {
             if (sort === "standard") setRelevance(true);
             else { setRelevance(false); setWorkSort(sort as EntityWorkSort); saveEntityWorkSort(page.kind, sort as EntityWorkSort); }
@@ -213,7 +215,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
         </LiveSearch>
         <TagFilter detail={detail} selected={page.tags} onToggle={(tag) => update({ tags: page.tags.includes(tag) ? page.tags.filter((item) => item !== tag) : [...page.tags, tag], listPage: 1 })} />
         {filterOpen && <FilterSheet scope={page.kind} criteria={{ ...filters, text: page.query, sort: "remembered" }} onClose={() => setFilterOpen(false)} onApply={(next) => { setFilterOpen(false); update({ filters: { ...next, text: "", tag: [], tagMode: "and", sort: "remembered" }, listPage: 1 }); }} />}
-        <div className="results-bar"><span>{list.total != null ? `約${list.total.toLocaleString("ja-JP")}件・` : ""}{workLabel}</span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+        <div className="results-bar"><span>{list.total != null ? `約${formatNumber(list.total)}件` : ""}<span className="results-sort">{list.total != null && "・"}{workLabel}</span></span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
         <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
         <WorkResults selection={selection} omit={isPerson ? "author" : "series"} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => navigation.push({ page: { ...page, listPage: next } })} emptyTitle="作品が見つかりません" emptyHint={page.query || page.tags.length || filterCount ? "検索語やタグ、絞り込みを変えて試してください。" : "この一覧に表示できる作品はありません。"} />
       </section>}

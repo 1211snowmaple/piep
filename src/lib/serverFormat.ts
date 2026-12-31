@@ -1,19 +1,4 @@
 /** サーバーの画面で使う書き方。デスクトップ版と管理画面で同じにする。 */
-import { dayTime } from "@shared/dayTime";
-
-export { dayTime };
-
-/** 「5分前」「今日 20:40」の形にする。いつの情報かが分かることを優先する。 */
-export function relativeTime(value: string | number | null | undefined, now = Date.now()): string {
-  if (value === null || value === undefined) return "なし";
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return "不明";
-  const minutes = Math.floor((now - at.getTime()) / 60_000);
-  if (minutes < 1) return "たった今";
-  if (minutes < 60) return `${minutes}分前`;
-  return dayTime(at, new Date(now));
-}
-
 export function isNewer(candidate: string | null | undefined, current: string): boolean {
   if (!candidate) return false;
   const parts = (text: string) => text.split(".").map((part) => Number.parseInt(part, 10) || 0);

@@ -1,3 +1,4 @@
+import { formatFreshness } from "@shared/format";
 import { noticeBridge, useNoticeStatus, type NoticeStatus } from "./notices";
 import { useState } from "react";
 import { AppUpdateNoticeChoice } from "./appUpdate";
@@ -12,7 +13,7 @@ function stateText({ enabled, allowed, checkedAt, issue }: NoticeStatus, connect
   if (issue === "local_network") return "端末がサーバーへの接続を止めています。「サーバーとの接続」で許可すると受け取れます。";
   if (issue) return "前回はサーバーに確かめられませんでした。次の回にもう一度確かめます。";
   if (!checkedAt) return "サーバーに確かめています。";
-  return `最後に確かめたのは ${new Date(checkedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} です。`;
+  return `最後の確認は${formatFreshness(checkedAt)}です。`;
 }
 
 /** アプリを閉じている間に、サーバーの知らせを受け取るかを選ぶ。 */

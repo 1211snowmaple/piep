@@ -1,6 +1,5 @@
 // サーバーの自動保存の間隔と結果の言い方。デスクトップ版・管理画面・携帯で同じにする。
-import { dayTime } from "./dayTime";
-import { formatNumber } from "./format";
+import { formatNumber, dayTime } from "./format";
 
 /** 一回の確認の結果。 */
 export type CheckOutcome = { newWorksOnly: boolean; status: string | null; processed: number; totals: number; saved: number; errors: number; held: number };

@@ -39,8 +39,8 @@ export function updateJobScopeLabel(scope: string): string {
 export function updateJobSubject(job: UpdateJobSummary): string {
   const scope = updateJobScopeLabel(job.scope);
   const action = ({ check_only: "確認のみ", auto_save: "確認と自動保存", save: "保存" } as Record<string, string>)[job.mode] ?? job.mode;
-  const mode = job.newWorksOnly ? `新作だけ · ${action}` : action;
-  if (!job.subjectLabel) return `${scope} · ${mode}`;
+  const mode = job.newWorksOnly ? `新作だけ・${action}` : action;
+  if (!job.subjectLabel) return `${scope}・${mode}`;
   const provider = job.subjectSource === "fanbox" ? "FANBOX" : job.subjectSource === "pixiv" ? "pixiv" : job.subjectSource;
-  return `${job.subjectLabel} · ${provider ? `${provider} · ` : ""}${scope} · ${mode}`;
+  return `${job.subjectLabel}・${provider ? `${provider}・` : ""}${scope}・${mode}`;
 }

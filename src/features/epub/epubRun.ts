@@ -160,7 +160,7 @@ export async function startEpubExport(request: EpubExportRequest, dequeue: (ids:
     const unfinished = works.filter((work) => books[work.id]?.status !== "published");
     const invalid = result.books.filter((book) => book.status === "invalid").length;
     const failed = result.books.length - written.length - invalid;
-    const summary = [`成功 ${written.length}`, `失敗 ${failed}`, invalid ? `検査で不合格 ${invalid}` : "", result.canceled ? `未着手 ${result.skippedIds.length}` : ""].filter(Boolean).join(" · ");
+    const summary = [`成功 ${written.length}`, `失敗 ${failed}`, invalid ? `検査で不合格 ${invalid}` : "", result.canceled ? `未着手 ${result.skippedIds.length}` : ""].filter(Boolean).join("・");
     if (unfinished.length) retryWorks.set(operation.id, unfinished);
     if (result.canceled) operation.cancel(summary);
     else if (unfinished.length) operation.fail(new Error(summary));

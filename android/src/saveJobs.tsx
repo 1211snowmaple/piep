@@ -1,8 +1,8 @@
+import { dayTime, formatNumber } from "@shared/format";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { providerLabel } from "@shared/brand/providers";
 import type { MobileSaveRequest } from "@shared/mobileApi";
-import { dayTime } from "@shared/dayTime";
 import { showNotice } from "./editNotice";
 import { Icons } from "./icons";
 import { lookupPcWork, pcErrorMessage, type PcConnectionStatus, type PcWork } from "./pcApi";
@@ -13,7 +13,7 @@ import { Sheet } from "./Sheet";
 import { nativeBrowser, setSourcePage, type BrowserSource } from "./sourceBrowser";
 import { saveRequestsKey } from "./useSaveRequests";
 
-const count = (value: number) => value.toLocaleString("ja-JP");
+const count = (value: number) => formatNumber(value);
 
 /** 依頼を、進み方で分ける。 */
 export function useJobGroups(data: SaveRequestList | undefined) {
@@ -106,7 +106,7 @@ export function FailedRow({ item, actions, onReconnect, onOpenPage }: {
 }) {
   const state = saveState(item);
   const page = !state.retry && nativeBrowser() !== null;
-  return <JobRow source={item.source} title={item.title ?? targetName(item)} state={state.text} tone="failed" detail={state.detail ?? dayTime(new Date(item.updatedAt))}
+  return <JobRow source={item.source} title={item.title ?? targetName(item)} state={state.text} tone="failed" detail={state.detail ?? dayTime(item.updatedAt)}
     action={state.reconnect ? <button type="button" className="secondary-button" onClick={() => onReconnect(item.source)}>対処方法</button>
       : state.retry ? <button type="button" className="secondary-button" disabled={actions.busy} onClick={() => void actions.retry([item])}>再試行</button>
         : page ? <button type="button" className="secondary-button" onClick={() => { const source = item.source as BrowserSource; setSourcePage(source, workPageUrl(item)); onOpenPage(source, workPageUrl(item)); }}>ページを開く</button> : null} />;

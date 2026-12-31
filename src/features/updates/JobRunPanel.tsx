@@ -4,7 +4,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ActivityLog } from "@/features/jobs/ActivityRow";
 import { updateActivity } from "@/features/jobs/activityRows";
 import { acquisitionStatusMeta } from "@/lib/acquisition";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import type { UpdateJobItemState } from "@/services/updateJobApi";
 import { isUpdateJobTerminal, type UpdateJobSnapshot, type UpdateJobSummary } from "./updateJobs";
@@ -33,7 +33,7 @@ export function JobRunPanel({ job, summary, items, loading, error, onRetry, onBa
         <Button variant="default" size="xs" leftSection={<Icons.back size={IconSize.menu} />} onClick={onBack}>履歴の一覧</Button>
         <div>
           <Title order={2} size="h4">{view.title}</Title>
-          <Text size="sm" c="dimmed">{[view.subject, `${formatDate(job.startedAt, true)}に開始`].filter(Boolean).join("・")}</Text>
+          <Text size="sm" c="dimmed">{[view.subject, `${dayTime(job.startedAt)}に開始`].filter(Boolean).join("・")}</Text>
         </div>
       </div>
       <JobResults job={job} items={items} loading={loading} error={error} onRetry={onRetry} onShowDeferred={onShowDeferred} />

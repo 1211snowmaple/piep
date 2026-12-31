@@ -665,8 +665,8 @@ describe("author and series data from the library API", () => {
 
   it("shows the profile's versions and the response that made the current one", async () => {
     renderEntity("person", "#/people/pixiv/77?tab=history");
-    expect(await screen.findByText("バージョン 2")).toBeInTheDocument();
-    expect(screen.getByText("バージョン 1")).toBeInTheDocument();
+    expect(await screen.findByText("第2版")).toBeInTheDocument();
+    expect(screen.getByText("第1版")).toBeInTheDocument();
     // 版ごとの大きさは棚に無いので出さない。
     expect(screen.queryByText(/ B$|KB|MB/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "保存データ" }));

@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useId, type ReactNode } from "react";
 import { providerLabel } from "@shared/brand/providers";
 import type { MobileUpdateCheck, MobileUpdatePlan, MobileUpdateSchedule, MobileUpdateSettings } from "@shared/mobileApi";
@@ -6,7 +7,7 @@ import { ProviderMark } from "@shared/ui/ProviderMark";
 import { Toggle } from "./ReaderSettings";
 
 const LIMITS = [50, 100, 200, 300, 500, 1000];
-const works = (value: number) => `${value.toLocaleString("ja-JP")}作品`;
+const works = (value: number) => `${formatNumber(value)}作品`;
 
 /** サーバーの自動保存の入切と、取得元ごとの間隔・上限。変えるとすぐサーバーに反映する。 */
 export function UpdatePlan({ data, disabled, onChange }: { data: MobileUpdateCheck; disabled: boolean; onChange: (settings: MobileUpdateSettings) => void }) {

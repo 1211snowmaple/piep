@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionRow } from "@/components/ActionRow";
 import { DangerButton } from "@/components/DangerButton";
 import { Icons, IconSize } from "@/lib/icons";
-import { errorMessage, formatBytes, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatBytes, formatNumber, dayTime } from "@/lib/format";
 import { openSingleDialog } from "@/services/dialogApi";
 import { startOperation, useOperationJobs } from "@/features/jobs/operationJobs";
 import { SettingRow } from "@/components/SettingRow";
@@ -69,9 +69,9 @@ export function ShelfBackupHead() {
   if (pending) return <SettingsHead title={title} tone="info" status="次に起動したときに復元します" sub={<span className="settings-path">{pending.backup}</span>}
     actions={<DangerButton loading={cancel.isPending} onClick={() => cancel.mutate()}>復元を取り消す</DangerButton>} />;
   if (last?.error) return <SettingsHead title={title} tone="bad" status="前回の復元はできませんでした" sub={last.error} />;
-  if (last) return <SettingsHead title={title} tone="ok" status={`${formatDate(new Date(last.finishedAt * 1000).toISOString(), true)}に復元しました`} />;
+  if (last) return <SettingsHead title={title} tone="ok" status={`${dayTime(last.finishedAt * 1000)}に復元しました`} />;
   const latest = backups.map((job) => job.finishedAt as string).sort().pop();
-  return <SettingsHead title={title} status={latest ? "" : "保存先の確認、バックアップの作成と復元"} sub={latest ? `前回のバックアップ ${formatDate(latest, true)}` : undefined} />;
+  return <SettingsHead title={title} status={latest ? "" : "保存先の確認、バックアップの作成と復元"} sub={latest ? `前回のバックアップ ${dayTime(latest)}` : undefined} />;
 }
 
 /**

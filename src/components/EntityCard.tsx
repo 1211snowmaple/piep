@@ -5,7 +5,7 @@ import { NoImageMark } from "@/components/NoImageMark";
 import { useAppNavigate } from "@/app/router";
 import { getProvider } from "@/lib/providers";
 import { ProviderMark } from "@shared/ui/ProviderMark";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber, formatDateNumeric } from "@/lib/format";
 import { getAssetUrl } from "@/services/dbApi";
 import { shelfFileUrl } from "@/services/shelfApi";
 import { EntityCardFrame } from "@shared/ui/EntityCardFrame";
@@ -23,9 +23,9 @@ export type EntityWatchState = "watching" | "paused" | null;
 
 function watchTooltip(watch: EntityWatchState, kind: "person" | "series"): string {
   const noun = kind === "person" ? "この作者" : "このシリーズ";
-  if (watch === "watching") return `${noun}の更新監視を止める`;
+  if (watch === "watching") return `${noun}の更新監視をオフにする`;
   if (watch === "paused") return `${noun}の更新監視を再開する（いまは停止中）`;
-  return `${noun}の更新を監視する`;
+  return `${noun}の更新監視をオンにする`;
 }
 
 /** 変えられないときの文言。押したら何が起きるかでなく、いまの状態を言う。 */
@@ -139,7 +139,7 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
         facts={<>
           <b>{formatNumber(entity.count)}{kind === "series" ? "話" : "作品"}</b>
           {Boolean(entity.totalTextLength) && <span>{formatNumber(entity.totalTextLength!)}字</span>}
-          <span>最終保存 {formatDate(entity.latestSavedAt)}</span>
+          <span>最終保存 {formatDateNumeric(entity.latestSavedAt)}</span>
         </>}
         // 追いかけるかどうかはこちらの決めごとなので、作品カードと同じ場所・同じ色のボタンにする。
         action={!selectionMode && (onToggleWatch || watchHint) && (

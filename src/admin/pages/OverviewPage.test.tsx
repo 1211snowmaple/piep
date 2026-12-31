@@ -46,7 +46,7 @@ it.each([
   renderOverview({ expiresAt, source }, remainingMs);
 
   expect(screen.getByText("証明書の期限")).toBeInTheDocument();
-  expect(screen.getByText("2027/1/31")).toHaveAttribute("datetime", expiresAt);
+  expect(screen.getByText("2027/01/31")).toHaveAttribute("datetime", expiresAt);
   expect(screen.getByText(warning)).toBeInTheDocument();
   expect(screen.queryByText("問題はありません")).toBeNull();
 });
@@ -55,7 +55,7 @@ it.each([30, 31])("期限まで %i 日あれば警告を表示しない", (days)
   renderOverview({ expiresAt, source: "files" }, days * dayMs);
 
   expect(screen.getByText("証明書の期限")).toBeInTheDocument();
-  expect(screen.getByText("2027/1/31")).toHaveAttribute("datetime", expiresAt);
+  expect(screen.getByText("2027/01/31")).toHaveAttribute("datetime", expiresAt);
   expect(screen.getByText("問題はありません")).toBeInTheDocument();
 });
 

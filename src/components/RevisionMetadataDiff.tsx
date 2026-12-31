@@ -1,14 +1,14 @@
 import { Alert, Badge, Box, Group, Image, SimpleGrid, Stack, Text } from "@mantine/core";
 import { useMemo } from "react";
 import { compareRevisionMetadata, type MetadataChange } from "@shared/revisionMetadataDiff";
-import { formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { createTextDiff } from "@shared/textDiff";
 import { getAssetUrl } from "@/services/dbApi";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
 
 function MetadataField({ field }: { field: MetadataChange }) {
-  const before = field.label.endsWith("日時") ? formatDate(field.before, true) : field.before;
-  const after = field.label.endsWith("日時") ? formatDate(field.after, true) : field.after;
+  const before = field.label.endsWith("日時") ? formatDateTime(field.before) : field.before;
+  const after = field.label.endsWith("日時") ? formatDateTime(field.after) : field.after;
   const parts = useMemo(() => createTextDiff(before, after).parts, [before, after]);
   return <Box>
     <Text size="sm" fw={650} mb={4}>{field.label}</Text>
@@ -34,7 +34,7 @@ export function RevisionMetadataDiff({ before, after }: { before: RevisionMetada
       <SimpleGrid cols={2} spacing="sm" mt={4}>
         {[asset.before, asset.after].map((item, index) => <Box key={index} className="revision-metadata-value" data-kind={index ? "added" : "removed"}>
           {item?.localPath && asset.kind !== "files" && <Image src={getAssetUrl(item.localPath)} alt={`${index ? "変更後" : "変更前"}の${asset.kind === "cover" ? "表紙" : "挿絵"}`} h={120} fit="contain" />}
-          <Text size="xs" style={{ overflowWrap: "anywhere" }}>{item?.label ?? "（なし）"}{item?.available === false ? " · 未取得" : item?.available === true ? " · 保存済み" : ""}</Text>
+          <Text size="xs" style={{ overflowWrap: "anywhere" }}>{item?.label ?? "（なし）"}{item?.available === false ? "・未取得" : item?.available === true ? "・保存済み" : ""}</Text>
         </Box>)}
       </SimpleGrid>
     </Box>)}

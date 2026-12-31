@@ -32,9 +32,9 @@ it("つながらないときは、端末に保存した次の話とほかの作�
   render(<QueryClientProvider client={new QueryClient()}><ReaderContinuation work={work} /></QueryClientProvider>);
   // 二話は保存していないので、保存した中でいちばん近い三話を続きとして出す。
   fireEvent.click(await screen.findByRole("button", { name: /次の話\s*三話/ }));
-  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "offline", work: expect.objectContaining({ savedAtMs: 1, work: expect.objectContaining({ id: "w3" }) }) as OfflineWork }, detail: null });
+  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "offline", opening: "body", work: expect.objectContaining({ savedAtMs: 1, work: expect.objectContaining({ id: "w3" }) }) as OfflineWork } });
   fireEvent.click(screen.getByRole("button", { name: /前の話\s*零話/ }));
-  expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "offline", work: expect.objectContaining({ work: expect.objectContaining({ id: "w0" }) }) }, detail: null });
+  expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "offline", opening: "body", work: expect.objectContaining({ work: expect.objectContaining({ id: "w0" }) }) } });
   // 同じ作者の作品を先に並べる。
   const titles = Array.from(document.querySelectorAll(".reader-candidates strong"), (node) => node.textContent);
   expect(titles).toEqual(["四話", "同じ作者の作品", "別の作品"]);

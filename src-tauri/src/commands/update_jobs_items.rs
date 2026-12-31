@@ -543,7 +543,7 @@ pub(super) fn describe_work_save(
         ItemOutcome::Saved(
             reference,
             format!(
-                "更新を保存: {}（{}, v{}）",
+                "更新を保存: {}（{}、第{}版）",
                 saved.title,
                 describe_source_change(
                     previous_title,

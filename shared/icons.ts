@@ -1,6 +1,7 @@
 import {
   ALargeSmall,
   SlidersHorizontal,
+  ChevronsDown,
   ChevronsLeft,
   ChevronsRight,
   LoaderCircle,
@@ -48,8 +49,10 @@ import {
   ExternalLink,
   File,
   FileCode2,
+  FileDiff,
   FileImage,
   FileText,
+  Files,
   Filter,
   FolderOpen,
   Gauge,
@@ -64,9 +67,6 @@ import {
   Home,
   ImageDown,
   ImagePlus,
-  // lucide の図像名。組み込みの `Infinity` を隠すが、名前は向こうのもの。
-  // oxlint-disable-next-line no-shadow-restricted-names
-  Infinity,
   Images,
   Inbox,
   Info,
@@ -112,6 +112,7 @@ import {
   Sun,
   TableOfContents,
   Tag,
+  TextSelect,
   Trash2,
   TriangleAlert,
   Type,
@@ -133,15 +134,13 @@ export const Icons = {
   read: BookOpen,
   favorite: Heart,
   watch: RefreshCw,
-  workDetail: Library,
+  workDetail: Info,
   edit: Edit3,
   textLength: FileText,
   assets: Images,
   /** 取得元での公開日。 */
   publishedDate: CalendarDays,
   searchMatch: SearchCheck,
-  /** 本棚の「作品」のタブ。 */
-  works: BookPlus,
   /**
    * 作品情報を開く（携帯）。一覧のカード、読書画面のどちらからでも同じ絵にする。
    * 「この作品について」と読める本と行の絵（2026-11-07 に利用者が選んだ）。
@@ -191,6 +190,8 @@ export const Icons = {
   /** 取得元で作品の新着と改稿を確かめる。 */
   updates: RefreshCw,
   checkNow: SearchCheck,
+  /** 取得元で直された作品。 */
+  revised: FileDiff,
   /** piep 本体の更新。 */
   appUpdate: CloudDownload,
   server: Server,
@@ -246,9 +247,9 @@ export const Icons = {
   viewGrid: Grid2X2,
   viewList: List,
   /** スクロールに合わせて続きを読み込む。 */
-  pagingContinuous: Infinity,
+  pagingContinuous: ChevronsDown,
   /** 番号の付いたページを一つずつ送る。 */
-  pagingNumbered: GalleryHorizontalEnd,
+  pagingNumbered: Files,
   select: ListChecks,
   paste: ClipboardPaste,
   externalLink: ExternalLink,
@@ -308,6 +309,8 @@ export const Icons = {
   tableOfContents: TableOfContents,
   /** 読書画面の文字設定。 */
   textSettings: ALargeSmall,
+  /** 本文の文字を選ぶ。 */
+  selectText: TextSelect,
   /** 読書画面で、まとめて前へ・先へ送る。 */
   skipBack: ChevronsLeft,
   skipForward: ChevronsRight,
@@ -347,8 +350,8 @@ export const SHELF_ICON = {
   favorite: Icons.favorite,
   reading: Icons.read,
   finished: Icons.success,
-  // 新作・改稿の画面と同じ記号にする。「取得元が直した」と「それを見つける場所」が
-  // 別の絵だと、同じ話をしていることが伝わらない。
-  revised: Icons.updates,
-  attention: Icons.pending,
+  // 回る矢印はカードの更新監視・新作の確認と同じ絵で、並ぶと見分けられない。中身が変わった紙にする。
+  revised: Icons.revised,
+  // 時計は「処理を待っている」の絵。ここは利用者が見るべき作品なので、注意の絵にする。
+  attention: Icons.notice,
 } as const;

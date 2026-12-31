@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminStatus, Connection } from "./api";
-import { adminPlace, bytes, connectionWarnings, draftConnection, findIssues, isNewer, pageFromName, relativeTime, sameConnection, stamp, windowLabel } from "./format";
+import { adminPlace, bytes, connectionWarnings, draftConnection, findIssues, isNewer, pageFromName, sameConnection, stamp, windowLabel } from "./format";
 
 const status = (overrides: Partial<AdminStatus> = {}): AdminStatus => ({
   version: "0.36.0",
@@ -17,17 +17,6 @@ const status = (overrides: Partial<AdminStatus> = {}): AdminStatus => ({
 });
 
 describe("format", () => {
-  it("says when something happened", () => {
-    const now = new Date(2026, 10, 5, 21, 0).getTime();
-    expect(relativeTime(null, now)).toBe("なし");
-    expect(relativeTime(now - 20_000, now)).toBe("たった今");
-    expect(relativeTime(now - 5 * 60_000, now)).toBe("5分前");
-    expect(relativeTime(new Date(2026, 10, 5, 3, 12).getTime(), now)).toBe("今日 3:12");
-    expect(relativeTime(new Date(2026, 10, 4, 23, 5).getTime(), now)).toBe("昨日 23:05");
-    expect(relativeTime(new Date(2026, 8, 1, 3, 0).getTime(), now)).toBe("9月1日 3:00");
-    expect(relativeTime(new Date(2025, 8, 1, 3, 0).getTime(), now)).toBe("2025年9月1日 3:00");
-  });
-
   it("compares versions by number", () => {
     expect(isNewer("0.36.0", "0.35.9")).toBe(true);
     expect(isNewer("0.100.0", "0.99.0")).toBe(true);

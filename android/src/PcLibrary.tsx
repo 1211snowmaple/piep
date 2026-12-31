@@ -1,6 +1,7 @@
-import { contentTypeLabel } from "@shared/format";
+import type { ReaderOpening } from "./OnlineReader";
+import { contentTypeLabel, formatNumber } from "@shared/format";
 import { dateFieldLabel } from "@shared/dateFields";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Icons } from "./icons";
 import { ContinueShelf } from "./ContinueShelf";
 import { activeFilterCount, FilterSheet } from "./FilterSheet";
@@ -17,15 +18,15 @@ import { deleteSavedWorks, SelectButton, selectionOf, SelectionBar, useWorkSelec
 import { useSavedIds, useSavedStates, useWorkList, WorkListSkeleton, WorkResults } from "./workList";
 import { readingPercent, scrollMainToTop } from "./workText";
 
-const tabs: [LibraryTab, string, ReactNode][] = [
-  ["works", "作品", <Icons.works key="works" aria-hidden="true" />],
-  ["people", "作者・クリエイター", <Icons.people key="people" aria-hidden="true" />],
-  ["series", "シリーズ", <Icons.series key="series" aria-hidden="true" />],
-  ["collections", "コレクション", <Icons.collection key="collections" aria-hidden="true" />],
+const tabs: [LibraryTab, string][] = [
+  ["works", "作品"],
+  ["people", "作者・クリエイター"],
+  ["series", "シリーズ"],
+  ["collections", "コレクション"],
 ];
 
 /** 端末の読書記録に、同期で受け取った読了と消去を反映した一覧。 */
-function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetail, onSaved }: { finished?: boolean; savedRevision: number; onOpenWork: (work: PcWork) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
+function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetail, onSaved }: { finished?: boolean; savedRevision: number; onOpenWork: (work: PcWork, opening?: ReaderOpening) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
   const items = useReadingShelf(finished);
   const savedState = useSavedStates(savedRevision);
   const savedIds = useSavedIds(savedRevision);
@@ -34,7 +35,7 @@ function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetai
   return <>
     <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
     <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={!finished} />
-    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={() => onOpenWork(item.work)} onDetail={() => onOpenDetail(item.work)} />} />
+    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={(opening) => onOpenWork(item.work, opening)} onDetail={() => onOpenDetail(item.work)} />} />
       : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;
 }
@@ -43,7 +44,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   page: LibraryPage;
   status: PcConnectionStatus | null;
   statusLoading: boolean;
-  onOpenWork: (work: PcWork) => void;
+  onOpenWork: (work: PcWork, opening?: ReaderOpening) => void;
   onOpenDetail: (work: PcWork) => void;
   onGoToSettings: () => void;
   onSaved: () => void;
@@ -149,13 +150,13 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
       else if (item.kind === "title" && item.source) void lookupPcWork(item.source, item.value).then((work) => work ? onOpenWork(work) : submitSearch(item.label)).catch(() => submitSearch(item.label));
       else submitSearch(item.label);
     } : undefined}>
-      {tab === "works" && <button type="button" className="filter-button" data-active={filterCount > 0 || undefined} aria-haspopup="dialog" aria-label={filterCount ? `絞り込み（${filterCount} 個の条件）` : "絞り込み"} onClick={() => setFilterOpen(true)}><Icons.filter aria-hidden="true" />{filterCount > 0 && <small aria-hidden="true">{filterCount}</small>}</button>}
+      {tab === "works" && <button type="button" className="filter-button" data-active={filterCount > 0 || undefined} aria-haspopup="dialog" aria-label={filterCount ? `絞り込み（${filterCount} 個の条件）` : "絞り込み"} onClick={() => setFilterOpen(true)}><Icons.filter aria-hidden="true" /><span className="tool-label" aria-hidden="true">絞り込み</span>{filterCount > 0 && <small aria-hidden="true">{filterCount}</small>}</button>}
       {tab === "works" && <SortMenu current={sentSort} relevance={Boolean(criteria.text.trim())} onSelect={selectSort} conditionLabel={conditionSortLabel} />}
       {(tab === "people" || tab === "series") && <ChoiceMenu current={entitySorts[tab]} label={entitySortLabel(entitySorts[tab])} groups={entitySortGroups} onSelect={(sort) => selectEntitySort(tab, sort)} />}
     </SearchField>
     {filterChips.length > 0 && <div className="active-filters" aria-label="適用中の絞り込み">{filterChips.map((chip) => <button key={chip.key} type="button" className="active-filter" aria-label={`${chip.text}を解除`} onClick={() => changeCriteria({ ...criteria, ...chip.clear })}>{chip.text}<Icons.cancel aria-hidden="true" /></button>)}{filterChips.length > 1 && <button type="button" className="quiet-button active-filters-clear" onClick={() => changeCriteria({ ...defaultPcSearch, text: criteria.text })}>すべて解除</button>}</div>}
     {filterOpen && <FilterSheet criteria={criteria} onClose={() => setFilterOpen(false)} onSaveCondition={onSaveCondition} onApply={(next) => { setFilterOpen(false); changeCriteria(next); }} />}
-    <nav className="library-tabs" aria-label="ライブラリの種類">{tabs.map(([id, label, icon]) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => move({ tab: id, collectionId: null, listPage: 1 })}>{icon}{label}</button>)}</nav>
+    <nav className="library-tabs" aria-label="ライブラリの種類">{tabs.map(([id, label]) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => move({ tab: id, collectionId: null, listPage: 1 })}>{label}</button>)}</nav>
     </div>
     {tab === "people" && <EntityBrowser kind="people" query={queries.people} sort={entitySorts.people} onOpen={(entity) => navigation.openEntity("person", entity.source, entity.sourceKey, entity.displayName)} />}
     {tab === "series" && <EntityBrowser kind="series" query={queries.series} sort={entitySorts.series} onOpen={(entity) => navigation.openEntity("series", entity.source, entity.sourceKey, entity.displayName)} />}
@@ -164,7 +165,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     {tab === "works" && <>
       {/* 種類の切り替えより下に置く。上に置くと、作品以外へ切り替えたときに切り替えの列ごと動く。 */}
       {plainShelf && showContinue && <ContinueShelf items={readingShelf} onOpen={onOpenWork} onAll={() => move({ shelf: "reading" })} />}
-      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約${list.total.toLocaleString("ja-JP")}件` : list.loading ? "" : `${list.items.length}件を表示`}{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約${formatNumber(list.total)}件` : list.loading ? "" : `${list.items.length}件を表示`}<span className="results-sort">{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span></span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
       <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
       <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />
       {pagingMode === "pages" && !list.numbered && <p className="paging-relevance-hint">関連度順の検索は自動読み込みです。ページ番号を使うには並び順を選んでください。</p>}

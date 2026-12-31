@@ -17,6 +17,8 @@ function render(ui: ReactElement) {
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke, isTauri: () => true }));
 vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true, openEntity: api.openEntity, openTag: api.openTag, push: api.push }) }));
 vi.mock("./FavoriteButton", () => ({ WorkFavoriteButton: () => null }));
+// 扉は WorkFront.test.tsx で見る。
+vi.mock("./WorkFront", () => ({ WorkFront: () => null }));
 vi.mock("./readingSync", () => ({
   refreshReading: async () => {},
   refreshReadingWithin: async () => {},
@@ -73,9 +75,9 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   expect(api.invoke).toHaveBeenCalledWith("pc_page", { key: "after", page: 1 });
   expect(api.invoke.mock.calls.filter(([command]) => command === "pc_work")).toHaveLength(1);
   fireEvent.click(await screen.findByRole("button", { name: /次の話\s*二話/ }));
-  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: expect.objectContaining({ id: "next-work" }) }, detail: null });
-  fireEvent.click(await screen.findByRole("button", { name: /似た作品\s*別の作者 · 10字\s*共通：灯台、海/ }));
-  expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "online", work: expect.objectContaining({ id: "similar-work" }) }, detail: null });
+  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", opening: "body", work: expect.objectContaining({ id: "next-work" }) } });
+  fireEvent.click(await screen.findByRole("button", { name: /似た作品\s*別の作者・10字\s*共通：灯台、海/ }));
+  expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "online", opening: "body", work: expect.objectContaining({ id: "similar-work" }) } });
   expect(screen.getByRole("button", { name: /同じ作者の作品\s*10字/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "連載をすべて見る" }));
   fireEvent.click(screen.getByRole("button", { name: "作者の作品をすべて見る" }));

@@ -1,3 +1,4 @@
+import { formatDateNumeric, formatFreshness } from "@shared/format";
 import { useState } from "react";
 import { ActionIcon, Alert, Button, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
@@ -8,7 +9,6 @@ import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type Device, type Pairing } from "../api";
-import { relativeTime } from "../format";
 import { copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
 
 const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」";
@@ -35,8 +35,8 @@ function permission({ readsShelf, requestsSaves }: Device): string {
   return requestsSaves ? "閲覧・保存" : "閲覧";
 }
 
-const seen = (device: Device) => device.lastSeenAt ? relativeTime(device.lastSeenAt) : "接続履歴なし";
-const added = (device: Device) => new Date(device.createdAt).toLocaleDateString("ja-JP");
+const seen = (device: Device) => device.lastSeenAt ? formatFreshness(device.lastSeenAt) : "接続履歴なし";
+const added = (device: Device) => formatDateNumeric(device.createdAt);
 
 export function DevicesPage() {
   const status = useStatus();

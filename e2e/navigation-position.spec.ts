@@ -109,10 +109,10 @@ test("the reader returns to the detail screen instead of opening a second one", 
   await page.goto("/#/works/101?tab=assets");
   await expect(page.getByRole("tab", { name: /画像・添付/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "読む" }).click();
+  await page.getByRole("button", { name: /^(読む|続きを読む)$/ }).first().click();
   await expect(page).toHaveURL(/#\/reader\/101/);
 
-  await page.getByLabel("作品詳細へ戻る").click();
+  await page.getByLabel("作品の詳細へ戻る").click();
   // 履歴を戻ると、読書を始めたときのタブも復元される。
   await expect(page).toHaveURL(/#\/works\/101\?tab=assets/);
   // 読書画面は進む側の履歴にある。

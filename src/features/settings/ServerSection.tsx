@@ -5,11 +5,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { autoSendQuietMinutes } from "@/lib/advancedSettings";
-import { errorMessage, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber, formatFreshness } from "@/lib/format";
 import { SettingRow } from "@/components/SettingRow";
 import { backupProblems } from "@/lib/serverBackup";
 import { Icons, IconSize } from "@/lib/icons";
-import { isNewer, relativeTime, windowLabel } from "@/lib/serverFormat";
+import { isNewer, windowLabel } from "@/lib/serverFormat";
 import { APP_VERSION } from "@/lib/version";
 import { openExternalUrl } from "@/services/openerApi";
 import {
@@ -172,7 +172,7 @@ export function remoteView({ name, details, offline, registrationLost, sending, 
     return {
       tone: "bad",
       headline: `${name} に接続できません`,
-      summary: `サーバーが止まっているか、ネットワークに届いていません。${details ? `下は ${relativeTime(checkedAt)} の内容です。` : ""}`,
+      summary: `サーバーが止まっているか、ネットワークに届いていません。${details ? `下は ${formatFreshness(checkedAt)} の内容です。` : ""}`,
     };
   }
   if (!details) return { tone: "busy", headline: `${name} を確認しています`, summary: null };
@@ -209,7 +209,7 @@ function versionFact(details: RemoteServerStatus | undefined, offline: boolean):
   const update = details.update;
   if (!update || offline) return details.version;
   if (hasNewVersion(details)) return `${details.version}（${update.latest} があります）`;
-  if (update.latest && update.lastCheckedAt) return `${details.version}・最新・${relativeTime(update.lastCheckedAt)}に確認`;
+  if (update.latest && update.lastCheckedAt) return `${details.version}・最新・${formatFreshness(update.lastCheckedAt)}に確認`;
   return `${details.version}・まだ確認していません`;
 }
 
@@ -369,7 +369,7 @@ function ConnectedRemote(props: CardProps) {
           </>}
           aside={send.running
             ? transferProgress === null ? "終わるまで、携帯には前の内容が出ます" : `${checkingParts ? "照合済み " : ""}${formatNumber(send.filesDone)} / ${formatNumber(send.filesTotal)} 部分`
-            : publishedAt ? `前回 ${relativeTime(publishedAt)}` : undefined}
+            : publishedAt ? `前回 ${formatFreshness(publishedAt)}` : undefined}
           control={send.running
             ? <DangerButton title="送り終えた分はサーバーに残り、次はその続きから送ります" onClick={() => void perform(serverSendStop)}>中止</DangerButton>
             : <Button variant={next === "send" ? "filled" : "default"} disabled={pending || offline} loading={active === "send"} onClick={() => void perform(serverSendNow, "send")}>今すぐ同期</Button>}
@@ -415,7 +415,7 @@ function ConnectedRemote(props: CardProps) {
             key={phone.id}
             icon={<Icons.phone size={IconSize.menu} />}
             label={phone.name || "Android 端末"}
-            description={phone.lastSeenAt ? `最後の接続 ${relativeTime(phone.lastSeenAt)}` : "まだ接続していません"}
+            description={phone.lastSeenAt ? `最後の接続 ${formatFreshness(phone.lastSeenAt)}` : "まだ接続していません"}
             control={(phone.readsShelf !== undefined || phone.requestsSaves !== undefined) && <div className="settings-checks">
               {phone.readsShelf !== undefined && permission("read", phone.readsShelf === true, true)}
               {phone.requestsSaves !== undefined && permission("save", phone.requestsSaves === true, Boolean(phone.readsShelf))}
