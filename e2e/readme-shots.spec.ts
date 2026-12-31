@@ -18,7 +18,7 @@ const shots: ReadonlyArray<
 > = [
   ["home", "/#/", "最近保存した作品", ["light"]],
   ["library", "/#/library", "作品", ["light", "dark"]],
-  ["library-people", "/#/library?tab=people", "作者・クリエイター", ["light"]],
+  ["library-people", "/#/library?tab=people", "作者", ["light"]],
   ["work", "/#/works/101", "雨上がりの図書室で", ["light"]],
   ["reader", "/#/reader/101", "雨上がりの図書室で", ["light", "dark"]],
   ["editor", "/#/editor/101", "雨上がりの図書室で", ["light"]],

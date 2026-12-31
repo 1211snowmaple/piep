@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Alert,
   Button,
-  Group,
   Paper,
   SimpleGrid,
   Stack,
@@ -13,8 +13,8 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppNavigate, useAppSearchParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
-import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
-import { errorMessage, formatNumber } from "@/lib/format";
+import { ListPager, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
+import { errorMessage } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { generateCollectionSuggestion } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
@@ -27,7 +27,7 @@ import { CollectionSweepModal } from "./CollectionSweepModal";
 import { editShelfCollection, invalidateShelf } from "@/features/library/shelf";
 
 /** 名前と説明にかかる、ただの絞り込み。件数を数える側と同じ関数を使う。 */
-function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
+export function filterCollections(items: WorkCollectionSummary[], query: string): WorkCollectionSummary[] {
   const normalized = query.trim().toLocaleLowerCase("ja-JP");
   if (!normalized) return items;
   return items.filter((collection) =>
@@ -48,7 +48,14 @@ export function sortCollections(items: WorkCollectionSummary[], sortBy: Collecti
 }
 
 /** ライブラリの中で、作品・作者・シリーズと並ぶコレクションの一覧。詳細は別の画面で開く。 */
-export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder = "desc" }: { query?: string; sortBy?: CollectionSortBy; sortOrder?: "asc" | "desc" } = {}) {
+export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder = "desc", toolsSlot = null, createSlot = null }: {
+  query?: string;
+  sortBy?: CollectionSortBy;
+  sortOrder?: "asc" | "desc";
+  /** ライブラリの操作の段の中で、この一覧の操作を描く場所。 */
+  toolsSlot?: HTMLElement | null;
+  createSlot?: HTMLElement | null;
+} = {}) {
   const runtime = isTauriRuntime();
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
@@ -124,26 +131,14 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
   const [sweepOpened, sweepModal] = useDisclosure(false);
   return (
     <Stack gap="md" className="collections-panel">
-      {/* 件数・探す・作るを一行に畳む。説明文と件数と操作で三行使っていた頃は、
-          棚そのものが画面の下へ押し出されていた。何ができるかは操作の名前が
-          言っているので、案内の一文は要らない。 */}
-      <Group justify="space-between" align="center" my="md" gap="xs" wrap="nowrap" className="collections-panel__header">
-        <Group gap="xs" wrap="nowrap">
-          {/* 棚と同じ並び。読み込み方が先、件数が後。 */}
-          <PagingModeToggle scope="library-collections" />
-          {collectionsQuery.data && <Text size="sm" c="dimmed">{formatNumber(collections.length)}件</Text>}
-        </Group>
-        <Group gap="xs" wrap="nowrap">
-          <Button
-            variant="subtle"
-            leftSection={<Icons.search size={IconSize.action} />}
-            onClick={sweepModal.open}
-          >
-            まとまりを探す
-          </Button>
-          <Button leftSection={<Icons.add size={IconSize.action} />} disabled={!runtime} onClick={form.open}>新しいコレクション</Button>
-        </Group>
-      </Group>
+      {toolsSlot && createPortal(
+        <Button variant="subtle" leftSection={<Icons.search size={IconSize.menu} />} aria-label="まとまりを探す" onClick={sweepModal.open}><span className="collections-panel__sweep-label">まとまりを探す</span></Button>,
+        toolsSlot,
+      )}
+      {createSlot && createPortal(
+        <Button fullWidth leftSection={<Icons.add size={IconSize.menu} />} aria-label="新しいコレクションを作成" disabled={!runtime} onClick={form.open}>作成</Button>,
+        createSlot,
+      )}
       {!runtime && <Alert color="gray">プレビューではコレクションの変更は保存されません。</Alert>}
       {suggestionMutation.isPending && <Alert icon={<Icons.collectionSuggest size={IconSize.action} />}>本文とキャプションのリンクを前後どちらにもたどり、シリーズ・作者・題名・内容の近さも手がかりにして調べています。</Alert>}
       {collectionsQuery.isLoading ? <LoadingState label="コレクションを読み込んでいます" /> : collectionsQuery.error ? <ErrorState error={collectionsQuery.error} retry={() => collectionsQuery.refetch()} /> : collections.length === 0 ? (normalizedQuery

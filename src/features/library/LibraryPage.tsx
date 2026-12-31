@@ -19,7 +19,6 @@ import {
   Combobox,
   Divider,
   Group,
-  InputBase,
   Indicator,
   Menu,
   Modal,
@@ -62,6 +61,9 @@ import { openSingleDialog } from "@/services/dialogApi";
 import { SearchAssistModal } from "@/features/assist/SearchAssistModal";
 import { usePageAssist } from "@/app/PageAssistContext";
 import { FilterToken } from "@/components/FilterToken";
+import { filterCollections } from "@/features/collections/CollectionsPanel";
+import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
+import { ActiveConditions, type ActiveCondition } from "./ActiveConditions";
 import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
 import { NamedWorkList } from "@/components/NamedWorkList";
 import { CollectionsPanel } from "@/features/collections/CollectionsPanel";
@@ -851,6 +853,9 @@ export default function LibraryPage() {
   // 依存に持つ効果が毎回走る。
   const savedSearches = useMemo(() => savedSearchesQuery.data ?? [], [savedSearchesQuery.data]);
   const [filterOpened, filterDrawer] = useDisclosure(false);
+  // コレクションの操作は、中身の側が同じ段の決まった場所へ描く。
+  const [collectionTools, setCollectionTools] = useState<HTMLDivElement | null>(null);
+  const [collectionCreate, setCollectionCreate] = useState<HTMLDivElement | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [collectOpened, collectModal] = useDisclosure(false);
   const [searchAssistOpened, searchAssist] = useDisclosure(false);
@@ -1334,16 +1339,39 @@ export default function LibraryPage() {
     enabled: tab === "people" || tab === "series",
     retry: (failures, error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
   });
-  // ページをめくるたびではなく条件の組ごとに、同じまとまりを 1 回数える。これがないと
-  // ページ送りは最後のページを示せず、タブの横の件数は「以上」と濁すしかなかった。
-  const entityTotal = useQuery({
-    queryKey: ["library-entity-count", entityKind, searchText, entityFilters, entityScopeParam],
-    queryFn: () => searchShelfEntities(entityKind, searchText || null, 1, 0, entityFilters, entitySortBy, entitySortOrder, entityScopeParam)
-      .then((page) => page.total),
-    enabled: tab === "people" || tab === "series",
+  // ページをめくるたびではなく条件の組ごとに、同じまとまりを 1 回数える。開いていないタブの
+  // 数は、見ている一覧が出てから聞く。先に聞くと、一覧の問い合わせがその後ろに並ぶ。
+  const listSettled = tab === "collections"
+    || (tab === "works" ? !listing.isFetching : !entities.isFetching);
+  const countScope = (kind: "person" | "series"): EntityFacetScope | null => {
+    const scope: EntityFacetScope = {
+      watch: entityScope.watch,
+      minWorkCount: entityScope.minWorkCount === "" || entityScope.minWorkCount <= 1 ? null : entityScope.minWorkCount,
+      concluded: kind === "series" ? entityScope.concluded : null,
+    };
+    return scope.watch || scope.minWorkCount || scope.concluded !== null ? scope : null;
+  };
+  const entityCountOptions = (kind: "person" | "series", scope: EntityFacetScope | null, open: boolean) => ({
+    queryKey: ["library-entity-count", kind, searchText, entityFilters, scope],
+    queryFn: () => searchShelfEntities(kind, searchText || null, 1, 0, entityFilters, "work_count", "desc", scope).then((page) => page.total),
+    enabled: open || listSettled,
+    placeholderData: keepPreviousData,
     staleTime: 60_000,
-    retry: (failures, error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
+    retry: (failures: number, error: Error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
   });
+  const personCount = useQuery(entityCountOptions("person", countScope("person"), tab === "people"));
+  const seriesCount = useQuery(entityCountOptions("series", countScope("series"), tab === "series"));
+  const entityTotal = tab === "series" ? seriesCount : personCount;
+  const { sortBy: _sort, sortOrder: _order, offset: _offset, ...workCountParams } = params;
+  const workCount = useQuery({
+    queryKey: ["library-work-count", workCountParams],
+    queryFn: () => searchShelf({ ...params, limit: 1, offset: null, cursor: null }).then((page) => page.totalEstimate ?? null),
+    enabled: tab !== "works" && listSettled,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const collectionList = useQuery({ ...workCollectionsQueryOptions(), enabled: tab === "collections" || listSettled });
   /**
    * 一覧からその場で追いかける・止める。
    *
@@ -1393,9 +1421,6 @@ export default function LibraryPage() {
     })) ?? [];
   }, [entities.data?.pages]);
   entityItemsRef.current = entityItems;
-  const hasResultCount = tab === "works"
-    ? !listing.isLoading && !listing.error
-    : !entities.isLoading && !entities.error;
   // `entityItems` を直接見る。ref はレンダー中に代入してもレンダーを起こさない
   // ので、この判定を ref の代入より前に書いていたときは常に前回の一覧を指して
   // いた。「さらに読み込む」で行が増えても、ボタンは「表示中を解除」のまま
@@ -1432,20 +1457,75 @@ export default function LibraryPage() {
       : undefined,
   }] : [], tab === "works");
 
+  const worksShown = tab === "works"
+    ? totalCount ?? (listing.isLoading || listing.error ? null : listedItems.length)
+    : workCount.data ?? null;
+  const countText = (count: number | null | undefined, more = false) => count === null || count === undefined ? "" : `${formatNumber(count)}${more ? "以上" : ""}`;
+  // 数が取れなくても、見えている一覧の数は言える。
+  const entityCountText = (kind: LibraryTab, count: number | undefined) =>
+    count === undefined && tab === kind && !entities.isLoading && !entities.error
+      ? countText(entityItems.length, Boolean(entities.hasNextPage))
+      : countText(count);
+  const tabCounts: Record<LibraryTab, string> = {
+    works: countText(worksShown, tab === "works" && totalCount === null && Boolean(listing.hasNextPage)),
+    people: entityCountText("people", personCount.data),
+    series: entityCountText("series", seriesCount.data),
+    collections: countText(collectionList.data ? filterCollections(collectionList.data, searchText).length : null),
+  };
+
+  const activeConditions: ActiveCondition[] = tab === "collections" ? [] : [
+    ...(tab === "works" && versionScope === "all" ? [{ label: "検索対象: 過去版も", onRemove: () => writeUrl({ versionScope: "current" }) }] : []),
+    ...filters.sources.map((source) => ({ label: source, onRemove: () => setFilters({ ...filters, sources: filters.sources.filter((item) => item !== source) }) })),
+    ...(filters.contentType ? [{ label: `種別: ${contentTypeLabel(filters.contentType)}`, onRemove: () => setFilters({ ...filters, contentType: null }) }] : []),
+    ...(filters.favorite ? [{ label: "お気に入り", onRemove: () => setFilters({ ...filters, favorite: false }) }] : []),
+    ...(filters.readingOnly ? [{ label: "読みかけ", onRemove: () => setFilters({ ...filters, readingOnly: false }) }] : []),
+    ...(filters.excludeFavorite ? [{ label: "お気に入り以外", onRemove: () => setFilters({ ...filters, excludeFavorite: false }) }] : []),
+    ...(filters.watch ? [{ label: filters.watch === "watched" ? "更新監視中" : "未監視", onRemove: () => setFilters({ ...filters, watch: null }) }] : []),
+    ...filters.authorsInclude.map((author) => ({ label: `作者: ${author}`, onRemove: () => setFilters({ ...filters, authorsInclude: filters.authorsInclude.filter((item) => item !== author) }) })),
+    ...filters.authorsExclude.map((author) => ({ label: `除外 作者: ${author}`, exclude: true, onRemove: () => setFilters({ ...filters, authorsExclude: filters.authorsExclude.filter((item) => item !== author) }) })),
+    ...filters.tagsInclude.map((tag) => ({ label: `#${tag}`, onRemove: () => setFilters({ ...filters, tagsInclude: filters.tagsInclude.filter((item) => item !== tag) }) })),
+    ...filters.tagsExclude.map((tag) => ({ label: `除外 #${tag}`, exclude: true, onRemove: () => setFilters({ ...filters, tagsExclude: filters.tagsExclude.filter((item) => item !== tag) }) })),
+    ...(filters.seriesKey ? [{ label: `シリーズ: ${filters.seriesLabel || filters.seriesKey}`, onRemove: () => setFilters({ ...filters, seriesKey: null, seriesSource: null, seriesLabel: "" }) }] : []),
+    ...(filters.seriesFilter ? [{ label: seriesFilterName(filters.seriesFilter), onRemove: () => setFilters({ ...filters, seriesFilter: null }) }] : []),
+    ...(filters.assetFilter ? [{ label: assetFilterName(filters.assetFilter), onRemove: () => setFilters({ ...filters, assetFilter: null }) }] : []),
+    ...(filters.revisionFilter ? [{ label: revisionFilterName(filters.revisionFilter), onRemove: () => setFilters({ ...filters, revisionFilter: null }) }] : []),
+    ...(filters.acquisitionFilter ? [{ label: acquisitionFilterName(filters.acquisitionFilter), onRemove: () => setFilters({ ...filters, acquisitionFilter: null }) }] : []),
+    ...(filters.editFilter ? [{ label: editFilterName(filters.editFilter), onRemove: () => setFilters({ ...filters, editFilter: null }) }] : []),
+    ...(filters.coverFilter ? [{ label: coverFilterName(filters.coverFilter), onRemove: () => setFilters({ ...filters, coverFilter: null }) }] : []),
+    ...(filters.minChars !== "" ? [{ label: `${formatNumber(Number(filters.minChars))}文字以上`, onRemove: () => setFilters({ ...filters, minChars: "" }) }] : []),
+    ...(filters.maxChars !== "" ? [{ label: `${formatNumber(Number(filters.maxChars))}文字以下`, onRemove: () => setFilters({ ...filters, maxChars: "" }) }] : []),
+    ...(filters.minAssets !== "" ? [{ label: `添付${formatNumber(Number(filters.minAssets))}件以上`, onRemove: () => setFilters({ ...filters, minAssets: "" }) }] : []),
+    ...(filters.maxAssets !== "" ? [{ label: `添付${formatNumber(Number(filters.maxAssets))}件以下`, onRemove: () => setFilters({ ...filters, maxAssets: "" }) }] : []),
+    ...(filters.minSizeMb !== "" ? [{ label: `容量${formatNumber(Number(filters.minSizeMb))} MB以上`, onRemove: () => setFilters({ ...filters, minSizeMb: "" }) }] : []),
+    ...(filters.maxSizeMb !== "" ? [{ label: `容量${formatNumber(Number(filters.maxSizeMb))} MB以下`, onRemove: () => setFilters({ ...filters, maxSizeMb: "" }) }] : []),
+    ...((filters.dateFrom || filters.dateTo) ? [{ label: `${dateFieldName(filters.dateField)}: ${filters.dateFrom || "指定なし"}〜${filters.dateTo || "指定なし"}`, onRemove: () => setFilters({ ...filters, dateFrom: "", dateTo: "" }) }] : []),
+    ...(tab !== "works" && entityScope.watch ? [{ label: entityScope.watch === "watched" ? "監視中" : entityScope.watch === "paused" ? "停止中" : "未登録", onRemove: () => setEntityScope({ ...entityScope, watch: null }) }] : []),
+    ...(tab !== "works" && entityScope.minWorkCount !== "" && entityScope.minWorkCount > 1 ? [{ label: `${entityScope.minWorkCount}作品以上`, onRemove: () => setEntityScope({ ...entityScope, minWorkCount: "" }) }] : []),
+    ...(tab === "series" && entityScope.concluded !== null ? [{ label: entityScope.concluded ? "完結" : "連載中", onRemove: () => setEntityScope({ ...entityScope, concluded: null }) }] : []),
+  ].map((condition) => ({ key: condition.label, ...condition }));
+
   return (
     <div className="page page--contained library-page">
       <VisuallyHidden component="h1">ライブラリ</VisuallyHidden>
-      {/* どのタブでも出したままにする。タブは同じ画面の切り替えなのに、
-          コレクションだけツールバーごと消えていたので、押した瞬間に下の
-          ものが70px跳ね上がっていた。中身は器ごと入れ替えるのではなく、
-          このタブで意味を持つものだけを残す。 */}
-      <Paper p="md" className="library-toolbar" withBorder>
-        <Stack gap="sm">
-          {/* 上揃えではなく中央揃え。検索欄は隣の操作部より背が高く、上で揃えるとほかがすべて
-              3px 高い位置になった。 */}
-          <Group wrap="nowrap" align="center" gap="sm" className="library-toolbar__row">
-            <LibraryShelfMenu />
-            <Box className="library-toolbar__search"><LibrarySearch value={query} onChange={onQueryChange} versionScope={versionScope} method={tab === "works" ? resolvedSearchMode : undefined} onMethodChange={(mode) => writeUrl({ searchMode: mode })} /></Box><Group wrap="nowrap" align="center" gap="xs" className="library-toolbar__options">
+      {/* 一段目は何を見るか（検索と条件）、二段目はどう見るか（タブ・並び・見せ方）。
+          どちらの段も、どのタブでも同じ所に同じ高さで出したままにする。タブは同じ画面の
+          切り替えなので、押した瞬間に下のものが動いてはいけない。 */}
+      <div className="library-head">
+      <div className="library-toolbar">
+        <LibraryShelfMenu />
+        <Box className="library-toolbar__search">
+          <LibrarySearch
+            value={query}
+            onChange={onQueryChange}
+            versionScope={versionScope}
+            method={tab === "works" ? resolvedSearchMode : undefined}
+            onMethodChange={(mode) => writeUrl({ searchMode: mode })}
+            searchHint={tab === "works" ? undefined : tab === "people" ? "作者を検索" : tab === "series" ? "シリーズを検索" : "コレクションの名前と説明を検索"}
+            conditions={activeConditions}
+            onClearConditions={() => writeUrl({ filters: initialFilters, entityScope: initialEntityScope, versionScope: "current" })}
+            interpretation={tab === "works" && searchText && searchMeta?.explanations?.length ? <SearchInterpretation meta={searchMeta} /> : null}
+          />
+        </Box>
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
               <Tooltip label="詳細フィルター">
                 <Indicator label={activeFilterCount} size={16} disabled={!activeFilterCount}>
@@ -1453,38 +1533,6 @@ export default function LibraryPage() {
                 </Indicator>
               </Tooltip>
             </span>
-            {/* 場所は変えず、中身だけ差し替える。タブを切り替えるたびに
-                ツールバーの部品が動くのが、いちばん目に障る。 */}
-            <Select
-              value={tab === "works"
-                ? sortChoice(sortBy, sortOrder)
-                : tab === "collections"
-                  ? sortChoice(collectionSortBy, collectionSortOrder)
-                  : sortChoice(entitySortBy, entitySortOrder)}
-              onChange={(value) => {
-                const choice = parseSortChoice(value);
-                if (!choice) return;
-                if (tab === "works") setSortBy(parseSortBy(choice.key), choice.order);
-                else if (tab === "collections") setCollectionSortBy(parseCollectionSortBy(choice.key), choice.order);
-                else setEntitySortBy(parseEntitySortBy(choice.key), choice.order);
-              }}
-              data={tab === "works" ? (searchText ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
-              allowDeselect={false}
-              maxDropdownHeight={360}
-              leftSection={<Icons.sort size={IconSize.menu} />}
-              className="library-toolbar__sort"
-              aria-label="並び順"
-            />
-            {/* 表示形式が効くのは作品の一覧だけで、作者とシリーズの一覧は押しても
-                形が変わらない。消すと残りの部品が横へ寄り、タブを移るたび同じ
-                押しボタンを目で探し直すことになるので、場所は残す。 */}
-            <span className="library-toolbar__slot" data-inactive={tab !== "works" || undefined} inert={tab !== "works" || undefined} aria-hidden={tab !== "works" || undefined}><SegmentedControl
-              className="view-mode-switch"
-              value={view}
-              onChange={(value) => setView(parseViewMode(value))}
-              data={[{ value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> }, { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> }]}
-              aria-label="表示形式"
-            /></span>
             <span className="library-toolbar__slot"><Menu position="bottom-end" width={280} withinPortal>
               <Menu.Target><Tooltip label="保存した検索"><ActionIcon variant="default" size={36} aria-label="保存した検索"><Icons.saveSearch size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
               <Menu.Dropdown>
@@ -1504,84 +1552,67 @@ export default function LibraryPage() {
                 </>}
               </Menu.Dropdown>
             </Menu></span>
-          </Group></Group>
-          {tab !== "collections" && activeFilterCount > 0 && (
-            <Group gap="xs">
-              <Text size="xs" c="dimmed" fw={600}>適用中</Text>
-              {tab === "works" && versionScope === "all" && <FilterChip label="検索対象: 過去版も" onRemove={() => writeUrl({ versionScope: "current" })} />}
-              {filters.sources.map((source) => <FilterChip key={source} label={source} onRemove={() => setFilters({ ...filters, sources: filters.sources.filter((item) => item !== source) })} />)}
-              {filters.contentType && <FilterChip label={`種別: ${contentTypeLabel(filters.contentType)}`} onRemove={() => setFilters({ ...filters, contentType: null })} />}
-              {filters.favorite && <FilterChip label="お気に入り" onRemove={() => setFilters({ ...filters, favorite: false })} />}
-              {filters.readingOnly && <FilterChip label="読みかけ" onRemove={() => setFilters({ ...filters, readingOnly: false })} />}
-              {filters.excludeFavorite && <FilterChip label="お気に入り以外" onRemove={() => setFilters({ ...filters, excludeFavorite: false })} />}
-              {filters.watch && <FilterChip label={filters.watch === "watched" ? "更新監視中" : "未監視"} onRemove={() => setFilters({ ...filters, watch: null })} />}
-              {filters.authorsInclude.map((author) => <FilterChip key={`author:+${author}`} label={`作者: ${author}`} onRemove={() => setFilters({ ...filters, authorsInclude: filters.authorsInclude.filter((item) => item !== author) })} />)}
-              {filters.authorsExclude.map((author) => <FilterChip key={`author:-${author}`} label={`除外 作者: ${author}`} color="red" onRemove={() => setFilters({ ...filters, authorsExclude: filters.authorsExclude.filter((item) => item !== author) })} />)}
-              {filters.tagsInclude.map((tag) => <FilterChip key={`+${tag}`} label={`#${tag}`} onRemove={() => setFilters({ ...filters, tagsInclude: filters.tagsInclude.filter((item) => item !== tag) })} />)}
-              {filters.tagsExclude.map((tag) => <FilterChip key={`-${tag}`} label={`除外 #${tag}`} color="red" onRemove={() => setFilters({ ...filters, tagsExclude: filters.tagsExclude.filter((item) => item !== tag) })} />)}
-              {filters.seriesKey && <FilterChip label={`シリーズ: ${filters.seriesLabel || filters.seriesKey}`} onRemove={() => setFilters({ ...filters, seriesKey: null, seriesSource: null, seriesLabel: "" })} />}
-              {filters.seriesFilter && <FilterChip label={seriesFilterName(filters.seriesFilter)} onRemove={() => setFilters({ ...filters, seriesFilter: null })} />}
-              {filters.assetFilter && <FilterChip label={assetFilterName(filters.assetFilter)} onRemove={() => setFilters({ ...filters, assetFilter: null })} />}
-              {filters.revisionFilter && <FilterChip label={revisionFilterName(filters.revisionFilter)} onRemove={() => setFilters({ ...filters, revisionFilter: null })} />}
-              {filters.acquisitionFilter && <FilterChip label={acquisitionFilterName(filters.acquisitionFilter)} onRemove={() => setFilters({ ...filters, acquisitionFilter: null })} />}
-              {filters.editFilter && <FilterChip label={editFilterName(filters.editFilter)} onRemove={() => setFilters({ ...filters, editFilter: null })} />}
-              {filters.coverFilter && <FilterChip label={coverFilterName(filters.coverFilter)} onRemove={() => setFilters({ ...filters, coverFilter: null })} />}
-              {filters.minChars !== "" && <FilterChip label={`${formatNumber(Number(filters.minChars))}文字以上`} onRemove={() => setFilters({ ...filters, minChars: "" })} />}
-              {filters.maxChars !== "" && <FilterChip label={`${formatNumber(Number(filters.maxChars))}文字以下`} onRemove={() => setFilters({ ...filters, maxChars: "" })} />}
-              {filters.minAssets !== "" && <FilterChip label={`添付${formatNumber(Number(filters.minAssets))}件以上`} onRemove={() => setFilters({ ...filters, minAssets: "" })} />}
-              {filters.maxAssets !== "" && <FilterChip label={`添付${formatNumber(Number(filters.maxAssets))}件以下`} onRemove={() => setFilters({ ...filters, maxAssets: "" })} />}
-              {filters.minSizeMb !== "" && <FilterChip label={`容量${formatNumber(Number(filters.minSizeMb))} MB以上`} onRemove={() => setFilters({ ...filters, minSizeMb: "" })} />}
-              {filters.maxSizeMb !== "" && <FilterChip label={`容量${formatNumber(Number(filters.maxSizeMb))} MB以下`} onRemove={() => setFilters({ ...filters, maxSizeMb: "" })} />}
-              {(filters.dateFrom || filters.dateTo) && <FilterChip label={`${dateFieldName(filters.dateField)}: ${filters.dateFrom || "指定なし"}〜${filters.dateTo || "指定なし"}`} onRemove={() => setFilters({ ...filters, dateFrom: "", dateTo: "" })} />}
-              {tab !== "works" && entityScope.watch && <FilterChip label={entityScope.watch === "watched" ? "監視中" : entityScope.watch === "paused" ? "停止中" : "未登録"} onRemove={() => setEntityScope({ ...entityScope, watch: null })} />}
-              {tab !== "works" && entityScope.minWorkCount !== "" && entityScope.minWorkCount > 1 && <FilterChip label={`${entityScope.minWorkCount}作品以上`} onRemove={() => setEntityScope({ ...entityScope, minWorkCount: "" })} />}
-              {tab === "series" && entityScope.concluded !== null && <FilterChip label={entityScope.concluded ? "完結" : "連載中"} onRemove={() => setEntityScope({ ...entityScope, concluded: null })} />}
-              <Button size="compact-xs" variant="subtle" color="gray" onClick={() => writeUrl({ filters: initialFilters, entityScope: initialEntityScope, versionScope: "current" })}>すべて解除</Button>
-            </Group>
-          )}
-        </Stack>
-      </Paper>
+      </div>
 
-      <Tabs contentSelector=".library-results" value={tab} onChange={(value) => setTab((value as LibraryTab) ?? "works")} mt="lg">
-        <Tabs.List>
-          <Tabs.Tab value="works" leftSection={<Icons.epubAdd size={IconSize.menu} />}>作品</Tabs.Tab>
-          <Tabs.Tab value="people" leftSection={<Icons.people size={IconSize.menu} />}>作者・クリエイター</Tabs.Tab>
-          <Tabs.Tab value="series" leftSection={<Icons.series size={IconSize.menu} />}>シリーズ</Tabs.Tab>
-          <Tabs.Tab value="collections" leftSection={<Icons.collection size={IconSize.menu} />}>コレクション</Tabs.Tab>
-        </Tabs.List>
-      </Tabs>
+      <div className="library-view-row">
+        <Tabs contentSelector=".library-results" value={tab} onChange={(value) => setTab((value as LibraryTab) ?? "works")}>
+          <Tabs.List>
+            {LIBRARY_TABS.map(({ value, label }) => (
+              <Tabs.Tab key={value} value={value}>
+                <span className="library-tab">{label}<span className="library-tab__count">{tabCounts[value]}</span></span>
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        </Tabs>
+        <div className="library-view-row__controls">
+          <div ref={setCollectionTools} className="library-view-row__extra" />
+          {/* 読み込み方は一覧の上で変えられるようにする。下に置くと、行が増え続けて届かない。 */}
+          <PagingModeToggle scope={pagingScope} />
+          {/* 場所は変えず、中身だけ差し替える。タブを切り替えるたびに
+              ツールバーの部品が動くのが、いちばん目に障る。 */}
+          <Select
+            value={tab === "works"
+              ? sortChoice(sortBy, sortOrder)
+              : tab === "collections"
+                ? sortChoice(collectionSortBy, collectionSortOrder)
+                : sortChoice(entitySortBy, entitySortOrder)}
+            onChange={(value) => {
+              const choice = parseSortChoice(value);
+              if (!choice) return;
+              if (tab === "works") setSortBy(parseSortBy(choice.key), choice.order);
+              else if (tab === "collections") setCollectionSortBy(parseCollectionSortBy(choice.key), choice.order);
+              else setEntitySortBy(parseEntitySortBy(choice.key), choice.order);
+            }}
+            data={tab === "works" ? (searchText ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
+            allowDeselect={false}
+            maxDropdownHeight={360}
+            leftSection={<Icons.sort size={IconSize.menu} />}
+            className="library-toolbar__sort"
+            aria-label="並び順"
+          />
+          <div className="library-view-row__last">
+            {/* 表示形式が効くのは作品の一覧だけで、作者とシリーズの一覧は押しても
+                形が変わらない。消すと残りの部品が横へ寄り、タブを移るたび同じ
+                押しボタンを目で探し直すことになるので、場所は残す。 */}
+            <span className="library-toolbar__slot" data-inactive={tab !== "works" || undefined} inert={tab !== "works" || undefined} aria-hidden={tab !== "works" || undefined}><SegmentedControl
+              className="view-mode-switch"
+              value={view}
+              onChange={(value) => setView(parseViewMode(value))}
+              data={[{ value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> }, { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> }]}
+              aria-label="表示形式"
+            /></span>
+            <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
+              <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selectionMode) leaveSelection(); else setSelectionMode(true); }}>選択</Button>
+            </span>
+            <div ref={setCollectionCreate} className="library-view-row__create" />
+          </div>
+        </div>
+      </div>
+
+      </div>
 
       <div className="library-results">
-        {/* 件数の行はタブで消さない。消えると下がもう一段跳ねる。
-            束のタブだけは例外で、同じ位置に同じ高さの行（件数・探す・作る）を
-            束の側が出す。消すのではなく差し替えるので、跳ねは起きない。 */}
-        {tab !== "collections" && <Group justify="space-between" my="md" gap="xs" wrap="nowrap">
-          <Group gap={8} wrap="nowrap" miw={0}>
-            {/* 読み込み方は件数の**手前**に置く。
-            //
-            // 件数は伸び縮みする。自動で読み進めると「（20件を表示中）」の
-            // 桁が増え、最後まで読むと括弧ごと消える。後ろに置いた押しボタンは
-            // そのぶん横へ動く — 実測で、桁が増えるたび7〜11px、括弧が消える
-            // 瞬間に128px。押そうとした先が指の下から逃げる。
-            //
-            // 幅の変わらないものを先に置けば、動くのは右側の文字だけになる。
-            // コレクションの中身では既にそうしてある。 */}
-            <PagingModeToggle scope={pagingScope} />
-            {hasResultCount && <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>{tab === "works"
-              ? `${formatNumber(totalCount ?? listedItems.length)}件${totalCount !== null && listedItems.length < totalCount ? `（${formatNumber(listedItems.length)}件を表示中）` : ""}`
-              : entityTotal.data !== undefined
-                ? `${formatNumber(entityTotal.data)}件`
-                : `${formatNumber(entityItems.length)}件${entities.hasNextPage ? "以上" : ""}`}</Text>}
-            {tab === "works" && searchText && searchMeta?.explanations?.length
-              ? <SearchInterpretation meta={searchMeta} />
-              : null}
-          </Group>
-          {!selectionMode && (
-            <Button size="xs" variant="subtle" color="gray" leftSection={<Icons.confirm size={IconSize.menu} />} onClick={() => setSelectionMode(true)}>複数選択</Button>
-          )}
-        </Group>}
-
-        {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} /> : <>
+        {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
         {pageLimitNotice && (
           <Alert color="yellow" title="ページ番号を調整しました" role="status" mb="md">
@@ -1851,9 +1882,12 @@ function SearchInterpretation({ meta }: { meta: SearchResult["searchMeta"] }) {
   );
 }
 
-function FilterChip({ label, onRemove, color = "piep" }: { label: string; onRemove: () => void; color?: string }) {
-  return <FilterToken label={label} tone={color === "red" ? "exclude" : "include"} onRemove={onRemove} />;
-}
+const LIBRARY_TABS: { value: LibraryTab; label: string }[] = [
+  { value: "works", label: "作品" },
+  { value: "people", label: "作者" },
+  { value: "series", label: "シリーズ" },
+  { value: "collections", label: "コレクション" },
+];
 
 type SearchSuggestionAction =
   | { kind: "navigate"; target: string }
@@ -1891,7 +1925,18 @@ const SUGGESTION_KIND_LABEL: Record<string, string> = {
   tag: "タグで絞る",
 };
 
-function LibrarySearch({ value, onChange, versionScope, method, onMethodChange }: { value: string; onChange: (value: string) => void; versionScope: LibraryVersionScope; method?: import("@/types/library").LibrarySearchMode; onMethodChange: (mode: import("@/types/library").LibrarySearchMode) => void }) {
+function LibrarySearch({ value, onChange, versionScope, method, onMethodChange, conditions, onClearConditions, interpretation, searchHint }: {
+  value: string;
+  onChange: (value: string) => void;
+  versionScope: LibraryVersionScope;
+  method?: import("@/types/library").LibrarySearchMode;
+  onMethodChange: (mode: import("@/types/library").LibrarySearchMode) => void;
+  conditions: ActiveCondition[];
+  onClearConditions: () => void;
+  interpretation: ReactNode;
+  /** 作品以外のタブで、何を探せる欄かを言う。 */
+  searchHint?: string;
+}) {
   const navigate = useAppNavigate();
   const [composing, setComposing] = useState(false);
   const [debounced] = useDebouncedValue(value, 180);
@@ -1918,8 +1963,13 @@ function LibrarySearch({ value, onChange, versionScope, method, onMethodChange }
       combobox.closeDropdown();
     }} withinPortal>
       {/* 候補が開いているかを支援技術へ伝える。Mantine の既定では出ない。 */}
-      <Combobox.Target withExpandedAttribute>
-        <InputBase
+      <Combobox.DropdownTarget>
+        <div className="library-search">
+          {method ? <SearchMethodMenu value={method} onChange={onMethodChange} includeHistory={versionScope === "all"} /> : <Icons.search size={IconSize.action} className="library-search__icon" aria-hidden />}
+          <ActiveConditions conditions={conditions} />
+          <Combobox.EventsTarget withExpandedAttribute>
+        <input
+          type="text"
           value={value}
           onChange={(event) => {
             onChange(event.currentTarget.value);
@@ -1942,17 +1992,16 @@ function LibrarySearch({ value, onChange, versionScope, method, onMethodChange }
             event.preventDefault();
             combobox.closeDropdown();
           }}
-          leftSection={method ? <SearchMethodMenu value={method} onChange={onMethodChange} includeHistory={versionScope === "all"} /> : <Icons.search size={IconSize.action} />}
-          leftSectionWidth={method ? 46 : undefined}
-          leftSectionPointerEvents={method ? "all" : "none"}
-          rightSection={value ? <Combobox.ClearButton onClear={() => onChange("")} /> : null}
-          rightSectionPointerEvents={value ? "all" : "none"}
-          placeholder={method === "semantic" ? "内容の近い作品を検索" : versionScope === "all" ? "現在版と過去版を検索" : "タイトル、作者、タグ、本文を検索"}
+          placeholder={conditions.length ? "語を足して検索" : searchHint ? searchHint : method === "semantic" ? "内容の近い作品を検索" : versionScope === "all" ? "現在版と過去版を検索" : "タイトル、作者、タグ、本文を検索"}
           aria-label="ライブラリを検索"
           maxLength={MAX_SEARCH_LENGTH}
-          size="md"
         />
-      </Combobox.Target>
+          </Combobox.EventsTarget>
+          {interpretation}
+          {value && <Combobox.ClearButton size="sm" aria-label="検索語を消す" onClear={() => onChange("")} />}
+          {conditions.length > 0 && <Button size="compact-sm" variant="subtle" className="library-search__clear" onClick={onClearConditions}>条件をすべて解除</Button>}
+        </div>
+      </Combobox.DropdownTarget>
       <Combobox.Dropdown hidden={!value.trim() || composing}>
         <Combobox.Options>
           {!suggestionQueryCurrent || suggestions.isLoading ? <Combobox.Empty>候補を検索中…</Combobox.Empty> : items.length ? items.map((item, index) => <Combobox.Option value={`suggestion:${index}`} key={`${item.kind}:${item.source ?? ""}:${item.sourceKey ?? item.value}`}><Group justify="space-between" wrap="nowrap"><Text size="sm" className="library-search__suggestion-label identity-name">{item.label}</Text><Group gap={5} wrap="nowrap" className="library-search__suggestion-meta">{item.exactMatch && <Badge size="xs" variant="filled" color="piep">完全一致</Badge>}<Badge size="xs" variant="light" color="piep">{SUGGESTION_KIND_LABEL[item.kind] ?? item.kind}</Badge>{typeof item.count === "number" && <Text size="xs" c="dimmed">{formatNumber(item.count)}件</Text>}</Group></Group></Combobox.Option>) : <Combobox.Empty>候補はありません。入力した言葉でそのまま探しています</Combobox.Empty>}

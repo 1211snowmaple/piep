@@ -129,7 +129,7 @@ test("choosing a library tab does not move the page either", async ({ page }, te
   const before = await mainScrollTop(page);
   expect(before).toBeGreaterThan(0);
   // 画面外のタブを表示するための自動スクロールを避け、切り替え前の位置を保つ。
-  await page.getByRole("tab", { name: "作者・クリエイター" }).dispatchEvent("click");
+  await page.getByRole("tab", { name: /^作者/ }).dispatchEvent("click");
   await page.waitForTimeout(600);
   expect(await mainScrollTop(page)).toBe(Math.min(before, await maxScrollTop(page)));
 });
@@ -331,9 +331,9 @@ test("search options sit on one line beneath the search field", async ({ page },
   await page.goto("/#/library");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
 
-  // 検索欄は隣の操作より高いため、上端を揃えると下の操作列が数画素上へずれる。
+  // 検索欄と隣の操作の高さが違っても、中央でそろえる。
   const centres = await page.evaluate(() => {
-    const row = document.querySelector(".library-toolbar__options") as HTMLElement;
+    const row = document.querySelector(".library-toolbar") as HTMLElement;
     // タブごとに意味を持たない道具は、消さずに `display: contents` の包みへ入れて
     // 隠す。包みは箱を持たないので、行の子をそのまま測ると中の押しボタンを丸ごと
     // 見落とす。包みは開いてから測る。
@@ -344,6 +344,6 @@ test("search options sit on one line beneath the search field", async ({ page },
       .filter((rect) => rect.height > 0)
       .map((rect) => Math.round(rect.top + rect.height / 2));
   });
-  expect(centres.length).toBeGreaterThan(3);
+  expect(centres.length).toBeGreaterThan(2);
   expect(new Set(centres).size).toBe(1);
 });

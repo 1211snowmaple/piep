@@ -1143,7 +1143,6 @@ textarea { scrollbar-gutter: stable; }
 .work-card__tag-overflow:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 .work-card__tag-popover { border-color: light-dark(#d5e9f8, #29485f); background: light-dark(#fbfdff, #121c25); }
 .work-card__tag-popover .mantine-Badge-root { cursor: pointer; }
-.library-toolbar { background: light-dark(rgb(255 255 255 / 90%), rgb(17 22 30 / 92%)); }
 /* 絵だけの切り替え。文字が無いので、Mantine が文字の行で作っていた高さが
    絵の高さまで縮む。高さをここで決めて、絵はその中で中央に置く。
    `height: 100%` にしてはいけない — 親の高さはこの中身で決まるので、
@@ -1352,13 +1351,6 @@ textarea { scrollbar-gutter: stable; }
   gap: 16px;
 }
 
-.library-toolbar {
-  position: sticky;
-  z-index: 20;
-  top: 10px;
-  background: light-dark(rgb(255 255 255 / 94%), rgb(18 23 31 / 94%));
-  backdrop-filter: blur(14px);
-}
 
 .library-page { padding-top: 14px; }
 
@@ -2893,13 +2885,77 @@ textarea { scrollbar-gutter: stable; }
   .editor-toolbar__actions .mantine-Button-root { padding-inline: 10px; }
 }
 
-/* 操作部はどの幅でも 1 行。先に検索欄が場所を譲り、並び順のメニューはウィンドウに合わせて
-   狭くなる。折り返すと表示の切り替えが別の行になり、2 つ目の操作バーに見えた。 */
+/* 一覧を送っても、探す・絞る・並べる操作は手元に残す。 */
+.library-head { position: sticky; z-index: 20; top: 0; margin: -14px -4px 0; padding: 14px 4px 0; background: var(--app-canvas, light-dark(#f5f7fb, #0d1118)); }
+/* 検索と条件の段。欄は一つの枠で、左から検索方法・効いている条件・入力。高さは変えない。 */
+.library-toolbar { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .library-toolbar__search { min-width: 0; flex: 1 1 auto; }
+.library-search {
+  display: flex;
+  height: 36px;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+  border: 1px solid light-dark(#cfd5dc, #3b4553);
+  border-radius: var(--mantine-radius-md);
+  background: light-dark(#fff, #171c24);
+  font-size: var(--mantine-font-size-sm);
+}
+.library-search:focus-within { border-color: var(--mantine-color-piep-6); box-shadow: 0 0 0 2px rgb(13 134 244 / 14%); }
+.library-search > * { flex: none; }
+.library-search > .search-method-control,
+.library-search__icon { width: 42px; color: var(--mantine-color-dimmed); }
+.library-search > input {
+  min-width: 120px;
+  height: 100%;
+  flex: 1 1 120px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--mantine-color-text);
+  background: transparent;
+  text-overflow: ellipsis;
+}
+.library-search > .active-conditions { min-width: 0; max-width: 56%; flex: 0 1 auto; }
+.library-search .search-interpretation { max-width: 180px; }
+.active-conditions { display: flex; overflow: hidden; align-items: center; gap: 6px; }
+.active-conditions > * { flex: none; }
+.active-conditions > [hidden] { display: none; }
+.active-conditions .filter-token { max-width: 240px; }
+.active-conditions__rest { display: flex; max-width: 420px; flex-wrap: wrap; gap: 6px; }
+
+/* どう見るかの段。タブの数は幅を先に取り、数が届いても隣のタブが動かない。 */
+.library-view-row { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; border-bottom: 1px solid light-dark(#e2e7ed, #29313b); }
+.library-view-row .mantine-Tabs-list::before { display: none; }
+.library-view-row > .mantine-Tabs-root { min-width: 0; flex: none; }
+.library-view-row .mantine-Tabs-list { flex-wrap: nowrap; }
+.library-view-row .mantine-Tabs-tab { height: 44px; padding-inline: 10px; }
+.library-tab { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.library-tab__count { min-width: 2.6em; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: left; }
+.library-tab__count:empty::before { content: "\00a0"; }
+.library-view-row__controls { display: flex; flex: none; align-items: center; gap: 8px; }
+.library-view-row__last { position: relative; display: flex; align-items: center; gap: 8px; }
+/* コレクションでは表示形式と選択を使わない。同じ場所に「作成」を置き、ほかの操作を動かさない。 */
+.library-view-row__create { position: absolute; inset: 0; pointer-events: none; }
+.library-view-row__create > * { pointer-events: auto; }
+.library-view-row__select { padding-inline: 12px; }
+@media (max-width: 87.5em) {
+  .collections-panel__sweep-label { display: none; }
+  .library-view-row__extra .mantine-Button-root { width: 36px; padding: 0; }
+  .library-view-row__extra .mantine-Button-section { margin: 0; }
+}
+@media (max-width: 75em) {
+  .library-view-row .mantine-Tabs-tab { padding-inline: 6px; }
+}
+@media (max-width: 64em) {
+  /* 狭い窓では、読み込み方は印だけにする。名前は吹き出しと読み上げに残る。 */
+  .library-view-row [aria-label="一覧の読み込み方"] .paging-mode__label { display: none; }
+}
 .library-search__suggestion-label { min-width: 0; flex: 1 1 0; }
 .library-search__suggestion-meta { flex: 0 0 auto; white-space: nowrap; }
 .library-search__suggestion-meta .mantine-Badge-root { flex: 0 0 auto; max-width: none; }
-.library-toolbar__sort { width: clamp(176px, 20vw, 230px); }
+.library-toolbar__sort { width: clamp(172px, 18vw, 208px); }
 
 /* 選んだタグは、引き出しでも適用中の条件の表示でも同じもの。以前の灰色の入力 pill は
    反応しない文字に見え、青い badge は押せそうに見えたが、どちらも同じ条件を外した。 */
@@ -3448,7 +3504,6 @@ textarea { scrollbar-gutter: stable; }
 .settings-nav .mantine-NavLink-description { white-space: normal; overflow-wrap: anywhere; }
 .mantine-Spotlight-actionLabel,
 .mantine-Spotlight-actionDescription { white-space: normal; overflow-wrap: anywhere; }
-.library-toolbar__options { align-items: center; }
 @media (max-width: 61.99em) {
   .settings-nav-column { position: static; }
   .settings-nav-scroller { width: auto; max-height: none; overflow: visible; }
@@ -3501,10 +3556,6 @@ textarea { scrollbar-gutter: stable; }
 .filter-choice[data-selected] { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-1)); background: light-dark(var(--mantine-color-piep-0), #203d59); border-color: light-dark(var(--mantine-color-piep-2), var(--mantine-color-piep-8)); }
 .filter-choice:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 1px; }
 .filter-form > [aria-label="適用する条件"] { max-height: 76px; overflow: auto; flex: 0 0 auto; }
-.library-toolbar__options { flex: 0 0 auto; }
-.library-toolbar__row { min-width: 0; }
-.library-toolbar .mantine-Input-input { min-height: 36px; height: 36px; font-size: var(--mantine-font-size-sm); }
-.library-toolbar__search .mantine-Input-input { min-height: 40px; height: 40px; }
 
 /* Mantine は見えない input を Switch の根全体に広げるので、設定の右の空白を押しても
    切り替わった。 */

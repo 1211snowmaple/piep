@@ -14,6 +14,8 @@ import LibraryPage, { parseSavedParams, resolveSortBy, searchSuggestionAction } 
 beforeEach(() => initializeIpc(false));
 afterEach(() => initializeIpc(true));
 
+const tabCount = (label: string) => screen.getByRole("tab", { name: new RegExp(`^${label}`) }).querySelector(".library-tab__count")?.textContent;
+
 describe("LibraryPage search", () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView = () => {};
@@ -40,7 +42,7 @@ describe("LibraryPage search", () => {
     { tab: "works", label: "作品", command: "shelf_search", loading: "ライブラリを検索しています", empty: "一致する作品がありません" },
     { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
     { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
-  ])("$label の件数は一覧の読み込みに成功してから出す", async ({ tab, command, loading, empty }) => {
+  ])("$label の件数は一覧の読み込みに成功してから出す", async ({ tab, label, command, loading, empty }) => {
     window.location.hash = `#/library?tab=${tab}&q=件数確認だけに使う検索語`;
     let rejectList!: (error: Error) => void;
     const pending = new Promise<never>((_, reject) => { rejectList = reject; });
@@ -53,16 +55,16 @@ describe("LibraryPage search", () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
       render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
       expect(await screen.findByText(loading)).toBeInTheDocument();
-      expect(screen.queryByText("0件", { exact: true })).toBeNull();
+      expect(tabCount(label)).toBe("");
 
       rejectList(new Error("試験用の読み込み失敗"));
       expect(await screen.findByText("試験用の読み込み失敗")).toBeVisible();
-      expect(screen.queryByText("0件", { exact: true })).toBeNull();
+      expect(tabCount(label)).toBe("");
 
       invoke.mockRestore();
       fireEvent.click(screen.getByRole("button", { name: "再試行" }));
       expect(await screen.findByText(empty)).toBeVisible();
-      expect(screen.getByText("0件", { exact: true })).toBeVisible();
+      await waitFor(() => expect(tabCount(label)).toBe("0"));
     } finally {
       invoke.mockRestore();
     }
@@ -344,13 +346,13 @@ describe("LibraryPage search", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const view = render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
     await screen.findByRole("combobox", { name: "並び順" });
-    expect(screen.queryByText("適用中")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "適用中の条件" })).not.toBeInTheDocument();
 
     view.unmount();
     window.location.hash = "#/library?tab=people&edone=1";
     render(<MantineProvider env="test"><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
     await screen.findByRole("combobox", { name: "並び順" });
-    expect(screen.queryByText("適用中")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "適用中の条件" })).not.toBeInTheDocument();
   });
 
   it("restores saved entity scope and ordering without carrying a collection sort", async () => {
@@ -391,10 +393,9 @@ describe("LibraryPage search", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
-    await screen.findByRole("tab", { name: "コレクション" });
+    await screen.findByRole("tab", { name: /^コレクション/ });
     const hiddenQueries = [
       ...client.getQueryCache().findAll({ queryKey: ["library-entities"] }),
-      ...client.getQueryCache().findAll({ queryKey: ["library-entity-count"] }),
       ...client.getQueryCache().findAll({ queryKey: ["update-targets", "library"] }),
     ];
     expect(hiddenQueries.every((query) => query.state.fetchStatus === "idle" && query.state.data === undefined)).toBe(true);
@@ -435,7 +436,7 @@ describe("LibraryPage search", () => {
 
     await waitFor(() => expect(window.location.hash).toContain("versions=all"));
     expect(screen.getByText("検索対象: 過去版も")).toBeInTheDocument();
-    expect(screen.getByLabelText("ライブラリを検索")).toHaveAttribute("placeholder", "現在版と過去版を検索");
+    expect(screen.getByLabelText("ライブラリを検索")).toHaveAttribute("placeholder", "語を足して検索");
     await waitFor(() => {
       const query = client.getQueryCache().findAll({ queryKey: ["shelf"] })
         .find((item) => (item.queryKey[1] as SearchParams | undefined)?.versionScope === "all");
@@ -449,7 +450,7 @@ describe("LibraryPage search", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
-    expect(await screen.findByRole("tab", { name: "作品" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: /^作品/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("combobox", { name: "並び順" })).toHaveValue("保存日：新しい順");
     expect(screen.getByRole("radiogroup", { name: "表示形式" })).toBeInTheDocument();
     expect(screen.getByLabelText("ギャラリー表示")).toBeInTheDocument();
@@ -619,7 +620,7 @@ describe("LibraryPage search", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
-    expect(await screen.findByText("適用中")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "適用中の条件" })).toBeInTheDocument();
     expect(screen.getByText("#創作").closest(".filter-token")).toBeInTheDocument();
     expect(screen.getByText("検索対象: 過去版も")).toBeInTheDocument();
     expect(screen.getByText("改稿あり")).toBeInTheDocument();
@@ -669,11 +670,11 @@ describe("LibraryPage search", () => {
     window.location.hash = "#/library?watch=watched";
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
-    expect(await screen.findByText("適用中")).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "適用中の条件" })).toBeInTheDocument();
 
     window.location.hash = "#/library";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    await waitFor(() => expect(screen.queryByText("適用中")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("group", { name: "適用中の条件" })).toBeNull());
   });
 });
 
