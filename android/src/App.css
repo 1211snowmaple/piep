@@ -66,7 +66,7 @@ html.qr-scanning #root { visibility: hidden; }
 .qr-scanner { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px; padding: calc(var(--piep-safe-top) + 32px) 24px calc(var(--piep-safe-bottom) + 32px); color: #fff; text-align: center; }
 .qr-scanner p { margin: 0; padding: 8px 14px; border-radius: 10px; background: rgb(0 0 0 / 60%); font-size: 15px; }
 .qr-scanner-frame { width: min(72vw, 320px); aspect-ratio: 1; border: 3px solid #fff; border-radius: 16px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
-.connection-registration { display: grid; gap: 14px; max-width: 640px; }
+.connection-registration { display: grid; gap: 14px; }
 .connection-registration p { margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.7; }
 .connection-registration label { display: grid; gap: 7px; color: var(--piep-muted); font-size: var(--fs-body); font-weight: 700; }
 .connection-registration input, .connection-registration textarea { width: 100%; min-width: 0; border: 1px solid var(--piep-line); border-radius: 10px; padding: 12px 13px; background: var(--piep-control); color: var(--piep-text); font-size: 14px; }

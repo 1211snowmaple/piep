@@ -206,7 +206,7 @@
 
 /* 面: 携帯は下から、広い画面は右から出す。 */
 .reader-sheet-layer { position: absolute; z-index: 40; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
-.reader-sheet-scrim { position: absolute; inset: 0 0 var(--piep-safe-bottom); width: 100%; border: 0; padding: 0; background: rgb(16 28 45 / 42%); }
+.reader-sheet-scrim { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: rgb(16 28 45 / 42%); }
 .reader-sheet-layer--clear .reader-sheet-scrim { background: transparent; }
 .reader-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-height: 86dvh; border-radius: 20px 20px 0 0; background: var(--reader-surface); box-shadow: 0 -8px 32px var(--reader-shadow); color: var(--reader-control-ink); animation: reader-sheet-up .18s ease-out; }
 .reader-type-sheet { max-height: 62dvh; }
@@ -252,7 +252,6 @@
 .reader-toggle-track span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(16 28 45 / 35%); transition: transform .15s ease; }
 .reader-toggle[aria-checked="true"] .reader-toggle-track { background: var(--reader-accent); box-shadow: none; }
 .reader-toggle[aria-checked="true"] .reader-toggle-track span { transform: translateX(18px); }
-.settings-card .reader-controls { max-width: 640px; }
 
 /* 作品情報と目次 */
 .reader-info-hero { display: flex; gap: 16px; min-width: 0; }

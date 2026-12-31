@@ -1,5 +1,5 @@
 import { Icons, SHELF_ICON } from "./icons";
-import { useEffect, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useQuery } from "@tanstack/react-query";
@@ -89,6 +89,9 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
   onRemoveCondition: (condition: SavedCondition) => void;
 }) {
   const reachable = Boolean(status?.reachable);
+  const destinations = useRef<HTMLDivElement>(null);
+  // 低い画面では行き先の列が縦に送れる。選択中の行が下に隠れたままにならないようにする。
+  useEffect(() => { [...destinations.current?.querySelectorAll('[aria-current="page"]') ?? []].pop()?.scrollIntoView?.({ block: "nearest" }); }, [page, section, open]);
   const version = useAppVersion();
   const active = currentShelf(page);
   const reading = useReadingShelf();
@@ -105,7 +108,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
   return <aside className={open ? "sidebar mobile-open" : "sidebar"} id="app-navigation" aria-label="サイドバー">
     <div className="brand"><PiepLockup size={24} /></div>
     <nav className="side-nav" aria-label="画面の移動">
-      <div className="side-scroll">
+      <div className="side-scroll" ref={destinations}>
       <div className="side-destination">{destination("pc", "ライブラリ", <Icons.library className="icon" aria-hidden="true" />)}</div>
       <div className="shelf-list">
         <ShelfItem buttonRef={firstControlRef} icon={<SHELF_ICON.all aria-hidden="true" />} label="すべて" count={all} active={active === "all"} onClick={() => onShelf("all")} />
