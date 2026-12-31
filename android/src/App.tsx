@@ -216,6 +216,12 @@ function App() {
   const [pagingMode, setPagingMode] = useState<PagingMode>(() => storedChoice(pagingModeKey, "auto", ["auto", "pages"]));
   const [continueShelf, setContinueShelf] = useState<"show" | "hide">(() => storedChoice(continueShelfKey, "show", ["show", "hide"]));
   const readerOpen = onlineWork !== null || offlineWork !== null || reading;
+  // 読んで戻ったら、シリーズやコレクションの「続きを読む」を今の位置に合わせる。
+  const wasReading = useRef(false);
+  useEffect(() => {
+    if (wasReading.current && !readerOpen) void sendReading().then(() => queryClient.invalidateQueries({ predicate: ({ queryKey: [name] }) => name === "entity-detail" || name === "collection" }));
+    wasReading.current = readerOpen;
+  }, [readerOpen, queryClient]);
   // 読書の記録は SQLite から読む。開く前に読み終えておき、位置や表示が後から変わらないようにする。
   const recordsReady = useLocalReadingsReady([selectedWork?.work, onlineWork, offlineWork?.work]);
   const detailOpen = selectedWork !== null;

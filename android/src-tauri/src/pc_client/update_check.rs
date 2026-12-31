@@ -7,7 +7,7 @@ use super::save_requests::{connection, refusal};
 use super::shelf::{ShelfScope, check_scope, response_code};
 use super::*;
 use piep_mobile_api::{
-    MobileUpdateCheck, MobileUpdateOrder, MobileUpdateRun, MobileUpdateSettings,
+    MobileUpdateCheck, MobileUpdateOrder, MobileUpdateRun, MobileUpdateSettings, MobileUpdateTarget,
 };
 use reqwest::{RequestBuilder, StatusCode};
 use tauri::State;
@@ -61,13 +61,17 @@ pub async fn pc_start_update_check(
     state: State<'_, PcClientState>,
     library: ShelfScope,
     new_works_only: bool,
+    target: Option<MobileUpdateTarget>,
 ) -> Result<MobileUpdateCheck, ClientError> {
     let (client, saved) = connection(&state, library)?;
     let request = client
         .post(endpoint(&saved, library))
         .header("x-piep-subject-id", library.subject_id().get().to_string())
         .header("x-piep-sync-epoch", library.sync_epoch().get().to_string())
-        .json(&MobileUpdateOrder { new_works_only });
+        .json(&MobileUpdateOrder {
+            new_works_only,
+            target,
+        });
     status(request, &saved, library).await
 }
 

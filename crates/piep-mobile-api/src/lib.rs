@@ -97,6 +97,29 @@ pub struct MobileEntityDetail {
     #[serde(default)]
     pub watching: bool,
     pub collections: Vec<MobileCollection>,
+    /// どこまで読んだか。シリーズだけ。
+    pub reading: Option<MobileGroupReading>,
+}
+
+/// 読む順のある並びを、どこまで読んだか。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileGroupReading {
+    /// 棚にある作品の数と、そのうち読み終えた数。
+    pub total: i64,
+    pub finished: i64,
+    /// 続きを読む作品。全部読み終えていれば無い。
+    pub next: Option<MobileGroupNext>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileGroupNext {
+    pub work: MobileWork,
+    /// 並びの中の順番。1 から。
+    pub position: i64,
+    /// 読みかけなら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。
+    pub read_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -474,6 +497,8 @@ pub struct MobileCollectionDetail {
     pub summary: MobileCollection,
     pub members: Vec<MobileCollectionMember>,
     pub next_cursor: Option<String>,
+    /// どこまで読んだか。順序付きのコレクションの、初めのページだけ。
+    pub reading: Option<MobileGroupReading>,
 }
 
 /// 作品の保存をサーバーに頼む。`request_id` は送り直しでも変えない。
@@ -582,6 +607,19 @@ pub struct MobileEpub {
 pub struct MobileUpdateOrder {
     /// 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。
     pub new_works_only: bool,
+    /// 確かめる相手を一つに絞る。監視していなくてもよい。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<MobileUpdateTarget>,
+}
+
+/// 棚にある作者かシリーズ。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileUpdateTarget {
+    /// `author` か `series`。
+    pub kind: String,
+    pub source: String,
+    pub source_key: String,
 }
 
 /// 取得元ひとつの自動保存の間隔と上限。
@@ -650,6 +688,8 @@ pub struct MobileUpdateSource {
     pub source: String,
     /// 新作だけを確かめたか。`false` なら改稿も確かめた。
     pub new_works_only: bool,
+    /// 相手を一つに絞って頼まれた確認の、その名前。
+    pub target: Option<String>,
     /// 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。
     pub status: Option<String>,
     pub processed: i64,

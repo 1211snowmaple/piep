@@ -810,3 +810,19 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .quick-filters::-webkit-scrollbar { display: none; }
 .quick-filters button { flex: none; min-height: 36px; padding: 5px 13px; border: 1px solid var(--piep-line); border-radius: 999px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-small); font-weight: 600; }
 .quick-filters button[aria-pressed="true"] { border-color: var(--piep-blue); background: var(--piep-active); color: var(--piep-active-text); }
+
+/* 作者・シリーズ・コレクションの頭の下段。左にどこまで読んだか、右に操作。狭い画面では主の操作が横いっぱいになる。 */
+.group-continue { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-top: 14px; }
+.group-continue:not(:has(button, p)) { display: none; }
+.group-browser > .group-continue { margin: 0 0 12px; }
+.group-continue-text { display: flex; flex: 1 1 220px; flex-wrap: wrap; min-width: 0; gap: 2px 10px; margin: 0; color: var(--piep-muted); font-size: var(--fs-small); }
+.group-continue-text b { color: var(--piep-text); font-size: var(--fs-control); font-variant-numeric: tabular-nums; }
+.group-continue-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-continue-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.group-continue-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; margin: 0; padding: 8px 16px; font-size: var(--fs-body); }
+.group-continue-actions svg { flex: none; width: 17px; height: 17px; }
+@media (max-width: 599px) {
+  .group-continue-actions:has(.group-continue-read) { flex: 1 0 100%; }
+  .group-continue-actions:has(.group-continue-read) > .secondary-button { flex: 1 1 auto; }
+  .group-continue-read { flex: 1 0 100%; }
+}

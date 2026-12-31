@@ -9,7 +9,7 @@ use super::{
 };
 use crate::library::protocol::Id;
 use crate::library::{
-    EntityKind, Fingerprint, Library, LibraryId, NextReadsKind, WorkCard, WorkFilter,
+    EntityKind, Fingerprint, Library, LibraryId, NextReadsKind, OrderKind, WorkCard, WorkFilter,
 };
 use crate::library_entity_list::{CollectionSummary, EntityRow, EntityScope};
 use axum::{
@@ -23,6 +23,7 @@ use piep_mobile_api::{
     MobileEntityFilter, MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
     MobileNextRead, MobileNextReads, MobileReadingOrder, MobileWork,
 };
+use piep_mobile_api::{MobileGroupNext, MobileGroupReading};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -58,7 +59,7 @@ fn this_library(ctx: &Context, library: Id) -> Result<(), ApiError> {
 }
 
 /// 取得元と ID。空や長すぎるものは棚に無いのと同じに扱う。
-fn valid_key(provider: &str, key: &str) -> bool {
+pub(super) fn valid_key(provider: &str, key: &str) -> bool {
     !provider.is_empty() && provider.len() <= 128 && valid_entity_key(key)
 }
 
@@ -372,6 +373,7 @@ async fn detail(
     if !valid_key(&provider, &key) {
         return Err(not_found());
     }
+    let subject = principal.subject.get();
     let permit = read_permit(&ctx, &principal.device).await?;
     let bytes = tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -396,7 +398,13 @@ async fn detail(
             None
         };
         let watched = library.watched_keys(kind).map_err(library_error)?;
+        let reading = if person {
+            None
+        } else {
+            Some(group_reading(library, OrderKind::Series, head.id, subject)?)
+        };
         json(&MobileEntityDetail {
+            reading,
             watching: is_watched(&watched, &provider, &key),
             source: head.provider,
             source_key: head.external_key,
@@ -711,7 +719,18 @@ pub(super) async fn collection(
                 work,
             });
         }
+        let reading = if detail.summary.ordered && offset == 0 {
+            Some(group_reading(
+                library,
+                OrderKind::Collection,
+                target,
+                subject,
+            )?)
+        } else {
+            None
+        };
         json(&MobileCollectionDetail {
+            reading,
             summary: mobile_collection(detail.summary, None),
             members,
             next_cursor,
@@ -894,6 +913,39 @@ async fn around_work(
     .await
     .map_err(|_| internal())??;
     Ok(super::representation(bytes, "application/json", false))
+}
+
+/// 読む順のある並びを、利用者がどこまで読んだか。
+fn group_reading(
+    library: &Library,
+    kind: OrderKind,
+    group: LibraryId,
+    subject: LibraryId,
+) -> Result<MobileGroupReading, ApiError> {
+    let reading = library
+        .group_reading(kind, group, subject)
+        .map_err(library_error)?;
+    let next = match reading.next {
+        Some(next) => library
+            .work_cards(&[next.work])
+            .map_err(library_error)?
+            .pop()
+            .flatten()
+            .map(|card| {
+                Ok::<_, ApiError>(MobileGroupNext {
+                    work: mobile_card(library, &card, subject)?,
+                    position: count(next.position as u64),
+                    read_at: next.read_at,
+                })
+            })
+            .transpose()?,
+        None => None,
+    };
+    Ok(MobileGroupReading {
+        total: count(reading.total as u64),
+        finished: count(reading.finished as u64),
+        next,
+    })
 }
 
 /// 一覧の一件を、利用者のお気に入りを付けて携帯の形にする。

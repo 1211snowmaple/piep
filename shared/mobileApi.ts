@@ -58,6 +58,25 @@ export interface MobileEntityDetail {
   /** 新作を見張っているか。 */
   watching: boolean;
   collections: MobileCollection[];
+  /** どこまで読んだか。シリーズだけ。 */
+  reading: MobileGroupReading | null;
+}
+
+/** 読む順のある並びを、どこまで読んだか。 */
+export interface MobileGroupReading {
+  /** 棚にある作品の数と、そのうち読み終えた数。 */
+  total: number;
+  finished: number;
+  /** 続きを読む作品。全部読み終えていれば無い。 */
+  next: MobileGroupNext | null;
+}
+
+export interface MobileGroupNext {
+  work: MobileWork;
+  /** 並びの中の順番。1 から。 */
+  position: number;
+  /** 読みかけなら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。 */
+  readAt: number | null;
 }
 
 export interface MobileCollection {
@@ -364,6 +383,8 @@ export interface MobileCollectionPage {
 export interface MobileCollectionDetail extends MobileCollection {
   members: MobileCollectionMember[];
   nextCursor: string | null;
+  /** どこまで読んだか。順序付きのコレクションの、初めのページだけ。 */
+  reading: MobileGroupReading | null;
 }
 
 /** 作品の保存をサーバーに頼む。`request_id` は送り直しでも変えない。 */
@@ -450,6 +471,16 @@ export interface MobileEpub {
 export interface MobileUpdateOrder {
   /** 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。 */
   newWorksOnly: boolean;
+  /** 確かめる相手を一つに絞る。監視していなくてもよい。 */
+  target?: MobileUpdateTarget;
+}
+
+/** 棚にある作者かシリーズ。 */
+export interface MobileUpdateTarget {
+  /** `author` か `series`。 */
+  kind: string;
+  source: string;
+  sourceKey: string;
 }
 
 /** 取得元ひとつの自動保存の間隔と上限。 */
@@ -506,6 +537,8 @@ export interface MobileUpdateSource {
   source: string;
   /** 新作だけを確かめたか。`false` なら改稿も確かめた。 */
   newWorksOnly: boolean;
+  /** 相手を一つに絞って頼まれた確認の、その名前。 */
+  target: string | null;
   /** 仕事の状態。確かめる相手が無かったときと、棚が入れ替わって記録が無いときは無い。 */
   status: string | null;
   processed: number;
