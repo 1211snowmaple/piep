@@ -117,7 +117,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
               <div className="detail-utility">{menu}<button className="detail-icon detail-close" type="button" onClick={onBack} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>
             </div>
             {series.map((entry) => {
-              const inner = <><span>{entry.title}</span>{entry.contentOrder != null && <small>第 {entry.contentOrder} 話</small>}</>;
+              const inner = <><span>{entry.title}</span>{entry.contentOrder != null && <small>第{entry.contentOrder}話</small>}</>;
               return browsable && entry.key
                 ? <button key={`${entry.source}:${entry.key}`} type="button" className="detail-series" onClick={() => navigation.openEntity("series", entry.source, entry.key, entry.title)}>{inner}</button>
                 : <span key={`${entry.source}:${entry.key || entry.title}`} className="detail-series">{inner}</span>;

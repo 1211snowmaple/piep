@@ -988,7 +988,7 @@ function Reader({ source }: { source: ReaderSource }) {
               {/* 本文の終わりに、まだ続きがあることを置く。転送のために割った
                   だけの切れ目なので、何も無いと作品が終わったように見える。 */}
               {sourcePage < pageCount && <Box className="reader-continue">
-                <Text size="sm" c="dimmed">{sourcePage} / {pageCount} ページ</Text>
+                <Text size="sm" c="dimmed">{sourcePage} / {pageCount}ページ</Text>
                 <Button variant="light" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => goToSourcePage(sourcePage + 1)}>次のページを読む</Button>
               </Box>}
               {sourcePage === pageCount && <Box className="reader-finish">

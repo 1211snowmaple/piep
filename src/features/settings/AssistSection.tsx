@@ -514,11 +514,11 @@ function FeatureSettings({ feature, draft, runtime, testing, test, update, back 
       {sends.excerpt && itemSwitch("概要", "includeExcerpt", false)}
       {limitsWorks && <SettingRow
         label={countOnly ? "集計する作品数の上限" : "送る作品数の上限"}
-        control={<NumberInput w={120} hideControls suffix=" 作品" aria-label={countOnly ? "集計する作品数の上限" : "送る作品数の上限"} min={1} max={1_000} value={policy.maxItems ?? 200} onChange={(value) => update({ inputPolicy: { ...policy, maxItems: Number(value) || 1 } })} />}
+        control={<NumberInput w={120} hideControls suffix="作品" aria-label={countOnly ? "集計する作品数の上限" : "送る作品数の上限"} min={1} max={1_000} value={policy.maxItems ?? 200} onChange={(value) => update({ inputPolicy: { ...policy, maxItems: Number(value) || 1 } })} />}
       />}
       {sends.tags && <SettingRow
         label={countOnly ? "1作品から集計するタグ数の上限" : "1作品から送るタグ数の上限"}
-        control={<NumberInput w={120} hideControls suffix=" 個" aria-label={countOnly ? "1作品から集計するタグ数の上限" : "1作品から送るタグ数の上限"} min={1} max={100} value={policy.maxTagsPerItem ?? 30} onChange={(value) => update({ inputPolicy: { ...policy, maxTagsPerItem: Number(value) || 1 } })} />}
+        control={<NumberInput w={120} hideControls suffix="個" aria-label={countOnly ? "1作品から集計するタグ数の上限" : "1作品から送るタグ数の上限"} min={1} max={100} value={policy.maxTagsPerItem ?? 30} onChange={(value) => update({ inputPolicy: { ...policy, maxTagsPerItem: Number(value) || 1 } })} />}
       />}
     </SettingsGroup>}
   </>;

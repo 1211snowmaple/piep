@@ -198,10 +198,10 @@ function ListOptions({ value, raw, known, onChange }: { value: ListReadOptions; 
   return (
     <div className="candidate-panel__options">
       <OptionRow label="ページ数">
-        <NumberInput size="xs" w={92} aria-label="ページ数" suffix=" ページ" hideControls min={1} max={MAX_LIST_PAGES} allowDecimal={false} clampBehavior="blur" value={raw.pages} onChange={(pages) => onChange({ pages: Number(pages) })} />
+        <NumberInput size="xs" w={92} aria-label="ページ数" suffix="ページ" hideControls min={1} max={MAX_LIST_PAGES} allowDecimal={false} clampBehavior="blur" value={raw.pages} onChange={(pages) => onChange({ pages: Number(pages) })} />
       </OptionRow>
       <OptionRow label="ページごとの間隔">
-        <NumberInput size="xs" w={92} aria-label="間隔（秒）" suffix=" 秒" hideControls min={MIN_LIST_INTERVAL_SECONDS} max={MAX_LIST_INTERVAL_SECONDS} allowDecimal={false} clampBehavior="blur" value={raw.intervalSeconds} onChange={(intervalSeconds) => onChange({ intervalSeconds: Number(intervalSeconds) })} />
+        <NumberInput size="xs" w={92} aria-label="間隔（秒）" suffix="秒" hideControls min={MIN_LIST_INTERVAL_SECONDS} max={MAX_LIST_INTERVAL_SECONDS} allowDecimal={false} clampBehavior="blur" value={raw.intervalSeconds} onChange={(intervalSeconds) => onChange({ intervalSeconds: Number(intervalSeconds) })} />
       </OptionRow>
       <OptionRow label={`${known}だけのページで止める`}>
         <Switch size="sm" aria-label={`${known}だけのページで止める`} checked={value.stopAtSaved} onChange={(event) => onChange({ stopAtSaved: event.currentTarget.checked })} />

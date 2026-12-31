@@ -129,7 +129,7 @@ function NumberedPager({ page, pageCount, canGoNext, onPage, limitHint }: { page
   return <>
     <nav className="numbered-pager" aria-label="一覧のページ">
       <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>前へ</button>
-      <select aria-label="ページ番号" value={page} onChange={(event) => onPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / {pageCount} ページ</option>)}</select>
+      <select aria-label="ページ番号" value={page} onChange={(event) => onPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / {pageCount}ページ</option>)}</select>
       <button type="button" disabled={page >= pageCount || !canGoNext} onClick={() => onPage(page + 1)}>次へ</button>
     </nav>
     {limitHint && <p className="paging-relevance-hint">残りの作品は「スクロールで自動」で表示できます。</p>}

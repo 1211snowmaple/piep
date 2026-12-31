@@ -40,7 +40,7 @@ function problemOf(draft: PcSearchCriteria): string | null {
   if (draft.minAssets && draft.maxAssets && Number(draft.minAssets) > Number(draft.maxAssets)) return "添付数の下限は上限以下にしてください。";
   if (draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo) return "日付の開始日は終了日以前にしてください。";
   for (const value of [draft.author, draft.authorExclude, draft.tag, draft.tagExclude]) {
-    if (value.length > 10) return "作者とタグはそれぞれ 10 件まで指定できます。";
+    if (value.length > 10) return "作者とタグはそれぞれ10件まで指定できます。";
   }
   return null;
 }
@@ -122,7 +122,7 @@ export function FilterSheet({ criteria, onApply, onSaveCondition, onClose, scope
         {textField("除外するタグ", "tagExclude")}
       </div>
       {!scope && <Chips label="複数のタグ" value={draft.tagMode} options={[{ id: "and", label: "すべて含む" }, { id: "or", label: "いずれかを含む" }]} onChange={(tagMode) => set({ tagMode })} />}
-      <p className="filter-hint">{scope ? "含めるタグは一覧の上の札で選びます。" : ""}{scope === "person" ? "タグ" : "作者とタグ"}は読点、コンマ、改行で 10 件まで。検索語には「語句」や -語句 も使えます。</p>
+      <p className="filter-hint">{scope ? "含めるタグは一覧の上の札で選びます。" : ""}{scope === "person" ? "タグ" : "作者とタグ"}は読点、コンマ、改行で10件まで。検索語には「語句」や -語句 も使えます。</p>
     </Section>
     <Section title="状態">
       <Chips label="読書" value={draft.reading} options={[{ id: "", label: "すべて" }, { id: "unread", label: "未読" }, { id: "reading", label: "読みかけ" }, { id: "finished", label: "読了" }]} onChange={(reading) => set({ reading })} />

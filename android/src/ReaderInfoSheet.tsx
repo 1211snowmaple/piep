@@ -89,7 +89,7 @@ export function ReaderInfoSheet({ versions, selectedVersion, latestEdited, onVer
           </select></label>}
           {offline && <p className="settings-help">端末に保存した第{work.currentVersion}版を表示しています。版の切り替えはオンラインで利用できます。</p>}
           <div className="reader-info-progress">
-            <div><strong>{progressLabel(progress, pageCount)}</strong>{pageCount > 1 && <span>{currentPage + 1} / {pageCount} ページ</span>}</div>
+            <div><strong>{progressLabel(progress, pageCount)}</strong>{pageCount > 1 && <span>{currentPage + 1} / {pageCount}ページ</span>}</div>
             <span className="reader-progress-track" aria-hidden="true"><span style={{ width: `${percent}%` }} /></span>
           </div>
           {work.tags.length > 0 && <div className="reader-info-tags" aria-label="タグ">{work.tags.map((tag, index) => navigation.canBrowseServer ? <button type="button" key={`${tag}:${index}`} onClick={() => navigation.openTag(tag)}>{tag}</button> : <span key={`${tag}:${index}`}>{tag}</span>)}</div>}

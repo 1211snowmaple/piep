@@ -66,7 +66,7 @@ export function JobProgress({
         </Text>
         <Text size="xs" c="dimmed">
           {etaSeconds !== null && etaSeconds !== undefined && etaSeconds > 0
-            ? `残り約 ${formatDuration(etaSeconds)}`
+            ? `残り約${formatDuration(etaSeconds)}`
             : rate && elapsedSeconds
               ? `経過 ${formatDuration(elapsedSeconds)}`
               : ""}

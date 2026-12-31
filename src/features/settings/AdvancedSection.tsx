@@ -175,7 +175,7 @@ function AdvancedField({ spec, value, onChange }: { spec: AdvancedSettingSpec; v
       decimalScale={millis ? 2 : 0}
       allowNegative={false}
       clampBehavior="none"
-      suffix={` ${unitLabel(spec)}`}
+      suffix={unitLabel(spec)}
       error={invalid}
       onChange={(next) => onChange(typeof next === "number" ? fromDisplay(spec.unit, next) : undefined)}
     />}

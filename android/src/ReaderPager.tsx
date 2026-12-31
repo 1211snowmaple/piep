@@ -45,7 +45,7 @@ export function ReaderPager({ page, pageCount, disabled, onChange }: { page: num
     {wide && <button type="button" disabled={disabled || current <= 1} onClick={() => go(1)} aria-label="最初のページ"><Icons.skipBack aria-hidden="true" /></button>}
     <button type="button" disabled={disabled || current <= 1} onClick={() => go(current - 1)} aria-label="前のページ"><Icons.previous aria-hidden="true" /></button>
     {pageButtonItems(current, pageCount, wide ? 2 : 0).map((item) => typeof item === "number"
-      ? <button key={item} type="button" disabled={disabled} aria-current={item === current ? "page" : undefined} aria-label={`${item} ページ`} onClick={() => { if (item === current) setJumpOpen((open) => !open); else go(item); }}>{item}</button>
+      ? <button key={item} type="button" disabled={disabled} aria-current={item === current ? "page" : undefined} aria-label={`${item}ページ`} onClick={() => { if (item === current) setJumpOpen((open) => !open); else go(item); }}>{item}</button>
       : <button key={item} type="button" className="reader-pager-gap" onClick={() => setJumpOpen((open) => !open)} aria-label="ページ番号を指定">…</button>)}
     <button type="button" disabled={disabled || current >= pageCount} onClick={() => go(current + 1)} aria-label="次のページ"><Icons.next aria-hidden="true" /></button>
     {wide && <button type="button" disabled={disabled || current >= pageCount} onClick={() => go(pageCount)} aria-label="最後のページ"><Icons.skipForward aria-hidden="true" /></button>}

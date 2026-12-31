@@ -154,7 +154,7 @@ describe("ServerSection", () => {
     });
     api.serverRemoteStatus.mockResolvedValue(remote());
     renderSection();
-    expect(await screen.findByText("自動の同期まで あと約 3 分")).toBeInTheDocument();
+    expect(await screen.findByText("自動の同期まで あと約3分")).toBeInTheDocument();
     expect(screen.getByText(/^前回 /)).toBeInTheDocument();
     expect(screen.getByText("最後の送信に失敗しました")).toBeInTheDocument();
   });
@@ -179,7 +179,7 @@ describe("ServerSection", () => {
     renderSection();
     expect(await screen.findByText("サーバーにある部分と照合しています")).toBeInTheDocument();
     expect(screen.getByText("照合済み 80 / 200 部分")).toBeInTheDocument();
-    expect(screen.getByText("（段階 2 / 4・この段階はあと約 3 分）")).toBeInTheDocument();
+    expect(screen.getByText("（段階 2 / 4・この段階はあと約3分）")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "差分の照合の進み具合" })).toHaveAttribute("aria-valuenow", "40");
   });
 
@@ -202,8 +202,8 @@ describe("ServerSection", () => {
     expect(stageRemaining(ago(60), 0, 10, now)).toBeNull();
     expect(stageRemaining(ago(5), 5, 10, now)).toBeNull();
     expect(stageRemaining(ago(-60), 5, 10, now)).toBeNull();
-    expect(stageRemaining(ago(60), 5, 10, now)).toBe("この段階はあと 1 分以内の見込み");
-    expect(stageRemaining(ago(60), 1, 10, now)).toBe("この段階はあと約 9 分");
+    expect(stageRemaining(ago(60), 5, 10, now)).toBe("この段階はあと1分以内の見込み");
+    expect(stageRemaining(ago(60), 1, 10, now)).toBe("この段階はあと約9分");
   });
 
   it("棚が読めるようになったあとも検索が準備中なら知らせる", async () => {
@@ -465,7 +465,7 @@ describe("ServerSection", () => {
     expect(await screen.findByRole("img", { name: "登録用の QR" })).toBeTruthy();
     expect(document.querySelectorAll("svg[aria-label]")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "登録文字列をコピー" })).toBeTruthy();
-    expect(screen.getByText(/10 分間有効/)).toBeTruthy();
+    expect(screen.getByText(/10分間有効/)).toBeTruthy();
 
     // 戻って進んでも、鍵を発行し直さない。
     fireEvent.click(screen.getByRole("button", { name: "戻る" }));

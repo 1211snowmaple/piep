@@ -930,7 +930,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     <div className="reader-toasts" aria-hidden={sheetOpen} inert={sheetOpen}>
       {marked && <div className="reader-notice" role="status"><span>{marked.text}</span>{marked.undo && <button type="button" onClick={() => { removeBookmark(marked.undo!); setMarked(null); }}>取り消す</button>}</div>}
       {saveMessage && sheet !== "info" && <div className="reader-notice" role="status"><span>{saveMessage}</span><button type="button" onClick={() => setSaveMessage(null)} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>}
-      {remoteOffer && <div className="reader-notice reader-sync-offer" role="status"><span>{remoteOffer.guide ? "別の版を" : "別の端末で"} {remoteOffer.page + 1} ページまで読んでいます</span><button onClick={acceptRemote}>そこへ移動</button><button onClick={dismissRemote}>閉じる</button></div>}
+      {remoteOffer && <div className="reader-notice reader-sync-offer" role="status"><span>{remoteOffer.guide ? "別の版を" : "別の端末で"} {remoteOffer.page + 1}ページまで読んでいます</span><button onClick={acceptRemote}>そこへ移動</button><button onClick={dismissRemote}>閉じる</button></div>}
       {reopenLatest && <div className="reader-notice" role="status"><button type="button" onClick={() => {
         setReopenLatest(false);
         if (selectedVersion !== null) navigation.replace({ reader: { kind: "online", work } });

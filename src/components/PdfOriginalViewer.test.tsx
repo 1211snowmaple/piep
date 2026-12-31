@@ -49,16 +49,16 @@ describe("PdfOriginalViewer", () => {
 
   it("draws the first page and says where in the file it is", async () => {
     renderViewer();
-    const image = await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" });
+    const image = await screen.findByRole("img", { name: "本文.pdfの1ページ目" });
     expect(image).toHaveAttribute("src", "data:image/webp;base64,page-0");
-    expect(await screen.findByText("1 / 3 ページ")).toBeInTheDocument();
+    expect(await screen.findByText("1 / 3ページ")).toBeInTheDocument();
     // 最初のページでは戻れない。
     expect(screen.getByRole("button", { name: /前のページ/ })).toBeDisabled();
   });
 
   it("asks for the next page and keeps a page on screen while it draws", async () => {
     renderViewer();
-    await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの1ページ目" });
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
 
     await waitFor(() =>
@@ -66,30 +66,30 @@ describe("PdfOriginalViewer", () => {
     );
     // 描き替わるまでのあいだ、紙面が消えて空白にならないこと。
     expect(screen.getByRole("img")).toBeInTheDocument();
-    await screen.findByRole("img", { name: "本文.pdf の 2 ページ目" });
-    expect(await screen.findByText("2 / 3 ページ")).toBeInTheDocument();
+    await screen.findByRole("img", { name: "本文.pdfの2ページ目" });
+    expect(await screen.findByText("2 / 3ページ")).toBeInTheDocument();
   });
 
   it("stops at the last page", async () => {
     renderViewer();
-    await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの1ページ目" });
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
-    await screen.findByRole("img", { name: "本文.pdf の 2 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの2ページ目" });
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
-    await screen.findByRole("img", { name: "本文.pdf の 3 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの3ページ目" });
 
     expect(screen.getByRole("button", { name: /次のページ/ })).toBeDisabled();
   });
 
   it("閉じた添付を開き直すと、最初のページから表示する", async () => {
     const view = renderViewer();
-    await screen.findByText("1 / 3 ページ");
+    await screen.findByText("1 / 3ページ");
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
-    await screen.findByText("2 / 3 ページ");
+    await screen.findByText("2 / 3ページ");
     view.show(null);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     view.show(target);
-    expect(await screen.findByText("1 / 3 ページ")).toBeInTheDocument();
+    expect(await screen.findByText("1 / 3ページ")).toBeInTheDocument();
   });
 
   it.each([false, true])("別の添付には前の紙面とページ番号を引き継がない（同じパス: %s）", async (samePath) => {
@@ -98,28 +98,28 @@ describe("PdfOriginalViewer", () => {
       ? Promise.resolve(page(index))
       : new Promise<ReturnType<typeof page>>((resolve) => { finish = resolve; }));
     const view = renderViewer();
-    await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの1ページ目" });
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
-    await screen.findByText("2 / 3 ページ");
+    await screen.findByText("2 / 3ページ");
     const next = { workId: "w-8", localPath: samePath ? target.localPath : "C:/library/other.pdf", fileName: "別の添付.pdf" };
     view.show(next);
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
     await waitFor(() => expect(shelfApi.shelfRenderPdfPage).toHaveBeenCalledWith("w-8", next.localPath, 0, expect.any(Number)));
     expect(shelfApi.shelfRenderPdfPage.mock.calls.filter(([id, , index]) => id === "w-8" && index !== 0)).toEqual([]);
     await act(async () => { finish({ ...page(0), pageCount: 1, image: "data:image/webp;base64,other" }); });
-    expect(await screen.findByText("1 / 1 ページ")).toBeInTheDocument();
+    expect(await screen.findByText("1 / 1ページ")).toBeInTheDocument();
   });
 
   it("素早く複数のキーが届いても、総ページ数を越えない", async () => {
     renderViewer();
-    await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" });
+    await screen.findByRole("img", { name: "本文.pdfの1ページ目" });
     await userEvent.click(screen.getByRole("button", { name: /次のページ/ }));
-    await screen.findByText("2 / 3 ページ");
+    await screen.findByText("2 / 3ページ");
     act(() => {
       fireEvent.keyDown(window, { key: "ArrowRight" });
       fireEvent.keyDown(window, { key: "ArrowRight" });
     });
-    await waitFor(() => expect(screen.getByText("3 / 3 ページ")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("3 / 3ページ")).toBeInTheDocument());
     expect(shelfApi.shelfRenderPdfPage.mock.calls.some(([, , index]) => index >= 3)).toBe(false);
   });
 
