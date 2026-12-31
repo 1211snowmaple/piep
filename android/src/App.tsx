@@ -14,16 +14,15 @@ import "./App.library.css";
 import { PiepLockup } from "./PiepLockup";
 import { AppSidebar, type Section, type Shelf } from "./AppSidebar";
 import { PcLibrary } from "./PcLibrary";
-import { PcConnectionSettings } from "./PcConnectionSettings";
-import { NoticeSettings } from "./NoticeSettings";
 import { takeOpenedNotice, type NoticeTarget } from "./notices";
 import { saveState } from "./saveRequests";
 import { refreshAfterSave, useSaveRequests } from "./useSaveRequests";
-import { AppUpdateNotice, AppUpdateSettings, useAppUpdate } from "./appUpdate";
+import { AppUpdateNotice, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";
 import { OnlineReader } from "./OnlineReader";
 import { OfflineLibrary } from "./OfflineLibrary";
 import { WorkDetail } from "./WorkDetail";
+import { SettingsPage } from "./SettingsPage";
 import { EntityPage } from "./EntityPage";
 import { SavePage } from "./SavePage";
 import { JobsPage } from "./JobsPage";
@@ -45,7 +44,6 @@ import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
 import { handleReaderKeyboard } from "./readerKeyboard";
 import { PullIndicator, usePullToRefresh } from "./pullToRefresh";
-import { ReaderBehaviorControls, ReaderTypeControls } from "./ReaderSettings";
 import { READER_FONTS, readerTypeFont, readerTypeNumber } from "@shared/readerType";
 import { defaultReaderBehavior, defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
 import { loadRememberedSort, loadSavedConditions, saveRememberedSort, saveSavedConditions, type FixedSort, type SavedCondition } from "./librarySort";
@@ -464,7 +462,8 @@ function App() {
   const showSection = (next: Section) => {
     setSidebarOpen(false);
     if (next === "saves" && currentPage.name !== "saves") { push({ page: { name: "saves", shared: null }, detail: null, reader: null }); return; }
-    if (next === section && next !== "pc") { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    const inside = currentPage.name === "settings" && currentPage.view !== undefined;
+    if (next === section && next !== "pc" && !inside) { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (next === "pc") {
       if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       else showLibrary(lastLibrary.current);
@@ -706,28 +705,17 @@ function App() {
         <div className="scroll-top-anchor"><PullIndicator {...listPull} />{scrolledFar && <button className="scroll-top" type="button" onClick={() => { setScrolledFar(false); mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}><Icons.up aria-hidden="true" />一番上へ</button>}</div>
         <main className={currentPage.name === "browse" ? "main-content main-content--browser" : "main-content"} ref={mainRef}>
           {currentPage.name === "browse" && <SourceSavePage key={currentPage.source} source={currentPage.source} covered={sidebarOpen || detailOpen || readerOpen} onSource={showBrowser} onOpenRequests={showJobs} />}
-          {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => showSection("settings")} />}
+          {currentPage.name === "library" && <AppUpdateNotice info={appUpdate} onOpenSettings={() => { setUpdateOpened((count) => count + 1); showSection("settings"); }} />}
           {currentPage.name === "library" && <PcLibrary page={currentPage} status={pcConnection} statusLoading={isTauri() && statusQuery.isPending} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onGoToSettings={() => showSection("settings")} onSaved={savedWorkChanged} onSaveCondition={saveCondition} savedRevision={savedRevision} pagingMode={pagingMode} showContinue={continueShelf === "show"} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "entity" && <EntityPage key={`${currentPage.kind}:${currentPage.source}:${currentPage.key}`} page={currentPage} status={pcConnection} savedRevision={savedRevision} pagingMode={pagingMode} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onSaved={savedWorkChanged} />}
           {currentPage.name === "offline" && <OfflineLibrary page={currentPage} onOpenWork={openOfflineWork} onOpenDetail={openOfflineDetail} onShowPc={() => showSection("pc")} onRemoved={savedWorkChanged} savedRevision={savedRevision} pagingMode={pagingMode} rememberedSort={rememberedSort} onRememberedSortChange={changeRememberedSort} />}
           {currentPage.name === "updates" && <UpdateCheckPage onShowWorks={showNewest} />}
           {currentPage.name === "saves" && <SavePage page={currentPage} status={pcConnection} onSharedDone={() => replace({ page: { name: "saves", shared: null } })} onOpenWork={openOnlineWork} onOpenDetail={openOnlineDetail} onOpenList={showBrowser} onOpenPage={showBrowser} onShowJobs={showJobs} onShowUpdates={showUpdates} onShowLibrary={showNewest} onShowSettings={() => showSection("settings")} />}
           {currentPage.name === "jobs" && <JobsPage onOpenDetail={openOnlineDetail} onOpenPage={showBrowser} />}
-          {currentPage.name === "settings" && <>
-            <div className="settings-page">
-              <h1 className="settings-title">設定</h1>
-              <h2 className="settings-group">接続</h2>
-              <PcConnectionSettings status={pcConnection} onStatusChange={setPcConnection} />
-              <NoticeSettings connected={pcConnection?.paired === true} />
-              <h2 className="settings-group">読書</h2>
-              <section className="settings-card"><div className="setting-title"><div><h2>読書の表示</h2><p>読書中も右上のボタンから変えられます。</p></div></div><ReaderTypeControls value={readerType} onChange={changeReaderType} /><div className="settings-actions"><button className="secondary-button" onClick={resetReaderSettings}>初期値に戻す</button><button className="secondary-button" onClick={showPreview}>表示サンプルで試す</button></div></section>
-              <section className="settings-card"><div className="setting-title"><div><h2>読み方とページ送り</h2><p>つなげて読むかどうかと、タップ、スワイプ、音量キーでの送り方を選べます。</p></div></div><ReaderBehaviorControls value={readerBehavior} onChange={changeReaderBehavior} /></section>
-              <h2 className="settings-group">表示</h2>
-              <section className="settings-card"><div className="setting-choice"><span>カラーテーマ</span><div role="group" aria-label="アプリのカラーテーマ"><button className={appearance === "auto" ? "selected" : ""} aria-pressed={appearance === "auto"} onClick={() => setAppearance("auto")}>システム</button><button className={appearance === "light" ? "selected" : ""} aria-pressed={appearance === "light"} onClick={() => setAppearance("light")}>ライト</button><button className={appearance === "dark" ? "selected" : ""} aria-pressed={appearance === "dark"} onClick={() => setAppearance("dark")}>ダーク</button></div></div><div className="setting-choice"><span>作品一覧の続き</span><div role="group" aria-label="一覧の読み込み方"><button className={pagingMode === "auto" ? "selected" : ""} aria-pressed={pagingMode === "auto"} onClick={() => setPagingMode("auto")}>スクロールで自動</button><button className={pagingMode === "pages" ? "selected" : ""} aria-pressed={pagingMode === "pages"} onClick={() => setPagingMode("pages")}>ページ番号</button></div></div><div className="setting-choice"><span>続きを読む</span><div role="group" aria-label="ライブラリの「続きを読む」"><button className={continueShelf === "show" ? "selected" : ""} aria-pressed={continueShelf === "show"} onClick={() => setContinueShelf("show")}>表示する</button><button className={continueShelf === "hide" ? "selected" : ""} aria-pressed={continueShelf === "hide"} onClick={() => setContinueShelf("hide")}>表示しない</button></div></div><p className="settings-help">関連度順の検索は自動読み込みになります。ページ番号は先頭 251 ページまで選べます。「続きを読む」を表示しなくても、読みかけの作品はサイドバーの「読みかけ」から開けます。</p></section>
-              <h2 className="settings-group">管理</h2>
-              <AppUpdateSettings info={appUpdate} onInfo={setAppUpdate} opened={updateOpened} />
-            </div>
-          </>}
+          {currentPage.name === "settings" && <SettingsPage view={currentPage.view} status={pcConnection} onStatusChange={setPcConnection} savedRevision={savedRevision} onShowUpdates={showUpdates} onShowOffline={() => showSection("offline")}
+            readerType={readerType} onReaderType={changeReaderType} readerBehavior={readerBehavior} onReaderBehavior={changeReaderBehavior} onResetReader={resetReaderSettings} onPreview={showPreview}
+            appearance={appearance} onAppearance={setAppearance} pagingMode={pagingMode} onPagingMode={setPagingMode} continueShelf={continueShelf} onContinueShelf={setContinueShelf}
+            appUpdate={appUpdate} onAppUpdate={setAppUpdate} updateOpened={updateOpened} />}
         </main>
         <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedSaves > 0 && <small className="count-badge" aria-label={`失敗 ${failedSaves}件`}>{failedSaves}</small>}</button>)}</nav>
       </div>

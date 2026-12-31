@@ -13,7 +13,9 @@ const bridge = {
   takeOpened: () => { const value = opened; opened = null; return value; },
 };
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-const pressed = (name: string) => screen.getByRole("button", { name }).getAttribute("aria-pressed");
+const toggle = (name: string) => screen.getByRole("switch", { name: new RegExp(name) });
+const flip = (name: string) => fireEvent.click(toggle(name));
+const isOn = (name: string) => toggle(name).getAttribute("aria-checked") === "true";
 const said = () => screen.getByRole("status").textContent;
 const change = (patch: Partial<NoticeStatus>) => act(() => { status = { ...status, ...patch }; window.dispatchEvent(new Event("piep-notices")); });
 
@@ -27,27 +29,25 @@ afterEach(() => { cleanup(); delete window.piepAndroidNotices; });
 
 it("既定では受け取らず、押したときだけ入れる", () => {
   render(<NoticeSettings connected />);
-  expect(pressed("受け取らない")).toBe("true");
-  press("受け取らない");
-  expect(bridge.turnOff).not.toHaveBeenCalled();
-  press("受け取る");
+  expect(isOn("サーバーからの知らせ")).toBe(false);
+  flip("サーバーからの知らせ");
   expect(bridge.turnOn).toHaveBeenCalledOnce();
   change({ enabled: true });
-  expect(pressed("受け取る")).toBe("true");
+  expect(isOn("サーバーからの知らせ")).toBe(true);
   expect(said()).toBe("サーバーに確かめています。");
   change({ checkedAt: 1_000 });
   expect(said()).toContain("最後に確かめたのは");
-  press("受け取らない");
+  flip("サーバーからの知らせ");
   expect(bridge.turnOff).toHaveBeenCalledOnce();
 });
 
 it("端末に断られたら入らず、許可の仕方を示す", () => {
   status.allowed = false;
   render(<NoticeSettings connected />);
-  expect(said()).toBe("今は受け取りません。");
-  press("受け取る");
+  expect(said()).toBe("アプリを閉じていても届きます。");
+  flip("サーバーからの知らせ");
   change({});
-  expect(pressed("受け取らない")).toBe("true");
+  expect(isOn("サーバーからの知らせ")).toBe(false);
   expect(said()).toContain("通知を許可してください");
   press("端末の通知の設定");
   expect(bridge.openSettings).toHaveBeenCalledOnce();
@@ -70,15 +70,15 @@ it("届かない理由を、次にすることと一緒に書く", () => {
 
 it("アプリの新しい版の通知は、サーバーの知らせと別に入れる", () => {
   render(<AppUpdateNoticeChoice />);
-  expect(pressed("受け取らない")).toBe("true");
-  press("受け取る");
+  expect(isOn("アプリの新しい版")).toBe(false);
+  flip("アプリの新しい版");
   expect(bridge.turnOnUpdates).toHaveBeenCalledOnce();
   expect(bridge.turnOn).not.toHaveBeenCalled();
   change({ allowed: false });
   expect(screen.getByText(/通知を許可してください/)).toBeTruthy();
   change({ allowed: true, updates: true });
-  expect(pressed("受け取る")).toBe("true");
-  press("受け取らない");
+  expect(isOn("アプリの新しい版")).toBe(true);
+  flip("アプリの新しい版");
   expect(bridge.turnOffUpdates).toHaveBeenCalledOnce();
 });
 

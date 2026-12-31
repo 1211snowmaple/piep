@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
 import { disconnectPc, getPcStatus, pairPc, pcConnectionIssue, pcErrorMessage, type PcConnectionStatus } from "./pcApi";
-import { readingSyncEnabled, sendReading, setReadingSyncEnabled } from "./readingSync";
+import { Icons } from "./icons";
 import { isPairingPayload } from "./pairingQr";
 import { askLocalNetwork, openDeviceSettings } from "./localNetwork";
 
@@ -22,7 +22,6 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
   const [deviceName, setDeviceName] = useState("piep Android");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [syncReading, setSyncReading] = useState(readingSyncEnabled);
   const [scanning, setScanning] = useState(false);
   const scanStopped = useRef(false);
   // 端末に接続を止められている。登録の途中か、登録した後の確認で分かる。
@@ -81,6 +80,7 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
   }, [blocked, denied]);
 
   const forget = async () => {
+    if (!window.confirm("この端末の登録を解除しますか？もう一度読むには、登録し直しが必要です。端末に保存した作品は残ります。")) return;
     setBusy(true);
     setProblem(null);
     try { onStatusChange(await disconnectPc()); }
@@ -146,7 +146,7 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
       <div className="qr-scanner-frame" aria-hidden="true" />
       <button type="button" className="primary-button" onClick={() => scannerControls.stop?.()}>やめる</button>
     </div>, document.body)}
-    <div className="connection-setting"><div><h2>サーバーとの接続</h2><p>piep サーバーのライブラリを読むための接続を管理します。</p></div><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
+    <div className="connection-setting"><h2>状態</h2><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
     {blocked ? <div className="connection-blocked" role="alert">
       <p className="connection-issue">{denied
         ? "端末が、このアプリからサーバーへの接続を止めています。端末の設定の「権限」で「付近のデバイス」を許可して、この画面に戻ってください。"
@@ -154,9 +154,10 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
       <div className="connection-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => void allow()}>{denied ? "端末の設定を開く" : "許可する"}</button></div>
     </div> : status?.issue && <p className="connection-issue">{pcConnectionIssue(status)}</p>}
     {problem && <p className="inline-alert" role="alert">{problem}</p>}
-    {status?.paired && <><label className="connection-sync"><input type="checkbox" checked={syncReading} onChange={(event) => { const enabled = event.target.checked; setReadingSyncEnabled(enabled); setSyncReading(enabled); if (enabled) void sendReading(); }} />読書位置を同期する</label><p className="settings-help">同じ作品を別の端末で開いたときに、続きから読めます。圏外で読んだ分は、次につながったときに届きます。</p></>}
+    {status?.paired && <dl className="connection-facts"><div><dt>アドレス</dt><dd>{status.url}</dd></div>{status.deviceName && <div><dt>この端末の名前</dt><dd>{status.deviceName}</dd></div>}</dl>}
     {status?.paired && <div className="connection-actions"><button className="secondary-button" disabled={busy || !isTauri()} onClick={() => void refresh()}>{busy ? "確認中…" : "接続を確認"}</button></div>}
-    {status?.paired ? <details className="connection-repair"><summary>登録を変更・解除</summary>{registrationForm}<button className="secondary-button connection-forget" disabled={busy} onClick={() => void forget()}>この端末の登録を消す</button></details> : registrationForm}
+    {status?.paired ? <details className="connection-repair"><summary><Icons.next aria-hidden="true" />登録し直す</summary>{registrationForm}</details> : registrationForm}
+    {status?.paired && <button type="button" className="danger-button connection-forget" disabled={busy} onClick={() => void forget()}>この端末の登録を解除</button>}
     {!isTauri() && <p className="settings-help">登録は Android アプリで利用できます。</p>}
   </section>;
 }

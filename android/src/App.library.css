@@ -283,8 +283,7 @@ button.watch-state:active { background: var(--piep-active); }
 .settings-page { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 760px; margin-inline: auto; }
 .settings-page .settings-card{ margin: 0; }
 .settings-title { margin: 0; color: var(--piep-text); font-size: clamp(22px, 2.2vw, 28px); font-weight: 680; line-height: 1.25; }
-.settings-group { margin: 14px 0 -2px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 700; }
-.settings-page > .settings-group:first-of-type { margin-top: 2px; }
+.settings-group { margin: 0; color: var(--piep-text); font-size: var(--fs-control); font-weight: 700; }
 .settings-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .settings-actions button { margin: 0; min-height: 40px; padding: 7px 14px; font-size: var(--fs-body); }
 .settings-card .settings-help { margin-top: 10px; }
@@ -853,3 +852,34 @@ button.dock-action:active { background: var(--piep-tag-bg); }
 .work-note[open] summary svg { transform: rotate(90deg); }
 .work-note summary small { margin-left: auto; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 400; }
 .work-note p { margin: 0; padding: 2px 14px 13px; font-size: var(--fs-body); line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 設定の行。左に名前、右に今の値か操作。行の字の左端をそろえ、面は区切り線だけで分ける。 */
+.settings-home { max-width: 1120px; container-type: inline-size; }
+.settings-head { display: flex; align-items: center; gap: 8px; }
+.settings-columns, .settings-columns > div { display: grid; align-content: start; gap: 22px; min-width: 0; }
+@container (min-width: 700px) { .settings-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; } }
+.setting-section { display: grid; gap: 8px; min-width: 0; }
+.settings-note { margin: -4px 0 0; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.6; }
+.settings-card.setting-list { padding: 0; overflow: hidden; }
+.setting-list > * { padding: 10px 16px; }
+.setting-list > * + *:not(p) { border-top: 1px solid var(--piep-line); }
+.setting-list .settings-help { margin: 0; padding-top: 0; }
+.setting-list > .inline-alert { margin: 0 16px 12px; padding: 10px 12px; }
+.setting-list .setting-choice { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 56px; }
+.setting-list .setting-choice > [role="group"] { flex-wrap: nowrap; margin-left: auto; }
+.setting-list .setting-choice button { min-height: 36px; white-space: nowrap; }
+.setting-list .reader-toggle { min-height: 56px; border-radius: 0; font-size: var(--fs-control); }
+.setting-list > .reader-toggle + .settings-help, .setting-list > .setting-choice + .settings-help { margin-top: -6px; }
+.setting-link, .setting-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; border: 0; background: transparent; color: var(--piep-text); font-size: var(--fs-control); text-align: start; }
+.setting-link:active { background: var(--piep-active); }
+.setting-link > svg:last-child { flex: none; width: 17px; height: 17px; color: var(--piep-muted); }
+.setting-text { display: grid; flex: 1 1 auto; gap: 3px; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.setting-text small { color: var(--piep-muted); font-size: var(--fs-small); font-weight: 400; line-height: 1.5; }
+.setting-text small[data-tone="ok"] { color: var(--piep-ok); }
+.setting-text small[data-tone="warn"] { color: var(--piep-warn); }
+.setting-value { flex: 0 1 auto; min-width: 0; color: var(--piep-muted); font-size: var(--fs-small); text-align: end; }
+.setting-row button { flex: none; min-width: 104px; min-height: 40px; margin: 0; padding: 7px 14px; font-size: var(--fs-body); }
+.connection-facts { display: grid; margin: 0; }
+.connection-facts > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 44px; padding: 6px 0; border-top: 1px solid var(--piep-line); font-size: var(--fs-body); }
+.connection-facts dt { color: var(--piep-muted); }
+.connection-facts dd { min-width: 0; margin: 0 0 0 auto; overflow-wrap: anywhere; text-align: end; }
+.connection-setting h2 { margin: 0; }

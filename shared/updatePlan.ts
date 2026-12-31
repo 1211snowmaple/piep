@@ -23,7 +23,7 @@ export function hoursLabel(hours: number): string {
 
 export function daysLabel(days: number): string {
   if (days === 0) return "確認しない";
-  return days === 1 ? "毎日すべて" : `${days}日で一周`;
+  return days === 1 ? "1日1回" : `${days}日ごと`;
 }
 
 /** 一回の確認の結果。確かめたことだけを書く。 */

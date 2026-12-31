@@ -6,7 +6,7 @@ const source = (patch: Partial<ServerUpdateSource> = {}): ServerUpdateSource => 
 
 it("間隔を読める言葉にする", () => {
   expect([0, 6, 24, 72].map(hoursLabel)).toEqual(["確認しない", "6時間ごと", "1日1回", "3日ごと"]);
-  expect([0, 1, 7].map(daysLabel)).toEqual(["確認しない", "毎日すべて", "7日で一周"]);
+  expect([0, 1, 7].map(daysLabel)).toEqual(["確認しない", "1日1回", "7日ごと"]);
 });
 
 it("結果は確かめたことだけを書く", () => {
