@@ -61,7 +61,7 @@ export interface AssistFeatureProfile {
 
 export interface AssistSettings extends AssistEngine {
   enabled: boolean;
-  /** 試し書きに成功した URL とモデル。URL/モデルを変えたら破棄する。 */
+  /** 動作テストに成功した URL とモデル。URL/モデルを変えたら破棄する。 */
   verifiedTarget: string | null;
   featureProfiles: Record<AssistFeatureId, AssistFeatureProfile>;
 }
@@ -73,14 +73,14 @@ export const ASSIST_FEATURES: ReadonlyArray<{
   description: string;
   needsBody: boolean;
 }> = [
-  { id: "search_interpretation", label: "文章で探す", description: "読みたい内容を、ライブラリの検索条件に変換する", needsBody: false },
-  { id: "work_synopsis", label: "作品のあらすじ", description: "本文から、読み返すためのあらすじを作る", needsBody: true },
-  { id: "work_tagging", label: "タグの補完", description: "ライブラリにあるタグから、足りないものを提案する", needsBody: false },
-  { id: "author_style", label: "作者の題材メモ", description: "モデルや通信を使わず、手元の作品タグを集計します", needsBody: false },
-  { id: "reader_recap", label: "前回のあらすじ", description: "前の話の本文から要点をまとめる", needsBody: true },
-  { id: "collection_split", label: "コレクションの分割案", description: "題名とタグから分け方を提案する", needsBody: false },
-  { id: "collection_naming", label: "コレクションの命名", description: "内容に合う名前と説明を提案する", needsBody: false },
-  { id: "editor_proofread", label: "本文の校正", description: "編集中の本文から誤字・脱字の候補を挙げる（直すかは一件ずつ選べる）", needsBody: true },
+  { id: "search_interpretation", label: "文章で探す", description: "読みたい内容の文章を、検索条件に変換します", needsBody: false },
+  { id: "work_synopsis", label: "作品のあらすじ", description: "本文から、あらすじを作成します", needsBody: true },
+  { id: "work_tagging", label: "タグの補完", description: "ライブラリにあるタグから、足りない物を候補に出します", needsBody: false },
+  { id: "author_style", label: "作者の題材メモ", description: "作者の作品のタグを、この端末の中で集計します", needsBody: false },
+  { id: "reader_recap", label: "前回のあらすじ", description: "前の話の本文から、要点をまとめます", needsBody: true },
+  { id: "collection_split", label: "コレクションの分割案", description: "タイトルとタグから、分け方の候補を出します", needsBody: false },
+  { id: "collection_naming", label: "コレクションの命名", description: "内容に合う名前と説明の候補を出します", needsBody: false },
+  { id: "editor_proofread", label: "本文の校正", description: "編集中の本文から、誤字と脱字の候補を出します。直すかどうかは一件ずつ選べます", needsBody: true },
 ] as const;
 
 function defaultProfiles(): Record<AssistFeatureId, AssistFeatureProfile> {
@@ -196,15 +196,15 @@ export function assistTarget(settings: Pick<AssistSettings, "baseUrl" | "model">
 export function validateAssistSettings(settings: AssistSettings): string | null {
   if (!settings.enabled) return null;
   const base = normalizeAssistBaseUrl(settings.baseUrl);
-  if (!base || !settings.model.trim()) return "つなぎ先とモデルを指定してください";
+  if (!base || !settings.model.trim()) return "接続先とモデルを指定してください";
   if (!isLocalAssistUrl(base)) {
-    if (!base.startsWith("https://")) return "外部のつなぎ先には HTTPS が必要です";
+    if (!base.startsWith("https://")) return "この端末の外の接続先には、HTTPSが必要です";
     if (normalizeAssistBaseUrl(settings.remoteConsentUrl ?? "") !== base) {
-      return "外部の宛先へ送ることを許可してください";
+      return "この端末の外へ送信することを許可してください";
     }
   }
   if (settings.verifiedTarget !== assistTarget(settings)) {
-    return "このつなぎ先とモデルで試し書きをしてから有効にしてください";
+    return "この接続先とモデルで動作テストをしてください";
   }
   for (const feature of ASSIST_FEATURES) {
     const profile = settings.featureProfiles[feature.id];

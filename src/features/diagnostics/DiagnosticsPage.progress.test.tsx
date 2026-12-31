@@ -24,10 +24,10 @@ it("resumes the running repair display when returning to the screen", async () =
   api.status.mockResolvedValue({ personCount: 0, seriesCount: 221, totalCount: 221, running: true,
     progress: { phase: "running", completed: 15, total: 236, repaired: 15, failed: 0, activeLabel: "いま取得しているシリーズ", error: null } });
   renderPage();
-  expect(await screen.findByText("221件 未取得")).toBeInTheDocument();
+  expect(await screen.findByText("残り221件の紹介文などを取得しています")).toBeInTheDocument();
   expect(screen.getByText("確認中: いま取得しているシリーズ")).toBeInTheDocument();
   expect(screen.getByText("15 / 236")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "残件を修復" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /件を再取得$/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "中止" }));
   await waitFor(() => expect(api.cancel).toHaveBeenCalledOnce());
 });
@@ -38,7 +38,7 @@ it("retains a paused result instead of presenting it as a completed repair", asy
   renderPage();
   expect(await screen.findByText("一時停止しました")).toBeInTheDocument();
   expect(screen.getByText("再接続が必要です")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "残件を修復" })).toBeEnabled();
-  expect(screen.queryByText("今回の修復が完了しました")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /件を再取得$/ })).toBeEnabled();
+  expect(screen.queryByText("今回の取得が終わりました")).not.toBeInTheDocument();
 });
 

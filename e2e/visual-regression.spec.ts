@@ -226,9 +226,9 @@ test("settings-diagnostics shows the shelf diagnostics", async ({ page }, testIn
   await page.goto("/#/settings?section=diagnostics");
   const heading = page.getByRole("heading", { name: "診断とメンテナンス" });
   await expect(heading).toBeVisible();
-  await expect(page.getByText("索引と台帳", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "残件を修復" })).toBeDisabled();
-  await expect(page.getByRole("button", { name: "原寸に取り直す" })).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "使用状況" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /残り.*件を再取得/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "原寸の画像に置き換える" })).toBeDisabled();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   const main = page.locator("main");
   const width = await main.evaluate((element) => element.clientWidth);
@@ -401,7 +401,7 @@ test("AI beta disclosure stays visible in settings and the launcher", async ({ p
   const beta = page.locator(".settings-content").getByText("β", { exact: true });
   await expect(beta).toBeVisible();
   await expect(beta).toHaveCSS("text-transform", "none");
-  await expect(page.getByText("AI機能と意味検索はβ版です", { exact: true })).toBeVisible();
+  await expect(page.getByText(/AI機能と意味検索はβ版で/)).toBeVisible();
   await expect(page.locator(".settings-nav").getByText("β", { exact: true })).toHaveCount(2);
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
   await page.evaluate(async () => { await document.fonts.ready; });
@@ -414,7 +414,7 @@ test("AI beta disclosure stays visible in settings and the launcher", async ({ p
   await expect(beta).toBeVisible();
 
   await page.goto("/#/settings?section=server");
-  await expect(page.getByText("外出先の携帯から、ライブラリを検索して読めるようにします。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "サーバーでできること" })).toBeVisible();
   await expect(beta).toHaveCSS("text-transform", "none");
 });
 
@@ -645,7 +645,7 @@ test("every cover fits inside its frame instead of spilling out of it", async ({
 test("hidden library shortcuts remain available from the library", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "900x600-light-100dpi", "The complete preference flow runs once");
   await page.goto("/#/settings?section=appearance");
-  await page.getByRole("switch", { name: "読みかけ", exact: true }).uncheck();
+  await page.getByRole("checkbox", { name: "読みかけ", exact: true }).uncheck();
   await expect(page.locator("#app-navigation").getByText("読みかけ", { exact: true })).toHaveCount(0);
   await expect(page.locator("#app-navigation").getByText("すべて", { exact: true })).toBeVisible();
   await page.goto("/#/library");

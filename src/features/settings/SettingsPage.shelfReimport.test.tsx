@@ -70,12 +70,12 @@ describe("SettingsPage folder reimport", () => {
 
   it("brings save folders into the shelf and says what it skipped", async () => {
     renderLibrarySettings();
-    const button = await screen.findByRole("button", { name: "保存フォルダーを調べる" });
+    const button = await screen.findByRole("button", { name: "フォルダーを読み込む" });
     expect(button).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(button);
 
     await waitFor(() => expect(reimport.shelf).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(operationSpies.complete).toHaveBeenCalledWith("2件を再取り込みし、1件は読めずに飛ばしました"));
+    await waitFor(() => expect(operationSpies.complete).toHaveBeenCalledWith("2作品を追加し、1件は読み込めずスキップしました"));
     expect(operationSpies.log).toHaveBeenCalledWith("pixiv/3（読めません）", "warn");
   });
 

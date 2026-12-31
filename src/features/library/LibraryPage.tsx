@@ -898,7 +898,7 @@ export default function LibraryPage() {
     label: "文章で探す",
     description: "読みたい内容を文章で書いて探します。AIで検索条件にも変換できます",
     enabled: Boolean(semanticCapability.data?.semanticEnabled),
-    unavailableReason: "作品単位の意味検索を有効にすると使えます",
+    unavailableReason: "設定の「検索」で意味検索をオンにすると使えます",
     onSelect: searchAssist.open,
     badge: semanticCapability.data?.semanticPendingWorks
       ? `${formatNumber(semanticCapability.data.semanticPendingWorks)}件未反映`
@@ -1002,7 +1002,7 @@ export default function LibraryPage() {
               className="view-mode-switch"
               value={view}
               onChange={(value) => setView(parseViewMode(value))}
-              data={[{ value: "gallery", label: <Tooltip label="ギャラリー"><Icons.viewGrid size={IconSize.menu} aria-label="ギャラリー表示" /></Tooltip> }, { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> }]}
+              data={[{ value: "gallery", label: <Tooltip label="カード"><Icons.viewGrid size={IconSize.menu} aria-label="カード表示" /></Tooltip> }, { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> }]}
               aria-label="表示形式"
             />
             <div className="library-view-row__swap">
@@ -1031,17 +1031,17 @@ export default function LibraryPage() {
             次に取る行動を変える。 */}
         {semanticIntent && searchMeta?.semanticIndexComplete === false && (
           semanticCapability.data?.semanticEnabled === false ? (
-            <Alert color="yellow" title="作品単位の意味検索が無効です" role="status" mb="md">
-              いまは字面の一致だけで探しています。設定の「作品単位の意味検索」を有効にすると、
-              意味の近さでも探せるようになります。
+            <Alert color="yellow" title="意味検索を使っていません" role="status" mb="md">
+              今は、文字が一致する作品だけを探しています。設定の「検索」で「意味検索を使う」をオンにすると、
+              内容の近さでも探せます。
             </Alert>
           ) : (
-            <Alert color="yellow" title="意味検索の索引を作成中です" role="status" mb="md">
+            <Alert color="yellow" title="意味検索のデータを作成しています" role="status" mb="md">
               まだ作品の一部だけが対象です。
               {semanticCapability.data
                 ? `${formatNumber(semanticCapability.data.semanticIndexedWorks)} / ${formatNumber(semanticCapability.data.totalWorks)}作品まで進んでいます。`
                 : ""}
-              設定の「作品単位の意味検索」で構築状況を確認できます。
+              進み具合は、設定の「検索」で確認できます。
             </Alert>
           )
         )}

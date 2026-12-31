@@ -62,7 +62,7 @@ describe("background indexing indicator", () => {
     progressStore.current = running();
     renderFrame();
     // 誰にも見えない背後の処理は、遅いアプリと区別がつかない。
-    expect(screen.getByLabelText("検索インデックスを更新しています（40%）")).toBeInTheDocument();
+    expect(screen.getByLabelText("検索データを更新しています（40%）")).toBeInTheDocument();
   });
 
   it("stays out of the way when there is nothing to report", () => {

@@ -552,8 +552,8 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                   value={view}
                   onChange={(value) => setView(parseViewMode(value))}
                   data={[
-                    { value: "gallery", label: <Tooltip label="表紙で見る"><Icons.viewGrid size={IconSize.menu} aria-label="表紙表示" /></Tooltip> },
-                    { value: "compact", label: <Tooltip label="一覧で見る"><Icons.viewList size={IconSize.menu} aria-label="一覧表示" /></Tooltip> },
+                    { value: "gallery", label: <Tooltip label="カード"><Icons.viewGrid size={IconSize.menu} aria-label="カード表示" /></Tooltip> },
+                    { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> },
                   ]}
                 />
                 <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} disabled={editOff} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { setSelectionMode(!selectionMode); setSelected([]); }}>選択</Button>

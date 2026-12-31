@@ -18,7 +18,7 @@ import type { getEntityProfileRepairStatus } from "./dbApi";
 import type { shelfContent, shelfEntities, shelfPersonSeries, ShelfEntityKey, ShelfListQuery, ShelfTextSearch } from "./shelfApi";
 import type { shelfDiagnostics, shelfOriginalImageStatus } from "./shelfHealthApi";
 
-const maintenanceUnavailableReason = "プレビューではライブラリの照合・保守や、公開元からの取り直しはできません。";
+const maintenanceUnavailableReason = "プレビューでは、ファイルの確認と修復はできません。";
 
 const diagnostics = {
   measuredAt: "2026-11-25T03:00:00Z",

@@ -121,9 +121,10 @@ describe("SettingsPage connection flow", () => {
     });
     renderConnectionSettings();
     expect(await screen.findByText("使用中")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "FANBOXSESSIDで接続の欄を開く" }));
     const session = screen.getByLabelText("FANBOXSESSID");
     fireEvent.change(session, { target: { value: "試験用の入力" } });
-    fireEvent.click(within(session.closest("form")!).getByRole("button", { name: "検証して保存" }));
+    fireEvent.click(within(session.closest("form")!).getByRole("button", { name: "確認して保存" }));
     await waitFor(() => expect(authApi.connectFanboxSession).toHaveBeenCalledWith("試験用の入力", "Mozilla/5.0"));
     expect(await screen.findByRole("button", { name: "二人目の接続を解除" })).toBeInTheDocument();
   });
@@ -138,12 +139,13 @@ describe("SettingsPage connection flow", () => {
     authApi.activateAccount.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     renderConnectionSettings();
     const switchButton = await screen.findByRole("button", { name: "裏を使う" });
+    fireEvent.click(screen.getByRole("button", { name: "リフレッシュトークンで接続の欄を開く" }));
     fireEvent.click(switchButton);
     await waitFor(() => expect(switchButton).toBeDisabled());
     expect(screen.getByRole("button", { name: "アカウントを追加" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "表の接続を解除" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "接続一覧を削除" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "検証して保存" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "確認して保存" })).toBeDisabled();
     finish(status);
     await waitFor(() => expect(switchButton).toBeEnabled());
   });

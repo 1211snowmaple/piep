@@ -1,26 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Alert,
+  Autocomplete,
   Badge,
   Button,
-  Card,
   Code,
-  Collapse,
-  Group,
-  List,
-  Loader,
   NumberInput,
-  Select,
-  Stack,
+  Radio,
   Switch,
-  Text,
   TextInput,
   Textarea,
-  ThemeIcon,
-  UnstyledButton,
+  type OptionsFilter,
 } from "@mantine/core";
-import { SectionIntro } from "./SectionIntro";
-import { useDisclosure } from "@mantine/hooks";
+import { SettingRow, SettingRows } from "@/components/SettingRow";
+import { SettingsGroup, SettingsHead, SettingsSaveBar, useUnsavedSettings } from "./SettingsParts";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorMessage, formatBytes, formatDuration, formatNumber } from "@/lib/format";
@@ -54,14 +46,14 @@ import { setSemanticSearchEnabled, startSearchRebuildIndex } from "@/services/se
  * にも、効かない「題名」「タグ」のスイッチが出ていた。
  */
 const FEATURE_SENDS: Record<AssistFeatureId, { summary: string; title: boolean; author: boolean; tags: boolean; excerpt: boolean }> = {
-  search_interpretation: { summary: "入力した検索文と、ライブラリのタグの候補", title: false, author: false, tags: false, excerpt: false },
-  work_synopsis: { summary: "本文（許可したときだけ）と、下で選んだ項目", title: true, author: true, tags: true, excerpt: false },
-  work_tagging: { summary: "下で選んだ項目と、ライブラリのタグの候補", title: true, author: true, tags: true, excerpt: true },
-  author_style: { summary: "手元の作品の題名とタグ（通信はしません）", title: true, author: false, tags: true, excerpt: false },
-  reader_recap: { summary: "前の話の本文（許可したときだけ）と、その題名", title: true, author: false, tags: false, excerpt: false },
-  collection_split: { summary: "下で選んだ項目", title: true, author: true, tags: true, excerpt: false },
-  collection_naming: { summary: "下で選んだ項目", title: true, author: true, tags: true, excerpt: false },
-  editor_proofread: { summary: "編集中の本文だけ（許可したときだけ。約3,000字ずつ）", title: false, author: false, tags: false, excerpt: false },
+  search_interpretation: { summary: "入力した文章・タグの候補", title: false, author: false, tags: false, excerpt: false },
+  work_synopsis: { summary: "本文・選んだ項目", title: true, author: true, tags: true, excerpt: false },
+  work_tagging: { summary: "選んだ項目・タグの候補", title: true, author: true, tags: true, excerpt: true },
+  author_style: { summary: "なし（この端末の中で集計します）", title: true, author: false, tags: true, excerpt: false },
+  reader_recap: { summary: "前の話の本文・タイトル", title: true, author: false, tags: false, excerpt: false },
+  collection_split: { summary: "選んだ項目", title: true, author: true, tags: true, excerpt: false },
+  collection_naming: { summary: "選んだ項目", title: true, author: true, tags: true, excerpt: false },
+  editor_proofread: { summary: "編集中の本文（約3,000字ずつ）", title: false, author: false, tags: false, excerpt: false },
 };
 
 /**
@@ -81,8 +73,9 @@ export function AssistSection() {
   const [semanticEnabled, setSemanticEnabled] = useState(false);
   const [found, setFound] = useState<DiscoveredEngine[] | null>(null);
   const [trial, setTrial] = useState<TrialResult | null>(null);
-  const [manualOpened, manual] = useDisclosure(false);
-  const [helpOpened, help] = useDisclosure(false);
+  // 機能ごとの設定を開いている間の id。書きかけは節の中に持つので、URL には載せない。
+  const [openFeature, setOpenFeature] = useState<AssistFeatureId | null>(null);
+  const returnTo = useRef<AssistFeatureId | null>(null);
 
   const settingsQuery = useQuery({ queryKey: ["naming-settings"], queryFn: loadAssistSettings });
   const semanticStatusQuery = useQuery({
@@ -141,7 +134,7 @@ export function AssistSection() {
       }
       notifications.show({
         color: "green",
-        message: next.enabled ? "モデルを使う設定にしました" : "モデルを使わない設定にしました",
+        message: next.enabled ? "AI機能をオンにして保存しました" : "AI機能の設定を保存しました",
       });
     },
     onError: (error) => notifications.show({ color: "red", title: "保存できません", message: errorMessage(error) }),
@@ -163,13 +156,13 @@ export function AssistSection() {
         }));
       }
     },
-    onError: (error) => notifications.show({ color: "red", title: "探せません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "モデルを探せません", message: errorMessage(error) }),
   });
 
   const runTrial = useMutation({
     mutationFn: async () => {
       const target = assistTarget(draft);
-      if (!target) throw new Error("つなぎ先とモデルを指定してください");
+      if (!target) throw new Error("接続先とモデルを指定してください");
       // このボタンが確かめるのは共有のモデル。`toEngine` は通常、機能ごとの上書き (既定では
       // コレクションの命名) を適用するので、別のモデルが通って、共有の接続先が確認済みと
       // 誤って記録されうる。
@@ -189,7 +182,7 @@ export function AssistSection() {
     },
     onError: (error) => {
       setTrial(null);
-      notifications.show({ color: "red", title: "試せません", message: errorMessage(error) });
+      notifications.show({ color: "red", title: "テストできません", message: errorMessage(error) });
     },
   });
 
@@ -197,7 +190,7 @@ export function AssistSection() {
     mutationFn: async (featureId: AssistFeatureId) => {
       const engine = toEngine(draft, featureId);
       const target = assistTarget({ baseUrl: engine.baseUrl, model: engine.model });
-      if (!target) throw new Error("つなぎ先とモデルを指定してください");
+      if (!target) throw new Error("接続先とモデルを指定してください");
       // 接続の試しは構造化出力を確かめる。試す材料はライブラリのデータではなく組み込みの
       // 小さな命名の見本なので、実際の機能の profile はわざと省く。
       const result = await tryAssistEngine({ ...engine, featureProfile: undefined });
@@ -213,10 +206,10 @@ export function AssistSection() {
       }));
       notifications.show({
         color: "green",
-        message: `命名の試し書きが通りました（${formatDuration(Math.max(1, result.elapsedMs / 1000))}）。${ASSIST_FEATURES.find((feature) => feature.id === featureId)?.label ?? featureId}での答えは、まだ確かめていません。`,
+        message: `動作テストが終わりました（${formatDuration(Math.max(1, result.elapsedMs / 1000))}）。${ASSIST_FEATURES.find((feature) => feature.id === featureId)?.label ?? featureId}の答えそのものは、まだ確かめていません。`,
       });
     },
-    onError: (error) => notifications.show({ color: "red", title: "このモデルを試せません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "このモデルをテストできません", message: errorMessage(error) }),
   });
 
   const normalizedUrl = normalizeAssistBaseUrl(draft.baseUrl);
@@ -244,497 +237,289 @@ export function AssistSection() {
     && (JSON.stringify(settingsQuery.data) !== JSON.stringify(draft)
       || (semanticStatusQuery.data ? semanticEnabled !== semanticStatusQuery.data.semanticEnabled : false));
   const enableBlocked = !draft.enabled && (!ready || !verified);
+  useUnsavedSettings(dirty);
 
-  return (
-    <Stack gap="lg">
-      <SectionIntro
-        beta
-        title="AI機能"
-        description={<>
-          <b>保存・検索・読書は、AIを設定しなくても使えます。</b>
-          言葉での検索、タグの補完、あらすじ、前回のあらすじ、コレクションの命名と分割、本文の校正に、
-          手元で動かしているモデルを使いたいときだけ設定してください。
-          <b>AIの案やあらすじは、ボタンを押したときにだけ作ります。</b>
-        </>}
+  const showFeature = (featureId: AssistFeatureId | null) => {
+    returnTo.current = featureId ? null : openFeature;
+    setOpenFeature(featureId);
+    if (featureId) document.querySelector(".app-main")?.scrollTo?.({ top: 0 });
+  };
+  // 戻ったときは、押した機能の行へ返す。先頭からでは、続きの機能を探し直すことになる。
+  useEffect(() => {
+    if (openFeature || !returnTo.current) return;
+    const button = document.getElementById(`assist-feature-${returnTo.current}`);
+    returnTo.current = null;
+    button?.scrollIntoView?.({ block: "center" });
+    button?.focus({ preventScroll: true });
+  }, [openFeature]);
+
+  const discard = () => {
+    if (settingsQuery.data) setDraft(settingsQuery.data);
+    if (semanticStatusQuery.data) setSemanticEnabled(semanticStatusQuery.data.semanticEnabled);
+    setTrial(null);
+  };
+  const changeTarget = (change: Partial<Pick<AssistSettings, "baseUrl" | "model">>) => {
+    setDraft((current) => ({
+      ...current,
+      ...change,
+      ...(change.baseUrl === undefined ? {} : { remoteConsentUrl: null }),
+      verifiedTarget: null,
+    }));
+    setTrial(null);
+  };
+  const saveBar = <SettingsSaveBar
+    dirty={dirty}
+    problem={saveProblem}
+    saving={save.isPending}
+    disabled={!runtime}
+    onDiscard={discard}
+    onSave={() => save.mutate(draft)}
+  />;
+
+  const feature = ASSIST_FEATURES.find((item) => item.id === openFeature);
+  if (feature) return <>
+    <FeatureSettings
+      feature={feature}
+      draft={draft}
+      runtime={runtime}
+      testing={verifyFeatureModel.isPending && verifyFeatureModel.variables === feature.id}
+      test={() => verifyFeatureModel.mutate(feature.id)}
+      update={(change) => updateFeature(feature.id, change)}
+      back={() => showFeature(null)}
+    />
+    {saveBar}
+  </>;
+
+  const active = settingsQuery.data;
+  const activeLocal = active ? isLocalAssistUrl(active.baseUrl) : true;
+  const head = active?.enabled && active.model
+    ? { tone: "ok" as const, status: `${active.model}を使います`, sub: activeLocal ? "この端末の中で動いています" : "この端末の外へ送信します" }
+    : { status: "AI機能はオフです", sub: "オフのままでも、保存・検索・読書はすべて使えます" };
+  const profile = profileQuery.data;
+  return <>
+    <SettingsHead beta title="AI機能" {...head} />
+    <p className="settings-lead">自分で動かしているモデルを使います。候補やあらすじは、ボタンを押したときだけ作ります。AI機能と意味検索はβ版で、内容に誤りや抜けがある場合があります。採用する前に、原文や根拠を確かめてください。</p>
+
+    <SettingsGroup
+      title="モデル"
+      note="LM Studio・Ollama・llama.cpp などで動かしているモデルを探します"
+      action={<Button variant="default" leftSection={<Icons.search size={IconSize.menu} />} loading={discover.isPending} disabled={!runtime} onClick={() => discover.mutate()}>モデルを探す</Button>}
+    >
+      {found !== null && found.length === 0 && <SettingRow
+        label="動いているモデルが見つかりませんでした"
+        description="piepにモデルは入っていません。次のどちらかでモデルを動かしてから、もう一度「モデルを探す」を押してください"
+      >
+        <ul className="settings-list">
+          <li><b>LM Studio</b>：モデルを選んで「Local Server」を開始します。手順がいちばん少なく、初めての方に向いています</li>
+          <li><b>Ollama</b>：インストールすると自動で動きます。<Code>ollama pull &lt;モデル名&gt;</Code>でモデルを入れます</li>
+        </ul>
+      </SettingRow>}
+      {found && found.length > 0 && <Radio.Group
+        aria-label="見つかった接続先"
+        value={draft.baseUrl}
+        onChange={(value) => changeTarget({ baseUrl: value, model: found.find((engine) => engine.baseUrl === value)?.models[0] ?? "" })}
+      >
+        {found.map((engine) => <div key={engine.baseUrl} className="setting-row setting-choice">
+          <Radio
+            value={engine.baseUrl}
+            /* 相手が名乗ったときだけ言い切る。名乗らなければ、番号から推した名前だと書く。 */
+            label={`${engine.label}${engine.identified ? "" : "（ポート番号からの推測）"}`}
+            description={`${engine.models.slice(0, 2).join("、")}${engine.models.length > 2 ? ` ほか${formatNumber(engine.models.length - 2)}個` : ""}・${engine.baseUrl}`}
+          />
+        </div>)}
+      </Radio.Group>}
+      <SettingRow
+        label="接続先"
+        description="見つからない場所で動かしているときに入力します（OpenAI互換のURL。末尾は /v1）"
+        control={<TextInput w={280} aria-label="接続先" value={draft.baseUrl} disabled={!runtime} placeholder="http://127.0.0.1:1234/v1" onChange={(event) => changeTarget({ baseUrl: event.currentTarget.value })} />}
       />
+      <SettingRow
+        label="使うモデル"
+        description="候補に無いモデルは、接続先で使う名前（モデルID）をそのまま入力します"
+        control={<Autocomplete w={280} aria-label="使うモデル" data={models} value={draft.model} disabled={!runtime} placeholder={models.length ? "モデルを選ぶ" : "モデルID"} filter={showAllModels} onChange={(value) => changeTarget({ model: value })} />}
+      />
+      {!local && <SettingRow
+        label="この端末の外へ送信することを許可"
+        descriptionId="assist-remote"
+        description={<>タイトル・作者名・タグ・公式シリーズ名を、この接続先へ送ります。タグの補完では概要も、文章で探すときは入力した文章も送ります。{draft.allowBody && <b>あらすじ・前回のあらすじ・本文の校正では、本文も送ります。</b>}{!externalSecure && <b className="settings-error">この端末の外の接続先には、HTTPSが必要です。</b>}</>}
+        control={<Switch
+          aria-label="この端末の外へ送信することを許可"
+          aria-describedby="assist-remote"
+          checked={remoteAllowed}
+          disabled={!runtime || !normalizedUrl || !externalSecure}
+          onChange={(event) => { const allowed = event.currentTarget.checked; setDraft((current) => ({ ...current, remoteConsentUrl: allowed ? normalizedUrl : null })); }}
+        />}
+      />}
+      <SettingRow
+        label="動作テスト"
+        description="ライブラリから同じタグの作品を数作送り、コレクションの名前を候補の中から選ばせます。答えと、かかった時間を確かめられます"
+        control={<Button variant="default" loading={runTrial.isPending} disabled={!runtime || !ready} onClick={() => runTrial.mutate()}>テスト</Button>}
+      >
+        {runTrial.isPending && <p className="settings-list">答えを待っています。初めはモデルの読み込みで、十数秒かかることがあります。</p>}
+        {trial && <TrialAnswer trial={trial} />}
+      </SettingRow>
+      {profile && <SettingRow
+        label="一度に読める長さ"
+        description={<>
+          {profile.summaryChunkChars > 0
+            ? `長い本文は約${formatNumber(profile.summaryChunkChars)}字ずつ、同時に${formatNumber(profile.concurrentRequests)}件まで送ります。接続先の設定は変えません`
+            : <b className="settings-error">今の長さでは本文を要約できません。8K以上にして、モデルを読み込み直してください</b>}
+          <span className="settings-range">{[
+            `論理CPU ${formatNumber(profile.logicalCpuCores)}`,
+            profile.availableMemoryBytes !== null && `空きメモリ ${formatBytes(profile.availableMemoryBytes)}`,
+            profile.evalBatchSize !== null && `batch ${formatNumber(profile.evalBatchSize)}`,
+            profile.flashAttention && "Flash Attention",
+            profile.kvCacheOnGpu && "KVキャッシュはGPU",
+          ].filter(Boolean).join("・")}</span>
+        </>}
+        control={profile.contextLength !== null && <span className="settings-value">{formatNumber(profile.contextLength)}トークン</span>}
+      />}
+    </SettingsGroup>
 
-      <Alert color="yellow" title="AI機能と意味検索はβ版です">
-        <Text size="sm">
-          結果はモデルや作品によって変わります。あらすじには要点や結末の抜けが、タグの案や校正の候補には誤りがあり得ます。
-          採る前に、原文や根拠を確かめてください。
-        </Text>
-      </Alert>
+    <SettingsGroup title="使い方">
+      <SettingRow
+        label="AI機能を使う"
+        descriptionId="assist-enabled"
+        description={enableBlocked ? "モデルを選び、動作テストが終わるとオンにできます" : "オンにすると、各画面にAI機能のボタンが出ます"}
+        control={<Switch aria-label="AI機能を使う" aria-describedby="assist-enabled" checked={draft.enabled} disabled={!runtime || enableBlocked} onChange={(event) => { const enabled = event.currentTarget.checked; setDraft((current) => ({ ...current, enabled })); }} />}
+      />
+      <SettingRow
+        label="本文の送信を許可"
+        descriptionId="assist-body"
+        description="あらすじ・前回のあらすじ・本文の校正に使います。画像は送りません"
+        control={<Switch aria-label="本文の送信を許可" aria-describedby="assist-body" checked={draft.allowBody} disabled={!runtime || !draft.enabled} onChange={(event) => { const allowBody = event.currentTarget.checked; setDraft((current) => ({ ...current, allowBody })); }} />}
+      />
+      <SettingRow
+        label="意味検索を使う"
+        descriptionId="assist-semantic"
+        description="文章で探すとき、内容の近さでも候補を探します。「検索」の設定と同じ物で、オンにして保存すると検索データを作り直します"
+        control={<Switch aria-label="意味検索を使う" aria-describedby="assist-semantic" checked={semanticEnabled} onChange={(event) => setSemanticEnabled(event.currentTarget.checked)} />}
+      />
+    </SettingsGroup>
 
-      {/* ---- 1. 選ぶ ---------------------------------------------------- */}
-      <Card withBorder p="lg">
-        <Stack gap="md">
-          <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <div>
-              <Text fw={650}>1. この端末で動いているモデルを探す</Text>
-              <Text size="sm" c="dimmed">
-                LM Studio・Ollama・llama.cpp などが動いていれば見つかります。
-              </Text>
-            </div>
-            <Button
-              flex="none"
-              leftSection={<Icons.search size={IconSize.action} />}
-              loading={discover.isPending}
-              disabled={!runtime}
-              onClick={() => discover.mutate()}
-            >
-              探す
-            </Button>
-          </Group>
+    <SettingsGroup title="機能ごとの設定" description="使わない機能はオフにできます。モデル・追加の指示・送る項目も、機能ごとに変えられます。">
+      {ASSIST_FEATURES.map((item) => {
+        const itemProfile = draft.featureProfiles[item.id];
+        return <SettingRow
+          key={item.id}
+          label={item.label}
+          descriptionId={`assist-${item.id}`}
+          description={<>{item.description}<span className="settings-range">送る内容：{FEATURE_SENDS[item.id].summary}</span></>}
+          control={<>
+            {itemProfile.model.trim() && <Badge variant="light" color="gray">別のモデル</Badge>}
+            <Button id={`assist-feature-${item.id}`} variant="default" size="xs" aria-label={`${item.label}の設定`} onClick={() => showFeature(item.id)}>設定</Button>
+            <Switch aria-label={`${item.label}を使う`} aria-describedby={`assist-${item.id}`} checked={itemProfile.enabled} onChange={(event) => updateFeature(item.id, { enabled: event.currentTarget.checked })} />
+          </>}
+        />;
+      })}
+    </SettingsGroup>
 
-          {found !== null && found.length === 0 && (
-            <Alert color="yellow" icon={<Icons.notice size={IconSize.action} />} title="見つかりませんでした">
-              <Stack gap="xs">
-                <Text size="sm">
-                  推論サーバーが動いていないようです。piep はモデルを同梱していないので、
-                  <b>別のアプリで動かしているモデルを使います。</b>
-                </Text>
-                <UnstyledButton onClick={help.toggle}>
-                  <Group gap={4}>
-                    <Icons.expand size={IconSize.inline} style={{ transform: helpOpened ? "rotate(180deg)" : undefined }} />
-                    <Text size="sm" fw={650}>用意のしかた</Text>
-                  </Group>
-                </UnstyledButton>
-                <Collapse expanded={helpOpened}>
-                  <List size="sm" spacing={6} pt={6}>
-                    <List.Item>
-                      <b>LM Studio</b> — モデルを選んで「Local Server」を開始します。
-                      手順がいちばん少ないので、初めてならこれがおすすめです。
-                    </List.Item>
-                    <List.Item>
-                      <b>Ollama</b> — 入れると常駐します。<Code>ollama pull &lt;モデル名&gt;</Code> で
-                      モデルを取ってくれば見つかります。
-                    </List.Item>
-                    <List.Item>
-                      起動したら、この画面で<b>もう一度「探す」</b>を押してください。
-                    </List.Item>
-                  </List>
-                </Collapse>
-              </Stack>
-            </Alert>
-          )}
+    <div className="settings-footnotes">
+      <p>作者の題材メモは、モデルも通信も使いません。あらすじは、モデルが一度に読める長さに本文を区切って全部送り、区切りごとの内容を順にまとめます。長さが分からないときは約2,800字ずつ送ります。</p>
+      <p>AIの候補を使うかどうかは、自分で選びます。候補から付けたタグは取得元のタグと分けて保存するので、後から外せます。</p>
+    </div>
+    {saveBar}
+  </>;
+}
 
-          {found && found.length > 0 && (
-            <Stack gap={6}>
-              <Text size="sm" fw={650}>{formatNumber(found.length)}件見つかりました</Text>
-              {found.map((engine) => (
-                <UnstyledButton
-                  key={engine.baseUrl}
-                  className="collection-pick"
-                  data-selected={draft.baseUrl === engine.baseUrl || undefined}
-                  aria-pressed={draft.baseUrl === engine.baseUrl}
-                  onClick={() => {
-                    setDraft({
-                      ...draft,
-                      baseUrl: engine.baseUrl,
-                      model: engine.models[0] ?? "",
-                      remoteConsentUrl: null,
-                      verifiedTarget: null,
-                    });
-                    setTrial(null);
-                  }}
-                >
-                  <ThemeIcon variant="light" color={draft.baseUrl === engine.baseUrl ? "piep" : "gray"} size="sm">
-                    <Icons.desktopApp size={IconSize.inline} />
-                  </ThemeIcon>
-                  <span className="collection-pick__body">
-                    {/* サーバーが名乗ったときだけ言い切る。名乗らなければ、
-                        番号から推した名前だとそのまま書く。 */}
-                    <Text size="sm" fw={650}>
-                      {engine.label}
-                      {!engine.identified && <Text span size="xs" c="dimmed" fw={400}>（ポート番号からの推測）</Text>}
-                    </Text>
-                    <Text size="xs" c="dimmed" className="line-clamp-1">
-                      {engine.models.slice(0, 2).join("、")}
-                      {engine.models.length > 2 && ` ほか${formatNumber(engine.models.length - 2)}件`}
-                      {" · "}{engine.baseUrl}
-                    </Text>
-                  </span>
-                  {draft.baseUrl === engine.baseUrl && <Icons.confirm size={IconSize.menu} />}
-                </UnstyledButton>
-              ))}
-            </Stack>
-          )}
+/** 打った字で候補を絞らない。いま入っているモデル名で絞ると、ほかのモデルが一つも出ない。 */
+const showAllModels: OptionsFilter = ({ options }) => options;
 
-          {manualOpened ? (
-            <TextInput
-              label="使うモデルのID"
-              description="一覧（/models）を公開していないサーバーでは、APIで使うモデルIDを直接入れます。"
-              placeholder="model-id"
-              value={draft.model}
-              onChange={(event) => {
-                setDraft({ ...draft, model: event.currentTarget.value, verifiedTarget: null });
-                setTrial(null);
-              }}
-              disabled={!runtime}
-            />
-          ) : (
-            <Select
-              label="使うモデル"
-              placeholder={models.length > 0 ? "モデルを選ぶ" : "先に「探す」を押してください"}
-              data={models}
-              value={draft.model || null}
-              searchable
-              allowDeselect={false}
-              onChange={(value) => {
-                setDraft({ ...draft, model: value ?? "", verifiedTarget: null });
-                setTrial(null);
-              }}
-              disabled={!runtime || models.length === 0}
-            />
-          )}
+/**
+ * 動作テストの答え。名前だけ見せても良し悪しは決められないので、何を送り、何から選ばせたのかを並べる。
+ */
+function TrialAnswer({ trial }: { trial: TrialResult }) {
+  const titles = trial.sentTitles.filter((title) => title.trim());
+  return <div className="settings-answer">
+    <p className="settings-answer__head"><Icons.confirm size={IconSize.menu} />答えが返ってきました（{formatDuration(Math.max(1, trial.elapsedMs / 1000))}）</p>
+    <dl>
+      <dt>送った作品（{formatNumber(trial.sentTitles.length)}作）</dt>
+      <dd>{titles.length ? titles.join("／") : "タイトルは送らない設定なので、タグだけを送りました"}</dd>
+      <dt>名前の候補</dt>
+      <dd>{trial.candidates.map((candidate) => <span key={candidate.name} className="settings-answer__candidate" data-chosen={candidate.name === trial.name || undefined}>
+        <b>{candidate.name}</b><span>{candidate.subtitle}</span>
+      </span>)}</dd>
+    </dl>
+    <p>モデルは<b>「{trial.name}」</b>を選びました。選んだ名前が送った作品に合わないことが続くときは、別のモデルも試してください。</p>
+  </div>;
+}
 
-          <UnstyledButton onClick={manual.toggle}>
-            <Group gap={4}>
-              <Icons.expand size={IconSize.inline} style={{ transform: manualOpened ? "rotate(180deg)" : undefined }} />
-              <Text size="xs" c="dimmed">つなぎ先とモデルを自分で入れる</Text>
-            </Group>
-          </UnstyledButton>
-          <Collapse expanded={manualOpened}>
-            <TextInput
-              label="つなぎ先"
-              description="OpenAI 互換の API の base URL（…/v1）。「探す」で見つからない場所で動かしているときに入れます。上の一覧で選ぶと、ここも書き換わります。"
-              value={draft.baseUrl}
-              onChange={(event) => {
-                setDraft({
-                  ...draft,
-                  baseUrl: event.currentTarget.value,
-                  remoteConsentUrl: null,
-                  verifiedTarget: null,
-                });
-                setTrial(null);
-              }}
-              placeholder="http://127.0.0.1:1234/v1"
-              disabled={!runtime}
-            />
-          </Collapse>
-        </Stack>
-      </Card>
-
-      {!local && (
-        <Alert color="orange" icon={<Icons.warning size={IconSize.action} />} title="この端末の外を指しています">
-          <Stack gap="xs">
-            <Text size="sm">
-              題名・作者名・タグ・公式シリーズ名がこのURLへ送られます。タグの補完では作品の概要も、言葉での検索では入力した検索文も送られます。
-              {draft.allowBody && <b> あらすじ・前回のあらすじ・本文の校正では、本文も送られます。</b>}
-            </Text>
-            {!externalSecure && (
-              <Text size="sm" c="red"><b>外部の宛先には HTTPS が必要です。</b></Text>
-            )}
-            <Switch
-              checked={remoteAllowed}
-              onChange={(event) => setDraft({
-                ...draft,
-                remoteConsentUrl: event.currentTarget.checked ? normalizedUrl : null,
-              })}
-              label="表示中のこの宛先へ送ることを許可する"
-              disabled={!runtime || !normalizedUrl || !externalSecure}
-            />
-          </Stack>
-        </Alert>
-      )}
-
-      {/* ---- 2. 試す ---------------------------------------------------- */}
-      <Card withBorder p="lg">
-        <Stack gap="md">
-          <Group justify="space-between" align="flex-start" wrap="nowrap">
-            <div>
-              <Text fw={650}>2. 使えるかどうか試す</Text>
-              <Text size="sm" c="dimmed">
-                つながることと、使えることは別です。ライブラリから同じタグの作品を数作送り、
-                それをまとめるコレクションの名前を、候補の中から選んでもらいます。
-                答えが返ってくるか、どれくらいかかるかを確かめられます。
-              </Text>
-            </div>
-            <Button
-              flex="none"
-              variant="default"
-              leftSection={<Icons.optimize size={IconSize.action} />}
-              loading={runTrial.isPending}
-              disabled={!runtime || !ready}
-              onClick={() => runTrial.mutate()}
-            >
-              試し書き
-            </Button>
-          </Group>
-
-          {profileQuery.data && (
-            <Alert color={profileQuery.data.summaryChunkChars > 0 ? "blue" : "orange"} icon={<Icons.optimize size={IconSize.action} />} title="読み取れた性能から、一度に送る量を決めました">
-              <Group gap={6} wrap="wrap">
-                <Badge variant="light" color="gray">論理CPU {formatNumber(profileQuery.data.logicalCpuCores)}</Badge>
-                {profileQuery.data.availableMemoryBytes !== null && (
-                  <Badge variant="light" color="gray">空きメモリ {formatBytes(profileQuery.data.availableMemoryBytes)}</Badge>
-                )}
-                {profileQuery.data.contextLength !== null && (
-                  <Badge variant="light" color="gray">文脈長 {formatNumber(profileQuery.data.contextLength)} トークン</Badge>
-                )}
-                {profileQuery.data.evalBatchSize !== null && (
-                  <Badge variant="light" color="gray">batch {formatNumber(profileQuery.data.evalBatchSize)}</Badge>
-                )}
-                {profileQuery.data.flashAttention && <Badge variant="light" color="green">Flash Attention</Badge>}
-                {profileQuery.data.kvCacheOnGpu && <Badge variant="light" color="green">KV キャッシュは GPU</Badge>}
-              </Group>
-              {profileQuery.data.summaryChunkChars > 0 ? (
-                <Text size="sm" mt={6}>
-                  長い本文は約{formatNumber(profileQuery.data.summaryChunkChars)}字ずつ送り、
-                  このサーバーへの依頼はアプリ全体で同時に{formatNumber(profileQuery.data.concurrentRequests)}件までにします。
-                  サーバーが公開している読み込み設定と空きメモリを上限にするだけで、読み込み設定そのものは変えません。
-                </Text>
-              ) : (
-                <Text size="sm" mt={6}>
-                  いまの文脈長では、本文の要約を送って答えを受け取る余地がありません。文脈長を8K以上にしてモデルを読み込み直してください。
-                </Text>
-              )}
-            </Alert>
-          )}
-
-          {runTrial.isPending && (
-            <Group gap="xs">
-              <Loader size="xs" />
-              <Text size="sm" c="dimmed">
-                ライブラリから数作を送って、名前を選んでもらっています…
-                （初回はモデルの読み込みで十数秒かかることがあります）
-              </Text>
-            </Group>
-          )}
-
-          {trial && (
-            <Alert
-              color="green"
-              icon={<Icons.confirm size={IconSize.action} />}
-              title={`答えが返ってきました（${formatDuration(Math.max(1, trial.elapsedMs / 1000))}）`}
-            >
-              {/* 名前だけ見せても良し悪しは決められない。何を送り、何から選ばせた
-                  のかを並べて、選ばれた名前が送った作品に合うかを見てもらう。 */}
-              <Stack gap="sm">
-                <div>
-                  <Text size="sm" fw={600}>送った作品（{formatNumber(trial.sentTitles.length)}作）</Text>
-                  {trial.sentTitles.some((title) => title.trim()) ? (
-                    <Text size="sm" c="dimmed">{trial.sentTitles.filter((title) => title.trim()).join("／")}</Text>
-                  ) : (
-                    <Text size="sm" c="dimmed">題名は送らない設定なので、タグだけを送りました。</Text>
-                  )}
-                </div>
-                <div>
-                  <Text size="sm" fw={600}>選んでもらった名前の候補</Text>
-                  <Stack gap={2} mt={2}>
-                    {trial.candidates.map((candidate) => {
-                      const chosen = candidate.name === trial.name;
-                      return (
-                        <Group key={candidate.name} gap={6} wrap="nowrap">
-                          {chosen ? <Icons.confirm size={IconSize.inline} /> : <span style={{ width: IconSize.inline }} />}
-                          <Text size="sm" fw={chosen ? 700 : 400}>{candidate.name}</Text>
-                          <Text size="xs" c="dimmed">{candidate.subtitle}</Text>
-                        </Group>
-                      );
-                    })}
-                  </Stack>
-                </div>
-                <Text size="sm">
-                  モデルが選んだのは<b>「{trial.name}」</b>です。候補は作品の題名・シリーズ・タグから作るので、
-                  モデルが名前を書き換えることはありません。答えが返ってくれば、このモデルは使えます。
-                  選んだ名前が送った作品に合わないことが続くなら、別のモデルも試してください。
-                </Text>
-              </Stack>
-            </Alert>
-          )}
-        </Stack>
-      </Card>
-
-      {/* ---- 3. 使う ---------------------------------------------------- */}
-      <Card withBorder p="lg">
-        <Stack gap="md">
-          <Switch
-            checked={draft.enabled}
-            onChange={(event) => setDraft({ ...draft, enabled: event.currentTarget.checked })}
-            label="3. モデルに手伝ってもらう"
-            description={enableBlocked
-              ? "先に 1 でモデルを選び、2 の「試し書き」を通してください。"
-              : "切っていても piep はすべて使えます。入れると、各画面にAI機能のボタンが出ます。"}
-            disabled={!runtime || enableBlocked}
-          />
-
-          <Switch
-            checked={draft.allowBody}
-            onChange={(event) => setDraft({ ...draft, allowBody: event.currentTarget.checked })}
-            label="本文を送ることも許可する"
-            description="本文を使うのは、あらすじ・前回のあらすじ・本文の校正だけです。ほかの機能は題名やタグなどで足ります。"
-            disabled={!runtime || !draft.enabled}
-          />
-        </Stack>
-      </Card>
-
-      {/* ---- 細かい設定 ------------------------------------------------- */}
-      {/* 以前は 1 と 2 のあいだにあり、「探す → 試す → 使う」の流れを途中で
-          断ち切っていた。どれも決めなくても使えるので、流れの後ろに置く。 */}
-      <Card withBorder p="lg">
-        <Stack gap="md">
-          <div>
-            <Text fw={650}>機能ごとの設定（任意）</Text>
-            <Text size="sm" c="dimmed">
-              使わない機能は切っておけます。機能ごとに、モデル、追加の指示、送る項目と量を変えられます。
-              追加の指示は piep の決まった指示の後ろに足されるだけで、答えの形や安全のための条件は変わりません。
-            </Text>
-          </div>
-          {ASSIST_FEATURES.map((feature) => {
-            const profile = draft.featureProfiles[feature.id];
-            const sends = FEATURE_SENDS[feature.id];
-            const limitsWorks = ["author_style", "collection_split", "collection_naming"].includes(feature.id);
-            const limitsTags = sends.tags;
-            const nativeAuthorStats = feature.id === "author_style";
-            return (
-              <Card key={feature.id} withBorder padding="sm" bg="var(--mantine-color-default-hover)">
-                <Stack gap="sm">
-                  <Group justify="space-between" align="flex-start" wrap="nowrap">
-                    <div>
-                      <Text size="sm" fw={650}>{feature.label}</Text>
-                      <Text size="xs" c="dimmed">{feature.description}</Text>
-                      <Text size="xs" c="dimmed">{nativeAuthorStats ? "集計に使うもの" : "送るもの"}：{sends.summary}</Text>
-                    </div>
-                    <Switch
-                      aria-label={`${feature.label}を使う`}
-                      checked={profile.enabled}
-                      onChange={(event) => updateFeature(feature.id, { enabled: event.currentTarget.checked })}
-                    />
-                  </Group>
-                  {profile.enabled && (
-                    <>
-                      {!nativeAuthorStats && <>
-                        <TextInput
-                          label="この機能だけで使うモデル"
-                          description="空欄なら、1 で選んだモデルを使います"
-                          placeholder={draft.model || "1 で選んだモデル"}
-                          value={profile.model}
-                          onChange={(event) => updateFeature(feature.id, { model: event.currentTarget.value, verifiedTarget: null })}
-                        />
-                        {profile.model.trim() && (
-                          <Group justify="space-between" gap="sm">
-                            <Text size="xs" c={profile.verifiedTarget === assistTarget({ baseUrl: draft.baseUrl, model: profile.model }) ? "green" : "dimmed"}>
-                              {profile.verifiedTarget === assistTarget({ baseUrl: draft.baseUrl, model: profile.model })
-                                ? "命名の試し書きは通りました。この機能での答えはまだ確かめていません"
-                                : "この機能だけのモデルは、一度試し書きを通すと使えます"}
-                            </Text>
-                            <Button
-                              size="compact-xs"
-                              variant="light"
-                              loading={verifyFeatureModel.isPending && verifyFeatureModel.variables === feature.id}
-                              disabled={!runtime || !normalizeAssistBaseUrl(draft.baseUrl)}
-                              onClick={() => verifyFeatureModel.mutate(feature.id)}
-                            >
-                              このモデルを試す
-                            </Button>
-                          </Group>
-                        )}
-                        <Textarea
-                          label="追加の指示"
-                          description="文体や、重く見てほしい点だけを書きます。秘密の情報は書かないでください。"
-                          value={profile.additionalInstructions}
-                          onChange={(event) => updateFeature(feature.id, { additionalInstructions: event.currentTarget.value })}
-                          autosize
-                          minRows={2}
-                          maxRows={5}
-                          maxLength={2_000}
-                        />
-                      </>}
-                      {feature.id === "work_tagging" && <Textarea
-                        label="タグの判定条件"
-                        description="「タグ名：条件」を一行に一つ。似たタグの違いや、付けない場合を決めておけます。空欄ならタグ名から判断します。"
-                        placeholder="園芸：植物を育てたり手入れしたりする描写がある"
-                        value={profile.tagCriteria}
-                        onChange={(event) => updateFeature(feature.id, { tagCriteria: event.currentTarget.value })}
-                        autosize minRows={2} maxRows={8} maxLength={12_000}
-                      />}
-                      {(limitsWorks || limitsTags) && <Group grow align="flex-end">
-                        {limitsWorks && <NumberInput
-                          label={nativeAuthorStats ? "集計する作品数の上限" : "送る作品数の上限"}
-                          min={1}
-                          max={1_000}
-                          value={profile.inputPolicy.maxItems ?? 200}
-                          onChange={(value) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, maxItems: Number(value) || 1 } })}
-                        />}
-                        {limitsTags && <NumberInput
-                          label={nativeAuthorStats ? "1作品あたりに集計するタグ数の上限" : "1作品あたりに送るタグ数の上限"}
-                          min={1}
-                          max={100}
-                          value={profile.inputPolicy.maxTagsPerItem ?? 30}
-                          onChange={(value) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, maxTagsPerItem: Number(value) || 1 } })}
-                        />}
-                      </Group>}
-                      {(sends.title || sends.author || sends.tags || sends.excerpt) && (
-                        <Stack gap={6}>
-                          <Text size="xs" fw={600}>{nativeAuthorStats ? "集計に使う項目" : "送る項目"}</Text>
-                          <Group gap="lg">
-                            {sends.title && <Switch size="sm" label="題名" checked={profile.inputPolicy.includeTitle ?? true} onChange={(event) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, includeTitle: event.currentTarget.checked } })} />}
-                            {sends.author && <Switch size="sm" label="作者名" checked={profile.inputPolicy.includeAuthor ?? true} onChange={(event) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, includeAuthor: event.currentTarget.checked } })} />}
-                            {sends.tags && <Switch size="sm" label="タグ" checked={profile.inputPolicy.includeTags ?? true} onChange={(event) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, includeTags: event.currentTarget.checked } })} />}
-                            {sends.excerpt && <Switch size="sm" label="概要" checked={profile.inputPolicy.includeExcerpt ?? false} onChange={(event) => updateFeature(feature.id, { inputPolicy: { ...profile.inputPolicy, includeExcerpt: event.currentTarget.checked } })} />}
-                          </Group>
-                        </Stack>
-                      )}
-                    </>
-                  )}
-                </Stack>
-              </Card>
-            );
-          })}
-        </Stack>
-      </Card>
-
-      <Card withBorder p="lg">
-        <Switch
-          label="作品単位の意味検索を使う"
-          description="文章で探すとき、作品ごとの意味の近さでも候補を探します。ふだんの検索は、これまでどおり文字の一致で探します。"
-          checked={semanticEnabled}
-          onChange={(event) => setSemanticEnabled(event.currentTarget.checked)}
-        />
-      </Card>
-
-      <Alert icon={<Icons.secure size={IconSize.action} />} title="送るもの・送らないもの">
-        <Stack gap={6}>
-          <Text size="sm">
-            <b>題名・作者名・タグ・公式シリーズ名</b> — タグの補完、コレクションの命名と分割に使います。
-            タグの補完では作品の概要も送り、言葉での検索では入力した検索文とタグの候補を送ります。どれも本文は使いません。
-            作者の題材メモはモデルも通信も使わず、手元の作品のタグを集計するだけです。
-          </Text>
-          <Text size="sm">
-            <b>本文</b> — あらすじ、前回のあらすじ、本文の校正だけが使い、上で許可したときに限って送ります。
-            あらすじは、モデルが公開している文脈長に収まる大きさ（分からなければ約2,800字）に区切って本文全体を送り、
-            区切りごとの覚え書きを順にまとめます。校正は、選んだブロックか編集中の本文を約3,000字ずつ送ります。画像は送りません。
-          </Text>
-          <Text size="sm">
-            返ってきたものはすべて<b>案</b>で、採るかどうかはあなたが決めます。
-            モデルの案から付けたタグは<b>取得元のタグと分けて保存</b>するので、あとから外せます。
-          </Text>
-        </Stack>
-      </Alert>
-
-      {/* 保存は最後の帯にまとめる。機能ごとの設定を直したあとも、ここまで
-          戻らずに押せるよう、画面の下に貼り付けておく。 */}
-      <Group className="assist-save-bar" justify="space-between" wrap="nowrap">
-        <Group gap={6} miw={0}>
-          <Badge variant="light" color={local ? "green" : "orange"}>{local ? "この端末の中" : "外部の宛先"}</Badge>
-          {draft.model && <Badge variant="light" color="gray" tt="none" maw={260}>{draft.model}</Badge>}
-          {/* 押せない保存ボタンの横に「変更があります」だけを出すと、なぜ押せないのかが
-              分からない。押せないときは、その理由を代わりに出す。 */}
-          {dirty && (
-            <Text size="xs" c="orange" fw={600}>
-              {saveProblem ?? "保存していない変更があります"}
-            </Text>
-          )}
-        </Group>
-        <Button
-          loading={save.isPending}
-          disabled={!runtime || Boolean(saveProblem)}
-          title={saveProblem ?? undefined}
-          onClick={() => save.mutate(draft)}
-        >
-          保存
-        </Button>
-      </Group>
-    </Stack>
-  );
+/** 機能一つ分の設定。一覧の中で開くと、ほかの機能の行が画面の外へ押し出される。 */
+function FeatureSettings({ feature, draft, runtime, testing, test, update, back }: {
+  feature: (typeof ASSIST_FEATURES)[number];
+  draft: AssistSettings;
+  runtime: boolean;
+  testing: boolean;
+  test: () => void;
+  update: (change: Partial<AssistSettings["featureProfiles"][AssistFeatureId]>) => void;
+  back: () => void;
+}) {
+  const profile = draft.featureProfiles[feature.id];
+  const policy = profile.inputPolicy;
+  const sends = FEATURE_SENDS[feature.id];
+  const countOnly = feature.id === "author_style";
+  const limitsWorks = ["author_style", "collection_split", "collection_naming"].includes(feature.id);
+  const verified = profile.verifiedTarget === assistTarget({ baseUrl: draft.baseUrl, model: profile.model });
+  const itemSwitch = (label: string, key: "includeTitle" | "includeAuthor" | "includeTags" | "includeExcerpt", fallback: boolean) => <SettingRow
+    label={label}
+    control={<Switch aria-label={label} checked={policy[key] ?? fallback} onChange={(event) => update({ inputPolicy: { ...policy, [key]: event.currentTarget.checked } })} />}
+  />;
+  return <>
+    <SettingsHead title={feature.label} status={feature.description} actions={<Button variant="default" leftSection={<Icons.back size={IconSize.menu} />} onClick={back}>AI機能に戻る</Button>} />
+    <div className="settings-group"><SettingRows>
+      <SettingRow
+        label="この機能を使う"
+        control={<Switch aria-label={`${feature.label}を使う`} checked={profile.enabled} onChange={(event) => update({ enabled: event.currentTarget.checked })} />}
+      />
+    </SettingRows></div>
+    {!countOnly && <SettingsGroup title="モデル">
+      <SettingRow
+        label="この機能で使うモデル"
+        description={`空欄なら、共通のモデル${draft.model ? `（${draft.model}）` : ""}を使います`}
+        control={<TextInput w={240} aria-label="この機能で使うモデル" placeholder={draft.model || "モデルID"} value={profile.model} onChange={(event) => update({ model: event.currentTarget.value, verifiedTarget: null })} />}
+      />
+      <SettingRow
+        label="動作テスト"
+        description={!profile.model.trim() ? "この機能だけのモデルを決めたときに使います" : verified ? "動作テストは終わりました。この機能の答えそのものは、まだ確かめていません" : "この機能だけのモデルは、動作テストの後に使えます"}
+        control={<Button variant="default" loading={testing} disabled={!runtime || !profile.model.trim() || !normalizeAssistBaseUrl(draft.baseUrl)} onClick={test}>テスト</Button>}
+      />
+    </SettingsGroup>}
+    {!countOnly && <SettingsGroup title="指示">
+      <div className="setting-row"><Textarea
+        label="追加の指示"
+        description="重視してほしい点を書きます。パスワードなどの秘密は書かないでください。答えの形と安全のための条件は変わりません"
+        value={profile.additionalInstructions}
+        onChange={(event) => update({ additionalInstructions: event.currentTarget.value })}
+        autosize
+        minRows={2}
+        maxRows={5}
+        maxLength={2_000}
+      /></div>
+      {feature.id === "work_tagging" && <div className="setting-row"><Textarea
+        label="タグの判定条件"
+        description="「タグ名：条件」を1行に一つ書きます。似たタグの違いや、付けない場合を決めておけます。空欄なら、タグ名から判断します"
+        placeholder="園芸：植物を育てたり手入れしたりする描写がある"
+        value={profile.tagCriteria}
+        onChange={(event) => update({ tagCriteria: event.currentTarget.value })}
+        autosize
+        minRows={2}
+        maxRows={8}
+        maxLength={12_000}
+      /></div>}
+    </SettingsGroup>}
+    {(sends.title || sends.author || sends.tags || sends.excerpt) && <SettingsGroup title={countOnly ? "集計に使う項目" : "送る項目"}>
+      {sends.title && itemSwitch("タイトル", "includeTitle", true)}
+      {sends.author && itemSwitch("作者名", "includeAuthor", true)}
+      {sends.tags && itemSwitch("タグ", "includeTags", true)}
+      {sends.excerpt && itemSwitch("概要", "includeExcerpt", false)}
+      {limitsWorks && <SettingRow
+        label={countOnly ? "集計する作品数の上限" : "送る作品数の上限"}
+        control={<NumberInput w={120} hideControls suffix=" 作品" aria-label={countOnly ? "集計する作品数の上限" : "送る作品数の上限"} min={1} max={1_000} value={policy.maxItems ?? 200} onChange={(value) => update({ inputPolicy: { ...policy, maxItems: Number(value) || 1 } })} />}
+      />}
+      {sends.tags && <SettingRow
+        label={countOnly ? "1作品から集計するタグ数の上限" : "1作品から送るタグ数の上限"}
+        control={<NumberInput w={120} hideControls suffix=" 個" aria-label={countOnly ? "1作品から集計するタグ数の上限" : "1作品から送るタグ数の上限"} min={1} max={100} value={policy.maxTagsPerItem ?? 30} onChange={(value) => update({ inputPolicy: { ...policy, maxTagsPerItem: Number(value) || 1 } })} />}
+      />}
+    </SettingsGroup>}
+  </>;
 }

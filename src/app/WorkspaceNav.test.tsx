@@ -9,7 +9,7 @@ import { WorkspaceProvider } from "@/app/WorkspaceContext";
 import { writeReadingPosition } from "@/features/library/readingShelf";
 import type { LibraryShelfCounts, SavedSearchRecord } from "@/types/library";
 import { usePageAssist } from "@/app/PageAssistContext";
-import { LibrarySidebarSettings } from "@/features/settings/LibrarySidebarSettings";
+import { AppearanceSection } from "@/features/settings/AppearanceSection";
 import { theme } from "@/theme";
 
 const librarySearch = vi.hoisted(() => vi.fn().mockResolvedValue({ items: [] }));
@@ -137,14 +137,14 @@ describe("library sidebar", () => {
   });
 
   it("hides optional shelves immediately while keeping the current library filter and all works", async () => {
-    renderApp("#/library?acquisition=attention", <LibrarySidebarSettings />);
+    renderApp("#/library?acquisition=attention", <AppearanceSection colorScheme="light" setColorScheme={vi.fn()} openLists={vi.fn()} />);
     expect(await nav().findByText("要確認")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("switch", { name: "要確認" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "要確認" }));
     await waitFor(() => expect(nav().queryByText("要確認")).toBeNull());
     expect(nav().getByText("すべて")).toBeInTheDocument();
     expect(window.location.hash).toContain("acquisition=attention");
     expect(JSON.parse(window.localStorage.getItem("piep.library-sidebar")!)).toHaveProperty("attention", false);
-    fireEvent.click(screen.getByRole("switch", { name: "要確認" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "要確認" }));
     expect(await nav().findByText("要確認")).toBeInTheDocument();
   });
 

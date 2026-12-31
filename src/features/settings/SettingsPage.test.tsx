@@ -34,7 +34,7 @@ describe("SettingsPage navigation", () => {
     window.location.hash = "#/settings";
     render(<MantineProvider theme={theme}><QueryClientProvider client={client}><ModalsProvider><AppRouter><SettingsPage /></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
 
-    const nav = await screen.findByRole("button", { name: /サービス接続/ });
+    const nav = await screen.findByRole("button", { name: /アカウント/ });
     expect(nav).toHaveAttribute("aria-current", "page");
     const sidebar = screen.getByRole("navigation", { name: "設定の項目" });
     const items = [...sidebar.querySelectorAll<HTMLButtonElement>("button")];

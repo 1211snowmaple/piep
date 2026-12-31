@@ -455,7 +455,7 @@ describe("LibraryPage search", () => {
     expect(await screen.findByRole("tab", { name: /^作品/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("combobox", { name: "並び順" })).toHaveValue("保存日：新しい順");
     expect(screen.getByRole("radiogroup", { name: "表示形式" })).toBeInTheDocument();
-    expect(screen.getByLabelText("ギャラリー表示")).toBeInTheDocument();
+    expect(screen.getByLabelText("カード表示")).toBeInTheDocument();
   });
 
   it("does not create a second library query when only the presentation changes", async () => {

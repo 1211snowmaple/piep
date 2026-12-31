@@ -22,16 +22,16 @@ it("プレビューでも棚の診断、プロフィール、原寸画像の状�
       </ModalsProvider>
     </MantineProvider>,
   );
-  expect(await screen.findByText("索引と台帳")).toBeInTheDocument();
-  expect(await screen.findByText("一部しか保存できていない作品")).toBeInTheDocument();
-  expect(screen.getByText("2作品")).toBeInTheDocument();
+  expect(await screen.findByText("使用状況")).toBeInTheDocument();
+  expect(await screen.findByText("一部だけ保存した作品")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "2作品を見る" })).toBeInTheDocument();
   expect(await screen.findByText("作者・シリーズ情報")).toBeInTheDocument();
   expect(await screen.findByText("画像の画質")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "残件を修復" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "原寸に取り直す" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "照合する" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /件を再取得$/ })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "原寸の画像に置き換える" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "保存したファイルを確認" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "再確認" })).toBeEnabled();
-  expect(screen.getByText(/プレビューではライブラリの照合・保守/)).toBeVisible();
+  expect(screen.getByText(/プレビューでは、ファイルの確認と修復/)).toBeVisible();
 });
 
 it("プレビューの未対応操作を呼び出すとエラーを返す", async () => {
