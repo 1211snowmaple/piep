@@ -68,3 +68,17 @@ pub async fn pc_start_update_check(
         .json(&MobileUpdateOrder { new_works_only });
     status(request, &saved, library).await
 }
+
+/// 待っているか動いている確認を中止する。予定は変わらない。
+#[tauri::command]
+pub async fn pc_cancel_update_check(
+    state: State<'_, PcClientState>,
+    library: ShelfScope,
+) -> Result<MobileUpdateCheck, ClientError> {
+    let (client, saved) = connection(&state, library)?;
+    let request = client
+        .delete(endpoint(&saved, library))
+        .header("x-piep-subject-id", library.subject_id().get().to_string())
+        .header("x-piep-sync-epoch", library.sync_epoch().get().to_string());
+    status(request, &saved, library).await
+}

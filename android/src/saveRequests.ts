@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { providerLabel } from "@shared/brand/providers";
 import { classifyWorkUrl, normalizeContentLinkUrl } from "@shared/contentLinkTarget";
 import type { MobileSaveRequest } from "@shared/mobileApi";
 import { noticeBridge } from "./notices";
@@ -27,21 +28,16 @@ export interface SaveDelivery {
   message: string | null;
 }
 
-/**
- * 共有や貼り付けの文字列から、保存を頼める作品を探す。題名やタグが付いていても URL だけを読む。
- * 別の作品の URL が二つ以上あれば、どれを頼むのか決められないので `several` を返す。
- */
-export function saveTargetFrom(text: string): SaveTarget | "several" | null {
-  let found: SaveTarget | null = null;
+/** 共有や貼り付けの文字列から、保存できる作品を探す。題名やタグが付いていても URL だけを読む。 */
+export function saveTargetsFrom(text: string): SaveTarget[] {
+  const found = new Map<string, SaveTarget>();
   for (const [raw] of text.matchAll(/(?:https|pixiv):\/\/[!-~]+/gi)) {
     let url: URL;
     try { url = new URL(normalizeContentLinkUrl(raw.replace(/[)\]>"',.]+$/, ""))); } catch { continue; }
     const work = classifyWorkUrl(url);
-    if (!work) continue;
-    if (found && (found.source !== work.source || found.sourceId !== work.id)) return "several";
-    found = { source: work.source, sourceId: work.id };
+    if (work) found.set(`${work.source}:${work.id}`, { source: work.source, sourceId: work.id });
   }
-  return found;
+  return [...found.values()];
 }
 
 export async function requestSaves(library: ShelfScope, targets: TitledTarget[]) {
@@ -56,22 +52,42 @@ export const savedWorkIds = (library: ShelfScope, source: string, ids: string[])
 
 export const listSaveRequests = (library: ShelfScope) => invoke<SaveRequestList>("pc_save_requests", { library });
 
-const attentionText: Record<string, string> = {
-  auth_required: "取得元への接続が無いか、切れています。デスクトップ版で接続し直してから、頼み直してください。",
-  restricted: "取得元の制限で、今の接続では読めません。",
-  missing: "取得元に見つかりません。削除されたか、非公開になっています。",
-  source_busy: "取得元が混み合っているか、通信に失敗しました。時間をおいて頼み直してください。",
+/** 断られた理由。次にすることは、行のボタンが示す。 */
+const attentionText: Record<string, (source: string) => string> = {
+  auth_required: (source) => `${source}の接続が切れています`,
+  restricted: () => "閲覧が制限されています",
+  missing: () => "削除されたか、非公開になっています",
+  source_busy: (source) => `${source}との通信に失敗しました`,
 };
 
-/** 依頼の今の様子。`retry` は頼み直して結果が変わりうるとき。 */
-export function saveState(request: Pick<MobileSaveRequest, "status" | "reason">): { label: string; detail: string | null; retry: boolean; open: boolean; active: boolean } {
-  const { status, reason } = request;
+export type SaveTone = "busy" | "saved" | "failed";
+
+/**
+ * 依頼の今の様子。`label` は印に、`text` は一行の文に使う。`retry` はやり直して結果が変わりうるとき、
+ * `reconnect` は先に取得元へつなぎ直す必要があるとき。
+ */
+export function saveState(request: Pick<MobileSaveRequest, "source" | "status" | "reason">): { label: string; text: string; detail: string | null; tone: SaveTone; retry: boolean; reconnect: boolean; open: boolean; active: boolean } {
+  const { source, status, reason } = request;
+  const still = { detail: null, retry: false, reconnect: false, open: false, active: false };
   if (status === "saved") {
-    const incomplete = reason === "incomplete";
-    return { label: "保存済み", detail: incomplete ? "一部の画像などを保存できませんでした。" : null, retry: incomplete, open: true, active: false };
+    return reason === "incomplete"
+      ? { ...still, label: "一部未保存", text: "一部を保存できませんでした", tone: "failed", retry: true, open: true }
+      : { ...still, label: "保存済み", text: "保存しました", tone: "saved", open: true };
   }
   if (status === "attention") {
-    return { label: "要対応", detail: attentionText[reason ?? ""] ?? "保存できませんでした。", retry: reason !== "missing", open: false, active: false };
+    const known = attentionText[reason ?? ""];
+    return { ...still, label: "失敗", text: known?.(providerLabel(source)) ?? "保存できませんでした", tone: "failed", retry: reason !== "missing", reconnect: reason === "auth_required" };
   }
-  return { label: status === "saving" ? "保存中" : "受付済み", detail: null, retry: false, open: false, active: true };
+  return status === "saving"
+    ? { ...still, label: "保存中", text: "保存中", tone: "busy", active: true }
+    : { ...still, label: "待機中", text: "待機中", detail: "前の処理が終わると始まります", tone: "busy", active: true };
 }
+
+/** 題が分からない作品の呼び方。 */
+export const targetName = ({ source, sourceId }: SaveTarget) => `${providerLabel(source)}の${source === "pixiv" ? "小説" : "投稿"} ${sourceId}`;
+
+/** 依頼を取り下げる。待っている依頼は始めず、済んだ依頼は一覧から消す。 */
+export const withdrawSaves = (library: ShelfScope, requestIds: string[]) => invoke<void>("pc_withdraw_saves", { library, requestIds });
+
+/** 取得元の、その作品のページ。 */
+export const workPageUrl = ({ source, sourceId }: SaveTarget) => source === "pixiv" ? `https://www.pixiv.net/novel/show.php?id=${sourceId}` : `https://www.fanbox.cc/posts/${sourceId}`;

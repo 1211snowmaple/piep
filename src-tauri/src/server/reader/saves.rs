@@ -15,8 +15,8 @@ use axum::{
     Extension, Json,
 };
 use piep_mobile_api::{
-    MobileSaveRequest, MobileSaveRequests, MobileUpdateCheck, MobileUpdateOrder, MobileWorkKeys,
-    MAX_WORK_KEYS,
+    MobileSaveRequest, MobileSaveRequests, MobileSaveWithdrawal, MobileUpdateCheck,
+    MobileUpdateOrder, MobileWorkKeys, MAX_WORK_KEYS,
 };
 use std::sync::Arc;
 
@@ -133,6 +133,31 @@ pub(super) async fn post(
     }
 }
 
+/// この端末の依頼を取り下げ、残りの一覧を返す。許可を外された端末も、自分の依頼は片付けられる。
+pub(super) async fn withdraw(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    headers: HeaderMap,
+    body: Result<Json<MobileSaveWithdrawal>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<MobileSaveRequests>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let Json(MobileSaveWithdrawal { request_ids }) = body.map_err(|_| invalid())?;
+    check_write_scope(&headers, &principal, &ctx)?;
+    if request_ids.len() > MAX_WORK_KEYS || request_ids.iter().any(|id| id.len() > 64) {
+        return Err(invalid());
+    }
+    run(move || {
+        desk.withdraw(&principal.device, &request_ids)?;
+        Ok(MobileSaveRequests {
+            allowed: desk.allowed(&principal.device)?,
+            items: desk.list(&principal.device)?,
+        })
+    })
+    .await
+    .map(Json)
+}
+
 /// 新作・改稿の確認の様子。
 pub(super) async fn update_check(
     State(ctx): State<Arc<Context>>,
@@ -170,4 +195,26 @@ pub(super) async fn start_update_check(
         .await?
         .map(Json)
         .ok_or(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed))
+}
+
+/// 待っているか動いている確認を中止する。取得中の作品が区切れるまでは、確認中のまま返る。予定は変えない。
+pub(super) async fn cancel_update_check(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: LibraryPath,
+    headers: HeaderMap,
+) -> Result<Json<MobileUpdateCheck>, ApiError> {
+    let desk = desk(&ctx, path)?;
+    let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
+    check_write_scope(&headers, &principal, &ctx)?;
+    run(move || {
+        if !desk.allowed(&principal.device)? {
+            return Ok(None);
+        }
+        updates.cancel();
+        updates.phone_status(true).map(Some)
+    })
+    .await?
+    .map(Json)
+    .ok_or(ApiError(StatusCode::FORBIDDEN, ErrorCode::SaveNotAllowed))
 }

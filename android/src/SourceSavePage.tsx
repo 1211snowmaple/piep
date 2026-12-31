@@ -4,7 +4,7 @@ import { providerLabel } from "@shared/brand/providers";
 import { Icons } from "./icons";
 import { ProviderMark } from "./ProviderMark";
 import { pcErrorMessage } from "./pcApi";
-import { requestSaves, savedWorkIds, saveState } from "./saveRequests";
+import { requestSaves, savedWorkIds, saveState, type SaveTone } from "./saveRequests";
 import { isSourcePage, nativeBrowser, onBrowserState, readPageWorks, sourceHome, openSource, type BrowserSource, type BrowserState, type PageWork } from "./sourceBrowser";
 import { saveRequestsKey, useSaveRequests } from "./useSaveRequests";
 
@@ -105,13 +105,12 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
     unsent: new Set((data?.waiting ?? []).filter((item) => item.source === source).map((item) => item.sourceId)),
   }), [data, source]);
   /** この作品の今の様子。`open` は頼めること。印の要らない作品は null。 */
-  const stateOf = ({ sourceId }: PageWork): { label: string; tone: "saved" | "busy" | "attention"; open: boolean } | null => {
-    if (unsent.has(sourceId)) return { label: "送り直し待ち", tone: "busy", open: false };
+  const stateOf = ({ sourceId }: PageWork): { label: string; tone: SaveTone; open: boolean } | null => {
+    if (unsent.has(sourceId)) return { label: "未送信", tone: "busy", open: false };
     const request = requests.get(sourceId);
     if (request) {
-      const { label, active, retry } = saveState(request);
-      if (active || request.status === "saved") return { label, tone: active ? "busy" : "saved", open: retry };
-      return { label, tone: "attention", open: retry };
+      const { label, tone, retry } = saveState(request);
+      return { label, tone, open: retry };
     }
     return saved.has(sourceId) ? { label: "保存済み", tone: "saved", open: false } : null;
   };
@@ -134,7 +133,7 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
       // 作品のページではその作品だけを、一覧ではまだ保存していないものを選んでおく。
       setSelected(new Set(page.works.map((work) => work.sourceId).filter((id) => !known.has(id) && (!page.current || page.current === id))));
       setPanel(true);
-      if (page.truncated) setNotice({ text: `多いため、先頭の ${page.works.length} 件だけを読み取りました。`, problem: false });
+      if (page.truncated) setNotice({ text: `先頭の${page.works.length}作品を読み取りました。残りは、保存してからもう一度読み取ってください。`, problem: false });
     } catch (error) {
       setNotice({ text: pcErrorMessage(error), problem: true });
     } finally {
@@ -148,9 +147,9 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
     setNotice(null);
     try {
       const { accepted, refused, waiting, message } = await requestSaves(shelf, chosen);
-      if (refused.length) setNotice({ text: `${refused.length} 件は頼めませんでした。${refused[0].message}`, problem: true });
-      else if (waiting) setNotice({ text: `${message ?? "サーバーの返事を受け取れませんでした。"}（${waiting} 件）`, problem: true, unanswered: true });
-      else setNotice({ text: `${accepted} 件の保存を頼みました。アプリを閉じてもかまいません。`, problem: false });
+      if (refused.length) setNotice({ text: `${refused.length}作品を保存できません。${refused[0].message}`, problem: true });
+      else if (waiting) setNotice({ text: `${message ?? "サーバーから応答がありません。"}（${waiting}作品）`, problem: true, unanswered: true });
+      else setNotice({ text: `${accepted}作品の保存を始めました。アプリを閉じても続きます。`, problem: false });
       const failed = new Set(refused.map((item) => item.sourceId));
       setSelected(failed);
     } catch (error) {
@@ -168,22 +167,22 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
   });
 
   if (!usable) {
-    const reason = !shelf ? "サーバーのライブラリにつながっているときに使えます。"
+    const reason = !shelf ? "サーバーに接続すると使えます。"
       : list.error && !data ? pcErrorMessage(list.error)
-        : !data ? "サーバーに確かめています。"
-          : !data.allowed ? "この端末からは、まだ頼めません。デスクトップ版の「設定 → サーバー」の「作品の保存を頼める携帯」で、この端末を入れてください。"
-            : "ページの表示は、携帯のアプリで使えます。";
+        : !data ? "読み込んでいます。"
+          : !data.allowed ? "この端末からは作品を保存できません。デスクトップ版の「設定」の「サーバー」で、この端末の「保存」にチェックを付けてください。"
+            : "取得元のページは、携帯のアプリで開けます。";
     return <div className="settings-page source-blocked">
       <h1 className="settings-title">{providerLabel(source)}から保存</h1>
       <section className="settings-card"><p className="save-note">{reason}</p>
-        {shelf && list.error && !data && <div className="settings-actions"><button type="button" className="secondary-button" disabled={list.isFetching} onClick={() => void list.refetch()}>もう一度確かめる</button></div>}
+        {shelf && list.error && !data && <div className="settings-actions"><button type="button" className="secondary-button" disabled={list.isFetching} onClick={() => void list.refetch()}>再試行</button></div>}
       </section>
     </div>;
   }
 
   const onSourcePage = state ? isSourcePage(source, state.url) : false;
   const host = (() => { try { return new URL(state?.url ?? "").hostname; } catch { return ""; } })();
-  const readButton = <button type="button" className="primary-button" disabled={!onSourcePage || busy !== null} onClick={() => void read()}><Icons.search aria-hidden="true" />{busy === "read" ? "読み取っています" : "このページから読み取る"}</button>;
+  const readButton = <button type="button" className="primary-button" disabled={!onSourcePage || busy !== null} onClick={() => void read()}><Icons.search aria-hidden="true" />{busy === "read" ? "読み取り中" : "作品を読み取る"}</button>;
   const showPanel = wide || panel;
 
   return <div className="source-page" ref={root}>
@@ -198,13 +197,13 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
     </div>
     <div className="source-body">
       <div className="source-view" ref={slot} hidden={!wide && panel}>
-        {state?.failed && <div className="source-failed"><p className="save-note">ページを開けませんでした。</p><button type="button" className="secondary-button" onClick={() => browser?.open(state.url || sourceHome[source])}>もう一度開く</button></div>}
+        {state?.failed && <div className="source-failed"><p className="save-note">ページを開けませんでした。</p><button type="button" className="secondary-button" onClick={() => browser?.open(state.url || sourceHome[source])}>再試行</button></div>}
       </div>
       {showPanel && <section className="source-panel" aria-label="保存候補">
         <div className="source-panel-head">
-          <div><h2>保存候補</h2><span>{works.length ? `${chosen.length} / ${works.length}件を選択` : "表示中の一覧から作品を読み取れます"}</span></div>
+          <div><h2>保存候補</h2><span>{works.length ? `${works.length}作品のうち${chosen.length}作品を選択` : "表示中の一覧から作品を読み取れます"}</span></div>
           {works.length > 0 && <div className="source-panel-actions">
-            <button type="button" className="secondary-button" onClick={() => setSelected(new Set(works.filter(selectable).map((work) => work.sourceId)))}>すべて</button>
+            <button type="button" className="secondary-button" onClick={() => setSelected(new Set(works.filter(selectable).map((work) => work.sourceId)))}>すべて選択</button>
             <button type="button" className="secondary-button" onClick={() => setSelected(new Set())}>解除</button>
           </div>}
         </div>
@@ -224,15 +223,15 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
     <div className="source-foot">
       {/* いつも一行を取っておき、知らせが出ても上の一覧を動かさない。 */}
       {notice ? <p className={notice.problem ? "source-notice problem" : "source-notice"} role={notice.problem ? "alert" : "status"}>{notice.text}</p>
-        : <p className="source-notice">{works.length && showPanel ? "選んだ作品は、サーバーが順に保存します。" : "一覧を開いてから読み取ります。"}</p>}
+        : <p className="source-notice">{works.length && showPanel ? "選んだ作品は、サーバーが順に保存します" : "作品の一覧を開いてから読み取ってください"}</p>}
       <div className="source-foot-actions">
         {!wide && panel
           ? <button type="button" className="secondary-button" onClick={() => setPanel(false)}>ページに戻る</button>
           : !wide && works.length > 0
-            ? <button type="button" className="secondary-button" onClick={() => setPanel(true)}>候補 {works.length} 件</button>
-            : <button type="button" className="secondary-button" onClick={onOpenRequests}>頼んだ作品</button>}
+            ? <button type="button" className="secondary-button" onClick={() => setPanel(true)}>候補 {works.length}作品</button>
+            : <button type="button" className="secondary-button" onClick={onOpenRequests}>処理状況</button>}
         {(wide || !panel) && readButton}
-        {(wide || panel) && <button type="button" className="primary-button" disabled={!chosen.length || !data || busy !== null} onClick={() => void send()}><Icons.collect aria-hidden="true" />{busy === "send" ? "頼んでいます" : chosen.length ? `${chosen.length}件の保存を頼む` : "作品を選ぶ"}</button>}
+        {(wide || panel) && <button type="button" className="primary-button" disabled={!chosen.length || !data || busy !== null} onClick={() => void send()}><Icons.collect aria-hidden="true" />{busy === "send" ? "送信中" : chosen.length ? `${chosen.length}作品を保存` : "作品を保存"}</button>}
       </div>
     </div>
   </div>;

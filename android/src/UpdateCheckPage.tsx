@@ -1,116 +1,73 @@
-import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { invoke } from "@tauri-apps/api/core";
+import { useState } from "react";
 import { providerLabel } from "@shared/brand/providers";
-import type { MobileUpdateCheck, MobileUpdateSource } from "@shared/mobileApi";
+import { dayTime } from "@shared/dayTime";
+import type { MobileUpdateSource } from "@shared/mobileApi";
 import { ProviderMark } from "./ProviderMark";
-import { useSeenNotices } from "./notices";
 import { pcErrorMessage } from "./pcApi";
-import { connectedShelf, connectedShelfKey } from "./shelf";
-import { refreshAfterSave } from "./useSaveRequests";
+import { useUpdateCheck } from "./useSaveRequests";
 
-const POLL_MS = 4_000;
-const checkKey = "update-check";
-
-/** 取得元の一覧のうち、保存していない作品を探す入口になるもの。 */
-const LISTS = [
-  { label: "フォロー新着", url: "https://www.pixiv.net/novel/bookmark_new.php" },
-  { label: "ブックマーク", url: "https://www.pixiv.net/novel/bookmark.php" },
-];
-
-const statusText: Record<string, string> = { queued: "待っています", running: "確認中", paused: "途中まで", auth_required: "要対応", failed: "要対応", canceled: "中止", completed: "完了" };
+const statusText: Record<string, string> = { queued: "待機中", running: "確認中", paused: "途中まで", auth_required: "確認できませんでした", failed: "確認できませんでした", canceled: "中止しました", completed: "確認しました" };
 /** 次にすることのある状態だけ、理由を書く。 */
 const statusDetail: Record<string, string> = {
-  paused: "途中で止まりました。残りは次の確認で確かめます。",
-  auth_required: "取得元の接続が切れています。デスクトップ版で接続し直してください。",
-  failed: "完了できませんでした。時間をおいて、もう一度始めてください。",
+  paused: "残りは次回の自動保存で確認します。",
+  auth_required: "接続が切れています。デスクトップ版で接続し直してください。",
+  failed: "時間をおいて、もう一度確認してください。",
 };
 const count = (value: number) => value.toLocaleString("ja-JP");
 
 function sourceText(run: MobileUpdateSource | undefined, checking: boolean): string {
-  if (!run) return checking ? "待っています" : "未確認";
-  return run.status ? statusText[run.status] ?? run.status : "対象なし";
+  if (!run) return checking ? "待機中" : "未確認";
+  return run.status ? statusText[run.status] ?? run.status : "監視中の相手がいません";
 }
 
-/** サーバーの新作・改稿の確認を始めて、様子を見る。見つけた分はサーバーが保存する。 */
-export function UpdateCheckPage({ onShowWorks, onOpenList }: {
-  onShowWorks: () => void;
-  onOpenList: (url: string) => void;
-}) {
-  const queryClient = useQueryClient();
+/** サーバーの自動保存の様子。予定を待たずに始めることと、中止もできる。 */
+export function UpdateCheckPage({ onShowWorks }: { onShowWorks: () => void }) {
   const [newOnly, setNewOnly] = useState(true);
-  const [starting, setStarting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const shelf = connectedShelf();
-  const queryKey = [checkKey, connectedShelfKey()];
-  const query = useQuery({
-    queryKey,
-    queryFn: () => invoke<MobileUpdateCheck>("pc_update_check", { library: shelf }),
-    enabled: shelf !== null,
-    staleTime: 0,
-    retry: false,
-    refetchInterval: ({ state: { data } }) => data?.checking ? POLL_MS : false,
-  });
-  const data = shelf ? query.data : undefined;
+  const { shelf, query, data, ask } = useUpdateCheck();
 
-  const wasChecking = useRef(false);
-  useEffect(() => {
-    if (!data) return;
-    if (wasChecking.current && !data.checking) refreshAfterSave(queryClient, checkKey);
-    wasChecking.current = data.checking;
-  }, [data, queryClient]);
-
-  const shownAt = data && !data.checking ? data.last?.startedAt ?? null : null;
-  useSeenNotices("checks", shownAt);
-  useSeenNotices("works", shownAt);
-
-  const start = async () => {
-    if (!shelf || starting) return;
-    setStarting(true);
+  const send = async (...args: Parameters<typeof ask>) => {
+    if (!shelf || sending) return;
+    setSending(true);
     setProblem(null);
-    try {
-      queryClient.setQueryData(queryKey, await invoke<MobileUpdateCheck>("pc_start_update_check", { library: shelf, newWorksOnly: newOnly }));
-    } catch (error) {
-      setProblem(pcErrorMessage(error));
-      void query.refetch();
-    } finally {
-      setStarting(false);
-    }
+    try { await ask(...args); } catch (error) { setProblem(pcErrorMessage(error)); } finally { setSending(false); }
   };
 
   const last = data?.last;
-  const blocked = !shelf ? "サーバーのライブラリにつながっているときに使えます。"
+  const blocked = !shelf ? "サーバーに接続すると確認できます。"
     : query.error && !data ? pcErrorMessage(query.error)
-      : !data ? "サーバーに確かめています。"
-        : !data.allowed ? "この端末からは、まだ始められません。デスクトップ版の「設定 → サーバー」の「作品の保存を頼める携帯」で、この端末を入れてください。"
-          : !data.sources.length ? "サーバーに取得元の接続がありません。デスクトップ版の「設定 → サーバー」で渡してください。" : null;
+      : !data ? "読み込んでいます。"
+        : !data.allowed ? "この端末からは確認を始められません。デスクトップ版の「設定」の「サーバー」で、この端末の「保存」にチェックを付けてください。"
+          : !data.sources.length ? "サーバーが取得元に接続していません。デスクトップ版の「設定」の「サーバー」で接続を送ってください。" : null;
   // 渡した接続を外しても、前回確かめた分は見せる。
   const sources = data ? [...new Set([...data.sources, ...(last?.runs ?? []).map((run) => run.source)])] : [];
 
   return <div className="settings-page update-check">
-    <h1 className="settings-title">新作・改稿</h1>
+    <h1 className="settings-title">自動保存</h1>
     {problem && <p className="inline-alert" role="alert">{problem}</p>}
     <section className="settings-card">
-      <p className="save-note">監視している作者・シリーズ・作品をサーバーが確かめて、見つけた分を保存します。</p>
-      <div className="setting-choice update-choice"><span>確かめる範囲</span><div role="group" aria-label="確かめる範囲">
-        <button type="button" className={newOnly ? "selected" : ""} aria-pressed={newOnly} onClick={() => setNewOnly(true)}>新作だけ</button>
-        <button type="button" className={newOnly ? "" : "selected"} aria-pressed={!newOnly} onClick={() => setNewOnly(false)}>改稿も</button>
+      <div className="setting-title"><div><h2>今すぐ確認</h2><p>更新監視中の作者・シリーズ・作品を確認し、見つかった作品をサーバーに保存します。</p></div></div>
+      <div className="setting-choice update-choice"><span>確認する内容</span><div role="group" aria-label="確認する内容">
+        <button type="button" className={newOnly ? "selected" : ""} aria-pressed={newOnly} disabled={data?.checking} onClick={() => setNewOnly(true)}>新作</button>
+        <button type="button" className={newOnly ? "" : "selected"} aria-pressed={!newOnly} disabled={data?.checking} onClick={() => setNewOnly(false)}>新作と改稿</button>
       </div></div>
       {blocked && <p className="save-note update-blocked">{blocked}</p>}
-      <div className="settings-actions">
-        {shelf && query.error && !data && <button type="button" className="secondary-button" disabled={query.isFetching} onClick={() => void query.refetch()}>もう一度確かめる</button>}
-        <button type="button" className="primary-button" disabled={blocked !== null || starting || data?.checking} onClick={() => void start()}>{data?.checking ? "確認しています" : "確認を始める"}</button>
+      <div className="settings-actions update-actions">
+        {shelf && query.error && !data && <button type="button" className="secondary-button" disabled={query.isFetching} onClick={() => void query.refetch()}>再試行</button>}
+        {data?.checking
+          ? <button type="button" className="danger-button" disabled={blocked !== null || sending} onClick={() => void send("pc_cancel_update_check")}>確認を中止</button>
+          : <button type="button" className="primary-button" disabled={blocked !== null || sending} onClick={() => void send("pc_start_update_check", { newWorksOnly: newOnly })}>確認を開始</button>}
       </div>
     </section>
     {sources.length > 0 && <>
-      <h2 className="settings-group">{data?.checking ? "今の確認" : "前回の確認"}</h2>
+      <div className="job-head"><h2>{data?.checking ? "確認中" : "前回の確認"}</h2>{last && <small>{dayTime(new Date(last.startedAt))}</small>}<div>{data?.next && !data.checking && <small>次回 {dayTime(new Date(data.next))}ごろ</small>}</div></div>
       <section className="settings-card">
-        <p className="save-note">{last ? `${new Date(last.startedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })} に開始` : "まだ確認していません"}</p>
         <ul className="update-sources">{sources.flatMap((source): { source: string; run?: MobileUpdateSource }[] => {
           const runs = (last?.runs ?? []).filter((item) => item.source === source);
           return runs.length ? runs.map((run) => ({ source, run })) : [{ source }];
         }).map(({ source, run }) => <li key={`${source}-${run?.newWorksOnly ?? ""}`}>
-            <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}{run && <span className="update-kind">{run.newWorksOnly ? "新作" : "新作と改稿"}</span>}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--attention" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
+            <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}{run && <span className="update-kind">{run.newWorksOnly ? "新作" : "新作と改稿"}</span>}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--failed" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
             <dl className="update-counts">
               <div><dt>確認</dt><dd>{run ? `${count(run.processed)} / ${count(run.totals)}` : "—"}</dd></div>
               <div><dt>保存</dt><dd>{run ? count(run.saved) : "—"}</dd></div>
@@ -121,10 +78,5 @@ export function UpdateCheckPage({ onShowWorks, onOpenList }: {
         <div className="settings-actions"><button type="button" className="secondary-button" onClick={onShowWorks}>保存した作品を見る</button></div>
       </section>
     </>}
-    <h2 className="settings-group">一覧から選ぶ</h2>
-    <section className="settings-card">
-      <p className="save-note">監視していない作者の作品は、{providerLabel("pixiv")} の一覧を開いて選べます。</p>
-      <div className="settings-actions">{LISTS.map((list) => <button key={list.url} type="button" className="secondary-button" onClick={() => onOpenList(list.url)}>{list.label}</button>)}</div>
-    </section>
   </div>;
 }

@@ -12,7 +12,7 @@ import { defaultPcSearch, searchPcWorks, type PcConnectionStatus, type PcSearchC
 import type { SavedCondition } from "./librarySort";
 import { useReadingShelf } from "./recentReading";
 
-export type Section = "pc" | "offline" | "settings";
+export type Section = "pc" | "offline" | "saves" | "settings";
 export type Shelf = "all" | "favorite" | "reading" | "finished" | "revised";
 
 const shelfCriteria: Record<Exclude<Shelf, "reading" | "finished">, Partial<PcSearchCriteria>> = { all: {}, favorite: { favorite: true }, revised: { revision: "revised" } };
@@ -60,9 +60,9 @@ function useAppVersion(): string | null {
   return version;
 }
 
-function ShelfItem({ icon, label, count, active, buttonRef, onClick }: { icon: ReactNode; label: string; count: number | null; active: boolean; buttonRef?: Ref<HTMLButtonElement>; onClick: () => void }) {
+function ShelfItem({ icon, label, count, active, attention, buttonRef, onClick }: { icon: ReactNode; label: string; count: number | null; active: boolean; attention?: boolean; buttonRef?: Ref<HTMLButtonElement>; onClick: () => void }) {
   return <button type="button" ref={buttonRef} className={active ? "shelf-item active" : "shelf-item"} aria-current={active ? "page" : undefined} onClick={onClick}>
-    {icon}<span>{label}</span>{count !== null && <small>{count.toLocaleString("ja-JP")}</small>}
+    {icon}<span>{label}</span>{count !== null && <small className={attention ? "count-badge" : undefined}>{count.toLocaleString("ja-JP")}</small>}
   </button>;
 }
 
@@ -71,18 +71,20 @@ function ShelfItem({ icon, label, count, active, buttonRef, onClick }: { icon: R
  * その下に保存した検索を置く。条件の入力は絞り込みの面へ移し、ここは行き先だけにする。
  * 下メニューのある幅では、端末内と設定は下メニューに任せて二重に置かない。
  */
-export function AppSidebar({ open, section, page, status, savedConditions, firstControlRef, onSection, onShelf, onBrowse, onUpdates, onSaves, onCondition, onRemoveCondition }: {
+export function AppSidebar({ open, section, page, status, savedConditions, failed, firstControlRef, onSection, onShelf, onBrowse, onUpdates, onJobs, onCondition, onRemoveCondition }: {
   open: boolean;
   section: Section;
   page: AppPage;
   status: PcConnectionStatus | null;
   savedConditions: SavedCondition[];
+  /** 失敗した保存の数。 */
+  failed: number;
   firstControlRef: Ref<HTMLButtonElement>;
   onSection: (section: Section) => void;
   onShelf: (shelf: Shelf) => void;
   onBrowse: (source: BrowserSource) => void;
   onUpdates: () => void;
-  onSaves: () => void;
+  onJobs: () => void;
   onCondition: (condition: SavedCondition) => void;
   onRemoveCondition: (condition: SavedCondition) => void;
 }) {
@@ -111,12 +113,14 @@ export function AppSidebar({ open, section, page, status, savedConditions, first
         <ShelfItem icon={<Icons.finished aria-hidden="true" />} label="読了" count={finished.length || null} active={active === "finished"} onClick={() => onShelf("finished")} />
         <ShelfItem icon={<Icons.versionHistory aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
       </div>
-      {status?.paired && <div className="saved-search">
-        <span className="sidebar-group-label">保存</span>
-        {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark source={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
-        <ShelfItem icon={<Icons.updates aria-hidden="true" />} label="新作・改稿" count={null} active={page.name === "updates"} onClick={onUpdates} />
-        <ShelfItem icon={<Icons.collect aria-hidden="true" />} label="頼んだ作品" count={null} active={page.name === "saves"} onClick={onSaves} />
-      </div>}
+      <div className="side-destination side-saves">
+        {destination("saves", "保存", <Icons.collect className="icon" aria-hidden="true" />)}
+        <div className="shelf-list">
+          {(["pixiv", "fanbox"] as const).map((source) => <ShelfItem key={source} icon={<ProviderMark source={source} compact />} label={`${providerLabel(source)}から保存`} count={null} active={page.name === "browse" && page.source === source} onClick={() => onBrowse(source)} />)}
+          <ShelfItem icon={<Icons.updates aria-hidden="true" />} label="自動保存" count={null} active={page.name === "updates"} onClick={onUpdates} />
+          <ShelfItem icon={<Icons.activity aria-hidden="true" />} label="処理状況" count={failed || null} attention active={page.name === "jobs"} onClick={onJobs} />
+        </div>
+      </div>
       <div className="saved-search">
         <span className="sidebar-group-label">保存した検索</span>
         {savedConditions.length > 0

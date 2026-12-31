@@ -28,7 +28,7 @@ export function NoticeSettings({ connected }: { connected: boolean }) {
   // 入れようとして OS に断られたとき。許可の画面は、二度断ると出なくなる。
   const refused = !enabled && !allowed && asked;
   return <section className="settings-card">
-    <div className="setting-title"><div><h2>サーバーからの知らせ</h2><p>頼んだ保存の結果と、サーバーが見つけて保存した新しい作品を知らせます。アプリを閉じていても届きますが、時間がかかることがあります。</p></div></div>
+    <div className="setting-title"><div><h2>サーバーからの知らせ</h2><p>保存の結果と、自動保存した新しい作品を知らせます。アプリを閉じていても届きますが、時間がかかることがあります。</p></div></div>
     <div className="setting-choice"><span>知らせ</span><div role="group" aria-label="サーバーからの知らせ">
       <button type="button" className={enabled ? "selected" : ""} aria-pressed={enabled} onClick={() => turn(true)}>受け取る</button>
       <button type="button" className={enabled ? "" : "selected"} aria-pressed={!enabled} onClick={() => turn(false)}>受け取らない</button>
