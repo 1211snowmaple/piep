@@ -560,7 +560,6 @@ export interface SearchResult {
       sourceKey?: string | null;
       strict: boolean;
     } | null;
-    semanticIndexComplete?: boolean | null;
     semanticModelReady?: boolean | null;
   };
   facetsVersion: number;

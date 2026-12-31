@@ -56,6 +56,7 @@ import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
 import { openSingleDialog } from "@/services/dialogApi";
 import { SearchAssistModal } from "@/features/assist/SearchAssistModal";
 import { usePageAssist } from "@/app/PageAssistContext";
+import { NoticeButton, ScreenNotice } from "@/components/ScreenNotice";
 import { FilterToken } from "@/components/FilterToken";
 import { filterCollections } from "@/features/collections/filterCollections";
 import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
@@ -138,6 +139,7 @@ function uniqueWorks(pages: SearchResult[] | undefined) {
 export default function LibraryPage() {
   const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
+  const navigate = useAppNavigate();
   const [urlParams, setUrlParams] = useAppSearchParams();
   // 検索語・タブ・お気に入りの指定は URL に置くので、履歴の移動や
   // /library?favorite=1 のような deep link で表示が実際に変わる。state にも写すと、
@@ -416,6 +418,10 @@ export default function LibraryPage() {
     queryFn: getSearchIndexStatus,
     staleTime: 15_000,
   });
+  // 「まだ一部だけ」と「一つも無い」は、待てば揃うのか自分で始めるのかが違うので分ける。
+  const semanticStatus = semanticIntent && searchText ? semanticCapability.data : undefined;
+  const semanticMissing = semanticStatus?.semanticIndexedWorks === 0;
+  const semanticPartial = semanticStatus && !semanticMissing && semanticStatus.semanticPendingWorks > 0 ? semanticStatus : null;
   // 作者・シリーズは行 ID を持たないので `source:sourceKey` で数える。
   const [selectedEntities, setSelectedEntities] = useState<EntityFacet[]>([]);
   // 「表示中をすべて選択」が読む、いま画面に出ている一覧。
@@ -1021,40 +1027,23 @@ export default function LibraryPage() {
         {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} view={view} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
         {pageLimitNotice && (
-          <Alert color="yellow" title="ページ番号を調整しました" role="status" mb="md">
-            負荷を抑えるため、直接開けるのは{maxDirectPage}ページ目までです。それより先は「自動」で続きを読み込むか、検索・絞り込みで対象を狭めてください。
-          </Alert>
+          <ScreenNotice title={`${maxDirectPage}ページ目までを直接開けます`}>それより先は、続けて表示するか、検索と絞り込みで対象を狭めてください</ScreenNotice>
         )}
 
-        {/* 「作成中」と「そもそも作っていない」を、同じ一文で済ませない。
-            待てば終わるのか、自分で始めないと何も起きないのかは、利用者が
-            次に取る行動を変える。 */}
-        {semanticIntent && searchMeta?.semanticIndexComplete === false && (
-          semanticCapability.data?.semanticEnabled === false ? (
-            <Alert color="yellow" title="意味検索を使っていません" role="status" mb="md">
-              今は、文字が一致する作品だけを探しています。設定の「検索」で「意味検索を使う」をオンにすると、
-              内容の近さでも探せます。
-            </Alert>
-          ) : (
-            <Alert color="yellow" title="意味検索のデータを作成しています" role="status" mb="md">
-              まだ作品の一部だけが対象です。
-              {semanticCapability.data
-                ? `${formatNumber(semanticCapability.data.semanticIndexedWorks)} / ${formatNumber(semanticCapability.data.totalWorks)}作品まで進んでいます。`
-                : ""}
-              進み具合は、設定の「検索」で確認できます。
-            </Alert>
-          )
-        )}
-
-        {tab === "works" && semanticIntent && searchText && searchMeta?.engine === "semantic-work-local" && (
-          <Group gap="xs" mb="sm">
-            <Text size="xs" c="dimmed">意味検索は作品全体の傾向から候補を探します。題名や本文の語句を覚えている場合は、全文検索も試してください。</Text>
-            <Button size="compact-xs" variant="subtle" onClick={() => writeUrl({ searchMode: null })}>同じ語で全文検索</Button>
-          </Group>
+        {semanticPartial && (
+          <ScreenNotice
+            title="意味検索のデータがまだ揃っていません"
+            actions={<NoticeButton onClick={() => writeUrl({ searchMode: "smart" })}>標準検索で探す</NoticeButton>}
+          >{formatNumber(semanticPartial.semanticIndexedWorks + semanticPartial.semanticPendingWorks)}作品のうち{formatNumber(semanticPartial.semanticIndexedWorks)}作品から探しました</ScreenNotice>
         )}
 
         {tab === "works" ? (
-          listing.isLoading ? <LoadingState label="ライブラリを検索しています" /> : listing.error ? <ErrorState error={listing.error} retry={() => listing.refetch()} /> : listedItems.length ? (
+          // 検索データが無いと意味検索は失敗で返る。待っても直らないので、始め方を出す。
+          semanticMissing ? <EmptyState icon={Icons.search} title="意味検索はまだ使えません" description="内容の近さを調べるデータがありません。作成には時間がかかりますが、その間も標準検索は使えます。" action={<Group justify="center" gap="xs">
+            <Button onClick={() => navigate("/settings?section=search")}>意味検索の設定を開く</Button>
+            <Button variant="default" onClick={() => writeUrl({ searchMode: "smart" })}>標準検索で探す</Button>
+          </Group>} />
+          : listing.isLoading ? <LoadingState label="ライブラリを検索しています" /> : listing.error ? <ErrorState error={listing.error} retry={() => listing.refetch()} /> : listedItems.length ? (
             <>
               <VirtualizedWorkList items={listedItems} view={view} selectionMode={selectionMode} selected={workSelection.ids} onSelect={workSelection.toggle} revisedIds={pendingRevisionIds} />
               <ListPager
@@ -1081,7 +1070,7 @@ export default function LibraryPage() {
                 }}
               />
             </>
-          ) : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索語やフィルターを減らすか、新しい作品を保存してください。" action={<Button variant="light" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>検索をリセット</Button>} />
+          ) : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
         ) : entities.isLoading ? <LoadingState /> : entities.error ? <ErrorState error={entities.error} retry={() => entities.refetch()} /> : entityItems.length ? (
           <>
             <VirtualizedEntityGrid

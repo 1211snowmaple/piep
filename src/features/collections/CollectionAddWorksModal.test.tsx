@@ -24,7 +24,7 @@ function result(items: ShelfEntry[]) {
     items,
     nextCursor: null,
     totalEstimate: items.length,
-    searchMeta: { engine: "test", query: null, totalEstimate: items.length, indexComplete: true, semanticIndexComplete: true, semanticModelReady: true },
+    searchMeta: { engine: "test", query: null, totalEstimate: items.length, indexComplete: true, semanticModelReady: true },
     facetsVersion: 1,
   };
 }

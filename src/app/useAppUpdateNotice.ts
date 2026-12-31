@@ -34,8 +34,8 @@ export function useAppUpdateNotice(onOpen: () => void) {
         if (cancelled || !update) return;
         notifications.show({
           id: NOTIFICATION_ID,
-          title: `piep v${update.version} が公開されています`,
-          message: "設定の「piepについて」から更新できます。",
+          title: `${update.version}に更新できます`,
+          message: "押すと、変わることを確かめてから更新できます",
           color: "piep",
           autoClose: false,
           onClick: () => {

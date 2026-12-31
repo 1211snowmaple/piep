@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Alert, Box, Button, Card, Divider, Group, Image, Pagination, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
+import { Box, Button, Card, Divider, Group, Image, Pagination, SimpleGrid, Stack, Text, ThemeIcon } from "@mantine/core";
+import { EmptyState } from "@/components/AsyncState";
 import { Icons, IconSize } from "@/lib/icons";
 import { formatBytes, formatNumber } from "@/lib/format";
 
@@ -58,7 +59,7 @@ export function AssetGrid({ total, shown, onShowMore, children }: {
   onShowMore: () => void;
   children: ReactNode;
 }) {
-  if (total === 0) return <Alert color="gray" icon={<Icons.imageFile size={IconSize.action} />}>この版に画像・添付はありません。</Alert>;
+  if (total === 0) return <EmptyState icon={Icons.imageFile} title="この版に画像・添付はありません" description="本文だけの作品です。" />;
   return <Stack gap="lg">
     <SimpleGrid cols={{ base: 2, sm: 3, lg: 4, xl: 5 }} spacing="md">{children}</SimpleGrid>
     {shown < total && <Group justify="center"><Button variant="default" onClick={onShowMore}>さらに表示（残り{formatNumber(total - shown)}件）</Button></Group>}

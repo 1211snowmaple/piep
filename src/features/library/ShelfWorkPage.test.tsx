@@ -145,7 +145,7 @@ describe("ShelfWorkPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^v1/ }));
     fireEvent.click(await screen.findByRole("button", { name: "この版の本文を見る" }));
     await waitFor(() => expect(api.shelfContent).toHaveBeenCalledWith(WORK, FIRST, 0));
-    expect(await screen.findByText("保存済み v1")).toBeInTheDocument();
+    expect(await screen.findByText("v1 の本文です")).toBeInTheDocument();
   });
 
   it("compares an unsaved rewrite with the current saved version without saving it", async () => {
@@ -204,10 +204,10 @@ describe("ShelfWorkPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /^v1/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "この版の本文を見る" })).toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "この版の保存データを見る" }));
-    expect(await screen.findByText("保存済み v1 の保存データ")).toBeInTheDocument();
+    expect(await screen.findByText("v1 の保存データです")).toBeInTheDocument();
     await waitFor(() => expect(api.shelfOriginal).toHaveBeenCalledWith(WORK, FIRST));
     expect(await screen.findByText(/選んだ原本/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "現在の保存データへ" }));
+    fireEvent.click(screen.getByRole("button", { name: "現在の保存データを表示" }));
     await waitFor(() => expect(api.shelfOriginal).toHaveBeenCalledWith(WORK, null));
     expect(await screen.findByText(/現在の原本/)).toBeInTheDocument();
   });

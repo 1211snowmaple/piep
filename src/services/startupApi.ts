@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { APP_VERSION } from "@/lib/version";
 import { isTauriRuntime } from "@/services/dbApi";
 
 /**
@@ -26,5 +27,24 @@ export function showStartupFailure(error: unknown): void {
   const detail = document.createElement("p");
   detail.className = "startup-splash__detail";
   detail.textContent = String(error);
-  splash.append(detail);
+  const actions = document.createElement("div");
+  actions.className = "startup-splash__actions";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.dataset.primary = "";
+  retry.textContent = "再試行";
+  retry.addEventListener("click", () => {
+    retry.disabled = true;
+    invoke<void>("startup_restart").catch(() => { retry.disabled = false; });
+  });
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "記録をコピー";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(`piep ${APP_VERSION}\n${String(error)}`)
+      .then(() => { copy.textContent = "コピーしました"; })
+      .catch(() => undefined);
+  });
+  actions.append(retry, copy);
+  splash.append(detail, actions);
 }

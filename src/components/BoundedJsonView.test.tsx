@@ -10,10 +10,10 @@ describe("BoundedJsonView", () => {
     const pre = view.container.querySelector("pre");
 
     expect(pre?.textContent?.length).toBeLessThan(JSON_INITIAL_RENDER_CHARS + 200);
-    expect(screen.getByText(/残り.+文字は省略/)).toBeInTheDocument();
+    expect(screen.getByText(/残り.+字は省略/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "さらに表示" }));
     expect(pre?.textContent?.length).toBeGreaterThan(JSON_INITIAL_RENDER_CHARS);
-    expect(screen.getByRole("button", { name: "全体をコピー" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "すべてコピー" })).toBeInTheDocument();
   });
 
   it("handles values that cannot be stringified", () => {

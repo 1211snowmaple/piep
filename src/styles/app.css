@@ -334,6 +334,7 @@ textarea { scrollbar-gutter: stable; }
   border-style: dashed;
   background: light-dark(rgb(255 255 255 / 65%), rgb(18 23 31 / 65%));
 }
+.empty-state[data-bare] { border: 0; background: transparent; }
 .async-error-message { overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .stat-card {
@@ -1538,12 +1539,13 @@ textarea { scrollbar-gutter: stable; }
 .work-info__link { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: none; }
 .work-info__link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-.work-notice { display: flex; min-height: 52px; flex-direction: row; align-items: center; gap: 12px; padding: 8px 12px 8px 18px !important; }
-.work-notice__icon { flex: none; color: var(--mantine-color-dimmed); }
-.work-notice[data-tone="warning"] .work-notice__icon { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
-.work-notice__copy { min-width: 0; flex: 1 1 0; }
-.work-notice__copy span { margin-left: 10px; color: var(--mantine-color-dimmed); }
-.work-notice__actions { display: flex; flex: none; gap: 8px; }
+.screen-notice { display: flex; min-height: 52px; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-md); background: var(--piep-surface); }
+.library-results > .screen-notice { margin-bottom: 14px; }
+.screen-notice__icon { flex: none; color: var(--mantine-color-dimmed); }
+.screen-notice[data-tone="warning"] .screen-notice__icon { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.screen-notice__copy { min-width: 0; flex: 1 1 0; }
+.screen-notice__copy span { margin-left: 10px; color: var(--mantine-color-dimmed); }
+.screen-notice__actions { display: flex; flex: none; gap: 8px; }
 
 /* 前後の話と近い作品。広い窓では、二枚のまとまりが横に二つ並ぶ。 */
 .work-related { display: grid; margin-top: 24px; gap: 24px 16px; grid-template-columns: minmax(0, 1fr); }
@@ -3926,6 +3928,10 @@ ul.settings-list { padding-left: 20px; }
 .global-search__field { position: relative; display: flex; align-items: center; padding-right: 10px; }
 .global-search__field > :first-child { flex: 1; }
 .global-search .mantine-Spotlight-search { border: 0; }
+.global-search .mantine-Spotlight-empty { display: grid; justify-items: center; gap: 8px; padding: 40px 20px; font-size: var(--mantine-font-size-sm); }
+.global-search .mantine-Spotlight-empty { color: var(--mantine-color-text); }
+.global-search .mantine-Spotlight-empty > span { color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-xs); }
+.global-search__failure { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
 .global-search__tabs { padding-inline: 16px; }
 .global-search .mantine-Spotlight-actionsGroup { padding: 0; }
 .global-search__plain { min-height: 40px; gap: 14px; padding: 6px 12px 6px 16px; }

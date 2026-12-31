@@ -50,6 +50,10 @@ describe("showStartupFailure", () => {
     // detail は backend から来て何でも入りうるので、文字のまま扱う。
     expect(splash?.querySelector(".startup-splash__detail")?.textContent).toBe("<b>Failed</b> to open database");
     expect(splash?.querySelector("b")).toBeNull();
+    // 外の原因（ほかの piep が開いている等）を取り除いたら、その場で開き直せる。
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    splash?.querySelector<HTMLButtonElement>("button[data-primary]")?.click();
+    expect(invoke).toHaveBeenCalledWith("startup_restart");
   });
 });
 

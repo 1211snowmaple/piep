@@ -67,11 +67,11 @@ struct LibraryProcessLock {
 #[derive(Debug, thiserror::Error)]
 enum LibraryLockError {
     #[error(
-        "このライブラリは別のpiepプロセスで使用中です。ほかのpiepウィンドウを閉じてから、もう一度起動してください。"
+        "このライブラリは、別に開いているpiepが使っています。そちらを閉じてから再試行してください。"
     )]
     AlreadyInUse,
     #[error(
-        "ライブラリを安全にロックできませんでした。ほかのpiepを終了し、保存先へのアクセス権を確認してから再起動してください。"
+        "ライブラリを開けませんでした。ほかのpiepを閉じ、保存先に書き込めることを確認してから再試行してください。"
     )]
     Unavailable(#[source] std::io::Error),
 }
@@ -308,6 +308,7 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![
             // 起動 (commands::startup)
             commands::startup::startup_wait_for_library,
+            commands::startup::startup_restart,
             commands::startup::startup_remember_color_scheme,
             // 詳細設定 (commands::settings)
             commands::settings::settings_advanced_get,
@@ -555,8 +556,8 @@ mod library_lock_tests {
 
         assert!(matches!(error, LibraryLockError::AlreadyInUse));
         let displayed = error.to_string();
-        assert!(displayed.contains("別のpiepプロセス"));
-        assert!(displayed.contains("もう一度起動してください"));
+        assert!(displayed.contains("別に開いているpiep"));
+        assert!(displayed.contains("閉じてから再試行"));
         assert!(!displayed.contains("secret-library-name"));
         assert!(!displayed.contains(&directory.0.display().to_string()));
 
@@ -565,7 +566,7 @@ mod library_lock_tests {
             "secret-path-from-the-os",
         ));
         let unavailable_display = unavailable.to_string();
-        assert!(unavailable_display.contains("アクセス権を確認"));
+        assert!(unavailable_display.contains("保存先に書き込めることを確認"));
         assert!(!unavailable_display.contains("secret-path-from-the-os"));
 
         drop(first);

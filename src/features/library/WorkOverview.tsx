@@ -1,10 +1,9 @@
 import type { MouseEventHandler, ReactNode } from "react";
-import { Badge, Button, Card, Group, Text } from "@mantine/core";
+import { Badge, Card, Group, Text } from "@mantine/core";
 import { AppLink } from "@/app/router";
 import { ExpandableText } from "@/components/ExpandableText";
 import { shelfEntry } from "@/features/library/shelf";
 import { formatBytes, formatDate, formatFreshness } from "@/lib/format";
-import { Icons, IconSize } from "@/lib/icons";
 import type { ShelfWork } from "@/services/shelfApi";
 
 /** 名前を左、値を右端に置く一行。 */
@@ -54,20 +53,4 @@ export function WorkOverview({ work, version, captionHtml, onLink, collections }
       <WorkInfo work={work} version={version} collections={collections} />
     </Card>
   );
-}
-
-/** 本文の状態についての知らせ。一行に収め、次にすることを右に置く。 */
-export function WorkNotice({ tone = "info", title, children, actions }: { tone?: "info" | "warning"; title: string; children?: ReactNode; actions?: ReactNode }) {
-  const Icon = tone === "warning" ? Icons.warning : Icons.help;
-  return (
-    <Card className="work-notice" padding={0} data-tone={tone}>
-      <Icon size={IconSize.action} className="work-notice__icon" aria-hidden />
-      <Text size="sm" className="work-notice__copy"><b>{title}</b>{children && <span>{children}</span>}</Text>
-      {actions && <div className="work-notice__actions">{actions}</div>}
-    </Card>
-  );
-}
-
-export function NoticeButton({ icon: Icon, children, ...props }: { icon?: (typeof Icons)[keyof typeof Icons]; children: ReactNode; loading?: boolean; disabled?: boolean; onClick: () => void }) {
-  return <Button size="xs" variant="default" leftSection={Icon && <Icon size={IconSize.menu} />} {...props}>{children}</Button>;
 }
