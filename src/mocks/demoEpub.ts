@@ -14,6 +14,9 @@ export function demoEpubPreview(id: string | null): TemplatePreview {
     sampleTitle: work.title,
     sampleSource: work.source,
     sampleWorkId: work.id,
+    cover: work.coverUrl
+      ? `<html><head><title>表紙</title></head><body class="cover-page" style="margin:0"><img src="${work.coverUrl}" alt="表紙" style="display:block;width:100%;height:100vh;object-fit:contain" /></body></html>`
+      : null,
     info: demoPreview.info?.replace(/見本の作品 ― 雨と硝子/g, () => escapeHtml(work.title))
       .replace(/見本 作者/g, () => escapeHtml(work.authorName)) ?? null,
     fields: demoPreview.fields.map((field) => field.path === "core.name" ? { ...field, sample: work.title }
@@ -23,8 +26,11 @@ export function demoEpubPreview(id: string | null): TemplatePreview {
 
 export function demoExportEpub(ids: string[], outputDir: string): ExportBatchResult {
   return {
-    successCount: ids.length, failedCount: 0, failedIds: [], invalidIds: [],
-    outputFiles: ids.map((id) => `${outputDir}/${getDemoWork(id).title}.epub`),
-    invalidCount: 0, issues: [], canceled: false, skippedIds: [],
+    books: ids.map((id) => {
+      const work = getDemoWork(id);
+      return { workId: id, status: "published", path: `${outputDir}/${work.title}.epub`, fileSizeBytes: work.fileSizeBytes, error: null, issues: [] };
+    }),
+    canceled: false,
+    skippedIds: [],
   };
 }

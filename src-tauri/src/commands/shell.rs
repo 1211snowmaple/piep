@@ -41,7 +41,8 @@ fn file_extension_is_openable(canonical: &Path) -> bool {
 /// しまう macOS のアプリバンドルだけを除く（`books.2024` のように点を含む名前は
 /// ふつうのフォルダー）。
 ///
-/// ファイルは、管理下にあることに加えて**種類でも絞る**。
+/// ファイルは、管理下にあることに加えて**種類でも絞る**。例外は、この起動のあいだに
+/// 自分で書き出した EPUB だけ（`epub::was_exported`。出力先は利用者が選ぶ）。
 fn open_request_is_allowed(canonical: &Path, is_dir: bool, roots: &[PathBuf]) -> bool {
     let managed = roots.iter().any(|root| canonical.starts_with(root));
     if is_dir {
@@ -72,7 +73,9 @@ fn resolve_allowed_path(app: &tauri::AppHandle, path: &str) -> Result<PathBuf, S
             }
         }
     }
-    if !open_request_is_allowed(&canonical, is_dir, &roots) {
+    if !open_request_is_allowed(&canonical, is_dir, &roots)
+        && !super::epub::was_exported(&canonical)
+    {
         return Err(format!(
             "アプリが管理していないファイルは開けません: {}",
             canonical.display()

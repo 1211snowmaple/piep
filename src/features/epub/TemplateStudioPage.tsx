@@ -54,6 +54,7 @@ import {
   saveTemplateSettings,
 } from "@/services/epubApi";
 import type { ShelfEntry } from "@/types/library";
+import { PreviewFrame } from "@/features/epub/PreviewFrame";
 import { templateNameProblem } from "@/features/epub/exportSettings";
 import { searchShelf, shelfEntriesByIds } from "@/features/library/shelf";
 import { shelfRouteWorkId } from "@/services/shelfApi";
@@ -795,21 +796,6 @@ function PreviewPanel({ preview, loading, error, target, onTarget, sampleId, onS
       </Stack>
     </Card>
   );
-}
-
-/**
- * 組み立てた本文を、画面から分けたフレームに表示する。
- *
- * スタイルシートへのパスは完成した本の中でだけ使えるため、
- * プレビューではスタイルを本文に埋め込む。
- */
-function PreviewFrame({ html, css, label }: { html: string; css: string; label: string }) {
-  const frame = useRef<HTMLIFrameElement | null>(null);
-  const source = useMemo(() => {
-    const withoutLink = html.replace(/<link[^>]*rel="stylesheet"[^>]*\/>/g, "");
-    return withoutLink.replace("</head>", `<style>${css}</style></head>`);
-  }, [css, html]);
-  return <iframe ref={frame} className="template-studio__frame" title={`${label}のプレビュー`} sandbox="" srcDoc={source} />;
 }
 
 function SamplePicker({ sampleId, onChange }: { sampleId: SampleId | null; onChange: (id: SampleId | null) => void }) {

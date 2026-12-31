@@ -2854,11 +2854,84 @@ textarea { scrollbar-gutter: stable; }
   background: light-dark(#f4faff, #10283b);
 }
 
-.epub-export-card {
-  position: sticky;
-  top: 18px;
-  border-color: light-dark(#cfe1f0, #2c4660);
+/* --- EPUBキュー --- */
+.epub-page { container: epub-page / inline-size; }
+.epub-page h2 { margin: 0; font-size: 1.0625rem; line-height: 1.4; }
+.epub-layout__side > h2 { display: flex; min-height: 34px; align-items: center; margin-bottom: -6px; }
+.epub-page .page-header { margin-bottom: 4px; }
+/* 書き出しの状態。文が変わっても下の一覧が動かないよう、いつも一行ぶんの場所を取る。 */
+.epub-status { display: flex; min-height: 28px; align-items: center; gap: 8px; margin-bottom: 14px; font-size: var(--mantine-font-size-sm); }
+.epub-status__icon { display: grid; width: 20px; flex: none; place-items: center; color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-4)); }
+.epub-status__copy { min-width: 0; overflow-wrap: anywhere; }
+.epub-status__copy span { margin-left: 8px; color: var(--mantine-color-dimmed); }
+.epub-status[data-tone="ok"] .epub-status__icon { color: light-dark(var(--mantine-color-green-8), var(--mantine-color-green-4)); }
+.epub-status[data-tone="warn"] :is(.epub-status__icon, b) { color: light-dark(var(--mantine-color-yellow-9), var(--mantine-color-yellow-4)); }
+.epub-status[data-tone="bad"] :is(.epub-status__icon, b) { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.epub-status__bar { width: 180px; flex: 0 1 180px; margin-left: 6px; }
+.epub-status__links { display: flex; flex: none; gap: 14px; margin-left: auto; }
+
+.epub-layout { display: grid; align-items: start; gap: 24px 32px; }
+.epub-layout__main { display: grid; min-width: 0; gap: 22px; }
+.epub-layout__side { display: grid; min-width: 0; gap: 12px; }
+@container epub-page (min-width: 780px) {
+  .epub-layout { grid-template-columns: minmax(0, 1fr) 336px; }
+  .epub-layout__side {
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - var(--piep-header-height) - 24px);
+    margin-inline-end: -10px;
+    padding: 2px 10px 4px 2px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
 }
+@container epub-page (max-width: 779px) { .epub-layout__side { max-width: 480px; } }
+.epub-section { min-width: 0; }
+.epub-section__head { display: flex; min-height: 34px; align-items: center; gap: 10px; margin-bottom: 8px; }
+.epub-section__head h2 { flex: none; }
+.epub-section__sub { min-width: 0; }
+.epub-section__head > :last-child { flex: none; margin-left: auto; }
+
+.epub-list { margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-lg); background: var(--piep-surface); list-style: none; }
+.epub-row { display: grid; min-height: 72px; align-items: center; gap: 12px; padding: 6px 10px 6px 8px; grid-template-columns: 22px 42px minmax(0, 1fr) auto auto 36px; }
+.epub-row + .epub-row { border-top: 1px solid var(--piep-line); }
+.epub-row__index { color: var(--mantine-color-dimmed); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
+.epub-row__cover.work-cover { width: 42px; height: auto; min-height: 0; aspect-ratio: var(--work-cover-shape); border-radius: 5px; }
+.epub-row__copy { display: grid; min-width: 0; gap: 2px; }
+.epub-row__title { overflow: hidden; color: inherit; font-weight: 600; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.epub-row__title:hover { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: underline; text-underline-offset: 3px; }
+.epub-row__author { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--mantine-color-dimmed); font-size: 12px; }
+.epub-row__author > span:first-child { overflow-wrap: anywhere; }
+.epub-row__state { padding: 2px 8px; border-radius: 6px; background: light-dark(#eef1f4, #252e39); color: light-dark(#4a5663, #b6c1cc); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.epub-row__state[data-tone="info"] { background: light-dark(#e4f3fe, #12334c); color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); }
+.epub-row__state[data-tone="warn"] { background: light-dark(#fff3d6, #3b2f10); color: light-dark(#855800, #f0c869); }
+.epub-row__state[data-tone="bad"] { background: light-dark(#fdeaea, #40191c); color: light-dark(var(--mantine-color-red-9), var(--mantine-color-red-3)); }
+.epub-row__fact { min-width: 4.6rem; color: var(--mantine-color-dimmed); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+
+.epub-sample { display: grid; justify-content: center; gap: 12px clamp(10px, 3cqi, 22px); grid-template-columns: repeat(3, minmax(0, 168px)); }
+.epub-sample__picker { width: min(260px, 55%); margin-left: auto; }
+.epub-sample__sheet { min-width: 0; margin: 0; }
+.epub-sample__sheet figcaption { margin-top: 6px; color: var(--mantine-color-dimmed); font-size: 12px; text-align: center; }
+/* 紙の色は本のもの。暗い配色でも白のまま置く。 */
+.epub-sample__paper { position: relative; display: grid; aspect-ratio: 5 / 7; padding: 12px; place-items: center; overflow: hidden; border: 1px solid var(--piep-line); border-radius: 6px; background: #fff; color: #5d6873; font-size: 12px; text-align: center; }
+.epub-sample__frame { position: absolute; inset: 0; width: 250%; height: 250%; border: 0; pointer-events: none; transform: scale(0.4); transform-origin: 0 0; }
+.epub-sample__error { display: grid; grid-column: 1 / -1; min-height: 260px; align-content: center; justify-items: center; gap: 12px; text-align: center; }
+
+.epub-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; transition: opacity 120ms ease; }
+.epub-fieldset[data-dim] { opacity: 0.5; }
+.epub-settings, .epub-image-settings, .epub-format { display: grid; min-width: 0; gap: 14px; }
+.epub-choice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.epub-pair { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.epub-output input { cursor: pointer; text-overflow: ellipsis; }
+.epub-slider__label { display: flex; justify-content: space-between; margin-bottom: 4px; }
+.epub-findings { display: grid; justify-items: end; gap: 8px; margin-top: 8px; }
+.epub-findings > :not(button) { justify-self: stretch; }
+.epub-findings__list { max-height: 260px; overflow-y: auto; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-md); background: var(--piep-surface); scrollbar-gutter: stable; }
+.epub-finding { padding: 10px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.epub-finding + .epub-finding { border-top: 1px solid var(--piep-line); }
+.epub-finding p { margin: 4px 0 0; }
+.epub-finding small { display: block; color: var(--mantine-color-dimmed); }
+
 /* --- テンプレートスタジオ --- */
 
 /* 一覧・編集・プレビューを横に並べるので、収まる幅の上限を広くとる */
@@ -3317,23 +3390,6 @@ textarea { scrollbar-gutter: stable; }
   display: grid;
   gap: 16px;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-}
-
-/* EPUB キューも作品の一覧である。束と同じく、行は棚と同じカードで描き、
-   キューにしか無い情報 — 何番目か、外す — だけをカードの外側に置く。 */
-.epub-queue-item {
-  display: grid;
-  align-items: center;
-  gap: 8px;
-  grid-template-columns: auto 1fr auto;
-}
-.epub-queue-item__body { min-width: 0; }
-.epub-queue-item__index {
-  width: 1.6em;
-  color: var(--mantine-color-dimmed);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 .collection-member {

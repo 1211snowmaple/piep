@@ -255,23 +255,40 @@ impl Default for ImageCompressOptions {
     }
 }
 
-/// バッチエクスポート結果
+/// まとめて書き出した結果。一冊ずつの成否は `books` にある。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportBatchResult {
-    pub success_count: u32,
-    pub failed_count: u32,
-    pub failed_ids: Vec<EpubWork>,
-    /// 一時ファイルは生成できたが検証を通らず、公開せずキューに残す作品。
-    pub invalid_ids: Vec<EpubWork>,
-    pub output_files: Vec<String>,
-    /// 一時生成後の検査でエラーが見つかり、出力しなかった冊数。
-    pub invalid_count: u32,
-    pub issues: Vec<EpubValidationIssue>,
+    /// 試した本。頼まれた順に並ぶ。
+    pub books: Vec<ExportedBook>,
     /// 途中で止めた。残りは手つかずなので、キューから外してはいけない。
     pub canceled: bool,
     /// 止めたために一度も試していない作品。キューに残す。
     pub skipped_ids: Vec<EpubWork>,
+}
+
+/// 書き出しを試した一冊。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedBook {
+    pub work_id: EpubWork,
+    pub status: ExportedBookStatus,
+    /// 置いたファイル。書き出せなかった本には無い。
+    pub path: Option<String>,
+    pub file_size_bytes: Option<u64>,
+    /// 書き出せなかった理由。
+    pub error: Option<String>,
+    /// 生成した後の検査で見つかった点。
+    pub issues: Vec<EpubValidationIssue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ExportedBookStatus {
+    Published,
+    /// 一時ファイルは生成できたが検査を通らず、置かなかった。
+    Invalid,
+    Failed,
 }
 
 /// 書き出す作品。棚の作品の ID（JSON では文字列）。
@@ -494,6 +511,8 @@ impl EpubValidationIssue {
 pub struct ExportProgress {
     /// "started" | "converting" | "building" | "compressing" | "completed" | "failed"
     pub phase: String,
+    /// 一冊ずつの知らせのときの作品。まとまり全体の知らせには無い。
+    pub work_id: Option<EpubWork>,
     pub current_title: String,
     pub current_index: u32,
     pub total_count: u32,

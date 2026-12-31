@@ -80,24 +80,31 @@ export interface TemplatePreview {
   fields: DataField[];
 }
 
-export interface ExportBatchResult {
-  successCount: number;
-  failedCount: number;
+/** 書き出しを試した一冊。`published` 以外はファイルを置いていない。 */
+export interface ExportedBook {
   /** 棚の作品の ID。 */
-  failedIds: string[];
-  /** 生成したが検証していない。これらの作品は出力の待ち行列に残る。 */
-  invalidIds: Array<number | string>;
-  outputFiles: string[];
-  invalidCount: number;
+  workId: string;
+  /** `invalid` は、作れたが検査を通らなかった本。 */
+  status: "published" | "invalid" | "failed";
+  path: string | null;
+  fileSizeBytes: number | null;
+  error: string | null;
   issues: EpubValidationIssue[];
+}
+
+export interface ExportBatchResult {
+  /** 試した本。頼んだ順に並ぶ。 */
+  books: ExportedBook[];
   /** 途中で止めた。残りは手つかずなので、キューから外してはいけない。 */
   canceled: boolean;
   /** 止めたために一度も試していない作品。キューに残す。 */
-  skippedIds: Array<number | string>;
+  skippedIds: string[];
 }
 
 export interface ExportProgress {
   phase: string;
+  /** 一冊ずつの知らせのときの、棚の作品の ID。 */
+  workId: string | null;
   currentTitle: string;
   currentIndex: number;
   totalCount: number;

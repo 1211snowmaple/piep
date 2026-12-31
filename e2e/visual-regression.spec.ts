@@ -385,7 +385,7 @@ test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],
-    ["epub", "/#/epub", "EPUB書き出し"],
+    ["epub", "/#/epub", "EPUBキュー"],
   ] as const;
   for (const [name, route, visibleText] of routes) {
     await page.goto(route);
