@@ -7,9 +7,9 @@ import { useDebouncedValue, useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useBookmarks, type Bookmark } from "@/features/reader/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@/features/reader/readerAnchor";
-import { HIT_ATTRIBUTE, highlightMatches } from "@/features/reader/readerSearch";
+import { useBookmarks, type Bookmark } from "@shared/bookmarks";
+import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@shared/readerAnchor";
+import { HIT_ATTRIBUTE, highlightMatches } from "@shared/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
 import { clearReadingPosition, readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
@@ -28,31 +28,6 @@ import { shelfReaderSource, type ReaderSource } from "@/features/reader/readerSo
 import { BookmarksPanel, FindPanel, HitSteps, InfoPanel, OutlinePanel, ReaderPanel, SettingsPanel } from "@/features/reader/ReaderPanels";
 import { defaults, readerSettings, type ReaderSettings } from "@/features/reader/readerSettings";
 import { ReaderFinish, ReaderFooter, ReaderNextUp, formatReadingTime } from "@/features/reader/ReaderNextUp";
-
-/**
- * 画面の上端に見えている本文の書き出し。
- *
- * しおりの見出しが「3ページ · 42%」だけでは、並んだときにどれがどれだか
- * 分からない。挟んだところに何が書いてあったかを一緒に憶えておく。
- */
-function excerptAt(viewport: HTMLElement | null, article: HTMLElement | null, vertical = false): string {
-  if (!viewport || !article || typeof document === "undefined") return "";
-  const box = viewport.getBoundingClientRect();
-  const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    if (!text.data.trim()) continue;
-    const range = document.createRange();
-    range.selectNodeContents(text);
-    const rect = range.getBoundingClientRect();
-    // 読み終えた側にあるものは飛ばす。縦書きでは「上」ではなく「右」が
-    // 読み終えた側 ―― 上端で測っていたころは、どこに挟んでも本文の
-    // 書き出しが控えられていた。
-    if (vertical ? rect.right > box.right + 1 : rect.bottom < box.top) continue;
-    return text.data.trim().slice(0, 40);
-  }
-  return "";
-}
 
 /** 棚へ読書位置を書く間隔の下限（ミリ秒）。同じページを読んでいるあいだ。 */
 const SHELF_READING_INTERVAL = 15_000;

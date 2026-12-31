@@ -87,19 +87,50 @@ export function findMatchRanges(text: string, term: string): MatchRange[] {
 
 export const HIT_ATTRIBUTE = "data-reader-hit";
 
+/** 本文の中の文字だけを、読む順に返す。印も一覧もこの順で数えるので、番号が食い違わない。 */
+function textNodes(root: Node): Text[] {
+  const walker = (root.ownerDocument ?? document).createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const found: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if ((node as Text).data.trim()) found.push(node as Text);
+  }
+  return found;
+}
+
+/** 表示中の本文から、一致した所を読む順に返す。本文は書き換えない。 */
+export function matchRanges(root: HTMLElement, term: string): Range[] {
+  if (!term.trim()) return [];
+  return textNodes(root).flatMap((text) => findMatchRanges(text.data, term).map(({ start, end }) => {
+    const range = root.ownerDocument.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, end);
+    return range;
+  }));
+}
+
+export interface MatchSnippet {
+  before: string;
+  match: string;
+  after: string;
+}
+
+/** 本文の一致を、前後の字を添えて返す。並びは表示した本文の `matchRanges` と同じ。 */
+export function matchSnippets(html: string, term: string): MatchSnippet[] {
+  if (!term.trim()) return [];
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  return textNodes(parsed.body).flatMap(({ data }) => findMatchRanges(data, term).map(({ start, end }) => ({
+    before: `${start > 14 ? "…" : ""}${data.slice(Math.max(0, start - 14), start)}`.trimStart(),
+    match: data.slice(start, end),
+    after: `${data.slice(end, end + 40)}${data.length > end + 40 ? "…" : ""}`.trimEnd(),
+  })));
+}
+
 /** 本文に一致箇所の印を入れる。戻り値の `count` はそのページの件数。 */
 export function highlightMatches(html: string, term: string): { html: string; count: number } {
   if (!term.trim() || !html || typeof DOMParser === "undefined") return { html, count: 0 };
   const document = new DOMParser().parseFromString(html, "text/html");
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  const targets: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    if (text.data.trim()) targets.push(text);
-  }
-
   let count = 0;
-  for (const text of targets) {
+  for (const text of textNodes(document.body)) {
     const ranges = findMatchRanges(text.data, term);
     if (!ranges.length) continue;
     const fragment = document.createDocumentFragment();

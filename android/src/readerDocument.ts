@@ -124,3 +124,6 @@ export async function fillDocumentImages({ root, scroller, source, isCancelled, 
   };
   await Promise.all(Array.from({ length: Math.min(unsizedWorkers, unsized.length) }, work));
 }
+
+/** 上の帯に隠れる高さ。送った先はこの下に出す。 */
+export const coveredTop = (viewport: HTMLElement): number => Number.parseFloat(getComputedStyle(viewport).scrollPaddingTop) || 0;

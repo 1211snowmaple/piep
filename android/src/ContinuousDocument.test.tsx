@@ -26,7 +26,7 @@ it("目次で移った先は、動かさなくても残し、記録から戻し�
   await waitFor(() => expect(view.container.textContent).toContain("Page 0"));
   await new Promise((done) => setTimeout(done, 450));
   onCommit.mockClear();
-  view.rerender(element({ page: 0, heading: 0, nonce: 1 }));
+  view.rerender(element({ page: 0, spot: (body: HTMLElement) => body.querySelector("h2"), nonce: 1 }));
   await waitFor(() => expect(onCommit).toHaveBeenCalledTimes(1));
 });
 
