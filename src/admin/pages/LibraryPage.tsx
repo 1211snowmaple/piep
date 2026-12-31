@@ -207,10 +207,10 @@ function Backups({ data }: { data: AdminStatus }) {
       />
       <SettingRow
         label="保存先"
-        description={list.data ? <><span className="adm-path">{list.data.folder}</span>{list.data.sameDrive ? "（ライブラリと同じドライブ）" : ""}・空き容量 <span className={typeof list.data.freeBytes === "number" && list.data.freeBytes < LOW_FREE_BYTES ? "settings-error" : undefined}>{bytes(list.data.freeBytes)}</span></> : list.isError ? "読み込めませんでした" : "確認しています"}
+        description={list.data ? <><span className="adm-path">{list.data.folder}</span>{list.data.sameDrive ? "（ライブラリと同じドライブ）" : ""}{list.data.unreachable ? <span className="settings-error"> 開けません。ドライブがつながっているか確かめるか、別の場所に変えてください。</span> : <>・空き容量 <span className={typeof list.data.freeBytes === "number" && list.data.freeBytes < LOW_FREE_BYTES ? "settings-error" : undefined}>{bytes(list.data.freeBytes)}</span></>}</> : list.isError ? "読み込めませんでした" : "確認しています"}
         control={<Button variant="default" disabled={!list.data} onClick={() => setDialog("folder")}>変更</Button>}
       />
-      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
+      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && !list.data.unreachable && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
       <PlanDialog backup={backup} opened={dialog === "plan"} onClose={() => setDialog(null)} />
       {list.data && <FolderDialog list={list.data} opened={dialog === "folder"} onClose={() => setDialog(null)} />}
     </SettingsGroup>

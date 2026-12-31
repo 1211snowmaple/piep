@@ -289,6 +289,8 @@ pub(crate) struct BackupList {
     default_folder: bool,
     /// 配っているライブラリと同じドライブか。
     same_drive: bool,
+    /// 置き場を開けないか（ドライブが外れているなど）。
+    unreachable: bool,
     free_bytes: Option<u64>,
     copies: Vec<BackupCopy>,
 }
@@ -407,10 +409,16 @@ impl Backups {
     pub(crate) fn list(&self) -> Result<BackupList, String> {
         let id = self.library.id;
         let folder = backup_folder(&self.paths);
-        let parent = shelf_directory(&folder, id)?;
+        // 置き場が開けなくても場所は返す。返さないと、画面から別の場所へ変えられない。
+        let found = shelf_directory(&folder, id).and_then(|parent| managed_copies(id, &parent));
+        let unreachable = found
+            .as_ref()
+            .inspect_err(|error| log::warn!("バックアップの保存先を開けません: {error}"))
+            .is_err();
         let known = load_facts(&self.paths);
         let mut counted = false;
-        let copies: Vec<BackupCopy> = managed_copies(id, &parent)?
+        let copies: Vec<BackupCopy> = found
+            .unwrap_or_default()
             .into_iter()
             .filter_map(|(at, path)| {
                 let name = path.file_name()?.to_str()?.to_owned();
@@ -431,7 +439,7 @@ impl Backups {
             })
             .collect();
         // 作っている間は係が控えを書くので、次に開いたときに任せる。
-        if counted || known.len() > copies.len() {
+        if counted || (!unreachable && known.len() > copies.len()) {
             if let Ok(_copying) = self.copying.try_lock() {
                 let facts = copies
                     .iter()
@@ -443,6 +451,7 @@ impl Backups {
         Ok(BackupList {
             same_drive: drive(&folder) == drive(&self.paths.root),
             free_bytes: crate::analysis::available_space_bytes(&folder),
+            unreachable,
             default_folder: chosen_folder(&self.paths).is_none(),
             folder,
             copies,
@@ -1240,7 +1249,16 @@ mod tests {
         backups.work(at(22, 4), &|| false).unwrap();
         let (list, found) = names(&backups);
         assert_eq!(found, ["2026-12-22-040000"]);
-        assert_eq!((list.folder, list.default_folder), (other, false));
+        assert_eq!((list.folder, list.default_folder), (other.clone(), false));
+        // 置き場が開けなくなっても、一覧は場所を返し、控えを消さない。
+        let away = root.path().join("away");
+        fs::rename(&other, &away).unwrap();
+        fs::write(&other, b"").unwrap();
+        let (list, found) = names(&backups);
+        assert!(list.unreachable && found.is_empty());
+        assert_eq!(load_facts(&backups.paths).len(), 1);
+        fs::remove_file(&other).unwrap();
+        fs::rename(&away, &other).unwrap();
         // 前の置き場の写しは残り、戻せばまた見える。
         assert_eq!(backups.set_folder(None).unwrap(), None);
         assert_eq!(names(&backups).1, ["2026-12-21-040000"]);
