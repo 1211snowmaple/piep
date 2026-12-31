@@ -15,17 +15,9 @@ import { subscribeReadingPositions } from "@/features/library/readingShelf";
 import { shelfCounts } from "@/services/shelfHealthApi";
 import { formatCompactCount, formatNumber } from "@/lib/format";
 import { listSavedSearches } from "@/services/savedSearchApi";
-import { activeShelf, LIBRARY_SHELVES, type LibraryShelf } from "@/app/libraryShelves";
+import { activeShelf, LIBRARY_SHELVES, SHELF_ICON, type LibraryShelf } from "@/app/libraryShelves";
 import { useLibrarySidebarVisibility } from "./librarySidebarPreferences";
 
-const SHELF_ICON: Record<LibraryShelf, LucideIcon> = {
-  all: Icons.library,
-  favorite: Icons.favorite,
-  reading: Icons.read,
-  // 新作・改稿の画面と同じ記号にする。「取得元が直した」と「それを見つける場所」が
-  // 別の絵だと、同じ話をしていることが伝わらない。
-  revised: Icons.updates,
-};
 
 
 /** 開いているグループ。サイドバーが前のとおりに開くよう、インストールごとに保存する。 */
@@ -158,6 +150,7 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
     if (value === "all") return data.total;
     if (value === "favorite") return data.favorite;
     if (value === "reading") return data.reading;
+    if (value === "finished") return data.finished;
     return data.revised;
   };
 
@@ -262,10 +255,10 @@ export function WorkspaceNavFooter({ railed, onNavigate }: { railed: boolean; on
         type="button"
         className="app-nav__link"
         active={isPath("/operations")}
-        label={railed ? undefined : "アクティビティ"}
+        label={railed ? undefined : "処理状況"}
         leftSection={<Icons.activity size={IconSize.nav} strokeWidth={1.8} />}
         rightSection={!railed && active > 0 ? <Badge size="xs" variant="filled">{formatCompactCount(active)}</Badge> : undefined}
-        aria-label={railed ? `アクティビティ${active > 0 ? `、実行中${active}件` : ""}` : undefined}
+        aria-label={railed ? `処理状況${active > 0 ? `、実行中${active}件` : ""}` : undefined}
         aria-current={isPath("/operations") ? "page" : undefined}
         onClick={() => go("/operations")}
       />

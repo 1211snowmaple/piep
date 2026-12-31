@@ -515,7 +515,7 @@ export default function SavePage() {
   }, [saving]);
   // ダウンロード中にデスクトップの窓を閉じると、残りの保存が途切れる。
   // 移動のほうは止めない - この画面を離れても保存は走り続け、進行状況も中止も
-  // アクティビティに残る。閉じるときだけは本当に消えるので、そこでは訊く。
+  // 処理状況に残る。閉じるときだけは本当に消えるので、そこでは訊く。
   // ガードはここでは外さない。以前はこの後片付けで解除していたが、保存は画面を
   // 離れても走り続ける設計なので、**守るべきものが残っているのに守りだけが消え**
   // ていた。保存中にライブラリへ移ってウィンドウを閉じると、何も訊かれずに終了し、
@@ -527,7 +527,7 @@ export default function SavePage() {
         notifications.show({
           color: "piep",
           title: "保存はこのまま続きます",
-          message: "進行状況と中止は、左下のアクティビティから操作できます",
+          message: "進行状況と中止は、左下の処理状況から操作できます",
         });
       }
     },
@@ -913,7 +913,7 @@ export default function SavePage() {
       const done = Math.min(snapshot.processed, total);
       const now = Date.now();
       const terminal = !isUpdateJobActive(snapshot.status);
-      // 進捗は追い続け、イベントごとの再描画と操作履歴への書き込みを抑える。
+      // 進捗は追い続け、イベントごとの再描画と処理状況への書き込みを抑える。
       if (!terminal && done === lastProgressDone && now - lastProgressAt < 250)
         return;
       // 画面と履歴の更新は一秒に四回まで。件数も見て、遅い保存でも

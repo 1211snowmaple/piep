@@ -52,7 +52,7 @@ export function useIncompleteSaveRepair() {
         const result = await startIncompleteSaveRepair(() => !disposed);
         if (result.job) {
           jobId = result.job.jobId;
-          if (!announced) notifications.show({ color: "blue", title: "保存済み作品を補完しています", message: "不足していた挿絵や作品情報を少しずつ再確認します。進捗は操作履歴で確認できます。" });
+          if (!announced) notifications.show({ color: "blue", title: "保存済み作品を補完しています", message: "不足していた挿絵や作品情報を少しずつ再確認します。進捗は処理状況で確認できます。" });
           announced = true;
         } else if (!result.waiting) finished = true;
       } catch (error) { console.error("保存済み作品の補完を開始できませんでした", error); }

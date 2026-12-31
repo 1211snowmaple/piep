@@ -130,7 +130,7 @@ export default function EpubPage() {
       });
       exportOperationRef.current = operation;
       setResult(null); setProgress({ phase: "started", currentTitle: "", currentIndex: 0, totalCount: works.length, message: "書き出しを準備しています" });
-      // 操作履歴からの再試行中に画面を離れても進捗を失わないよう、
+      // 処理状況からの再試行中に画面を離れても進捗を失わないよう、
       // ジョブが終わるまで通知を受け取る。
       let unlisten: (() => void) | undefined;
       try {
@@ -276,7 +276,7 @@ function ExportResult({ result, outputDir, nativeActions }: { result: ExportBatc
     <Alert color={result.canceled ? "yellow" : failed ? "red" : clean ? "green" : "yellow"} icon={!result.canceled && failed ? <Icons.error size={IconSize.action} /> : <Icons.confirm size={IconSize.action} />} title={result.canceled ? "書き出しを中止しました" : failed ? "書き出せない作品がありました" : "書き出し完了"}>
       <Stack gap="xs">
         <Text size="sm">成功 {result.successCount}件 / 失敗 {result.failedCount}件{result.canceled ? ` / 未着手 ${result.skippedIds.length}件` : ""}</Text>
-        {failed && <Text size="xs" c="dimmed">書き出せなかった作品はキューに残っています。詳しい理由は操作履歴のログで確認してください。</Text>}
+        {failed && <Text size="xs" c="dimmed">書き出せなかった作品はキューに残っています。詳しい理由は処理状況のログで確認してください。</Text>}
         {result.canceled && <Text size="xs" c="dimmed">中止した時点で作りかけだった1冊は書き切っています。残りはキューに残したので、そのまま続きから書き出せます。</Text>}
         {result.issues.length > 0 && (
           <Box>

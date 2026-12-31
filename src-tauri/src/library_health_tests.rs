@@ -1,5 +1,7 @@
 use super::*;
-use crate::library::{LibraryId, UserStateChange, WorkSave};
+use crate::library::{
+    LibraryId, ReadingAnchor, ReadingLocation, ReadingUpdate, UserStateChange, WorkSave,
+};
 
 struct Temp(std::path::PathBuf);
 impl Drop for Temp {
@@ -70,6 +72,28 @@ fn counts_and_the_dashboard_follow_the_current_versions() {
         ),
         (3, 1, 0, 0, 0)
     );
+
+    // 読み終えた作品は「読了」に数え、読みかけには数えない。
+    library
+        .set_reading_position(ReadingUpdate {
+            request: LibraryId::now_v7(),
+            work: a,
+            user: library.id,
+            device: LibraryId::now_v7(),
+            expected: 0,
+            location: Some(ReadingLocation::Source {
+                snapshot: library.work_card(a).unwrap().snapshot_id,
+                anchor: ReadingAnchor::Page {
+                    page: 0,
+                    ratio_ppm: 1_000_000,
+                },
+            }),
+            finished: true,
+            reader_pages: Some(1),
+        })
+        .unwrap();
+    let counts = library.shelf_counts().unwrap();
+    assert_eq!((counts.reading, counts.finished), (0, 1));
 
     let stats = library.shelf_stats().unwrap();
     assert_eq!(

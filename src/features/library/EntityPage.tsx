@@ -8,7 +8,6 @@ import {
   Avatar,
   Badge,
   Box,
-  Breadcrumbs,
   Button,
   Card,
   Group,
@@ -28,10 +27,11 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useLocalStorage } from "@mantine/hooks";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PageTrail } from "@/app/PageTrail";
 import { Icons, IconSize } from "@/lib/icons";
 import { NoImageMark } from "@/components/NoImageMark";
 import { Note } from "@/components/Note";
-import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
+import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
 import { ActionBar } from "@/components/ActionBar";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
@@ -111,7 +111,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   // 符号化された区切り文字を含むキーが壊れる。
   const key = sourceKey;
   const navigate = useAppNavigate();
-  const returnTo = useReturnTo();
   const runtime = !getIpc().isPreview;
   const queryClient = useQueryClient();
   const [urlParams, setUrlParams] = useAppSearchParams();
@@ -643,7 +642,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     <div className="page page--contained entity-page">
       {/* 素の一覧を開くのではなく、一覧へ戻る。検索・並び順・来た行はすべて 1 つ前の項目に
           残っていて、まっさらな複製を push すると捨ててしまう。 */}
-      <Breadcrumbs mb="md"><Anchor component="button" type="button" size="sm" onClick={() => returnTo(`/library?tab=${kind === "person" ? "people" : "series"}`)}>{kind === "person" ? "作者・クリエイター" : "シリーズ"}</Anchor><Text size="sm" c="dimmed">{displayName}</Text></Breadcrumbs>
+      <PageTrail parent={kind === "person" ? "作者" : "シリーズ"} to={`/library?tab=${kind === "person" ? "people" : "series"}`} current={displayName} />
       <Card ref={entityHeroRef} className="entity-hero" data-kind={kind} padding={0}>
         {kind === "person" && coverPath && <Box className="entity-hero__banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box>}
         <Box className="entity-hero__body">

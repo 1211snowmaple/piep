@@ -5,8 +5,8 @@
 //! 中身の指紋で台帳と結ばれているので、照合は `verify` が、未参照の片付けは `reclaim` が担う。
 
 use crate::library::{
-    Error, Library, ReclaimOptions, ReclaimReport, Result, RevisionFilter, WorkFilter,
-    WorkListQuery,
+    Error, Library, ReadingFilter, ReclaimOptions, ReclaimReport, Result, RevisionFilter,
+    WorkFilter, WorkListQuery,
 };
 use crate::models::{
     DashboardSummary, DashboardTrendPoint, EntityProfileRepairStatus, FacetCount,
@@ -77,7 +77,7 @@ impl Library {
         Ok(page.total.unwrap_or(0))
     }
 
-    /// 横の欄の件数（すべて・お気に入り・読みかけ・更新監視・改稿あり）。
+    /// 横の欄の件数（すべて・お気に入り・読みかけ・読了・更新監視・改稿あり）。
     pub fn shelf_counts(&self) -> Result<LibraryShelfCounts> {
         let (total, favorite, watched): (i64, i64, i64) = self.reader()?.query_row(
             "SELECT count(*),coalesce(sum(favorite),0),coalesce(sum(watching),0) FROM work_current_projection",
@@ -85,7 +85,11 @@ impl Library {
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         let reading = self.count_works(WorkFilter {
-            reading: Some(true),
+            reading: Some(ReadingFilter::Reading),
+            ..WorkFilter::default()
+        })?;
+        let finished = self.count_works(WorkFilter {
+            reading: Some(ReadingFilter::Finished),
             ..WorkFilter::default()
         })?;
         let revised = self.count_works(WorkFilter {
@@ -97,6 +101,7 @@ impl Library {
             favorite,
             watched,
             reading: reading as i64,
+            finished: finished as i64,
             revised: revised as i64,
         })
     }

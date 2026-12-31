@@ -460,6 +460,7 @@ export interface LibraryShelfCounts {
   watched: number;
   /** 読書位置が記録されていて、ライブラリにまだある作品の数。 */
   reading: number;
+  finished: number;
   /** 取り込んでいない改稿がある作品の数。 */
   revised: number;
 }
@@ -487,6 +488,8 @@ export type LibrarySearchMode = "smart" | "exact" | "semantic";
 export type LibraryVersionScope = "current" | "all";
 export type LibraryAssetFilter = "has_assets" | "no_assets" | "has_images" | "has_files" | "has_images_and_files";
 export type LibrarySeriesFilter = "in_series" | "standalone";
+/** 読書の状態。どの作品も一つに入る。 */
+export type LibraryReadingState = ReadingMark | "unread";
 export type LibraryRevisionFilter = "revised" | "first_version" | "pending_revision" | "saved_revisions";
 export type LibraryAcquisitionFilter = "complete" | "attention" | "incomplete" | "unavailable" | "restricted" | "error" | "dismissed";
 export type LibraryEditFilter = "edited" | "unedited";
@@ -531,7 +534,7 @@ export interface SearchParams {
   seriesSource?: string | null;
   seriesKey?: string | null;
   /** 読みかけの作品だけ（棚が読書位置から選ぶ）。 */
-  readingOnly?: boolean | null;
+  readingState?: LibraryReadingState | null;
   /** 番号のページへ飛ぶ。関連度順は点数の cursor でたどり n ページ目がないので、無視される。 */
   offset?: number | null;
   viewMode?: LibraryViewMode;

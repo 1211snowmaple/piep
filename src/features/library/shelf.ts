@@ -126,7 +126,7 @@ export function shelfFilter(params: SearchParams, scope: ShelfEntityScope = {}):
     favorite: params.favorite ?? null,
     watching: params.watchFilter ? params.watchFilter === "watched" : null,
     // 読みかけの棚。棚の読書位置で絞る。
-    reading: params.readingOnly ? true : null,
+    reading: params.readingState ?? null,
     edited: params.editFilter ? params.editFilter === "edited" : null,
     has_cover: params.coverFilter ? params.coverFilter === "has_cover" : null,
     in_series: params.seriesFilter ? params.seriesFilter === "in_series" : null,

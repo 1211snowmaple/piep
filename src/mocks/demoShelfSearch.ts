@@ -37,7 +37,7 @@ function matchesFilter(work: ShelfEntry, filter: ShelfFilter) {
     && (!filter.content_type || work.contentType === filter.content_type)
     && matchesFlag(filter.favorite, work.favorite)
     && matchesFlag(filter.watching, work.watchUpdates)
-    && matchesFlag(filter.reading, work.reading === "reading")
+    && (!filter.reading || (work.reading ?? "unread") === filter.reading)
     && matchesFlag(filter.edited, false)
     && matchesFlag(filter.has_cover, Boolean(work.coverUrl))
     && matchesFlag(filter.in_series, Boolean(work.seriesId))

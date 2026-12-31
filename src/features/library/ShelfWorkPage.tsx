@@ -11,7 +11,6 @@ import {
   Avatar,
   Badge,
   Box,
-  Breadcrumbs,
   Button,
   Card,
   Divider,
@@ -33,7 +32,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notifications } from "@mantine/notifications";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
 import { ActionBar } from "@/components/ActionBar";
-import { AppLink, useAppNavigate, useAppRouter, useAppSearchParams, useReturnTo } from "@/app/router";
+import { AppLink, useAppNavigate, useAppRouter, useAppSearchParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ExpandableText } from "@/components/ExpandableText";
 import { WorkCover } from "@/components/WorkCover";
@@ -42,6 +41,7 @@ import { RevisionDiff } from "@/components/RevisionDiff";
 import { RevisionMetadataDiff } from "@/components/RevisionMetadataDiff";
 import { Note } from "@/components/Note";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
+import { PageTrail } from "@/app/PageTrail";
 import { Icons, IconSize } from "@/lib/icons";
 import { ProviderMark, sourceUrl } from "@/lib/providers";
 import { contentTypeLabel, errorMessage, formatBytes, formatDate, formatFreshness, formatNumber } from "@/lib/format";
@@ -113,7 +113,6 @@ function stripRevision(revision: ShelfEditorRevision, status: string): WorkEditR
  */
 export function ShelfWorkPage({ workId }: { workId: string }) {
   const navigate = useAppNavigate();
-  const returnTo = useReturnTo();
   const openContentLink = useContentLinkNavigation();
   const readOnly = getIpc().isPreview;
   const queryClient = useQueryClient();
@@ -374,7 +373,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
 
   return (
     <div className="page page--contained work-page">
-      <Breadcrumbs mb="md" className="work-breadcrumbs"><Anchor component="button" type="button" size="sm" onClick={() => returnTo("/library")}>ライブラリ</Anchor><Text size="sm" c="dimmed" className="line-clamp-1">{work.title}</Text></Breadcrumbs>
+      <PageTrail parent="ライブラリ" to="/library" current={work.title} />
       <Card className="work-hero" padding={0}>
         <Grid gap={0} align="stretch">
           <Grid.Col span={{ base: 12, sm: 4, lg: 3 }}>

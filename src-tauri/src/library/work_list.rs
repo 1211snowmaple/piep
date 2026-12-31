@@ -210,8 +210,8 @@ pub struct WorkFilter {
     pub content_type: Option<String>,
     pub favorite: Option<bool>,
     pub watching: Option<bool>,
-    /// 読みかけか（利用者の読書位置があり、読み終えていない）。
-    pub reading: Option<bool>,
+    /// 利用者がどこまで読んだか。
+    pub reading: Option<ReadingFilter>,
     /// 有効な編集があるか。
     pub edited: Option<bool>,
     pub has_cover: Option<bool>,
@@ -257,6 +257,18 @@ pub enum MediaFilter {
     /// 画像でない添付がある。
     Files,
     ImagesAndFiles,
+}
+
+/// 読書の状態。どの作品も、三つのうちちょうど一つに入る。
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReadingFilter {
+    /// 途中まで読んだ。
+    Reading,
+    /// 最後まで読んだ。
+    Finished,
+    /// まだ読んでいない（開いて先頭のままの作品も含む）。
+    Unread,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -833,8 +845,17 @@ impl WorkFilter {
         if let Some(reading) = self.reading {
             let owner = c.bind(owner.as_bytes().to_vec());
             c.filters.push(format!(
-                "p.work_id {}IN (SELECT work_id FROM reading_positions WHERE user_id={owner} AND {PART_READ_SQL})",
-                if reading { "" } else { "NOT " }
+                "p.work_id {} (SELECT work_id FROM reading_positions WHERE user_id={owner} AND {})",
+                if reading == ReadingFilter::Unread {
+                    "NOT IN"
+                } else {
+                    "IN"
+                },
+                match reading {
+                    ReadingFilter::Reading => PART_READ_SQL.to_owned(),
+                    ReadingFilter::Finished => "finished=1".to_owned(),
+                    ReadingFilter::Unread => format!("(finished=1 OR ({PART_READ_SQL}))"),
+                }
             ));
         }
         if let Some(works) = &self.works {

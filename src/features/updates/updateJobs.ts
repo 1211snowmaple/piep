@@ -165,7 +165,7 @@ export function mergeVisibleUpdateJobSnapshot(
   return current?.jobId === incoming.jobId ? null : current;
 }
 
-/** 新作・改稿と操作履歴でジョブの状態の表示をそろえる。 */
+/** 新作・改稿と処理状況でジョブの状態の表示をそろえる。 */
 const UPDATE_JOB_STATUS_META: Record<
   UpdateJobStatus,
   { label: string; color: string }
@@ -190,7 +190,7 @@ export function updateJobStatusMeta(job: UpdateJobSummary): { label: string; col
   return UPDATE_JOB_STATUS_META[job.status];
 }
 
-// 新作・改稿、操作履歴、サイドバーで同じジョブ状態を表示するため、控えを共用する。
+// 新作・改稿、処理状況、サイドバーで同じジョブ状態を表示するため、控えを共用する。
 const EMPTY_UPDATE_JOB_SUMMARIES: UpdateJobSummary[] = [];
 let updateJobSummaries: UpdateJobSummary[] = [];
 let updateJobSummaryRevision = 0;

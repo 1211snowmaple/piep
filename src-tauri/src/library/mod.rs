@@ -89,9 +89,9 @@ pub use watching::{WatchEdit, WatchGroup, WatchResult, WatchTarget};
 pub use work_capture::{asset_reference, StagedAsset, WorkSave};
 pub use work_list::{
     AcquisitionFilter, CountRange, DateField, DateRange, GroupNext, GroupReading, MediaFilter,
-    NextRead, NextReads, NextReadsKind, OrderKind, ReimportState, RevisionFilter, SortValue,
-    TextMatches, WorkCard, WorkCursor, WorkFilter, WorkListPage, WorkListQuery, WorkNeighbors,
-    WorkSort, NEXT_READS_LIMIT, REIMPORT_INPUT,
+    NextRead, NextReads, NextReadsKind, OrderKind, ReadingFilter, ReimportState, RevisionFilter,
+    SortValue, TextMatches, WorkCard, WorkCursor, WorkFilter, WorkListPage, WorkListQuery,
+    WorkNeighbors, WorkSort, NEXT_READS_LIMIT, REIMPORT_INPUT,
 };
 
 use std::path::PathBuf;

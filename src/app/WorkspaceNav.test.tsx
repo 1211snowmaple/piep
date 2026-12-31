@@ -47,7 +47,7 @@ vi.mock("@/features/search/searchIndexProgress", async (importOriginal) => ({
   useSearchIndexProgress: () => null,
 }));
 
-const counts: LibraryShelfCounts = { total: 2237, favorite: 84, watched: 7, reading: 3, revised: 5 };
+const counts: LibraryShelfCounts = { total: 2237, favorite: 84, watched: 7, reading: 3, finished: 0, revised: 5 };
 
 /** レールになるのは広いウィンドウだけで、jsdom は広いと答えることがない。 */
 let matchMediaMatches = false;
@@ -252,7 +252,7 @@ describe("library sidebar", () => {
   it("keeps activity and settings reachable from every screen", async () => {
     for (const hash of ["#/library", "#/save/pixiv", "#/epub", "#/settings"]) {
       const view = renderApp(hash);
-      expect(await nav().findByText("アクティビティ")).toBeInTheDocument();
+      expect(await nav().findByText("処理状況")).toBeInTheDocument();
       expect(nav().getByText("設定")).toBeInTheDocument();
       view.unmount();
     }
@@ -305,9 +305,29 @@ describe("library sidebar", () => {
     renderApp("#/library");
     await user.click(await screen.findByRole("button", { name: "検索または移動" }));
     await user.type(await screen.findByRole("textbox", { name: "ライブラリ全体を検索" }), "題名");
-    await user.click(await screen.findByRole("button", { name: /長い作品の題名/ }));
+    await user.click(await screen.findByRole("button", { name: "長い作品の題名 省略しない長い作者名" }));
     expect(librarySearch).toHaveBeenCalledWith(expect.objectContaining({ text: "題名", limit: 6, versionScope: "current" }));
     await waitFor(() => expect(window.location.hash).toBe("#/works/w-123"));
+  });
+
+  it("offers the shelves with their counts before anything is typed", async () => {
+    const user = userEvent.setup();
+    renderApp("#/library");
+    await user.click(await screen.findByRole("button", { name: "検索または移動" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("3作品")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: /^読了/ }));
+    await waitFor(() => expect(window.location.hash).toBe("#/library?shelf=finished"));
+  });
+
+  it("reads a found work straight from the results", async () => {
+    librarySearch.mockResolvedValueOnce({ items: [{ id: "w-123", source: "pixiv", title: "旧版の題名", authorName: "作者", savedAt: "2026-10-30T00:00:00Z", textLength: 1234, currentVersion: 3, matchedVersion: 2 }] });
+    const user = userEvent.setup();
+    renderApp("#/library");
+    await user.click(await screen.findByRole("button", { name: "検索または移動" }));
+    await user.type(await screen.findByRole("textbox", { name: "ライブラリ全体を検索" }), "題名");
+    await user.click(await screen.findByRole("button", { name: "旧版の題名を読む" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/reader/w-123?version=2"));
   });
 
   it("keeps typed text when switching from library search to commands", async () => {
@@ -315,7 +335,7 @@ describe("library sidebar", () => {
     renderApp("#/library");
     await user.click(await screen.findByRole("button", { name: "検索または移動" }));
     await user.type(await screen.findByRole("textbox", { name: "ライブラリ全体を検索" }), "設定");
-    await user.click(screen.getByRole("radio", { name: "画面・操作" }));
+    await user.click(screen.getByRole("tab", { name: "画面・操作" }));
     expect(screen.getByRole("textbox", { name: "画面・操作を検索" })).toHaveValue("設定");
     await user.click(screen.getByRole("button", { name: /^設定を開く/ }));
     await waitFor(() => expect(window.location.hash).toBe("#/settings"));
@@ -354,7 +374,7 @@ describe("library sidebar", () => {
     ]);
     renderApp("#/library");
 
-    const activity = await row("アクティビティ");
+    const activity = await row("処理状況");
     await waitFor(() =>
       expect(within(activity).getByText("1")).toBeInTheDocument(),
     );

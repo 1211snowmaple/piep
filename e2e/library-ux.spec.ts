@@ -43,7 +43,7 @@ test("search methods remain clickable above global search and preserve keyboard 
   await dialog.getByRole("textbox").fill("の");
   const work=dialog.locator(".global-search__work").first();
   await expect(work).toBeVisible();
-  expect((await work.boundingBox())!.height).toBe(56);
+  expect((await work.boundingBox())!.height).toBe(60);
   await expect(work.getByLabel("pixiv")).toBeVisible();
   const alignment=await dialog.locator(".global-search__work-meta").evaluateAll(nodes=>nodes.map(n=>[...n.children].slice(1).map(c=>Math.round(c.getBoundingClientRect().x))));
   expect(alignment.length).toBeGreaterThan(1);
@@ -52,7 +52,7 @@ test("search methods remain clickable above global search and preserve keyboard 
   await page.getByRole("menuitem",{name:"過去版も含める"}).click();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("button",{name:"検索結果をすべて表示",exact:true}).click();
+  await dialog.getByRole("button",{name:/検索結果をすべて表示/}).click();
   await expect(page).toHaveURL(/intent=exact&versions=all/);
 });
 
@@ -109,7 +109,7 @@ test("global search separates works from commands without losing the typed text"
   const search = page.getByRole("textbox", { name: "ライブラリ全体を検索", exact: true });
   await expect(search).toBeFocused();
   await search.fill("設定");
-  await page.getByRole("radiogroup", { name: "検索する場所" }).getByText("画面・操作", { exact: true }).click();
+  await page.getByRole("tablist", { name: "検索する場所" }).getByRole("tab", { name: "画面・操作", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "画面・操作を検索", exact: true })).toHaveValue("設定");
   await page.getByRole("button", { name: /^設定を開く/ }).click();
   await expect(page).toHaveURL(/#\/settings/);
@@ -157,6 +157,6 @@ test("settings, filter states and global search have readable layouts", async ({
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
   await page.getByRole("button", { name: "検索または移動", exact: true }).click();
   await page.getByRole("textbox", { name: "ライブラリ全体を検索", exact: true }).fill("雨上がり");
-  await expect(page.getByRole("dialog").getByRole("button", { name: /雨上がりの図書室で/ })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /^雨上がりの図書室で / })).toBeVisible();
   await expect(page).toHaveScreenshot("ux-library-search.png");
 });

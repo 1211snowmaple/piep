@@ -9,7 +9,9 @@ import { WorkspaceProvider } from "@/app/WorkspaceContext";
 import { theme } from "@/theme";
 import { getIpc, initializeIpc } from "@/services/ipc";
 import type { SearchParams } from "@/types/library";
-import LibraryPage, { parseSavedParams, resolveSortBy, searchSuggestionAction } from "./LibraryPage";
+import LibraryPage from "./LibraryPage";
+import { searchSuggestionAction } from "./searchSuggestion";
+import { parseSavedParams, resolveSortBy, savedSearchSummary } from "./libraryFilters";
 
 beforeEach(() => initializeIpc(false));
 afterEach(() => initializeIpc(true));
@@ -853,10 +855,10 @@ describe("saved search parameters", () => {
   });
 
   it("remembers membership shelves and rejects unknown shelf values", () => {
-    expect(parseSavedParams(JSON.stringify({ membershipShelf: "reading" })).membershipShelf).toBe("reading");
-    expect(parseSavedParams(JSON.stringify({ membershipShelf: "revised" })).membershipShelf).toBe("revised");
-    expect(parseSavedParams(JSON.stringify({ membershipShelf: "watched" })).membershipShelf).toBeNull();
-    expect(parseSavedParams("{ not json").membershipShelf).toBeNull();
+    expect(parseSavedParams(JSON.stringify({ membershipShelf: "reading" })).filters.readingState).toBe("reading");
+    expect(parseSavedParams(JSON.stringify({ membershipShelf: "revised" })).filters.revisionFilter).toBe("revised");
+    expect(parseSavedParams(JSON.stringify({ membershipShelf: "watched" })).filters.readingState).toBeNull();
+    expect(parseSavedParams("{ not json").filters.readingState).toBeNull();
   });
 
   it("remembers entity-only filters and both halves of the entity ordering", () => {
@@ -914,5 +916,19 @@ describe("saved search parameters", () => {
     const saved = JSON.stringify({ tab: "works", filters: {}, searchMode: "hybrid" });
     expect(parseSavedParams(saved).searchMode).toBeNull();
     expect(parseSavedParams("{ not json").searchMode).toBeNull();
+  });
+});
+
+describe("what a saved search says about itself", () => {
+  const summary = (params: object, query: string | null = null) => savedSearchSummary({ query, paramsJson: JSON.stringify(params) });
+
+  it("names the conditions in the words of the filter chips and counts the rest", () => {
+    expect(summary({ tab: "works", filters: { readingState: "unread", minChars: 20000 } })).toBe("未読・20,000文字以上");
+    expect(summary({ tab: "works", filters: { favorite: true, tagsInclude: ["長編"], tagsExclude: ["短編"] } }, "温室")).toBe("「温室」・お気に入り・ほか2件");
+  });
+
+  it("names the list when nothing narrows it", () => {
+    expect(summary({ tab: "works" })).toBe("すべての作品");
+    expect(summary({ tab: "series", entityScope: { watch: "watched" } })).toBe("シリーズ・監視中");
   });
 });
