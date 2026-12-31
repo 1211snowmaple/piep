@@ -582,7 +582,7 @@ function App() {
 
   const showShelf = (shelf: Shelf) => {
     if (shelf === "reading" || shelf === "finished") { showLibrary({ ...homePage, shelf }); return; }
-    showLibrary({ ...homePage, criteria: { ...defaultPcSearch, favorite: shelf === "favorite", revision: shelf === "revised" ? "revised" : "" } });
+    showLibrary({ ...homePage, criteria: { ...defaultPcSearch, favorite: shelf === "favorite", revision: shelf === "revised" ? "revised" : "", acquisition: shelf === "attention" ? "attention" : "" } });
   };
 
   /** 最近保存した順の本棚。 */

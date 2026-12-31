@@ -9,8 +9,9 @@ use super::{
 };
 use crate::library::protocol::Id;
 use crate::library::{
-    CountRange, DateField, DateRange, EntityKind, Fingerprint, LibraryId, ResourceScope,
-    RevisionFilter, UserState, WorkCard, WorkCursor, WorkFilter, WorkListQuery, WorkSort,
+    AcquisitionFilter, CountRange, DateField, DateRange, EntityKind, Fingerprint, LibraryId,
+    ReadingFilter, ResourceScope, RevisionFilter, UserState, WorkCard, WorkCursor, WorkFilter,
+    WorkListQuery, WorkSort,
 };
 use crate::library_search::{parse_query, QueryParts, SeriesRef, TextSearch};
 use crate::library_view::CardKeys;
@@ -237,6 +238,15 @@ fn shelf_request(
             "revised" => RevisionFilter::Revised,
             _ => RevisionFilter::FirstVersion,
         }),
+        reading: request.reading_filter.as_deref().map(|value| match value {
+            "reading" => ReadingFilter::Reading,
+            "finished" => ReadingFilter::Finished,
+            _ => ReadingFilter::Unread,
+        }),
+        acquisition: request
+            .acquisition_filter
+            .as_ref()
+            .map(|_| AcquisitionFilter::Attention),
         text_length: range(request.min_char_count, request.max_char_count),
         media_count: range(request.min_asset_count, request.max_asset_count),
         date,
@@ -442,6 +452,14 @@ pub(super) async fn work(
                     .filter(|media| media.kind == "media" && media.file.is_none())
                     .count() as u64,
             ),
+            // 理由が読めなくても、作品の画面は開く。
+            hold: ctx
+                .library
+                .discovery(&card.provider, &card.external_key)
+                .ok()
+                .flatten()
+                .filter(|found| found.decision == "held")
+                .map(|found| found.hold_kind.unwrap_or_else(|| "other".into())),
             notes: ctx
                 .library
                 .work_notes(card.id)

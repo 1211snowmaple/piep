@@ -376,6 +376,8 @@ pub struct MobileWorkDetail {
     pub edit_base_version: Option<i64>,
     /// 今の版の画像のうち、保存できていない数。
     pub missing_images: i64,
+    /// 要確認の理由：`incomplete`・`unavailable`・`restricted`・`error`・`other`。要確認でなければ空。
+    pub hold: Option<String>,
     /// デスクトップ版で作った覚え書き。
     pub notes: Vec<MobileWorkNote>,
 }

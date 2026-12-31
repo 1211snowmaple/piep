@@ -46,7 +46,7 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   };
   let unavailable = false;
   api.invoke.mockClear().mockImplementation(async (command: string, args: { scope?: typeof scope; page?: number }) => {
-    if (command === "pc_work") return { work, people: [], series: [], versions: [], missingImages: 0, notes: [] };
+    if (command === "pc_work") return { work, people: [], series: [], versions: [], missingImages: 0, hold: null, notes: [] };
     if (command === "pc_open") {
       if (unavailable) throw new Error("版がありません");
       return { key: args.scope?.syncEpoch, entityId: work.id, view: { kind: "snapshot", id: "saved" }, pageCount: 2, sourcePageStarts: [0, 1], totalPlainTextChars: 10, outline: [] };
@@ -97,7 +97,7 @@ it("作品情報で版を確定してから本文を開き、食い違ったら�
     hasCover: false, currentVersion: 1, edited: false, favorite: false, favoriteGeneration: "1", watching: false,
     seriesTitle: null, seriesId: null, sourceCreatedAt: null, savedAt: "2026-11-18T00:00:00.000Z",
   };
-  const metadata = (snapshotId: string) => ({ work: { ...work, snapshotId }, people: [], series: [], versions: [], missingImages: 0, notes: [] });
+  const metadata = (snapshotId: string) => ({ work: { ...work, snapshotId }, people: [], series: [], versions: [], missingImages: 0, hold: null, notes: [] });
   let deliverMetadata!: (value: ReturnType<typeof metadata>) => void;
   const first = new Promise<ReturnType<typeof metadata>>((resolve) => { deliverMetadata = resolve; });
   const calls: Array<[string, unknown]> = [];

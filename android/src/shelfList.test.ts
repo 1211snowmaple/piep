@@ -41,7 +41,7 @@ it("一覧・作品の画面・表紙を棚から引く", async () => {
   shelf.adoptShelf(status());
   api.invoke.mockImplementation(async (command: string) => {
     if (command === "pc_search") return { items: [shelfItem], nextCursor: "next", totalEstimate: 1, indexComplete: true };
-    if (command === "pc_work") return { work: shelfItem, people: [], series: [], versions: [], missingImages: 0, notes: [], editBaseVersion: 1 };
+    if (command === "pc_work") return { work: shelfItem, people: [], series: [], versions: [], missingImages: 0, hold: null, notes: [], editBaseVersion: 1 };
     if (command === "offline_save_shelf_work" || command === "offline_list_works") {
       const saved = { work: shelfItem, readingScope: { libraryId: library, subjectId: subject }, savedAtMs: 1, pageCount: 3 };
       return command === "offline_list_works" ? [saved] : saved;

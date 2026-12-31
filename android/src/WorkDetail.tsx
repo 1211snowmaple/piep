@@ -11,7 +11,7 @@ import { CollectSheet } from "./CollectSheet";
 import { EpubSheet } from "./EpubSheet";
 import { WorkImages } from "./WorkImages";
 import { WorkRevisions } from "./WorkRevisions";
-import { MissingImages, WorkNote } from "./WorkNotes";
+import { MissingImages, WorkHold, WorkNote } from "./WorkNotes";
 import { WorkFacts, workFacts } from "./WorkFacts";
 import { forgetReading } from "./recentReading";
 import { defaultPcSearch, deleteOfflineWork, getPcMetadata, getPcWorkCollections, listOfflineWorks, pcErrorMessage, sameSavedVersion, sameWork, saveOfflineWork, type OfflineWork, type PcCollection, type PcWork } from "./pcApi";
@@ -135,6 +135,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
           </div>
         </div>
         <div className="detail-content">
+          {metadata?.hold && !(metadata.hold === "incomplete" && metadata.missingImages > 0) && <WorkHold source={work.source} hold={metadata.hold} />}
           {metadata && metadata.missingImages > 0 && <MissingImages work={work} count={metadata.missingImages} />}
           {tags.length > 0 && <div className="detail-tags" aria-label="タグ">{tags.map((tag, index) => browsable ? <button key={`${tag}:${index}`} type="button" onClick={() => navigation.openTag(tag)}>{tag}</button> : <span key={`${tag}:${index}`}>{tag}</span>)}</div>}
           {description && <section className="detail-section" aria-label="概要"><p ref={descriptionRef} className="detail-description" data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="detail-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</section>}

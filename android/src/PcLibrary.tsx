@@ -118,7 +118,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
 
 
 
-  const resultsTitle = criteria.text ? `「${criteria.text}」の検索結果` : filterCount === 1 && criteria.favorite ? "お気に入り" : filterCount === 1 && criteria.revision === "revised" ? "改稿あり" : null;
+  const resultsTitle = criteria.text ? `「${criteria.text}」の検索結果` : filterCount === 1 && criteria.favorite ? "お気に入り" : filterCount === 1 && criteria.revision === "revised" ? "改稿あり" : filterCount === 1 && criteria.acquisition ? "要確認" : null;
   const plainShelf = tab === "works" && !criteria.text && filterCount === 0 && listPage === 1;
   const filterChips: { key: string; text: string; clear: Partial<PcSearchCriteria> }[] = [];
   if (tab === "works") {
@@ -134,6 +134,8 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     if (criteria.revision) filterChips.push({ key: "revision", text: criteria.revision === "revised" ? "改稿あり" : "初版のみ", clear: { revision: "" } });
     if (criteria.edit) filterChips.push({ key: "edit", text: criteria.edit === "edited" ? "編集あり" : "編集なし", clear: { edit: "" } });
     if (criteria.cover) filterChips.push({ key: "cover", text: criteria.cover === "has_cover" ? "表紙あり" : "表紙なし", clear: { cover: "" } });
+    if (criteria.reading) filterChips.push({ key: "reading", text: { unread: "未読", reading: "読みかけ", finished: "読了" }[criteria.reading], clear: { reading: "" } });
+    if (criteria.acquisition) filterChips.push({ key: "acquisition", text: "要確認", clear: { acquisition: "" } });
     if (criteria.dateFrom || criteria.dateTo) filterChips.push({ key: "date", text: `${dateFieldLabel(criteria.dateField)}: ${criteria.dateFrom || "指定なし"}〜${criteria.dateTo || "指定なし"}`, clear: { dateFrom: "", dateTo: "" } });
     if (conditionSortLabel) filterChips.push({ key: "sort", text: `並び順: ${conditionSortLabel}`, clear: { sort: "remembered" } });
   }

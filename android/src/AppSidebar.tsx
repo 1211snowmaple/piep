@@ -13,21 +13,20 @@ import type { SavedCondition } from "./librarySort";
 import { useReadingShelf } from "./recentReading";
 
 export type Section = "pc" | "offline" | "saves" | "settings";
-export type Shelf = "all" | "favorite" | "reading" | "finished" | "revised";
+export type Shelf = "all" | "favorite" | "reading" | "finished" | "revised" | "attention";
 
-const shelfCriteria: Record<Exclude<Shelf, "reading" | "finished">, Partial<PcSearchCriteria>> = { all: {}, favorite: { favorite: true }, revised: { revision: "revised" } };
+const shelfCriteria: Record<Exclude<Shelf, "reading" | "finished">, Partial<PcSearchCriteria>> = { all: {}, favorite: { favorite: true }, revised: { revision: "revised" }, attention: { acquisition: "attention" } };
 
 function currentShelf(page: AppPage): Shelf | null {
   if (page.name !== "library" || page.tab !== "works") return null;
   if (page.shelf) return page.shelf;
-  for (const shelf of ["all", "favorite", "revised"] as const) {
+  for (const shelf of ["all", "favorite", "revised", "attention"] as const) {
     const wanted: PcSearchCriteria = { ...defaultPcSearch, ...shelfCriteria[shelf] };
     if ((Object.keys(wanted) as (keyof PcSearchCriteria)[]).every((key) => ["sort", "tagMode", "dateField"].includes(key) || JSON.stringify(page.criteria[key]) === JSON.stringify(wanted[key]))) return shelf;
   }
   return null;
 }
 
-/** サイドバーが引き出しになる幅。App.desktop.css と同じ条件。 */
 /** 行き先のサイドバーを、押して開く引き出しにする形。横向きの携帯は、左端に下メニューと同じ行き先を立てる。 */
 export const drawerLayout = "(max-width: 599px), (max-width: 900px) and (orientation: portrait), (max-height: 480px) and (orientation: landscape)";
 
@@ -99,6 +98,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
   const all = useShelfCount("all", reachable && visible);
   const favorite = useShelfCount("favorite", reachable && visible);
   const revised = useShelfCount("revised", reachable && visible);
+  const attention = useShelfCount("attention", reachable && visible);
 
   const destination = (id: Section, label: string, icon: ReactNode) => <button type="button" className={section === id ? "nav-item active" : "nav-item"} aria-current={section === id ? "page" : undefined} onClick={() => onSection(id)}>{icon}<span>{label}</span></button>;
 
@@ -113,6 +113,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
         <ShelfItem icon={<Icons.reading aria-hidden="true" />} label="読みかけ" count={reading.length || null} active={active === "reading"} onClick={() => onShelf("reading")} />
         <ShelfItem icon={<Icons.finished aria-hidden="true" />} label="読了" count={finished.length || null} active={active === "finished"} onClick={() => onShelf("finished")} />
         <ShelfItem icon={<Icons.versionHistory aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
+        <ShelfItem icon={<Icons.pending aria-hidden="true" />} label="要確認" count={attention} active={active === "attention"} onClick={() => onShelf("attention")} />
       </div>
       <div className="side-destination side-saves">
         {destination("saves", "保存", <Icons.collect className="icon" aria-hidden="true" />)}

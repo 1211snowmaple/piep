@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const saves = vi.hoisted(() => ({ allowed: true, items: [] as object[], retry: vi.fn(() => Promise.resolve()) }));
 vi.mock("./useSaveRequests", () => ({ useSaveRequests: () => ({ data: { allowed: saves.allowed, items: saves.items } }) }));
 vi.mock("./saveJobs", () => ({ useSaveActions: () => ({ busy: false, retry: saves.retry }) }));
-import { MissingImages, WorkNote } from "./WorkNotes";
+import { MissingImages, WorkHold, WorkNote } from "./WorkNotes";
 import type { PcWork } from "./pcApi";
 
 const work = { source: "pixiv", sourceId: "10", title: "題" } as PcWork;
@@ -37,6 +37,11 @@ it("only tells of the missing pictures when this device may not ask for saving",
 it("does not ask twice while the server is still fetching", () => {
   saves.items = [{ source: "pixiv", sourceId: "10", status: "saving" }];
   expect(show(<MissingImages work={work} count={1} />).querySelector("button")!.disabled).toBe(true);
+});
+
+it("says that a work gone from its source can still be read", () => {
+  const host = show(<WorkHold source="pixiv" hold="unavailable" />);
+  expect(host.textContent).toBe("pixivで見つかりません。保存した版は読めます");
 });
 
 it("keeps a synopsis folded until it is opened", () => {
