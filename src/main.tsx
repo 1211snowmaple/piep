@@ -13,7 +13,7 @@ import { queryClient } from "@/lib/queryClient";
 import { isTauriRuntime } from "@/services/dbApi";
 import { initializeIpc } from "@/services/ipc";
 import { showStartupFailure, waitForLibrary } from "@/services/startupApi";
-import { theme } from "@/theme";
+import { cssVariablesResolver, theme } from "@/theme";
 import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
@@ -35,7 +35,7 @@ initializeIpc(isTauriRuntime());
 waitForLibrary().then(() => {
   createRoot(container).render(
     <React.StrictMode>
-      <MantineProvider theme={theme} defaultColorScheme="auto">
+      <MantineProvider cssVariablesResolver={cssVariablesResolver} theme={theme} defaultColorScheme="auto">
         <QueryClientProvider client={queryClient}>
           <ModalsProvider labels={{ confirm: "実行", cancel: "キャンセル" }}>
             <App />

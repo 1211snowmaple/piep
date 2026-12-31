@@ -6,7 +6,7 @@ import { Notifications } from "@mantine/notifications";
 import { QueryClientProvider } from "@tanstack/react-query";
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
-import { theme } from "@/theme";
+import { cssVariablesResolver, theme } from "@/theme";
 import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@/styles/app.css";
@@ -26,7 +26,7 @@ if (!container) throw new Error("#root element was not found");
 applyProviderBrandColors(document.documentElement);
 createRoot(container).render(
   <React.StrictMode>
-    <MantineProvider theme={adminTheme} defaultColorScheme="auto">
+    <MantineProvider cssVariablesResolver={cssVariablesResolver} theme={adminTheme} defaultColorScheme="auto">
       <QueryClientProvider client={adminQueryClient}>
         <ModalsProvider labels={{ confirm: "実行", cancel: "キャンセル" }}>
           <AdminApp />

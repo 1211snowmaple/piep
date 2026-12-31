@@ -3839,5 +3839,10 @@ textarea { scrollbar-gutter: stable; }
 .mantine-Switch-root { width: fit-content; }
 
 /* 解除と削除。白地に赤枠と赤文字で、地を赤く塗らない。乗せたときだけ薄く色を付ける。 */
-.mantine-Button-root.button-danger:not(:disabled, [data-disabled]) { background: var(--mantine-color-body); }
+.mantine-Button-root.button-danger:not(:disabled, [data-disabled]) {
+  /* 暗い配色の既定の赤は白に近く、枠も文字も赤に見えない。 */
+  border-color: light-dark(var(--mantine-color-red-outline), var(--mantine-color-red-5));
+  background: var(--mantine-color-body);
+  color: light-dark(var(--mantine-color-red-outline), var(--mantine-color-red-4));
+}
 .mantine-Button-root.button-danger:not(:disabled, [data-disabled]):hover { background: var(--mantine-color-red-light); }
