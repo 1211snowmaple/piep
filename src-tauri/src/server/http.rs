@@ -5,12 +5,12 @@
 //! `pair` だけで、応答にパスや内部の誤り文を出さない。
 
 pub mod admin_web;
+mod backup_admin;
 mod shelf_admin;
 mod updates_admin;
 
 pub use admin_web::{AdminAsset, AdminWeb, ConnectionInfo};
 
-use super::standalone::BackupSettings;
 use super::store::{AuthorizedDevice, PairError, Role, ServerStore};
 use super::tls::{CertificateInfo, TlsMaterial};
 use super::update::{UpdateController, UpdateStatus};
@@ -331,7 +331,16 @@ fn admin_routes(ctx: Ctx) -> Router {
             get(updates_admin::check_works),
         )
         .route("/api/admin/backup", post(admin_backup))
-        .route("/api/admin/settings/backup", put(put_backup_settings))
+        .route(
+            "/api/admin/settings/backup",
+            put(backup_admin::put_settings),
+        )
+        .route(
+            "/api/admin/settings/backup-folder",
+            put(backup_admin::put_folder),
+        )
+        .route("/api/admin/backups", get(backup_admin::list))
+        .route("/api/admin/backups/{name}", delete(backup_admin::remove))
         .route("/api/admin/shelf/reading", get(admin_shelf_reading))
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
         .route("/api/admin/notices", get(admin_notices))
@@ -840,47 +849,8 @@ fn backups(ctx: &Ctx) -> Result<&Arc<super::standalone::Backups>, ApiError> {
     ctx.backups.get().ok_or(ApiError::new(
         StatusCode::CONFLICT,
         "no_shelf",
-        "先にライブラリを送ってください",
+        "先にライブラリを同期してください",
     ))
-}
-
-/// 毎日のバックアップの入切・時刻・残す数を変える。後で動かすコマンドには触れない。
-async fn put_backup_settings(
-    State(ctx): State<Ctx>,
-    Extension(ip): Extension<admin_web::ClientIp>,
-    headers: AdminHeaders,
-    ApiJson(request): ApiJson<BackupSettings>,
-) -> Result<StatusCode, ApiError> {
-    require_admin(&ctx, &headers)?;
-    let backups = Arc::clone(backups(&ctx)?);
-    let detail = format!(
-        "{}・{}・日ごと {}・週ごと {}",
-        if request.enabled { "入" } else { "切" },
-        request.time,
-        request.keep,
-        request.weekly
-    );
-    let changed = tokio::task::spawn_blocking(move || backups.set_settings(&request))
-        .await
-        .map_err(|_| ApiError::internal())?
-        .map_err(|error| {
-            log::error!("バックアップの設定を書けません: {error}");
-            ApiError::internal()
-        })?;
-    if !changed {
-        return Err(ApiError::invalid(
-            "時刻は 04:00 の形、残す数は日ごとに 1〜30、週ごとに 0〜52 にしてください",
-        ));
-    }
-    ctx.store.audit(
-        "system",
-        "毎日のバックアップの設定",
-        admin_web::actor(&headers),
-        ip.get(),
-        true,
-        Some(&detail),
-    );
-    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn receive_shipment(ctx: &Ctx) -> Result<OwnedRwLockReadGuard<()>, ApiError> {

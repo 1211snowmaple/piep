@@ -10,7 +10,7 @@ mod notify;
 pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
-pub(crate) use backup::{BackupSettings, BackupStatus, Backups};
+pub(crate) use backup::{BackupList, BackupSettings, BackupStatus, Backups, Removal};
 pub(crate) use notify::{tell_from_watchdog, Event, Notifier, NotifyStatus};
 pub use updates::UpdateSettings;
 pub(crate) use updates::{
