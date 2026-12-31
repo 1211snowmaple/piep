@@ -1,0 +1,39 @@
+/* 作者・シリーズ・コレクションの一枚と行。デスクトップ版と携帯が同じ骨組み（`shared/ui/EntityCardFrame.tsx`）で
+   描く。左に顔か表紙、中に名前と紹介、右上に最近の表紙か札、足元に事実と操作。
+   札を足元に置かないのは、狭い窓で事実と押し合って字が欠けるため。 */
+.entity-card__content {
+  position: relative;
+  display: grid;
+  height: 100%;
+  min-height: 118px;
+  gap: 6px 12px;
+  padding: 12px;
+  grid-template: "face main side" 1fr "face foot foot" auto / auto minmax(0, 1fr) auto;
+}
+.entity-card__content > :first-child { grid-area: face; align-self: center; }
+.entity-card__main { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 4px; grid-area: main; }
+.entity-card__name { display: flex; min-width: 0; align-items: flex-start; gap: 6px; line-height: 1.35; }
+.entity-card__name > * { line-height: inherit; }
+.entity-card__marks { display: flex; align-self: start; gap: 6px; grid-area: side; }
+.entity-card__marks > *, .entity-card__actions, .entity-card__actions > * { flex: none; }
+.entity-card__recent { display: flex; align-self: start; gap: 6px; grid-area: side; }
+.entity-card__recent > * { width: 40px; flex: none; }
+@container (max-width: 379px) { .entity-card__recent { display: none; } }
+.entity-card__foot { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; grid-area: foot; }
+.entity-card__facts { display: flex; min-width: 0; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; color: var(--ec-muted); font-size: var(--ec-facts-size, 0.75rem); font-variant-numeric: tabular-nums; }
+.entity-card__facts > * { white-space: nowrap; }
+.entity-card__facts > b { color: var(--ec-text); font-weight: 650; }
+.entity-card__actions { display: flex; min-height: 28px; align-items: center; justify-content: flex-end; gap: 6px; }
+
+.entity-card__content[data-row] {
+  min-height: 58px;
+  padding: 8px 12px;
+  row-gap: 1px;
+  align-content: center;
+  grid-template: "face main side actions" auto "face facts facts actions" auto / auto minmax(0, 1fr) auto auto;
+}
+.entity-card__content[data-row] > .entity-card__foot { display: contents; }
+.entity-card__content[data-row] .entity-card__facts { align-self: start; grid-area: facts; }
+.entity-card__content[data-row] .entity-card__actions { align-self: center; grid-area: actions; }
+.entity-card__content[data-row] .entity-card__marks { align-self: end; }
+.entity-card__content[data-row] .entity-card__main { flex-flow: row wrap; align-items: baseline; align-content: end; justify-content: flex-start; column-gap: 10px; row-gap: 0; }

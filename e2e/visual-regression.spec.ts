@@ -359,10 +359,27 @@ test("the collection picker keeps search results and controls reachable in a sho
   await expect(picker.getByRole("button", { name: "キャンセル" })).toBeInViewport();
 });
 
+test("people, series and collections fold into rows without clipping their facts", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("light-100dpi"));
+  await page.addInitScript(() => localStorage.setItem("piep.library-view", "compact"));
+  for (const tab of ["people", "series", "collections"]) {
+    await page.goto(`/#/library?tab=${tab}`);
+    await page.reload();
+    const rows = page.locator(".entity-card__content");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.evaluateAll((items) => items.every((item) => item.hasAttribute("data-row")))).toBe(true);
+    const clipped = await page.locator(".entity-card__facts > *, .entity-card__marks .mantine-Badge-label, .entity-card__actions .mantine-Badge-label")
+      .evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline").length);
+    expect(clipped).toBe(0);
+  }
+});
+
 test("critical workspaces keep a stable layout", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "Route matrix runs once per size/theme; DPI scaling is covered by the library shell matrix");
   const routes = [
     ["library-collections", "/#/library?tab=collections", "作成"],
+    ["library-people", "/#/library?tab=people", "青葉しおり"],
+    ["library-series", "/#/library?tab=series", "星を編む人"],
     ["settings-library", "/#/settings?section=library", "保存とバックアップ"],
     ["settings-assist", "/#/settings?section=assist", "AIの手伝い"],
     ["settings-advanced", "/#/settings?section=advanced", "取得元との通信"],

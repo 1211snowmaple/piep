@@ -123,7 +123,7 @@ fn shelf(library: &Library) -> BTreeMap<&'static str, LibraryId> {
         .capture(capture(
             EntityKind::Series,
             "s1",
-            json!({"title": "続き物", "description": "あらすじ", "is_concluded": true}),
+            json!({"title": "続き物", "description": "あらすじ", "is_concluded": true, "published_content_count": 5}),
             None,
         ))
         .unwrap();
@@ -197,6 +197,15 @@ fn authors_are_grouped_from_named_works_and_ordered_by_their_count() {
     assert_eq!(first.total_text_length, 7);
     // 最も新しく公開した作品。
     assert_eq!(first.sample_title.as_deref(), Some("w2 の題"));
+    // 最近の三作は新しい順。表紙がなくても席を残す。
+    assert_eq!(first.recent.len(), 3);
+    assert_eq!(first.recent[0].external_key, "w2");
+    assert_eq!(first.recent[0].author_name, "一の名");
+    assert!(first.recent.iter().all(|work| work.cover.is_none()));
+    assert_eq!(first.author_name, None);
+    let series = page_for(&library, &query(EntityKind::Series));
+    assert!(series.items.iter().all(|item| item.recent.is_empty()));
+    assert!(series.items.iter().all(|item| item.author_name.is_some()));
     assert!(first.updated_at.is_some());
     // プロフィールのない作者は作品に載った名前。
     assert_eq!(page.items[1].name, "Beta");
@@ -250,6 +259,8 @@ fn series_are_scoped_by_conclusion_and_size_and_sorted_by_name() {
     assert_eq!(s1.work_count, 3);
     assert_eq!(s1.name, "続き物");
     assert_eq!(s1.is_concluded, Some(true));
+    // 取得元は 5 話、棚は w1・w2・w4 の 3 話。
+    assert_eq!(s1.unsaved_count, 2);
     // 最初の回。
     assert_eq!(s1.sample_title.as_deref(), Some("w2 の題"));
     assert_eq!(page.items[1].name, "s2 の題");

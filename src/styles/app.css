@@ -1366,15 +1366,17 @@ textarea { scrollbar-gutter: stable; }
   gap: 16px;
 }
 
-.entity-card { position: relative; min-height: 138px; overflow: hidden; }
+/* 骨組みは `shared/design/entity-card.css`。ここはデスクトップ版の面と印だけ。 */
+.entity-card, .collection-card { position: relative; container-type: inline-size; overflow: hidden; --ec-text: var(--mantine-color-text); --ec-muted: var(--mantine-color-dimmed); }
 .entity-card[data-selection-mode] { cursor: pointer; }
 .entity-card[data-selected] { outline: 2px solid var(--mantine-color-piep-6); outline-offset: -2px; }
 .entity-card__banner { position: absolute; inset: 0; overflow: hidden; background: light-dark(#e9eef3, #1c242e); }
 .entity-card__banner > *:first-child { filter: saturate(0.92); opacity: 0.34; transform: scale(1.01); }
 .entity-card__banner > img { width: 100%; height: 100%; object-fit: cover; }
 .entity-card__wash { position: absolute; inset: 0; background: light-dark(rgb(255 255 255 / 92%), rgb(17 22 30 / 92%)); }
-.entity-card__content { position: relative; min-height: 138px; }
+.entity-card__recent > .work-cover--compact { height: auto; aspect-ratio: var(--work-cover-shape); border-radius: 5px; }
 .entity-card__series-cover { display: grid; width: 72px; aspect-ratio: var(--work-cover-shape); flex: 0 0 72px; place-items: center; overflow: hidden; border: 1px solid light-dark(rgb(255 255 255 / 72%), rgb(255 255 255 / 14%)); border-radius: 7px; color: var(--mantine-color-dimmed); background: light-dark(#f5f1ec, #202832); box-shadow: 0 8px 20px rgb(28 34 43 / 16%); }
+.entity-card[data-view="compact"] .entity-card__series-cover { width: 32px; flex-basis: 32px; }
 .entity-card__series-cover img { width: 100%; height: 100%; object-fit: contain; }
 
 /* 保存元が出す「画像なし」の一枚そのもの。枠いっぱいに敷くので、丸くするのも
@@ -1930,7 +1932,6 @@ textarea { scrollbar-gutter: stable; }
 /* 一覧の監視ボタン。作品カードと同じ決まり - 消えていれば灰、点いていれば
    その色。登録があって止めているだけの状態だけ、灰に薄い下地を敷いて分ける。 */
 /* 事実の行と同じ底辺へ。作品カードの footer と同じ構図にする。 */
-.entity-card__actions { flex: 0 0 auto; align-self: flex-end; align-items: center; }
 .entity-card__watch { flex: 0 0 auto; color: var(--flag-off); }
 .entity-card__watch[data-state="watching"] { color: var(--flag-watch); background: var(--flag-watch-bg); }
 .entity-card__watch[data-state="paused"] { color: var(--flag-off); background: light-dark(#eef1f5, #202834); }
@@ -2935,10 +2936,11 @@ textarea { scrollbar-gutter: stable; }
 .library-tab__count { min-width: 2.6em; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: left; }
 .library-tab__count:empty::before { content: "\00a0"; }
 .library-view-row__controls { display: flex; flex: none; align-items: center; gap: 8px; }
-.library-view-row__last { position: relative; display: flex; align-items: center; gap: 8px; }
-/* コレクションでは表示形式と選択を使わない。同じ場所に「作成」を置き、ほかの操作を動かさない。 */
+.library-view-row__swap { position: relative; }
+.library-view-row__last { display: flex; align-items: center; gap: 8px; }
+/* コレクションでは選択を使わない。同じ場所に「作成」を置き、ほかの操作を動かさない。 */
 .library-view-row__create { position: absolute; inset: 0; pointer-events: none; }
-.library-view-row__create > * { pointer-events: auto; }
+.library-view-row__create > * { padding-inline: 8px; pointer-events: auto; }
 .library-view-row__select { padding-inline: 12px; }
 @media (max-width: 87.5em) {
   .collections-panel__sweep-label { display: none; }
@@ -3175,16 +3177,9 @@ textarea { scrollbar-gutter: stable; }
 .collection-cover__sigil i[data-on] { background: var(--work-cover-ink); }
 
 /* コレクションのカード。作者・シリーズのカードと同じ高さ・同じ間合いにする。 */
-.collection-card { min-height: 148px; }
-.collection-card__facts { min-width: 0; align-items: center; flex-wrap: wrap; row-gap: 4px; }
-.collection-card__facts > .mantine-Text-root {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
+.collection-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); }
+.collection-grid[data-view="compact"] { gap: 8px; }
+.collection-card[data-view="compact"] .collection-cover { width: 40px; min-width: 40px; height: 40px; aspect-ratio: 1; }
 
 /* 束を選ぶ行。押せる範囲を行全体にする。丸だけを狙わせない。 */
 .collection-pick {

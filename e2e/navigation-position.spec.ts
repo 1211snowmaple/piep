@@ -164,7 +164,9 @@ test("reselecting the active library shelf returns it to the top", async ({ page
 
 test("an author screen opens at its profile, not at its works", async ({ page }, testInfo) => {
   onlyOnce(testInfo.project.name);
-  await page.setViewportSize({ width: 900, height: 600 });
+  await page.setViewportSize({ width: 900, height: 480 });
+  // 行では短い見本が一画面に収まり、送る先がない。
+  await page.addInitScript(() => localStorage.setItem("piep.library-view.library-entities", "gallery"));
   await page.goto("/#/library?tab=people");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   await page.waitForTimeout(300);

@@ -4,7 +4,6 @@ import {
   Alert,
   Button,
   Paper,
-  SimpleGrid,
   Stack,
   Text,
 } from "@mantine/core";
@@ -19,6 +18,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { generateCollectionSuggestion } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
 import { SHELF_WORK_ID as SHELF_WORK } from "@/services/shelfApi";
+import type { ViewMode } from "@/lib/viewMode";
 import type { CollectionSortBy, WorkCollectionInput, WorkCollectionSummary } from "@/types/collections";
 import { workCollectionsQueryOptions } from "./collectionQueries";
 import { CollectionCard } from "./CollectionCard";
@@ -48,10 +48,11 @@ export function sortCollections(items: WorkCollectionSummary[], sortBy: Collecti
 }
 
 /** ライブラリの中で、作品・作者・シリーズと並ぶコレクションの一覧。詳細は別の画面で開く。 */
-export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder = "desc", toolsSlot = null, createSlot = null }: {
+export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder = "desc", view = "gallery", toolsSlot = null, createSlot = null }: {
   query?: string;
   sortBy?: CollectionSortBy;
   sortOrder?: "asc" | "desc";
+  view?: ViewMode;
   /** ライブラリの操作の段の中で、この一覧の操作を描く場所。 */
   toolsSlot?: HTMLElement | null;
   createSlot?: HTMLElement | null;
@@ -143,7 +144,7 @@ export function CollectionsPanel({ query = "", sortBy = "created_at", sortOrder 
       {suggestionMutation.isPending && <Alert icon={<Icons.collectionSuggest size={IconSize.action} />}>本文とキャプションのリンクを前後どちらにもたどり、シリーズ・作者・題名・内容の近さも手がかりにして調べています。</Alert>}
       {collectionsQuery.isLoading ? <LoadingState label="コレクションを読み込んでいます" /> : collectionsQuery.error ? <ErrorState error={collectionsQuery.error} retry={() => collectionsQuery.refetch()} /> : collections.length === 0 ? (normalizedQuery
         ? <Paper withBorder p="xl"><Stack align="center"><Icons.search size={IconSize.hero} /><Text fw={700}>一致するコレクションがありません</Text><Text size="sm" c="dimmed" ta="center">「{query.trim()}」に当てはまるものは見つかりませんでした。</Text></Stack></Paper>
-        : <Paper withBorder p="xl"><Stack align="center"><Icons.collection size={IconSize.hero} /><Text fw={700}>まだコレクションはありません</Text><Text size="sm" c="dimmed" ta="center">前後編、非公式の連載、pixivとFANBOXに分かれた作品などをまとめられます。</Text><Button onClick={form.open} disabled={!runtime}>最初のコレクションを作成</Button></Stack></Paper>) : <SimpleGrid cols={{ base: 1, sm: 2, xl: 3 }}>{visibleCollections.map((collection) => <CollectionCard key={collection.id} collection={collection} />)}</SimpleGrid>}
+        : <Paper withBorder p="xl"><Stack align="center"><Icons.collection size={IconSize.hero} /><Text fw={700}>まだコレクションはありません</Text><Text size="sm" c="dimmed" ta="center">前後編、非公式の連載、pixivとFANBOXに分かれた作品などをまとめられます。</Text><Button onClick={form.open} disabled={!runtime}>最初のコレクションを作成</Button></Stack></Paper>) : <div className="collection-grid" data-view={view}>{visibleCollections.map((collection) => <CollectionCard key={collection.id} collection={collection} view={view} />)}</div>}
       {/* 番号で見るときだけ出す。「自動」のときは全件がそのまま並んでいる。 */}
       {numberedPages && collections.length > pageSize && (
         <ListPager

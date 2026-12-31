@@ -530,6 +530,12 @@ export interface ShelfEntityRow {
   banner: string | null;
   cover: string | null;
   sample_title: string | null;
+  /** 作者だけ。新しく公開した順の三作。 */
+  recent: ShelfWorkTile[];
+  /** シリーズだけ。最初の回の作者。 */
+  author_name: string | null;
+  /** シリーズだけ。取得元にあって棚にない話の数。 */
+  unsaved_count: number;
   updated_at: number | null;
   latest_saved_at: number;
   latest_published_at: number;
@@ -585,8 +591,8 @@ export function shelfEntities(
   });
 }
 
-/** コレクションの表紙のモザイクの一マス（`CollectionTile`）。 */
-interface ShelfCollectionTile {
+/** 小さく並べる作品の表紙の一枚（`WorkTile`）。 */
+interface ShelfWorkTile {
   provider: string;
   external_key: string;
   title: string;
@@ -605,7 +611,7 @@ export interface ShelfCollectionSummary {
   cover_mode: string;
   name_source: string;
   track: string;
-  tiles: ShelfCollectionTile[];
+  tiles: ShelfWorkTile[];
   revision: number;
   member_count: number;
   available_count: number;

@@ -252,6 +252,14 @@ export interface EntityFacet {
   bannerPath?: string | null;
   /** シリーズだけが持つ。null は「取得元にまだ聞いていない」。 */
   isConcluded?: boolean | null;
+  /** 当てはまる作品の文字数の合計。 */
+  totalTextLength?: number;
+  /** 作者だけ。新しく公開した順の三作。 */
+  recentWorks?: Array<Pick<ShelfEntry, "source" | "sourceId" | "title" | "authorName" | "coverUrl">>;
+  /** シリーズだけ。最初の回の作者。 */
+  authorName?: string | null;
+  /** シリーズだけ。取得元にあって棚にない話の数。 */
+  unsavedCount?: number;
 }
 
 /**
