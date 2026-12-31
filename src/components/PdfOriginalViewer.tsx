@@ -126,7 +126,7 @@ export function PdfOriginalViewer({ target, onClose }: { target: PdfOriginalTarg
             <img
               className="pdf-original-page"
               src={shown.image}
-              alt={`${target?.fileName ?? "添付"} の ${page + 1} ページ目`}
+              alt={`${target?.fileName ?? "添付"}の${page + 1}ページ目`}
               width={shown.width}
               height={shown.height}
             />
@@ -137,7 +137,7 @@ export function PdfOriginalViewer({ target, onClose }: { target: PdfOriginalTarg
         <Group justify="space-between">
           <Button variant="default" size="xs" disabled={!canGoBack} onClick={() => setPage((value) => Math.max(0, value - 1))} leftSection={<Icons.previous size={IconSize.inline} />}>前のページ</Button>
           <Text size="xs" c="dimmed">
-            {pageCount > 0 ? `${page + 1} / ${pageCount} ページ` : "読み込んでいます"}
+            {pageCount > 0 ? `${page + 1} / ${pageCount}ページ` : "読み込んでいます"}
             {pageQuery.isFetching && pageCount > 0 ? "・表示しています" : ""}
           </Text>
           <Button variant="default" size="xs" disabled={!canGoOn} onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))} rightSection={<Icons.next size={IconSize.inline} />}>次のページ</Button>

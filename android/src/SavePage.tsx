@@ -5,7 +5,7 @@ import { dayTime } from "@shared/dayTime";
 import type { MobileUpdateCheck } from "@shared/mobileApi";
 import type { SavesPageState } from "./appHistory";
 import { showNotice } from "./editNotice";
-import { useEpubs } from "./epubs";
+import { useEpubs, useFailedEpubs } from "./epubs";
 import { EpubRow } from "./EpubSheet";
 import { Icons } from "./icons";
 import { useSeenJobs } from "./JobsPage";
@@ -95,6 +95,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
   const { data: check } = useUpdateCheck();
   const epubs = useEpubs();
   const groups = useJobGroups(data);
+  const failedJobs = groups.failed.length + useFailedEpubs();
   const actions = useSaveActions(onOpenDetail);
   useSeenJobs(data);
   const allowed = data?.allowed === true;
@@ -121,7 +122,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         : data && !allowed ? { text: "この端末からは作品を保存できません", action: "許可の方法", run: () => setPermission(true) } : null;
 
   return <div className="save-page">
-    <header className="save-head"><h1 className="settings-title">保存</h1><button type="button" className="text-button" onClick={onShowJobs}>{groups.failed.length > 0 && <span className="count-badge" aria-label={`失敗 ${groups.failed.length}件`}>{groups.failed.length}</span>}処理状況</button></header>
+    <header className="save-head"><h1 className="settings-title">保存</h1><button type="button" className="text-button" onClick={onShowJobs}>{failedJobs > 0 && <span className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</span>}処理状況</button></header>
     <div className="save-columns">
       <div className="save-ways">
         {notice ? <div className="save-url" role="status"><Icons.warning className="save-url-warn" aria-hidden="true" /><p>{notice.text}</p><button type="button" className="text-button" onClick={notice.run}>{notice.action}</button></div>

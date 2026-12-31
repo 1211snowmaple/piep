@@ -32,7 +32,7 @@ function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetai
   const selection = useWorkSelection();
   const works = useMemo(() => items.map((item) => item.work), [items]);
   return <>
-    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length} 作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
+    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
     <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={!finished} />
     {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={() => onOpenWork(item.work)} onDetail={() => onOpenDetail(item.work)} />} />
       : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
@@ -164,7 +164,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     {tab === "works" && <>
       {/* 種類の切り替えより下に置く。上に置くと、作品以外へ切り替えたときに切り替えの列ごと動く。 */}
       {plainShelf && showContinue && <ContinueShelf items={readingShelf} onOpen={onOpenWork} onAll={() => move({ shelf: "reading" })} />}
-      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約 ${list.total.toLocaleString("ja-JP")} 件` : list.loading ? "" : `${list.items.length} 件を表示`}{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約${list.total.toLocaleString("ja-JP")}件` : list.loading ? "" : `${list.items.length}件を表示`}{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
       <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
       <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />
       {pagingMode === "pages" && !list.numbered && <p className="paging-relevance-hint">関連度順の検索は自動読み込みです。ページ番号を使うには並び順を選んでください。</p>}

@@ -73,7 +73,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
           const on = member.has(collection.id);
           return <li key={collection.id}><button type="button" role={single ? "checkbox" : undefined} aria-checked={single ? on : undefined} disabled={busy !== null} onClick={() => void toggle(collection)}>
             {single && <span className="check-box" data-on={on || undefined} aria-hidden="true">{busy === collection.id ? <Icons.busy /> : on && <Icons.confirm />}</span>}
-            <span className="collect-name"><strong>{collection.name}</strong><small>{collection.memberCount.toLocaleString("ja-JP")} 作品{collection.collectionKind === "ordered" ? " · 順序あり" : ""}</small></span>
+            <span className="collect-name"><strong>{collection.name}</strong><small>{collection.memberCount.toLocaleString("ja-JP")}作品{collection.collectionKind === "ordered" ? " · 順序あり" : ""}</small></span>
           </button></li>;
         })}</ul>
           : <p className="filter-hint">{needle ? "該当するコレクションがありません。" : "コレクションはまだありません。下のボタンから作れます。"}</p>}

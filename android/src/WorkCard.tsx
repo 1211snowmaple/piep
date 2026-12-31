@@ -110,8 +110,8 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         {prefix && <span className="work-card__mark">{prefix}</span>}
         {work.currentVersion > 1 && <span className="work-card__mark">履歴 {work.currentVersion}版</span>}
       </>}
-      match={textHit && <button className="work-card-hit" type="button" aria-label={`本文の ${textHit.page + 1} ページ目を開く`} onClick={textHit.onOpen}>
-        <span className="work-card-hit-page">{textHit.page + 1} ページ目{textHit.pages > 1 ? `ほか ${textHit.pages - 1} ページ` : ""}</span>
+      match={textHit && <button className="work-card-hit" type="button" aria-label={`本文の${textHit.page + 1}ページ目を開く`} onClick={textHit.onOpen}>
+        <span className="work-card-hit-page">{textHit.page + 1}ページ目{textHit.pages > 1 ? `・ほか${textHit.pages - 1}ページ` : ""}</span>
         <span className="work-card-hit-text">{markTerms(textHit.snippet, textHit.terms)}</span>
       </button>}
       count={work.assetCount > 0 && <span className="work-card__count" title="画像と添付"><Icons.assets aria-hidden="true" />{formatNumber(work.assetCount)}</span>}

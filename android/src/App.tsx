@@ -37,7 +37,7 @@ import { statusQueryKey } from "./workList";
 import { forgetFavoriteChanges } from "./favorites";
 import { forgetWatchChanges } from "./watching";
 import { clearNotice, useEditNotice } from "./editNotice";
-import { useEpubFinished } from "./epubs";
+import { useEpubFinished, useFailedEpubs } from "./epubs";
 import { stopBulkSave, useBulkSave } from "./bulkSave";
 import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
@@ -661,7 +661,8 @@ function App() {
   const canBrowseServer = Boolean(pcConnection?.reachable);
   const canWriteFavorites = canBrowseServer && pcConnection?.shelf?.mutations === true;
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
-  const failedSaves = useSaveRequests(false).data?.items.filter((item) => saveState(item).tone === "failed").length ?? 0;
+  const failedEpubs = useFailedEpubs();
+  const failedJobs = failedEpubs + (useSaveRequests(false).data?.items.filter((item) => saveState(item).tone === "failed").length ?? 0);
   const editNotice = useEditNotice();
   const bulkSave = useBulkSave();
   useEpubFinished();
@@ -697,7 +698,7 @@ function App() {
   return (
     <NavigationProvider value={navigation}>
     <div className={`app-shell app-shell--${section}`} aria-hidden={readerOpen || detailOpen} inert={readerOpen || detailOpen}>
-      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onJobs={showJobs} failed={failedSaves} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
+      <AppSidebar open={sidebarOpen} section={section} page={currentPage} status={pcConnection} savedConditions={savedConditions} firstControlRef={sidebarFirstControlRef} onSection={showSection} onShelf={showShelf} onBrowse={showBrowser} onUpdates={showUpdates} onJobs={showJobs} failed={failedJobs} onCondition={(condition) => showLibrary({ ...homePage, criteria: condition.criteria })} onRemoveCondition={(condition) => changeSavedConditions(savedConditions.filter((item) => item !== condition))} />
       <div className="main-column">
         <header className="mobile-header"><button ref={sidebarToggleRef} className="sidebar-toggle" type="button" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? "サイドバーを閉じる" : "サイドバーを開く"} aria-expanded={sidebarOpen} aria-controls="app-navigation"><Icon name="menu" /></button><PiepLockup size={22} /></header>
         {sidebarOpen && <button className="mobile-sidebar-scrim" type="button" onClick={() => setSidebarOpen(false)} aria-label="サイドバーを閉じる" />}
@@ -717,7 +718,7 @@ function App() {
             appearance={appearance} onAppearance={setAppearance} pagingMode={pagingMode} onPagingMode={setPagingMode} continueShelf={continueShelf} onContinueShelf={setContinueShelf}
             appUpdate={appUpdate} onAppUpdate={setAppUpdate} updateOpened={updateOpened} />}
         </main>
-        <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedSaves > 0 && <small className="count-badge" aria-label={`失敗 ${failedSaves}件`}>{failedSaves}</small>}</button>)}</nav>
+        <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedJobs > 0 && <small className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</small>}</button>)}</nav>
       </div>
     </div>
     {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}

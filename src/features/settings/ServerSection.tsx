@@ -70,7 +70,7 @@ export function stageRemaining(startedAt: string | null, done: number, total: nu
   const elapsed = now - new Date(startedAt).getTime();
   if (!(elapsed >= 10_000)) return null;
   const minutes = Math.ceil((elapsed * Math.max(0, total - done)) / done / 60_000);
-  return minutes <= 1 ? "この段階はあと 1 分以内の見込み" : `この段階はあと約 ${formatNumber(minutes)} 分`;
+  return minutes <= 1 ? "この段階はあと1分以内の見込み" : `この段階はあと約${formatNumber(minutes)}分`;
 }
 
 type Perform = (action: () => Promise<DesktopServerStatus | void>, name?: string) => Promise<void>;
@@ -279,7 +279,7 @@ function ConnectedRemote(props: CardProps) {
   const publishedAt = last.publishedAt ?? (last.error ? null : last.finishedAt);
   const wait = status.autoSendWait;
   const showWait = wait && (status.hasUnsentChanges || wait.retry);
-  const waitTime = wait && (wait.seconds < 60 ? "あと1分以内の見込み" : `あと約 ${Math.ceil(wait.seconds / 60)} 分`);
+  const waitTime = wait && (wait.seconds < 60 ? "あと1分以内の見込み" : `あと約${Math.ceil(wait.seconds / 60)}分`);
   let shelfProgress = data?.shelf ? "サーバーのライブラリは最新です" : "サーバーの状態を確認しています";
   if (send.running) shelfProgress = sendTitle;
   else if (offline) shelfProgress = "サーバーに接続できません";
@@ -582,7 +582,7 @@ function AddPhoneSteps({ devices, ready, onClose }: { devices: ServerDevice[]; r
       {pairing ? (
         <>
           <QrImage value={pairing.payload} label="登録用の QR" />
-          <Text size="xs" c="dimmed">{Math.round(pairing.expiresInSeconds / 60)} 分間有効で、一度だけ使えます。</Text>
+          <Text size="xs" c="dimmed">{Math.round(pairing.expiresInSeconds / 60)}分間有効で、一度だけ使えます。</Text>
           <Group gap="xs" justify="flex-end">
             <Button
               variant="default"

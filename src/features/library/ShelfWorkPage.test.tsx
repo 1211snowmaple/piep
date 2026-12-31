@@ -376,7 +376,7 @@ describe("ShelfWorkPage", () => {
     renderPage(`#/works/${WORK}?tab=content`);
 
     fireEvent.click(await screen.findByRole("button", { name: "原本を見る" }));
-    expect(await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "本文.pdfの1ページ目" })).toBeInTheDocument();
     expect(api.shelfRenderPdfPage).toHaveBeenCalledWith(WORK, pdf, 0, expect.any(Number));
     fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -384,6 +384,6 @@ describe("ShelfWorkPage", () => {
     api.shelfRenderPdfPage.mockClear();
     fireEvent.click(screen.getByRole("tab", { name: /画像・添付/ }));
     fireEvent.click(await screen.findByText("原本を見る"));
-    expect(await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "本文.pdfの1ページ目" })).toBeInTheDocument();
   });
 });

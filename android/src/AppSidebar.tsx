@@ -1,4 +1,4 @@
-import { Icons } from "./icons";
+import { Icons, SHELF_ICON } from "./icons";
 import { useEffect, useState, type ReactNode, type Ref } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
@@ -108,12 +108,12 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
       <div className="side-scroll">
       <div className="side-destination">{destination("pc", "ライブラリ", <Icons.library className="icon" aria-hidden="true" />)}</div>
       <div className="shelf-list">
-        <ShelfItem buttonRef={firstControlRef} icon={<Icons.allWorks aria-hidden="true" />} label="すべて" count={all} active={active === "all"} onClick={() => onShelf("all")} />
-        <ShelfItem icon={<Icons.favorite aria-hidden="true" />} label="お気に入り" count={favorite} active={active === "favorite"} onClick={() => onShelf("favorite")} />
-        <ShelfItem icon={<Icons.reading aria-hidden="true" />} label="読みかけ" count={reading.length || null} active={active === "reading"} onClick={() => onShelf("reading")} />
-        <ShelfItem icon={<Icons.finished aria-hidden="true" />} label="読了" count={finished.length || null} active={active === "finished"} onClick={() => onShelf("finished")} />
-        <ShelfItem icon={<Icons.versionHistory aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
-        <ShelfItem icon={<Icons.pending aria-hidden="true" />} label="要確認" count={attention} active={active === "attention"} onClick={() => onShelf("attention")} />
+        <ShelfItem buttonRef={firstControlRef} icon={<SHELF_ICON.all aria-hidden="true" />} label="すべて" count={all} active={active === "all"} onClick={() => onShelf("all")} />
+        <ShelfItem icon={<SHELF_ICON.favorite aria-hidden="true" />} label="お気に入り" count={favorite} active={active === "favorite"} onClick={() => onShelf("favorite")} />
+        <ShelfItem icon={<SHELF_ICON.reading aria-hidden="true" />} label="読みかけ" count={reading.length || null} active={active === "reading"} onClick={() => onShelf("reading")} />
+        <ShelfItem icon={<SHELF_ICON.finished aria-hidden="true" />} label="読了" count={finished.length || null} active={active === "finished"} onClick={() => onShelf("finished")} />
+        <ShelfItem icon={<SHELF_ICON.revised aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
+        <ShelfItem icon={<SHELF_ICON.attention aria-hidden="true" />} label="要確認" count={attention} active={active === "attention"} onClick={() => onShelf("attention")} />
       </div>
       <div className="side-destination side-saves">
         {destination("saves", "保存", <Icons.collect className="icon" aria-hidden="true" />)}

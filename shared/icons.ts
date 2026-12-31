@@ -4,7 +4,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   LoaderCircle,
-  Rows3,
   Activity,
   Send,
   LogOut,
@@ -299,14 +298,8 @@ export const Icons = {
   // ---- 携帯だけの役割 -------------------------------------------------------
   /** 上部のバーで前の画面へ戻る。携帯では矢印でなく山形にする。 */
   navigateUp: ChevronLeft,
-  /** 棚の「すべて」。 */
-  allWorks: Rows3,
-  /** 棚の「読みかけ」。 */
-  reading: BookMarked,
-  /** 棚の「読了」。 */
-  finished: BookOpen,
   /** 端末に保存した作品の棚。 */
-  offlineShelf: BookOpen,
+  offlineShelf: Smartphone,
   /** 作品を端末に保存する。 */
   saveOffline: Download,
   /** 処理の途中。回して見せる。 */
@@ -347,3 +340,15 @@ export const IconSize = {
 } as const;
 
 export type { LucideIcon };
+
+/** サイドバーに並ぶ棚の印。デスクトップと携帯で同じ絵にする。 */
+export const SHELF_ICON = {
+  all: Icons.library,
+  favorite: Icons.favorite,
+  reading: Icons.read,
+  finished: Icons.success,
+  // 新作・改稿の画面と同じ記号にする。「取得元が直した」と「それを見つける場所」が
+  // 別の絵だと、同じ話をしていることが伝わらない。
+  revised: Icons.updates,
+  attention: Icons.pending,
+} as const;

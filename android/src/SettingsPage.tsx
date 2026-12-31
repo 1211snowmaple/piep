@@ -95,7 +95,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
         <SettingGroup title="表示">
           <SettingChoice label="テーマ" name="アプリのカラーテーマ" value={appearance} options={[["auto", "システム"], ["light", "ライト"], ["dark", "ダーク"]]} onChange={onAppearance} />
           <SettingChoice label="作品一覧の続き" name="一覧の読み込み方" value={pagingMode} options={[["auto", "スクロールで自動"], ["pages", "ページ番号"]]} onChange={onPagingMode} />
-          {pagingMode === "pages" && <p className="settings-help">関連度順の検索は自動で続きを読み込みます。ページ番号は先頭 251 ページまで選べます。</p>}
+          {pagingMode === "pages" && <p className="settings-help">関連度順の検索は自動で続きを読み込みます。ページ番号は先頭251ページまで選べます。</p>}
           <Toggle label="「続きを読む」を表示" help="消しても、読みかけの作品はサイドバーの「読みかけ」から開けます" checked={continueShelf === "show"} onChange={(on) => onContinueShelf(on ? "show" : "hide")} />
         </SettingGroup>
         <AppUpdateSettings info={appUpdate} onInfo={onAppUpdate} opened={updateOpened} />

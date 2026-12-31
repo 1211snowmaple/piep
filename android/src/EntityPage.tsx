@@ -80,7 +80,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
         <div className="entity-labels"><ProviderMark source={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}{detail && <TargetWatchButton target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />}</div>
         <h1>{detail?.displayName ?? page.displayName}</h1>
         {workCount != null && <p className="entity-stats">
-          {differs ? <span>手元 <strong>{workCount.toLocaleString("ja-JP")}</strong> 話 / 取得元 <strong>{published!.toLocaleString("ja-JP")}</strong> 話</span> : <span><strong>{workCount.toLocaleString("ja-JP")}</strong> {isPerson ? "作品" : "話"}</span>}
+          {differs ? <span>手元 <strong>{workCount.toLocaleString("ja-JP")}</strong>話 / 取得元 <strong>{published!.toLocaleString("ja-JP")}</strong>話</span> : <span><strong>{workCount.toLocaleString("ja-JP")}</strong> {isPerson ? "作品" : "話"}</span>}
           {isPerson && (detail?.seriesCount ?? 0) > 0 && <span><strong>{detail!.seriesCount!.toLocaleString("ja-JP")}</strong> シリーズ</span>}
         </p>}
       </div>
@@ -213,7 +213,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
         </LiveSearch>
         <TagFilter detail={detail} selected={page.tags} onToggle={(tag) => update({ tags: page.tags.includes(tag) ? page.tags.filter((item) => item !== tag) : [...page.tags, tag], listPage: 1 })} />
         {filterOpen && <FilterSheet scope={page.kind} criteria={{ ...filters, text: page.query, sort: "remembered" }} onClose={() => setFilterOpen(false)} onApply={(next) => { setFilterOpen(false); update({ filters: { ...next, text: "", tag: [], tagMode: "and", sort: "remembered" }, listPage: 1 }); }} />}
-        <div className="results-bar"><span>{list.total != null ? `約 ${list.total.toLocaleString("ja-JP")} 件・` : ""}{workLabel}</span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+        <div className="results-bar"><span>{list.total != null ? `約${list.total.toLocaleString("ja-JP")}件・` : ""}{workLabel}</span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
         <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
         <WorkResults selection={selection} omit={isPerson ? "author" : "series"} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => navigation.push({ page: { ...page, listPage: next } })} emptyTitle="作品が見つかりません" emptyHint={page.query || page.tags.length || filterCount ? "検索語やタグ、絞り込みを変えて試してください。" : "この一覧に表示できる作品はありません。"} />
       </section>}

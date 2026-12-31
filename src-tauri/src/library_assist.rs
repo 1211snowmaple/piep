@@ -501,7 +501,7 @@ impl Library {
             };
             if existing_only && self.assist_existing_tags(&[name.to_string()])?.is_empty() {
                 return Err(Error::Integrity(
-                    "棚に無いタグは、一緒に付くタグの候補から追加できません".into(),
+                    "ライブラリに無いタグは、一緒に付くタグの候補から追加できません".into(),
                 ));
             }
             if !present.contains(name) && !added.iter().any(|known: &String| known == name) {

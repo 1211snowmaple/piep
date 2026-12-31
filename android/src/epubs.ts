@@ -142,6 +142,9 @@ export function useEpubs(): EpubItem[] {
   ];
 }
 
+/** 書き出しに失敗したまま残っている本の数。 */
+export const useFailedEpubs = () => useServerEpubs().data?.filter((book) => book.status === "failed").length ?? 0;
+
 const waited = new Set<string>();
 
 /** どの画面にいても、書き出しが終わったら一度だけ伝える。 */

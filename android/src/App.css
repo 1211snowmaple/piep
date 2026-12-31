@@ -22,7 +22,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
 .side-nav { display: grid; gap: 7px; }
 .nav-item { width: 100%; display: flex; align-items: center; gap: 13px; border: 0; border-radius: 12px; background: transparent; padding: 13px 14px; color: #53616d; text-align: left; font-weight: 650; }
 .nav-item.active { background: #e3f3ff; color: #1279c2; }
-.nav-item:hover:not(.active) { background: #f2f6fa; }
+@media (hover: hover) { .nav-item:hover:not(.active) { background: #f2f6fa; } }
 .icon { width: 22px; height: 22px; flex: none; }
 .sidebar-bottom { margin-top: auto; padding: 15px 13px 0; border-top: 1px solid #e9eef3; color: #7b8896; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #aab5be; flex: none; }
@@ -43,12 +43,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid #75bcff; outline-
 
 .empty-card { text-align: center; padding: 43px 24px; }
 .empty-card h2 { font-size: 18px; margin: 0 0 9px; }
-.empty-card p { font-size: var(--fs-control); color: #7d8b9a; line-height: 1.7; margin: 0 auto 22px; max-width: 430px; }
+.empty-card p { font-size: var(--fs-control); color: #7d8b9a; line-height: 1.7; margin: 0 auto 22px; max-width: 430px; text-wrap: balance; word-break: auto-phrase; }
 .primary-button, .secondary-button { border: 0; border-radius: 10px; font-weight: 750; padding: 11px 18px; }
 .primary-button { background: #168be0; color: #fff; box-shadow: 0 4px 10px #1188dd24; }
 .secondary-button { background: #eaf5fc; color: #117abf; }
-.primary-button:hover { background: #0879c8; }
-.secondary-button:hover { background: #dceffa; }
+@media (hover: hover) { .primary-button:hover { background: #0879c8; } }
+@media (hover: hover) { .secondary-button:hover { background: #dceffa; } }
 .secondary-button span { margin-left: 9px; }
 
 .settings-card { padding: 26px; margin-bottom: 20px; }

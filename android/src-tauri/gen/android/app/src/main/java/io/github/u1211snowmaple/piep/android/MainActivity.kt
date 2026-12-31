@@ -6,11 +6,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.JavascriptInterface
 import androidx.activity.OnBackPressedCallback
@@ -203,8 +205,10 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     webView.addJavascriptInterface(object {
       @JavascriptInterface
-      fun setDark(dark: Boolean) {
+      fun setDark(dark: Boolean, background: String) {
         runOnUiThread {
+          // 横向きで WebView の左右に残る帯の色。
+          window.decorView.setBackgroundColor(Color.parseColor(background))
           val controller = WindowInsetsControllerCompat(window, window.decorView)
           controller.isAppearanceLightStatusBars = !dark
           controller.isAppearanceLightNavigationBars = !dark
@@ -320,7 +324,15 @@ class MainActivity : TauriActivity() {
         imeBottomInsetPx = next
         webView.evaluateJavascript("window.piepAndroidImeInset?.($next)", null)
       }
-      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      // 横向きでは、カメラの穴や操作の帯が左右に来る。画面ごとに避けず、WebView ごと内側に置く。
+      (webView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { place ->
+        if (place.leftMargin != bars.left || place.rightMargin != bars.right) {
+          place.leftMargin = bars.left
+          place.rightMargin = bars.right
+          webView.layoutParams = place
+        }
+      }
       if (bars.top != systemTopInsetPx || bars.bottom != systemBottomInsetPx) {
         systemTopInsetPx = bars.top
         systemBottomInsetPx = bars.bottom

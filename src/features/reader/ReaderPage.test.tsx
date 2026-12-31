@@ -390,7 +390,7 @@ describe("ReaderPage library works", () => {
     api.shelfRenderPdfPage.mockResolvedValue({ image: "data:image/webp;base64,page", width: 1200, height: 1553, pageCount: 2 });
     renderReader(`#/reader/${WORK}`);
     fireEvent.click(await screen.findByRole("button", { name: "原本を見る" }));
-    expect(await screen.findByRole("img", { name: "本文.pdf の 1 ページ目" })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "本文.pdfの1ページ目" })).toBeInTheDocument();
     expect(api.shelfRenderPdfPage).toHaveBeenCalledWith(WORK, pdf, 0, expect.any(Number));
   });
 

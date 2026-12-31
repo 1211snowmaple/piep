@@ -1,5 +1,3 @@
-import { Icons, type LucideIcon } from "@/lib/icons";
-
 /** ライブラリの棚。サイドバーに並ぶ順。 */
 export type LibraryShelf = "all" | "favorite" | "reading" | "finished" | "revised";
 
@@ -21,16 +19,6 @@ export const LIBRARY_SHELVES: LibraryShelfDefinition[] = [
   // 「どれを取り直すべきか」である。watch=watched は絞り込みとしては残る。
   { value: "revised", label: "改稿あり", search: "revised=1" },
 ];
-
-export const SHELF_ICON: Record<LibraryShelf, LucideIcon> = {
-  all: Icons.library,
-  favorite: Icons.favorite,
-  reading: Icons.read,
-  finished: Icons.success,
-  // 新作・改稿の画面と同じ記号にする。「取得元が直した」と「それを見つける場所」が
-  // 別の絵だと、同じ話をしていることが伝わらない。
-  revised: Icons.updates,
-};
 
 /**
  * ライブラリの URL が、どの棚を表示しているか。

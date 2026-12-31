@@ -98,7 +98,7 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
           label="確認の間隔"
           description="0にすると、間隔をおいた確認をしません"
           descriptionId="schedule-interval"
-          control={<NumberInput w={120} aria-label="確認の間隔" aria-describedby="schedule-interval" suffix=" 時間" min={0} max={336} hideControls allowDecimal={false} allowNegative={false} clampBehavior="strict" styles={{ input: { textAlign: "right" } }} value={settings.intervalHours} disabled={disabled} onChange={(value) => apply({ intervalHours: typeof value === "number" ? value : 0 })} />}
+          control={<NumberInput w={120} aria-label="確認の間隔" aria-describedby="schedule-interval" suffix="時間" min={0} max={336} hideControls allowDecimal={false} allowNegative={false} clampBehavior="strict" styles={{ input: { textAlign: "right" } }} value={settings.intervalHours} disabled={disabled} onChange={(value) => apply({ intervalHours: typeof value === "number" ? value : 0 })} />}
         />
         <SettingRow
           label="対象"

@@ -32,7 +32,7 @@ impl Candidates<'_> {
     fn library(&self) -> Result<&Arc<Library>, String> {
         self.library
             .as_ref()
-            .ok_or_else(|| "棚は開いていません".to_string())
+            .ok_or_else(|| "ライブラリは開いていません".to_string())
     }
     pub(crate) fn generation(&self, source: &str, key: &str) -> Result<Option<i64>, String> {
         self.library()?

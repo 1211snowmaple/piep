@@ -48,8 +48,8 @@ describe("保存した作品の本文検索", () => {
 
     await waitFor(() => expect(screen.queryByText("夏の話")).toBeNull());
     expect(api.searchOfflineText).toHaveBeenCalledWith("灯台守");
-    const hit = screen.getByRole("button", { name: "本文の 4 ページ目を開く" });
-    expect(hit.textContent).toContain("4 ページ目ほか 1 ページ");
+    const hit = screen.getByRole("button", { name: "本文の4ページ目を開く" });
+    expect(hit.textContent).toContain("4ページ目・ほか1ページ");
     expect(within(hit).getByText("灯台守").tagName).toBe("MARK");
     fireEvent.click(hit);
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ work: expect.objectContaining({ id: "w2", readingScope: { libraryId: "l1", subjectId: "u1" } }) }), 3);
