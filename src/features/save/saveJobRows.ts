@@ -28,9 +28,14 @@ const STATUS_RANK: Record<RowStatus, number> = {
   held: 2,
 };
 
-/** 保存しに行く行か。済んだもの・保留は外す。 */
+/** 選べる行か。済んだもの・保留は外す。 */
+export function isSelectableItem(item: SidebarItem): boolean {
+  return item.status !== "success" && item.status !== "skipped" && item.status !== "held";
+}
+
+/** 保存しに行く行か。 */
 export function isPendingSave(item: SidebarItem): boolean {
-  return item.selected && item.status !== "success" && item.status !== "skipped" && item.status !== "held";
+  return item.selected && isSelectableItem(item);
 }
 
 /**
@@ -83,7 +88,7 @@ export function summarizeSaveJob(final: UpdateJobSnapshot): {
   const held = final.heldCount ?? 0;
   const skipped = Math.max(0, final.processed - saved - failed - held);
   const remaining = Math.max(0, final.totals - final.processed);
-  const tally = `保存 ${saved} · 保存済み ${skipped} · 失敗 ${failed}${remaining ? ` · 未処理 ${remaining}` : ""}${held ? ` · 保留 ${held}（更新 → 保留・非表示から再確認できます）` : ""}`;
+  const tally = `保存 ${saved}・保存済み ${skipped}・失敗 ${failed}${remaining ? `・未処理 ${remaining}` : ""}${held ? `・保留 ${held}（「新作・改稿」の「保留」から再確認できます）` : ""}`;
   const outcome: SaveJobOutcome =
     final.status === "canceled" || final.status === "canceling"
       ? "canceled"

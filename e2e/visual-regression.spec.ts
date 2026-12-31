@@ -290,7 +290,7 @@ test("EPUB template studio keeps a stable layout", async ({ page }, testInfo) =>
 test("web save keeps a stable layout and reads sample candidates", async ({ page }, testInfo) => {
   test.skip(!testInfo.project.name.endsWith("100dpi"), "保存画面の基準は各幅と明暗の 100dpi で確認する");
   await page.goto("/#/save/pixiv");
-  await expect(page.getByRole("heading", { name: "Webから保存" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "pixivから保存" })).toBeVisible();
   const sample = page.getByRole("button", { name: "見本のページを開く" });
   await expect(sample).toBeVisible();
   await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}" });
@@ -299,7 +299,7 @@ test("web save keeps a stable layout and reads sample candidates", async ({ page
     await sample.click();
     await page.getByRole("button", { name: "候補を取得", exact: true }).click();
     await expect(page.getByText("雨上がりの図書室で", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "1件をライブラリに保存" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "1作品を保存" })).toBeDisabled();
   }
 });
 
@@ -424,7 +424,7 @@ test("collapsed save rail keeps its status and primary actions visible", async (
     "The narrowest window is the limiting geometry for the collapsed rail",
   );
   await page.goto("/#/save/pixiv");
-  await expect(page.getByRole("heading", { name: "Webから保存" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "pixivから保存" })).toBeVisible();
   await page.getByRole("button", { name: "保存候補をたたむ" }).click();
 
   const rail = page.locator(".candidate-pane");
@@ -696,7 +696,7 @@ test("update candidate source links open the in-app browser", async ({ page }, t
   await page.goto("/#/updates");
   await page.getByRole("button", { name: /の取得元を開く$/ }).first().click();
   await expect(page).toHaveURL(/#\/save\/pixiv\?url=/);
-  await expect(page.getByRole("heading", { name: "Webから保存", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "pixivから保存", exact: true })).toBeVisible();
   const source = await page.evaluate(() => new URLSearchParams(location.hash.split("?")[1]).get("url"));
   expect(source).toBe("https://www.pixiv.net/novel/show.php?id=12001");
 });

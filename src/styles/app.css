@@ -2685,14 +2685,18 @@ textarea { scrollbar-gutter: stable; }
 .save-page {
   display: grid;
   height: 100%;
-  grid-template-rows: 76px minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
   overflow: hidden;
 }
-
-.save-page__header {
-  border-bottom: 1px solid light-dark(#e2e7ed, #252c37);
-  background: light-dark(#fff, #11161e);
-}
+/* 取得元・ページの移動・接続の状態を一列に置く。ページと候補の列の高さをここで使わない。 */
+.save-toolbar { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 0 12px; border-bottom: 1px solid var(--piep-line); background: var(--piep-surface); }
+.save-toolbar > :not(.save-toolbar__address) { flex: none; }
+.save-toolbar__source { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.save-toolbar__nav { display: flex; gap: 2px; }
+.save-toolbar__address { min-width: 0; flex: 1; }
+.save-toolbar__address-actions { display: flex; gap: 2px; }
+.save-toolbar__connection { color: light-dark(#a35a00, #ffc078); }
+.save-toolbar__connection[data-connected="true"] { color: light-dark(#2b7a3d, #8ce99a); }
 
 /* 候補の列の上限は、viewport ではなくこの格子に対する割合にする。100vw 基準では
    サイドバーを無視して、pane (と保存ボタン) が、切り抜かれてスクロールできないページの
@@ -2702,8 +2706,6 @@ textarea { scrollbar-gutter: stable; }
   min-width: 0;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr) 14px minmax(0, clamp(260px, var(--piep-candidate-width, 360px), 55%));
-  gap: 6px;
-  padding: 12px;
 }
 
 .save-layout[data-candidate-collapsed] {
@@ -2715,21 +2717,8 @@ textarea { scrollbar-gutter: stable; }
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid light-dark(#dfe4ea, #28303b);
-  border-radius: var(--mantine-radius-lg);
-  background: light-dark(#fff, #121820);
 }
-
-.browser-pane {
-  display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
-}
-
-.browser-toolbar {
-  padding: 8px;
-  border-bottom: 1px solid light-dark(#e2e7ed, #252c37);
-  background: light-dark(#fafbfc, #161c24);
-}
+.browser-pane { display: grid; }
 
 .browser-viewport {
   position: relative;
@@ -2830,29 +2819,48 @@ textarea { scrollbar-gutter: stable; }
 .save-resizer:hover { color: var(--mantine-color-piep-6); background: light-dark(#e8f3fc, #162b3d); }
 .save-resizer:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; color: var(--mantine-color-piep-6); background: light-dark(#e8f3fc, #162b3d); }
 .candidate-list { min-height: 0; }
+.candidate-panel { display: flex; height: 100%; min-height: 0; flex-direction: column; }
+.candidate-panel__head { display: flex; align-items: flex-start; gap: 4px; padding: 12px 12px 8px 16px; }
+.candidate-panel__title { min-width: 0; flex: 1; }
+.candidate-panel__name { display: flex; min-height: 24px; align-items: center; gap: 8px; }
+.candidate-panel__name h2 { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; }
+.candidate-panel__get { padding: 0 16px 10px; }
+.candidate-panel__reading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.candidate-panel__options { display: grid; gap: 8px; margin-top: 10px; }
+.candidate-panel__option { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+.candidate-panel__option input { text-align: right; }
+.candidate-panel__bar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 16px; border-bottom: 1px solid var(--piep-line); font-size: 12px; }
+.candidate-panel__bar > span { color: var(--mantine-color-dimmed); font-variant-numeric: tabular-nums; text-align: right; }
+.candidate-panel__foot { padding: 10px 16px 14px; border-top: 1px solid var(--piep-line); }
+/* 保存の前・途中・後で高さを変えない。下のボタンの場所が動かない。 */
+.candidate-panel__note { display: flex; min-height: 38px; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; line-height: 1.5; }
+.candidate-panel__note > svg { flex: none; color: light-dark(#2b7a3d, #8ce99a); }
+.candidate-panel__note[data-tone="warn"] > svg { color: light-dark(#a35a00, #ffc078); }
+.candidate-panel__note[data-tone="bad"] > svg { color: light-dark(#c92a2a, #ff8787); }
+.candidate-panel__note > button { flex: none; }
+.candidate-panel__note-text { min-width: 0; flex: 1; color: var(--mantine-color-dimmed); }
+.candidate-panel__progress { display: grid; width: 100%; gap: 6px; }
+.candidate-panel__progress > div:first-child { display: flex; justify-content: space-between; gap: 10px; }
+.candidate-panel__progress > div:first-child > :last-child { flex: none; color: var(--mantine-color-dimmed); font-variant-numeric: tabular-nums; }
+.candidate-panel__notice { display: grid; justify-items: center; gap: 8px; padding: 56px 20px 20px; text-align: center; }
+.candidate-panel__notice > svg { color: var(--mantine-color-dimmed); }
+.candidate-panel__notice[data-tone="bad"] > svg { color: light-dark(#c92a2a, #ff8787); }
+.candidate-panel__notice h3 { margin: 0; font-size: 15px; }
+.candidate-panel__notice p { margin: 0 0 6px; color: var(--mantine-color-dimmed); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 /* 取得したときのページから移動している一覧。消しも畳みもしないのは、選んだ
    ものを覚えておきたいから。ただし「いま開いているページのもの」に見えては
    困るので、一段退がらせる。 */
 .candidate-list[data-stale] { opacity: 0.55; filter: saturate(0.65); transition: opacity 120ms ease, filter 120ms ease; }
 
-.candidate-row {
-  border-color: light-dark(#e1e6ec, #28313d);
-  background: light-dark(#fff, #151b23);
-  transition: border-color 120ms ease, background 120ms ease;
-}
-
-/* 一番長い札（「保存済み」）が収まる幅。空のときも取る。 */
-.candidate-status {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  width: 4.5rem;
-}
-
-.candidate-row[data-selected] {
-  border-color: light-dark(#9bcdf3, #306da0);
-  background: light-dark(#f4faff, #10283b);
-}
+.candidate-row { display: flex; align-items: center; gap: 12px; padding: 9px 16px; border-bottom: 1px solid var(--piep-line); }
+.candidate-row[data-selected] { background: light-dark(#f4faff, #122130); }
+.candidate-row__mark { display: grid; width: 20px; flex: none; place-items: center; }
+.candidate-row__mark > svg { color: light-dark(#2b7a3d, #8ce99a); }
+.candidate-row__copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.candidate-row__title { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.candidate-row[data-saved] .candidate-row__title { color: var(--mantine-color-dimmed); font-weight: 500; }
+.candidate-row__facts { display: flex; min-height: 22px; align-items: center; justify-content: space-between; gap: 8px; color: var(--mantine-color-dimmed); font-size: 12px; }
+.candidate-row__facts > :not(:first-child) { flex: none; }
 
 /* --- 題の下の一行（画面全体の状態） --- */
 /* 文が変わっても下の一覧が動かないよう、いつも一行ぶんの場所を取る。 */
@@ -3152,10 +3160,6 @@ textarea { scrollbar-gutter: stable; }
   .watch-nav nav > .mantine-Stack-root { flex-direction: row; flex-wrap: wrap; }
   .watch-nav__item { flex: none; }
   .watch-nav nav > .mantine-Stack-root > :is(.mantine-Group-root, .mantine-Text-root) { flex-basis: 100%; }
-}
-
-@media (max-width: 56em) {
-  .save-layout { padding: 8px; }
 }
 
 @media (max-width: 64em) {
