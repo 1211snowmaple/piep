@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAppNavigation } from "./appHistory";
 import { showNotice } from "./editNotice";
-import { pcErrorMessage } from "./pcApi";
+import { pcErrorMessage, type PcWork } from "./pcApi";
 import { nextReadRevision, readRevision } from "./readFreshness";
 import { listSaveRequests } from "./saveRequests";
 import { connectedShelf, connectedShelfKey, setTargetWatching, setWorkWatching, type ShelfScope } from "./shelf";
@@ -58,6 +58,8 @@ const send = (shelf: ShelfScope, target: WatchTarget, next: boolean) => target.k
   ? setWorkWatching(shelf, target.id, next)
   : setTargetWatching(shelf, target.kind, target.source, target.key, next);
 
+const WORK_QUERIES = ["metadata", "works", "works-page", "collection"];
+
 /** 監視の今の値。頼める端末でだけ `onToggle` を返す。 */
 export function useWatching(target: WatchTarget, remote: { watching: boolean; readSequence?: number }): { watching: boolean; busy: boolean; onToggle?: (next: boolean) => void } {
   useSyncExternalStore(subscribe, () => version);
@@ -86,7 +88,7 @@ export function useWatching(target: WatchTarget, remote: { watching: boolean; re
       if (entries.get(key) !== pending) return;
       put(key, { watching: stored.watching, busy: false, revision: nextReadRevision() });
       showNotice(stored.watching ? "更新監視をオンにしました" : "更新監視をオフにしました", false);
-      for (const name of kind === "work" ? ["metadata", "works", "works-page", "collection"] : ["entity-detail", "entities", "entity-series"]) void queryClient.invalidateQueries({ queryKey: [name] });
+      for (const name of kind === "work" ? WORK_QUERIES : ["entity-detail", "entities", "entity-series"]) void queryClient.invalidateQueries({ queryKey: [name] });
     }).catch((error: unknown) => {
       if (entries.get(key) !== pending) return;
       put(key, { watching: !next, busy: false, revision: nextReadRevision() });
@@ -96,4 +98,24 @@ export function useWatching(target: WatchTarget, remote: { watching: boolean; re
   }, [id, key, kind, queryClient, source]);
 
   return { watching, busy: entry?.busy ?? false, onToggle: allowed ? toggle : undefined };
+}
+
+/** 選んだ作品の監視をまとめて付け外しする。もうその状態の作品には送らない。終わったら知らせる文を返す。 */
+export async function watchWorks(shelf: ShelfScope, works: PcWork[], next: boolean, queryClient: QueryClient): Promise<string | null> {
+  let changed = 0;
+  let problem: string | null = null;
+  for (const work of works) {
+    const key = `work:${work.source}:${work.sourceId}`;
+    const entry = entries.get(key);
+    const now = entry && readRevision(work) <= entry.revision ? entry.watching : work.watching;
+    if (entry?.busy || now === next) continue;
+    try {
+      const stored = await setWorkWatching(shelf, work.id, next);
+      put(key, { watching: stored.watching, busy: false, revision: nextReadRevision() });
+      if (stored.watching === next) changed += 1;
+    } catch (error) { problem = pcErrorMessage(error); break; }
+  }
+  for (const name of WORK_QUERIES) void queryClient.invalidateQueries({ queryKey: [name] });
+  if (problem) { showNotice(problem); return null; }
+  return changed ? `${changed.toLocaleString("ja-JP")}作品の更新監視を${next ? "オン" : "オフ"}にしました` : `すべて更新監視が${next ? "オン" : "オフ"}です`;
 }

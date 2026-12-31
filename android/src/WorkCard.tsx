@@ -63,7 +63,7 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
  * 並びと寸法はデスクトップ版と同じ骨組み（`shared/ui/WorkCardFrame.tsx`）が決める。
  * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか右端の印で作品情報を開く。
  */
-export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading, prefix, omit, textHit }: {
+export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading, prefix, omit, textHit, select }: {
   work: PcWork;
   onRead: () => void;
   onDetail: () => void;
@@ -79,6 +79,8 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   prefix?: string;
   /** 作者やシリーズの画面では、その名前を全カードで繰り返さない。 */
   omit?: "author" | "series";
+  /** まとめて選んでいる間だけ渡す。カード全体が選ぶ面になり、中の操作は押せない。 */
+  select?: { on: boolean; onToggle: () => void };
   /** 本文で見つかった箇所。押すとそのページを開く。 */
   textHit?: { snippet: string; page: number; pages: number; terms: string[]; onOpen: () => void };
 }) {
@@ -93,8 +95,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   const split = splitSeriesTitle(work.title, work.seriesTitle);
   const midway = typeof reading === "number";
 
-  return <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>
-    <WorkCardFrame
+  const frame = <WorkCardFrame
       cover={<button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を読む`} onClick={onRead}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>}
       series={series && (browsable && work.seriesId
         ? <button className="work-card__series" type="button" aria-label={`シリーズ ${series} を開く`} onClick={() => navigation.openEntity("series", work.source, work.seriesId!, series)}>{series}</button>
@@ -126,8 +127,12 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
         <button className="card-action" type="button" onClick={onDetail} aria-label={`${work.title}の作品情報`}><Icons.workInfo aria-hidden="true" /></button>
       </div>}
-    />
+    />;
+  if (select) return <article className="work-card" data-selection-mode="">
+    <div className="work-card__held" inert>{frame}</div>
+    <button type="button" className="card-select" role="checkbox" aria-checked={select.on} data-checked={select.on || undefined} aria-label={`${work.title}を選択`} onClick={select.onToggle}><span className="card-select__ring"><Icons.confirm aria-hidden="true" /></span></button>
   </article>;
+  return <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>{frame}</article>;
 }
 
 export function WorkCardSkeleton() {

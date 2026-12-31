@@ -5,7 +5,7 @@ import { Icons } from "./icons";
 type BackWindow = Window & { piepAndroidSortBack?: () => boolean };
 
 /** 開いている面の下になる所。面を閉じるまで押せないようにする。 */
-const BENEATH = ".app-shell, .work-detail-overlay";
+const BENEATH = ".app-shell, .work-detail-overlay, .selection-bar";
 
 /**
  * 下から出る面。広い画面では中央の窓になる。

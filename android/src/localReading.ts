@@ -220,6 +220,17 @@ export function rememberReading(work: PcWork, progress: number, finished: boolea
   store({ ...row, progress: Math.min(1, Math.max(0, progress)), finished, shelved, work }, shelved || row.shelved, joined);
 }
 
+/** 「続きを読む」に並んでいて、読み終えていない作品か。 */
+export function isShelvedReading(work: WorkIdentity): boolean {
+  const row = cache.get(localReadingKey(work));
+  return row !== undefined && row.shelved && !row.finished;
+}
+
+/** 端末の記録を頭へ戻し、「続きを読む」から降ろす。 */
+export function clearLocalReading(work: PcWork): void {
+  store({ ...editable(work), page: 0, position: null, progress: 0, finished: false, shelved: false, readAt: Date.now(), work }, true, true);
+}
+
 /** 「続きを読む」に出す棚と利用者を切り替える。 */
 export function setReadingScope(scope: ReadingScope | null): void {
   if (sameReadingScope(scope, currentScope)) return;
