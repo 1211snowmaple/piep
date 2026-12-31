@@ -3,11 +3,13 @@
 use super::admin_web::actor;
 use super::{receive_shipment, require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::library::{ContentFile, LibraryId};
+use crate::server::reader::RecentWork;
 use crate::server::standalone::shipment::{self, ShelfShipments, ShipError, WireChunk};
 use crate::server::store::{Role, ServerStore};
 use axum::body::Bytes;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::StatusCode;
+use axum::response::Response;
 use axum::Json;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -356,4 +358,43 @@ fn note_grant(store: &ServerStore, actor: &str, action: &str, device: &str, on: 
     let state = if on { "入" } else { "切" };
     let detail = format!("端末 {device}・{state}");
     store.audit("library", action, actor, None, true, Some(&detail));
+}
+
+/// 概要に並べる数。二列でも三列でも端がそろう。
+const RECENT_WORKS: usize = 12;
+
+/// 最近保存した作品。まだ棚を受け取っていなければ空。
+pub(super) async fn recent_works(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+) -> Result<Json<Vec<RecentWork>>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let Some(shelf) = ctx.reader_shelf.get().cloned() else {
+        return Ok(Json(Vec::new()));
+    };
+    tokio::task::spawn_blocking(move || shelf.recent_works(RECENT_WORKS))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .map(Json)
+        .map_err(|error| {
+            log::error!("最近保存した作品を読めません: {error}");
+            ApiError::internal()
+        })
+}
+
+pub(super) async fn work_cover(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    UrlPath(work): UrlPath<LibraryId>,
+) -> Result<Response, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let shelf = ctx
+        .reader_shelf
+        .get()
+        .cloned()
+        .ok_or_else(ApiError::not_found)?;
+    tokio::task::spawn_blocking(move || shelf.admin_cover(work))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .ok_or_else(ApiError::not_found)
 }

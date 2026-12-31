@@ -27,7 +27,10 @@ use piep_mobile_api::{MobileUpdateCheck, MobileUpdateRun, MobileUpdateSource};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 use std::time::Duration;
 
 const DEFAULT_TIME: &str = "03:00";
@@ -603,6 +606,10 @@ pub(crate) struct ScheduledUpdates {
     vault: Arc<Vault>,
     /// 頼まれて保存している最中の仕事。
     saving: Mutex<Option<String>>,
+    /// 中止を頼まれたか。記録を書くのは係だけなので、係が見て片付ける。
+    canceled: AtomicBool,
+    /// 頼まれたことを、次の見回りまで待たせない。
+    wake: tokio::sync::Notify,
 }
 
 impl ScheduledUpdates {
@@ -636,6 +643,8 @@ impl ScheduledUpdates {
             asked: state.join("asked-update-check.json"),
             vault,
             saving: Mutex::new(None),
+            canceled: AtomicBool::new(false),
+            wake: tokio::sync::Notify::new(),
         }
     }
 
@@ -821,7 +830,33 @@ impl ScheduledUpdates {
             sources,
         };
         let bytes = serde_json::to_vec(&asked).map_err(|error| error.to_string())?;
-        write_atomic(&self.asked, &bytes)
+        write_atomic(&self.asked, &bytes)?;
+        self.wake.notify_one();
+        Ok(())
+    }
+
+    /// 待っている確認と、動いている確認を中止するよう頼む。予定は変えない。
+    pub(crate) fn cancel(&self) {
+        self.canceled.store(true, Ordering::Relaxed);
+        self.wake.notify_one();
+    }
+
+    /// 頼まれた中止を行う。取得中の作品が区切れるまでは、動いている扱いのまま。
+    async fn cancel_asked(&self) -> Result<(), String> {
+        if !self.canceled.swap(false, Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.forget_asked()?;
+        let mut record = self.record()?;
+        if let Some(run) = &mut record.run {
+            run.remaining.clear();
+            run.interrupted = false;
+        }
+        self.remember(&record)?;
+        match record.current().filter(|job| update_jobs::is_running(job)) {
+            Some(job) => update_jobs::cancel_job(&self.host, job).await,
+            None => Ok(()),
+        }
     }
 
     fn checking(&self, record: &Record) -> Result<bool, String> {
@@ -934,7 +969,7 @@ impl ScheduledUpdates {
             let Ok(status) = jobs.update_job_status_value(job) else {
                 return Ok(());
             };
-            if matches!(status.as_str(), "paused" | "auth_required") {
+            if matches!(status.as_str(), "paused" | "auth_required" | "canceled") {
                 // 止まった相手の次から始める。同じ相手でまた止まっても、その後ろまで届く。
                 if let Some(item) = jobs.waiting_item(job)? {
                     let key = item_key(
@@ -1467,6 +1502,7 @@ pub(super) async fn run(
             biased;
             _ = &mut stop => break,
             _ = desk.arrived.notified() => {}
+            _ = updates.wake.notified() => {}
             _ = tick.tick() => {}
             _ = tokio::time::sleep(ASKED_POLL), if progress == Progress::Asked => {}
         }
@@ -1476,6 +1512,9 @@ pub(super) async fn run(
             served = updates.serve(&desk, &notifier) => if let Err(error) = served {
                 log::error!("頼まれた保存を進められません: {error}");
             }
+        }
+        if let Err(error) = updates.cancel_asked().await {
+            log::error!("更新確認を中止できません: {error}");
         }
         if retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry) {
             continue;
@@ -1843,6 +1882,36 @@ mod tests {
         updates.ask(true, vec!["fanbox".into()]).unwrap();
         assert_eq!(updates.advance(None).await.unwrap(), Progress::Idle);
         assert!(!updates.phone_status(true).unwrap().checking);
+    }
+
+    #[tokio::test]
+    async fn canceling_drops_what_waits_and_keeps_the_schedule() {
+        let (_root, updates) = fixture();
+        connect(&updates);
+        updates.cancel_asked().await.unwrap();
+        updates.ask(true, vec!["pixiv".into()]).unwrap();
+        updates.cancel();
+        updates.cancel_asked().await.unwrap();
+        assert!(!updates.phone_status(true).unwrap().checking);
+        assert!(updates.schedule().enabled);
+
+        // 残りの取得元も始めない。
+        let own = job(&updates, "completed");
+        remember(&updates, &own, true);
+        let mut record = updates.record().unwrap();
+        record.run.as_mut().unwrap().remaining = vec!["fanbox".into()];
+        updates.remember(&record).unwrap();
+        assert!(updates.phone_status(true).unwrap().checking);
+        updates.cancel();
+        updates.cancel_asked().await.unwrap();
+        assert!(!updates.phone_status(true).unwrap().checking);
+
+        // 中止した確認は、手を付けていない所を次に回す。
+        let own = job(&updates, "canceled");
+        remember(&updates, &own, false);
+        let mut record = updates.record().unwrap();
+        updates.settle(&mut record).unwrap();
+        assert!(record.cursors["pixiv"].candidates.is_some());
     }
 
     #[tokio::test]

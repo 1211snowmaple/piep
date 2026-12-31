@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { Alert, Button, Group, Skeleton, Stack, Text } from "@mantine/core";
+import { Alert, Button, SegmentedControl, Skeleton, Text, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DangerButton } from "@/components/DangerButton";
+import { SettingRow } from "@/components/SettingRow";
+import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type AdminSession } from "../api";
 import { NewPasswordFields, newPasswordReady } from "../Entry";
 import { relativeTime } from "../format";
-import { Card, Facts, PageHead, showFailure, useReauth } from "../shared";
+import { PageHead, showFailure, useReauth } from "../shared";
 
 /** ブラウザの名前を読める形にする。正確さより見分けやすさを優先する。 */
 function browserLabel(agent: string | null): string {
@@ -17,7 +19,7 @@ function browserLabel(agent: string | null): string {
   return system ? `${browser}（${system}）` : browser;
 }
 
-function PasswordCard() {
+function PasswordForm() {
   const { confirmed } = useReauth();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -42,84 +44,62 @@ function PasswordCard() {
     }
   };
   return (
-    <Card title="パスワード" lead="変えると、このブラウザ以外はログアウトします。">
-      <form onSubmit={(event) => { event.preventDefault(); if (ready) void submit(); }}>
-        <Stack gap="md" maw={400}>
-          <NewPasswordFields label="新しいパスワード" password={password} again={again} onPassword={setPassword} onAgain={setAgain} />
-          {problem && <Alert color="red" variant="light">{problem}</Alert>}
-          <Group><Button type="submit" loading={pending} disabled={!ready}>パスワードを変更</Button></Group>
-        </Stack>
+    <SettingsGroup title="パスワード" description="変更すると、このブラウザのほかはログアウトします。">
+      <form className="adm-password" onSubmit={(event) => { event.preventDefault(); if (ready) void submit(); }}>
+        <div className="adm-password__fields"><NewPasswordFields label="新しいパスワード" password={password} again={again} onPassword={setPassword} onAgain={setAgain} /></div>
+        {problem && <Alert color="red" variant="light">{problem}</Alert>}
+        <Button type="submit" ml="auto" loading={pending} disabled={!ready}>パスワードを変更</Button>
       </form>
-    </Card>
+    </SettingsGroup>
   );
 }
 
 function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]; currentId: string | null; onEnd: (id: string) => void }) {
   return (
-    <div className="adm-table-wrap">
-      <table className="adm-table">
-        <thead>
-          <tr>
-            <th>ブラウザ</th>
-            <th>接続元</th>
-            <th>ログイン</th>
-            <th>最後の操作</th>
-            <th aria-label="操作" />
-          </tr>
-        </thead>
-        <tbody>
-          {sessions.map((session) => {
-            const current = session.id === currentId;
-            return (
-              <tr key={session.id}>
-                <td data-label="ブラウザ">
-                  <span className="adm-strong">{browserLabel(session.label)}</span>
-                  {current && <span className="adm-tag">このブラウザ</span>}
-                </td>
-                <td data-label="接続元" className="adm-num">{session.ip ?? "不明"}</td>
-                <td data-label="ログイン" className="adm-num">{relativeTime(session.createdAt)}</td>
-                <td data-label="最後の操作" className="adm-num">{relativeTime(session.lastSeenAt)}</td>
-                <td className="adm-cell-action">
-                  {!current && <DangerButton size="compact-sm" onClick={() => onEnd(session.id)}>ログアウトさせる</DangerButton>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <table className="adm-table" aria-label="ログイン中のブラウザ">
+      <thead><tr><th>ブラウザ</th><th data-only-wide>接続元</th><th className="adm-end" data-only-wide>ログイン</th><th className="adm-end" data-only-wide>最後の操作</th><th aria-label="操作" /></tr></thead>
+      <tbody>
+        {sessions.map((session) => {
+          const current = session.id === currentId;
+          const name = browserLabel(session.label);
+          return (
+            <tr key={session.id}>
+              <td><b>{name}</b>{current && <small>このブラウザ</small>}<small data-only-narrow>{session.ip ?? "不明"}・最後の操作 {relativeTime(session.lastSeenAt)}</small></td>
+              <td className="adm-num" data-only-wide data-tone="dim">{session.ip ?? "不明"}</td>
+              <td className="adm-end" data-only-wide>{relativeTime(session.createdAt)}</td>
+              <td className="adm-end" data-only-wide>{relativeTime(session.lastSeenAt)}</td>
+              <td className="adm-act adm-act--text">{!current && <DangerButton size="xs" aria-label={`${name}をログアウト`} onClick={() => onEnd(session.id)}>ログアウト</DangerButton>}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
+const THEMES: Array<{ value: MantineColorScheme; label: string }> = [
+  { value: "light", label: "ライト" },
+  { value: "dark", label: "ダーク" },
+  { value: "auto", label: "システム" },
+];
+
 export function AccountPage({ username, onLogout }: { username: string; onLogout: () => void }) {
   const client = useQueryClient();
+  const { colorScheme, setColorScheme } = useMantineColorScheme();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: adminApi.sessions, refetchInterval: 30_000 });
-  const current = sessions.data?.sessions.find((session) => session.id === sessions.data?.currentId);
   const endSession = (id: string) => {
     void adminApi.endSession(id).then(() => client.invalidateQueries({ queryKey: ["sessions"] })).catch(showFailure);
   };
   return (
-    <div className="adm-section">
-      <PageHead title="アカウント" lead="この管理画面にログインするアカウントです。管理者は 1 人だけです。" />
-      <Card
-        title="ログイン中のアカウント"
-        side={<Button variant="default" leftSection={<Icons.logout size={IconSize.menu} />} onClick={onLogout}>ログアウト</Button>}
-      >
-        <div className="adm-account-card">
-          <span className="adm-avatar adm-avatar-large" aria-hidden>{username.slice(0, 1).toUpperCase()}</span>
-          <Facts items={[
-            ["アカウント名", <span className="adm-strong" key="name">{username}</span>],
-            ["役割", "管理者"],
-            ["このログイン", current ? `${relativeTime(current.createdAt)}から・${browserLabel(current.label)}` : "—"],
-          ]} />
-        </div>
-      </Card>
-      <PasswordCard />
-      <Card title="ログイン中のブラウザ" lead="心当たりのないものは、ログアウトさせてからパスワードを変えてください。" flush>
-        {sessions.isPending ? <div className="adm-card-pad"><Skeleton height={60} /></div> : (sessions.data?.sessions ?? []).length === 0 ? <Text className="adm-card-pad" c="dimmed">ありません。</Text> : (
-          <SessionTable sessions={sessions.data?.sessions ?? []} currentId={sessions.data?.currentId ?? null} onEnd={endSession} />
-        )}
-      </Card>
-    </div>
+    <>
+      <PageHead title="管理者アカウント" status={`${username}でログインしています`} actions={<Button variant="default" leftSection={<Icons.logout size={IconSize.menu} />} onClick={onLogout}>ログアウト</Button>} />
+      <SettingsGroup title="ログイン中のブラウザ" bare description="見覚えのないブラウザがあるときは、ログアウトさせてからパスワードを変更してください。">
+        {sessions.isPending ? <Skeleton height={120} radius="lg" /> : sessions.isError ? <Text className="adm-none">読み込めませんでした。</Text> : <SessionTable sessions={sessions.data.sessions} currentId={sessions.data.currentId} onEnd={endSession} />}
+      </SettingsGroup>
+      <PasswordForm />
+      <SettingsGroup title="表示">
+        <SettingRow label="テーマ" descriptionId="theme" description="このブラウザだけに使います" control={<SegmentedControl aria-label="テーマ" aria-describedby="theme" value={colorScheme} onChange={(value) => setColorScheme(value as MantineColorScheme)} data={THEMES} />} />
+      </SettingsGroup>
+    </>
   );
 }

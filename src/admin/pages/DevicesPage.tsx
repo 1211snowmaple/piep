@@ -1,81 +1,42 @@
 import { useState } from "react";
-import { Alert, Button, Group, Modal, Skeleton, Stack, Text } from "@mantine/core";
+import { ActionIcon, Alert, Button, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
-import { notifications } from "@mantine/notifications";
 import { useQueryClient } from "@tanstack/react-query";
-import { Icons, IconSize } from "@/lib/icons";
 import { QRCodeSVG } from "qrcode.react";
-import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import { EmptyState } from "@/components/AsyncState";
+import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { SettingsGroup } from "@/features/settings/SettingsParts";
+import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type Device, type Pairing } from "../api";
-import { dayTime, relativeTime } from "../format";
-import { Card, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { relativeTime } from "../format";
+import { copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
 
-function PairingDialog({ title, note, pairing, qr, onClose }: { title: string; note: string; pairing: Pairing | null; qr: boolean; onClose: () => void }) {
+const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」";
+
+function PairingDialog({ title, note, after, pairing, qr, onClose }: { title: string; note: string; after?: string; pairing: Pairing | null; qr: boolean; onClose: () => void }) {
   return (
     <Modal opened={pairing !== null} onClose={onClose} title={title} centered>
       {pairing && (
         <Stack gap="md">
           <Text size="sm">{note}</Text>
-          {qr && <div className="adm-qr"><QRCodeSVG value={pairing.payload} size={240} level="M" aria-label="登録の QR コード" /></div>}
-          <Group justify="center">
-            <Button
-              variant="default"
-              leftSection={<Icons.copy size={IconSize.menu} />}
-              onClick={() => {
-                void navigator.clipboard.writeText(pairing.payload).then(
-                  () => notifications.show({ message: "コピーしました" }),
-                  () => notifications.show({ color: "red", message: "コピーできませんでした" }),
-                );
-              }}
-            >登録文字列をコピー</Button>
-          </Group>
-          <Text size="xs" c="dimmed">{Math.round(pairing.expiresInSeconds / 60)} 分有効で、一度だけ使えます。人に見せないでください。</Text>
+          {qr && <div className="adm-qr"><QRCodeSVG value={pairing.payload} size={240} level="M" aria-label="登録用の QR コード" /></div>}
+          <Button variant="default" mx="auto" leftSection={<Icons.copy size={IconSize.menu} />} onClick={() => void copyText(pairing.payload)}>登録文字列をコピー</Button>
+          <Text size="sm" c="dimmed">{Math.round(pairing.expiresInSeconds / 60)}分間有効で、一度だけ使えます。ほかの人に見せないでください。{after}</Text>
         </Stack>
       )}
     </Modal>
   );
 }
 
-function DeviceTable({ devices, onReplace, onRevoke }: { devices: Device[]; onReplace: () => void; onRevoke: (device: Device) => void }) {
-  return (
-    <div className="adm-table-wrap">
-      <table className="adm-table">
-        <thead>
-          <tr>
-            <th>名前</th>
-            <th>種類</th>
-            <th>登録</th>
-            <th>最後の接続</th>
-            <th aria-label="操作" />
-          </tr>
-        </thead>
-        <tbody>
-          {devices.map((device) => {
-            const admin = device.role === "admin";
-            const shelf = device.readsShelf === undefined ? "配信なし" : device.readsShelf ? "許可あり" : "許可なし";
-            return (
-              <tr key={device.id}>
-                <td data-label="名前"><span className="adm-strong adm-clamp">{device.name || "名前なし"}</span></td>
-                <td data-label="種類" className="adm-nowrap">
-                  {admin ? "管理者（デスクトップ版）" : "携帯"}
-                  {!admin && <div className="adm-cell-sub">ライブラリ：{shelf}</div>}
-                  {!admin && device.requestsSaves !== undefined && <div className="adm-cell-sub">保存の依頼：{device.requestsSaves ? "許可あり" : "許可なし"}</div>}
-                </td>
-                <td data-label="登録" className="adm-num">{dayTime(new Date(device.createdAt))}</td>
-                <td data-label="最後の接続" className="adm-num">{device.lastSeenAt ? relativeTime(device.lastSeenAt) : "まだ接続していません"}</td>
-                <td className="adm-cell-action">
-                  {admin
-                    ? <Button size="compact-sm" variant="default" onClick={onReplace}>別の PC へ入れ替える</Button>
-                    : <DangerButton size="compact-sm" onClick={() => onRevoke(device)}>登録を解除</DangerButton>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
+/** 棚を配っていないサーバーでは、許可を決めても読む物が無い。 */
+function permission({ readsShelf, requestsSaves }: Device): string {
+  if (readsShelf === undefined) return "配信なし";
+  if (!readsShelf) return "許可なし";
+  return requestsSaves ? "閲覧・保存" : "閲覧";
 }
+
+const seen = (device: Device) => device.lastSeenAt ? relativeTime(device.lastSeenAt) : "接続履歴なし";
+const added = (device: Device) => new Date(device.createdAt).toLocaleDateString("ja-JP");
 
 export function DevicesPage() {
   const status = useStatus();
@@ -86,6 +47,7 @@ export function DevicesPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const url = window.location.origin;
+  const refresh = () => client.invalidateQueries({ queryKey: ["status"] });
   const addReader = async () => {
     setAdding(true);
     setProblem(null);
@@ -99,9 +61,9 @@ export function DevicesPage() {
   };
   const replace = () => {
     modals.openConfirmModal({
-      title: "別の PC へ入れ替えますか",
-      children: <Text size="sm">新しい登録文字列を出します。それを別の PC のデスクトップ版に貼り付けると、今の PC は接続できなくなります。使わなければ何も変わりません。</Text>,
-      labels: { confirm: "登録文字列を出す", cancel: "キャンセル" },
+      title: "別のPCに切り替えますか？",
+      children: <Text size="sm">新しい登録文字列を表示します。別のPCのデスクトップ版に貼り付けると、今のPCは接続できなくなります。使わなければ、何も変わりません。</Text>,
+      labels: { confirm: "登録文字列を表示", cancel: "キャンセル" },
       onConfirm: () => {
         setProblem(null);
         void confirmed(() => adminApi.replaceAdmin(url)).then((pairing) => {
@@ -118,28 +80,60 @@ export function DevicesPage() {
   };
   const revoke = (device: Device) => {
     modals.openConfirmModal({
-      title: `${device.name} の登録を解除しますか`,
-      children: <Text size="sm">この携帯はすぐにサーバーを読めなくなります。もう一度使うには、登録し直します。</Text>,
+      title: `${device.name || "名前なし"}の登録を解除しますか？`,
+      children: <Text size="sm">この携帯からサーバーを使えなくなります。端末内の作品は残ります。もう一度使うには、登録し直してください。</Text>,
       labels: { confirm: "登録を解除", cancel: "キャンセル" },
       confirmProps: DANGER_CONFIRM,
       onConfirm: () => {
-        void adminApi.revokeDevice(device.id).then(() => client.invalidateQueries({ queryKey: ["status"] })).catch(showFailure);
+        void adminApi.revokeDevice(device.id).then(refresh).catch(showFailure);
       },
     });
   };
+  const devices = status.data?.devices;
+  const readers = devices?.filter((device) => device.role === "reader") ?? [];
+  const admins = devices?.filter((device) => device.role === "admin") ?? [];
+  const add = <Button leftSection={<Icons.add size={IconSize.action} />} loading={adding} disabled={!devices} onClick={() => void addReader()}>携帯を追加</Button>;
   return (
-    <div className="adm-section">
-      <PageHead title="端末" lead="このサーバーを読む携帯と、ライブラリを送る管理者の PC です。">
-        <Button leftSection={<Icons.add size={IconSize.action} />} loading={adding} onClick={() => void addReader()}>携帯を追加</Button>
-      </PageHead>
-      {problem && <Alert color="red" variant="light" withCloseButton onClose={() => setProblem(null)}>{problem}</Alert>}
-      <Card title="登録している端末" lead={status.data ? `${status.data.devices.length} 台` : undefined} flush>
-        {!status.data ? <div className="adm-card-pad"><Skeleton height={80} /></div> : status.data.devices.length === 0 ? <Text className="adm-card-pad" c="dimmed">まだありません。</Text> : (
-          <DeviceTable devices={status.data.devices} onReplace={replace} onRevoke={revoke} />
+    <>
+      <PageHead title="端末" status={devices ? `携帯 ${readers.length}台・デスクトップ版 ${admins.length}台` : "状態を確認しています"} actions={add} />
+      {problem && <Alert color="red" variant="light" mt="md" withCloseButton closeButtonLabel="閉じる" onClose={() => setProblem(null)}>{problem}</Alert>}
+      <SettingsGroup title="携帯" bare description={readers.length > 0 ? `閲覧と保存の許可は、${PERMISSION_PLACE}で変更できます。` : undefined}>
+        {!devices ? <Skeleton height={120} radius="lg" /> : readers.length === 0 ? <EmptyState icon={Icons.phone} title="携帯はまだありません" description="「携帯を追加」を押し、携帯のアプリで QR コードを読み取ります。" /> : (
+          <table className="adm-table" aria-label="携帯">
+            <thead><tr><th>名前</th><th data-only-wide>許可</th><th className="adm-end">最終接続</th><th className="adm-end" data-only-wide>登録日</th><th aria-label="操作" /></tr></thead>
+            <tbody>
+              {readers.map((device) => (
+                <tr key={device.id}>
+                  <td><b className="adm-clamp">{device.name || "名前なし"}</b><small data-only-narrow>{permission(device)}</small></td>
+                  <td data-only-wide data-tone={device.readsShelf ? undefined : "dim"}>{permission(device)}</td>
+                  <td className="adm-end">{seen(device)}</td>
+                  <td className="adm-end" data-only-wide>{added(device)}</td>
+                  <td className="adm-act">
+                    <Menu position="bottom-end" width={200}>
+                      <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${device.name || "名前なし"}の操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
+                      <Menu.Dropdown><Menu.Item color="red" onClick={() => revoke(device)}>登録を解除</Menu.Item></Menu.Dropdown>
+                    </Menu>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
-      </Card>
-      <PairingDialog title="携帯を追加" note="携帯のアプリで QR を読むか、登録文字列を貼り付けてください。" pairing={reader} qr onClose={() => { setReader(null); void client.invalidateQueries({ queryKey: ["status"] }); }} />
-      <PairingDialog title="別の PC へ入れ替える" note="新しい PC のデスクトップ版で「サーバーに接続」を開き、貼り付けてください。" pairing={admin} qr={false} onClose={() => setAdmin(null)} />
-    </div>
+      </SettingsGroup>
+      <SettingsGroup title="デスクトップ版" bare description="ライブラリを変更できるPCは1台だけです。" action={admins.length > 0 ? <Button variant="default" onClick={replace}>別のPCに切り替える</Button> : undefined}>
+        {!devices ? <Skeleton height={60} radius="lg" /> : admins.length === 0 ? <Text className="adm-none">まだ登録していません。</Text> : (
+          <table className="adm-table" aria-label="デスクトップ版">
+            <thead><tr><th>名前</th><th className="adm-end">最終接続</th><th className="adm-end" data-only-wide>登録日</th></tr></thead>
+            <tbody>
+              {admins.map((device) => (
+                <tr key={device.id}><td><b className="adm-clamp">{device.name || "名前なし"}</b></td><td className="adm-end">{seen(device)}</td><td className="adm-end" data-only-wide>{added(device)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </SettingsGroup>
+      <PairingDialog title="携帯を追加" note="携帯のアプリで QR コードを読み取るか、登録文字列を貼り付けてください。" after={`登録した後、${PERMISSION_PLACE}で閲覧を許可すると、ライブラリを読めるようになります。`} pairing={reader} qr onClose={() => { setReader(null); void refresh(); }} />
+      <PairingDialog title="別のPCに切り替える" note="新しいPCのデスクトップ版で「設定 → サーバー」を開き、貼り付けてください。" pairing={admin} qr={false} onClose={() => { setAdmin(null); void refresh(); }} />
+    </>
   );
 }

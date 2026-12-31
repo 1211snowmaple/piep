@@ -1,6 +1,7 @@
 /** 管理画面が話す API。同じ口の `/api/admin/*` だけを読む。 */
 
-import type { ServerBackup, ServerBackupSettings } from "@/lib/serverBackup";
+import type { ServerBackup, ServerBackupList, ServerBackupSettings } from "@/lib/serverBackup";
+import type { ServerSavedWork, ServerUpdateCheck, ServerUpdates, ServerUpdateSettings, ServerUpdateSourceKey } from "@/lib/serverUpdates";
 
 export class ApiFailure extends Error {
   constructor(
@@ -92,10 +93,13 @@ export interface AdminStatus {
   apiVersion: number;
   /** 配っている棚。まだ受け取っていなければ null。 */
   shelf: { libraryId: string; syncEpoch: string; works: string } | null;
+  /** 最後にライブラリを受け取って切り替えた時刻（UNIX 時刻のミリ秒）。 */
+  syncedAt?: number | null;
   devices: Device[];
   shipment?: ShipmentStatus;
   /** まだ棚を配っていなければ null。 */
   backup?: ServerBackup | null;
+  updates?: ServerUpdates | null;
   publicUrl: string | null;
   /** 起動時に読み込んだ TLS 証明書。TLS が無効なら null。 */
   certificate: { expiresAt: string; source: "files" | "self-signed" } | null;
@@ -143,6 +147,17 @@ export interface AdminSession {
   recentAuthAt: number | null;
   ip: string | null;
   label: string | null;
+}
+
+export interface RecentWork {
+  id: string;
+  source: string;
+  sourceId: string;
+  title: string;
+  author: string;
+  hasCover: boolean;
+  /** UNIX 時刻のミリ秒。 */
+  savedAt: number;
 }
 
 export interface Storage {
@@ -208,6 +223,15 @@ export const adminApi = {
   setUpdateSettings: (auto: boolean, window: string) => put<unknown>("/api/admin/settings/update", { auto, window }),
   setBackupSettings: (settings: ServerBackupSettings) => put<void>("/api/admin/settings/backup", settings),
   backUp: () => post<unknown>("/api/admin/backup"),
+  backups: () => get<ServerBackupList>("/api/admin/backups"),
+  removeBackup: (name: string) => request<void>("DELETE", `/api/admin/backups/${encodeURIComponent(name)}`),
+  setBackupFolder: (folder: string | null) => put<void>("/api/admin/settings/backup-folder", { folder }),
+  setUpdates: (settings: ServerUpdateSettings) => put<void>("/api/admin/settings/updates", settings),
+  runUpdates: (source: ServerUpdateSourceKey | null) => post<void>("/api/admin/updates/run", { source }),
+  cancelUpdates: () => post<void>("/api/admin/updates/cancel"),
+  checks: () => get<ServerUpdateCheck[]>("/api/admin/updates/checks"),
+  checkWorks: (id: string) => get<ServerSavedWork[]>(`/api/admin/updates/checks/${encodeURIComponent(id)}/works`),
+  recentWorks: () => get<RecentWork[]>("/api/admin/works/recent"),
   setServerName: (name: string) => put<void>("/api/admin/settings/server-name", { name }),
   changePassword: (password: string) => put<void>("/api/admin/password", { password }),
   sessions: () => get<{ sessions: AdminSession[]; currentId: string | null }>("/api/admin/sessions"),

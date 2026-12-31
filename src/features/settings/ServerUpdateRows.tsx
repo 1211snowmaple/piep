@@ -5,8 +5,7 @@ import { ServerUpdatePlan } from "@/components/ServerUpdatePlan";
 import { SettingRow } from "@/components/SettingRow";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
-import { dayTime } from "@/lib/serverFormat";
-import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdates } from "@/lib/serverUpdates";
+import { nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, sourceState, type ServerUpdates } from "@/lib/serverUpdates";
 import { serverRunRemoteUpdates, serverSetRemoteCredentials, serverSetRemoteUpdates } from "@/services/serverApi";
 
 interface Props {
@@ -29,20 +28,17 @@ export function ServerUpdateRows({ updates, disabled, active, perform }: Props) 
     const provider = getProvider(key);
     const source = updates.sources.find((item) => item.source === key);
     const connected = source?.connected ?? false;
-    const last = source ? latestCheck(source) : null;
     const expired = source?.expired ?? false;
-    const renewed = !expired && last?.status === "auth_required";
+    const state = sourceState(source, {
+      share: "この PC で使っている接続を渡すと、サーバーが確認できます",
+      renew: "この PC で接続し直してから、もう一度渡してください",
+    });
     const share = () => void perform(() => serverSetRemoteCredentials(key, true), `credentials-${key}`);
     return <SettingRow
       key={key}
       icon={<span style={{ color: provider.color }}>{provider.icon}</span>}
       label={`${label}の自動保存`}
-      description={<span className={expired || (connected && last?.status === "failed") ? "settings-error" : undefined}>{!connected
-        ? "この PC で使っている接続を渡すと、サーバーが確認できます"
-        : !last ? "まだ確認していません"
-          : expired ? "接続の期限が切れています。この PC で接続し直してから、もう一度渡してください"
-            : renewed ? "接続を渡し直しました。次の予定で確認します"
-              : `${dayTime(new Date(last.startedAt))} ${checkResult(last)}`}</span>}
+      description={<span className={state.bad ? "settings-error" : undefined}>{state.text}</span>}
       aside={source && connected ? nextLabel(nextCheck(source)) ?? undefined : undefined}
       control={<>
         {!connected || expired

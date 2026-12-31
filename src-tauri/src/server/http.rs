@@ -330,6 +330,9 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/updates/checks/{id}/works",
             get(updates_admin::check_works),
         )
+        .route("/api/admin/updates/cancel", post(updates_admin::cancel))
+        .route("/api/admin/works/recent", get(shelf_admin::recent_works))
+        .route("/api/admin/works/{id}/cover", get(shelf_admin::work_cover))
         .route("/api/admin/backup", post(admin_backup))
         .route(
             "/api/admin/settings/backup",
@@ -679,6 +682,8 @@ struct AdminStatus {
     api_version: u32,
     /// 配っている棚。まだ受け取っていない単独サーバーでは無い。
     shelf: Option<super::reader::ShelfStatus>,
+    /// 最後にライブラリを受け取って切り替えた時刻（UNIX 時刻のミリ秒）。
+    synced_at: Option<i64>,
     devices: Vec<serde_json::Value>,
     public_url: Option<String>,
     certificate: Option<CertificateInfo>,
@@ -709,11 +714,12 @@ async fn admin_status(
     headers: AdminHeaders,
 ) -> Result<Json<AdminStatus>, ApiError> {
     let status_ctx = Arc::clone(&ctx);
-    let (devices, server_name, admin_web) = tokio::task::spawn_blocking(move || {
+    let (devices, synced_at, server_name, admin_web) = tokio::task::spawn_blocking(move || {
         require_admin(&status_ctx, &headers)?;
         let devices = device_rows(&status_ctx)?;
         Ok::<_, ApiError>((
             devices,
+            super::standalone::shipment::last_published(&status_ctx.store),
             status_ctx.store.server_name(),
             admin_web_state(&status_ctx),
         ))
@@ -749,6 +755,7 @@ async fn admin_status(
         version: super::update::VERSION,
         api_version: API_VERSION,
         shelf,
+        synced_at,
         devices,
         public_url: ctx.public_url.clone(),
         certificate: ctx.certificate.clone(),

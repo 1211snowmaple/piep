@@ -4,24 +4,25 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import piepIcon from "@/assets/icon.svg";
 import { PiepLockup } from "@/components/PiepLockup";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
-import { adminApi, ApiFailure } from "./api";
+import { adminApi } from "./api";
 import { EntryCard, LoginForm, TicketEntry, takeTicket } from "./Entry";
 import { pageFromName, type AdminPage } from "./format";
 import { AccountPage } from "./pages/AccountPage";
+import { AutoSavePage } from "./pages/AutoSavePage";
 import { DevicesPage } from "./pages/DevicesPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RecordsPage } from "./pages/RecordsPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { UpdatesPage } from "./pages/UpdatesPage";
+import { UpdateHistoryPage } from "./pages/UpdateHistoryPage";
 import { onSessionExpired } from "./queryClient";
 import { ReauthProvider, showFailure, useStatus } from "./shared";
 
 const PAGES: Array<{ id: AdminPage; label: string; icon: LucideIcon }> = [
   { id: "overview", label: "概要", icon: Icons.home },
-  { id: "updates", label: "更新", icon: Icons.updates },
+  { id: "autosave", label: "自動保存", icon: Icons.collect },
+  { id: "library", label: "ライブラリとバックアップ", icon: Icons.library },
   { id: "devices", label: "端末", icon: Icons.phone },
-  { id: "library", label: "ライブラリ", icon: Icons.library },
   { id: "records", label: "記録", icon: Icons.history },
   { id: "settings", label: "設定", icon: Icons.settings },
 ];
@@ -31,9 +32,9 @@ function pageFromHash(): AdminPage {
 }
 
 const THEMES: Array<{ value: MantineColorScheme; label: string; icon: LucideIcon }> = [
-  { value: "light", label: "明るい", icon: Icons.themeLight },
-  { value: "dark", label: "暗い", icon: Icons.themeDark },
-  { value: "auto", label: "端末に合わせる", icon: Icons.appearance },
+  { value: "light", label: "ライト", icon: Icons.themeLight },
+  { value: "dark", label: "ダーク", icon: Icons.themeDark },
+  { value: "auto", label: "システム", icon: Icons.appearance },
 ];
 
 /** 自分のアカウント。表示の切り替えとログアウトもここに置く。 */
@@ -60,9 +61,9 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
       </Menu.Target>
       <Menu.Dropdown>
         {compact && <Menu.Label>{username}（管理者）</Menu.Label>}
-        <Menu.Item leftSection={<Icons.person size={IconSize.menu} />} onClick={onAccount}>アカウント</Menu.Item>
+        <Menu.Item leftSection={<Icons.person size={IconSize.menu} />} onClick={onAccount}>管理者アカウント</Menu.Item>
         <Menu.Divider />
-        <Menu.Label>表示</Menu.Label>
+        <Menu.Label>テーマ</Menu.Label>
         {THEMES.map(({ value, label, icon: Icon }) => (
           <Menu.Item
             key={value}
@@ -92,8 +93,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const unreachable = status.isError && !(status.error instanceof ApiFailure);
-  const applying = status.data?.update?.phase.state === "applying";
+  const section = page === "update-history" ? "settings" : page;
   const logout = async () => {
     try {
       await adminApi.logout();
@@ -107,7 +107,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
     <div className="adm app-shell">
       <nav className="adm-nav app-navbar" aria-label="管理の項目">
         <div className="app-nav__brand adm-brand">
-          <div className="app-brand"><PiepLockup size={24} /></div>
+          <div className="app-brand"><PiepLockup size={26} /></div>
           <div className="adm-server" title={name}>{name}</div>
         </div>
         <div className="adm-links">
@@ -117,10 +117,10 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
               component="button"
               type="button"
               className="app-nav__link adm-link"
-              active={page === id}
+              active={section === id}
               label={label}
               leftSection={<Icon size={IconSize.nav} strokeWidth={1.8} />}
-              aria-current={page === id ? "page" : undefined}
+              aria-current={section === id ? "page" : undefined}
               onClick={() => go(id)}
             />
           ))}
@@ -129,31 +129,26 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
           <AccountMenu username={username} compact={false} onAccount={() => go("account")} onLogout={() => void logout()} />
         </div>
       </nav>
-      <main className="adm-main">
-        <div className="adm-body">
-          <div className="adm-select">
+      <header className="adm-select">
             <Image src={piepIcon} alt="piep" className="app-brand__mark" />
             <NativeSelect
               aria-label="管理の項目"
               style={{ flex: 1, minWidth: 0 }}
-              value={page}
+              value={section}
               onChange={(event) => go(event.currentTarget.value as AdminPage)}
-              data={[...PAGES.map(({ id, label }) => ({ value: id, label })), { value: "account", label: "アカウント" }]}
+              data={[...PAGES.map(({ id, label }) => ({ value: id, label })), { value: "account", label: "管理者アカウント" }]}
             />
             <AccountMenu username={username} compact onAccount={() => go("account")} onLogout={() => void logout()} />
-          </div>
-          {(unreachable || applying) && (
-            <div className="adm-notice" role="status">
-              <Loader size={14} />
-              {applying ? "更新しています。戻ったら続けます。" : "サーバーに届きません。最後に読んだ内容を出しています。"}
-            </div>
-          )}
+      </header>
+      <main className="adm-main">
+        <div className="adm-body">
           {page === "overview" && <OverviewPage go={go} />}
-          {page === "updates" && <UpdatesPage />}
+          {page === "autosave" && <AutoSavePage />}
           {page === "devices" && <DevicesPage />}
           {page === "library" && <LibraryPage />}
           {page === "records" && <RecordsPage />}
-          {page === "settings" && <SettingsPage onDisabled={onLoggedOut} />}
+          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} />}
+          {page === "update-history" && <UpdateHistoryPage go={go} />}
           {page === "account" && <AccountPage username={username} onLogout={() => void logout()} />}
         </div>
       </main>
@@ -192,7 +187,7 @@ export function AdminApp() {
     return <div className="adm-entry"><Loader size="sm" aria-label="読み込み中" /></div>;
   }
   if (!web.data?.authenticated) {
-    return <EntryCard hasAccount={web.data?.account ?? true} notice={notice ?? (web.isError ? "サーバーに届きませんでした。" : undefined)} onDone={entered} />;
+    return <EntryCard hasAccount={web.data?.account ?? true} serverName={web.data?.serverName ?? null} notice={notice ?? (web.isError ? "サーバーに届きませんでした。" : undefined)} onDone={entered} />;
   }
   return (
     <ReauthProvider>
