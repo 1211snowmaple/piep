@@ -395,6 +395,45 @@ export interface MobileSaveWithdrawal {
   requestIds: string[];
 }
 
+/** EPUB の書き出しをサーバーに頼む。`request_id` は端末で作り、送り直しても同じ物を使う。 */
+export interface MobileEpubOrder {
+  requestId: string;
+  /** `work`（作品）・`collection`（コレクションを一冊に）。 */
+  kind: string;
+  targetId: string;
+  /** `EPUB_TEMPLATES` のどれか。 */
+  template: string;
+  /** `vertical`・`horizontal`。空はテンプレートに従う。 */
+  writingMode: string | null;
+  shrinkImages: boolean;
+}
+
+/** サーバーに頼んだ EPUB。時刻は UNIX 時刻のミリ秒。 */
+export interface MobileEpub {
+  requestId: string;
+  kind: string;
+  targetId: string;
+  title: string;
+  template: string;
+  writingMode: string | null;
+  shrinkImages: boolean;
+  /** `waiting`（待機中）・`building`（作成中）・`ready`（受け取れる）・`failed`（失敗）・`expired`（期限切れ）。 */
+  status: string;
+  /** 読み込んだ作品の数と、全部の数。 */
+  done: number;
+  total: number;
+  /** 本文が無く、入れられなかった作品の数。 */
+  missing: number;
+  /** 入れられなかった画像の数。 */
+  skippedImages: number;
+  /** 受け取るときの名前。 */
+  fileName: string | null;
+  size: number;
+  createdAt: number;
+  /** 受け取れる期限。 */
+  readyUntil: number | null;
+}
+
 /** 新作と改稿の確認をサーバーに始めさせる。見つけた分はサーバーが保存する。 */
 export interface MobileUpdateOrder {
   /** 保存した作品の改稿は見ずに、監視している作者とシリーズの新作だけを確かめる。 */

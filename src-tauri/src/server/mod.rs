@@ -9,6 +9,7 @@ mod app_notices;
 pub mod desktop;
 pub(crate) mod durable;
 mod endpoint;
+mod epub_desk;
 pub mod http;
 pub mod install;
 #[cfg(windows)]

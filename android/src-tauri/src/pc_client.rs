@@ -24,6 +24,7 @@ pub use piep_mobile_api::{MobileCollection, MobilePage, MobilePerson, MobileSeri
 pub mod cover_protocol;
 pub(crate) mod device_db;
 pub(crate) mod edits;
+pub(crate) mod epubs;
 mod image_validation;
 mod local_network;
 pub(crate) mod local_reading;

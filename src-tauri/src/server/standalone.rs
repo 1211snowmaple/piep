@@ -1071,6 +1071,10 @@ async fn run_locked(
         saves = Some(shelf.take_saves(Arc::clone(&parts.context.store)));
         apps = Some(shelf.open_inbox(Arc::clone(&parts.context.store)));
         shelf.take_edits(Arc::clone(&parts.context.store));
+        shelf.take_epubs(
+            Arc::clone(&parts.context.store),
+            paths.state().join("epubs"),
+        )?;
         parts.context.set_reader_shelf(shelf)?;
     }
     let store = Arc::clone(&parts.context.store);

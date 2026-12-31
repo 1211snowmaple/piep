@@ -25,6 +25,7 @@ pub enum ReaderErrorCode {
     UnsupportedWorkUrl,
     SaveNotAllowed,
     TooManySaveRequests,
+    TooManyEpubs,
 }
 
 #[derive(Serialize, Deserialize)]

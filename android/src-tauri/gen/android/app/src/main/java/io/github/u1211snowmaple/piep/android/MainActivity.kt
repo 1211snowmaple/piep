@@ -1,6 +1,8 @@
 package io.github.u1211snowmaple.piep.android
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -20,9 +22,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
+import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
 
 private const val MAX_SHARED_CHARS = 4000
+private const val EPUB_TYPE = "application/epub+zip"
+private val BOOK_ID = Regex("[0-9a-f-]{36}")
 
 class MainActivity : TauriActivity() {
   override val handleBackNavigation: Boolean = false
@@ -49,10 +54,15 @@ class MainActivity : TauriActivity() {
     noticesChanged()
   }
 
+  // 置き場を選ぶ画面を開いている間の、書き写す本。
+  private var bookToSave: String? = null
+  private val chooseBookPlace = registerForActivityResult(ActivityResultContracts.CreateDocument(EPUB_TYPE), ::saveBookTo)
+
   private val askLocalNetwork = registerForActivityResult(ActivityResultContracts.RequestPermission(), ::localNetworkAnswered)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     restoredBySystem = savedInstanceState != null
+    bookToSave = savedInstanceState?.getString("bookToSave")
     // 作り直しや履歴からの起動では、前に受け取った共有や知らせがもう一度渡される。それは読まない。
     if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
       receiveShared(intent)
@@ -61,6 +71,11 @@ class MainActivity : TauriActivity() {
     Notices.onChange = onNotices
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putString("bookToSave", bookToSave)
   }
 
   override fun onDestroy() {
@@ -115,6 +130,47 @@ class MainActivity : TauriActivity() {
     val target = intent.getStringExtra(EXTRA_NOTICE_TARGET) ?: return false
     openedNotice.set(target.take(MAX_SHARED_CHARS))
     return true
+  }
+
+  /** 受け取った本。名前は `book.json` にある。 */
+  private fun book(id: String): Pair<File, String>? {
+    if (!BOOK_ID.matches(id)) return null
+    val folder = File(filesDir, "epub/$id")
+    val file = File(folder, "book.epub").takeIf { it.isFile } ?: return null
+    val name = runCatching { JSONObject(File(folder, "book.json").readText()).getString("fileName") }.getOrNull() ?: return null
+    return file to name
+  }
+
+  private fun sendBook(id: String, share: Boolean): String {
+    val (file, name) = book(id) ?: return "missing"
+    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file, name)
+    val intent = if (share) {
+      Intent(Intent.ACTION_SEND).setType(EPUB_TYPE).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_TITLE, name)
+    } else {
+      Intent(Intent.ACTION_VIEW).setDataAndType(uri, EPUB_TYPE)
+    }
+    intent.clipData = ClipData.newUri(contentResolver, name, uri)
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return try {
+      startActivity(if (share) Intent.createChooser(intent, name) else intent)
+      "started"
+    } catch (_: ActivityNotFoundException) {
+      "no_app"
+    }
+  }
+
+  private fun saveBookTo(place: Uri?) {
+    val id = bookToSave
+    bookToSave = null
+    if (place == null || id == null) return
+    // 大きな本を書き写す間も、画面を止めない。
+    Notices.worker.execute {
+      val saved = runCatching {
+        val (file, _) = checkNotNull(book(id))
+        checkNotNull(contentResolver.openOutputStream(place)).use { output -> file.inputStream().use { it.copyTo(output) } }
+      }.isSuccess
+      runOnUiThread { readerWebView?.evaluateJavascript("window.piepAndroidBookSaved?.($saved)", null) }
+    }
   }
 
   /** 通知の許可が要るのは Android 13 から。 */
@@ -197,6 +253,27 @@ class MainActivity : TauriActivity() {
       @JavascriptInterface
       fun takeOpened(): String? = openedNotice.getAndSet(null)
     }, "piepAndroidNotices")
+    // 受け取った EPUB を、ほかのアプリや端末のフォルダーへ渡す。
+    webView.addJavascriptInterface(object {
+      @JavascriptInterface
+      fun open(id: String): String = sendBook(id, false)
+      @JavascriptInterface
+      fun share(id: String): String = sendBook(id, true)
+      @JavascriptInterface
+      fun save(id: String): String {
+        val (_, name) = book(id) ?: return "missing"
+        runOnUiThread {
+          bookToSave = id
+          try {
+            chooseBookPlace.launch(name)
+          } catch (_: ActivityNotFoundException) {
+            bookToSave = null
+            webView.evaluateJavascript("window.piepAndroidBookSaved?.(false)", null)
+          }
+        }
+        return "started"
+      }
+    }, "piepAndroidBooks")
     // サーバーへの接続を端末に止められたときだけ、画面が使う。
     webView.addJavascriptInterface(object {
       @JavascriptInterface

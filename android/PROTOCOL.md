@@ -65,6 +65,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `PUT …/collections/{collection}/works` | コレクションに作品を足す・外す（下の「書く口」） |
 | `GET …/reading?cursor&limit` | 利用者の読書位置。初めは全部、そのあとは変わった分（既定 200・上限 500） |
 | `GET …/works/{work}/revisions/{snapshot}` | 保存した一つの版の本文と作品情報。画像・添付は同じかどうかを比べる印だけで、取得元の URL は返さない |
+| `GET …/epubs`・`POST …/epubs`・`DELETE …/epubs/{book}`・`GET …/epubs/{book}/file` | EPUB の書き出しを頼み、出来た本を受け取る（下の「EPUB を頼む口」） |
 | `GET …/works/{work}/collections` | 作品の入ったコレクションと、その中の位置 |
 | `GET …/works/{work}/neighbors` | シリーズと読む順ありのコレクションの中での位置（棚にある作品で数える）と、前後の作品。並びが無ければ空 |
 | `GET …/{people\|series}?text&offset&limit&sort&order` | 作者・シリーズの一覧。並べる鍵と向きはデスクトップ版と同じ語彙、続きは `nextOffset` |
@@ -123,6 +124,17 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 今の値は、作品の `watching`、作者・シリーズの行と画面の `watching` で返す。
 
 デスクトップ版は、棚の持ち主の位置とお気に入りを `/api/admin/shelf/reading`・`/api/admin/shelf/favorites` から、監視とコレクションの変更を `/api/admin/shelf/edits` から取り込む。
+
+### EPUB を頼む口
+
+作品かコレクションをサーバーで一冊にし、出来た本を渡す。棚を読むだけなので、保存の許可は要らない。見えるのは頼んだ端末だけ。
+頼む・消すときは、書く口と同じ `x-piep-subject-id` と `x-piep-sync-epoch` を付ける。
+
+- `POST` の本文は `{"requestId", "kind": "work"|"collection", "targetId", "template": "auto"|"default"|"pixiv"|"fanbox", "writingMode": null|"vertical"|"horizontal", "shrinkImages"}`。同じ `requestId` を送り直しても一冊だけ作る
+- 一冊の様子は `waiting`・`building`・`ready`・`failed`・`expired`。`done`/`total` は本に入れる作品の数、`missing` は棚に本文が無くて入れなかった作品、`skippedImages` は入れられなかった画像の数
+- 出来た本は 7 日間（`readyUntil` まで）受け取れる。`file` は長さを名乗って流し、途中から受け取る口は無い。過ぎた本と、消した本は 404
+- `DELETE` は作成の中止と、済んだ本の片付けを兼ねる。応答は残りの一覧
+- 1 台が置けるのは 30 冊まで。超えると 409 `too_many_epubs`。サーバーは一冊ずつ順に作る
 
 ### 保存を頼む口
 

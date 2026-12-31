@@ -3048,3 +3048,101 @@ async fn a_phone_changes_watching_and_collections_and_the_changes_are_kept_for_t
     // 別の写しの印なら、初めから返す。
     assert_eq!(kinds(&page("other.9", 9)).len(), 4);
 }
+
+#[tokio::test]
+async fn a_phone_orders_a_book_and_picks_it_up_until_it_expires() {
+    let server = Server::start().await;
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    let store = Arc::new(store);
+    let mut input = capture("12", None);
+    input.raw = br#"{"id":"12","title":"t","text":"body","userName":"a","userId":"1"}"#
+        .to_vec()
+        .into();
+    input.media.clear();
+    let work = save(&server.library, input).entity_id;
+    let path = server.shelf("/epubs");
+    // 本を作る係が居ないサーバーには無い。
+    let missing = server.get(&path).send().await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let books = server.temp.0.join("epubs");
+    // 前の起動で途中になった物は残さない。
+    fs::create_dir(&books).unwrap();
+    fs::write(books.join("left.tmp"), b"x").unwrap();
+    server
+        .context
+        .take_epubs(Arc::clone(&store), books.clone())
+        .unwrap();
+    assert!(!books.join("left.tmp").exists());
+
+    let id = uuid::Uuid::now_v7().to_string();
+    let order = |id: &str, target: uuid::Uuid, template: &str| json!({"requestId": id, "kind": "work", "targetId": target, "template": template, "writingMode": "vertical", "shrinkImages": true});
+    let post = |body: serde_json::Value, token: &'static str| {
+        let request = server.client.post(format!("{}{path}", server.base));
+        let request = server.with_write_scope(request.bearer_auth(token).json(&body), token);
+        async move {
+            let response = request.send().await.unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<serde_json::Value>().await.unwrap())
+        }
+    };
+    let other = uuid::Uuid::now_v7();
+    let refused = post(order(&id, work, "mine"), "fixture").await;
+    assert_eq!(refused, (400, json!({"code": "invalid_request"})));
+    let refused = post(order(&id, other, "auto"), "fixture").await;
+    assert_eq!(refused.0, 404);
+    let (status, accepted) = post(order(&id, work, "auto"), "fixture").await;
+    assert_eq!((status, &accepted["title"]), (200, &json!("12")));
+    // 送り直しは同じ依頼。別の中身や別の端末なら断る。
+    assert_eq!(post(order(&id, work, "auto"), "fixture").await.0, 200);
+    for (template, token) in [("default", "fixture"), ("auto", "second")] {
+        let reused = post(order(&id, work, template), token).await;
+        assert_eq!(reused, (400, json!({"code": "request_id_reused"})));
+    }
+
+    let list = || async {
+        server
+            .read::<Vec<piep_mobile_api::MobileEpub>>("/epubs", "fixture")
+            .await
+    };
+    let mut ready = list().await;
+    for _ in 0..200 {
+        if !matches!(ready[0].status.as_str(), "waiting" | "building") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        ready = list().await;
+    }
+    let book = &ready[0];
+    assert_eq!((ready.len(), book.status.as_str()), (1, "ready"));
+    assert_eq!(book.file_name.as_deref(), Some("12 [pixiv-12].epub"));
+    assert!(book.ready_until.is_some());
+
+    let file = server.shelf(&format!("/epubs/{id}/file"));
+    let theirs = server.get_as(&file, "second").send().await.unwrap();
+    assert_eq!(theirs.status(), StatusCode::NOT_FOUND);
+    let response = server.get(&file).send().await.unwrap();
+    assert_eq!(response.content_length(), Some(book.size as u64));
+    let bytes = response.bytes().await.unwrap();
+    assert_eq!(bytes.len() as i64, book.size);
+    assert!(bytes.starts_with(b"PK"));
+
+    let desk = server.context.epubs.get().unwrap();
+    desk.age(&id, 8);
+    assert_eq!(list().await[0].status, "expired");
+    assert!(fs::read_dir(&books).unwrap().next().is_none());
+    let gone = server.get(&file).send().await.unwrap();
+    assert_eq!(gone.status(), StatusCode::NOT_FOUND);
+    // 作り直すと、期限切れの行に代わる。
+    let again = uuid::Uuid::now_v7().to_string();
+    assert_eq!(post(order(&again, work, "auto"), "fixture").await.0, 200);
+    assert_eq!(list().await.len(), 1);
+    let remove = server
+        .client
+        .delete(format!("{}{path}/{again}", server.base));
+    let left = server
+        .with_write_scope(remove.bearer_auth("fixture"), "fixture")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(left.json::<serde_json::Value>().await.unwrap(), json!([]));
+}

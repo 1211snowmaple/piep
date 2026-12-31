@@ -688,3 +688,13 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .viewer-strip { display: flex; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .viewer-strip::-webkit-scrollbar { display: none; }
 .viewer-strip > div { flex: none; width: 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+
+/* EPUB の書き出しと受け取り。 */
+.epub-target { margin: 0; color: var(--piep-text); font-size: var(--fs-control); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.filter-footer .epub-send { flex: 1; min-height: 46px; }
+.app-toast button { min-height: 36px; margin: -6px -10px -6px 10px; padding: 4px 10px; border: 0; background: transparent; color: #9bd4ff; font: inherit; font-weight: 700; }
+.job-clear { width: 40px; height: 40px; margin: 0 -8px 0 -6px; border-color: transparent; background: transparent; box-shadow: none; color: var(--piep-muted); }
+.group-heading:has(.group-export) { justify-content: flex-start; gap: 4px 10px; }
+.group-heading:has(.group-export) h2 { min-width: 0; overflow-wrap: anywhere; }
+.group-heading:has(.group-export) span { flex: none; }
+.group-export { flex: none; margin-left: auto; min-height: 40px; }

@@ -42,6 +42,10 @@ pub fn run() {
             app.manage(pc_client::shelf_reading::ShelfReadingState::new(
                 records.clone(),
             ));
+            // Android の `filesDir`。ほかのアプリへ渡せるのは、ここの本だけ（`file_paths.xml`）。
+            app.manage(pc_client::epubs::EpubShelf::new(
+                data_dir.join("files").join("epub"),
+            ));
             app.manage(records);
             app.manage(pc_client::shelf_reader::ShelfReaderState::default());
             let covers = pc_client::cover_protocol::CoverCacheState::new(
@@ -85,6 +89,13 @@ pub fn run() {
             pc_client::update_check::pc_update_check,
             pc_client::update_check::pc_start_update_check,
             pc_client::update_check::pc_cancel_update_check,
+            pc_client::epubs::pc_epubs,
+            pc_client::epubs::pc_order_epub,
+            pc_client::epubs::pc_remove_epub,
+            pc_client::epubs::pc_download_epub,
+            pc_client::epubs::pc_cancel_epub_download,
+            pc_client::epubs::epub_downloaded,
+            pc_client::epubs::epub_delete,
             pc_client::edits::pc_watch_work,
             pc_client::edits::pc_watch_target,
             pc_client::edits::pc_create_collection,

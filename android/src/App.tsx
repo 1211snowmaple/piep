@@ -36,7 +36,8 @@ import { useLocalReadingsReady } from "./recentReading";
 import { statusQueryKey } from "./workList";
 import { forgetFavoriteChanges } from "./favorites";
 import { forgetWatchChanges } from "./watching";
-import { useEditNotice } from "./editNotice";
+import { clearNotice, useEditNotice } from "./editNotice";
+import { useEpubFinished } from "./epubs";
 import { readingScopeFor } from "./lastReadingScope";
 import { adoptShelf, connectedShelf } from "./shelf";
 import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type OfflineWork, type PcConnectionStatus, type PcSearchCriteria, type PcWork, type ReadingScope } from "./pcApi";
@@ -655,6 +656,7 @@ function App() {
   const navigation = useMemo(() => ({ entry, depth, push, replace, back, canBrowseServer, canWriteFavorites }), [entry, depth, push, replace, back, canBrowseServer, canWriteFavorites]);
   const failedSaves = useSaveRequests(false).data?.items.filter((item) => saveState(item).tone === "failed").length ?? 0;
   const editNotice = useEditNotice();
+  useEpubFinished();
 
   const readerProps = { type: readerType, behavior: readerBehavior, onBack: closeReader, onTypeChange: changeReaderType, onBehaviorChange: changeReaderBehavior, backLabel: selectedWork ? "作品詳細に戻る" : "作品一覧に戻る" };
   const activeReader = !recordsReady ? null : offlineWork
@@ -724,7 +726,7 @@ function App() {
     {selectedWork && recordsReady && <div className="work-detail-overlay" ref={detailOverlayRef} aria-hidden={readerOpen} inert={readerOpen} onClick={(event) => { if (event.target === event.currentTarget && !readerOpen) closeDetail(); }}><WorkDetail key={`${selectedWork.offline ? "saved" : "pc"}:${selectedWork.work.id}`} selected={selectedWork} onBack={closeDetail} onRead={startReading} onSaved={savedWorkChanged} onRemoved={() => { savedWorkChanged(); if (selectedWork.offline) closeDetail(); }} savedRevision={savedRevision} /></div>}
     {activeReader && <div className="reader-overlay" ref={readerOverlayRef}>{activeReader}</div>}
     {exitHint && <div className="app-toast" role="status">もう一度押すと閉じます</div>}
-    {editNotice && !exitHint && <div className="app-toast" role={editNotice.problem ? "alert" : "status"}>{editNotice.text}</div>}
+    {editNotice && !exitHint && <div className="app-toast" role={editNotice.problem ? "alert" : "status"}>{editNotice.text}{editNotice.action && <button type="button" onClick={() => { const { run } = editNotice.action!; clearNotice(); run(); }}>{editNotice.action.label}</button>}</div>}
     </NavigationProvider>
   );
 }

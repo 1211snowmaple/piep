@@ -23,7 +23,8 @@ export function activeFilterCount(criteria: PcSearchCriteria): number {
   return on.filter(Boolean).length;
 }
 
-function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (value: T) => void }) {
+/** 一つだけ選ぶ札の並び。 */
+export function Chips<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string }[]; onChange: (value: T) => void }) {
   return <div className="filter-group">
     <span className="filter-label">{label}</span>
     <div className="filter-chips" role="group" aria-label={label}>{options.map((option) => <button key={option.id} type="button" className="filter-chip" aria-pressed={value === option.id} onClick={() => onChange(option.id)}>{value === option.id && <Icons.confirm aria-hidden="true" />}{option.label}</button>)}</div>
