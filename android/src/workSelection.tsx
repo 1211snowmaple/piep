@@ -160,7 +160,7 @@ export function SelectionBar({ selection, items, more, total = null, onSaved, sa
       <button type="button" className="secondary-button" onClick={() => setSheet(null)}>キャンセル</button>
       <button type="button" className="danger-button" disabled={busy} onClick={() => void run(async () => { await onDeleteSaved(onSaved ? stored : works); return null; })}>{busy ? "削除中…" : deleteLabel}</button>
     </>}>
-      <p>端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。</p>
+      <p className="message">端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。</p>
     </Sheet>}
   </>;
 }

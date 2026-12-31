@@ -43,7 +43,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { contentTypeLabel, errorMessage, formatNumber } from "@/lib/format";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { scrollViewportToTop } from "@/lib/scroll";
 import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
 import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";

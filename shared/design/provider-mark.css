@@ -1,0 +1,50 @@
+/* 取得元の印と札。デスクトップ版・管理画面・携帯で同じ形と色にする（部品は shared/ui/ProviderMark.tsx）。 */
+.provider-mark {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--provider-color) 28%, transparent);
+  border-radius: 9px;
+  background: var(--provider-soft);
+  color: var(--provider-ink);
+  font-size: var(--provider-mark-label, 11px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* 印だけなら正方形。隣の字より背が高くても、行の真ん中に置く。 */
+.provider-mark--compact { width: 24px; height: 24px; flex: none; justify-content: center; padding: 2px; }
+.provider-mark--pixiv {
+  --provider-color: var(--provider-pixiv-color);
+  --provider-soft: light-dark(var(--provider-pixiv-mark-background), #123350);
+  --provider-ink: light-dark(var(--provider-pixiv-mark-ink), #79c8ff);
+}
+.provider-mark--fanbox {
+  --provider-color: var(--provider-fanbox-color);
+  --provider-soft: light-dark(var(--provider-fanbox-mark-background), #3b3218);
+  --provider-ink: light-dark(var(--provider-fanbox-mark-ink), #f5d874);
+}
+.provider-mark--other { --provider-color: #68707a; --provider-soft: var(--piep-active); --provider-ink: var(--piep-muted); }
+.provider-mark__icon { display: inline-flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; }
+.brand-word-glyph {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* 2文字の印は四角を変えず、字を詰める。印の大きさが字数で変わると、並んだときに背の高さがそろわない。 */
+.brand-word-glyph[data-chars="2"] { font-size: 10px; }
+.brand-word-glyph svg { display: block; width: 15px; height: 15px; fill: currentColor; }
+.brand-word-glyph--pixiv { color: light-dark(var(--provider-pixiv-color), #79c8ff); }
+.brand-word-glyph[data-wide] { color: light-dark(var(--provider-fanbox-mark-ink), #f5d874); }

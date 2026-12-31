@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppNavigation, type EntityPageState, type EntityTab } from "./appHistory";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { TargetWatchButton } from "./WatchButton";
 import { ChoiceMenu, relevanceLabel } from "./SortMenu";
 import { CollectionCard, EntityCard, GroupSkeleton } from "./LibraryGroups";
@@ -77,7 +77,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
     <div className="entity-hero-main">
       <span className="entity-art" aria-hidden="true">{isPerson && detail && hasProfileImages(page.source) && (!cover || coverFailed) ? <NoProfileImage /> : isPerson ? <Icons.person /> : <Icons.series />}{cover && !coverFailed && <SmoothImage src={cover} alt="" onFailed={() => setCoverFailed(true)} />}</span>
       <div className="entity-hero-text">
-        <div className="entity-labels"><ProviderMark source={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}{detail && <TargetWatchButton target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />}</div>
+        <div className="entity-labels"><ProviderMark provider={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}{detail && <TargetWatchButton target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />}</div>
         <h1>{detail?.displayName ?? page.displayName}</h1>
         {workCount != null && <p className="entity-stats">
           {differs ? <span>手元 <strong>{workCount.toLocaleString("ja-JP")}</strong>話 / 取得元 <strong>{published!.toLocaleString("ja-JP")}</strong>話</span> : <span><strong>{workCount.toLocaleString("ja-JP")}</strong> {isPerson ? "作品" : "話"}</span>}

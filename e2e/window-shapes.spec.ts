@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { detailAudit } from "../shared/testing/detailAudit.mjs";
 import { layoutAudit } from "../shared/testing/layoutAudit.mjs";
 
 /**
@@ -51,7 +52,7 @@ for (const shape of SHAPES) {
         const main = document.querySelector("#main-content");
         return main && main.scrollWidth > main.clientWidth + 1 ? [`MAIN-X ${main.scrollWidth}>${main.clientWidth}`] : [];
       });
-      broken.push(...[...found, ...sideways].map((line) => `${route}  ${line}`));
+      broken.push(...[...found, ...sideways, ...await page.evaluate(detailAudit)].map((line) => `${route}  ${line}`));
     }
     expect(broken).toEqual([]);
   });
@@ -83,7 +84,7 @@ for (const shape of SHAPES.filter(({ width }) => width !== 1200)) {
         .filter((box) => box.width > 0 && box.right > 1 && (box.left < -1 || box.top < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1))
         .map((box) => `${Math.round(box.left)},${Math.round(box.top)}〜${Math.round(box.right)},${Math.round(box.bottom)}`));
       const { found } = await page.evaluate(layoutAudit);
-      broken.push(...[...outside.map((box) => `画面の外 ${box}`), ...found].map((line) => `${name}  ${line}`));
+      broken.push(...[...outside.map((box) => `画面の外 ${box}`), ...found, ...await page.evaluate(detailAudit)].map((line) => `${name}  ${line}`));
     }
     expect(broken).toEqual([]);
   });

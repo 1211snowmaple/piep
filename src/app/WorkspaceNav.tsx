@@ -3,7 +3,7 @@ import { Badge, Divider, NavLink, ScrollArea, Stack, Text, Tooltip } from "@mant
 import { useLocalStorage } from "@mantine/hooks";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons, IconSize, SHELF_ICON, type LucideIcon } from "@/lib/icons";
-import { ProviderGlyph } from "@/lib/providers";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 import { useAppNavigate, useAppRouter, type NavigationOptions } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { useOperationJobs } from "@/features/jobs/operationJobs";
@@ -214,7 +214,7 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
             </NavGroup>
             <NavGroup id="saved" label="保存した検索" icon={Icons.savedSearch} open={isOpen("saved")} onToggle={toggle} active={Boolean(activeSavedId)}>
               {saved.length === 0
-                ? <Text px="sm" size="xs" c="dimmed" py={4}>検索条件を保存すると、ここから開けます。</Text>
+                ? <Text px="sm" size="xs" c="dimmed" py={4} className="message">検索条件を保存すると、ここから開けます。</Text>
                 : savedRows}
             </NavGroup>
             <NavGroup id="collect" label="保存" icon={Icons.collect} open={isOpen("collect")} onToggle={toggle} active={inCollect}>

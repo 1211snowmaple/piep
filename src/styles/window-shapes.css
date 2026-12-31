@@ -43,8 +43,9 @@
   .history-layout { gap: 16px; grid-template-columns: 168px minmax(0, 1fr); }
 }
 @media (max-width: 47.99em) {
-  /* 題と操作は同じ段に置く。題は一語なので、操作を下の段へ送る幅は要らない。 */
-  .page-header { flex-flow: row nowrap; align-items: center; }
+  /* 題と操作は同じ段に置く。画面の名前は折らない。操作と並びきらない幅では、操作のほうを下の段へ送る。 */
+  .page-header { flex-flow: row wrap; align-items: center; }
+  .page-header > :first-child { max-width: 100%; flex: 1 0 auto; }
   .page-header__actions { width: auto; margin-left: auto; }
   /* 二枚に分けると札とタグが隠れる幅では、一枚ずつにする。 */
   .work-related__grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 328px), 1fr)); }

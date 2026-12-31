@@ -11,7 +11,7 @@ it("間隔を読める言葉にする", () => {
 
 it("結果は確かめたことだけを書く", () => {
   expect(checkResult(check({ saved: 3, held: 2, errors: 1 }))).toBe("3作品を保存・保留 2件・失敗 1件");
-  expect(checkResult(check())).toBe("新作はありませんでした");
+  expect(checkResult(check())).toBe("新作なし");
   expect(checkResult(check({ newWorksOnly: false, status: "running", processed: 5 }))).toBe("改稿を確認しています（5 / 40件）");
   expect(checkResult(check({ status: null }))).toBe("監視対象がありません");
   expect(checkResult(check({ status: "paused", saved: 1 }))).toBe("1作品を保存・途中で止まりました。残りは次に確認します");

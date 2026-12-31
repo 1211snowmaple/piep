@@ -13,6 +13,7 @@ import { adminApi } from "../api";
 import { dayTime } from "../format";
 import { PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 /** はじめに並べる数。全部は「すべて表示」で出す。 */
 const SHOWN = 12;
@@ -63,7 +64,7 @@ function History() {
                 return (
                   <tr key={`${check.startedAt}-${check.source}-${check.newWorksOnly}`}>
                     <td className="adm-time-cell">{dayTime(new Date(check.startedAt))}</td>
-                    <td className="adm-kind-cell"><span className="adm-kind"><span style={{ color: provider.color, display: "flex" }} role="img" aria-label={provider.label}>{provider.icon}</span>{check.newWorksOnly ? "新作" : "改稿"}</span></td>
+                    <td className="adm-kind-cell"><span className="adm-kind"><span role="img" aria-label={provider.label}><ProviderGlyph provider={provider.id} /></span>{check.newWorksOnly ? "新作" : "改稿"}</span></td>
                     <td data-tone={bad ? "bad" : check.saved === 0 ? "dim" : undefined}>{checkResult(check)}</td>
                     <td className="adm-end" data-only-wide>{check.totals > 0 && `${formatNumber(check.processed)} / ${formatNumber(check.totals)}件を確認`}</td>
                     <td className="adm-act">{check.saved > 0 && check.id && <ActionIcon size={36} variant="subtle" color="gray" aria-label={`${dayTime(new Date(check.startedAt))}に保存した作品を見る`} onClick={() => setOpened(check)}><Icons.next size={IconSize.action} /></ActionIcon>}</td>

@@ -3,7 +3,7 @@ import { Icons } from "./icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AuthorAvatar } from "./WorkCard";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
@@ -113,7 +113,7 @@ export function WorkDetail({ selected, onBack, onRead, onSaved, onRemoved, saved
           <div className="detail-cover"><WorkThumbnail work={work} offline={selected.offline} snapshotGeneration={selected.offline ? selected.snapshot.savedAtMs : undefined} variant="detail" /></div>
           <div className="detail-heading">
             <div className="detail-top">
-              <div className="detail-labels"><ProviderMark source={work.source} /><span>{CONTENT_TYPE_LABELS[work.contentType] ?? "作品"}</span>{metadata?.work.edited && <span><Icons.edit aria-hidden="true" />編集版</span>}{selected.offline && <span>端末に保存</span>}</div>
+              <div className="detail-labels"><ProviderMark provider={work.source} /><span>{CONTENT_TYPE_LABELS[work.contentType] ?? "作品"}</span>{metadata?.work.edited && <span><Icons.edit aria-hidden="true" />編集版</span>}{selected.offline && <span>端末に保存</span>}</div>
               <div className="detail-utility">{menu}<button className="detail-icon detail-close" type="button" onClick={onBack} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>
             </div>
             {series.map((entry) => {

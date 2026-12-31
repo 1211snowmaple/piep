@@ -14,6 +14,8 @@
 .entity-card__main { display: flex; min-width: 0; flex-direction: column; justify-content: center; gap: 4px; grid-area: main; }
 .entity-card__name { display: flex; min-width: 0; align-items: flex-start; gap: 6px; line-height: 1.35; }
 .entity-card__name > * { line-height: inherit; }
+/* 印は字より背が高い。折り返した名前でも、一行目の真ん中に印の真ん中を合わせる。 */
+.entity-card__name > .provider-mark { margin-block: calc((var(--entity-name-size, 1rem) * 1.35 - 24px) / 2); }
 .entity-card__marks { display: flex; align-self: start; gap: 6px; grid-area: side; }
 .entity-card__marks > *, .entity-card__actions, .entity-card__actions > * { flex: none; }
 .entity-card__recent { display: flex; align-self: start; gap: 6px; grid-area: side; }

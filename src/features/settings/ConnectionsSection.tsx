@@ -8,6 +8,7 @@ import { formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
 import type { ConnectedAccount, ConnectionStatus } from "@/services/authApi";
 import { SettingsGroup, SettingsHead } from "./SettingsParts";
+import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 export type ConnectionSource = "pixiv" | "fanbox";
 export type ConnectionInput =
@@ -83,7 +84,7 @@ function ConnectionGroup({ source, auth, disabled, loading, onWeb, onActivate, o
   const user = auth[source];
   const accounts = auth.accounts?.[source] ?? [];
   const unreadable = auth.unreadable?.includes(source);
-  const icon = <span style={{ color: provider.color }}>{provider.icon}</span>;
+  const icon = <ProviderGlyph provider={provider.id} />;
   const label = unreadable
     ? "接続を読み取れませんでした"
     : accounts.length ? `${formatNumber(accounts.length)}個のアカウントを登録しています` : user ? user.name : "まだ接続していません";

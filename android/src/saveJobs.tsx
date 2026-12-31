@@ -6,7 +6,7 @@ import { dayTime } from "@shared/dayTime";
 import { showNotice } from "./editNotice";
 import { Icons } from "./icons";
 import { lookupPcWork, pcErrorMessage, type PcConnectionStatus, type PcWork } from "./pcApi";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { requestSaves, saveState, targetName, withdrawSaves, workPageUrl, type SaveRequestList, type SaveTarget, type WaitingSave } from "./saveRequests";
 import { connectedShelf } from "./shelf";
 import { Sheet } from "./Sheet";
@@ -72,7 +72,7 @@ export function JobRow({ source, icon, title, rest = 0, state, tone, detail, pro
   action?: ReactNode;
 }) {
   return <li className="job-row">
-    <span className="job-mark">{source ? <ProviderMark source={source} compact /> : icon}</span>
+    <span className="job-mark">{source ? <ProviderMark provider={source} compact /> : icon}</span>
     <div className="job-text">
       <p className="job-title"><strong>{title}</strong>{rest > 0 && <small>ほか{count(rest)}作品</small>}</p>
       <p className="job-state"><b data-tone={tone}>{state}</b>{detail && <span>{detail}</span>}</p>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { detailAudit } from "../shared/testing/detailAudit.mjs";
 import { layoutAudit } from "../shared/testing/layoutAudit.mjs";
 import { serveAdmin, type AdminState } from "./adminFixture";
 
@@ -31,7 +32,7 @@ for (const { width, height } of SHAPES) {
         await expect(page.locator(".mantine-Skeleton-root")).toHaveCount(0);
         const { found } = await page.evaluate(layoutAudit);
         const sideways = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? ["横に送れてしまう"] : []);
-        broken.push(...[...found, ...sideways].map((line) => `${state} ${name}  ${line}`));
+        broken.push(...[...found, ...sideways, ...await page.evaluate(detailAudit)].map((line) => `${state} ${name}  ${line}`));
       }
       await page.unrouteAll();
     }
@@ -63,7 +64,7 @@ for (const { width, height } of [{ width: 340, height: 700 }, { width: 860, heig
       const box = (await dialog.boundingBox())!;
       if (box.x < -1 || box.y < -1 || box.x + box.width > width + 1 || box.y + box.height > height + 1) broken.push(`${name} が画面の外に出る`);
       const { found } = await page.evaluate(layoutAudit);
-      broken.push(...found.filter((line: string) => !line.startsWith("COVERED")).map((line: string) => `${name}  ${line}`));
+      broken.push(...[...found.filter((line: string) => !line.startsWith("COVERED")), ...await page.evaluate(detailAudit)].map((line: string) => `${name}  ${line}`));
     }
     expect(broken).toEqual([]);
   });

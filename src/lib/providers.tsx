@@ -1,11 +1,10 @@
-import type { ReactNode } from "react";
-import { Box, Text, type BoxProps } from "@mantine/core";
+import { Box, Text } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 import { BRAND_GLYPHS, PROVIDER_BRANDS, providerLabel } from "@shared/brand/providers";
-import type { BrandGlyph } from "@shared/brand/providers";
+import type { BrandGlyph as Glyph } from "@shared/brand/providers";
+import { BrandGlyph, ProviderGlyph } from "@shared/ui/ProviderMark";
 
 export { BRAND_GLYPHS };
-export type { BrandGlyph };
 
 type ProviderId = "pixiv" | "fanbox" | (string & {});
 
@@ -26,11 +25,10 @@ interface ProviderDefinition {
    * 見せても嘘になるので、人型やシリーズの記号のままにする。
    */
   hasProfileImages: boolean;
-  icon: ReactNode;
 }
 
 /** 図の markup。React ではなく DOM を組む場所で使う。 */
-export function brandGlyphElement(document: Document, glyph: BrandGlyph): HTMLElement {
+export function brandGlyphElement(document: Document, glyph: Glyph): HTMLElement {
   const host = document.createElement("span");
   host.className = "brand-word-glyph";
   if (glyph.kind === "word") {
@@ -52,16 +50,6 @@ export function brandGlyphElement(document: Document, glyph: BrandGlyph): HTMLEl
   return host;
 }
 
-function renderGlyph(glyph: BrandGlyph) {
-  if (glyph.kind === "word") {
-    return <span className="brand-word-glyph" data-wide={glyph.wide || undefined} data-chars={[...glyph.text].length}>{glyph.text}</span>;
-  }
-  return <span className="brand-word-glyph brand-word-glyph--pixiv"><svg viewBox="0 0 18 18" role="presentation"><path d={glyph.d} /></svg></span>;
-}
-
-const pixivGlyph = renderGlyph(BRAND_GLYPHS.pixiv);
-const fanboxGlyph = renderGlyph(BRAND_GLYPHS.fanbox);
-
 export const providers: Record<string, ProviderDefinition> = {
   pixiv: {
     id: "pixiv",
@@ -71,7 +59,6 @@ export const providers: Record<string, ProviderDefinition> = {
     description: "小説・シリーズ・作者ページ",
     capability: "available",
     hasProfileImages: true,
-    icon: pixivGlyph,
   },
   fanbox: {
     id: "fanbox",
@@ -81,7 +68,6 @@ export const providers: Record<string, ProviderDefinition> = {
     description: "投稿・クリエイターページ",
     capability: "available",
     hasProfileImages: true,
-    icon: fanboxGlyph,
   },
 };
 
@@ -97,29 +83,7 @@ export function getProvider(id: string): ProviderDefinition {
     capability: "planned",
     // 知らない保存元に何があるかは分からない。無い前提で扱う。
     hasProfileImages: false,
-    icon: <Icons.link size={IconSize.action} />,
   };
-}
-
-interface ProviderMarkProps extends BoxProps {
-  provider: string;
-  compact?: boolean;
-}
-
-export function ProviderMark({ provider, compact = false, className, ...others }: ProviderMarkProps) {
-  const item = getProvider(provider);
-  return (
-    <Box
-      component="span"
-      className={["provider-mark", className].filter(Boolean).join(" ")}
-      style={{ "--provider-color": item.color, "--provider-soft": item.softColor }}
-      aria-label={item.label}
-      {...others}
-    >
-      <ProviderGlyph provider={provider} />
-      {!compact && <Text component="span" size="xs" fw={700}>{item.label}</Text>}
-    </Box>
-  );
 }
 
 export { sourcePageUrl as sourceUrl } from "@shared/sourcePageUrl";
@@ -154,10 +118,6 @@ const PROVIDER_BRAND_HOSTS: Record<string, string[]> = {
   fanbox: ["fanbox.cc"],
 };
 
-export function ProviderGlyph({ provider }: { provider: string }) {
-  return <span className="provider-mark__icon" aria-hidden>{getProvider(provider).icon}</span>;
-}
-
 interface BrandMarkDefinition {
   label: string;
   color: string;
@@ -165,7 +125,7 @@ interface BrandMarkDefinition {
   /** アプリが保存できるサービスのときに入る。 */
   provider: string | null;
   /** 描く印。どの相手にも必ずある（知らない相手は「↗」）。 */
-  brandGlyph: BrandGlyph;
+  brandGlyph: Glyph;
 }
 
 function matchesHost(host: string, candidates: readonly string[]): boolean {
@@ -202,9 +162,9 @@ export function externalBrand(url: string): BrandMarkDefinition {
  *
  * 印の描き方はアプリ全体で1つ ―― ここだけ別の見た目を持っていたので、同じ
  * サービスが画面によって違う大きさ・違う字の詰まり方で出ていた。取得元
- * （pixiv・FANBOX）は `ProviderGlyph`、それ以外は同じ `renderGlyph` を通す。
+ * （pixiv・FANBOX）は `ProviderGlyph`、それ以外は同じ `BrandGlyph` を通す。
  */
 export function ExternalServiceMark({ url }: { url: string }) {
   const brand = externalBrand(url);
-  return <Box component="span" className="external-service-mark" style={{ "--external-brand": brand.color }}>{brand.provider ? <ProviderGlyph provider={brand.provider} /> : renderGlyph(brand.brandGlyph)}<Text component="span" size="xs" fw={700}>{brand.label}</Text><Icons.externalLink size={IconSize.inline} /></Box>;
+  return <Box component="span" className="external-service-mark" style={{ "--external-brand": brand.color }}>{brand.provider ? <ProviderGlyph provider={brand.provider} /> : <BrandGlyph glyph={brand.brandGlyph} />}<Text component="span" size="xs" fw={700}>{brand.label}</Text><Icons.externalLink size={IconSize.inline} /></Box>;
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Badge, Checkbox } from "@mantine/core";
 import { DetailedStatusBadge } from "@/components/DetailedStatusBadge";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { UpdateWorkMetadata as Metadata } from "@/services/updateJobApi";
 import { UpdateWorkLinks } from "./UpdateWorkLinks";
 import { UpdateWorkMetadata } from "./UpdateWorkMetadata";

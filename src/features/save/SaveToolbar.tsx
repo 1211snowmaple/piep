@@ -2,7 +2,8 @@ import type { FormEvent } from "react";
 import { ActionIcon, Button, Menu, SegmentedControl, Text, TextInput, Tooltip } from "@mantine/core";
 import type { LucideIcon } from "@/lib/icons";
 import { Icons, IconSize } from "@/lib/icons";
-import { getProvider, ProviderMark } from "@/lib/providers";
+import { getProvider } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { SAVE_SOURCE_ORDER } from "./saveSources";
 import type { SaveSource } from "./saveDraft";
 

@@ -39,11 +39,11 @@ export function checkResult(check: CheckOutcome): string {
     case "canceling": return `${kind}の確認を中止しています`;
     case "queued": return `${kind}の確認を待っています`;
     case "running": return `${kind}を確認しています（${formatNumber(check.processed)} / ${formatNumber(check.totals)}件）`;
-    case "auth_required": return "接続の期限が切れています";
+    case "auth_required": return "接続の期限切れ";
     case "paused": return `${saved ? `${saved}・` : ""}途中で止まりました。残りは次に確認します${extra}`;
     case "failed": return `${saved ? `${saved}・` : ""}完了できませんでした${extra}`;
     case "canceled": return `${saved ? `${saved}・` : ""}中止しました${extra}`;
-    default: return `${saved ?? `${kind}はありませんでした`}${extra}`;
+    default: return `${saved ?? `${kind}なし`}${extra}`;
   }
 }
 

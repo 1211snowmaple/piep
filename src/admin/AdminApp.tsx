@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Image, Loader, Menu, Modal, NativeSelect, NavLink, UnstyledButton, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import piepIcon from "@/assets/icon.svg";
-import { PiepLockup } from "@/components/PiepLockup";
+import { PiepLockup } from "@shared/ui/PiepLockup";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { adminApi } from "./api";
 import { EntryCard, LoginForm, TicketEntry, takeTicket } from "./Entry";

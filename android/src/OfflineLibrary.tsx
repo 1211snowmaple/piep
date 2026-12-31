@@ -5,7 +5,7 @@ import { SearchField } from "./SearchField";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { WorkCard } from "./WorkCard";
 import { VirtualWorkList } from "./VirtualWorkList";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { CollectionArtwork } from "./CollectionArtwork";
 import { GroupArtwork, GroupCard } from "./LibraryGroups";
 import { savedEntityCoverUrl } from "./images";
@@ -256,7 +256,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
     {loading ? <section className="empty-card"><p>保存した作品を確認しています…</p></section> : <>
       {selected && <div className="group-context"><strong>{selected.name}</strong><span>端末に保存した{selected.works.length}作品</span></div>}
       {tab !== "works" && !selected && <div className="group-grid offline-group-grid">{matchingGroups.map((group) => <GroupCard key={group.id} row={tab !== "collections"} name={group.name} onOpen={() => { setGroupSearchInput(""); setGroupQuery(""); navigation.push({ page: { name: "offline", tab, groupId: group.id } }); }}
-        provider={tab !== "collections" && <ProviderMark source={group.cover.work.source} compact />}
+        provider={tab !== "collections" && <ProviderMark provider={group.cover.work.source} compact />}
         face={tab === "collections" ? group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <span className="offline-group-art"><WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} /></span> : <SavedGroupArtwork group={group} kind={tab} />}
         facts={<><b>{formatNumber(group.works.length)}作品</b><span>{formatNumber(group.works.reduce((sum, item) => sum + item.work.textLength, 0))}字</span></>} />)}</div>}
       {(tab === "works" || selected) && visibleWorks.length > 0 && <VirtualWorkList listKey={`offline:${tab}:${selectedGroup ?? ""}:${query}:${rememberedSort}:${currentPage}`} items={pagedWorks} itemKey={(item) => item.work.id} renderItem={(item) => <div className="offline-row">

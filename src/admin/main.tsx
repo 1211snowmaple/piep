@@ -9,6 +9,7 @@ import "@mantine/notifications/styles.css";
 import { cssVariablesResolver, theme } from "@/theme";
 import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
+import "@shared/design/message.css";
 import "@/styles/app.css";
 import "@/styles/server.css";
 import "./admin.css";

@@ -15,7 +15,7 @@ import { workCollectionsQueryOptions } from "@/features/collections/collectionQu
 import { useDefaultSearchMode } from "@/lib/searchPreferences";
 import { SearchMethodMenu } from "@/components/SearchMethodMenu";
 import { WorkCover } from "@/components/WorkCover";
-import { ProviderMark } from "@/lib/providers";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { errorMessage, formatDateNumeric, formatNumber } from "@/lib/format";
 import { listSavedSearches } from "@/services/savedSearchApi";
 import { shelfContinueReading, shelfSearchSuggest } from "@/services/shelfApi";

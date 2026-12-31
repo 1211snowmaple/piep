@@ -9,7 +9,7 @@ import { Icons } from "./icons";
 import { NoticeSettings } from "./NoticeSettings";
 import { listOfflineWorks, type PcConnectionStatus } from "./pcApi";
 import { PcConnectionSettings } from "./PcConnectionSettings";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { ReaderBehavior, ReaderType } from "./readerPrefs";
 import { readerThemeLabel, ReaderBehaviorControls, ReaderTypeControls, Toggle } from "./ReaderSettings";
 import { readingSyncEnabled, sendReading, setReadingSyncEnabled } from "./readingSync";
@@ -79,7 +79,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
           {status?.paired && <Toggle label="読書位置の同期" help="ほかの端末で読んだ続きから開きます" checked={syncReading} onChange={(on) => { setReadingSyncEnabled(on); setSyncReading(on); if (on) void sendReading(); }} />}
         </SettingGroup>
         {check && check.schedules.length > 0 && <SettingGroup title="自動保存" note="変更は、このサーバーを使うすべての端末に反映されます。">
-          {check.schedules.map(({ plan, nextNewWorks }) => <SettingLink key={plan.source} icon={<ProviderMark source={plan.source} compact />} title={providerLabel(plan.source)}
+          {check.schedules.map(({ plan, nextNewWorks }) => <SettingLink key={plan.source} icon={<ProviderMark provider={plan.source} compact />} title={providerLabel(plan.source)}
             detail={check.enabled ? [hoursLabel(plan.newWorksHours), nextLabel(nextNewWorks)].filter(Boolean).join("・") : "停止中"} onClick={onShowUpdates} />)}
         </SettingGroup>}
         <SettingGroup title="端末内の作品">

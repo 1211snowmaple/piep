@@ -21,7 +21,7 @@ import { useDisclosure, useHotkeys, useLocalStorage, useMediaQuery } from "@mant
 import { spotlight, type SpotlightActionData } from "@mantine/spotlight";
 import { Icons, IconSize } from "@/lib/icons";
 import piepIcon from "@/assets/icon.svg";
-import { PiepLockup } from "@/components/PiepLockup";
+import { PiepLockup } from "@shared/ui/PiepLockup";
 import { useAppNavigate, useAppRouter, type NavigationScrollPolicy, type NavigationType } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { WorkspaceNav, WorkspaceNavFooter } from "@/app/WorkspaceNav";

@@ -1251,7 +1251,7 @@ export default function SavePage() {
                   <Icons.browser size={IconSize.hero} />
                 </ThemeIcon>
                 <Title order={3}>内蔵ブラウザ</Title>
-                <Text size="sm" c="dimmed" maw={430}>
+                <Text size="sm" c="dimmed" maw={430} className="message--center">
                   見本のページで保存候補の表示を試せます。取得元の閲覧と作品の保存はデスクトップアプリで利用できます。
                 </Text>
                 <Button variant="light" onClick={() => void navigateBrowser(SAVE_SOURCES[source].previewExampleUrl)}>

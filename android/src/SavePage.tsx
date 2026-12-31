@@ -10,7 +10,7 @@ import { EpubRow } from "./EpubSheet";
 import { Icons } from "./icons";
 import { useSeenJobs } from "./JobsPage";
 import { defaultPcSearch, lookupPcWork, pcErrorMessage, searchPcWorks, type PcConnectionStatus, type PcWork } from "./pcApi";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { requestSaves, saveTargetsFrom, savedWorkIds, targetName, type SaveTarget } from "./saveRequests";
 import { BusyRow, FailedRow, Onward, PermissionSheet, ReconnectSheet, UnsentRow, useJobGroups, useSaveActions } from "./saveJobs";
 import { connectedShelf, connectedShelfKey } from "./shelf";
@@ -132,7 +132,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
             {text.trim() ? <button type="submit" className="text-button" disabled={!allowed}>確認</button> : <button type="button" className="text-button" disabled={!allowed} onClick={() => void paste()}>貼り付け</button>}
           </form>}
         <div className="save-lists">
-          {LISTS.map((item) => <button type="button" key={item.label} disabled={!canBrowse} onClick={() => openList(item)}><ProviderMark source={item.source} compact /><span>{item.label}</span></button>)}
+          {LISTS.map((item) => <button type="button" key={item.label} disabled={!canBrowse} onClick={() => openList(item)}><ProviderMark provider={item.source} compact /><span>{item.label}</span></button>)}
           <button type="button" disabled={!canBrowse} onClick={() => setMore(true)}><Icons.more aria-hidden="true" /><span>ほかの一覧</span></button>
         </div>
         {(shelf || epubs.length > 0) && <ul className="job-list">
@@ -155,7 +155,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         {recent.data?.items.length ? <ul className="job-list">{recent.data.items.map((work) => <li key={work.id} className="recent-row">
           <button type="button" className="recent-open" onClick={() => onOpenDetail(work)}>
             <span className="recent-cover"><WorkThumbnail work={work} /></span>
-            <span className="job-text"><strong className="recent-title">{work.title}</strong><span className="recent-facts"><span>{work.authorName}</span><ProviderMark source={work.source} compact /><span>{dayTime(new Date(work.savedAt))}</span></span></span>
+            <span className="job-text"><strong className="recent-title">{work.title}</strong><span className="recent-facts"><span>{work.authorName}</span><ProviderMark provider={work.source} compact /><span>{dayTime(new Date(work.savedAt))}</span></span></span>
           </button>
           <button type="button" className="secondary-button" onClick={() => onOpenWork(work)}>読む</button>
         </li>)}</ul>
@@ -163,7 +163,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
       </section>
     </div>
     {asked && <SaveSheet key={asked.text} text={asked.text} shared={asked.shared} blocked={notice?.text ?? null} onClose={closeAsk} onSent={() => { setText(""); closeAsk(); }} onOpenDetail={(work) => { closeAsk(); onOpenDetail(work); }} />}
-    {more && <Sheet title="ほかの一覧" onClose={() => setMore(false)} className="lists-sheet">{MORE_LISTS.map((item) => <button type="button" key={item.label} onClick={() => openList(item)}><ProviderMark source={item.source} compact /><span>{item.label}</span><Onward /></button>)}</Sheet>}
+    {more && <Sheet title="ほかの一覧" onClose={() => setMore(false)} className="lists-sheet">{MORE_LISTS.map((item) => <button type="button" key={item.label} onClick={() => openList(item)}><ProviderMark provider={item.source} compact /><span>{item.label}</span><Onward /></button>)}</Sheet>}
     {permission && <PermissionSheet status={status} onCheck={() => void list.refetch()} onClose={() => setPermission(false)} />}
     {reconnect && <ReconnectSheet source={reconnect} onClose={() => setReconnect(null)} onRetry={cutOff.length ? () => void actions.retry(cutOff) : undefined} />}
   </div>;
@@ -221,9 +221,9 @@ function SaveSheet({ text, shared, blocked, onClose, onSent, onOpenDetail }: { t
     {(problem ?? (first && blocked)) && <p className="inline-alert" role="alert">{problem ?? blocked}</p>}
     {!first ? <div className="save-sheet-empty"><Icons.failure aria-hidden="true" /><h3>このURLの作品は保存できません</h3><p>保存できるのは、pixivの小説とFANBOXの投稿です。</p></div>
       : checking ? <div className="save-sheet-empty" role="status"><p>作品を確認しています</p></div>
-        : targets.length > 1 ? <ul className="job-list save-sheet-list">{targets.map((target, index) => <li key={keys[index]} className="job-row"><span className="job-mark"><ProviderMark source={target.source} compact /></span><div className="job-text"><p className="job-title"><strong>{targetName(target)}</strong></p></div>{found.data?.saved.has(keys[index]) && <span className="job-next">保存済み</span>}</li>)}</ul>
-          : <div className="save-sheet-work">{saved ? <span className="save-sheet-cover"><WorkThumbnail work={saved} /></span> : <span className="job-mark"><ProviderMark source={first.source} compact /></span>}
-            <div className="job-text"><strong className="recent-title">{saved?.title ?? targetName(first)}</strong>{saved && <span className="recent-facts"><span>{saved.authorName}</span><ProviderMark source={saved.source} compact /></span>}<span className="recent-facts">{saved ? `保存済み・${dayTime(new Date(saved.savedAt))}` : "未保存"}</span></div>
+        : targets.length > 1 ? <ul className="job-list save-sheet-list">{targets.map((target, index) => <li key={keys[index]} className="job-row"><span className="job-mark"><ProviderMark provider={target.source} compact /></span><div className="job-text"><p className="job-title"><strong>{targetName(target)}</strong></p></div>{found.data?.saved.has(keys[index]) && <span className="job-next">保存済み</span>}</li>)}</ul>
+          : <div className="save-sheet-work">{saved ? <span className="save-sheet-cover"><WorkThumbnail work={saved} /></span> : <span className="job-mark"><ProviderMark provider={first.source} compact /></span>}
+            <div className="job-text"><strong className="recent-title">{saved?.title ?? targetName(first)}</strong>{saved && <span className="recent-facts"><span>{saved.authorName}</span><ProviderMark provider={saved.source} compact /></span>}<span className="recent-facts">{saved ? `保存済み・${dayTime(new Date(saved.savedAt))}` : "未保存"}</span></div>
           </div>}
   </Sheet>;
 }

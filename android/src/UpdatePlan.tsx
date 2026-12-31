@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { providerLabel } from "@shared/brand/providers";
 import type { MobileUpdateCheck, MobileUpdatePlan, MobileUpdateSchedule, MobileUpdateSettings } from "@shared/mobileApi";
 import { choices, daysLabel, HOURS, hoursLabel, nextLabel, REVISION_DAYS } from "@shared/updatePlan";
-import { ProviderMark } from "./ProviderMark";
+import { ProviderMark } from "@shared/ui/ProviderMark";
 import { Toggle } from "./ReaderSettings";
 
 const LIMITS = [50, 100, 200, 300, 500, 1000];
@@ -22,7 +22,7 @@ function SourcePlan({ item, disabled, onChange }: { item: MobileUpdateSchedule; 
   const name = providerLabel(plan.source);
   const full = item.savedToday >= plan.dailySaves;
   return <section className="update-plan-source" aria-label={name}>
-    <h3><ProviderMark source={plan.source} compact />{name}</h3>
+    <h3><ProviderMark provider={plan.source} compact />{name}</h3>
     <Row label="新作の確認" note={nextLabel(item.nextNewWorks)} source={name} disabled={disabled} value={plan.newWorksHours} options={choices(HOURS, plan.newWorksHours, hoursLabel)} onChange={(newWorksHours) => onChange({ ...plan, newWorksHours })} />
     <Row label="改稿の確認" note={nextLabel(item.nextRevisions)} source={name} disabled={disabled} value={plan.revisionDays} options={choices(REVISION_DAYS, plan.revisionDays, daysLabel)} onChange={(revisionDays) => onChange({ ...plan, revisionDays })} />
     <Row label="1日の保存上限" note={`今日 ${works(item.savedToday)}${full ? "・上限に達しました" : ""}`} source={name} disabled={disabled} value={plan.dailySaves} options={choices(LIMITS, plan.dailySaves, works)} onChange={(dailySaves) => onChange({ ...plan, dailySaves })} />

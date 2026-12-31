@@ -395,8 +395,7 @@ button.watch-state:active { background: var(--piep-active); }
 .lists-sheet .filter-body button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--piep-line); background: transparent; color: var(--piep-text); font-size: var(--fs-control); text-align: left; }
 .lists-sheet .filter-body button:last-child { border-bottom: 0; }
 .lists-sheet .filter-body button span:nth-child(2) { flex: 1; }
-.save-row { display: flex; align-items: baseline; gap: 9px; }
-.save-row .provider-mark { flex: none; align-self: center; }
+.save-row { display: flex; align-items: center; gap: 9px; }
 .save-row strong { flex: 1; min-width: 0; color: var(--piep-text); font-size: var(--fs-body); font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
 .save-state { flex: none; color: var(--piep-muted); font-size: var(--fs-small); }
 .save-state--failed { color: var(--piep-danger); }
@@ -466,7 +465,7 @@ button.watch-state:active { background: var(--piep-active); }
 .pull-indicator[data-refreshing] svg { animation: pull-spin .8s linear infinite; }
 @keyframes pull-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .pull-indicator[data-refreshing] svg { animation: none; } }
-.app-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(92px + var(--piep-safe-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: #1c2530ee; color: #fff; font-size: var(--fs-body); white-space: nowrap; text-wrap: balance; word-break: auto-phrase; }
+.app-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(92px + var(--piep-safe-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: #1c2530ee; color: #fff; font-size: var(--fs-body); white-space: nowrap; }
 .load-more-status { color: var(--piep-muted); font-size: var(--fs-small); }
 .load-more { display: flex; justify-content: center; }
 .group-card--skeleton { cursor: default; }
@@ -790,7 +789,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 
 /* ---- 作者・シリーズ・コレクションの一枚 ---- */
 /* 骨組みはデスクトップ版と同じ（shared/design/entity-card.css）。ここは携帯の面と寸法だけ。 */
-.entity-card { position: relative; container-type: inline-size; min-width: 0; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); cursor: pointer; --ec-text: var(--piep-text); --ec-muted: var(--piep-muted); --ec-facts-size: var(--fs-small); }
+.entity-card { --entity-name-size: var(--fs-control); position: relative; container-type: inline-size; min-width: 0; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); cursor: pointer; --ec-text: var(--piep-text); --ec-muted: var(--piep-muted); --ec-facts-size: var(--fs-small); }
 .entity-card:active { background: color-mix(in srgb, var(--piep-active) 45%, var(--piep-surface)); }
 .virtual-work-cell > .entity-card { height: 100%; }
 .entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
