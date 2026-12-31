@@ -145,7 +145,7 @@ export function sourceUrl(source: string, sourceId: string, contentType?: string
  * 定義から取り、provider でないサービスだけをここに書く。
  */
 const LINK_ONLY_BRANDS = [
-  { hosts: ["x.com", "twitter.com"], label: "X", color: "#111111", glyph: "X" },
+  { hosts: ["x.com", "twitter.com"], label: "X", color: "light-dark(#111111, #e6e9ee)", glyph: "X" },
   { hosts: ["skeb.jp"], label: "Skeb", color: "#30b596", glyph: "Sk" },
   { hosts: ["peing.net"], label: "peing.net", color: "#6b7684", glyph: "Pe" },
   { hosts: ["marshmallow-qa.com"], label: "マシュマロ", color: "#f06292", glyph: "M" },

@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::WorkListQuery;
 use crate::library::{Capture, SortValue, WorkCursor, WorkSort};
 use piep_mobile_api::MobileWorkSort;
 use serde_json::{json, Value};
@@ -125,6 +126,9 @@ fn the_head_of_an_author_and_a_series_reads_their_profile_and_counts_their_works
     assert_eq!(person.description.as_deref(), Some("紹介"));
     assert_eq!(person.links, vec!["https://example.test/a".to_string()]);
     assert_eq!(person.work_count, 4);
+    assert!(person.total_text_length > 0);
+    assert!(person.latest_saved_at.is_some());
+    assert_eq!(person.author, None);
     assert_eq!(person.version_number, Some(1));
     assert_eq!(person.versions.len(), 1);
     assert!(person.snapshot.is_some());
@@ -137,6 +141,11 @@ fn the_head_of_an_author_and_a_series_reads_their_profile_and_counts_their_works
     assert_eq!(series.published_content_count, Some(4));
     // 別の作者の回も数える。
     assert_eq!(series.work_count, 4);
+    let author = series.author.unwrap();
+    assert_eq!(
+        (author.name.as_str(), author.external_key.as_str()),
+        ("p1 の名", "p1")
+    );
     assert!(library
         .entity_head(EntityKind::Person, "pixiv", "missing")
         .unwrap()

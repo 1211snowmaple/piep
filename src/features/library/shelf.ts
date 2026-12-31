@@ -309,6 +309,8 @@ function entityCommon(head: ShelfEntityHead) {
     createdAt: isoOrNull(first?.saved_at ?? null) ?? "",
     updatedAt: isoOrNull(last?.saved_at ?? null) ?? "",
     workCount: head.work_count,
+    totalTextLength: head.total_text_length,
+    latestSavedAt: isoOrNull(head.latest_saved_at),
   };
 }
 
@@ -326,6 +328,7 @@ export function shelfSeriesEntry(head: ShelfEntityHead): SeriesEntry {
   return {
     ...entityCommon(head),
     title: head.name,
+    author: head.author && { name: head.author.name, source: head.author.provider, sourceKey: head.author.external_key, iconPath: head.author.icon },
     coverPath: head.cover,
     isConcluded: head.is_concluded,
     publishedContentCount: head.published_content_count,

@@ -318,6 +318,8 @@ export interface PersonEntry {
   createdAt: string;
   updatedAt: string;
   workCount: number | null;
+  totalTextLength: number;
+  latestSavedAt: string | null;
 }
 
 export interface SeriesEntry {
@@ -334,6 +336,10 @@ export interface SeriesEntry {
   createdAt: string;
   updatedAt: string;
   workCount: number | null;
+  totalTextLength: number;
+  latestSavedAt: string | null;
+  /** 最初の回の作者。 */
+  author: { name: string; source: string; sourceKey: string; iconPath: string | null } | null;
   /** 完結しているか。null は「取得元にまだ聞いていない」。 */
   isConcluded: boolean | null;
   /** 取得元で公開されている話数。手元の workCount と比べると取りこぼしが分かる。 */

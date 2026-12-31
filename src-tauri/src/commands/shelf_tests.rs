@@ -165,10 +165,11 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
                 .unwrap()
         })
         .collect();
+    let collection = LibraryId::now_v7();
     library
         .save_collection(CollectionSave {
             request_id: LibraryId::now_v7(),
-            id: LibraryId::now_v7(),
+            id: collection,
             expected_generation: 0,
             title: "順番".into(),
             description: None,
@@ -242,8 +243,20 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
             (saved[3].entity_id, false, part),
         ]
     );
-    // 最後の話まで読み終えたら、次の話は無い。
+    // 束の中では、最後に触れた話が読みかけならそこから続ける。
+    let group = |expected: Option<usize>, finished: usize| {
+        let reading = library
+            .group_reading(OrderKind::Collection, collection, library.id)
+            .unwrap();
+        assert_eq!((reading.total, reading.finished), (3, finished));
+        assert_eq!(reading.next.map(|next| next.position), expected);
+    };
+    group(Some(2), 1);
+    // 三話を先に読み終えても、読みかけの二話が残っていればそこへ戻る。
     write(2, 0, true);
+    group(Some(2), 2);
+    // 最後の話まで読み終えたら、次の話は無い。
     write(1, 1, true);
+    group(None, 3);
     assert_eq!(shown(), vec![(saved[3].entity_id, false, part)]);
 }

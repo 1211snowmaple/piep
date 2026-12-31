@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   shelfPersonSeries: vi.fn(),
   shelfEntityOriginal: vi.fn(),
   shelfEntityCollections: vi.fn(),
+  shelfGroupReading: vi.fn(),
 }));
 const dialogs = vi.hoisted(() => ({ openSingleDialog: vi.fn() }));
 const archive = vi.hoisted(() => ({ exportEntityArchive: vi.fn() }));
@@ -70,6 +71,9 @@ function head(overrides: Partial<ShelfEntityHead> = {}): ShelfEntityHead {
     is_concluded: null,
     published_content_count: null,
     work_count: 3,
+    total_text_length: 0,
+    latest_saved_at: null,
+    author: null,
     snapshot: null,
     version_number: 1,
     last_checked_at: null,
@@ -352,7 +356,7 @@ describe("author page", () => {
     renderAuthor("#/people/pixiv/aoba?tab=series");
 
     const search = await screen.findByRole("textbox", { name: "この作者のシリーズを検索" });
-    expect(screen.getByText("保存済みシリーズ全体を名前・説明から検索します")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("シリーズの名前・説明を検索")).toBeInTheDocument();
     fireEvent.change(search, { target: { value: "目当て" } });
     await waitFor(() => expect(window.location.hash).toContain("series_q=%E7%9B%AE%E5%BD%93%E3%81%A6"));
     await waitFor(() => expect(api.shelfPersonSeries).toHaveBeenCalledWith(PERSON, expect.objectContaining({ query: "目当て", offset: 0 })));
@@ -655,25 +659,53 @@ describe("author and series data from the library API", () => {
     expect(screen.getByText("バージョン 1")).toBeInTheDocument();
     // 版ごとの大きさは棚に無いので出さない。
     expect(screen.queryByText(/ B$|KB|MB/)).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "保存データ" }));
     expect(await screen.findByText("4件")).toBeInTheDocument();
     expect(api.shelfEntityOriginal).toHaveBeenCalledWith(PERSON, SNAPSHOT);
-    fireEvent.click(screen.getByRole("tab", { name: "保存データ" }));
     expect(await screen.findByText(/sampleNovelCount/)).toBeInTheDocument();
+  });
+
+  it("opens a numbered page of the author's works by its position", async () => {
+    localStorage.setItem("piep.paging-mode.entity", JSON.stringify("pages"));
+    renderEntity("person", "#/people/pixiv/77?page=2");
+    await waitFor(() => expect(api.shelfSearch).toHaveBeenCalled());
+    const [, query] = api.shelfSearch.mock.calls[0];
+    expect(query.offset).toBeGreaterThan(0);
+    expect(screen.queryByText(/ページ番号で移動できません/)).toBeNull();
+  });
+
+  it("selects works on the author page and leaves the selection when the tab changes", async () => {
+    renderEntity("person", "#/people/pixiv/77");
+    fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
+    expect(await screen.findByRole("region", { name: "複数選択の操作" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "保存データ" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "複数選択の操作" })).toBeNull());
   });
 
   it("orders a series in its own order and shows what is missing", async () => {
     api.shelfEntity.mockResolvedValue(savedAuthor({
       id: SERIES, kind: "series", external_key: "s1", name: "続き物", icon: null,
       cover: ICON, is_concluded: true, published_content_count: 5, work_count: 3,
+      author: { name: "作者一", provider: "pixiv", external_key: "77", icon: null },
     }));
+    api.shelfGroupReading.mockResolvedValue({
+      total: 3, finished: 1,
+      next: { ...card, id: "0195f1c2-0000-7000-8000-0000000000e2", title: "続き物 二", progress: { page: 1, pages: 1, ratio: 0.38 }, position: 2, readAt: Date.now() },
+    });
     renderEntity("series", "#/series/pixiv/s1");
     expect(await screen.findByRole("heading", { name: "続き物" })).toBeInTheDocument();
-    expect(screen.getByText("2話 未取得")).toBeInTheDocument();
+    expect(screen.getByText("手元 3話 / 取得元 5話")).toBeInTheDocument();
+    expect(screen.getByText("未保存 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "作者 作者一を開く" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "未保存の2話を保存" })).toBeInTheDocument();
+    expect(await screen.findByText(/^38%/)).toBeInTheDocument();
     await waitFor(() => expect(api.shelfSearch).toHaveBeenCalled());
     const [, query] = api.shelfSearch.mock.calls[0];
     expect(query).toMatchObject({ sort: "series_order", descending: false, filter: { series: SERIES, person: null } });
     expect(api.shelfPersonSeries).not.toHaveBeenCalled();
     expect(document.querySelector(`img[src="http://piep-library.localhost/${ICON}"]`)).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "続きを読む" }));
+    expect(window.location.hash).toBe("#/reader/0195f1c2-0000-7000-8000-0000000000e2");
   });
 
   it("shows a message when the author is missing from the library", async () => {

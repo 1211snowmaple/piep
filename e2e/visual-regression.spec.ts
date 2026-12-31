@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
+  // 見本の日付は「今日」から数える。日が変わるたびに画像の字と幅が変わらないよう、時計を止める。
+  await page.clock.setFixedTime(new Date("2026-12-30T03:00:00Z"));
   await page.addInitScript(() => {
     localStorage.setItem("piep.nav-railed", "false");
     localStorage.setItem("piep.library-view", "gallery");
@@ -753,5 +755,34 @@ test("detail headers keep long names and many marks clear of their actions", asy
     expect(entity.markRight).toBeLessThanOrEqual(entity.barLeft);
     expect(entity.titleTop).toBeGreaterThanOrEqual(entity.barBottom);
     expect(entity.pageOverflow).toBeLessThanOrEqual(0);
+  }
+});
+
+test("author and series pages keep their tools on one row and their first works in view", async ({ page }) => {
+  for (const [route, name] of [["/#/people/pixiv/8001234", "person-page"], ["/#/series/pixiv/220041", "series-page"]]) {
+    await page.goto(route);
+    await expect(page.getByRole("link", { name: "雨上がりの図書室でを開く" })).toBeVisible();
+    const row = () => page.evaluate(() => {
+      const box = document.querySelector(".entity-view-row")!.getBoundingClientRect();
+      const tools = [...document.querySelectorAll(".entity-view-row .library-view-row__controls, .entity-view-row .library-toolbar__sort, .entity-view-row .library-view-row__select")].map((tool) => tool.getBoundingClientRect());
+      return {
+        inside: tools.every((tool) => tool.right <= box.right + 1 && tool.bottom <= box.bottom + 1),
+        sort: Math.round(tools[1].left),
+        height: Math.round(box.height),
+        firstWork: document.querySelector(".work-card")!.getBoundingClientRect().top,
+      };
+    });
+    const works = await row();
+    expect(works.inside).toBe(true);
+    expect(works.firstWork).toBeLessThan(page.viewportSize()!.height);
+    await expect(page).toHaveScreenshot(`${name}.png`);
+    // タブを移っても、道具の段の高さと並び順の場所は変わらない。
+    await page.getByRole("tab", { name: /^コレクション/ }).click();
+    await expect(page.locator(".collection-card").first()).toBeVisible();
+    const moved = await page.evaluate(() => ({
+      sort: Math.round(document.querySelector(".entity-view-row .library-toolbar__sort")!.getBoundingClientRect().left),
+      height: Math.round(document.querySelector(".entity-view-row")!.getBoundingClientRect().height),
+    }));
+    expect(moved).toEqual({ sort: works.sort, height: works.height });
   }
 });

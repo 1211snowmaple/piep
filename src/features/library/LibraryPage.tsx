@@ -23,7 +23,6 @@ import {
   Menu,
   Modal,
   NumberInput,
-  Paper,
   Popover,
   SegmentedControl,
   Select,
@@ -64,18 +63,16 @@ import { FilterToken } from "@/components/FilterToken";
 import { filterCollections } from "@/features/collections/CollectionsPanel";
 import { workCollectionsQueryOptions } from "@/features/collections/collectionQueries";
 import { ActiveConditions, type ActiveCondition } from "./ActiveConditions";
-import { AddToCollectionModal } from "@/features/collections/AddToCollectionModal";
-import { NamedWorkList } from "@/components/NamedWorkList";
 import { CollectionsPanel } from "@/features/collections/CollectionsPanel";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
 import {
   getSearchIndexStatus,
   upsertUpdateTarget,
 } from "@/services/dbApi";
-import { shelfClearReadingPositions, shelfRemoveWork, shelfSearchSuggest, shelfSetUserState, SHELF_WORK_ID } from "@/services/shelfApi";
+import { shelfSearchSuggest, SHELF_WORK_ID } from "@/services/shelfApi";
 import { shelfFilterFacets, shelfSearchFilterFacets } from "@/services/shelfHealthApi";
 import { deleteSavedSearch, listSavedSearches, upsertSavedSearch } from "@/services/savedSearchApi";
-import { forgetReadingPositions } from "@/features/library/readingShelf";
+import { SelectionBar, useWorkSelection, WorkSelectionBar } from "@/features/library/workSelection";
 import { listPendingRevisionsCommand } from "@/services/updateJobApi";
 import {
   defaultSortOrderFor,
@@ -91,8 +88,8 @@ import {
   WORK_SORT_OPTIONS,
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
-import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibraryAssetFilter, LibraryCoverFilter, LibraryDateField, LibraryEditFilter, LibraryRevisionFilter, LibrarySeriesFilter, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, LibraryWatchFilter, ShelfEntry, SavedSearchRecord, SearchSuggestion, SearchParams, SearchResult } from "@/types/library";
-import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
+import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibraryAssetFilter, LibraryCoverFilter, LibraryDateField, LibraryEditFilter, LibraryRevisionFilter, LibrarySeriesFilter, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, LibraryWatchFilter, SavedSearchRecord, SearchSuggestion, SearchParams, SearchResult } from "@/types/library";
+import { DangerButton } from "@/components/DangerButton";
 
 type LibraryTab = "works" | "people" | "series" | "collections";
 type SavedMembershipShelf = "reading" | "revised" | null;
@@ -856,20 +853,12 @@ export default function LibraryPage() {
   // コレクションの操作は、中身の側が同じ段の決まった場所へ描く。
   const [collectionTools, setCollectionTools] = useState<HTMLDivElement | null>(null);
   const [collectionCreate, setCollectionCreate] = useState<HTMLDivElement | null>(null);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [collectOpened, collectModal] = useDisclosure(false);
   const [searchAssistOpened, searchAssist] = useDisclosure(false);
   const semanticCapability = useQuery({
     queryKey: ["search-index-status"],
     queryFn: getSearchIndexStatus,
     staleTime: 15_000,
   });
-  // 選んだ作品。一覧から外れても操作できるよう作品ごと憶える。
-  const [selectedWorks, setSelectedWorks] = useState<ShelfEntry[]>([]);
-  const selectedWorkIds = useMemo(() => new Set(selectedWorks.map((work) => work.id)), [selectedWorks]);
-  const toggleWorkSelected = useCallback((work: ShelfEntry, next: boolean) => setSelectedWorks((current) => next
-    ? (current.some((item) => item.id === work.id) ? current : [...current, work])
-    : current.filter((item) => item.id !== work.id)), []);
   // 作者・シリーズは行 ID を持たないので `source:sourceKey` で数える。
   const [selectedEntities, setSelectedEntities] = useState<EntityFacet[]>([]);
   // 「表示中をすべて選択」が読む、いま画面に出ている一覧。
@@ -891,7 +880,6 @@ export default function LibraryPage() {
   // ページを送った瞬間に選択が捨てられた。
   const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
   const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
-  useEffect(() => { setSelectedWorks([]); setSelectedEntities([]); }, [searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
 
   // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
@@ -984,6 +972,9 @@ export default function LibraryPage() {
   });
   // 画面に並べる作品。
   const listedItems = useMemo(() => uniqueWorks(listing.data?.pages), [listing.data?.pages]);
+  const workSelection = useWorkSelection(listedItems);
+  const { active: selectionMode, clear: clearSelectedWorks } = workSelection;
+  useEffect(() => { clearSelectedWorks(); setSelectedEntities([]); }, [clearSelectedWorks, searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
   const listingPages = listing.data?.pages;
   const worksAtCacheLimit = !numberedPages
     && (listingPages?.length ?? 0) >= INFINITE_LIST_MAX_PAGES
@@ -1002,51 +993,6 @@ export default function LibraryPage() {
   const activeFilterCount = tab === "collections"
     ? 0
     : workFilterCount + (tab === "works" ? Number(versionScope === "all") : visibleEntityScopeCount);
-  const workSelectionCount = selectedWorks.length;
-  const selectionCount = tab === "works" ? workSelectionCount : selectedEntities.length;
-  const allLoadedSelected = listedItems.length > 0 && listedItems.every((work) => selectedWorkIds.has(work.id));
-  // 棚では消さずに棚から外す（版・編集・コレクションの記録は残り、もう一度保存すると戻る）。
-  const shelfRemoveMutation = useMutation({
-    mutationFn: async (works: ShelfEntry[]) => {
-      if (!runtime) throw new Error("プレビューでは変更できません");
-      for (const work of works) await shelfRemoveWork(work.id);
-      return works.length;
-    },
-    onSuccess: (count) => {
-      notifications.show({ color: "green", message: `${formatNumber(count)}件を棚から外しました` });
-      setSelectedWorks([]); setSelectionMode(false);
-    },
-    onError: (error) => notifications.show({ color: "red", title: "外せません", message: errorMessage(error) }),
-    onSettled: () => { void invalidateShelf(queryClient); },
-  });
-  const selectionMutation = useMutation({
-    // 選んだ作品ごとではなく、まとめて 1 回の command にする。大きな選択では、以前は
-    // 何千もの invoke が同時に飛んだ。
-    mutationFn: async ({ action }: { action: "favorite" | "watch" | "unwatch" }) => {
-      if (!runtime) return workSelectionCount;
-      // 棚の利用者の状態は作品ごとの書き込み。順に書き、途中で失敗したらそこで止める。
-      const change = action === "favorite" ? { favorite: true } : { watching: action === "watch" };
-      for (const work of selectedWorks) await shelfSetUserState(work.id, change);
-      return selectedWorks.length;
-    },
-    onSuccess: (count, input) => {
-      notifications.show({
-        color: "green",
-        message: input.action === "unwatch"
-          ? `${formatNumber(count)}件の更新監視を止めました`
-          : `${formatNumber(count)}件を${input.action === "favorite" ? "お気に入り" : "更新監視"}に追加しました`,
-      });
-      void invalidateShelf(queryClient);
-      queryClient.invalidateQueries({ queryKey: ["library-shelf-counts"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    },
-    onError: (error) => {
-      // 途中まで書けたぶんは画面に出す。
-      void invalidateShelf(queryClient);
-      notifications.show({ color: "red", title: "一括操作に失敗しました", message: errorMessage(error) });
-    },
-  });
-
   const suggestedName = () => query.trim()
     || [filters.sources.join("・"), filters.authorsInclude.join("・"), filters.tagsInclude.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join(" / ")
     || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者・クリエイター" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
@@ -1137,17 +1083,6 @@ export default function LibraryPage() {
     else applySavedSearch(record);
   }, [applySavedSearch, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, writeUrl]);
 
-  // 描画をまたいで安定させ、一覧の描き直しのたびに新しい closure で memo 化した
-  // カードが全部無効にならないようにする。
-  const toggleVisibleWorkSelection = () => setSelectedWorks((current) => {
-    if (allLoadedSelected) {
-      const loaded = new Set(listedItems.map((work) => work.id));
-      return current.filter((work) => !loaded.has(work.id));
-    }
-    const merged = new Map(current.map((work) => [work.id, work]));
-    for (const work of listedItems) if (!merged.has(work.id)) merged.set(work.id, work);
-    return [...merged.values()];
-  });
   const toggleVisibleEntitySelection = () => setSelectedEntities((current) => {
     const visible = entityItemsRef.current;
     const visibleKeys = new Set(visible.map(entityKey));
@@ -1157,37 +1092,7 @@ export default function LibraryPage() {
     visible.forEach((entity) => merged.set(entityKey(entity), entity));
     return [...merged.values()];
   });
-  const leaveSelection = () => { setSelectionMode(false); setSelectedWorks([]); setSelectedEntities([]); };
-  const confirmRemove = () => modals.openConfirmModal({
-    title: "選択した作品を棚から外しますか？",
-    children: (
-      <Stack gap="xs">
-        <Text size="sm">
-          次の{formatNumber(selectedWorks.length)}件を一覧から外します。保存した版・編集・コレクションの記録は残り、もう一度保存すると戻ります。
-        </Text>
-        <NamedWorkList works={selectedWorks} />
-      </Stack>
-    ),
-    confirmProps: DANGER_CONFIRM, labels: { confirm: "外す", cancel: "キャンセル" },
-    onConfirm: () => shelfRemoveMutation.mutate(selectedWorks),
-  });
-  // 読みかけから外す。端末の記録と棚の読書位置を消す。
-  const forgetSelectedReading = async () => {
-    let cleared = workSelectionCount;
-    if (runtime) {
-      try {
-        cleared = await shelfClearReadingPositions(selectedWorks.map((work) => work.id));
-      } catch (error) {
-        notifications.show({ color: "red", title: "読みかけから外せません", message: errorMessage(error) });
-        return;
-      } finally {
-        void invalidateShelf(queryClient);
-      }
-    }
-    selectedWorks.forEach((work) => forgetReadingPositions(work.id));
-    notifications.show({ color: "piep", message: `${formatNumber(cleared)}件を読みかけから外しました` });
-    setSelectedWorks([]); setSelectionMode(false);
-  };
+  const leaveSelection = () => { workSelection.leave(); setSelectedEntities([]); };
   /**
    * 作者やシリーズの選択に対してできること。
    *
@@ -1427,7 +1332,6 @@ export default function LibraryPage() {
   // 残っていた（押したときの動作だけは、ハンドラが読み直すので正しかった）。
   const allVisibleEntitiesSelected = entityItems.length > 0
     && entityItems.every((entity) => selectedEntityKeys.has(entityKey(entity)));
-  const allVisibleSelected = tab === "works" ? allLoadedSelected : allVisibleEntitiesSelected;
   const entitiesAtCacheLimit = pagingMode !== "pages"
     && (entities.data?.pages.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(entities.hasNextPage);
@@ -1600,7 +1504,7 @@ export default function LibraryPage() {
             />
             <div className="library-view-row__swap">
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
-              <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selectionMode) leaveSelection(); else setSelectionMode(true); }}>選択</Button>
+              <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selectionMode) leaveSelection(); else workSelection.setActive(true); }}>選択</Button>
             </span>
             <div ref={setCollectionCreate} className="library-view-row__create" />
             </div>
@@ -1649,7 +1553,7 @@ export default function LibraryPage() {
         {tab === "works" ? (
           listing.isLoading ? <LoadingState label="ライブラリを検索しています" /> : listing.error ? <ErrorState error={listing.error} retry={() => listing.refetch()} /> : listedItems.length ? (
             <>
-              <VirtualizedWorkList items={listedItems} view={view} selectionMode={selectionMode} selected={selectedWorkIds} onSelect={toggleWorkSelected} revisedIds={pendingRevisionIds} />
+              <VirtualizedWorkList items={listedItems} view={view} selectionMode={selectionMode} selected={workSelection.ids} onSelect={workSelection.toggle} revisedIds={pendingRevisionIds} />
               <ListPager
                 scope={pagingScope}
                 hasNext={Boolean(listing.hasNextPage) && !worksAtCacheLimit}
@@ -1734,7 +1638,6 @@ export default function LibraryPage() {
       {/* 選択バーが出ている間は持ち上げ、2 つが重ならないようにする。 */}
       <ScrollToTop offsetBottom={selectionMode ? 104 : undefined} />
 
-      <AddToCollectionModal opened={collectOpened} onClose={collectModal.close} works={selectedWorks.map((work) => ({ source: work.source, sourceId: work.sourceId }))} />
       <SearchAssistModal
         opened={searchAssistOpened}
         onClose={searchAssist.close}
@@ -1779,65 +1682,43 @@ export default function LibraryPage() {
         }}
       />
       {/* コレクションのタブは束そのものが単位なので、作品の複数選択は出さない。 */}
-      {selectionMode && tab !== "collections" && (
-        <Paper className="selection-bar" shadow="xl" withBorder p="sm" role="region" aria-label="複数選択の操作">
-          <div className="selection-bar__inner">
-            <Group gap="sm" wrap="nowrap" className="selection-bar__summary">
-              <div className="selection-bar__count" data-empty={!selectionCount || undefined}>
-                <Icons.confirm size={IconSize.action} strokeWidth={2.6} aria-hidden />
-                <Text fw={750}>{formatNumber(selectionCount)}{tab === "people" ? "人" : "件"}</Text>
-                {/* 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊
-                    飛ぶのかは、押す前に分かっていなければならない。 */}
-                <Text size="xs" c="dimmed">選択中{tab !== "works" && selectionCount > 0 ? ` · 作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}</Text>
-              </div>
-              <Button variant="subtle" size="compact-sm" onClick={tab === "works" ? toggleVisibleWorkSelection : toggleVisibleEntitySelection}>{allVisibleSelected ? "表示中を解除" : "表示中をすべて選択"}</Button>
-              {selectionCount > 0 && <Button variant="subtle" color="gray" size="compact-sm" onClick={() => { setSelectedWorks([]); setSelectedEntities([]); }}>すべて解除</Button>}
-            </Group>
-            <Group gap="xs" wrap="nowrap" className="selection-bar__actions">
-              {tab === "works" ? (
-                <>
-                  {/* 束ねる操作は、束の画面ではなく棚の側に置く。カードを
-                      見ながら選び、そのまままとめられるのが要点で、
-                      「入れたい作品の題名を思い出す」を要求しない。 */}
-                  <Button size="sm" variant="light" leftSection={<Icons.collection size={IconSize.menu} />} disabled={!workSelectionCount} onClick={collectModal.open}>コレクション</Button>
-                  <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!workSelectionCount} onClick={() => { addToEpubQueue(selectedWorks.map((work) => work.id)); notifications.show({ color: "green", message: `${workSelectionCount}件をEPUBキューに追加しました` }); }}>EPUB</Button>
-                  <Menu position="top-end"><Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!workSelectionCount}>その他</Button></Menu.Target><Menu.Dropdown><Menu.Item leftSection={<Icons.favorite size={IconSize.menu} />} onClick={() => selectionMutation.mutate({ action: "favorite" })}>お気に入りに追加</Menu.Item><Menu.Item leftSection={<Icons.watch size={IconSize.menu} />} onClick={() => selectionMutation.mutate({ action: "watch" })}>更新監視をオンにする</Menu.Item>{/* 追加できて解除できないのは片手落ちだった。 */}<Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => selectionMutation.mutate({ action: "unwatch" })}>更新監視を止める</Menu.Item>{/* 読みかけの棚から降ろす口が、作品を消すことしか無かった。
-                      途中でやめた作品が、いつまでも棚に積まれ続けていた。 */}
-                  {shelfParam === "reading" && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetSelectedReading(); }}>読みかけから外す</Menu.Item>}<Menu.Divider /><Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>棚から外す</Menu.Item></Menu.Dropdown></Menu>
-                </>
-              ) : (
-                <>
-                  {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
-                      追加しました」が実際は9件だった、を無くす。 */}
-                  <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
-                    <Button
-                      size="sm"
-                      leftSection={<Icons.watch size={IconSize.menu} />}
-                      disabled={!entitiesToWatch.length}
-                      loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
-                      onClick={() => entitySelectionMutation.mutate("watch")}
-                    >
-                      {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
-                    </Button>
-                  </Tooltip>
-                  <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
-                  <Menu position="top-end">
-                    <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
-                    <Menu.Dropdown>
-                      <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
-                        {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視を止める` : "更新監視を止める"}
-                      </Menu.Item>
-                      <Menu.Divider />
-                      <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
-                    </Menu.Dropdown>
-                  </Menu>
-                </>
-              )}
-              <Divider orientation="vertical" h={26} mx={2} />
-              <Tooltip label="複数選択を終了"><ActionIcon variant="subtle" color="gray" aria-label="複数選択を終了" onClick={leaveSelection}><Icons.cancel size={IconSize.nav} /></ActionIcon></Tooltip>
-            </Group>
-          </div>
-        </Paper>
+      {selectionMode && tab === "works" && <WorkSelectionBar selection={workSelection} reading={shelfParam === "reading"} />}
+      {selectionMode && (tab === "people" || tab === "series") && (
+        // 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊飛ぶのかは、押す前に分かっていなければならない。
+        <SelectionBar
+          count={selectedEntities.length}
+          unit={tab === "people" ? "人" : "件"}
+          note={selectedEntities.length > 0 ? ` · 作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
+          allVisible={allVisibleEntitiesSelected}
+          onToggleVisible={toggleVisibleEntitySelection}
+          onClear={() => setSelectedEntities([])}
+          onLeave={leaveSelection}
+        >
+          {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
+              追加しました」が実際は9件だった、を無くす。 */}
+          <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
+            <Button
+              size="sm"
+              leftSection={<Icons.watch size={IconSize.menu} />}
+              disabled={!entitiesToWatch.length}
+              loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
+              onClick={() => entitySelectionMutation.mutate("watch")}
+            >
+              {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
+            </Button>
+          </Tooltip>
+          <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
+          <Menu position="top-end">
+            <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
+                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視を止める` : "更新監視を止める"}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </SelectionBar>
       )}
     </div>
   );

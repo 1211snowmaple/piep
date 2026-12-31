@@ -374,6 +374,24 @@ pub enum OrderKind {
     Series,
 }
 
+/// シリーズ・コレクションの中でどこまで読んだか。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupReading {
+    pub total: usize,
+    pub finished: usize,
+    pub next: Option<GroupNext>,
+}
+
+/// 続きに開く作品。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GroupNext {
+    pub work: LibraryId,
+    /// 並びの中の番号（1 から）。
+    pub position: usize,
+    /// 読みかけなら、最後に位置を書いた時刻（ミリ秒）。
+    pub read_at: Option<i64>,
+}
+
 /// 読む順のある並びの中での、ある作品の位置と前後の作品（`Library::work_neighbors`）。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct WorkNeighbors {
@@ -1365,6 +1383,67 @@ impl Library {
             Ok((id(work)?, at))
         })
         .collect()
+    }
+
+    /// シリーズ・コレクションの中で、`user` がどこまで読んだかと、続きに開く作品。
+    ///
+    /// 最後に触れた作品が読みかけならそれ、読み終えていればその後ろのまだ開いていない作品。
+    /// 後ろに無ければ、ほかの読みかけ、まだ開いていない最初の作品の順に選ぶ。まだ何も
+    /// 読んでいなければ先頭。全部読み終えていれば `next` は無い。
+    pub fn group_reading(
+        &self,
+        kind: OrderKind,
+        group: LibraryId,
+        user: LibraryId,
+    ) -> Result<GroupReading> {
+        let conn = self.reader()?;
+        let order = match kind {
+            OrderKind::Series => Self::series_order(&conn, group.as_bytes())?,
+            OrderKind::Collection => Self::collection_order(&conn, group.as_bytes())?,
+        };
+        let mut statement = conn.prepare_cached(&format!(
+            "SELECT finished,updated_at FROM reading_positions
+             WHERE work_id=?1 AND user_id=?2 AND (finished=1 OR ({PART_READ_SQL}))"
+        ))?;
+        let states: Vec<Option<(bool, i64)>> = order
+            .iter()
+            .map(|work| {
+                statement
+                    .query_row(params![work, user.as_bytes().as_slice()], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })
+                    .optional()
+            })
+            .collect::<std::result::Result<_, _>>()?;
+        let latest = |finished: Option<bool>| {
+            states
+                .iter()
+                .enumerate()
+                .filter_map(|(index, state)| state.map(|(done, at)| (index, done, at)))
+                .filter(|(_, done, _)| finished.is_none_or(|wanted| wanted == *done))
+                .max_by_key(|(_, _, at)| *at)
+        };
+        let unopened = |from: usize| (from..states.len()).find(|index| states[*index].is_none());
+        let next = match latest(None) {
+            None => unopened(0),
+            Some((index, false, _)) => Some(index),
+            Some((index, true, _)) => unopened(index + 1)
+                .or_else(|| latest(Some(false)).map(|(index, _, _)| index))
+                .or_else(|| unopened(0)),
+        };
+        Ok(GroupReading {
+            total: order.len(),
+            finished: states.iter().flatten().filter(|(done, _)| *done).count(),
+            next: next
+                .map(|index| {
+                    Ok::<_, crate::library::Error>(GroupNext {
+                        work: id(order[index].clone())?,
+                        position: index + 1,
+                        read_at: states[index].map(|(_, at)| at),
+                    })
+                })
+                .transpose()?,
+        })
     }
 
     /// 読み終えたあとに選ぶ候補。読む順のないコレクション・同じ作者・似たタグのまとまりごとに、
