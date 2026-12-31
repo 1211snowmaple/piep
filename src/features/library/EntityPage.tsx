@@ -168,8 +168,11 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       : workOptions;
     return workQuery ? [RELEVANCE_SORT_OPTION, ...columnOptions] : columnOptions;
   }, [kind, workQuery]);
+  // 検索は打ち終えるまで待って書く。待つ間にタグや並び順を変えても消さないよう、書く時の URL に足す。
+  const latestParams = useRef(urlParams);
+  latestParams.current = urlParams;
   const patchUrl = (patch: { q?: string; tags?: string[]; sortBy?: LibrarySortBy; sortOrder?: LibrarySortOrder }) => {
-    const next = new URLSearchParams(urlParams);
+    const next = new URLSearchParams(latestParams.current);
     if (patch.q !== undefined) {
       if (patch.q) next.set("q", patch.q);
       else {
@@ -194,7 +197,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     }
     // ある条件の 7 ページ目は、別の条件の 7 ページ目ではない。
     next.delete("page");
-    if (next.toString() === urlParams.toString()) return;
+    if (next.toString() === latestParams.current.toString()) return;
     armPendingPageScroll(next);
     setUrlParams(next, { replace: true });
   };
@@ -276,8 +279,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       : parseSortOrder(storedSeriesSortOrder, defaultSortOrderFor(seriesSortBy)),
   );
   const [seriesInput, setSeriesInput] = useState(seriesQuery);
-  const latestParams = useRef(urlParams);
-  latestParams.current = urlParams;
   // 作品の検索欄。**URL を直に握らせない。**
   //
   // ここだけ `onChange` が毎打鍵で `history.replaceState` と IPC を撃っていた。
