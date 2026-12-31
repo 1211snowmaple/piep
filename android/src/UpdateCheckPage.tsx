@@ -75,7 +75,7 @@ export function UpdateCheckPage({ onShowWorks }: { onShowWorks: () => void }) {
               const runs = (last?.runs ?? []).filter((item) => item.source === source);
               return runs.length ? runs.map((run) => ({ source, run })) : [{ source }];
             }).map(({ source, run }) => <li key={`${source}-${run?.newWorksOnly ?? ""}`}>
-                <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}{run && <span className="update-kind">{run.newWorksOnly ? "新作" : "新作と改稿"}</span>}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--failed" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
+                <div className="save-row"><ProviderMark source={source} compact /><strong>{providerLabel(source)}{run && <span className="update-kind">{run.target ? `${run.target}の新作` : run.newWorksOnly ? "新作" : "新作と改稿"}</span>}</strong><span className={`save-state${run?.status === "auth_required" || run?.status === "failed" ? " save-state--failed" : ""}`}>{sourceText(run, data?.checking ?? false)}</span></div>
                 <dl className="update-counts">
                   <div><dt>確認</dt><dd>{run ? `${count(run.processed)} / ${count(run.totals)}` : "—"}</dd></div>
                   <div><dt>保存</dt><dd>{run ? count(run.saved) : "—"}</dd></div>
@@ -95,7 +95,7 @@ export function UpdateCheckPage({ onShowWorks }: { onShowWorks: () => void }) {
             {(historyOpen ? history : history.slice(0, SHOWN)).map((entry) => {
               const [run] = entry.runs;
               return <li key={`${entry.startedAt}-${run.source}-${run.newWorksOnly}`} data-problem={run.status === "auth_required" || run.status === "failed" || undefined}>
-                <ProviderMark source={run.source} compact /><time dateTime={new Date(entry.startedAt).toISOString()}>{dayTime(new Date(entry.startedAt))}</time><span>{checkResult(run)}</span>
+                <ProviderMark source={run.source} compact /><time dateTime={new Date(entry.startedAt).toISOString()}>{dayTime(new Date(entry.startedAt))}</time><span>{run.target && `${run.target}・`}{checkResult(run)}</span>
               </li>;
             })}
             {!historyOpen && history.length > SHOWN && <li className="update-history-more"><button type="button" className="job-more" onClick={() => setHistoryOpen(true)}>すべて見る（{history.length}回）</button></li>}

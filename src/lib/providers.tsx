@@ -122,19 +122,7 @@ export function ProviderMark({ provider, compact = false, className, ...others }
   );
 }
 
-export function sourceUrl(source: string, sourceId: string, contentType?: string, creatorId?: string | null): string | null {
-  if (source === "pixiv") {
-    if (contentType === "author" || contentType === "person") return `https://www.pixiv.net/users/${sourceId}`;
-    if (contentType === "series") return `https://www.pixiv.net/novel/series/${sourceId}`;
-    return `https://www.pixiv.net/novel/show.php?id=${sourceId}`;
-  }
-  if (source === "fanbox") {
-    if (contentType === "author" || contentType === "person") return `https://www.fanbox.cc/@${sourceId}`;
-    if (creatorId) return `https://www.fanbox.cc/@${creatorId}/posts/${sourceId}`;
-    return `https://www.fanbox.cc/posts/${sourceId}`;
-  }
-  return null;
-}
+export { sourcePageUrl as sourceUrl } from "@shared/sourcePageUrl";
 
 /**
  * アプリが印を添えるサービスをすべて、1 つの一覧にする。

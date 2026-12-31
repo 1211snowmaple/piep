@@ -7,7 +7,8 @@ use super::{
     check_write_scope, internal, invalid, library_error, not_found, read_permit, request_id_reused,
     ApiError, Context, ErrorCode, Principal,
 };
-use crate::library::protocol::Id;
+use crate::library::{protocol::Id, EntityKind};
+use crate::models::AdhocUpdateTarget;
 use crate::server::save_requests::{Accepted, SaveDesk, Work};
 use axum::{
     extract::{Path, State},
@@ -183,11 +184,42 @@ pub(super) async fn start_update_check(
     let updates = desk.updates.get().cloned().ok_or_else(not_found)?;
     let Json(order) = body.map_err(|_| invalid())?;
     check_write_scope(&headers, &principal, &ctx)?;
+    let target = match order.target {
+        Some(target) => {
+            let kind = match target.kind.as_str() {
+                "author" => EntityKind::Person,
+                "series" => EntityKind::Series,
+                _ => return Err(invalid()),
+            };
+            if !super::groups::valid_key(&target.source, &target.source_key) {
+                return Err(invalid());
+            }
+            let ctx = Arc::clone(&ctx);
+            let head = tokio::task::spawn_blocking(move || {
+                ctx.library
+                    .entity_head(kind, &target.source, &target.source_key)
+                    .map_err(library_error)
+            })
+            .await
+            .map_err(|_| internal())??
+            .ok_or_else(not_found)?;
+            Some(AdhocUpdateTarget {
+                target_type: target.kind,
+                source: head.provider,
+                source_key: head.external_key,
+                display_name: head.name,
+            })
+        }
+        None => None,
+    };
     let started = run(move || {
         if !desk.allowed(&principal.device)? {
             return Ok(None);
         }
-        updates.ask(order.new_works_only, Vec::new())?;
+        match target {
+            Some(target) => updates.ask_target(target)?,
+            None => updates.ask(order.new_works_only, Vec::new())?,
+        }
         desk.arrived.notify_one();
         updates.phone_status(true).map(Some)
     });

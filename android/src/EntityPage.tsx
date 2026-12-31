@@ -7,6 +7,9 @@ import { ProviderMark } from "./ProviderMark";
 import { TargetWatchButton } from "./WatchButton";
 import { ChoiceMenu, relevanceLabel } from "./SortMenu";
 import { CollectionCard, EntityCard, GroupSkeleton } from "./LibraryGroups";
+import { CheckTargetButton, GroupContinue } from "./GroupContinue";
+import { nativeBrowser, setSourcePage, type BrowserSource } from "./sourceBrowser";
+import { sourcePageUrl } from "@shared/sourcePageUrl";
 import { VirtualWorkList } from "./VirtualWorkList";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, SmoothImage } from "./images";
 import { defaultPcSearch, getPcEntityDetail, listPcEntitySeries, pcErrorMessage, type PcCollection, type PcConnectionStatus, type PcEntityDetail, type PcWork, type PcWorkSort } from "./pcApi";
@@ -43,7 +46,8 @@ function hostName(link: string): string {
   try { return new URL(link).hostname.replace(/^www\./, ""); } catch { return link; }
 }
 
-function Hero({ page, detail }: { page: EntityPageState; detail: PcEntityDetail | undefined }) {
+function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntityDetail | undefined; onRead: (work: PcWork) => void }) {
+  const navigation = useAppNavigation();
   const isPerson = page.kind === "person";
   const kindPath = isPerson ? "people" : "series";
   const [expanded, setExpanded] = useState(false);
@@ -64,6 +68,8 @@ function Hero({ page, detail }: { page: EntityPageState; detail: PcEntityDetail 
   const workCount = detail?.workCount;
   const published = detail?.publishedCount;
   // 取得元の話数は、手元と違うときだけ意味がある。同じなら同じ数字を二度見せない。
+  const missing = !isPerson && published != null && workCount != null ? Math.max(0, published - workCount) : 0;
+  const sourcePage = nativeBrowser() ? sourcePageUrl(page.source, page.key, "series") : null;
   const differs = !isPerson && published != null && workCount != null && published !== workCount;
 
   return <header className="entity-hero" data-kind={page.kind} data-banner={banner && !bannerFailed ? "true" : undefined}>
@@ -81,6 +87,10 @@ function Hero({ page, detail }: { page: EntityPageState; detail: PcEntityDetail 
     </div>
     {description && <div className="entity-description"><p ref={descriptionRef} data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="entity-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</div>}
     {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" onClick={() => void openUrl(link)}><Icons.externalLink aria-hidden="true" />{hostName(link)}</button>)}</div>}
+    {detail && <GroupContinue reading={detail.reading} unit="話" onRead={onRead}>
+      {missing > 0 && sourcePage && <button type="button" className="secondary-button" onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, detail: null, reader: null }); }}><Icons.saveOffline aria-hidden="true" />未保存の話を選ぶ</button>}
+      <CheckTargetButton kind={isPerson ? "author" : "series"} source={page.source} sourceKey={page.key} name={detail.displayName} />
+    </GroupContinue>}
   </header>;
 }
 
@@ -186,7 +196,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   const workGroups = entityWorkSortGroups(page.kind, Boolean(page.query));
 
   return <div className="entity-page">
-    <Hero page={page} detail={detail} />
+    <Hero page={page} detail={detail} onRead={onOpenWork} />
     {!reachable && <section className="empty-card"><h2>サーバーにつながっていません</h2><p>つながると、この{isPerson ? "作者" : "シリーズ"}の作品がここに並びます。</p></section>}
     {reachable && <>
       {tabs.length > 1 && <nav className="library-tabs entity-tabs" ref={tabsRef} aria-label={`${isPerson ? "作者" : "シリーズ"}の中身`}>{tabs.map((tab) => <button key={tab.id} type="button" className={page.tab === tab.id ? "active" : ""} aria-current={page.tab === tab.id ? "page" : undefined} onClick={() => update({ tab: tab.id, listPage: 1 })}>{tab.label}{tab.count != null && <small>{tab.count.toLocaleString("ja-JP")}</small>}</button>)}</nav>}

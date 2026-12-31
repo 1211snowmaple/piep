@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileEntityFilter, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection, MobileRevision } from "@shared/mobileApi";
-import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcNextReads, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
+import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileEntityFilter, MobileGroupReading, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection, MobileRevision } from "@shared/mobileApi";
+import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcGroupReading, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcNextReads, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
 
 export type ShelfScope = NonNullable<PcConnectionStatus["shelf"]>["scope"];
 
@@ -92,13 +92,15 @@ function shelfCollection(collection: MobileCollection, library: ShelfScope): PcC
   return { ...collection, coverMode: collection.coverMode as PcCollection["coverMode"], shelfLibrary: library.libraryId };
 }
 
+const shelfReading = (reading: MobileGroupReading | null, library: ShelfScope): PcGroupReading | null => reading && { ...reading, next: reading.next && { ...reading.next, work: shelfWork(reading.next.work, library) } };
+
 export async function listShelfEntities(library: ShelfScope, kind: "people" | "series", text: string, offset: number, sort?: { sort: string; order: string }, filter: MobileEntityFilter | null = null): Promise<PcEntityPage> {
   return invoke<PcEntityPage>("pc_entities", { library, kind, text, offset, view: { sort: sort?.sort ?? null, order: sort?.order ?? null, filter } });
 }
 
 export async function shelfEntityDetail(library: ShelfScope, kind: "people" | "series", source: string, key: string): Promise<PcEntityDetail> {
   const detail = await invoke<MobileEntityDetail>("pc_entity_detail", { library, kind, source, key });
-  return { ...detail, collections: detail.collections.map((collection) => shelfCollection(collection, library)) };
+  return { ...detail, reading: shelfReading(detail.reading, library), collections: detail.collections.map((collection) => shelfCollection(collection, library)) };
 }
 
 export async function listShelfEntitySeries(library: ShelfScope, source: string, key: string, text: string, cursor: string | null, sort?: { sort: string; order: string }): Promise<PcEntitySeriesPage> {
@@ -136,14 +138,14 @@ export async function shelfWorkNextReads(library: ShelfScope, work: string): Pro
 
 /** コレクションの画面。`collection` は棚の UUID。 */
 export async function shelfCollectionDetail(library: ShelfScope, collection: string): Promise<PcCollectionDetail> {
-  const { members, nextCursor, ...summary } = await invoke<MobileCollectionDetail>("pc_collection", { library, collection, cursor: null });
+  const { members, nextCursor, reading, ...summary } = await invoke<MobileCollectionDetail>("pc_collection", { library, collection, cursor: null });
   let cursor = nextCursor;
   while (cursor !== null) {
     const page: MobileCollectionDetail = await invoke("pc_collection", { library, collection, cursor });
     members.push(...page.members);
     cursor = page.nextCursor;
   }
-  return { ...shelfCollection(summary, library), members: members.map((member) => ({ ...member, work: member.work ? shelfWork(member.work, library) : null })) };
+  return { ...shelfCollection(summary, library), reading: shelfReading(reading, library), members: members.map((member) => ({ ...member, work: member.work ? shelfWork(member.work, library) : null })) };
 }
 
 /** 棚の作者のアイコン・ヘッダー、シリーズの表紙。 */

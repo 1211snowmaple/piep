@@ -1,5 +1,5 @@
 import type {
-  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityFilter, MobileEntityPage, MobileEntitySeriesPage,
+  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityFilter, MobileGroupNext, MobileGroupReading, MobileEntityPage, MobileEntitySeriesPage,
   MobilePage, MobilePerson, MobileNextReads, MobileReadingOrder, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
   SEARCH_CONTENT_TYPES, SEARCH_SOURCES,
 } from "@shared/mobileApi";
@@ -76,7 +76,10 @@ export type PcEntityPage = MobileEntityPage;
 
 export type PcEntitySeriesPage = MobileEntitySeriesPage;
 
-export type PcEntityDetail = Omit<MobileEntityDetail, "collections"> & { collections: PcCollection[]; readSequence?: number };
+export type PcEntityDetail = Omit<MobileEntityDetail, "collections" | "reading"> & { collections: PcCollection[]; reading: PcGroupReading | null; readSequence?: number };
+
+/** シリーズや順序付きコレクションを、どこまで読んだか。 */
+export type PcGroupReading = Omit<MobileGroupReading, "next"> & { next: (Omit<MobileGroupNext, "work"> & { work: PcWork }) | null };
 
 export type PcCollection = Omit<MobileCollection, "coverMode"> & {
   coverMode: CollectionCoverMode;
@@ -86,6 +89,7 @@ export type PcCollection = Omit<MobileCollection, "coverMode"> & {
 
 export type PcCollectionDetail = PcCollection & {
   members: (Omit<MobileCollectionMember, "work"> & { work: PcWork | null })[];
+  reading: PcGroupReading | null;
 };
 
 export type PcReadingOrder = Omit<MobileReadingOrder, "previous" | "next"> & { previous: PcWork | null; next: PcWork | null };
@@ -237,7 +241,10 @@ export const listPcEntities = (kind: "people" | "series", text = "", offset = 0,
 export const getPcEntityDetail = (kind: "people" | "series", source: string, key: string) => {
   const library = connectedShelf();
   const revision = nextReadRevision();
-  return library ? shelfEntityDetail(library, kind, source, key).then((detail) => markRead(detail, revision)) : noShelf();
+  return library ? shelfEntityDetail(library, kind, source, key).then((detail) => {
+    if (detail.reading?.next) markRead(detail.reading.next.work, revision);
+    return markRead(detail, revision);
+  }) : noShelf();
 };
 export const listPcEntitySeries = (source: string, key: string, text: string, cursor: string | null, sort?: { sort: string; order: string }) => {
   const library = connectedShelf();
@@ -277,6 +284,7 @@ export const getPcCollection = (collectionId: string) => {
   if (!library) return noShelf();
   return shelfCollectionDetail(library, collectionId).then((collection) => {
     for (const member of collection.members) if (member.work) markRead(member.work, revision);
+    if (collection.reading?.next) markRead(collection.reading.next.work, revision);
     return collection;
   });
 };

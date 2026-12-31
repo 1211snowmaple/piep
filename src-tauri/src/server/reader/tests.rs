@@ -1395,6 +1395,36 @@ async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
     store.allow_saves("phone", true).unwrap();
     let stale = ask(uuid::Uuid::now_v7().to_string()).await;
     assert_eq!(stale, (409, json!({"code": "library_changed"})));
+    // 相手を絞るときは、棚にある作者とシリーズだけを受け付ける。
+    for (target, answer) in [
+        (
+            json!({"kind": "author", "source": "pixiv", "sourceKey": "none"}),
+            404,
+        ),
+        (
+            json!({"kind": "work", "source": "pixiv", "sourceKey": "p1"}),
+            400,
+        ),
+        (
+            json!({"kind": "series", "source": "", "sourceKey": "p1"}),
+            400,
+        ),
+    ] {
+        let refused = server
+            .client
+            .post(format!("{}{path}", server.base))
+            .bearer_auth("fixture")
+            .header(
+                "x-piep-subject-id",
+                server.authority.subject.get().to_string(),
+            )
+            .header("x-piep-sync-epoch", &epoch)
+            .json(&json!({"newWorksOnly": true, "target": target}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status().as_u16(), answer);
+    }
     let (status, started) = ask(epoch.clone()).await;
     assert_eq!((status, &started["checking"]), (200, &json!(true)));
 
@@ -2033,6 +2063,15 @@ async fn people_series_and_collections_come_from_the_shelf() {
         .read("/series/detail?provider=pixiv&key=s1", "fixture")
         .await;
     assert_eq!((s1.work_count, s1.series_count), (2, None));
+    // まだ何も読んでいないので、続きは最初の話。
+    let reading = s1.reading.unwrap();
+    assert_eq!((reading.total, reading.finished), (2, 0));
+    let next = reading.next.unwrap();
+    assert_eq!(
+        (next.work.id, next.position, next.read_at),
+        (works["w1"].to_string(), 1, None)
+    );
+    assert_eq!(p2.reading, None);
     let own: piep_mobile_api::MobileEntitySeriesPage = server
         .read("/people/series?provider=pixiv&key=p1", "fixture")
         .await;
@@ -2083,6 +2122,8 @@ async fn people_series_and_collections_come_from_the_shelf() {
         vec![works["w2"].to_string(), works["w1"].to_string()]
     );
     assert_eq!(detail.members[1].position, 1);
+    let next = detail.reading.as_ref().unwrap().next.as_ref().unwrap();
+    assert_eq!(next.work.id, works["w2"].to_string());
     assert!(detail.members[1].work.as_ref().unwrap().favorite);
     let other: piep_mobile_api::MobileCollectionDetail = server
         .read(&format!("/collections/{collection}"), "second")

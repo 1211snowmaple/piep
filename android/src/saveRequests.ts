@@ -1,3 +1,4 @@
+import { sourcePageUrl } from "@shared/sourcePageUrl";
 import { invoke } from "@tauri-apps/api/core";
 import { providerLabel } from "@shared/brand/providers";
 import { classifyWorkUrl, normalizeContentLinkUrl } from "@shared/contentLinkTarget";
@@ -90,4 +91,4 @@ export const targetName = ({ source, sourceId }: SaveTarget) => `${providerLabel
 export const withdrawSaves = (library: ShelfScope, requestIds: string[]) => invoke<void>("pc_withdraw_saves", { library, requestIds });
 
 /** 取得元の、その作品のページ。 */
-export const workPageUrl = ({ source, sourceId }: SaveTarget) => source === "pixiv" ? `https://www.pixiv.net/novel/show.php?id=${sourceId}` : `https://www.fanbox.cc/posts/${sourceId}`;
+export const workPageUrl = ({ source, sourceId }: SaveTarget) => sourcePageUrl(source, sourceId)!;

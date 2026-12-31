@@ -534,7 +534,7 @@ pub struct StartUpdateJobRequest {
 }
 
 /// 一回きりの確認先。登録された監視対象とは別物。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AdhocUpdateTarget {
     pub target_type: String,

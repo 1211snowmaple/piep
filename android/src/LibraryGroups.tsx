@@ -11,6 +11,7 @@ import { TargetWatchButton } from "./WatchButton";
 import { ProviderMark } from "./ProviderMark";
 import { EpubSheet } from "./EpubSheet";
 import { CollectionArtwork } from "./CollectionArtwork";
+import { GroupContinue } from "./GroupContinue";
 import { VirtualWorkList } from "./VirtualWorkList";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, SmoothImage } from "./images";
 import { splitEntitySort, type EntitySort } from "./librarySort";
@@ -140,6 +141,7 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
       <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{selected.memberCount} 作品</span>{selected.availableCount > 0 && <button type="button" className="quiet-button group-export" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}</div>
       {exporting && <EpubSheet target={{ kind: "collection", targetId: selected.id, title: selected.name }} onClose={() => setExporting(false)} />}
       {selected.description && <p className="group-description">{selected.description}</p>}
+      {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}
       {works.length > 0 && <div className="results-bar"><span>{selected.collectionKind === "ordered" ? "読む順" : ""}</span><SelectButton selection={selection} /></div>}
       <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} />
       {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={() => onOpenWork(member.work!)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1} 番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName} · サーバーに作品データがありません</span></div>} />

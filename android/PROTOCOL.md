@@ -73,7 +73,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/people/series?provider&key&text&sort&order&cursor&limit` | 作者の作品が属するシリーズ |
 | `GET …/{people\|series}/cover?provider&key[&variant=banner]` | 作者のアイコン（`banner` はヘッダー）、シリーズの表紙 |
 | `GET …/collections?[cursor&limit]` | コレクションの一覧（更新の新しい順）。`{items, nextCursor}` |
-| `GET …/collections/{collection}?[cursor&limit]` | コレクションの要約と `members`、`nextCursor`。回の作品は一覧と同じ形 |
+| `GET …/collections/{collection}?[cursor&limit]` | コレクションの要約と `members`、`nextCursor`。回の作品は一覧と同じ形。読む順のあるものは、初めのページだけ `reading`（`total`・`finished`・次に読む作品と読んだ時刻）を添える。シリーズの画面の `reading` も同じ形 |
 | `GET …/collections/{collection}/cover/{single\|file\|tile-0〜3}` | 表紙に選んだ作品の表紙・選んだ画像・先頭からの回の表紙 |
 | `GET …/entities/{entity}/views/{snapshot\|edit}/{view}/bundle` | 読書 bundle：読書用の文書と、渡せる全部の資産の file 記述を一回で |
 | `GET …/resources/{kind}/files/{file}/chunks/{ordinal}` | 指定した元ファイルの一部分を、保管の形のまま |
@@ -173,7 +173,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | 口 | 用途 |
 | --- | --- |
 | `GET …/update-check` | `{"allowed", "sources", "checking", "next", "enabled", "schedules", "last"}`。`next` は予定の確認を次に始めるころ（UNIX 時刻のミリ秒。予定が無ければ `null`）。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
-| `POST …/update-check` | 予定を待たずに確認を始める。本文は `{"newWorksOnly": true}`（改稿も見るなら `false`）、応答は `GET` と同じ形 |
+| `POST …/update-check` | 予定を待たずに確認を始める。本文は `{"newWorksOnly": true}`（改稿も見るなら `false`）。`"target": {"kind": "author"\|"series", "source", "sourceKey"}` を添えると、監視に関わらずその相手だけを見る（棚に無ければ 404）。結果の `target` には相手の名前が入る。応答は `GET` と同じ形 |
 | `DELETE …/update-check` | 待っているか動いている確認を中止する。`x-piep-subject-id` と `x-piep-sync-epoch` が要る。予定は変わらない |
 | `PUT …/update-check/settings` | 自動保存の入切・間隔・上限を変える。本文は `{"enabled", "plans": [{"source", "newWorksHours", "revisionDays", "dailySaves"}]}`、応答は `GET` と同じ形。`plans` に無い取得元と、始める時刻は変わらない |
 | `GET …/update-check/history` | これまでの確認を新しい順に 40 回まで。形は `last` の並びで、`runs` は一つずつ |

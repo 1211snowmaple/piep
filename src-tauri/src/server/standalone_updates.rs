@@ -19,7 +19,8 @@ use crate::auth::saved::{Vault, SOURCES};
 use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace, SaveResult, SaveTrouble};
 use crate::library::Library;
 use crate::models::{
-    StartUpdateJobRequest, UpdateJobItemInput, UpdateJobProgressDelta, UpdateJobSnapshot,
+    AdhocUpdateTarget, StartUpdateJobRequest, UpdateJobItemInput, UpdateJobProgressDelta,
+    UpdateJobSnapshot,
 };
 use crate::AppState;
 use chrono::{Local, NaiveDateTime, NaiveTime, TimeZone};
@@ -255,6 +256,9 @@ struct Asked {
     /// 確かめる取得元。空なら預かっている全部。
     #[serde(default)]
     sources: Vec<String>,
+    /// 監視に関わらず、この相手だけを確かめる。
+    #[serde(default)]
+    target: Option<AdhocUpdateTarget>,
 }
 
 /// 確認の控え。棚の入れ替えでも残るよう、棚の外に置く。
@@ -283,6 +287,9 @@ struct LastRun {
     new_works_only: bool,
     /// 頼まれた確認で、まだ始めていない取得元。
     remaining: Vec<String>,
+    /// 頼まれた確認で、一つに絞った相手。
+    #[serde(default)]
+    target: Option<AdhocUpdateTarget>,
     /// サーバーの停止で区切った。次の起動で続ける。
     interrupted: bool,
     /// 終わったことを知らせた。
@@ -298,6 +305,8 @@ struct Check {
     started_at: i64,
     source: String,
     new_works_only: bool,
+    /// 一つに絞った相手の名前。
+    target: Option<String>,
     /// 確かめる相手が無ければ無い。
     job: Option<String>,
     /// 最後まで進んだときに、次の回が始める所。
@@ -513,16 +522,21 @@ fn held_sources(vault: &Vault) -> Vec<&'static str> {
         .collect()
 }
 
-/// 監視している相手を全部確かめ、見つけた分を保存する依頼。
-fn check_everything(new_works_only: bool) -> StartUpdateJobRequest {
+/// 監視している相手の全部か、頼まれた一つの相手を確かめ、見つけた分を保存する依頼。
+fn check_request(
+    new_works_only: bool,
+    target: Option<&AdhocUpdateTarget>,
+) -> StartUpdateJobRequest {
     StartUpdateJobRequest {
-        scope: "all".into(),
+        scope: target
+            .map_or("all", |target| target.target_type.as_str())
+            .into(),
         mode: "auto_save".into(),
         work_ids: None,
         target_ids: None,
         watch_saved: Some(false),
         new_works_only: Some(new_works_only),
-        adhoc_targets: None,
+        adhoc_targets: target.map(|target| vec![target.clone()]),
     }
 }
 
@@ -841,13 +855,26 @@ impl ScheduledUpdates {
 
     /// 予定を待たずに確かめるよう頼む。待っているか動いている間は、それで足りるので重ねない。
     pub(crate) fn ask(&self, new_works_only: bool, sources: Vec<String>) -> Result<(), String> {
+        self.keep_asked(Asked {
+            new_works_only,
+            sources,
+            target: None,
+        })
+    }
+
+    /// 作者かシリーズ一つの新作を確かめるよう頼む。監視しているかは問わない。
+    pub(crate) fn ask_target(&self, target: AdhocUpdateTarget) -> Result<(), String> {
+        self.keep_asked(Asked {
+            new_works_only: true,
+            sources: vec![target.source.clone()],
+            target: Some(target),
+        })
+    }
+
+    fn keep_asked(&self, asked: Asked) -> Result<(), String> {
         if self.checking(&self.record()?)? {
             return Ok(());
         }
-        let asked = Asked {
-            new_works_only,
-            sources,
-        };
         let bytes = serde_json::to_vec(&asked).map_err(|error| error.to_string())?;
         write_atomic(&self.asked, &bytes)?;
         self.wake.notify_one();
@@ -942,6 +969,7 @@ impl ScheduledUpdates {
         MobileUpdateSource {
             source: check.source.clone(),
             new_works_only: check.new_works_only,
+            target: check.target.clone(),
             status: counts.status,
             processed: counts.processed,
             totals: counts.totals,
@@ -1143,6 +1171,7 @@ impl ScheduledUpdates {
                 asked: true,
                 new_works_only: asked.new_works_only,
                 remaining,
+                target: asked.target,
                 interrupted: false,
                 reported: false,
             });
@@ -1172,10 +1201,16 @@ impl ScheduledUpdates {
                 asked: false,
                 new_works_only,
                 remaining: Vec::new(),
+                target: None,
                 interrupted: false,
                 reported: false,
             });
         }
+        let target = record
+            .run
+            .as_ref()
+            .filter(|_| planned.is_none())
+            .and_then(|run| run.target.clone());
         let plan = self.schedule().plan(&source);
         let today = Local::now().date_naive();
         // 頼まれた確認は人が待っているので、一日の上限とは別に数える。
@@ -1193,7 +1228,7 @@ impl ScheduledUpdates {
         let mut next = Cursor::default();
         let started = update_jobs::start_check(
             &self.host_saving(save_limit),
-            check_everything(new_works_only),
+            check_request(new_works_only, target.as_ref()),
             self.vault.update_credentials(),
             |items| {
                 let limit = |all: usize| match (planned, new_works_only) {
@@ -1224,6 +1259,7 @@ impl ScheduledUpdates {
                 started_at,
                 source,
                 new_works_only,
+                target: target.map(|target| target.display_name),
                 job: started.map(|snapshot| snapshot.job_id),
                 next,
                 save_limit,
@@ -1715,6 +1751,7 @@ mod tests {
                     asked: false,
                     new_works_only: false,
                     remaining: vec![],
+                    target: None,
                     interrupted,
                     reported: false,
                 }),
@@ -1975,6 +2012,48 @@ mod tests {
         updates.ask(true, vec!["fanbox".into()]).unwrap();
         assert_eq!(updates.advance(None).await.unwrap(), Progress::Idle);
         assert!(!updates.phone_status(true).unwrap().checking);
+    }
+
+    #[tokio::test]
+    async fn one_author_can_be_asked_for_and_is_all_that_is_checked() {
+        let (_root, updates) = fixture();
+        connect(&updates);
+        let author = AdhocUpdateTarget {
+            target_type: "author".into(),
+            source: "pixiv".into(),
+            source_key: "7".into(),
+            display_name: "作者".into(),
+        };
+        let request = check_request(true, Some(&author));
+        assert_eq!(
+            (request.scope.as_str(), request.new_works_only),
+            ("author", Some(true))
+        );
+        assert_eq!(request.adhoc_targets, Some(vec![author.clone()]));
+
+        updates.ask_target(author.clone()).unwrap();
+        assert!(updates.phone_status(true).unwrap().checking);
+        let asked = updates.asked().unwrap().unwrap();
+        assert_eq!(
+            (asked.sources, asked.target),
+            (vec!["pixiv".into()], Some(author))
+        );
+
+        // 接続を預かっていない取得元の相手なら、取得元へ行かずに終わる。
+        updates.cancel();
+        updates.cancel_asked().await.unwrap();
+        updates
+            .ask_target(AdhocUpdateTarget {
+                target_type: "author".into(),
+                source: "fanbox".into(),
+                source_key: "7".into(),
+                display_name: "作者".into(),
+            })
+            .unwrap();
+        assert_eq!(updates.advance(None).await.unwrap(), Progress::Idle);
+        let status = updates.phone_status(true).unwrap();
+        assert!(!status.checking);
+        assert!(status.last.unwrap().runs.is_empty());
     }
 
     #[tokio::test]
