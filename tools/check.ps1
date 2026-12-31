@@ -8,7 +8,7 @@ piep の検査の入口。手元でも CI でも、これ一つを呼ぶ。
   frontend  型検査・lint・単体試験（画面側）
   rust      Rust の試験（nextest）・clippy・rustfmt・EPUB の適合（EPUBCheck）
   docs      画面と Rust の境界の突き合わせ・方針書の数・文書サイトの組み立て
-  visual    画面の組み立てと Playwright の視覚の試験
+  visual    デスクトップ・管理画面・携帯の画面の組み立てと Playwright の視覚の試験
   android   携帯の画面側の組み立てと試験、携帯の Rust の試験・clippy・rustfmt
   apk       携帯の APK を鍵なしで組めること（重い）
   crates    共通の部品（crates/）の試験・clippy・rustfmt
@@ -50,7 +50,7 @@ if ('frontend' -in $Stage -or 'visual' -in $Stage) {
 if ('docs' -in $Stage) {
     Assert-NodeDependencies 'docs-tools' 'npm --prefix docs-tools ci'
 }
-if ('android' -in $Stage) {
+if ('android' -in $Stage -or 'visual' -in $Stage) {
     Assert-NodeDependencies 'android' 'npm --prefix android ci'
 }
 
@@ -156,6 +156,7 @@ if ('visual' -in $Stage) {
     # 組み立ての失敗を組み立ての失敗として読めるよう、Playwright の中ではなく先に組む。
     Step '画面の組み立て' { Invoke-Native npm @('run', 'build') }
     Step '管理画面の組み立て' { Invoke-Native npm @('run', 'build:admin') }
+    Step '携帯の画面の組み立て' { Invoke-Native npm @('--prefix', 'android', 'run', 'build') }
     Step '視覚の試験' { Invoke-Native npm @('run', 'test:visual') }
 }
 

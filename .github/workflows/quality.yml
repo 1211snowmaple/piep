@@ -54,6 +54,7 @@ jobs:
           check-latest: true
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
       - run: npm ci
+      - run: npm --prefix android ci
       - run: npx playwright install chromium
       - run: ./tools/check.ps1 -Stage visual
       - if: always()

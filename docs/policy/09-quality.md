@@ -8,7 +8,7 @@
 | フロント単体 | Vitest + Testing Library | 純粋な道具（`lib/`）、画面の状態遷移、部品の振る舞い |
 | Rust 単体・結合 | `cargo nextest` | スキーマ移行、検索、EPUB の組み立てと検証、解析 |
 | 視覚回帰 | Playwright | 3つのウィンドウ幅 × ライト／ダーク × 3段階の DPI |
-| 窓の形 | `e2e/window-shapes.spec.ts`・`e2e/admin-shapes.spec.ts` | 縦長・横長・いちばん細い窓でも、はみ出し・切れ・重なりが無いか |
+| 窓の形 | `e2e/window-shapes.spec.ts`・`e2e/admin-shapes.spec.ts`・`e2e/phone-shapes.spec.ts` | 縦長・横長・いちばん細い窓でも、はみ出し・切れ・重なりが無いか |
 | ネイティブ | `e2e/native-window-smoke.ps1` | 実際にビルドしたアプリが起動して窓が出るか |
 | 境界のドリフト | 自作の抽出器 | フロントと Rust の食い違い |
 
@@ -104,7 +104,7 @@ npm --prefix docs-tools run docs:check
 | ジョブ | ワークフロー | 内容 |
 |---|---|---|
 | `checks` | Quality（Windows） | 型検査、フロント単体テスト、`cargo nextest run`、警告ゼロの `clippy`、`cargo fmt --check`、EPUBCheck |
-| `visual-regression` | Quality（Windows） | 3幅 × 明暗 × 3 DPI の視覚回帰 |
+| `visual-regression` | Quality（Windows） | 3幅 × 明暗 × 3 DPI の視覚回帰と、窓の形・管理画面・携帯の画面の崩れ |
 | `native-window-smoke` | Quality（Windows） | 実際にビルドしたアプリを起動する |
 | `contract` | Docs（Linux） | 境界のドリフト検査。フロントと Rust の食い違いを落とす |
 | Storage のジョブ | Storage（Windows・Linux） | `crates/` の試験・`clippy`・書式 |

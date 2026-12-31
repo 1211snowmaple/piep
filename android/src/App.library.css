@@ -826,7 +826,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 }
 
 /* 作品の画面の下の列。印の下に名前を出し、状態が変わっても幅は変えない。 */
-.dock-action { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 62px; min-height: 48px; padding: 4px 0; border: 0; border-radius: 10px; background: transparent; color: light-dark(#6b7684, #a3adb8); }
+.dock-action { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 62px; min-height: 48px; padding: 4px 3px; border: 0; border-radius: 10px; background: transparent; color: light-dark(#6b7684, #a3adb8); }
 .dock-action svg { flex: none; width: 20px; height: 20px; }
 .dock-action small { font-size: var(--fs-tiny); font-weight: 600; line-height: 1.2; white-space: nowrap; }
 button.dock-action:active { background: var(--piep-tag-bg); }
@@ -837,7 +837,7 @@ button.dock-action:active { background: var(--piep-tag-bg); }
 @media (max-width: 379px) {
   .detail-actions { padding-inline: 10px; }
   .detail-actions-row { gap: 2px; }
-  .detail-actions .dock-action { width: 56px; }
+  .detail-actions .dock-action { min-width: 56px; padding-inline: 1px; }
   .detail-actions .detail-read { padding-inline: 6px; }
   .detail-read svg { display: none; }
 }
@@ -883,3 +883,34 @@ button.dock-action:active { background: var(--piep-tag-bg); }
 .connection-facts dt { color: var(--piep-muted); }
 .connection-facts dd { min-width: 0; margin: 0 0 0 auto; overflow-wrap: anywhere; text-align: end; }
 .connection-setting h2 { margin: 0; }
+/* 横向きの携帯。高さがないので、行き先は左端に立て、検索と種類の切り替えを一段にまとめる。 */
+@media (max-height: 480px) and (orientation: landscape) {
+  :root { --phone-sidebar: 64px; --piep-bottom-nav: 0px; --piep-nav-inset: 0px; }
+  .main-column { display: grid; grid-template: auto minmax(0, 1fr) / var(--phone-sidebar) minmax(0, 1fr); padding-top: var(--piep-safe-top); padding-bottom: 0; }
+  .main-column > .scroll-top-anchor, .main-column > .main-content { grid-column: 2; }
+  .main-column > .scroll-top-anchor { grid-row: 1; }
+  .main-column > .main-content { grid-row: 1 / span 2; height: 100%; padding: 12px 16px calc(16px + var(--piep-safe-bottom)); }
+  .mobile-header { grid-area: 1 / 1; display: flex; flex-direction: column; align-items: center; gap: 2px; height: auto; padding: 4px 0 2px; border: 0; border-right: 1px solid var(--piep-line); }
+  .mobile-header .piep-lockup__word { display: none; }
+  .mobile-header .piep-lockup__mark { width: 36px; }
+  .sidebar-toggle { display: grid; place-items: center; width: 48px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); }
+  .bottom-nav { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr; grid-auto-rows: minmax(44px, 56px); align-content: center; gap: 2px; min-height: 0; padding: 4px 4px calc(6px + var(--piep-safe-bottom)) 4px; overflow-y: auto; border: 0; border-right: 1px solid var(--piep-line); background: var(--piep-surface); }
+  .bottom-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--piep-muted); font-size: 0.6875rem; font-weight: 650; white-space: nowrap; }
+  .bottom-item .icon { width: 19px; height: 19px; }
+  .bottom-item.active { background: var(--piep-active); color: var(--piep-active-text); }
+  .bottom-item.active .icon { background: none; box-shadow: none; }
+  :root[data-selecting] .bottom-nav { visibility: visible; }
+  .sidebar { display: flex; position: fixed; z-index: 31; top: 0; bottom: var(--piep-visual-viewport-bottom-inset, 0px); left: var(--phone-sidebar); width: 280px; height: auto; padding: calc(8px + var(--piep-safe-top)) 12px calc(8px + var(--piep-safe-bottom)); box-shadow: 8px 0 28px #101c2d24; transform: translateX(-130%); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility .2s ease; }
+  .sidebar.mobile-open { transform: none; visibility: visible; pointer-events: auto; }
+  .sidebar .brand { display: none; }
+  .side-nav { margin-top: 0; }
+  .mobile-header, .bottom-nav { position: relative; z-index: 32; }
+  .mobile-sidebar-scrim { display: block; position: fixed; z-index: 30; inset: 0 0 0 var(--phone-sidebar); width: auto; border: 0; padding: 0; background: #101c2d68; }
+  .selection-bar { left: var(--phone-sidebar); bottom: var(--piep-safe-bottom); }
+  .library-head { display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 0 14px; margin-bottom: 8px; }
+  .library-head > * { margin-block: 0; }
+  .library-head > .active-filters { order: -1; flex: 1 0 100%; margin-top: 8px; }
+  .library-head > .library-tabs { order: -1; flex: none; border: 0; }
+  .library-head > :has(input) { flex: 1 1 260px; min-width: 0; }
+  .library-tabs svg { display: none; }
+}

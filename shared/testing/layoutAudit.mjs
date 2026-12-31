@@ -143,7 +143,7 @@ export function layoutAudit() {
     for (const f of floating) {
       const r = f.getBoundingClientRect();
       const fullScreen = r.width >= W - 1 && r.height >= H - 1;
-      if (!fullScreen && !f.contains(nav) && r.bottom > n.top + 1 && r.top < n.bottom) found.push(`OVER-NAV ${name(f)} bottom=${r.bottom | 0} navTop=${n.top | 0}`);
+      if (!fullScreen && !f.contains(nav) && r.bottom > n.top + 1 && r.top < n.bottom && r.right > n.left + 1 && r.left < n.right - 1) found.push(`OVER-NAV ${name(f)} bottom=${r.bottom | 0} navTop=${n.top | 0}`);
     }
   }
   return { width: W, height: H, found: [...new Set(found)] };

@@ -379,3 +379,23 @@
 
 .reader-version-select { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 16px; color: var(--reader-muted); }
 .reader-version-select select { min-width: 0; max-width: 75%; min-height: 44px; padding: 8px; border: 1px solid var(--reader-line); border-radius: 8px; background: var(--reader-surface); color: var(--reader-ink); font: inherit; }
+
+/* 横向きの携帯。ページ送りを操作の列と同じ一段にして、本文の行数を残す。高さは操作を隠した時と同じ。 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .reader-bottom:has(> .reader-pagebar) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background: var(--reader-chrome); }
+  .reader-bottom:has(> .reader-pagebar) > .reader-panel { display: contents; }
+  .reader-bottom:has(> .reader-pagebar) .reader-progress-row { display: contents; }
+  .reader-bottom:has(> .reader-pagebar) .reader-progress-label { flex: 1 1 0; padding-left: 16px; }
+  .reader-bottom:has(> .reader-pagebar) .reader-actions { order: 2; flex: 1 0 auto; justify-content: flex-end; margin: 0; padding-right: 10px; }
+  .reader-bottom > .reader-pagebar { order: 1; background: none; }
+  .reader-bottom > .reader-status { order: 3; flex: 1 0 100%; background: none; }
+  .reader-panel:has(.reader-pager) { display: flex; align-items: center; justify-content: space-between; }
+  .reader-panel:has(.reader-pager) .reader-progress-row { flex: 1 1 auto; order: 2; width: auto; max-width: none; margin: 0; }
+  .reader-pagebar { padding-top: 0; }
+  .reader-pager > button { flex-basis: 40px; min-width: 32px; height: 40px; }
+  .reader-actions .reader-icon-button { height: 40px; }
+  .reader-status { min-height: calc(20px + var(--piep-safe-bottom)); }
+}
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 600px) and (max-width: 720px) {
+  .reader-pager > button:first-child, .reader-pager > button:last-of-type { display: none; }
+}
