@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Badge,
+  Breadcrumbs,
   Button,
   Group,
   Menu,
@@ -16,12 +18,15 @@ import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { modals } from "@mantine/modals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
+import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { CollectionCover } from "@/components/CollectionCover";
 import { NamedWorkList } from "@/components/NamedWorkList";
-import { formatNumber, errorMessage } from "@/lib/format";
+import { errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { ExpandableText } from "@/components/ExpandableText";
+import { GroupContinue } from "@/features/library/GroupContinue";
+import { SelectionBar } from "@/features/library/workSelection";
 import { Icons, IconSize } from "@/lib/icons";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { CollectionSplitAssist } from "@/features/assist/CollectionSplitAssist";
@@ -154,6 +159,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   const { engine: splitEngine } = useAssist("collection_split");
   const { engine: namingEngine } = useAssist("collection_naming");
   const navigate = useAppNavigate();
+  const returnTo = useReturnTo();
   const queryClient = useQueryClient();
   const [addOpened, addModal] = useDisclosure(false);
   const [coverOpened, coverModal] = useDisclosure(false);
@@ -448,46 +454,39 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   );
 
   return (
-    <div className="page">
-      <Stack gap="lg">
+    <div className="page page--contained">
+      <Breadcrumbs mb="md"><Anchor component="button" type="button" size="sm" onClick={() => returnTo("/library?tab=collections")}>コレクション</Anchor><Text size="sm" c="dimmed">{collection.name}</Text></Breadcrumbs>
+      <Stack gap="md">
         {previewOnly && (
           <Alert color="gray">
             プレビューは閲覧専用です。コレクションの変更と書き出しはデスクトップアプリで利用できます。
           </Alert>
         )}
-        <Paper withBorder p="md" className="collection-hero">
-          <Group wrap="nowrap" align="center" gap="md">
+        <Paper withBorder className="collection-hero">
+          <Group wrap="nowrap" align="flex-start" gap="md">
             <div className="collection-hero__cover">
               <CollectionCover collection={collection} variant="detail" />
               <Button variant="subtle" size="compact-xs" color="gray" disabled={editOff} onClick={coverModal.open}>表紙を変える</Button>
             </div>
-            <Stack gap={6} flex={1} miw={0}>
-              <Text className="page-header__eyebrow">コレクション</Text>
-              <Text component="h1" fw={800} fz={24} lh={1.3}>{collection.name}</Text>
-              {collection.description && <Text size="sm" c="dimmed">{collection.description}</Text>}
-              <Group gap="xs" wrap="wrap">
+            <div className="collection-hero__copy">
+              <div className="collection-hero__toprow">
                 <Badge variant="light" color={ordered ? "piep" : "gray"}>{ordered ? "順序付き" : "順序なし"}</Badge>
-                <Text size="sm" c="dimmed">{formatNumber(collection.memberCount)}作品 · {formatNumber(collection.totalTextLength)}字</Text>
-                {missingCount > 0 && <Badge color="orange" variant="light">収録できない {formatNumber(missingCount)}作品</Badge>}
-              </Group>
-              {/* 主操作の「作品を追加」は右端。「合う作品を探す」はその隣に置く。
-                  どちらも束へ作品を入れる操作で、違うのは**誰が探すか**だけである。 */}
-              <Group gap="xs" mt={4} wrap="wrap" justify="flex-end">
-                <Button variant="default" disabled={readOnly} onClick={() => onEdit(false)}>名前を付け直す</Button>
-                <Button variant="default" leftSection={<Icons.epub size={IconSize.action} />} loading={epubMutation.isPending} disabled={previewOnly || exportableCount <= 0} onClick={startEpubExport}>一冊のEPUB</Button>
-                {!headerHosted && <AssistLauncher items={assistItems} />}
-                <Button
-                  variant="default"
-                  leftSection={<Icons.collectionSuggest size={IconSize.action} />}
-                  disabled={readOnly || collection.availableCount === 0}
-                  onClick={additionsModal.open}
-                >
-                  合う作品を探す
-                </Button>
-                <Button leftSection={<Icons.add size={IconSize.action} />} disabled={readOnly} onClick={addModal.open}>作品を追加</Button>
+                {/* どちらも束へ作品を入れる操作で、違うのは**誰が探すか**だけである。 */}
+                <Group gap={6} wrap="nowrap" className="collection-hero__actions">
+                  {!headerHosted && <AssistLauncher items={assistItems} />}
+                  <Tooltip label="名前を付け直す"><Button variant="default" leftSection={<Icons.edit size={IconSize.menu} />} disabled={readOnly} onClick={() => onEdit(false)} aria-label="名前を付け直す"><span className="collection-hero__label">名前を付け直す</span></Button></Tooltip>
+                  <Button
+                    variant="default"
+                    leftSection={<Icons.collectionSuggest size={IconSize.menu} />}
+                    disabled={readOnly || collection.availableCount === 0}
+                    onClick={additionsModal.open}
+                  >
+                    合う作品を探す
+                  </Button>
+                  <Button variant="default" leftSection={<Icons.add size={IconSize.menu} />} disabled={readOnly} onClick={addModal.open}>作品を追加</Button>
                 <Menu position="bottom-end">
                   <Menu.Target>
-                    <ActionIcon variant="default" size="lg" aria-label="このコレクションのその他の操作"><Icons.more size={IconSize.nav} /></ActionIcon>
+                    <ActionIcon variant="default" size={36} aria-label="このコレクションのその他の操作"><Icons.more size={IconSize.nav} /></ActionIcon>
                   </Menu.Target>
                   <Menu.Dropdown>
                     <Menu.Label>並べ替え</Menu.Label>
@@ -510,16 +509,28 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                     <Menu.Item leftSection={<Icons.sort size={IconSize.menu} />} disabled={readOnly || !ordered || collection.members.length < 2} onClick={() => sortBy("published")}>投稿日順に整列</Menu.Item>
                     <Menu.Item leftSection={<Icons.sort size={IconSize.menu} />} disabled={readOnly || !ordered || collection.members.length < 2} onClick={() => sortBy("episode")}>題名の連番順に整列</Menu.Item>
                     <Menu.Divider />
-                    <Menu.Item leftSection={<Icons.select size={IconSize.menu} />} disabled={editOff || collection.availableCount === 0} onClick={() => { setSelectionMode(true); setSelected([]); }}>複数選択して外す</Menu.Item>
-                    <Menu.Divider />
                     {/* 削除は最下部に大きく置いていた。押す機会より、押して
                         しまう機会のほうが多い場所だった。 */}
                     <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={readOnly} onClick={deleteCollection}>コレクションを削除</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
-              </Group>
-            </Stack>
+                </Group>
+              </div>
+              <Text component="h1" className="collection-hero__title">{collection.name}</Text>
+              <div className="entity-hero__facts">
+                <b>{formatNumber(collection.memberCount)}作品</b>
+                {missingCount > 0 && <Badge color="orange" variant="light">収録できない {formatNumber(missingCount)}</Badge>}
+                <span>{formatNumber(collection.totalTextLength)}字</span>
+                {collection.updatedAt && <span>更新 {formatDate(collection.updatedAt)}</span>}
+              </div>
+              {collection.description && <ExpandableText className="entity-description" maw={860} lines={2} label="説明">{collection.description}</ExpandableText>}
+            </div>
           </Group>
+          {collection.members.length > 0 && (
+            <GroupContinue kind="collection" group={collection.id}>
+              <Button variant="default" leftSection={<Icons.epub size={IconSize.menu} />} loading={epubMutation.isPending} disabled={previewOnly || exportableCount <= 0} onClick={startEpubExport}>一冊のEPUB</Button>
+            </GroupContinue>
+          )}
         </Paper>
 
         {collection.members.length === 0 ? (
@@ -533,24 +544,10 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
           </Paper>
         ) : (
           <>
-            <Group justify="space-between" wrap="wrap" className="collection-member-toolbar">
-              <Group gap="xs" wrap="wrap">
-                {/* 読み込み方は左端に置く。ここにあった「掴んで運ぶか、矢印で
-                    入れ替えられます」は、取っ手も矢印も見えているものの説明で
-                    しかなかった。並べ替えられない束でだけ、そう言えない理由を
-                    残す（閲覧専用では取っ手も矢印も出てこない）。 */}
+            <div className="collection-member-toolbar">
+              <Text component="h2" className="collection-member-toolbar__title">作品 <span>{formatNumber(memberCount)}</span></Text>
+              <div className="collection-member-toolbar__tools">
                 <PagingModeToggle scope="collection-members" />
-                {selectionMode ? (
-                  <>
-                    <Text size="sm" fw={650}>{formatNumber(selected.length)}件を選択中</Text>
-                    <DangerButton size="compact-sm" disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
-                    <Button size="compact-sm" variant="subtle" color="gray" onClick={() => { setSelectionMode(false); setSelected([]); }}>やめる</Button>
-                  </>
-                ) : (!ordered || readOnly) && (
-                  <Text size="sm" c="dimmed">{!ordered ? "順序なしのコレクションです。" : "順序付きのコレクションです。"}</Text>
-                )}
-              </Group>
-              <Group gap="xs" wrap="nowrap">
                 <SegmentedControl
                   className="view-mode-switch"
                   aria-label="コレクションの表示形式"
@@ -561,8 +558,9 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                     { value: "compact", label: <Tooltip label="一覧で見る"><Icons.viewList size={IconSize.menu} aria-label="一覧表示" /></Tooltip> },
                   ]}
                 />
-              </Group>
-            </Group>
+                <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} disabled={editOff} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { setSelectionMode(!selectionMode); setSelected([]); }}>選択</Button>
+              </div>
+            </div>
 
             <CollectionMemberList
               members={collection.members}
@@ -600,6 +598,19 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
           </>
         )}
       </Stack>
+
+      {selectionMode && (
+        <SelectionBar
+          count={selected.length}
+          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
+          visibleLabel="すべて選択"
+          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
+          onClear={() => setSelected([])}
+          onLeave={() => { setSelectionMode(false); setSelected([]); }}
+        >
+          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
+        </SelectionBar>
+      )}
 
       {!readOnly && <CollectionAddWorksModal
         opened={addOpened}
