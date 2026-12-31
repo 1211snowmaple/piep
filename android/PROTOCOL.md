@@ -68,7 +68,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `GET …/epubs`・`POST …/epubs`・`DELETE …/epubs/{book}`・`GET …/epubs/{book}/file` | EPUB の書き出しを頼み、出来た本を受け取る（下の「EPUB を頼む口」） |
 | `GET …/works/{work}/collections` | 作品の入ったコレクションと、その中の位置 |
 | `GET …/works/{work}/neighbors` | シリーズと読む順ありのコレクションの中での位置（棚にある作品で数える）と、前後の作品。並びが無ければ空 |
-| `GET …/{people\|series}?text&offset&limit&sort&order` | 作者・シリーズの一覧。並べる鍵と向きはデスクトップ版と同じ語彙、続きは `nextOffset` |
+| `GET …/{people\|series}?text&offset&limit&sort&order&filter` | 作者・シリーズの一覧。並べる鍵と向きはデスクトップ版と同じ語彙、続きは `nextOffset`。`filter` は `watching`・`pixiv`・`fanbox`・`ongoing`・`concluded` のどれか一つ |
 | `GET …/{people\|series}/detail?provider&key` | 作者・シリーズの画面の頭：説明・リンク・タグ・シリーズの数・コレクション |
 | `GET …/people/series?provider&key&text&sort&order&cursor&limit` | 作者の作品が属するシリーズ |
 | `GET …/{people\|series}/cover?provider&key[&variant=banner]` | 作者のアイコン（`banner` はヘッダー）、シリーズの表紙 |

@@ -30,6 +30,27 @@ pub struct MobileEntity {
     /// 新作を見張っているか。
     #[serde(default)]
     pub watching: bool,
+    /// シリーズの最初の回の作者。作者の行では無い。
+    pub author_name: Option<String>,
+    /// 棚にある作品の文字数の合計。
+    pub text_length: i64,
+    /// 棚に最後に保存した時刻（ミリ秒）。
+    pub latest_saved_at: i64,
+    /// 取得元にあって棚に無い話の数。シリーズだけ。分からない時は 0。
+    pub unsaved_count: i64,
+}
+
+/// 作者・シリーズの一覧を絞る条件。一度に一つ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MobileEntityFilter {
+    Watching,
+    Pixiv,
+    Fanbox,
+    /// 連載中のシリーズ。
+    Ongoing,
+    /// 完結したシリーズ。
+    Concluded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +108,10 @@ pub struct MobileCollection {
     pub collection_kind: String,
     pub member_count: i64,
     pub available_count: i64,
+    /// 棚に保存してある回の文字数の合計。
+    pub text_length: i64,
+    /// コレクションを最後に変えた時刻（ミリ秒）。
+    pub updated_at: i64,
     pub cover_mode: String,
     pub cover_revision: i64,
     pub has_single_cover: bool,
@@ -670,7 +695,7 @@ mod tests {
 
     #[test]
     fn a_collection_detail_is_one_flat_object_on_the_wire() {
-        let json = r#"{"id":"c1","name":"棚","description":null,"collectionKind":"manual","memberCount":1,"availableCount":0,"coverMode":"tiles","coverRevision":0,"hasSingleCover":false,"hasFileCover":false,"coverTiles":[],"members":[{"title":"題","authorName":"作者","position":0,"work":null}],"nextCursor":null}"#;
+        let json = r#"{"id":"c1","name":"棚","description":null,"collectionKind":"manual","memberCount":1,"availableCount":0,"textLength":0,"updatedAt":0,"coverMode":"tiles","coverRevision":0,"hasSingleCover":false,"hasFileCover":false,"coverTiles":[],"members":[{"title":"題","authorName":"作者","position":0,"work":null}],"nextCursor":null}"#;
         let detail: MobileCollectionDetail = serde_json::from_str(json).unwrap();
         assert_eq!(detail.summary.cover_mode, "tiles");
         assert_eq!(detail.members.len(), 1);

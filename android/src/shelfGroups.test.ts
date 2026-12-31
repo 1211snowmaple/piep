@@ -56,7 +56,7 @@ it("作者・シリーズ・コレクションの画面と画像を棚から引�
   });
 
   await pc.listPcEntities("people", "名", 30, { sort: "name", order: "asc" });
-  expect(last()).toEqual(["pc_entities", { library: expect.objectContaining({ libraryId: library }), kind: "people", text: "名", offset: 30, sort: "name", order: "asc" }]);
+  expect(last()).toEqual(["pc_entities", { library: expect.objectContaining({ libraryId: library }), kind: "people", text: "名", offset: 30, view: { sort: "name", order: "asc", filter: null } }]);
   const detail = await pc.getPcEntityDetail("people", "pixiv", "7");
   expect(detail.collections[0].shelfLibrary).toBe(library);
   const series = await pc.listPcEntitySeries("pixiv", "7", "", "30");

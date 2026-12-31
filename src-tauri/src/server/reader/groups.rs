@@ -20,8 +20,8 @@ use axum::{
 use piep_mobile_api::{
     valid_entity_key, MobileCollection, MobileCollectionCoverTile, MobileCollectionDetail,
     MobileCollectionMember, MobileCollectionPage, MobileEntity, MobileEntityDetail,
-    MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet, MobileNextRead,
-    MobileNextReads, MobileReadingOrder, MobileWork,
+    MobileEntityFilter, MobileEntityPage, MobileEntitySeriesPage, MobileEntitySort, MobileFacet,
+    MobileNextRead, MobileNextReads, MobileReadingOrder, MobileWork,
 };
 use serde::Deserialize;
 use std::collections::VecDeque;
@@ -152,6 +152,8 @@ fn mobile_collection(summary: CollectionSummary, position: Option<i64>) -> Mobil
         .into(),
         member_count: count(summary.member_count),
         available_count: count(summary.available_count),
+        text_length: count(summary.total_text_length),
+        updated_at: summary.updated_at,
         // 作品番号は無い。単独の表紙は `cover/single` から引く。
         cover_mode: summary.cover_mode,
         cover_revision: summary.revision,
@@ -195,6 +197,20 @@ fn entity_row(kind: EntityKind, row: EntityRow, watched: &Watched) -> MobileEnti
         description: row.description,
         sample_title: row.sample_title,
         is_concluded: row.is_concluded,
+        author_name: row.author_name,
+        text_length: count(row.total_text_length),
+        latest_saved_at: row.latest_saved_at,
+        unsaved_count: count(row.unsaved_count),
+    }
+}
+
+fn passes(filter: MobileEntityFilter, row: &EntityRow, watched: &Watched) -> bool {
+    match filter {
+        MobileEntityFilter::Watching => is_watched(watched, &row.provider, &row.external_key),
+        MobileEntityFilter::Pixiv => row.provider == "pixiv",
+        MobileEntityFilter::Fanbox => row.provider == "fanbox",
+        MobileEntityFilter::Ongoing => row.is_concluded == Some(false),
+        MobileEntityFilter::Concluded => row.is_concluded == Some(true),
     }
 }
 
@@ -206,6 +222,7 @@ pub(super) struct ListQuery {
     limit: Option<usize>,
     sort: Option<String>,
     order: Option<String>,
+    filter: Option<MobileEntityFilter>,
 }
 
 async fn list(
@@ -259,10 +276,23 @@ async fn list(
                 rows
             }
         };
-        let page = library
-            .entity_page(&rows, kind, sort, ascending, offset, limit)
-            .map_err(library_error)?;
         let watched = library.watched_keys(kind).map_err(library_error)?;
+        // 監視は一覧の控えに入れない（付け外ししても棚の世代は変わらない）。
+        let chosen: Vec<EntityRow>;
+        let rows: &[EntityRow] = match query.filter {
+            Some(filter) => {
+                chosen = rows
+                    .iter()
+                    .filter(|row| passes(filter, row, &watched))
+                    .cloned()
+                    .collect();
+                &chosen
+            }
+            None => &rows,
+        };
+        let page = library
+            .entity_page(rows, kind, sort, ascending, offset, limit)
+            .map_err(library_error)?;
         json(&MobileEntityPage {
             next_offset: next_offset(offset, page.items.len(), page.total),
             total: count(page.total as u64),
@@ -483,6 +513,11 @@ pub(super) async fn person_series(
                     description: series.description,
                     sample_title: series.sample_title,
                     is_concluded: series.is_concluded,
+                    // 作者の画面の中なので、作者の名前は繰り返さない。
+                    author_name: None,
+                    text_length: count(series.total_text_length),
+                    latest_saved_at: series.latest_saved_at,
+                    unsaved_count: 0,
                 })
                 .collect(),
         })

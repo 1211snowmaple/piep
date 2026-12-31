@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection, MobileRevision } from "@shared/mobileApi";
+import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileEntityFilter, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection, MobileRevision } from "@shared/mobileApi";
 import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcNextReads, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
 
 export type ShelfScope = NonNullable<PcConnectionStatus["shelf"]>["scope"];
@@ -92,8 +92,8 @@ function shelfCollection(collection: MobileCollection, library: ShelfScope): PcC
   return { ...collection, coverMode: collection.coverMode as PcCollection["coverMode"], shelfLibrary: library.libraryId };
 }
 
-export async function listShelfEntities(library: ShelfScope, kind: "people" | "series", text: string, offset: number, sort?: { sort: string; order: string }): Promise<PcEntityPage> {
-  return invoke<PcEntityPage>("pc_entities", { library, kind, text, offset, sort: sort?.sort ?? null, order: sort?.order ?? null });
+export async function listShelfEntities(library: ShelfScope, kind: "people" | "series", text: string, offset: number, sort?: { sort: string; order: string }, filter: MobileEntityFilter | null = null): Promise<PcEntityPage> {
+  return invoke<PcEntityPage>("pc_entities", { library, kind, text, offset, view: { sort: sort?.sort ?? null, order: sort?.order ?? null, filter } });
 }
 
 export async function shelfEntityDetail(library: ShelfScope, kind: "people" | "series", source: string, key: string): Promise<PcEntityDetail> {

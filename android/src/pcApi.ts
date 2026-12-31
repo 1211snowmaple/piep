@@ -1,5 +1,5 @@
 import type {
-  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityPage, MobileEntitySeriesPage,
+  MobileCollection, MobileCollectionMember, MobileEntity, MobileEntityDetail, MobileEntityFilter, MobileEntityPage, MobileEntitySeriesPage,
   MobilePage, MobilePerson, MobileNextReads, MobileReadingOrder, MobileSeriesMembership, MobileVersion, MobileWork, MobileWorkPage,
   SEARCH_CONTENT_TYPES, SEARCH_SOURCES,
 } from "@shared/mobileApi";
@@ -228,11 +228,11 @@ export const searchPcWorks = (criteria: PcWorkSearch, cursor: string | null = nu
     return page;
   });
 };
-export const listPcEntities = (kind: "people" | "series", text = "", offset = 0, sort?: { sort: string; order: string }) => {
+export const listPcEntities = (kind: "people" | "series", text = "", offset = 0, sort?: { sort: string; order: string }, filter: MobileEntityFilter | null = null) => {
   const library = connectedShelf();
   if (!library) return noShelf();
   const revision = nextReadRevision();
-  return listShelfEntities(library, kind, text, offset, sort).then((page) => { for (const entity of page.items) markRead(entity, revision); return page; });
+  return listShelfEntities(library, kind, text, offset, sort, filter).then((page) => { for (const entity of page.items) markRead(entity, revision); return page; });
 };
 export const getPcEntityDetail = (kind: "people" | "series", source: string, key: string) => {
   const library = connectedShelf();

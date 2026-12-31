@@ -13,6 +13,14 @@ export interface MobileEntity {
   isConcluded: boolean | null;
   /** 新作を見張っているか。 */
   watching: boolean;
+  /** シリーズの最初の回の作者。作者の行では無い。 */
+  authorName: string | null;
+  /** 棚にある作品の文字数の合計。 */
+  textLength: number;
+  /** 棚に最後に保存した時刻（ミリ秒）。 */
+  latestSavedAt: number;
+  /** 取得元にあって棚に無い話の数。シリーズだけ。分からない時は 0。 */
+  unsavedCount: number;
 }
 
 export interface MobileEntityPage {
@@ -59,6 +67,10 @@ export interface MobileCollection {
   collectionKind: string;
   memberCount: number;
   availableCount: number;
+  /** 棚に保存してある回の文字数の合計。 */
+  textLength: number;
+  /** コレクションを最後に変えた時刻（ミリ秒）。 */
+  updatedAt: number;
   coverMode: string;
   coverRevision: number;
   hasSingleCover: boolean;
@@ -528,6 +540,9 @@ export interface MobileNotices {
   /** この端末の頼んだ保存が、まだ終わっていない。早めに聞き直すとよい。 */
   waiting: boolean;
 }
+
+/** 作者・シリーズの一覧を絞る条件。一度に一つ。 */
+export type MobileEntityFilter = "watching" | "pixiv" | "fanbox" | "ongoing" | "concluded";
 
 /** 番号のページで飛べる先の上限。デスクトップの画面と同じ。 */
 export const MAX_NUMBERED_OFFSET = 5000;
