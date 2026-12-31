@@ -124,3 +124,20 @@ test("端末の文字を大きくしても崩れない", async ({ page }) => {
   for (const name of Object.keys(SCREENS)) broken.push(...await count(page, "fine", name, 1.3));
   expect(broken).toEqual([]);
 });
+
+// 表紙の幅とカードの高さは別々の変数なので、片方だけ直すと上下に余りが出る。
+for (const width of [412, 600, 800, 1280]) {
+  test(`幅 ${width} のカードで、表紙が余白だけを残して上から下まで届く`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await servePhone(page, "fine");
+    // 題が長くて伸びたカードは余りが増えるので、いちばん低いカードで見る。
+    const gap = await page.locator(".work-card .work-card-cover").evaluateAll((covers) => Math.min(...covers.map((cover) => {
+      const card = cover.closest(".work-card")!.getBoundingClientRect(), box = cover.getBoundingClientRect();
+      return box.top - card.top - (box.left - card.left);
+    })));
+    expect(Math.abs(gap)).toBeLessThanOrEqual(3);
+    // 「続きを読む」の列は、下のカードの中の表紙と左端をそろえる。
+    const [shelf, card] = await Promise.all([".continue-cover", ".work-card .work-card-cover"].map((cover) => page.locator(cover).first().evaluate((node) => node.getBoundingClientRect().left)));
+    expect(Math.abs(shelf - card)).toBeLessThanOrEqual(1);
+  });
+}

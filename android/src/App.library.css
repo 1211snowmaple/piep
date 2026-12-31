@@ -36,7 +36,7 @@
    長押しは詳細を開く操作なので、文字の選択や画像のメニュー、押した色の膜を出さない。 */
 .work-card { --wc-pad: 8px; --wc-gap: 12px; --wc-cover: 7.375rem; --wc-body: 7.875rem; --wc-body-pad: 6px; --wc-foot: 40px; --wc-foot-pad: 6px; --wc-title: var(--fs-control); --wc-title-line: 1.1875rem; --wc-text: var(--fs-small); width: 100%; height: 100%; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
 /* 列を並べる広い面では、紹介を読める高さを取る。 */
-@media (min-width: 600px) { .work-card { --wc-title-line: 1.3125rem; --wc-body: 9.875rem; --wc-cover: 8rem; } }
+@media (min-width: 600px) { .work-card { --wc-title-line: 1.3125rem; --wc-body: 9.875rem; --wc-cover: 8.8rem; } }
 .work-card img { -webkit-user-drag: none; }
 .work-card:active:not(:has(button:active)) { border-color: light-dark(#cdd8e5, #384352); box-shadow: 0 10px 32px rgb(28 53 82 / 9%); }
 .work-card-cover { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
@@ -153,10 +153,10 @@ button.watch-state:active { background: var(--piep-active); }
 .continue-all { display: inline-flex; align-items: center; gap: 1px; min-height: 32px; margin-right: -6px; padding: 0 2px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-active-text); font-size: var(--fs-small); font-weight: 650; }
 .continue-all svg { width: 15px; height: 15px; }
 .continue-all:active { background: var(--piep-active); }
-/* 表紙の左右の端は、下の作品カードの中の表紙にそろえる。カードは白い枠の内側 13px に表紙を置くので、
+/* 表紙の左右の端は、下の作品カードの中の表紙にそろえる。カードは白い枠の内側 9px（枠線と余白）に表紙を置くので、
    棚もその分だけ内側から始める（枠の外端にそろえると、白い余白がないぶん詰まって見えた）。
    列の数で幅を割り、端に半端な表紙を出さない。多いときは横に送る。 */
-.continue-row { --continue-columns: 4; --continue-gap: 10px; --continue-inset: 13px; display: flex; gap: var(--continue-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px var(--continue-inset) 4px; scroll-padding-inline: var(--continue-inset); }
+.continue-row { --continue-columns: 4; --continue-gap: 10px; --continue-inset: 9px; display: flex; gap: var(--continue-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px var(--continue-inset) 4px; scroll-padding-inline: var(--continue-inset); }
 .continue-row::-webkit-scrollbar { display: none; }
 .continue-item { flex: 0 0 calc((100% - (var(--continue-columns) - 1) * var(--continue-gap)) / var(--continue-columns)); display: block; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); text-align: left; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: box-shadow 140ms ease; }

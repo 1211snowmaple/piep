@@ -10,6 +10,7 @@ import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, 
 import { useAppNavigation } from "./appHistory";
 import { displayDate, plainText } from "./workText";
 import { WorkMenu } from "./WorkMenu";
+import { useReadingMark } from "./readingMarks";
 import { useLongPress } from "./longPress";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -64,7 +65,7 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
  * 並びと寸法はデスクトップ版と同じ骨組み（`shared/ui/WorkCardFrame.tsx`）が決める。
  * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか「その他」から作品の先頭を開く。
  */
-export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading, prefix, omit, textHit, select }: {
+export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading: given, prefix, omit, textHit, select }: {
   work: PcWork;
   /**
    * 作品を開く。カードの面からは、読みかけは続きの位置、まだ読んでいない作品は表紙とあらすじから。
@@ -79,7 +80,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   savedState?: SavedState | null;
   /** 渡すとカードから保存できる。サーバーにつながっているときだけ。 */
   onSaved?: () => void;
-  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。 */
+  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。渡さなければ端末の記録から出す。 */
   reading?: number | "finished";
   /** 並びの中の順や、保存したページ数。 */
   prefix?: string;
@@ -93,6 +94,8 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   const navigation = useAppNavigation();
   const [problem, setProblem] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
+  const recorded = useReadingMark(work);
+  const reading = given ?? recorded;
   const press = useLongPress(onDetail);
   const excerpt = useMemo(() => work.excerpt ? plainText(work.excerpt).replace(/\s+/g, " ").trim() : "", [work.excerpt]);
   const browsable = navigation.canBrowseServer;

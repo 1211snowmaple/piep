@@ -250,14 +250,37 @@ export function cachedShelf(finished = false): RecentWork[] {
   return lastShelves.get(finished) ?? [];
 }
 
+const syncedShelf = (scope: ReadingScope) => {
+  const connected = connectedShelf();
+  return readingSyncEnabled() && connected && sameReadingScope(scope, connected) ? connected : null;
+};
+
+export interface ReadingMark {
+  workId: string;
+  snapshotId: string;
+  editId: string | null;
+  progress: number;
+  finished: boolean;
+}
+
+/** 一覧のカードに出す印。棚の一覧と同じ記録から、件数で切らずに全部を返す。読めなければ null。 */
+export async function loadReadingMarks(): Promise<ReadingMark[] | null> {
+  const scope = currentScope;
+  if (!scope || !isTauri()) return [];
+  await flushLocalReading();
+  try {
+    const rows = await invoke<ReadingMark[] | null>("reading_local_marks", { scope, syncedScope: syncedShelf(scope) });
+    return scope === currentScope ? (rows ?? []).filter((row) => row.finished || partRead(row.progress)) : null;
+  } catch { return null; }
+}
+
 /** 読み終えたものを除いた「続きを読む」。新しく読んだ順。 */
 export async function loadShelf(finished = false): Promise<RecentWork[]> {
   const scope = currentScope;
   if (!scope || !isTauri()) return [];
   await flushLocalReading();
   if (scope !== currentScope) return [];
-  const connected = connectedShelf();
-  const syncedScope = readingSyncEnabled() && connected && sameReadingScope(scope, connected) ? connected : null;
+  const syncedScope = syncedShelf(scope);
   try {
     const rows = await invoke<LocalReading[]>("reading_local_shelf", { scope, limit: finished ? 200 : shelfLimit, finished, syncedScope });
     if (scope !== currentScope || (syncedScope && (connectedShelf() !== syncedScope || !readingSyncEnabled()))) return [];

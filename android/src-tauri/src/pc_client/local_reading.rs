@@ -184,12 +184,7 @@ fn shelf_by_status(
         .map_err(records_error)?;
     let rows = query
         .query_map(
-            rusqlite::params![
-                scope.library_id,
-                scope.subject_id,
-                finished,
-                limit.clamp(1, MAX_SHELF)
-            ],
+            rusqlite::params![scope.library_id, scope.subject_id, finished, limit],
             row_to_reading,
         )
         .map_err(records_error)?;
@@ -251,7 +246,7 @@ fn synced_shelf_by_status(
                 keys.epoch,
                 keys.owner,
                 finished,
-                limit.clamp(1, MAX_SHELF)
+                limit
             ],
             row_to_reading,
         )
@@ -295,17 +290,85 @@ pub async fn reading_local_shelf(
         return Err(ClientError::remote());
     }
     let finished = finished.unwrap_or(false);
-    if let Some(current) = synced_scope {
-        if ReadingScope::from(current) != scope {
-            return Err(ClientError::remote());
-        }
-        return pc.with_shelf_scope(current, || {
-            db.transaction(|tx| {
-                synced_shelf_by_status(tx, &scope, &ReadingKeys::new(current), limit, finished)
-            })
-        });
+    let limit = limit.clamp(1, MAX_SHELF);
+    read_shelf(&pc, synced_scope, &scope, |synced| {
+        db.transaction(|tx| status_rows(tx, &scope, synced, limit, finished))
+    })
+}
+
+/// 一覧のカードに出す、どこまで読んだかの印。
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReadingMark {
+    work_id: String,
+    snapshot_id: String,
+    edit_id: Option<String>,
+    progress: f64,
+    finished: bool,
+}
+
+/// 印は件数で切らない。切ると、古い読了の作品が読んでいないように見える。
+#[tauri::command]
+pub async fn reading_local_marks(
+    db: State<'_, Arc<DeviceDb>>,
+    pc: State<'_, PcClientState>,
+    scope: ReadingScope,
+    synced_scope: Option<ShelfScope>,
+) -> Result<Vec<ReadingMark>, ClientError> {
+    if !scope.valid() {
+        return Err(ClientError::remote());
     }
-    db.transaction(|tx| shelf_by_status(tx, &scope, limit, finished))
+    read_shelf(&pc, synced_scope, &scope, |synced| {
+        db.transaction(|tx| marks(tx, &scope, synced))
+    })
+}
+
+fn marks(
+    tx: &rusqlite::Transaction<'_>,
+    scope: &ReadingScope,
+    synced: Option<ShelfScope>,
+) -> Result<Vec<ReadingMark>, ClientError> {
+    let mut rows = status_rows(tx, scope, synced, i64::MAX, false)?;
+    rows.extend(status_rows(tx, scope, synced, i64::MAX, true)?);
+    Ok(rows
+        .into_iter()
+        .map(|row| ReadingMark {
+            work_id: row.key.work_id,
+            snapshot_id: row.snapshot_id,
+            edit_id: row.edit_id,
+            progress: row.progress,
+            finished: row.finished,
+        })
+        .collect())
+}
+
+fn status_rows(
+    tx: &rusqlite::Transaction<'_>,
+    scope: &ReadingScope,
+    synced: Option<ShelfScope>,
+    limit: i64,
+    finished: bool,
+) -> Result<Vec<LocalReading>, ClientError> {
+    match synced {
+        Some(current) => {
+            synced_shelf_by_status(tx, scope, &ReadingKeys::new(current), limit, finished)
+        }
+        None => shelf_by_status(tx, scope, limit, finished),
+    }
+}
+
+/// 同期の記録を当てるのは、いまつながっている棚と同じ棚のときだけ。
+fn read_shelf<T>(
+    pc: &PcClientState,
+    synced: Option<ShelfScope>,
+    scope: &ReadingScope,
+    read: impl FnOnce(Option<ShelfScope>) -> Result<T, ClientError>,
+) -> Result<T, ClientError> {
+    match synced {
+        Some(current) if ReadingScope::from(current) != *scope => Err(ClientError::remote()),
+        Some(current) => pc.with_shelf_scope(current, || read(Some(current))),
+        None => read(None),
+    }
 }
 
 #[cfg(test)]
@@ -407,6 +470,25 @@ mod tests {
             .unwrap();
         assert_eq!(finished.len(), 1);
         assert_eq!(finished[0].key.work_id, id(3));
+    }
+
+    #[test]
+    fn marks_cover_every_read_work_beyond_the_shelf_limit() {
+        let db = DeviceDb::in_memory();
+        let scope = reading(1, 10).key.scope;
+        let count = MAX_SHELF as u128 + 5;
+        db.transaction(|tx| {
+            for index in 1..=count {
+                let mut item = reading(index, index as i64);
+                item.finished = index > 1;
+                put(tx, &item)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        let rows = db.transaction(|tx| marks(tx, &scope, None)).unwrap();
+        assert_eq!(rows.len() as u128, count);
+        assert_eq!(rows.iter().filter(|row| !row.finished).count(), 1);
     }
 
     #[test]

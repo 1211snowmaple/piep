@@ -110,6 +110,7 @@ pub fn run() {
             pc_client::local_reading::reading_local_get,
             pc_client::local_reading::reading_local_put,
             pc_client::local_reading::reading_local_shelf,
+            pc_client::local_reading::reading_local_marks,
             pc_client::offline::offline_list_works,
             pc_client::offline::offline_search_text,
             pc_client::offline::offline_list_issues,
