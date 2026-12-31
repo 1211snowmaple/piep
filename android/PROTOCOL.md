@@ -172,11 +172,14 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 
 | 口 | 用途 |
 | --- | --- |
-| `GET …/update-check` | `{"allowed", "sources", "checking", "next", "last"}`。`next` は予定の確認を次に始めるころ（UNIX 時刻のミリ秒。予定が無ければ `null`）。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
+| `GET …/update-check` | `{"allowed", "sources", "checking", "next", "enabled", "schedules", "last"}`。`next` は予定の確認を次に始めるころ（UNIX 時刻のミリ秒。予定が無ければ `null`）。`sources` はサーバーが接続を預かっている取得元、`checking` は頼んだ確認か定期の確認が待っているか動いていること |
 | `POST …/update-check` | 予定を待たずに確認を始める。本文は `{"newWorksOnly": true}`（改稿も見るなら `false`）、応答は `GET` と同じ形 |
 | `DELETE …/update-check` | 待っているか動いている確認を中止する。`x-piep-subject-id` と `x-piep-sync-epoch` が要る。予定は変わらない |
+| `PUT …/update-check/settings` | 自動保存の入切・間隔・上限を変える。本文は `{"enabled", "plans": [{"source", "newWorksHours", "revisionDays", "dailySaves"}]}`、応答は `GET` と同じ形。`plans` に無い取得元と、始める時刻は変わらない |
+| `GET …/update-check/history` | これまでの確認を新しい順に 40 回まで。形は `last` の並びで、`runs` は一つずつ |
 
-- `last` はいちばん新しく始めた確認で、`{"startedAt", "runs"}`。`runs` は始めた順で、`{"source", "newWorksOnly", "status", "processed", "totals", "saved", "errors"}`。確かめる相手が無かった取得元と、棚が入れ替わって記録が無い取得元の `status` は `null`
+- `schedules` は接続を預かっている取得元ごとの `{"plan", "savedToday", "nextNewWorks", "nextRevisions"}`。間隔の `0` は確認しないこと。範囲の外の値は 400 で、何も変えない
+- `last` はいちばん新しく始めた確認で、`{"startedAt", "runs"}`。`runs` は始めた順で、`{"source", "newWorksOnly", "status", "processed", "totals", "saved", "errors", "held"}`。確かめる相手が無かった取得元と、棚が入れ替わって記録が無い取得元の `status` は `null`
 - 待っているか動いている間の `POST` は重ねて始めず、今の様子を返す。返事が届かなければ `GET` で確かめる
 - 送るときは `x-piep-subject-id` と `x-piep-sync-epoch` を付ける。許可が無ければ 403 `save_not_allowed`、係がまだ動いていないサーバーは 404
 - 携帯は、画面を開いていて `checking` の間だけ 4 秒ごとに読む

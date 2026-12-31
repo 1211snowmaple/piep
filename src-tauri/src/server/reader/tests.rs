@@ -1387,8 +1387,7 @@ async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
         }
     };
     let epoch = server.context.sync_epoch.get().to_string();
-    let idle =
-        json!({"allowed": false, "sources": [], "checking": false, "next": null, "last": null});
+    let idle = json!({"allowed": false, "sources": [], "checking": false, "next": null, "enabled": false, "schedules": [], "last": null});
     let seen = server.get(&path).send().await.unwrap();
     assert_eq!(seen.json::<serde_json::Value>().await.unwrap(), idle);
     let refused = ask(epoch.clone()).await;
@@ -1396,8 +1395,50 @@ async fn a_phone_starts_a_check_with_the_same_permission_as_a_save() {
     store.allow_saves("phone", true).unwrap();
     let stale = ask(uuid::Uuid::now_v7().to_string()).await;
     assert_eq!(stale, (409, json!({"code": "library_changed"})));
-    let (status, started) = ask(epoch).await;
+    let (status, started) = ask(epoch.clone()).await;
     assert_eq!((status, &started["checking"]), (200, &json!(true)));
+
+    // 間隔と上限は同じ許可で変えられる。始める時刻と、書かなかった取得元は残る。
+    let config = crate::server::standalone::ServerPaths::new(&server.temp.0).unwrap();
+    std::fs::write(
+        config.config(),
+        "[updates]\nenabled = false\ntime = \"03:00\"\n",
+    )
+    .unwrap();
+    assert!(desk.paths.set(config.clone()).is_ok());
+    let settings = |hours: u32| {
+        let request = server
+            .client
+            .put(format!("{}{path}/settings", server.base))
+            .bearer_auth("fixture")
+            .header(
+                "x-piep-subject-id",
+                server.authority.subject.get().to_string(),
+            )
+            .header("x-piep-sync-epoch", &epoch)
+            .json(&json!({"enabled": true, "plans": [
+                {"source": "pixiv", "newWorksHours": hours, "revisionDays": 14, "dailySaves": 50}
+            ]}));
+        async move { request.send().await.unwrap() }
+    };
+    assert_eq!(settings(9_999).await.status(), StatusCode::BAD_REQUEST);
+    let changed = settings(12).await;
+    assert_eq!(changed.status(), StatusCode::OK);
+    let changed: serde_json::Value = changed.json().await.unwrap();
+    assert_eq!(changed["enabled"], json!(true));
+    let written = std::fs::read_to_string(config.config()).unwrap();
+    assert!(written.contains("enabled = true") && written.contains("03:00"));
+    let plans: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(state.join("update-plan.json")).unwrap()).unwrap();
+    assert_eq!(plans["pixiv"]["newWorksHours"], 12);
+    assert_eq!(plans["fanbox"]["newWorksHours"], 24);
+    store.allow_saves("phone", false).unwrap();
+    assert_eq!(settings(6).await.status(), StatusCode::FORBIDDEN);
+    let history = server.get(&format!("{path}/history")).send().await.unwrap();
+    assert_eq!(
+        history.json::<serde_json::Value>().await.unwrap(),
+        json!([])
+    );
 }
 
 #[tokio::test]

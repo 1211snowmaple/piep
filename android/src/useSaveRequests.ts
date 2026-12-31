@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
-import type { MobileUpdateCheck } from "@shared/mobileApi";
+import type { MobileUpdateCheck, MobileUpdateRun } from "@shared/mobileApi";
 import { useSeenNotices } from "./notices";
 import { listSaveRequests, saveState } from "./saveRequests";
 import { connectedShelf, connectedShelfKey } from "./shelf";
@@ -73,10 +73,22 @@ export function useUpdateCheck() {
   useSeenNotices("works", shownAt);
 
   /** サーバーに頼み、返ってきた様子をそのまま出す。 */
-  const ask = async (command: "pc_start_update_check" | "pc_cancel_update_check", args: object = {}) => {
+  const ask = async (command: "pc_start_update_check" | "pc_cancel_update_check" | "pc_set_update_schedule", args: object = {}) => {
     try { queryClient.setQueryData(queryKey, await invoke<MobileUpdateCheck>(command, { library: shelf, ...args })); }
     catch (error) { void query.refetch(); throw error; }
   };
 
   return { shelf, query, data, ask };
+}
+
+/** これまでの確認の結果。確認が終わるたびに読み直す。 */
+export function useUpdateHistory(check: MobileUpdateCheck | undefined): MobileUpdateRun[] {
+  const shelf = connectedShelf();
+  return useQuery({
+    queryKey: ["update-history", connectedShelfKey(), check?.checking, check?.last?.startedAt],
+    queryFn: () => invoke<MobileUpdateRun[] | null>("pc_update_history", { library: shelf }),
+    enabled: shelf !== null && check !== undefined,
+    staleTime: 0,
+    retry: false,
+  }).data ?? [];
 }

@@ -3,7 +3,7 @@
 //! 棚の写しは送信のたびに入れ替わるので、依頼は棚の外（サーバーの状態の DB）に置く。
 //! 依頼は端末と棚に結び、同じ端末が同じ作品を頼み直したら一つの行にまとめる。
 
-use super::standalone::ScheduledUpdates;
+use super::standalone::{ScheduledUpdates, ServerPaths};
 use super::store::{db_error, now_ms, ServerStore};
 use crate::library::protocol::Id;
 use crate::work_url::WorkUrl;
@@ -143,6 +143,8 @@ pub(crate) struct SaveDesk {
     pub(super) arrived: tokio::sync::Notify,
     /// 同じ係が行う更新確認。起動の確認が済むまでは無い。
     pub(super) updates: OnceLock<Arc<ScheduledUpdates>>,
+    /// 自動保存の設定を書く所。
+    pub(super) paths: OnceLock<ServerPaths>,
 }
 
 impl SaveDesk {
@@ -152,7 +154,21 @@ impl SaveDesk {
             library: library.get().to_string(),
             arrived: tokio::sync::Notify::new(),
             updates: OnceLock::new(),
+            paths: OnceLock::new(),
         }
+    }
+
+    /// 自動保存の設定を変えたことを、管理画面の記録に残す。
+    pub(super) fn audit_schedule(&self, enabled: bool) {
+        let detail = if enabled { "入" } else { "切" };
+        self.store.audit(
+            "updates",
+            "自動保存の設定",
+            "携帯",
+            None,
+            true,
+            Some(detail),
+        );
     }
 
     pub(super) fn allowed(&self, device: &str) -> Result<bool, String> {

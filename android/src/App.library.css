@@ -401,7 +401,7 @@ button.watch-state:active { background: var(--piep-active); }
 .update-check .job-head { margin-bottom: -6px; }
 .update-choice { margin-top: 14px; }
 .update-blocked { margin-top: 12px; }
-.update-sources { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
+.update-sources { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .update-kind { margin-left: 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 400; }
 .update-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 0; }
 .update-sources .save-note { margin-top: 6px; font-size: var(--fs-small); }
@@ -698,3 +698,26 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .group-heading:has(.group-export) h2 { min-width: 0; overflow-wrap: anywhere; }
 .group-heading:has(.group-export) span { flex: none; }
 .group-export { flex: none; margin-left: auto; min-height: 40px; }
+
+/* 自動保存の設定と履歴。広い画面では、確認と結果を左、設定と履歴を右に並べる。 */
+.settings-page.update-check { max-width: 1080px; container-type: inline-size; }
+.update-columns { display: grid; gap: 12px 16px; }
+.update-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@container (max-width: 819px) { .update-check > *, .update-columns > * { width: 100%; max-width: 760px; margin-inline: auto; } }
+@container (min-width: 820px) { .update-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.update-plan > .save-note { margin-top: 14px; font-size: var(--fs-small); }
+.update-plan-source { margin-top: 12px; padding: 14px 0 0; border-top: 1px solid var(--piep-line); }
+.update-plan-source h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: var(--fs-control); font-weight: 680; }
+.update-plan-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 60px; }
+.update-plan-row > span { display: grid; gap: 2px; min-width: 0; }
+.update-plan-row label { font-size: var(--fs-control); }
+.update-plan-row small { color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
+.update-plan-row .filter-select { flex: none; width: 140px; }
+@media (max-width: 359px) {
+  .update-check .settings-card { padding: 16px; }
+  .update-plan-row .filter-select { width: 116px; padding-inline: 8px 4px; }
+}
+.update-history li { display: grid; grid-template-columns: 26px 6.5em minmax(0, 1fr); align-items: center; gap: 4px 10px; min-height: 48px; padding: 9px 14px; font-size: var(--fs-body); line-height: 1.5; }
+.update-history time { color: var(--piep-muted); font-variant-numeric: tabular-nums; }
+.update-history li[data-problem] > span:last-child { color: var(--piep-danger); }
+.update-history .update-history-more { display: block; min-height: 0; padding: 0; }

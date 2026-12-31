@@ -559,6 +559,37 @@ pub struct MobileUpdateOrder {
     pub new_works_only: bool,
 }
 
+/// 取得元ひとつの自動保存の間隔と上限。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileUpdatePlan {
+    pub source: String,
+    /// 新作を確かめる間隔（時間）。0 なら確かめない。
+    pub new_works_hours: u32,
+    /// 改稿の確認が監視対象を一周する日数。0 なら確かめない。
+    pub revision_days: u32,
+    /// 一日に保存する作品の上限。
+    pub daily_saves: u32,
+}
+
+/// 自動保存の設定を変える。無い取得元はそのまま残す。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileUpdateSettings {
+    pub enabled: bool,
+    pub plans: Vec<MobileUpdatePlan>,
+}
+
+/// 取得元ひとつの自動保存の設定と、今日の数・次に始めるころ（UNIX 時刻のミリ秒）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MobileUpdateSchedule {
+    pub plan: MobileUpdatePlan,
+    pub saved_today: i64,
+    pub next_new_works: Option<i64>,
+    pub next_revisions: Option<i64>,
+}
+
 /// サーバーの新作・改稿の確認の様子。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -571,6 +602,10 @@ pub struct MobileUpdateCheck {
     pub checking: bool,
     /// 予定の確認を次に始めるころ（UNIX 時刻のミリ秒）。予定が無ければ無い。
     pub next: Option<i64>,
+    /// 自動保存を入れているか。
+    pub enabled: bool,
+    /// 接続を預かっている取得元ごとの設定。
+    pub schedules: Vec<MobileUpdateSchedule>,
     /// いちばん新しく始めた確認。
     pub last: Option<MobileUpdateRun>,
 }
@@ -596,6 +631,7 @@ pub struct MobileUpdateSource {
     pub totals: i64,
     pub saved: i64,
     pub errors: i64,
+    pub held: i64,
 }
 
 /// 端末あての知らせ。文はサーバーが書き、携帯は種類ごとに出し方だけを決める。

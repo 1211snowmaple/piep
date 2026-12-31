@@ -2,16 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NumberInput, Select, Text, TextInput } from "@mantine/core";
 import { formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
-import { daysLabel, hoursLabel, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerSourcePlan, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
-
-const HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168, 0];
-const DAYS = [1, 3, 7, 14, 30, 0];
-
-/** 選べる値。設定ファイルで決めた値も、選び直すまで失わない。 */
-function choices(values: number[], current: number, label: (value: number) => string) {
-  const all = values.includes(current) ? values : [...values, current].sort((a, b) => (a || Infinity) - (b || Infinity));
-  return all.map((value) => ({ value: String(value), label: label(value) }));
-}
+import { planOf, SERVER_UPDATE_SOURCES, type ServerSourcePlan, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
+import { choices, daysLabel, HOURS, hoursLabel, nextLabel, REVISION_DAYS } from "@shared/updatePlan";
 
 /** 取得元ごとの間隔と上限。デスクトップ版の設定と管理画面で同じ物を使う。 */
 export function ServerUpdatePlan({ updates, disabled, onChange }: {
@@ -46,7 +38,7 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
           {note(nextLabel(source(key)?.nextNewWorks ?? null))}
         </>)}
         {row("改稿の確認", (key, name) => <>
-          <Select aria-label={`${name}の改稿の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(DAYS, settings[key].revisionDays, daysLabel)} value={String(settings[key].revisionDays)} onChange={(value) => value !== null && change(key, { revisionDays: Number(value) })} />
+          <Select aria-label={`${name}の改稿の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(REVISION_DAYS, settings[key].revisionDays, daysLabel)} value={String(settings[key].revisionDays)} onChange={(value) => value !== null && change(key, { revisionDays: Number(value) })} />
           {note(nextLabel(source(key)?.nextRevisions ?? null))}
         </>)}
         {row("1日の保存上限", (key, name) => <>

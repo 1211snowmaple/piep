@@ -1238,6 +1238,7 @@ async fn run_locked(
                             Arc::clone(&parts.context.vault),
                         ));
                         parts.context.set_updates(Arc::clone(&scheduled));
+                        let _ = desk.paths.set(paths.clone());
                         let _ = desk.updates.set(Arc::clone(&scheduled));
                         updates_task = Some(tokio::spawn(updates::run(scheduled, desk, Arc::clone(&notifier), stop)));
                     }

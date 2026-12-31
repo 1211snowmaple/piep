@@ -23,7 +23,10 @@ use crate::models::{
 };
 use crate::AppState;
 use chrono::{Local, NaiveDateTime, NaiveTime, TimeZone};
-use piep_mobile_api::{MobileUpdateCheck, MobileUpdateRun, MobileUpdateSource};
+use piep_mobile_api::{
+    MobileUpdateCheck, MobileUpdatePlan, MobileUpdateRun, MobileUpdateSchedule,
+    MobileUpdateSettings, MobileUpdateSource,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -196,6 +199,9 @@ impl Plans {
             .unwrap_or_default()
     }
 }
+
+/// 携帯に渡す履歴の件数。
+const PHONE_HISTORY: usize = 40;
 
 /// 画面から届く設定の形。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -887,14 +893,30 @@ impl ScheduledUpdates {
         let schedule = self.schedule();
         let now = Local::now().naive_local();
         let sources = held_sources(&self.vault);
-        let next = sources
+        let schedules: Vec<_> = sources
             .iter()
-            .flat_map(|source| {
+            .map(|source| {
+                let plan = schedule.plan(source);
                 let saved_today = self.saved_on(&record, source, now.date());
-                [true, false].map(|new_works_only| {
+                let next = |new_works_only| {
                     schedule.next_start(&record, source, new_works_only, saved_today, now)
-                })
+                };
+                MobileUpdateSchedule {
+                    plan: MobileUpdatePlan {
+                        source: (*source).to_owned(),
+                        new_works_hours: plan.new_works_hours,
+                        revision_days: plan.revision_days,
+                        daily_saves: plan.daily_saves,
+                    },
+                    saved_today,
+                    next_new_works: next(true),
+                    next_revisions: next(false),
+                }
             })
+            .collect();
+        let next = schedules
+            .iter()
+            .flat_map(|item| [item.next_new_works, item.next_revisions])
             .flatten()
             .min();
         Ok(MobileUpdateCheck {
@@ -902,26 +924,73 @@ impl ScheduledUpdates {
             sources: sources.into_iter().map(str::to_owned).collect(),
             checking: self.checking(&record)?,
             next,
+            enabled: schedule.enabled,
+            schedules,
             last: record.run.as_ref().map(|run| MobileUpdateRun {
                 started_at: run.started_at,
                 runs: record
                     .run_checks()
                     .iter()
-                    .map(|check| {
-                        let counts = self.counts(check);
-                        MobileUpdateSource {
-                            source: check.source.clone(),
-                            new_works_only: check.new_works_only,
-                            status: counts.status,
-                            processed: counts.processed,
-                            totals: counts.totals,
-                            saved: counts.saved,
-                            errors: counts.errors,
-                        }
-                    })
+                    .map(|check| self.phone_check(check))
                     .collect(),
             }),
         })
+    }
+
+    fn phone_check(&self, check: &Check) -> MobileUpdateSource {
+        let counts = self.counts(check);
+        MobileUpdateSource {
+            source: check.source.clone(),
+            new_works_only: check.new_works_only,
+            status: counts.status,
+            processed: counts.processed,
+            totals: counts.totals,
+            saved: counts.saved,
+            errors: counts.errors,
+            held: counts.held,
+        }
+    }
+
+    /// 携帯に見せる確認の履歴。新しい順に一つずつ。
+    pub(crate) fn phone_history(&self) -> Result<Vec<MobileUpdateRun>, String> {
+        let record = self.record()?;
+        Ok(record
+            .checks
+            .iter()
+            .rev()
+            .take(PHONE_HISTORY)
+            .map(|check| MobileUpdateRun {
+                started_at: check.started_at,
+                runs: vec![self.phone_check(check)],
+            })
+            .collect())
+    }
+
+    /// 携帯から届いた設定を、始める時刻と書かれていない取得元を残して反映する。範囲の外なら `false`。
+    pub(crate) fn set_from_phone(
+        &self,
+        paths: &ServerPaths,
+        settings: &MobileUpdateSettings,
+    ) -> Result<bool, String> {
+        let mut next = self.schedule();
+        next.enabled = settings.enabled;
+        for plan in &settings.plans {
+            let Ok(checked) = (SourcePlan {
+                new_works_hours: plan.new_works_hours,
+                revision_days: plan.revision_days,
+                daily_saves: plan.daily_saves,
+            })
+            .checked() else {
+                return Ok(false);
+            };
+            match plan.source.as_str() {
+                "pixiv" => next.pixiv = checked,
+                "fanbox" => next.fanbox = checked,
+                _ => return Ok(false),
+            }
+        }
+        self.set_schedule(paths, next)?;
+        Ok(true)
     }
 
     fn remember(&self, record: &Record) -> Result<(), String> {
