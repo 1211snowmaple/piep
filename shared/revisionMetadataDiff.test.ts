@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { compareRevisionMetadata } from "./revisionMetadataDiff";
-import type { RevisionAsset, RevisionMetadata } from "@/services/workInspectionApi";
+import type { RevisionAsset, RevisionMetadata } from "./revisionMetadataDiff";
 
 const metadata: RevisionMetadata = { title: "題名", caption: "説明", tags: ["一", "二"], publishedAt: "2026-10-01T00:00:00Z", updatedAt: null, assets: [] };
 const image: RevisionAsset = { key: "cover", kind: "cover", label: "cover.jpg", source: "https://i.pximg.net/cover.jpg", localPath: null, available: true, contentHash: "same" };

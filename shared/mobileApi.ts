@@ -255,6 +255,38 @@ export interface MobileWorkDetail {
   editBaseVersion: number | null;
 }
 
+/** 保存した一つの版の中身。版どうしを比べる画面が読む。 */
+export interface MobileRevision {
+  /** 保存していなければ空。空の本文を保存した版は空の文字列。 */
+  text: string | null;
+  metadata: MobileRevisionMetadata;
+}
+
+/** 版に記録した作品情報。空は、その版に記録が無いこと。 */
+export interface MobileRevisionMetadata {
+  title: string | null;
+  caption: string | null;
+  author: string | null;
+  series: string | null;
+  bodyStructure: string | null;
+  tags: string[] | null;
+  publishedAt: string | null;
+  updatedAt: string | null;
+  /** 画像・添付の記録がそろっていないと false。 */
+  assetsKnown: boolean;
+  assets: MobileRevisionAsset[];
+}
+
+/** 版の画像・添付の一つ。取得元の URL は渡さず、同じかどうかだけを比べられる印にする。 */
+export interface MobileRevisionAsset {
+  key: string;
+  kind: string;
+  label: string;
+  source: string;
+  available: boolean | null;
+  contentHash: string | null;
+}
+
 /** 棚の検索欄の候補の一件。作者・シリーズは */
 /** `source`・`source_key` が取得元と ID、題は `value` が取得元の ID で `source_key` が棚の */
 /** 作品の ID、タグは `value` がタグ。 */

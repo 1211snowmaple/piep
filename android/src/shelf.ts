@@ -1,5 +1,5 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
-import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection } from "@shared/mobileApi";
+import type { MobileCollection, MobileCollectionDetail, MobileCollectionPage, MobileEntityDetail, MobileNextReads, MobileReadingOrder, MobileSearchSuggestions, MobileWorkPage, MobileWork, MobileWorkDetail, MobileWatch, MobileCreatedCollection, MobileRevision } from "@shared/mobileApi";
 import type { PcCollection, PcCollectionDetail, PcConnectionStatus, PcEntityDetail, PcEntityPage, PcEntitySeriesPage, PcMetadata, PcOutlineEntry, PcPage, PcNextReads, PcReadingOrder, PcSearchPage, PcWork, PcWorkSearch, ReadingScope, SearchSuggestion } from "./pcApi";
 
 export type ShelfScope = NonNullable<PcConnectionStatus["shelf"]>["scope"];
@@ -175,6 +175,9 @@ export async function shelfMetadata(workId: string): Promise<PcMetadata> {
     versions: detail.versions,
   };
 }
+
+/** 保存した一つの版の本文と作品情報。 */
+export const shelfRevision = (library: ShelfScope, work: string, snapshot: string) => invoke<MobileRevision>("pc_work_revision", { library, work, snapshot });
 
 /** 棚の作品の表紙。版の UUID を鍵にして、版が変われば取り直す。 */
 export function shelfCoverPath(work: PcWork, large: boolean): string | null {

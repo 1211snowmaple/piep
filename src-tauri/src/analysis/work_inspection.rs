@@ -23,11 +23,18 @@ pub struct RevisionAsset {
 
 /// 画面は同じ取得元かを比べるだけなので、署名付きの URL を画面へ渡さない。
 fn serialize_asset_source<S: Serializer>(source: &str, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&asset_source_mark(source))
+}
+
+/// 取得元の画像・添付の印。取得元が分からなければ空。
+pub(crate) fn asset_source_mark(source: &str) -> String {
     if source.is_empty() {
-        return serializer.serialize_str("");
+        return String::new();
     }
-    let fingerprint = crate::library::Fingerprint::of(source.as_bytes());
-    serializer.serialize_str(&format!("sha256:{fingerprint}"))
+    format!(
+        "sha256:{}",
+        crate::library::Fingerprint::of(source.as_bytes())
+    )
 }
 
 #[derive(Debug, Clone, Serialize)]

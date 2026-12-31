@@ -472,6 +472,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/works/search",post(list::search))
         .route("/api/libraries/{library}/works/suggest",get(list::suggest))
         .route("/api/libraries/{library}/works/{work}",get(list::work))
+        .route("/api/libraries/{library}/works/{work}/revisions/{snapshot}",get(list::revision))
         .route("/api/libraries/{library}/works/{work}/cover",get(list::cover))
         .route("/api/libraries/{library}/works/{work}/favorite",put(favorite::put))
         .route("/api/libraries/{library}/works/{work}/reading",put(reading::put))

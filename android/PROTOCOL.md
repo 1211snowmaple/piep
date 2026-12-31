@@ -64,6 +64,7 @@ Android 17 以降は、`ACCESS_LOCAL_NETWORK` の許可が無いアプリから�
 | `POST …/collections` | コレクションを作る（下の「書く口」） |
 | `PUT …/collections/{collection}/works` | コレクションに作品を足す・外す（下の「書く口」） |
 | `GET …/reading?cursor&limit` | 利用者の読書位置。初めは全部、そのあとは変わった分（既定 200・上限 500） |
+| `GET …/works/{work}/revisions/{snapshot}` | 保存した一つの版の本文と作品情報。画像・添付は同じかどうかを比べる印だけで、取得元の URL は返さない |
 | `GET …/works/{work}/collections` | 作品の入ったコレクションと、その中の位置 |
 | `GET …/works/{work}/neighbors` | シリーズと読む順ありのコレクションの中での位置（棚にある作品で数える）と、前後の作品。並びが無ければ空 |
 | `GET …/{people\|series}?text&offset&limit&sort&order` | 作者・シリーズの一覧。並べる鍵と向きはデスクトップ版と同じ語彙、続きは `nextOffset` |
