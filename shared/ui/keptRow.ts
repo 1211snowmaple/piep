@@ -88,10 +88,12 @@ export function useKeptRow(scroller: HTMLElement | null, listRef: RefObject<HTML
         return top === null ? null : top + drift(scroller, listRef.current, rows);
       },
     };
-    read();
+    // 現れた直後は、前の画面の位置が残っている。履歴の復元が済む次の描画まで読まない。
+    const first = requestAnimationFrame(read);
     finders.set(scroller, finder);
     scroller.addEventListener("scroll", read, { passive: true });
     return () => {
+      cancelAnimationFrame(first);
       scroller.removeEventListener("scroll", read);
       if (finders.get(scroller) === finder) finders.delete(scroller);
     };
@@ -103,11 +105,7 @@ export function useKeptRow(scroller: HTMLElement | null, listRef: RefObject<HTML
     before.current = { width, columns };
     const place = kept.current.place;
     if (!scroller || (previous.width === width && previous.columns === columns)) return;
-    if (previous.width <= 0 || !place) {
-      const top = scroller.scrollTop;
-      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, width, top - drift(scroller, listRef.current, latest.current.list.measurementsCache)), top };
-      return;
-    }
+    if (previous.width <= 0 || !place) return;
     placing.current = true;
     const started = performance.now();
     let frame = 0;

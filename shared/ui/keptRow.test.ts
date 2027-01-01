@@ -71,3 +71,20 @@ it("一覧の幅が上限に達して枠だけが広がっても、見ている�
   act(() => { vi.advanceTimersByTime(200); });
   expect(scroller.scrollTop).toBe(3_200);
 });
+
+it("現れた直後に幅が決まり直しても、前の画面に残っていた位置へ引き戻さない", () => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const scroller = document.createElement("div");
+  // 前の画面の位置。
+  scroller.scrollTop = 1_500;
+  const view = renderHook(({ columns }) => useKeptRow(scroller, { current: null }, { measurementsCache: rows(Math.ceil(60 / columns)) }, columns, columns * 400), { initialProps: { columns: 3 } });
+  view.rerender({ columns: 2 });
+  // 履歴が戻した位置。
+  scroller.scrollTop = 2_700;
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(2_700);
+  // 戻した位置は、送らなくても次に幅が変わるときの基準になる。
+  view.rerender({ columns: 1 });
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(5_200);
+});
