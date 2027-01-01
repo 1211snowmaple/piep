@@ -31,8 +31,12 @@ it("つまみの外をただ押しても位置を変えず、本文を押した�
 });
 
 it("つまみを持つか、上下に動かすと位置を変える", () => {
-  press(205);
-  expect(onCommit).toHaveBeenLastCalledWith(205 / 400);
+  // つまんだだけでは動かない。中心から 15 ずれてつまんでも、動いた分だけ動く。
+  press(215);
+  expect(onPreview).not.toHaveBeenCalled();
+  expect(onCommit).not.toHaveBeenCalled();
+  press(215, 255);
+  expect(onCommit).toHaveBeenLastCalledWith(0.6);
   press(300, 320);
   expect(onCommit).toHaveBeenLastCalledWith(0.8);
   expect(onTap).not.toHaveBeenCalled();

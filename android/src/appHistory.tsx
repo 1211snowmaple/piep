@@ -147,6 +147,8 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
     stopRestore.current();
     remember();
     recording.current = false;
+    // 一覧は描き始めに今の位置を読む。描く前に先頭へ戻し、前の画面の途中から始めさせない。
+    if (scroller.current && placeOf(next.page) !== placeOf(top.page)) scroller.current.scrollTop = 0;
     pending.current = { type: "push", from: top };
     const entry = { ...next, id: nextId.current++ };
     const kept = [...stackRef.current, entry];
@@ -156,7 +158,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
     }
     stackRef.current = kept;
     setStack(kept);
-  }, [remember]);
+  }, [remember, scroller]);
 
   const replace = useCallback((patch: EntryPatch) => {
     const list = stackRef.current;

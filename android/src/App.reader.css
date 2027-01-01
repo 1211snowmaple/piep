@@ -242,7 +242,8 @@
 .reader-pager > button svg { width: 21px; height: 21px; }
 .reader-pager > button[aria-current="page"] { background: var(--reader-accent); color: var(--reader-accent-ink); font-weight: 750; opacity: 1; }
 .reader-pager > button.reader-pager-gap { color: var(--reader-muted); }
-.reader-pager-jump { position: absolute; z-index: 5; bottom: calc(100% + 8px); left: 50%; display: flex; align-items: flex-end; gap: 8px; padding: 12px; border: 1px solid var(--reader-line); border-radius: 14px; background: var(--reader-surface); box-shadow: 0 10px 28px var(--reader-shadow); color: var(--reader-control-ink); font-size: 14px; transform: translateX(-50%); white-space: nowrap; }
+/* 番号を打つ間はキーボードが下を覆う。その上へ出す。 */
+.reader-pager-jump { position: absolute; z-index: 5; bottom: calc(100% + 8px + max(0px, var(--piep-visual-viewport-bottom-inset, 0px) - 44px)); left: 50%; display: flex; align-items: flex-end; gap: 8px; padding: 12px; border: 1px solid var(--reader-line); border-radius: 14px; background: var(--reader-surface); box-shadow: 0 10px 28px var(--reader-shadow); color: var(--reader-control-ink); font-size: 14px; transform: translateX(-50%); white-space: nowrap; }
 .reader-pager-jump label { display: grid; gap: 4px; color: var(--reader-muted); font-size: 13px; }
 .reader-pager-jump input { width: 84px; min-height: 44px; border: 1px solid var(--reader-line); border-radius: 10px; padding: 6px 10px; background: var(--reader-control); color: var(--reader-control-ink); font-size: 16px; }
 .reader-pager-jump span { padding-bottom: 12px; }

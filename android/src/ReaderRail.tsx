@@ -31,12 +31,15 @@ export function ReaderRail({ progress, interactive, label, onPreview, onCommit, 
   /** 押し始めた高さ。つまみを持つか、ここから上下に動くまでは、位置を変えない。 */
   const pressed = useRef<number | null>(null);
   const dragged = useRef(false);
+  /** つまみの中心と指の差。つまんだだけでは動かさず、動いた分だけ動かす。 */
+  const offset = useRef(0);
+  const moved = useRef(false);
   const value = Math.min(1, Math.max(0, progress));
 
   const valueAt = (clientY: number) => {
     const track = trackRef.current?.getBoundingClientRect();
     if (!track || track.height <= 0) return value;
-    return Math.min(1, Math.max(0, (clientY - track.top) / track.height));
+    return Math.min(1, Math.max(0, (clientY - offset.current - track.top) / track.height));
   };
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
@@ -45,12 +48,20 @@ export function ReaderRail({ progress, interactive, label, onPreview, onCommit, 
     event.currentTarget.setPointerCapture(event.pointerId);
     pressed.current = event.clientY;
     dragged.current = false;
+    moved.current = false;
+    offset.current = 0;
     const track = trackRef.current?.getBoundingClientRect();
-    if (track && Math.abs(event.clientY - (track.top + value * track.height)) <= thumbReach) grab(event.clientY);
+    const apart = track ? event.clientY - (track.top + value * track.height) : Infinity;
+    if (Math.abs(apart) > thumbReach) return;
+    offset.current = apart;
+    active.current = true;
+    dragged.current = true;
+    setDragging(true);
   };
   const grab = (clientY: number) => {
     active.current = true;
     dragged.current = true;
+    moved.current = true;
     setDragging(true);
     onPreview(valueAt(clientY));
   };
@@ -59,6 +70,8 @@ export function ReaderRail({ progress, interactive, label, onPreview, onCommit, 
       if (pressed.current !== null && Math.abs(event.clientY - pressed.current) > dragStart) grab(event.clientY);
       return;
     }
+    if (!moved.current && Math.abs(event.clientY - (pressed.current ?? event.clientY)) < 2) return;
+    moved.current = true;
     onPreview(valueAt(event.clientY));
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
@@ -66,14 +79,14 @@ export function ReaderRail({ progress, interactive, label, onPreview, onCommit, 
     if (!active.current) return;
     active.current = false;
     setDragging(false);
-    onCommit(valueAt(event.clientY));
+    if (moved.current) onCommit(valueAt(event.clientY));
   };
   const cancel = () => {
     pressed.current = null;
     if (!active.current) return;
     active.current = false;
     setDragging(false);
-    onCommit(value);
+    if (moved.current) onCommit(value);
   };
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     const steps: Record<string, number> = { ArrowDown: 0.01, ArrowRight: 0.01, ArrowUp: -0.01, ArrowLeft: -0.01, PageDown: 0.1, PageUp: -0.1 };

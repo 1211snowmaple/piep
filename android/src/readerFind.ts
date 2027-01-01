@@ -67,8 +67,9 @@ export function useReaderFind({ key, pageCount, active, load }: { key: string | 
  *
  * 本文に要素を足すと、埋めた画像や選択中の字が作り直される。字の範囲だけを示す仕組みを使い、
  * 使えない端末では色を付けずに、その場所へ送るだけにする。
+ * `shownPage` は今出ているページ。ページを移ると枠ごと作り直すので、新しい枠を見張り直す。
  */
-export function useHitMarks(viewport: RefObject<HTMLElement | null>, hit: ReaderHit | null, term: string): void {
+export function useHitMarks(viewport: RefObject<HTMLElement | null>, hit: ReaderHit | null, term: string, shownPage: number | null): void {
   useEffect(() => {
     const registry = typeof CSS === "undefined" ? undefined : CSS.highlights;
     const root = viewport.current;
@@ -96,5 +97,5 @@ export function useHitMarks(viewport: RefObject<HTMLElement | null>, hit: Reader
       registry.delete("reader-hit");
       registry.delete("reader-hit-current");
     };
-  }, [viewport, hit, term]);
+  }, [viewport, hit, term, shownPage]);
 }

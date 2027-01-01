@@ -12,6 +12,7 @@ import { EpubRow } from "./EpubSheet";
 import { Icons } from "./icons";
 import { useSeenJobs } from "./JobsPage";
 import { defaultPcSearch, lookupPcWork, pcErrorMessage, searchPcWorks, type PcConnectionStatus, type PcWork } from "./pcApi";
+import { useReadingMark } from "./readingMarks";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { requestSaves, saveTargetsFrom, savedWorkIds, targetName, type SaveTarget } from "./saveRequests";
 import { BusyRow, FailedRow, Onward, PermissionSheet, ReconnectSheet, UnsentRow, useJobGroups, useSaveActions } from "./saveJobs";
@@ -157,7 +158,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
             <span className="recent-cover"><WorkThumbnail work={work} /></span>
             <span className="job-text"><strong className="recent-title">{work.title}</strong><span className="recent-facts"><span>{work.authorName}</span><ProviderMark provider={work.source} compact /><span>{dayTime(work.savedAt)}</span></span></span>
           </button>
-          <button type="button" className="secondary-button" onClick={() => onOpenWork(work, "body")}>読む</button>
+          <ReadButton work={work} onOpen={onOpenWork} />
         </li>)}</ul>
           : <p className="save-empty">{recent.data ? "保存した作品が、ここに並びます" : !shelf ? "接続すると、保存した作品が表示されます" : recent.error ? pcErrorMessage(recent.error) : "読み込んでいます"}</p>}
       </section>
@@ -226,4 +227,11 @@ function SaveSheet({ text, shared, blocked, onClose, onSent, onOpenDetail }: { t
             <div className="job-text"><strong className="recent-title">{saved?.title ?? targetName(first)}</strong>{saved && <span className="recent-facts"><span>{saved.authorName}</span><ProviderMark provider={saved.source} compact /></span>}<span className="recent-facts">{saved ? `保存済み・${dayTime(saved.savedAt)}` : "未保存"}</span></div>
           </div>}
   </Sheet>;
+}
+
+/** 読みかけなら「続き」。作品カードと同じ呼び方にする。 */
+function ReadButton({ work, onOpen }: { work: PcWork; onOpen: (work: PcWork, opening?: ReaderOpening) => void }) {
+  const mark = useReadingMark(work);
+  const label = mark === undefined || mark === "finished" ? "読む" : "続き";
+  return <button type="button" className="secondary-button" aria-label={`${work.title}${label === "続き" ? "の続き" : ""}を読む`} onClick={() => onOpen(work, "body")}>{label}</button>;
 }

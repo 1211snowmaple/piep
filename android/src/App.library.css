@@ -167,6 +167,7 @@ button.watch-state:active { background: var(--piep-active); }
 .continue-row::-webkit-scrollbar { display: none; }
 .continue-item { flex: 0 0 calc((100% - (var(--continue-columns) - 1) * var(--continue-gap)) / var(--continue-columns)); display: block; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); text-align: left; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: box-shadow 140ms ease; }
+.continue-cover--waiting { aspect-ratio: 112 / 158; background: var(--piep-active); }
 .continue-item:active .continue-cover { box-shadow: 0 1px 4px rgb(28 53 82 / 10%); }
 /* 表紙の画像は z-index を持つので、表紙を一つの重なりに閉じ込めて、数字と棒が必ず上に出るようにする。 */
 .continue-cover .work-cover { width: 100%; height: auto; isolation: isolate; }
@@ -751,7 +752,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
 .entity-card__byline { display: flex; min-width: 0; flex: 1 0 100%; align-items: center; gap: 6px; }
 .entity-card__byline .work-card__mark { flex: none; }
-.entity-card__author { min-width: 0; overflow: hidden; color: var(--piep-muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.entity-card__author { min-width: 0; color: var(--piep-muted); font-size: var(--fs-small); overflow-wrap: anywhere; }
 .entity-card__description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.5; }
 .entity-card[data-view="compact"] .group-card-art { width: 44px; height: 62px; }
 .entity-card[data-view="compact"] .group-card-art--people { width: 46px; height: 46px; }

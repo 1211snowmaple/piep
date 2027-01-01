@@ -462,11 +462,12 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const backWindow = window as Window & { piepAndroidReaderLayerBack?: () => boolean };
     backWindow.piepAndroidReaderLayerBack = () => {
       if (sheetOpen) { setSheet(null); return true; }
+      if (textSelection.stop()) return true;
       if (chosenHit) { setHit(null); return true; }
       return false;
     };
     return () => { delete backWindow.piepAndroidReaderLayerBack; };
-  }, [sheetOpen, chosenHit]);
+  }, [sheetOpen, chosenHit, textSelection]);
 
   useEffect(() => {
     if (!sheetOpen) return;
@@ -671,9 +672,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   }, [sheet, offline, work.id]);
 
   // ページの読み込みは、ページ・再試行・作品が変わったときだけ。読み方は読み込む時点のものを使う。
-  const pageContext = useEffectEvent(() => ({ work, imageSource, readPage }));
+  const pageContext = useEffectEvent(() => ({ work, readPage }));
   useEffect(() => {
-    const { work, imageSource, readPage } = pageContext();
+    const { work, readPage } = pageContext();
     if (!textReady || continuous) return;
     let cancelled = false;
     setLoading(true);
@@ -703,29 +704,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         const clean = readerPageHtml(next);
         setHtml(clean);
         setLoading(false);
-        // 画像を埋める前に、React にサニタイズ済みの文書を差し込ませる。
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        if (cancelled) return;
-        const viewport = scrollRef.current;
-        setImageResolutionDone(true);
-        if (!viewport) return;
-        await fillDocumentImages({
-          root: viewport,
-          scroller: viewport,
-          source: (assetId, width) => imageSource(assetId, width, pageGeneration),
-          isCancelled: () => cancelled,
-          isSnapshotChange: (error) => offline && offlineSnapshotChanged(error),
-          onSnapshotChanged: () => {
-            setPage(null);
-            setHtml("");
-            setOfflineGeneration(null);
-            setImageResolutionDone(false);
-            setAssetsReady(false);
-            setLoading(true);
-            setRetry((current) => current + 1);
-          },
-          onChange: () => viewport.dispatchEvent(new Event("piep-asset-change")),
-        });
       } catch (error) {
         if (cancelled) return;
         if (guidedPage.current && pageIndex !== 0) {
@@ -741,6 +719,36 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     })();
     return () => { cancelled = true; };
   }, [work.id, pageIndex, retry, offline, textReady, positionKey, continuous]);
+
+  // 画像は、そのページの本文が画面に入ってから埋める。ページごとに枠を作り直すので、読み込みの
+  // 続きで一コマ待つだけでは、消える側の枠を埋めてしまい、移った先の画像が空のまま残った。
+  const fillContext = useEffectEvent(() => ({ imageSource }));
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    if (continuous || loading || problem || !viewport || !page || page.page !== pageIndex) return;
+    const { imageSource } = fillContext();
+    const generation = "generation" in page && typeof page.generation === "string" ? page.generation : null;
+    let cancelled = false;
+    setImageResolutionDone(true);
+    void fillDocumentImages({
+      root: viewport,
+      scroller: viewport,
+      source: (assetId, width) => imageSource(assetId, width, generation),
+      isCancelled: () => cancelled,
+      isSnapshotChange: (error) => offline && offlineSnapshotChanged(error),
+      onSnapshotChanged: () => {
+        setPage(null);
+        setHtml("");
+        setOfflineGeneration(null);
+        setImageResolutionDone(false);
+        setAssetsReady(false);
+        setLoading(true);
+        setRetry((current) => current + 1);
+      },
+      onChange: () => viewport.dispatchEvent(new Event("piep-asset-change")),
+    }).catch((error: unknown) => { if (!cancelled) setProblem(pcErrorMessage(error)); });
+    return () => { cancelled = true; };
+  }, [continuous, html, loading, offline, page, pageIndex, problem]);
 
   const goToPage = (next: number, edge: "start" | "end" = "start") => {
     if (!page || !Number.isSafeInteger(next)) return;
@@ -824,7 +832,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const find = useReaderFind({ key: positionKey, pageCount: page?.pageCount ?? 0, active: sheet === "guide" && guideTab === "find", load: async (target) => (await loadSection(target))?.html ?? "" });
   // 語を変えて探し直したら、前の一致は指さない。
   const hit = chosenHit && find.hits.includes(chosenHit) ? chosenHit : null;
-  useHitMarks(scrollRef, hit, find.term);
+  useHitMarks(scrollRef, hit, find.term, continuous ? null : page?.page ?? null);
   const goToHit = (next: ReaderHit) => {
     const { term } = find;
     setHit(next);
