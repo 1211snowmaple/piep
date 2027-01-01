@@ -34,7 +34,7 @@ function accountRow({ data, failed, retry }: Read<ConnectionStatus>, open: () =>
     .map((source) => `${PROVIDER_BRANDS[source].label} ${unreadable.includes(source) ? "読み込めません" : data[source] ? "接続済み" : "未接続"}`)
     .join("・");
   const missing = !data.pixiv || !data.fanbox || unreadable.length > 0;
-  return { ...row, note, problem: unreadable.length > 0, action: missing ? { label: "設定", run: open } : undefined };
+  return { ...row, note, problem: unreadable.length > 0 || (!data.pixiv && !data.fanbox), action: missing ? { label: "設定", run: open } : undefined };
 }
 
 function serverRow({ data, failed, retry }: Read<DesktopServerStatus>, open: () => void): StatusRow | null {

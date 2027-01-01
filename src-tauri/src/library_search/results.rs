@@ -10,7 +10,7 @@ use crate::library::{
 use crate::models::{ScoreReason, SearchHighlight, SearchHighlightSegment};
 use crate::search_engine::tantivy_index;
 use crate::search_engine::text::{
-    make_match_highlights, match_fields_and_score, parse_search_query,
+    make_match_highlights, match_fields_and_score, parse_search_query, ParsedSearchQuery,
 };
 use piep_mobile_api::MobileWorkSort;
 use rusqlite::{params, OptionalExtension};
@@ -185,6 +185,29 @@ impl Library {
                 matches: Vec::new(),
             });
         }
+        // 除く語だけなら、絞り込んだ一覧の全部から除く。索引には「何でも一致する」語が無い。
+        let parsed = parse_search_query(text);
+        if parsed.include.is_empty() && !parsed.exclude.is_empty() {
+            if query.sort == WorkSort::Relevance {
+                query.sort = WorkSort::Field(MobileWorkSort::Saved);
+                query.descending = !query.sort.ascending_by_default();
+            }
+            let excluded = self.excluded_documents(&parsed)?;
+            let kept: Vec<(i64, f32)> = self
+                .reader()?
+                .prepare_cached("SELECT doc_key FROM search_documents")?
+                .query_map([], |r| r.get::<_, i64>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
+                .into_iter()
+                .filter(|key| !excluded.contains(key))
+                .map(|key| (key, 0.0))
+                .collect();
+            return Ok(SearchPage {
+                page: self.list_works_matching(query, &TextMatches::new(&kept))?,
+                intent: None,
+                matches: Vec::new(),
+            });
+        }
         if search.effective_mode() == SearchMode::Meaning {
             return self.search_by_meaning(text, query);
         }
@@ -237,19 +260,7 @@ impl Library {
                 .collect::<Vec<_>>()
                 .join(" ")
         };
-        let mut excluded = HashSet::new();
-        for term in &parsed.exclude {
-            let words = if term.is_phrase {
-                format!("\"{}\"", term.raw)
-            } else {
-                term.raw.clone()
-            };
-            excluded.extend(
-                self.matching_documents(&words)?
-                    .into_iter()
-                    .map(|(key, _)| key),
-            );
-        }
+        let excluded = self.excluded_documents(&parsed)?;
         let (page, mut evidence) = self.semantic_page(&meaning, query, &excluded)?;
         let matches = page
             .items
@@ -270,6 +281,24 @@ impl Library {
             intent: None,
             matches,
         })
+    }
+
+    /// 除く語（`-語`）のどれかを含む文書。
+    fn excluded_documents(&self, parsed: &ParsedSearchQuery) -> Result<HashSet<i64>> {
+        let mut excluded = HashSet::new();
+        for term in &parsed.exclude {
+            let words = if term.is_phrase {
+                format!("\"{}\"", term.raw)
+            } else {
+                term.raw.clone()
+            };
+            excluded.extend(
+                self.matching_documents(&words)?
+                    .into_iter()
+                    .map(|(key, _)| key),
+            );
+        }
+        Ok(excluded)
     }
 
     /// 過去の改稿の一致を、作品のいまの版の文書の鍵ごとにまとめる。

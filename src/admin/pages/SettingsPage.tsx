@@ -227,6 +227,7 @@ function ConnectionForm({ state, unsaved, onRestart }: { state: ConnectionState;
   const [draft, setDraft] = useState<ConnectionDraft>(() => unsaved.current ?? draftConnection(base));
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
   const shown = useRef(base);
   useEffect(() => {
     if (shown.current === base) return;
@@ -328,7 +329,7 @@ function ConnectionForm({ state, unsaved, onRestart }: { state: ConnectionState;
           )}
         >サーバーを再起動すると切り替わります</ScreenNotice>
       )}
-      <form className="setting-rows" onSubmit={(event) => { event.preventDefault(); if (dirty) askSave(); }}>
+      <form ref={form} tabIndex={-1} className="setting-rows adm-form" onSubmit={(event) => { event.preventDefault(); if (dirty) askSave(); }}>
         <SettingRow
           label="携帯用のアドレス"
           descriptionId="listen"
@@ -374,7 +375,7 @@ function ConnectionForm({ state, unsaved, onRestart }: { state: ConnectionState;
           <span role="status" data-tone={problem ? "bad" : undefined}>
             {problem ?? (dirty ? "保存していない変更があります" : state.restartable ? "変更はありません" : "この画面からは再起動できません。保存した後、サーバーのPCで再起動してください")}
           </span>
-          <Button variant="default" disabled={!dirty || pending} onClick={() => { setDraft(draftConnection(base)); setProblem(null); }}>変更を破棄</Button>
+          <Button variant="default" disabled={!dirty || pending} onClick={() => { setDraft(draftConnection(base)); setProblem(null); form.current?.focus({ preventScroll: true }); }}>変更を破棄</Button>
           <Button type="submit" loading={pending} disabled={!dirty}>{state.restartable ? "保存して再起動" : "保存"}</Button>
         </div>
       </form>

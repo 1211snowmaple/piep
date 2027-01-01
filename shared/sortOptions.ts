@@ -63,8 +63,8 @@ export const ENTITY_SORT_OPTIONS: SortOption[] = [
 export const COLLECTION_SORT_OPTIONS: SortOption[] = [
   { value: "created_at:desc", label: "作成日：新しい順" },
   { value: "created_at:asc", label: "作成日：古い順" },
-  { value: "updated_at:desc", label: "更新日：新しい順" },
-  { value: "updated_at:asc", label: "更新日：古い順" },
+  { value: "updated_at:desc", label: "変更日：新しい順" },
+  { value: "updated_at:asc", label: "変更日：古い順" },
   { value: "name:asc", label: "名前：昇順（あ→ん）" },
   { value: "name:desc", label: "名前：降順（ん→あ）" },
   { value: "member_count:desc", label: "登録作品数：多い順" },

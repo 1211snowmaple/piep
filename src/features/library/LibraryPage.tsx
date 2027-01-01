@@ -1,3 +1,4 @@
+import { unsearchable } from "@shared/searchText";
 import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
@@ -1091,7 +1092,7 @@ export default function LibraryPage() {
                 }}
               />
             </>
-          ) : emptyShelf ? <EmptyState icon={Icons.library} title={emptyShelf.title} description={emptyShelf.description} action={emptyShelf.save && <Button variant="default" onClick={() => navigate("/save/pixiv")}>作品を保存</Button>} /> : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
+          ) : emptyShelf ? <EmptyState icon={Icons.library} title={emptyShelf.title} description={emptyShelf.description} action={emptyShelf.save && <Button variant="default" onClick={() => navigate("/save/pixiv")}>作品を保存</Button>} /> : <EmptyState icon={Icons.search} title="一致する作品がありません" description={unsearchable(searchText) ? "記号や絵文字だけでは探せません。文字を入れてください。" : "検索する言葉や、絞り込みの条件を減らしてみてください。"} action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
         ) : entities.isLoading ? <LoadingState /> : entities.error ? <ErrorState error={entities.error} retry={() => entities.refetch()} /> : entityItems.length ? (
           <>
             <VirtualizedEntityGrid

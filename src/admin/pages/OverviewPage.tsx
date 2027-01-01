@@ -25,6 +25,8 @@ function headline(data: AdminStatus | undefined, issues: number): Pick<Parameter
   if (!data) return { status: "状態を確認しています" };
   if (issues > 0) return { status: `問題が${issues}件あります`, tone: "bad" };
   if (!data.shelf) return { status: "ライブラリを同期してください", sub: "デスクトップ版の「設定 → サーバー」で同期すると始まります", tone: "info" };
+  // 直す所は無くても、まだ一度も作っていなければ「何もしなくてよい」とは言わない。
+  if (data.backup && !data.backup.lastAt && !data.backup.running) return { status: "まだバックアップしていません", tone: "info" };
   return { status: "問題はありません", tone: "ok" };
 }
 
@@ -82,7 +84,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
         icon={<Icons.database size={IconSize.nav} />}
         label="バックアップ"
         description={!backup ? "ライブラリを同期すると作成できます" : problems.length > 0 ? bad(problems.join("。")) : backupState(backup)}
-        aside={next ? next <= new Date() ? "まもなく始めます" : `次回 ${dayTime(next)}` : backup && !backup.enabled ? "オフ" : undefined}
+        aside={next ? next <= new Date() ? "まもなく始めます" : `次回 ${dayTime(next)}` : backup && !backup.enabled ? "自動のバックアップはオフ" : undefined}
         control={!backup ? undefined : backup.failed && lowSpace
           ? <Button onClick={() => go("library")}>保存先を変更</Button>
           : act("backup", "バックアップを今すぐ作成", "今すぐ作成", adminApi.backUp, backup.running)}

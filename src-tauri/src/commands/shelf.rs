@@ -67,6 +67,8 @@ type CachedEntityRows = (String, i64, Arc<Vec<EntityRow>>);
 
 /// 作者・シリーズの一覧の集計を覚えておく数。タブ二つと、絞り込みを行き来するぶん。
 const ENTITY_ROWS_CACHE: usize = 4;
+/// 検索語の長さの上限。検索欄（`libraryFilters.ts` の `MAX_SEARCH_LENGTH`）と同じにする。
+const MAX_QUERY_CHARS: usize = 512;
 
 type CachedDocument = (LibraryId, ResourceScope, Arc<RenderedDocument>);
 
@@ -1338,8 +1340,8 @@ pub async fn shelf_person_series(
         _ => sort.ascending_by_default(),
     };
     let query = query.unwrap_or_default().trim().to_owned();
-    if query.chars().count() > 200 {
-        return Err("絞り込みの語は 200 文字までです".into());
+    if query.chars().count() > MAX_QUERY_CHARS {
+        return Err(format!("絞り込みの語は {MAX_QUERY_CHARS} 文字までです"));
     }
     tauri::async_runtime::spawn_blocking(move || {
         state
@@ -1404,8 +1406,8 @@ pub async fn shelf_entities(
         _ => sort.ascending_by_default(),
     };
     let query = query.unwrap_or_default().trim().to_owned();
-    if query.chars().count() > 200 {
-        return Err("絞り込みの語は 200 文字までです".into());
+    if query.chars().count() > MAX_QUERY_CHARS {
+        return Err(format!("絞り込みの語は {MAX_QUERY_CHARS} 文字までです"));
     }
     tauri::async_runtime::spawn_blocking(move || {
         let library = state.library()?;

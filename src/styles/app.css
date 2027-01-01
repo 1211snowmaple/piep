@@ -3799,14 +3799,14 @@ textarea { scrollbar-gutter: stable; }
 /* サーバーの自動保存の間隔と上限。取得元を横に並べ、狭い幅では取得元ごとに上下へ分ける。 */
 .server-plan { container: server-plan / inline-size; }
 .setting-rows > .server-plan, .server-plan + .setting-row { border-top: 1px solid var(--piep-line); }
-.server-plan__row { display: grid; min-height: 52px; grid-template-columns: 112px repeat(2, minmax(0, 1fr)); }
+.server-plan__row { display: grid; min-height: 52px; grid-template-columns: 7rem repeat(2, minmax(0, 1fr)); }
 .server-plan__row + .server-plan__row { border-top: 1px solid var(--piep-line); }
 .server-plan__label { display: flex; align-items: center; padding: 8px 0 8px 16px; color: var(--mantine-color-dimmed); font-size: 0.8125rem; }
 .server-plan__cell { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 16px; border-left: 1px solid var(--piep-line); }
 .server-plan__head .server-plan__cell { min-height: 40px; font-size: 0.84375rem; }
 .server-plan__note { margin-left: auto; font-variant-numeric: tabular-nums; text-align: right; }
 .server-plan__cell .mantine-NumberInput-input { text-align: right; }
-.server-plan__start { display: grid; align-items: center; grid-template-columns: 112px auto minmax(0, 1fr); border-top: 1px solid var(--piep-line); }
+.server-plan__start { display: grid; align-items: center; grid-template-columns: 7rem auto minmax(0, 1fr); border-top: 1px solid var(--piep-line); }
 .server-plan__start > :nth-child(2) { margin: 12px 16px; }
 .server-plan__start > :last-child { padding: 12px 16px 12px 0; line-height: 1.6; }
 @container server-plan (max-width: 640px) {
@@ -3814,7 +3814,7 @@ textarea { scrollbar-gutter: stable; }
   .server-plan__row { grid-template-columns: minmax(0, 1fr); padding: 10px 16px; gap: 6px; }
   .server-plan__label { padding: 0; color: inherit; font-weight: 600; }
   .server-plan__cell { flex-wrap: nowrap; padding: 0; border: 0; }
-  .server-plan__cell > .mantine-InputWrapper-root { min-width: 0; flex: 0 1 150px; }
+  .server-plan__cell > .mantine-InputWrapper-root { min-width: 0; flex: 0 1 9.375rem; }
   .server-plan__note { flex: none; }
   .server-plan__cell::before { width: 4.2em; flex: none; content: attr(data-source); font-size: 0.8125rem; }
   .server-plan__start { padding: 10px 16px; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }

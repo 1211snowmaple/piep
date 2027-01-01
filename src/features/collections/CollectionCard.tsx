@@ -14,7 +14,7 @@ import type { WorkCollectionSummary } from "@/types/collections";
  * シリーズのカードには表紙があるので、コレクションだけが文字の箱に見えていた。
  * 一覧の中で一種類だけ見え方が違うと、それは作りかけに見える。
  */
-export function CollectionCard({ collection, view = "gallery" }: { collection: WorkCollectionSummary; view?: ViewMode }) {
+export function CollectionCard({ collection, view = "gallery", date = "updatedAt" }: { collection: WorkCollectionSummary; view?: ViewMode; /** 出す日付。並べ替えの根拠と同じ日にする。 */ date?: "createdAt" | "updatedAt" }) {
   const missing = collection.memberCount - collection.availableCount;
   const row = view === "compact";
   return (
@@ -44,7 +44,7 @@ export function CollectionCard({ collection, view = "gallery" }: { collection: W
         facts={<>
           <b>{formatNumber(collection.memberCount)}作品</b>
           <span>{formatNumber(collection.totalTextLength)}字</span>
-          <span>変更 {formatDateNumeric(collection.updatedAt)}</span>
+          <span>{date === "createdAt" ? "作成" : "変更"} {formatDateNumeric(collection[date])}</span>
         </>}
         // 出自（続き物／テーマ）の紋は置かない。走査は続き物を順序付きで作るので、並べても
         // 片方がもう片方の言い換えになる。

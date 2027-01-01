@@ -1,5 +1,5 @@
 import { MoreLink } from "@shared/ui/MoreLink";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionIcon, Button, Loader, Modal, Skeleton, Switch, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
@@ -10,7 +10,7 @@ import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
-import { adminApi, ApiFailure } from "../api";
+import { adminApi, ApiFailure, type AdminStatus } from "../api";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
@@ -85,7 +85,9 @@ export function AutoSavePage() {
   const client = useQueryClient();
   const [pending, setPending] = useState<"plan" | "run" | null>(null);
   const updates = status.data ? status.data.updates ?? null : undefined;
-  const perform = async (name: "plan" | "run", action: () => Promise<unknown>) => {
+  const queue = useRef(Promise.resolve());
+  const perform = (name: "plan" | "run", action: () => Promise<unknown>) => (queue.current = queue.current.then(() => run(name, action)));
+  const run = async (name: "plan" | "run", action: () => Promise<unknown>) => {
     setPending(name);
     try {
       await action();
@@ -96,7 +98,11 @@ export function AutoSavePage() {
       setPending(null);
     }
   };
-  const save = (settings: ServerUpdateSettings) => void perform("plan", () => adminApi.setUpdates(settings));
+  /** 続けて押した分は順に送る。送る時の設定に重ね、先に送った変更を戻さない。 */
+  const save = (patch: (current: ServerUpdateSettings) => ServerUpdateSettings) => perform("plan", async () => {
+    const current = client.getQueryData<AdminStatus>(["status"])?.updates;
+    if (current) await adminApi.setUpdates(patch(planOf(current)));
+  });
   const usable = Boolean(updates?.available);
   const connected = updates?.sources.some((source) => source.connected && !source.expired) ?? false;
   return (
@@ -112,13 +118,13 @@ export function AutoSavePage() {
             label="自動保存"
             labelPosition="left"
             checked={updates?.enabled ?? false}
-            disabled={!usable || pending !== null}
-            onChange={(event) => { if (updates) save({ ...planOf(updates), enabled: event.currentTarget.checked }); }}
+            disabled={!usable}
+            onChange={(event) => { const enabled = event.currentTarget.checked; void save((current) => ({ ...current, enabled })); }}
           />
         </>}
       />
       <SettingsGroup title="間隔と上限" description="監視している作品・作者・シリーズの新作と改稿を確認し、見つけた作品をサーバーに保存します。「今すぐ実行」は新作だけを確認します。">
-        {updates === undefined ? <Skeleton height={220} /> : updates ? <ServerUpdatePlan updates={updates} disabled={!usable || pending === "plan"} onChange={save} /> : null}
+        {updates === undefined ? <Skeleton height={220} /> : updates ? <ServerUpdatePlan updates={updates} disabled={!usable} onChange={(settings) => save(({ enabled }) => ({ ...settings, enabled }))} /> : null}
       </SettingsGroup>
       <History />
     </>

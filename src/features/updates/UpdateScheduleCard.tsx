@@ -26,14 +26,16 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
   const runtime = isTauriRuntime();
   const [settings, setSettings] = useState<UpdateScheduleSettings>(updateScheduleDefaults);
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [leftToServer, setLeftToServer] = useState<string[]>([]);
-  const savingRef = useRef(false);
+  /** 続けて変えた分は、前の変更に重ねて順に保存する。保存の間も欄を止めず、キーボードの位置を失わせない。 */
+  const latest = useRef(settings);
+  const queue = useRef(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
     void loadSchedule().then((stored) => {
       if (!cancelled) {
+        latest.current = stored;
         setSettings(stored);
         setLoaded(true);
       }
@@ -52,21 +54,17 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
   }, [runtime]);
 
   const apply = (change: Partial<UpdateScheduleSettings>) => {
-    if (savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    const next = { ...settings, ...change };
-    void saveSchedule(next)
-      .then(() => {
-        setSettings(next);
-        onChanged?.();
-      })
-      .catch((error) => {
+    const next = { ...latest.current, ...change };
+    latest.current = next;
+    setSettings(next);
+    queue.current = queue.current
+      .then(() => saveSchedule(next))
+      .then(() => onChanged?.())
+      .catch(async (error) => {
         notifications.show({ color: "red", title: "設定を保存できません", message: errorMessage(error) });
-      })
-      .finally(() => {
-        savingRef.current = false;
-        setSaving(false);
+        const stored = await loadSchedule();
+        latest.current = stored;
+        setSettings(stored);
       });
   };
 
@@ -80,7 +78,7 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
     ...(settings.groupId !== null && groups && !scopeGroup ? [{ value: String(settings.groupId), label: "見つからないグループ" }] : []),
   ];
 
-  const disabled = !loaded || saving;
+  const disabled = !loaded;
   const missingGroup = summaryReady && settings.groupId !== null && !scopeGroup;
   const servers = leftToServer.map((source) => providers[source as keyof typeof providers]?.label ?? source).join("と");
   return (

@@ -5,3 +5,8 @@
 export function foldText(text: string): string {
   return text.trim().normalize("NFKC").toLocaleLowerCase("ja-JP");
 }
+
+/** 探せる字が一つも無い検索語か。索引は字と数だけを覚え、記号と絵文字は捨てる。 */
+export function unsearchable(text: string): boolean {
+  return text.trim() !== "" && !/[\p{L}\p{N}]/u.test(text);
+}

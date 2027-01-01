@@ -17,3 +17,22 @@ export function keepMenuFocus(): void {
     if (item?.closest("[role=menu]") && opener?.isConnected) opener.focus({ preventScroll: true });
   }, true);
 }
+
+/**
+ * 押した物が処理の間だけ押せなくなったら、押せるようになったときに焦点を返す。
+ *
+ * 押せなくなった物は焦点を失い、キーボードの位置が頁の先頭へ飛ぶ。待つ間に別の所を触っていれば返さない。
+ */
+export function keepFocusWhileBusy(): void {
+  let held: Element | null = null;
+  document.addEventListener("focusin", (event) => { held = event.target instanceof Element ? event.target : null; });
+  document.addEventListener("pointerdown", (event) => {
+    if (held && event.target instanceof Node && !held.contains(event.target)) held = null;
+  }, true);
+  new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      if (target !== held || !(target instanceof HTMLElement) || target.hasAttribute("disabled")) continue;
+      if (document.activeElement === null || document.activeElement === document.body) target.focus({ preventScroll: true });
+    }
+  }).observe(document.documentElement, { subtree: true, attributeFilter: ["disabled"] });
+}

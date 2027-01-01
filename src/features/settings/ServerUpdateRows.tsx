@@ -73,6 +73,6 @@ export function ServerUpdatesSwitch({ updates, disabled, perform }: Omit<Props, 
         onChange={(event) => { const enabled = event.currentTarget.checked; void perform(() => serverSetRemoteUpdates({ ...planOf(updates), enabled })); }}
       />}
     />
-    {updates.available && <ServerUpdatePlan updates={updates} disabled={disabled} onChange={(settings) => void perform(() => serverSetRemoteUpdates(settings))} />}
+    {updates.available && <ServerUpdatePlan updates={updates} disabled={disabled} onChange={(settings) => perform(() => serverSetRemoteUpdates(settings))} />}
   </>;
 }

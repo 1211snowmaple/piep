@@ -42,7 +42,7 @@ export function RevisionDiff(props: RevisionDiffProps) {
 }
 
 /** 読んでいる場所と見せ方。広げても戻しても、同じ変更から続けられるよう二つの枠で分け合う。 */
-interface DiffPlace { hunk: number; fraction: number }
+interface DiffPlace { hunk: number; fraction: number; /** 選んだ変更が見えているか。送って離れたら、その変更ではなく今の位置へ戻す。 */ seen: boolean }
 interface SharedPlace {
   place: RefObject<DiffPlace>;
   view: "changes" | "text";
@@ -51,8 +51,8 @@ interface SharedPlace {
 
 function useDiffPlace({ beforeText, afterText, beforeVersion, afterVersion, beforeLabel, afterLabel }: RevisionDiffProps): SharedPlace {
   const [view, setView] = useState<"changes" | "text">("changes");
-  const place = useRef<DiffPlace>({ hunk: -1, fraction: 0 });
-  useLayoutEffect(() => { place.current = { hunk: -1, fraction: 0 }; }, [beforeText, afterText]);
+  const place = useRef<DiffPlace>({ hunk: -1, fraction: 0, seen: false });
+  useLayoutEffect(() => { place.current = { hunk: -1, fraction: 0, seen: false }; }, [beforeText, afterText]);
   useEffect(() => setView("changes"), [afterVersion, beforeVersion, beforeLabel, afterLabel]);
   return { place, view, setView };
 }
@@ -180,6 +180,7 @@ function DiffContent({ place, active, focus, parts, layout, beforeLabel, afterLa
   const setCurrent = useCallback((index: number) => {
     currentRef.current = index;
     place.current.hunk = index;
+    place.current.seen = true;
     setCurrentState(index);
   }, [place]);
 
@@ -231,7 +232,10 @@ function DiffContent({ place, active, focus, parts, layout, beforeLabel, afterLa
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(updateViewport);
-      if (activeRef.current) place.current.fraction = element.scrollTop / element.scrollHeight;
+      if (!activeRef.current) return;
+      const top = hunkTops.current[place.current.hunk];
+      place.current.fraction = element.scrollTop / element.scrollHeight;
+      place.current.seen = top !== undefined && top >= element.scrollTop - 1 && top < element.scrollTop + element.clientHeight;
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => {
@@ -244,9 +248,9 @@ function DiffContent({ place, active, focus, parts, layout, beforeLabel, afterLa
   useEffect(() => {
     const element = contentRef.current;
     if (!element || !active) return;
-    const { hunk, fraction } = place.current;
+    const { hunk, fraction, seen } = place.current;
     setCurrent(hunk < total ? hunk : -1);
-    const top = hunkTops.current[hunk];
+    const top = seen ? hunkTops.current[hunk] : undefined;
     element.scrollTop = top === undefined ? fraction * element.scrollHeight : Math.max(0, top - element.clientHeight / 3);
   }, [active, layout, parts, place, setCurrent, total]);
   // 広げた枠は、開いてすぐ N・P キーと矢印キーで読み進められるようにする。

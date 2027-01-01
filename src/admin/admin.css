@@ -55,7 +55,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-stats dd[data-tone="bad"] { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
 
 /* 作品の短い行 */
-.adm-works { display: grid; margin: 0; padding: 0; gap: 12px 28px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); list-style: none; }
+.adm-works { display: grid; margin: 0; padding: 0; gap: 12px 28px; grid-template-columns: repeat(auto-fill, minmax(min(21.25rem, 100%), 1fr)); list-style: none; }
 .adm-works[data-single] { grid-template-columns: minmax(0, 1fr); }
 .adm-work { display: flex; min-width: 0; align-items: center; gap: 12px; }
 .adm-work > .work-cover--compact { width: 42px; height: auto; flex-basis: 42px; aspect-ratio: var(--work-cover-shape); border-radius: 5px; }
@@ -103,6 +103,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-body [data-only-narrow] { display: none; }
 
 /* 設定の入力 */
+.adm-form:focus { outline: none; }
 .adm-field { width: 320px; max-width: 100%; }
 .adm-inline-form { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .adm-form-foot { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--piep-line); }
@@ -184,13 +185,23 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 @media (max-width: 51.25em) {
   .adm { padding-left: 0; }
   .adm-nav { display: none; }
-  .adm-select { position: sticky; z-index: 3; top: 0; display: flex; height: 60px; box-sizing: border-box; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--piep-line); background: var(--piep-rail); }
+  .adm-select { position: sticky; z-index: 3; top: 0; display: flex; min-height: 3.75rem; box-sizing: border-box; align-items: center; gap: 10px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--piep-line); background: var(--piep-rail); }
   .adm-select .app-brand__mark { width: 44px; height: auto; flex: none; }
   .adm-main { padding: 14px 16px 40px; }
 }
 /* 横長の携帯では、上の帯で中身を狭めない。 */
 @media (max-width: 1000px) and (max-height: 480px) {
   .adm-select { position: static; }
+}
+/* 携帯の幅で文字も大きくしたとき。横に並べた操作は段を分け、選ぶ物は縦に積み、ボタンの字は折り返す。 */
+@media (max-width: 20em) {
+  .adm-body .settings-head__title { flex-wrap: wrap; }
+  .adm-body .settings-head__actions { flex: 1 1 100%; flex-wrap: wrap; }
+  .adm-body .mantine-SegmentedControl-root { flex-direction: column; }
+  .adm-body .server-plan__cell { flex-wrap: wrap; }
+  .adm-body .server-plan__cell > .mantine-InputWrapper-root { flex: 1 1 7rem; }
+  .mantine-Button-root { height: auto; min-height: var(--button-height); padding-block: 6px; }
+  .mantine-Button-label { overflow: visible; white-space: normal; }
 }
 /* 手元の画面の QR は、その携帯では読めない。コピーで渡す。 */
 @media (max-width: 37.5em) { .adm-qr, .adm-qr-words { display: none; } }

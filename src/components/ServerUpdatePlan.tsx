@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Select, Text } from "@mantine/core";
 import { CommitNumber } from "@/components/CommitNumber";
 import { TimeField } from "@/components/TimeField";
@@ -8,13 +8,33 @@ import { planOf, SERVER_UPDATE_SOURCES, type ServerSourcePlan, type ServerUpdate
 import { choices, daysLabel, HOURS, hoursLabel, nextLabel, REVISION_DAYS } from "@shared/updatePlan";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
-/** 取得元ごとの間隔と上限。デスクトップ版の設定と管理画面で同じ物を使う。 */
-export function ServerUpdatePlan({ updates, disabled, onChange }: {
+/**
+ * 取得元ごとの間隔と上限。デスクトップ版の設定と管理画面で同じ物を使う。
+ *
+ * 保存している間も欄を止めない。止めると、次の欄へ移ろうとしたキーボードの位置が失われる。
+ * 続けて変えた分は、前の保存が終わってから順に送る。
+ */
+export function ServerUpdatePlan({ updates, disabled: blocked, onChange }: {
   updates: ServerUpdates;
   disabled: boolean;
-  onChange: (settings: ServerUpdateSettings) => void;
+  onChange: (settings: ServerUpdateSettings) => Promise<void>;
 }) {
-  const settings = planOf(updates);
+  /** 送っている途中の設定。終わったら、サーバーの答えた値に戻す。 */
+  const [draft, setDraft] = useState<ServerUpdateSettings | null>(null);
+  const latest = useRef<ServerUpdateSettings | null>(null);
+  const queue = useRef(Promise.resolve());
+  const settings = draft ?? planOf(updates);
+  const disabled = blocked && !draft;
+  const send = (patch: (current: ServerUpdateSettings) => ServerUpdateSettings) => {
+    const next = patch(latest.current ?? planOf(updates));
+    latest.current = next;
+    setDraft(next);
+    queue.current = queue.current.then(() => onChange(next)).catch(() => undefined).then(() => {
+      if (latest.current !== next) return;
+      latest.current = null;
+      setDraft(null);
+    });
+  };
   const [time, setTime] = useState(updates.time);
   useEffect(() => setTime(updates.time), [updates.time]);
   const row = (label: string, cell: (key: "pixiv" | "fanbox", name: string) => ReactNode) => (
@@ -23,7 +43,7 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
       {SERVER_UPDATE_SOURCES.map(({ key, label: name }) => <div key={key} className="server-plan__cell" role="cell" data-source={name}>{cell(key, name)}</div>)}
     </div>
   );
-  const change = (key: "pixiv" | "fanbox", patch: Partial<ServerSourcePlan>) => onChange({ ...settings, [key]: { ...settings[key], ...patch } });
+  const change = (key: "pixiv" | "fanbox", patch: Partial<ServerSourcePlan>) => send((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
   const source = (key: string) => updates.sources.find((item) => item.source === key);
   const note = (text: string | null) => text && <Text size="xs" c="dimmed" className="server-plan__note">{text}</Text>;
   return (
@@ -58,7 +78,7 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
           disabled={disabled}
           value={time}
           onChange={setTime}
-          onCommit={() => { if (!time) setTime(updates.time); else if (time !== updates.time) onChange({ ...settings, time }); }}
+          onCommit={() => { if (!time) setTime(updates.time); else if (time !== settings.time) send((current) => ({ ...current, time })); }}
         />
         <Text id="server-plan-time" size="sm" c="dimmed">この時刻から数えて確認します。取得元の負担を減らすため、最大30分遅れて始めます。改稿は、監視対象の全体を決めた日数で一周するよう、毎日少しずつ確認します。</Text>
       </div>

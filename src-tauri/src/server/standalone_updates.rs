@@ -215,21 +215,38 @@ pub struct UpdateSettings {
     pub fanbox: SourcePlan,
 }
 
+/// 画面と同じ、三桁ごとの区切り。
+fn grouped(value: u32) -> String {
+    let digits = value.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 impl Schedule {
     /// 管理画面の記録に残す一行。何を変えたかが、前の行と比べて分かるようにする。
+    /// 間隔の呼び方は画面（`shared/updatePlan.ts`）と同じにする。
     pub(crate) fn summary(&self) -> String {
         let source = |name: &str, plan: &SourcePlan| {
             let new_works = match plan.new_works_hours {
                 0 => "新作は確認しない".to_string(),
+                24 => "新作1日1回".to_string(),
+                hours if hours % 24 == 0 => format!("新作{}日ごと", hours / 24),
                 hours => format!("新作{hours}時間ごと"),
             };
             let revisions = match plan.revision_days {
                 0 => "改稿は確認しない".to_string(),
+                1 => "改稿1日1回".to_string(),
                 days => format!("改稿{days}日ごと"),
             };
             format!(
                 "{name} {new_works}・{revisions}・上限{}作品",
-                plan.daily_saves
+                grouped(plan.daily_saves)
             )
         };
         format!(
@@ -2517,5 +2534,11 @@ mod tests {
         assert_ne!(schedule.summary(), before);
         schedule.pixiv.new_works_hours = 0;
         assert!(schedule.summary().contains("pixiv 新作は確認しない"));
+        schedule.pixiv.new_works_hours = 24;
+        schedule.pixiv.daily_saves = 10_000;
+        assert!(schedule.summary().contains("pixiv 新作1日1回"));
+        assert!(schedule.summary().contains("上限10,000作品"));
+        schedule.pixiv.new_works_hours = 72;
+        assert!(schedule.summary().contains("pixiv 新作3日ごと"));
     }
 }

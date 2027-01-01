@@ -12,6 +12,11 @@ it("打ち終えてから一度だけ知らせ、範囲の外は近い端に置�
   fireEvent.keyDown(field, { key: "Enter" });
   expect(onCommit).toHaveBeenCalledExactlyOnceWith(10_000);
   expect(field).toHaveValue("10,000");
+  fireEvent.blur(field);
+  expect(onCommit).toHaveBeenCalledOnce();
+  fireEvent.change(field, { target: { value: "0" } });
+  fireEvent.blur(field);
+  expect(field).toHaveValue("300");
   fireEvent.change(field, { target: { value: "" } });
   fireEvent.blur(field);
   expect(field).toHaveValue("300");

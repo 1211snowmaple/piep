@@ -372,6 +372,21 @@ fn all_versions_finds_works_by_their_past_revisions_once_each() {
         sorted(vec![replaced, only_now, both, oldest, twice]),
         "葡萄のない最初の改稿で一致する"
     );
+    // 除く語だけなら、全部の作品から除く。意味の検索でも同じ。
+    let rest = library
+        .search_works(&TextSearch::current("-葡萄"), &relevance())
+        .unwrap();
+    let grapes = library
+        .search_works(&TextSearch::current("葡萄"), &relevance())
+        .unwrap();
+    let everything = library
+        .search_works(&TextSearch::current(""), &relevance())
+        .unwrap();
+    assert!(!ids(&grapes).is_empty() && !ids(&rest).is_empty());
+    assert_eq!(
+        sorted([ids(&rest), ids(&grapes)].concat()),
+        sorted(ids(&everything))
+    );
     // ほかの鍵で並べても、過去の改稿の一致は絞り込みとして効く。
     let by_title = library
         .search_works(

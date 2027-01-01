@@ -1,3 +1,4 @@
+import { unsearchable } from "@shared/searchText";
 import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import type { ReaderOpening } from "./OnlineReader";
 import { contentTypeLabel, formatNumber } from "@shared/format";
@@ -175,7 +176,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
       <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `${formatNumber(list.total)}件` : list.loading ? "" : `${list.items.length}件を表示`}<span className="results-sort">{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span></span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
       <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
       {plainShelf && reachable && !list.loading && !list.error && !list.items.length ? <section className="empty-card"><h2>作品はまだありません</h2><p>pixiv や FANBOX から保存すると、ここに並びます。</p><button type="button" className="secondary-button" onClick={() => navigation.push({ page: { name: "saves", shared: null }, reader: null })}>作品を保存</button></section> :
-      <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={onlyFavorite ? "お気に入りはまだありません" : criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={onlyFavorite ? "作品のハートを押すと、ここに並びます。" : criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />}
+      <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={onlyFavorite ? "お気に入りはまだありません" : criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={onlyFavorite ? "作品のハートを押すと、ここに並びます。" : criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : unsearchable(criteria.text) ? "記号や絵文字だけでは探せません。文字を入れてください。" : "検索語や絞り込み条件を変えて試してください。"} />}
       {pagingMode === "pages" && !list.numbered && <p className="paging-relevance-hint">関連度順の検索は自動読み込みです。ページ番号を使うには並び順を選んでください。</p>}
     </>}
   </>;
