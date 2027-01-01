@@ -1,3 +1,4 @@
+import { useClamped } from "./useClamped";
 import { ranksByRelevance } from "@shared/searchText";
 import { LoadProblem } from "./LoadProblem";
 import { externalBrand } from "@shared/brand/links";
@@ -54,7 +55,6 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   const isPerson = page.kind === "person";
   const kindPath = isPerson ? "people" : "series";
   const [expanded, setExpanded] = useState(false);
-  const [clamped, setClamped] = useState(false);
   const descriptionRef = useRef<HTMLParagraphElement>(null);
   const description = useMemo(() => plainText(detail?.description), [detail?.description]);
   const cover = detail?.hasCover ? entityCoverUrl(kindPath, page.source, page.key) : null;
@@ -62,10 +62,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   const [coverFailed, setCoverFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
   useEffect(() => { setCoverFailed(imageRecentlyFailed(cover)); setBannerFailed(imageRecentlyFailed(banner)); }, [cover, banner]);
-  useEffect(() => {
-    const node = descriptionRef.current;
-    if (node && !expanded) setClamped(node.scrollHeight > node.clientHeight + 2);
-  }, [description, expanded]);
+  const clamped = useClamped(descriptionRef, description, expanded);
   // 棚の値をそのまま OS へ渡さない。文中に書かれたリンクに続く字も、ここで落ちる。
   const links = isPerson && detail ? profileLinkList(detail.links ?? [], sourcePageUrl(page.source, page.key, "person")) : [];
   const workCount = detail?.workCount;

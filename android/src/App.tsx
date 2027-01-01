@@ -48,7 +48,7 @@ import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type Offl
 import { handleReaderKeyboard } from "./readerKeyboard";
 import { PullIndicator, usePullToRefresh } from "./pullToRefresh";
 import { READER_FONTS, readerTypeFont, readerTypeNumber } from "@shared/readerType";
-import { defaultReaderBehavior, defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
+import { defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
 import { loadRememberedSort, loadSavedConditions, saveRememberedSort, saveSavedConditions, type FixedSort, type SavedCondition } from "./librarySort";
 
 type IconName = "computer" | "book" | "collect" | "settings" | "menu";
@@ -555,8 +555,6 @@ function App() {
       try { window.localStorage.removeItem(key); } catch { /* ストレージが使えなくても続ける。 */ }
     }
     setReaderType(defaults);
-    setReaderBehavior(defaultReaderBehavior);
-    saveReaderBehavior(defaultReaderBehavior);
   };
 
   const changeSavedConditions = (next: SavedCondition[]) => {

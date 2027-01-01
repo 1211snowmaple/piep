@@ -1,4 +1,5 @@
 import { WORK_CARD_MIN_WIDTH } from "@shared/ui/workGrid";
+import { useTextScale } from "./textScale";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 
@@ -21,7 +22,9 @@ export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minCol
   const [width, setWidth] = useState(0);
   const [scrollMargin, setScrollMargin] = useState(0);
   const gap = width > 0 && width < 600 ? 10 : 14;
-  const columns = Math.max(1, Math.floor((width + gap) / (minColumn + gap)));
+  // 大きな字の端末では、一枚に要る幅も同じだけ増える。
+  const least = minColumn * useTextScale();
+  const columns = Math.max(1, Math.floor((width + gap) / (least + gap)));
   const memoryKey = listKey ? `${listKey}:${columns}` : null;
 
   useLayoutEffect(() => {

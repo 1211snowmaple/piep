@@ -256,7 +256,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
 
   return <>
     <SearchField value={searchInput} label={`${searchTarget}を検索`} placeholder={`${searchTarget}を検索`} onChange={(next) => { if (selected) setGroupSearchInput(next); else setSearchInputs((previous) => ({ ...previous, [tab]: next })); }} onSubmit={submitSearch}>{tab === "works" && <SortMenu current={rememberedSort} onSelect={(sort) => { if (sort !== "standard") onRememberedSortChange(sort); }} />}</SearchField>
-    <div className="offline-library-heading"><strong>保存した作品</strong><span>{loading ? "確認中…" : problem || issuesProblem ? "保存一覧を確認できません" : issues.length ? "読み込めない保存データがあります" : `${formatNumber(works.length)}作品`}</span>{selectable && <SelectButton selection={selection} />}</div>
+    <div className="offline-library-heading"><strong>保存した作品</strong><span>{loading ? "確認中…" : problem || issuesProblem ? "保存一覧を確認できません" : issues.length ? "読み込めない保存データがあります" : `${formatNumber(needle && searchesText ? visibleWorks.length : works.length)}作品`}</span>{selectable && <SelectButton selection={selection} />}</div>
     {problem && <div className="inline-alert" role="alert">{problem}</div>}
     {problem && <button className="secondary-button offline-retry" type="button" onClick={() => setLoadRevision((revision) => revision + 1)} disabled={loading}>{loading ? "確認中…" : "もう一度確認"}</button>}
     {(issues.length > 0 || issuesProblem) && <section className="offline-issues" aria-labelledby="offline-issues-title">

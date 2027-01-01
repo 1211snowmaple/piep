@@ -54,7 +54,7 @@ export function SearchField({ value, placeholder, label, onChange, onSubmit, onS
         aria-expanded={onSuggestion ? expanded : undefined} aria-controls={expanded ? id : undefined}
         aria-activedescendant={expanded && active >= 0 ? `${id}-${active}` : undefined}
         onFocus={() => { setFocused(true); setDismissed(false); }}
-        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }}
+        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={(event) => { composing.current = false; if (!event.currentTarget.value) onSubmit(""); }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || composing.current || event.keyCode === 229) return;
           if (event.key === "Escape") { setDismissed(true); setActive(-1); event.preventDefault(); }
@@ -62,7 +62,12 @@ export function SearchField({ value, placeholder, label, onChange, onSubmit, onS
             event.preventDefault();
             setActive((old) => event.key === "ArrowDown" ? (old + 1) % items.length : old <= 0 ? items.length - 1 : old - 1);
           }
-        }} onChange={(event) => { setDismissed(false); onChange(event.target.value); }} />
+        }} onChange={(event) => {
+          setDismissed(false);
+          onChange(event.target.value);
+          // 空の欄の下に、前の語で絞ったままの一覧を残さない（× で消したときと同じ）。
+          if (!event.target.value && !composing.current) onSubmit("");
+        }} />
       {value && <button type="button" className="search-field-clear" aria-label="検索語を消す" onClick={() => { onChange(""); onSubmit(""); }}><Icons.cancel aria-hidden="true" /></button>}
       {expanded && <div className="search-suggestions" id={id} role="listbox" aria-label="検索候補">{items.map((item, index) => <button
         key={`${item.kind}:${item.source ?? ""}:${item.sourceKey ?? item.value}`} id={`${id}-${index}`} type="button" role="option" tabIndex={-1} aria-selected={active === index}

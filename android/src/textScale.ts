@@ -1,3 +1,17 @@
+import { useSyncExternalStore } from "react";
+
+const APPLIED = "piep-text-scale-applied";
+
+const subscribe = (changed: () => void) => {
+  window.addEventListener(APPLIED, changed);
+  return () => window.removeEventListener(APPLIED, changed);
+};
+
+/** 今の文字の倍率。列の数のように、幅を字の大きさに合わせて決める所で使う。 */
+export function useTextScale(): number {
+  return useSyncExternalStore(subscribe, () => Number(document.documentElement.style.getPropertyValue("--piep-text-scale")) || 1);
+}
+
 /**
  * 端末の設定で文字を大きくした倍率を測り、`--piep-text-scale` に置く。
  *
@@ -21,4 +35,5 @@ export function applyTextScale(): void {
   document.documentElement.style.setProperty("--piep-text-scale", String(Math.max(1, scale)));
   // 横に並べきれない大きさ。並べ方を替える画面が見る。
   document.documentElement.toggleAttribute("data-piep-large-text", scale >= 1.25);
+  window.dispatchEvent(new Event(APPLIED));
 }

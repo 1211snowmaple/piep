@@ -106,5 +106,12 @@ export function useBookmarks(workId: number | string, version: number | null = n
     writeStore(store);
   }, [key]);
 
-  return { bookmarks, add, remove };
+  /** 消したしおりを、挟んだ時刻のまま戻す。 */
+  const restore = useCallback((bookmark: Bookmark) => {
+    const store = readStore();
+    store[key] = [...(store[key] ?? []).filter((item) => item.id !== bookmark.id), bookmark].sort((a, b) => a.page - b.page || a.top - b.top);
+    writeStore(store);
+  }, [key]);
+
+  return { bookmarks, add, remove, restore };
 }

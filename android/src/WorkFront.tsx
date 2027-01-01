@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useClamped } from "./useClamped";
+import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CONTENT_TYPE_LABELS } from "@shared/format";
 import { ProviderMark } from "@shared/ui/ProviderMark";
@@ -112,18 +113,8 @@ export function WorkFront({ work, metadata, snapshot, resuming, onRead, onSaved,
 function FrontDescription({ source }: { source: string | null }) {
   const text = useMemo(() => plainText(source).replace(/[ \t\u3000]+$/gm, "").replace(/\n{3,}/g, "\n\n"), [source]);
   const [open, setOpen] = useState(false);
-  const [long, setLong] = useState(false);
   const body = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    const node = body.current;
-    if (!node || open) return;
-    const measure = () => setLong(node.scrollHeight > node.clientHeight + 2);
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [text, open]);
+  const long = useClamped(body, text, open);
   if (!text) return null;
   return <div className="detail-section" role="group" aria-label="概要">
     <p ref={body} className="detail-description" data-expanded={open || undefined}>{text}</p>

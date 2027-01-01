@@ -87,6 +87,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   const changeCriteria = (next: PcSearchCriteria) => move({ criteria: next, listPage: 1 });
 
   const submitSearch = (query: string) => {
+    if (!query && !appliedQuery) return;
     if (tab === "works") {
       changeCriteria({ ...criteria, text: query, sort: !ranksByRelevance(query) && criteria.sort === "standard" ? "remembered" : criteria.sort });
     } else if (inCollection) {

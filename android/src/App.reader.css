@@ -71,6 +71,7 @@
 .reader-toolbar-title { flex: 1; min-width: 0; overflow: hidden; color: var(--reader-control-ink); font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 
 .reader-toasts { position: absolute; z-index: 25; top: calc(var(--piep-safe-top) + 64px); right: 12px; left: 12px; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
+.reader-sheet-notice { position: absolute; z-index: 1; right: 12px; bottom: calc(12px + var(--piep-safe-bottom)); left: 12px; display: grid; justify-items: center; pointer-events: none; }
 .reader-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 8px; max-width: min(560px, 100%); padding: 8px 8px 8px 16px; border: 1px solid var(--reader-line); border-radius: 14px; background: var(--reader-surface); box-shadow: 0 8px 24px var(--reader-shadow); color: var(--reader-control-ink); font-size: 14px; pointer-events: auto; }
 .reader-notice button { min-height: 40px; padding: 4px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--reader-accent); font-weight: 700; }
 .reader-notice button svg { width: 18px; height: 18px; vertical-align: middle; }
@@ -374,10 +375,11 @@
 ::highlight(reader-hit) { background-color: var(--reader-hit); }
 ::highlight(reader-hit-current) { background-color: var(--reader-hit-current); color: #241a00; }
 /* 一致の前後へ移る帯。操作列の上に浮かべ、操作列の出し入れで動かさない。 */
-.reader-hit-bar { position: absolute; z-index: 24; right: 12px; bottom: calc(100% + 68px); left: 12px; display: flex; align-items: center; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; padding: 2px 2px 2px 16px; border: 1px solid var(--reader-line); border-radius: 14px; background: var(--reader-surface); box-shadow: 0 4px 18px var(--reader-shadow); color: var(--reader-control-ink); }
+.reader-hit-bar { position: absolute; z-index: 24; right: 12px; bottom: calc(100% + 68px); left: 12px; display: flex; align-items: center; width: fit-content; max-width: calc(100% - 24px); flex-wrap: wrap; justify-content: center; margin: 0 auto; padding: 2px 2px 2px 16px; border: 1px solid var(--reader-line); border-radius: 14px; background: var(--reader-surface); box-shadow: 0 4px 18px var(--reader-shadow); color: var(--reader-control-ink); }
 .reader-screen[data-pager="menu"] .reader-hit-bar { bottom: calc(100% + 124px); }
 .reader-bars--pinned .reader-hit-bar { bottom: calc(100% + 12px); }
-.reader-hit-bar span { min-width: 88px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.reader-hit-bar .reader-hit-return { flex: none; min-height: 44px; padding: 4px 10px; border: 0; border-radius: 9px; background: transparent; color: var(--reader-accent); font-size: 14px; font-weight: 700; }
+.reader-hit-bar span { min-width: 72px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .reader-hit-bar .reader-icon-button { width: 44px; height: 44px; }
 .reader-hit-bar .reader-icon-button svg { width: 20px; height: 20px; }
 
