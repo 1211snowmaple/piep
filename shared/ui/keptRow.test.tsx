@@ -1,0 +1,47 @@
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { findListPlace, listPlaceAt, listPlaceTop, readListPlace, useKeptRow } from "./keptRow";
+
+/** 見出し 200px の下に、高さ 100px の行が並ぶ一覧。 */
+const rows = (count: number, height = 100) => Array.from({ length: count }, (_, index) => ({ index, start: 200 + index * height, size: height }));
+
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it("見えている先頭の項目を読み、大半が隠れた行は次の行と数える", () => {
+  expect(listPlaceAt(rows(20), 1, 100)).toBeNull();
+  expect(listPlaceAt([], 1, 300)).toBeNull();
+  expect(listPlaceAt(rows(20), 1, 1_230)).toEqual({ item: 10, into: 30, columns: 1 });
+  expect(listPlaceAt(rows(20), 3, 1_280)).toEqual({ item: 33, into: -20, columns: 3 });
+  expect(listPlaceTop(rows(20), 2, { item: 11, into: 0, columns: 1 })).toBe(700);
+  expect(listPlaceTop(rows(2), 1, { item: 11, into: 0, columns: 1 })).toBeNull();
+});
+
+it("列の数が変わっても見ていた項目に留まり、元の向きへ戻すと元の所に出る", () => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const scroller = document.createElement("div");
+  const view = renderHook(({ columns }) => useKeptRow(scroller, { measurementsCache: rows(Math.ceil(60 / Math.max(1, columns))) }, columns), { initialProps: { columns: 0 } });
+  view.rerender({ columns: 1 });
+  scroller.scrollTop = 4_800;
+  act(() => { scroller.dispatchEvent(new Event("scroll")); });
+  const place = readListPlace(scroller)!;
+  expect(place.item).toBe(46);
+  // 列の数が同じなら、px のまま使わせる。
+  expect(findListPlace(scroller, place)).toBeNull();
+
+  view.rerender({ columns: 3 });
+  act(() => { vi.advanceTimersByTime(200); scroller.dispatchEvent(new Event("scroll")); });
+  expect(scroller.scrollTop).toBe(1_700);
+  expect(findListPlace(scroller, place)).toBe(1_700);
+  view.rerender({ columns: 1 });
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(4_800);
+
+  // 利用者が動かしたら、そこで手を離す。
+  view.rerender({ columns: 3 });
+  act(() => { window.dispatchEvent(new Event("touchstart")); });
+  scroller.scrollTop = 900;
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(900);
+  view.unmount();
+  expect(readListPlace(scroller)).toBeNull();
+});

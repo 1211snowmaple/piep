@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useKeptRow } from "@shared/ui/keptRow";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 
 /**
@@ -100,6 +101,8 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     overscan,
     scrollMargin,
   });
+
+  useKeptRow(scrollElement, virtualizer, width > 0 ? columns : 0);
 
   useEffect(() => () => {
     const sizes = new Map(measuredRows.get(widthKey)?.width === width ? measuredRows.get(widthKey)?.sizes : undefined);

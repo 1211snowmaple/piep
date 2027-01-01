@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { defaultPcSearch, type OfflineWork, type PcSearchCriteria, type PcWork } from "./pcApi";
+import { findListPlace, readListPlace, type ListPlace } from "@shared/ui/keptRow";
 import type { ReaderOpening } from "./OnlineReader";
 
 export type LibraryTab = "works" | "people" | "series" | "collections";
@@ -128,6 +129,8 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
   const stackRef = useRef(stack);
   stackRef.current = stack;
   const positions = useRef(new Map<number, number>(saved?.positions));
+  // 一覧で見ていた作品。離れている間に画面を回して列の数が変わったら、px でなくこちらで戻す。
+  const places = useRef(new Map<number, ListPlace>());
   const resumeScroll = useRef(Boolean(saved));
   const pending = useRef<{ type: "push" | "pop"; from: AppEntry } | null>(null);
   const recording = useRef(true);
@@ -137,7 +140,11 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
 
   const remember = useCallback(() => {
     const element = scroller.current;
-    if (element) positions.current.set(currentId.current, element.scrollTop);
+    if (!element) return;
+    positions.current.set(currentId.current, element.scrollTop);
+    const place = readListPlace(element);
+    if (place) places.current.set(currentId.current, place);
+    else places.current.delete(currentId.current);
   }, [scroller]);
 
   const push = useCallback((patch: EntryPatch) => {
@@ -154,7 +161,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
     const kept = [...stackRef.current, entry];
     // 古い履歴を落とすときも、起点は残す。
     if (kept.length > MAX_ENTRIES) {
-      for (const dropped of kept.splice(1, kept.length - MAX_ENTRIES)) positions.current.delete(dropped.id);
+      for (const dropped of kept.splice(1, kept.length - MAX_ENTRIES)) { positions.current.delete(dropped.id); places.current.delete(dropped.id); }
     }
     stackRef.current = kept;
     setStack(kept);
@@ -171,6 +178,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
   const restart = useCallback(() => {
     stopRestore.current();
     positions.current.clear();
+    places.current.clear();
     const { page } = stackRef.current[stackRef.current.length - 1];
     const home: AppEntry = { id: nextId.current++, page: homePage, reader: null };
     const kept = page.name === "settings" || page.name === "offline" ? [home, { id: nextId.current++, page, reader: null }] : [home];
@@ -185,6 +193,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
     recording.current = false;
     pending.current = { type: "pop", from: list[list.length - 1] };
     positions.current.delete(list[list.length - 1].id);
+    places.current.delete(list[list.length - 1].id);
     const kept = list.slice(0, -1);
     stackRef.current = kept;
     setStack(kept);
@@ -210,7 +219,8 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
       return;
     }
     // 戻った先の行はまだ描かれていないことがある。高さが落ち着くまで合わせ続ける。
-    const target = positions.current.get(current.id) ?? 0;
+    const saved = positions.current.get(current.id) ?? 0;
+    const place = places.current.get(current.id);
     const started = performance.now();
     let frame = 0;
     let settled = 0;
@@ -224,6 +234,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
       stopRestore.current = () => undefined;
     };
     const step = () => {
+      const target = (place && findListPlace(element, place)) ?? saved;
       element.scrollTop = target;
       settled = Math.abs(element.scrollTop - target) <= 1 && element.scrollHeight === height ? settled + 1 : 0;
       height = element.scrollHeight;

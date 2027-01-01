@@ -58,8 +58,9 @@ export const selectionOf = (selection: WorkSelection | undefined, work: PcWork) 
   ? { on: selection.ids.has(work.id), onToggle: () => selection.toggle(work) }
   : undefined;
 
+/** 押しても字を変えない。長い字に替えると、見出しの行が折れて一覧が下がる。やめる操作は下の帯にもある。 */
 export function SelectButton({ selection }: { selection: WorkSelection }) {
-  return <button type="button" className="select-start" aria-pressed={selection.active} onClick={selection.active ? selection.leave : selection.start}>{selection.active ? "選択をやめる" : "選択"}</button>;
+  return <button type="button" className="select-start" aria-pressed={selection.active} onClick={selection.active ? selection.leave : selection.start}>選択</button>;
 }
 
 /**

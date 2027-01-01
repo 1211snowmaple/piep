@@ -1,3 +1,4 @@
+import { useKeptRow } from "@shared/ui/keptRow";
 import { WORK_CARD_MIN_WIDTH } from "@shared/ui/workGrid";
 import { useTextScale } from "./textScale";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -58,6 +59,8 @@ export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minCol
     overscan: 3,
     scrollMargin,
   });
+
+  useKeptRow(scroller, virtualizer, width > 0 ? columns : 0);
 
   const latest = useRef({ memoryKey, virtualizer });
   latest.current = { memoryKey, virtualizer };

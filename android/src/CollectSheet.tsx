@@ -1,6 +1,6 @@
 import { matchesNames } from "@shared/searchText";
 import { formatNumber } from "@shared/format";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons } from "./icons";
 import { showNotice } from "./editNotice";
@@ -26,7 +26,12 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
   const list = useQuery({ queryKey: ["collections", connectedShelfKey()], queryFn: listPcCollections });
   const joined = useQuery({ queryKey: ["work-collections", single?.id, connectedShelfKey()], queryFn: () => getPcWorkCollections(single!.id), enabled: single !== null });
   const member = useMemo(() => new Set((joined.data ?? []).map((collection) => collection.id)), [joined.data]);
-  const shown = (list.data ?? []).filter((collection) => matchesNames(query, collection.name));
+  // 開いたときの順番のまま並べる。付け外しのたびに更新順へ並べ替えると、次に押す行が指の下で入れ替わる。
+  const order = useRef<Map<string, number> | null>(null);
+  if (!order.current && list.data) order.current = new Map(list.data.map((collection, index) => [collection.id, index]));
+  // この面で作ったものは、先頭に出す。
+  const placeOf = (collection: PcCollection) => order.current?.get(collection.id) ?? -1;
+  const shown = [...list.data ?? []].sort((left, right) => placeOf(left) - placeOf(right)).filter((collection) => matchesNames(query, collection.name));
   const ids = works.map((work) => work.id);
   const noun = single ? "" : `${formatNumber(works.length)}作品を`;
 

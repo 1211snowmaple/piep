@@ -696,7 +696,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .select-start { margin-left: auto; }
 .results-clear { margin-left: auto; }
 .results-clear + .select-start { margin-left: 4px; }
-.select-start:active, .results-clear:active { background: var(--piep-active); }
+.select-start[aria-pressed="true"], .select-start:active, .results-clear:active { background: var(--piep-active); }
 /* 選んだ作品への操作は下メニューの席に重ねる。一覧の位置は動かさない。 */
 .selection-bar { position: fixed; z-index: 40; right: 0; bottom: 0; left: 0; display: grid; gap: 2px; padding: 4px 8px max(6px, var(--piep-safe-bottom)); border-top: 1px solid var(--piep-line); background: var(--piep-surface); box-shadow: 0 -8px 24px rgb(16 28 45 / 12%); }
 .selection-head { display: flex; align-items: center; gap: 4px; min-width: 0; }

@@ -202,13 +202,15 @@ export function markLocalReading(work: WorkIdentity, time: number): void {
 }
 
 /** サーバーの位置で開いたとき。位置と時刻を一緒に書かないと、次に開いたとき古い位置を最新と扱う。 */
-export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number, progress: number, restart?: "finished" | "cleared"): void {
+export function adoptLocalPosition(work: PcWork, position: SavedPosition, time: number, progress: number, restart?: "finished" | "cleared"): void {
   const row = editable(work);
   // 端末の印もほかの端末にそろえる。読了の印を残すと、読み直している作品が次から先頭で開く。
+  // 一覧には、ほかの端末で少しでも読んだ作品が並ぶ。開いただけで消えないよう、1% に足りない位置も 1% と数える。
+  const shown = position.page > 0 || position.ratio > 0 ? Math.max(progress, minimumReadProgress) : progress;
   const status = restart
     ? { finished: restart === "finished", shelved: restart === "finished", progress: restart === "finished" ? 1 : 0 }
-    : { finished: false, shelved: partRead(progress) || (row.shelved && !row.finished), progress };
-  store({ ...row, page: position.page, position, readAt: time, ...status }, true);
+    : { finished: false, shelved: partRead(shown) || (row.shelved && !row.finished), progress: shown };
+  store({ ...row, page: position.page, position, readAt: time, work, ...status }, true);
 }
 
 /** 読書画面で 1% 以上と出る作品だけを棚に載せる（`readingPercent` と同じ境目）。 */
