@@ -62,7 +62,7 @@ export function compareRevisionMetadata(before: RevisionMetadata, after: Revisio
     if (before.tags !== after.tags) unknown.push("タグ");
   } else if (JSON.stringify(before.tags) !== JSON.stringify(after.tags)) {
     const sameSet = before.tags.length === after.tags.length && before.tags.every((tag) => after.tags!.includes(tag));
-    fields.push({ label: sameSet ? "タグの並び順" : "タグ", before: before.tags.join(" · "), after: after.tags.join(" · ") });
+    fields.push({ label: sameSet ? "タグの並び順" : "タグ", before: before.tags.join("・"), after: after.tags.join("・") });
   }
   const oldAssets = new Map(before.assets.map((asset) => [asset.key, asset]));
   const newAssets = new Map(after.assets.map((asset) => [asset.key, asset]));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorMessage, formatBytes, formatDate, formatFreshness, parseDate } from "./format";
+import { dayTime, errorMessage, formatBytes, formatClock, formatDate, formatDateNumeric, formatDateTime, formatDayHeading, formatFreshness, parseDate } from "./format";
 
 it("1 バイト未満と非有限値を 0 B と表示する", () => {
   for (const bytes of [0.5, Number.MIN_VALUE, 0, -1, Number.NaN, Infinity]) {
@@ -13,14 +13,36 @@ it("interprets SQLite timestamps as UTC and date-only values as local dates", ()
   expect(parseDate("2026-10-07 10:32:14").toISOString()).toBe("2026-10-07T10:32:14.000Z");
   const calendarDate = parseDate("2026-10-07");
   expect([calendarDate.getFullYear(), calendarDate.getMonth() + 1, calendarDate.getDate()]).toEqual([2026, 10, 7]);
-  expect(formatDate("2026-10-07 10:32:14", true)).toContain("2026");
+});
+
+it("日付は置く場所ごとに一つの形にする", () => {
+  const at = new Date(2026, 11, 1, 2, 5);
+  expect(formatDateNumeric(at)).toBe("2026/12/01");
+  expect(formatDate(at)).toBe("2026年12月1日");
+  expect(formatDateTime(at)).toBe("2026年12月1日 2:05");
+  expect(formatDayHeading(at)).toBe("2026年12月1日（火）");
+  expect(formatClock(at)).toBe("2:05");
+  for (const format of [formatDateNumeric, formatDate, formatDateTime, dayTime]) {
+    expect(format(null)).toBe("—");
+    expect(format("きのう")).toBe("きのう");
+  }
+});
+
+it("アプリがした事の時刻は、近い日を言葉にし、今年のうちは年を省く", () => {
+  const now = new Date(2026, 10, 5, 21, 0);
+  expect(dayTime(new Date(2026, 10, 5, 3, 12), now)).toBe("今日 3:12");
+  expect(dayTime(new Date(2026, 10, 4, 23, 5).getTime(), now)).toBe("昨日 23:05");
+  expect(dayTime(new Date(2026, 10, 6, 6, 0), now)).toBe("明日 6:00");
+  expect(dayTime(new Date(2026, 8, 1, 3, 0), now)).toBe("9月1日 3:00");
+  expect(dayTime(new Date(2025, 8, 1, 3, 0), now)).toBe("2025年9月1日 3:00");
 });
 
 describe("formatFreshness", () => {
   const now = new Date("2026-08-22T12:00:00+09:00");
 
   it("reads recent checks as elapsed time, not as a calendar date", () => {
-    expect(formatFreshness("2026-08-22T11:30:00+09:00", now)).toBe("さっき");
+    expect(formatFreshness("2026-08-22T11:59:30+09:00", now)).toBe("たった今");
+    expect(formatFreshness("2026-08-22T11:30:00+09:00", now)).toBe("30分前");
     expect(formatFreshness("2026-08-22T09:00:00+09:00", now)).toBe("3時間前");
     expect(formatFreshness("2026-08-20T12:00:00+09:00", now)).toBe("2日前");
   });
@@ -31,7 +53,7 @@ describe("formatFreshness", () => {
     expect(formatFreshness("2026-07-22T12:00:00+09:00", now)).toContain("2026");
   });
 
-  // 確認したことが無い相手に「さっき」と言わない。
+  // 確認したことが無い相手に「たった今」と言わない。
   it("says nothing rather than something wrong when there is no timestamp", () => {
     expect(formatFreshness(null, now)).toBe("—");
     expect(formatFreshness(undefined, now)).toBe("—");
@@ -40,7 +62,7 @@ describe("formatFreshness", () => {
 
   // 時計のずれで未来になった値を「これから」と読ませない。
   it("treats a future timestamp as clock skew", () => {
-    expect(formatFreshness("2026-08-22T13:00:00+09:00", now)).toBe("さっき");
+    expect(formatFreshness("2026-08-22T13:00:00+09:00", now)).toBe("たった今");
   });
 
   it("returns an unreadable value unchanged instead of inventing one", () => {

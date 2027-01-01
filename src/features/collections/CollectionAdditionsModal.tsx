@@ -192,7 +192,7 @@ function AdditionRow({ candidate, dropped, onToggle }: {
           <Text size="sm" fw={650}>{candidate.title}</Text>
           <Text size="xs" c="dimmed">
             {candidate.authorName}
-            {candidate.textLength > 0 ? ` · ${formatNumber(candidate.textLength)}字` : ""}
+            {candidate.textLength > 0 ? `・${formatNumber(candidate.textLength)}字` : ""}
           </Text>
           <Text size="xs" c="dimmed">{candidate.reason}</Text>
         </span>

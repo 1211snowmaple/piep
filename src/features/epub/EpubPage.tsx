@@ -14,7 +14,7 @@ import { PageStatus } from "@/components/PageStatus";
 import { WorkCover } from "@/components/WorkCover";
 import { requestOperationCancel, useOperationJobs } from "@/features/jobs/operationJobs";
 import { shelfEntriesByIds } from "@/features/library/shelf";
-import { errorMessage, formatBytes, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatBytes, formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { chooseEpubOutputDirectory, listEpubTemplates } from "@/services/epubApi";
@@ -223,7 +223,7 @@ function ExportStatus({ run, nativeActions, onSelectOutput, onOpen }: { run: Exp
   const published = books.filter((book) => book.status === "published");
   const broken = books.filter((book) => book.status !== "published");
   const flagged = published.filter((book) => book.issues.length > 0).length;
-  const place = run?.finishedAt ? `${formatDate(run.finishedAt, true)}・${run.outputDir}` : "";
+  const place = run?.finishedAt ? `${dayTime(run.finishedAt)}・${run.outputDir}` : "";
   let icon: ReactNode = <Icons.info size={IconSize.action} />;
   let tone: "ok" | "warn" | "bad" | undefined;
   let title = "まだ書き出していません";
@@ -253,7 +253,7 @@ function ExportStatus({ run, nativeActions, onSelectOutput, onOpen }: { run: Exp
     openable = run.outputDir;
   } else if (last) {
     title = "前回の書き出し";
-    sub = `${formatDate(last.at, true)}・${last.count}冊`;
+    sub = `${dayTime(last.at)}・${last.count}冊`;
   }
   const total = run ? run.works.length : 0;
   const finished = run ? Object.values(run.states).filter((state) => state !== "waiting" && state !== "running").length : 0;

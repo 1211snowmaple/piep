@@ -30,7 +30,7 @@ describe("reader bookmarks", () => {
   });
 
   it("keeps valid rows while dropping corrupt siblings", () => {
-    const valid = { id: "bookmark-1", page: 2, top: 120, label: "2ページ · 20%", createdAt: "2026-08-09T00:00:00.000Z" };
+    const valid = { id: "bookmark-1", page: 2, top: 120, label: "2ページ・20%", createdAt: "2026-08-09T00:00:00.000Z" };
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ 101: [valid, { id: 2 }] }));
     const { result } = renderHook(() => useBookmarks(101));
     expect(result.current.bookmarks).toEqual([valid]);

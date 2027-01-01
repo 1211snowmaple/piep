@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge, Button, Group, Loader, Modal, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { errorMessage } from "@/lib/format";
+import { errorMessage, formatDateNumeric } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { proposeCollectionNames } from "@/services/collectionApi";
 import { isTauriRuntime } from "@/services/dbApi";
@@ -152,8 +152,8 @@ export function CollectionRenameModal({
                   <Text size="sm" fw={650}>{option.name}</Text>
                   <Text size="xs" c="dimmed">
                     {option.label || SOURCE_LABEL[option.source] || option.source}
-                    {option.modelId ? ` · ${option.modelId}` : ""}
-                    {option.createdAt ? ` · ${new Date(option.createdAt).toLocaleDateString("ja-JP")}` : ""}
+                    {option.modelId ? `・${option.modelId}` : ""}
+                    {option.createdAt ? `・${formatDateNumeric(option.createdAt)}` : ""}
                   </Text>
                 </span>
                 {name === option.name && <Icons.confirm size={IconSize.menu} />}

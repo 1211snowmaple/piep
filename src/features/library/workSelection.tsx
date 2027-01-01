@@ -116,7 +116,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
       notifications.show({
         color: "green",
         message: action === "unwatch"
-          ? `${formatNumber(changed)}件の更新監視を止めました`
+          ? `${formatNumber(changed)}件の更新監視をオフにしました`
           : `${formatNumber(changed)}件を${action === "favorite" ? "お気に入り" : "更新監視"}に追加しました`,
       });
       void invalidateShelf(queryClient);
@@ -173,7 +173,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
             <Menu.Item leftSection={<Icons.favorite size={IconSize.menu} />} onClick={() => change.mutate("favorite")}>お気に入りに追加</Menu.Item>
             <Menu.Item leftSection={<Icons.watch size={IconSize.menu} />} onClick={() => change.mutate("watch")}>更新監視をオンにする</Menu.Item>
             {/* 追加できて解除できないのは片手落ちだった。 */}
-            <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => change.mutate("unwatch")}>更新監視を止める</Menu.Item>
+            <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => change.mutate("unwatch")}>更新監視をオフにする</Menu.Item>
             {/* 読みかけの棚から降ろす口が、作品を消すことしか無かった。途中でやめた作品が、いつまでも
                 棚に積まれ続けていた。 */}
             {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>}

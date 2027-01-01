@@ -1,3 +1,4 @@
+import { formatDate } from "@/lib/format";
 import type { ReactNode } from "react";
 import { Alert, Button, Card, Group, Loader, Stack, Text } from "@mantine/core";
 import { ActionRow } from "@/components/ActionRow";
@@ -172,13 +173,13 @@ export function AssistNoteBody({
       )}
       <Group gap="xs" justify="space-between">
         <Text size="xs" c="dimmed">
-          {nativeStatistics ? "対象作品のタグ集計です" : "AIによるメモです"}{modelId && !nativeStatistics ? ` · ${modelId}` : ""}
-          {createdAt ? ` · ${new Date(createdAt).toLocaleDateString("ja-JP")}` : ""}
-          {promptVersion ? ` · ${nativeStatistics ? "集計条件" : "指示"} ${promptVersion}` : ""}
-          {promptStale ? (nativeStatistics ? " · 集計条件が更新されています" : " · 指示が更新されています") : ""}
-          {inputStale ? " · 元の作品情報が変わっています" : ""}
-          {configStale === true ? (nativeStatistics ? " · 集計条件が変わっています" : " · モデル設定が変わっています") : ""}
-          {configStale === null ? (nativeStatistics ? " · 集計条件がいまと同じかは不明" : " · モデル設定がいまと同じかは不明") : ""}
+          {nativeStatistics ? "対象作品のタグ集計です" : "AIによるメモです"}{modelId && !nativeStatistics ? `・${modelId}` : ""}
+          {createdAt ? `・${formatDate(createdAt)}` : ""}
+          {promptVersion ? `・${nativeStatistics ? "集計条件" : "指示"} ${promptVersion}` : ""}
+          {promptStale ? (nativeStatistics ? "・集計条件が更新されています" : "・指示が更新されています") : ""}
+          {inputStale ? "・元の作品情報が変わっています" : ""}
+          {configStale === true ? (nativeStatistics ? "・集計条件が変わっています" : "・モデル設定が変わっています") : ""}
+          {configStale === null ? (nativeStatistics ? "・集計条件がいまと同じかは不明" : "・モデル設定がいまと同じかは不明") : ""}
         </Text>
         {onDiscard && (
           <Button size="compact-xs" variant="subtle" color="gray" onClick={onDiscard}>消す</Button>

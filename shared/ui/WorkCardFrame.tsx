@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { fitSummary } from "./fitSummary";
+import { fitSummaries, fitSummary } from "./fitSummary";
 
 /** カードの中身。どの画面でも、どこに何を置くかは骨組みと `shared/design/work-card.css` が決める。 */
 export interface WorkCardParts {
@@ -25,6 +25,15 @@ export interface WorkCardParts {
   inert?: boolean;
 }
 
+/** 幅が変わると並んだカードが一度に知らせてくるので、見張りは一つにして、まとめて測る。 */
+let watcher: ResizeObserver | null = null;
+function watchBody(element: HTMLElement): () => void {
+  watcher ??= new ResizeObserver((entries) => fitSummaries(entries.map((entry) => entry.target as HTMLElement)));
+  const current = watcher;
+  current.observe(element);
+  return () => current.unobserve(element);
+}
+
 function useFittedSummary(enabled: boolean) {
   const body = useRef<HTMLDivElement>(null);
   // 題や作者が変わっても残りの高さは変わるので、描き直すたびに測る。
@@ -32,9 +41,7 @@ function useFittedSummary(enabled: boolean) {
   useEffect(() => {
     const element = body.current;
     if (!enabled || !element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => fitSummary(element));
-    observer.observe(element);
-    return () => observer.disconnect();
+    return watchBody(element);
   }, [enabled]);
   return body;
 }
@@ -58,7 +65,7 @@ export function WorkCardFrame({ cover, series, title, author, provider, status, 
       <div className="work-card__body" ref={body} {...locked}>
         <div className="work-card__heading" data-series={series ? true : undefined}>{series}{title}</div>
         <div className="work-card__identity"><Byline author={author} provider={provider} status={status} /></div>
-        {summary && <div className="work-card__summary" data-summary>{summary}</div>}
+        {summary && <div className="work-card__summary" data-summary data-lines={match ? undefined : "0"}>{summary}</div>}
         {match && <div className="work-card__match">{match}</div>}
         {(count || tags) && <div className="work-card__tagslot">{count}{tags}</div>}
       </div>

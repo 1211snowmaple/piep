@@ -1,3 +1,4 @@
+import type { ReaderOpening } from "./OnlineReader";
 import { formatNumber } from "@shared/format";
 import { useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
@@ -121,7 +122,7 @@ function textHitFor(item: OfflineWork, search: TextSearch | null, open: (work: O
 
 export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRemoved, savedRevision, pagingMode, rememberedSort, onRememberedSortChange }: {
   page: OfflinePageState;
-  onOpenWork: (work: OfflineWork, page?: number) => void;
+  onOpenWork: (work: OfflineWork, page?: number, opening?: ReaderOpening) => void;
   onOpenDetail: (work: OfflineWork) => void;
   onShowPc: () => void;
   /** 端末の保存を消した。ほかの一覧の印も合わせる。 */
@@ -260,7 +261,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
         face={tab === "collections" ? group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <span className="offline-group-art"><WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} /></span> : <SavedGroupArtwork group={group} kind={tab} />}
         facts={<><b>{formatNumber(group.works.length)}作品</b><span>{formatNumber(group.works.reduce((sum, item) => sum + item.work.textLength, 0))}字</span></>} />)}</div>}
       {(tab === "works" || selected) && visibleWorks.length > 0 && <VirtualWorkList listKey={`offline:${tab}:${selectedGroup ?? ""}:${query}:${rememberedSort}:${currentPage}`} items={pagedWorks} itemKey={(item) => item.work.id} renderItem={(item) => <div className="offline-row">
-        <WorkCard work={item.work} select={selectionOf(selection, item.work)} offline offlineAuthorCover={item.hasAuthorCover} snapshotGeneration={item.savedAtMs} onRead={() => onOpenWork(item)} onDetail={() => onOpenDetail(item)} prefix={`${item.pageCount}ページ`} textHit={textHitFor(item, textHits, onOpenWork)} />
+        <WorkCard work={item.work} select={selectionOf(selection, item.work)} offline offlineAuthorCover={item.hasAuthorCover} snapshotGeneration={item.savedAtMs} onRead={(opening) => onOpenWork(item, undefined, opening)} onDetail={() => onOpenDetail(item)} prefix={`${item.pageCount}ページ`} textHit={textHitFor(item, textHits, onOpenWork)} />
       </div>} />}
       {pagingMode === "pages" && (tab === "works" || selected) && visibleWorks.length > 20 && <nav className="numbered-pager" aria-label="端末内作品のページ"><button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => page - 1)}>前へ</button><select aria-label="端末内のページ番号" value={currentPage} onChange={(event) => setCurrentPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / {pageCount}ページ</option>)}</select><button type="button" disabled={currentPage >= pageCount} onClick={() => setCurrentPage((page) => page + 1)}>次へ</button></nav>}
       {!works.length && !issues.length && !problem && !issuesProblem && <section className="empty-card"><h2>保存した作品はまだありません</h2><p>サーバーのライブラリで作品を開き、「端末に保存」を押すと、ここでオフラインでも読めます。</p><button className="primary-button" onClick={onShowPc}>サーバーのライブラリを見る</button></section>}

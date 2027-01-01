@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Icons } from "./icons";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
@@ -8,7 +8,9 @@ import { ProviderMark } from "@shared/ui/ProviderMark";
 import { MobileTagRow } from "./MobileTagRow";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, savedEntityCoverUrl, SmoothImage } from "./images";
 import { useAppNavigation } from "./appHistory";
-import { displayDate } from "./workText";
+import { displayDate, plainText } from "./workText";
+import { WorkMenu } from "./WorkMenu";
+import { useReadingMark } from "./readingMarks";
 import { useLongPress } from "./longPress";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -61,11 +63,16 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
 
 /**
  * 並びと寸法はデスクトップ版と同じ骨組み（`shared/ui/WorkCardFrame.tsx`）が決める。
- * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか右端の印で作品情報を開く。
+ * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか「その他」から作品の先頭を開く。
  */
-export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading, prefix, omit, textHit, select }: {
+export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading: given, prefix, omit, textHit, select }: {
   work: PcWork;
-  onRead: () => void;
+  /**
+   * 作品を開く。カードの面からは、読みかけは続きの位置、まだ読んでいない作品は表紙とあらすじから。
+   * 「読む」は読むと決めた操作なので、`"body"` を渡して本文から始める。
+   */
+  onRead: (opening?: "body") => void;
+  /** 読みかけでも、作品の先頭（表紙とあらすじ）から開く。 */
   onDetail: () => void;
   offline?: boolean;
   offlineAuthorCover?: boolean;
@@ -73,7 +80,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   savedState?: SavedState | null;
   /** 渡すとカードから保存できる。サーバーにつながっているときだけ。 */
   onSaved?: () => void;
-  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。 */
+  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。渡さなければ端末の記録から出す。 */
   reading?: number | "finished";
   /** 並びの中の順や、保存したページ数。 */
   prefix?: string;
@@ -86,7 +93,11 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
 }) {
   const navigation = useAppNavigation();
   const [problem, setProblem] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const recorded = useReadingMark(work);
+  const reading = given ?? recorded;
   const press = useLongPress(onDetail);
+  const excerpt = useMemo(() => work.excerpt ? plainText(work.excerpt).replace(/\s+/g, " ").trim() : "", [work.excerpt]);
   const browsable = navigation.canBrowseServer;
   const date = displayDate(work.sourceCreatedAt);
   const authorInner = <><AuthorAvatar work={work} offline={offline} offlineAuthorCover={offlineAuthorCover} snapshotGeneration={snapshotGeneration} /><span>{work.authorName}</span></>;
@@ -96,11 +107,11 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   const midway = typeof reading === "number";
 
   const frame = <WorkCardFrame
-      cover={<button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を読む`} onClick={onRead}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>}
+      cover={<button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を開く`} onClick={() => onRead()}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>}
       series={series && (browsable && work.seriesId
         ? <button className="work-card__series" type="button" aria-label={`シリーズ ${series} を開く`} onClick={() => navigation.openEntity("series", work.source, work.seriesId!, series)}>{series}</button>
         : <span className="work-card__series">{series}</span>)}
-      title={<button className="work-card__title" type="button" data-lines={series ? 2 : 3} onClick={onRead} aria-label={`${work.title}を読む`}>{split.rest}</button>}
+      title={<button className="work-card__title" type="button" data-lines={series ? 2 : 3} onClick={() => onRead()} aria-label={`${work.title}を開く`}>{split.rest}</button>}
       author={omit !== "author" && (browsable && work.authorId
         ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
         : <span className="work-card-author">{authorInner}</span>)}
@@ -110,6 +121,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         {prefix && <span className="work-card__mark">{prefix}</span>}
         {work.currentVersion > 1 && <span className="work-card__mark">履歴 {work.currentVersion}版</span>}
       </>}
+      summary={excerpt && !textHit ? <p>{excerpt}</p> : null}
       match={textHit && <button className="work-card-hit" type="button" aria-label={`本文の${textHit.page + 1}ページ目を開く`} onClick={textHit.onOpen}>
         <span className="work-card-hit-page">{textHit.page + 1}ページ目{textHit.pages > 1 ? `・ほか${textHit.pages - 1}ページ` : ""}</span>
         <span className="work-card-hit-text">{markTerms(textHit.snippet, textHit.terms)}</span>
@@ -121,18 +133,21 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         <span className="work-card__fact" title="文字数"><Icons.textLength aria-hidden="true" />{formatNumber(work.textLength)}字</span>
       </>}
       actions={<div className="work-card__actions">
-        <button className="work-card__read" type="button" aria-label={`${work.title}を${midway ? "続きから" : ""}読む`} onClick={onRead}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
+        <button className="work-card__read" type="button" aria-label={`${work.title}${midway ? "の続きを" : "を"}読む`} onClick={() => onRead("body")}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
         <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
         <WorkWatchButton work={work} className="card-action" readOnly={offline} />
         {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
-        <button className="card-action" type="button" onClick={onDetail} aria-label={`${work.title}の作品情報`}><Icons.workInfo aria-hidden="true" /></button>
+        <button className="card-action" type="button" onClick={() => setMenu(true)} aria-label={`${work.title}のその他の操作`} aria-haspopup="dialog" title="その他"><Icons.more aria-hidden="true" /></button>
       </div>}
     />;
   if (select) return <article className="work-card" data-selection-mode="">
     <div className="work-card__held" inert>{frame}</div>
     <button type="button" className="card-select" role="checkbox" aria-checked={select.on} data-checked={select.on || undefined} aria-label={`${work.title}を選択`} onClick={select.onToggle}><span className="card-select__ring"><Icons.confirm aria-hidden="true" /></span></button>
   </article>;
-  return <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>{frame}</article>;
+  return <>
+    <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>{frame}</article>
+    {menu && <WorkMenu work={work} online={!offline && browsable} editable={!offline && browsable && navigation.canWriteFavorites} saved={savedState} onDetail={onDetail} onSaved={offline ? undefined : onSaved} onClose={() => setMenu(false)} />}
+  </>;
 }
 
 export function WorkCardSkeleton() {

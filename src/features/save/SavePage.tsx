@@ -36,7 +36,7 @@ import { applyJobItemState, isPendingSave, isSelectableItem, jobItemStatesById, 
 import { mergeFollowedUsers, type FollowedUserRow } from "./FollowedUsersList";
 import { DEFAULT_LIST_READ_OPTIONS, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
 import { beginSaveDraftAnalysis, consumeListRead, isLatestSaveDraftAnalysis, readSaveDraft, subscribeSaveDraft, updateSaveDraft, type SaveJobRun, type SaveSource } from "./saveDraft";
-import { errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber, dayTime } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
 import { registerUnsavedGuard } from "@/lib/unsavedGuard";
 import { useEmbeddedBrowserOverlay } from "@/features/browser/useEmbeddedBrowserOverlay";
@@ -102,7 +102,7 @@ function saveNote(jobs: OperationJob[], busy: boolean, open: { library: () => vo
   const library = { label: "ライブラリ", onClick: open.library };
   const last = saves[0];
   if (!last) return { tone: "quiet", text: "保存した作品はライブラリに入ります", link: library };
-  const at = formatDate(last.finishedAt ?? last.updatedAt, true);
+  const at = dayTime(last.finishedAt ?? last.updatedAt);
   const what = last.total === null ? "保存" : `${formatNumber(last.total)}作品の保存`;
   if (last.status === "completed") return { tone: "ok", text: `${at}に${what}が終わりました`, link: library };
   if (last.status === "canceled") return { tone: "quiet", text: `${at}に${what}を中止しました`, link: operations };

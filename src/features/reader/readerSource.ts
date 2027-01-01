@@ -24,6 +24,7 @@ interface ReaderHead {
   isEdited: boolean;
   /** 編集版の基準の版が今の版より古いとき、その版。 */
   staleEditBase: number | null;
+  favorite: boolean;
 }
 
 /** 作品の頭。 */
@@ -78,6 +79,7 @@ function shelfHead(work: ShelfWork): ReaderHead {
     versions: [...new Set(work.versions.map((item) => item.version))].sort((left, right) => right - left),
     isEdited: work.edit_id !== null,
     staleEditBase: staleEditBaseOf(work),
+    favorite: work.favorite,
   };
 }
 
@@ -95,7 +97,7 @@ export function shelfReaderSource(id: string): ReaderSource {
   const snapshotOf = async (version: number | null): Promise<string | null> => {
     if (version === null) return null;
     const found = (await load()).versions.find((item) => item.version === version);
-    if (!found) throw new Error(`v${version} は保存されていません`);
+    if (!found) throw new Error(`第${version}版は保存されていません`);
     return found.snapshot;
   };
   return {

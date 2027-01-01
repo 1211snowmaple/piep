@@ -429,7 +429,7 @@ function revisionFilterName(value: LibraryRevisionFilter) {
 }
 
 function editFilterName(value: LibraryEditFilter) {
-  return value === "edited" ? "ローカル編集あり" : "ローカル編集なし";
+  return value === "edited" ? "編集版あり" : "編集版なし";
 }
 
 function coverFilterName(value: LibraryCoverFilter) {
@@ -476,8 +476,8 @@ export function filterConditions(tab: LibraryTab, filters: Filters, entityScope:
   if (filters.acquisitionFilter) add(true, acquisitionFilterName(filters.acquisitionFilter), { acquisitionFilter: null });
   if (filters.editFilter) add(true, editFilterName(filters.editFilter), { editFilter: null });
   if (filters.coverFilter) add(true, coverFilterName(filters.coverFilter), { coverFilter: null });
-  add(filters.minChars !== "", `${formatNumber(Number(filters.minChars))}文字以上`, { minChars: "" });
-  add(filters.maxChars !== "", `${formatNumber(Number(filters.maxChars))}文字以下`, { maxChars: "" });
+  add(filters.minChars !== "", `${formatNumber(Number(filters.minChars))}字以上`, { minChars: "" });
+  add(filters.maxChars !== "", `${formatNumber(Number(filters.maxChars))}字以下`, { maxChars: "" });
   add(filters.minAssets !== "", `添付${formatNumber(Number(filters.minAssets))}件以上`, { minAssets: "" });
   add(filters.maxAssets !== "", `添付${formatNumber(Number(filters.maxAssets))}件以下`, { maxAssets: "" });
   add(filters.minSizeMb !== "", `容量${formatNumber(Number(filters.minSizeMb))} MB以上`, { minSizeMb: "" });

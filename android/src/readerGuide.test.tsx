@@ -7,6 +7,7 @@ import { defaultReaderBehavior, type ReaderBehavior } from "./readerPrefs";
 import { adoptShelf } from "./shelf";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("./WorkFront", () => ({ WorkFront: () => null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke, isTauri: () => true }));
 vi.mock("./appHistory", () => ({ useAppNavigation: () => ({ canBrowseServer: true }) }));
 vi.mock("./FavoriteButton", () => ({ WorkFavoriteButton: () => null }));

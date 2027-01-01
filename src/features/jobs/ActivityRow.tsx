@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ActionIcon, Button, Loader, Progress, Tooltip } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
-import { formatDate } from "@/lib/format";
+import { formatClock, dayTime } from "@/lib/format";
 import type { ActivityView } from "./activityRows";
 
 export interface ActivityLogEntry {
@@ -9,11 +9,6 @@ export interface ActivityLogEntry {
   level: "info" | "success" | "warn" | "error";
   message: string;
   createdAt: string;
-}
-
-function clock(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("ja-JP", { hour: "numeric", minute: "2-digit" });
 }
 
 /**
@@ -42,7 +37,7 @@ export function ActivityRow({ view, actions, open = false, onToggle, trailing, c
           <p className="activity-row__title"><b>{view.title}</b>{view.subject && <span>{view.subject}</span>}</p>
           <p className="activity-row__facts"><b>{view.state}</b>{view.facts.map((fact, index) => <span key={index}>{fact}</span>)}</p>
         </div>
-        <time className="activity-row__time" dateTime={view.updatedAt} title={formatDate(view.updatedAt, true)}>{clock(view.updatedAt)}</time>
+        <time className="activity-row__time" dateTime={view.updatedAt} title={dayTime(view.updatedAt)}>{formatClock(view.updatedAt)}</time>
         <div className="activity-row__actions">{actions}</div>
         {onToggle ? (
           <Tooltip label={open ? "記録を閉じる" : "記録を見る"}>
@@ -70,7 +65,7 @@ export function ActivityLog({ logs, loading, onOlder }: { logs: ActivityLogEntry
           const Icon = LOG_ICON[log.level];
           return (
             <li key={log.id} data-level={log.level}>
-              <time dateTime={log.createdAt}>{formatDate(log.createdAt, true)}</time>
+              <time dateTime={log.createdAt}>{dayTime(log.createdAt)}</time>
               <span>{Icon && <Icon size={IconSize.menu} aria-label={log.level === "error" ? "エラー" : log.level === "warn" ? "注意" : "成功"} />}</span>
               <p>{log.message}</p>
             </li>

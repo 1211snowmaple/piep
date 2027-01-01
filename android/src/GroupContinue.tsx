@@ -15,7 +15,7 @@ export function GroupContinue({ reading, unit, onRead, children }: { reading: Pc
   const local = next && cachedShelf().find((item) => item.work.id === next.work.id);
   const percent = local ? readingPercent(local.progress) : null;
   return <div className="group-continue">
-    {reading && reading.total > 0 && <p className="group-continue-text"><span>読了 <b>{formatNumber(reading.finished)}</b> / {formatNumber(reading.total)}{unit}</span>{next && <span className="group-continue-title">{next.work.title}</span>}{started && <span>{[percent !== null && `${percent}%`, next?.readAt && formatFreshness(new Date(next.readAt).toISOString())].filter(Boolean).join("・")}</span>}</p>}
+    {reading && reading.total > 0 && <p className="group-continue-text"><span>読了 <b>{formatNumber(reading.finished)}</b> / {formatNumber(reading.total)}{unit}</span>{next && <span className="group-continue-title">{next.work.title}</span>}{started && <span>{[percent !== null && `${percent}%`, next?.readAt && formatFreshness(next.readAt)].filter(Boolean).join("・")}</span>}</p>}
     <div className="group-continue-actions">
       {children}
       {next && <button type="button" className="primary-button group-continue-read" onClick={() => onRead(next.work)}><Icons.read aria-hidden="true" />{started ? "続きを読む" : reading!.finished ? "次を読む" : "最初から読む"}</button>}
@@ -38,5 +38,5 @@ export function CheckTargetButton({ kind, source, sourceKey, name }: { kind: "au
     try { await ask("pc_start_update_check", { newWorksOnly: true, target: { kind, source, sourceKey } }); asked.current = true; }
     catch (error) { showNotice(pcErrorMessage(error)); }
   };
-  return <button type="button" className="secondary-button" disabled={data.checking} onClick={() => void start()}><Icons.updates aria-hidden="true" />{data.checking ? "確認中" : "新作を確認"}</button>;
+  return <button type="button" className="secondary-button" disabled={data.checking} onClick={() => void start()}><Icons.checkNow aria-hidden="true" />{data.checking ? "確認中" : "新作を確認"}</button>;
 }

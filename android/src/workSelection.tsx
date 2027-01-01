@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ import { useSavePermission, watchWorks } from "./watching";
 /** 一度に選べる作品の数。サーバーが一度に受け取る数（`MAX_WORK_KEYS`）を越えない。 */
 export const MAX_SELECTED = 300;
 
-const count = (value: number) => value.toLocaleString("ja-JP");
+const count = (value: number) => formatNumber(value);
 
 /**
  * 作品の複数選択。デスクトップ版と同じく作品ごと憶えるので、絞り込みを変えても選んだまま残る。

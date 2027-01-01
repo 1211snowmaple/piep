@@ -193,5 +193,5 @@ function describePhase({ phase, runtime, version, percent, message, benign }: { 
 /** 公開日。読めない形で来たら出さない。 */
 function releaseDate(value: string | null | undefined): string | undefined {
   const time = value ? Date.parse(value.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(\.\d+)? .*$/, "$1T$2Z")) : Number.NaN;
-  return Number.isNaN(time) ? undefined : `${formatDate(new Date(time).toISOString())}公開`;
+  return Number.isNaN(time) ? undefined : `${formatDate(time)}公開`;
 }

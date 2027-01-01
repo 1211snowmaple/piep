@@ -36,7 +36,7 @@ it("既定では受け取らず、押したときだけ入れる", () => {
   expect(isOn("サーバーからの知らせ")).toBe(true);
   expect(said()).toBe("サーバーに確かめています。");
   change({ checkedAt: 1_000 });
-  expect(said()).toContain("最後に確かめたのは");
+  expect(said()).toContain("最後の確認は");
   flip("サーバーからの知らせ");
   expect(bridge.turnOff).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Group, Paper, Text } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
-import { formatDate } from "@/lib/format";
+import { dayTime } from "@/lib/format";
 import type { WorkEditRevision } from "@/types/library";
 
 /**
@@ -31,7 +31,7 @@ export function EditStatusStrip({
             <Group gap="xs" wrap="nowrap" miw={0}>
               <Badge color="piep" variant="light">編集版</Badge>
               <Text size="xs" c="dimmed">
-                v{activeRevision.baseVersion} をもとに編集した本文です（{formatDate(activeRevision.updatedAt, true)}に反映）。取り込んだ本文はそのまま残っています。
+                第{activeRevision.baseVersion}版をもとに編集した本文です（{dayTime(activeRevision.updatedAt)}に反映）。取り込んだ本文はそのまま残っています。
               </Text>
             </Group>
             {onCompare && <Button size="compact-xs" variant="subtle" leftSection={<Icons.versionHistory size={IconSize.inline} />} onClick={onCompare}>元の本文と比べる</Button>}
@@ -42,7 +42,7 @@ export function EditStatusStrip({
         <Alert className="edit-status-strip" color="yellow" variant="light" p="xs" icon={<Icons.warning size={IconSize.menu} />}>
           <Group justify="space-between" wrap="wrap" gap="xs">
             <Text size="xs">
-              {formatDate(draftRevision.updatedAt, true)}に保存した<strong>反映していない下書き</strong>があります。読書画面とEPUBにはまだ使われていません。
+              {dayTime(draftRevision.updatedAt)}に保存した<strong>反映していない下書き</strong>があります。読書画面とEPUBにはまだ使われていません。
             </Text>
             <Button size="compact-xs" variant="light" color="yellow" leftSection={<Icons.edit size={IconSize.inline} />} onClick={onEdit}>編集画面で反映する</Button>
           </Group>

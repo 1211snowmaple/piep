@@ -7,11 +7,11 @@ import { EmptyState } from "@/components/AsyncState";
 import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { SettingRow } from "@/components/SettingRow";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
-import { bytes, dayTime, LOW_FREE_BYTES, shipmentLabel } from "../format";
+import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
 import { CodeLine, copyText, Facts, PageHead, showFailure, TimeField, useReauth, useStatus } from "../shared";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
@@ -122,7 +122,7 @@ function CopyTable({ copies, running }: { copies: ServerBackupCopy[]; running: b
   const client = useQueryClient();
   const { confirmed } = useReauth();
   const [restoring, setRestoring] = useState<ServerBackupCopy | null>(null);
-  const label = (copy: ServerBackupCopy) => copy.at ? dayTime(new Date(copy.at)) : copy.name;
+  const label = (copy: ServerBackupCopy) => copy.at ? dayTime(copy.at) : copy.name;
   const remove = (copy: ServerBackupCopy) => modals.openConfirmModal({
     title: "バックアップを削除しますか？",
     children: <Text size="sm">{label(copy)}の分を削除します。{copies.length > 1 ? `ほかの${copies.length - 1}回分は残ります。` : "これが最後のバックアップです。"}削除したバックアップは元に戻せません。</Text>,
@@ -256,7 +256,7 @@ export function LibraryPage() {
           <SettingsGroup title="ライブラリ" bare action={shelf ? <Button size="xs" variant="default" onClick={() => setDetails(true)}>詳しい情報</Button> : undefined}>
             <Facts items={[
               ["作品", shelf ? `${formatNumber(Number(shelf.works))}作品` : "まだありません"],
-              ["最終同期", data?.syncedAt ? dayTime(new Date(data.syncedAt)) : "—"],
+              ["最終同期", data?.syncedAt ? dayTime(data.syncedAt) : "—"],
               ["同期するPC", admin?.name || "—"],
             ]} />
           </SettingsGroup>

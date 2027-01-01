@@ -25,7 +25,7 @@
 .skeleton-line--title { width: 88%; height: 16px; }
 .skeleton-line--short { width: 42%; }
 .skeleton-line--tags { width: 56%; height: 20px; margin-top: auto; }
-.work-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; }
+.work-skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--work-card-min), 100%), 1fr)); gap: 14px; }
 
 /* 前の結果を出したまま次を待っていることを、控えめに伝える。 */
 .work-results[data-stale], .group-browser[data-stale], .entity-section[data-stale] { opacity: .6; transition: opacity 120ms linear 120ms; }
@@ -34,8 +34,9 @@
 /* 骨組み（置き場所・字・間隔）はデスクトップ版と同じ `shared/design/work-card.css`。ここは指で使う面の
    寸法と、差し込む部品の色だけを決める。
    長押しは詳細を開く操作なので、文字の選択や画像のメニュー、押した色の膜を出さない。 */
-.work-card { --wc-pad: 8px; --wc-gap: 12px; --wc-cover: 5.5rem; --wc-body: 8rem; --wc-body-pad: 6px; --wc-foot: 45px; --wc-title: var(--fs-control); --wc-title-line: 1.1875rem; --wc-text: var(--fs-small); width: 100%; height: 100%; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
-@media (min-width: 600px) { .work-card { --wc-cover: 6.375rem; --wc-body: 9.5rem; --wc-title-line: 1.3125rem; } }
+.work-card { --wc-pad: 8px; --wc-gap: 12px; --wc-cover: 7.375rem; --wc-body: 7.875rem; --wc-body-pad: 6px; --wc-foot: 40px; --wc-foot-pad: 6px; --wc-title: var(--fs-control); --wc-title-line: 1.1875rem; --wc-text: var(--fs-small); width: 100%; height: 100%; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
+/* 列を並べる広い面では、紹介を読める高さを取る。 */
+@media (min-width: 600px) { .work-card { --wc-title-line: 1.3125rem; --wc-body: 9.875rem; --wc-cover: 8.8rem; } }
 .work-card img { -webkit-user-drag: none; }
 .work-card:active:not(:has(button:active)) { border-color: light-dark(#cdd8e5, #384352); box-shadow: 0 10px 32px rgb(28 53 82 / 9%); }
 .work-card-cover { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
@@ -70,21 +71,16 @@ button.work-card__series:active, button.work-card__title:active, button.work-car
 .work-card button.work-tag:active { background: var(--piep-active); color: var(--piep-active-text); }
 
 
-/* 事実は操作の高さの中で 2 段まで折り返す。1 段だと、スマホ幅では日付の横に 5 桁の文字数が入らない。
-   段の数が変わっても足元の高さは同じなので、カードの高さは動かない。3 段目は字の途中で切らずに隠す。 */
-.work-card__facts { height: auto; max-height: 40px; gap: 0 9px; align-content: flex-start; }
-.work-card__facts .work-card__fact:not(:first-child) svg { display: block; }
-/* 表に見せないため、足元に罫線を引かない。 */
-.work-card__footer { padding: 0 4px 0 12px; border-top: 0; }
+.work-card__footer { gap: 6px; }
 .work-card__read { height: 40px; padding: 0; border: 0; background: transparent; font-family: inherit; }
 .work-card__read svg { width: 18px; height: 18px; color: var(--piep-active-text); }
 .work-card__read:active { background: var(--piep-tag-bg); }
-.work-card__actions .card-action { width: 38px; height: 40px; }
-/* いちばん狭い端末では、事実の印を外して日付と字数を切らずに出す。 */
-@container (max-width: 19rem) {
-  .work-card__footer { gap: 4px; padding-left: 10px; }
-  .work-card__facts .work-card__fact:nth-child(n) svg { display: none; }
-  .work-card__actions .card-action { width: 35px; }
+.work-card__actions .card-action { width: 36px; height: 40px; }
+/* いちばん狭い端末でも、操作を表紙の横に収める。 */
+@container (max-width: 20rem) {
+  .work-card__actions { padding-right: 2px; }
+  .work-card__read { width: 3.25rem; }
+  .work-card__actions .card-action { width: 34px; border-width: 2px; }
 }
 .work-card-problem { flex: 1 1 auto; min-width: 0; margin: 0; color: #b33b35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -96,25 +92,24 @@ button.work-card__series:active, button.work-card__title:active, button.work-car
 .icon-button[data-tone="warn"] { border-color: color-mix(in srgb, var(--piep-warn) 45%, var(--piep-line)); color: var(--piep-warn); }
 .icon-button[data-busy] { opacity: 1; color: var(--piep-active-text); }
 .icon-button[data-busy] svg { animation: icon-spin 900ms linear infinite; }
-.icon-button--large { width: 48px; height: 48px; }
-.icon-button--large svg { width: 20px; height: 20px; }
 @keyframes icon-spin { to { transform: rotate(360deg); } }
 /* カードの中の印。デスクトップ版の subtle な ActionIcon と同じく枠を付けず、入っているものだけ色を付ける。 */
-.card-action { flex: none; display: inline-grid; place-items: center; width: 34px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: light-dark(#868e96, #8b95a1); transition: background-color 120ms ease, color 120ms ease; }
+/* 色の付いた地は、押せる広さより一回り小さく描く。隣り合っても地がつながらない。 */
+.card-action { flex: none; display: inline-grid; place-items: center; width: 34px; height: 36px; padding: 0; border: 3px solid transparent; border-radius: 11px; background: transparent; background-clip: padding-box; color: light-dark(#868e96, #8b95a1); transition: background-color 120ms ease, color 120ms ease; }
 .card-action svg { width: 18px; height: 18px; }
-button.card-action:active { background: var(--piep-tag-bg); color: var(--piep-text); }
+button.card-action:active { background-color: var(--piep-tag-bg); color: var(--piep-text); }
 /* お気に入りはデスクトップ版の ActionIcon と同じく、入っていれば赤、外れていれば灰色の線。 */
 [data-tone="favorite"][data-on] { color: light-dark(#fa5252, #ff8787); }
-.card-action[data-tone="favorite"][data-on], .icon-button[data-tone="favorite"][data-on] { background: light-dark(rgb(250 82 82 / 13%), transparent); }
+.card-action[data-tone="favorite"][data-on], .icon-button[data-tone="favorite"][data-on] { background-color: light-dark(rgb(250 82 82 / 13%), transparent); }
 [data-tone="favorite"][data-on] svg { fill: currentColor; }
 /* 更新監視もデスクトップ版と同じ青。お気に入りと違って絵は塗れないので、薄い地で入っていることを示す。 */
 [data-tone="watch"][data-on] { color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
-.card-action[data-tone="watch"][data-on], .icon-button[data-tone="watch"][data-on] { background: light-dark(rgb(8 114 211 / 11%), transparent); }
+.card-action[data-tone="watch"][data-on], .icon-button[data-tone="watch"][data-on] { background-color: light-dark(rgb(8 114 211 / 11%), transparent); }
 .watch-state { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 104px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
 .watch-state svg { width: 16px; height: 16px; }
 .watch-state[data-on] { border-color: color-mix(in srgb, var(--piep-active-text) 45%, transparent); background: light-dark(rgb(8 114 211 / 11%), transparent); color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
 button.watch-state:active { background: var(--piep-active); }
-.card-action[data-tone="ok"] { color: var(--piep-ok); background: light-dark(rgb(35 134 95 / 12%), transparent); }
+.card-action[data-tone="ok"] { color: var(--piep-ok); background-color: light-dark(rgb(35 134 95 / 12%), transparent); }
 .card-action[data-tone="warn"] { color: var(--piep-warn); }
 .card-action[data-busy] { color: var(--piep-active-text); }
 .card-action[data-busy] svg { animation: icon-spin 900ms linear infinite; }
@@ -141,7 +136,6 @@ button.watch-state:active { background: var(--piep-active); }
 .filter-button small { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--piep-blue); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .filter-button:active, .sort-button:active { background: var(--piep-active); }
 .sort-button { width: 44px; padding: 0; }
-@media (min-width: 700px) { .library-tabs svg { display: block; } }
 .active-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px; }
 .active-filter { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 32px; padding: 3px 9px 3px 11px; border: 1px solid color-mix(in srgb, var(--piep-blue) 35%, var(--piep-line)); border-radius: 999px; background: var(--piep-active); color: var(--piep-active-text); font-size: var(--fs-small); text-align: left; }
 .active-filter svg { flex: none; width: 13px; height: 13px; }
@@ -159,10 +153,10 @@ button.watch-state:active { background: var(--piep-active); }
 .continue-all { display: inline-flex; align-items: center; gap: 1px; min-height: 32px; margin-right: -6px; padding: 0 2px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-active-text); font-size: var(--fs-small); font-weight: 650; }
 .continue-all svg { width: 15px; height: 15px; }
 .continue-all:active { background: var(--piep-active); }
-/* 表紙の左右の端は、下の作品カードの中の表紙にそろえる。カードは白い枠の内側 13px に表紙を置くので、
+/* 表紙の左右の端は、下の作品カードの中の表紙にそろえる。カードは白い枠の内側 9px（枠線と余白）に表紙を置くので、
    棚もその分だけ内側から始める（枠の外端にそろえると、白い余白がないぶん詰まって見えた）。
    列の数で幅を割り、端に半端な表紙を出さない。多いときは横に送る。 */
-.continue-row { --continue-columns: 4; --continue-gap: 10px; --continue-inset: 13px; display: flex; gap: var(--continue-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px var(--continue-inset) 4px; scroll-padding-inline: var(--continue-inset); }
+.continue-row { --continue-columns: 4; --continue-gap: 10px; --continue-inset: 9px; display: flex; gap: var(--continue-gap); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; padding: 2px var(--continue-inset) 4px; scroll-padding-inline: var(--continue-inset); }
 .continue-row::-webkit-scrollbar { display: none; }
 .continue-item { flex: 0 0 calc((100% - (var(--continue-columns) - 1) * var(--continue-gap)) / var(--continue-columns)); display: block; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); text-align: left; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: box-shadow 140ms ease; }
@@ -183,7 +177,7 @@ button.watch-state:active { background: var(--piep-active); }
 @media (min-width: 1300px) { .continue-row { --continue-columns: 10; } }
 
 /* ---- 絞り込み ---- */
-.filter-layer { position: fixed; z-index: 45; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
+.filter-layer { position: fixed; z-index: 55; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
 .filter-scrim { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: #101c2d68; }
 .filter-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-height: min(92dvh, calc(100dvh - var(--piep-safe-top) - var(--piep-visual-viewport-bottom-inset, 0px))); margin-bottom: var(--piep-visual-viewport-bottom-inset, 0px); border-radius: 16px 16px 0 0; background: var(--piep-surface); color: var(--piep-text); box-shadow: 0 -8px 32px #101c2d33; }
 .filter-grab { align-self: center; width: 36px; height: 4px; margin-top: 8px; border-radius: 999px; background: var(--piep-line); }
@@ -478,31 +472,14 @@ button.watch-state:active { background: var(--piep-active); }
 .library-tabs button.active small { color: inherit; }
 
 /* ---- 作品の詳細 ---- */
-/* デスクトップ版の作品ページ（.work-hero）と同じ組み立て。左に表紙、右に印の段・シリーズ・題名・作者・事実。
-   携帯は戻る操作で閉じるので上の帯を置かず、その分だけ表紙と題名を上へ詰める。 */
-.work-detail-overlay { position: fixed; z-index: 40; inset: 0; display: flex; align-items: stretch; justify-content: center; background: var(--piep-bg); }
-.detail { display: flex; flex-direction: column; width: 100%; height: 100%; padding-top: var(--piep-safe-top); background: var(--piep-bg); color: var(--piep-text); }
-.detail-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: light-dark(#868e96, #8b95a1); transition: background-color 120ms ease, color 120ms ease; }
-.detail-icon:active { background: var(--piep-tag-bg); color: var(--piep-text); }
-.detail-icon svg { width: 20px; height: 20px; }
-.detail-menu-root { position: relative; }
-.detail-menu { position: absolute; z-index: 3; top: calc(100% + 2px); right: 0; min-width: 176px; padding: 5px; border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-surface); box-shadow: 0 8px 24px #0e1d3026; }
-.detail-menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--piep-text); font-size: var(--fs-body); text-align: left; }
-.detail-menu button:active { background: var(--piep-tag-bg); }
-.detail-menu svg { width: 16px; height: 16px; }
-.detail-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 16px 24px; }
-.detail-layout { display: flex; flex-direction: column; gap: 16px; }
+/* 作品の画面の扉（WorkFront）。左に表紙、右に印の段・シリーズ・題名・作者・事実。置き方と色は App.reader.css。 */
 .detail-hero { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
 .detail-cover { flex: none; width: 112px; }
 .detail-cover .work-cover { width: 100%; border: 0; border-radius: 8px; box-shadow: 0 6px 18px #0e1d3028; overflow: hidden; }
 .detail-heading { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
-/* 印は左から流れて折り返す。操作は右上から動かない。 */
-.detail-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 2px; }
 .detail-labels { flex: 1 1 0; display: flex; align-items: center; align-content: center; flex-wrap: wrap; gap: 5px; min-width: 0; min-height: 32px; }
 .detail-labels > span:not(.provider-mark) { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 999px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: var(--fs-tiny); font-weight: 600; }
 .detail-labels svg { width: 12px; height: 12px; }
-.detail-utility { flex: none; display: flex; align-items: center; gap: 2px; margin: -4px -8px 0 0; }
-.detail-close { display: none; }
 .detail-series { display: inline; max-width: 100%; padding: 3px 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; letter-spacing: .02em; line-height: 1.45; text-align: left; overflow-wrap: anywhere; transition: color 120ms ease; }
 .detail-series small { margin-left: 6px; color: var(--piep-muted); font-size: var(--fs-tiny); font-weight: 500; letter-spacing: 0; white-space: nowrap; }
 button.detail-series:active, button.detail-person:active { color: var(--piep-active-text); }
@@ -517,7 +494,6 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .work-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .work-facts li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .work-facts svg { flex: none; width: 14px; height: 14px; opacity: .85; }
-.detail-content { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .detail-section { display: flex; flex-direction: column; }
 .detail-section h2 { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; }
 .detail-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -535,50 +511,14 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-collections { display: flex; flex-wrap: wrap; gap: 6px; }
 .detail-collections > * { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 36px; padding: 5px 10px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-small); text-align: left; }
 .detail-collections > button:active { background: var(--piep-active); color: var(--piep-active-text); }
-.detail-neighbors { display: grid; gap: 6px; }
-.detail-neighbors button { display: grid; gap: 2px; width: 100%; min-height: 52px; padding: 8px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); overflow-wrap: anywhere; text-align: start; }
-.detail-neighbors small { color: var(--piep-muted); font-size: var(--fs-small); }
-.detail-neighbors button:active { background: var(--piep-active); color: var(--piep-active-text); }
-/* 操作の列は右に寄せる。いちばん右が読む。説明の一言は左に置き、操作を押し出さない。 */
-.detail-actions { flex: none; display: grid; gap: 6px; padding: 10px 16px calc(10px + var(--piep-safe-bottom)); border-top: 1px solid var(--piep-line); background: var(--piep-surface); }
-.detail-actions-row { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.detail-actions-note { margin: 0; color: light-dark(#e8590c, #ffa94d); font-size: var(--fs-small); text-align: center; }
 .detail-read { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; min-height: 48px; margin: 0; padding: 8px 20px; font-size: var(--fs-control); font-weight: 700; white-space: nowrap; }
 .detail-read svg { flex: none; width: 17px; height: 17px; }
 
-@media (min-width: 600px) {
-  .work-detail-overlay { align-items: center; padding: max(20px, var(--piep-safe-top)) 24px max(20px, var(--piep-safe-bottom)); background: #101c2d88; }
-  .detail { width: min(880px, 100%); height: auto; max-height: 100%; padding-top: 0; border: 1px solid var(--piep-line); border-radius: 16px; background: var(--piep-surface); overflow: hidden; box-shadow: 0 18px 48px #0e1d3040; }
-  .detail-scroll { padding: 22px 28px 22px; }
-  /* 広い画面では、タグと概要も表紙の右の列に続ける。表紙の下に回すと右側が空く。 */
-  .detail-layout { display: grid; grid-template-columns: 188px minmax(0, 1fr); align-items: start; gap: 16px 24px; }
-  .detail-hero { display: contents; }
-  .detail-cover { grid-column: 1; grid-row: 1 / span 2; width: 188px; }
-  .detail-heading { grid-column: 2; grid-row: 1; }
-  .detail-content { grid-column: 2; grid-row: 2; }
-  .detail-heading { gap: 6px; }
-  .detail-heading h1 { font-size: 22px; }
-  .detail-close { display: grid; }
-  .detail-utility { margin: -8px -12px 0 0; }
-  .detail-actions { padding: 12px 28px; }
-  .detail-read { min-height: 46px; }
-  .icon-button--large { width: 46px; height: 46px; }
-}
-@media (max-height: 520px) and (min-width: 600px) {
-  .work-detail-overlay { padding: max(8px, var(--piep-safe-top)) 20px max(8px, var(--piep-safe-bottom)); }
-  .detail-layout { grid-template-columns: 120px minmax(0, 1fr); }
-  .detail-cover { width: 120px; }
-  .detail-heading h1 { font-size: 19px; }
-}
-
 /* ---- 作者・シリーズ ---- */
 .entity-hero { margin-bottom: 14px; padding: 16px; border: 1px solid var(--piep-line); border-radius: 14px; background: var(--piep-surface); overflow: hidden; }
-.entity-banner { margin: -16px -16px 12px; aspect-ratio: 8 / 3; max-height: 220px; width: calc(100% + 32px); background: var(--piep-tag-bg); }
-.entity-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.entity-banner { margin: -16px -16px 12px; width: calc(100% + 32px); }
 .entity-hero-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .entity-labels .watch-state { min-height: 36px; margin-left: auto; }
-.entity-hero[data-banner] .entity-hero-main { align-items: flex-end; }
-.entity-hero[data-banner][data-kind="person"] .entity-art { margin-top: -40px; border: 3px solid var(--piep-surface); }
 .entity-art { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; background: var(--piep-tag-bg); color: var(--piep-muted); }
 .entity-art svg { width: 44%; height: 44%; stroke-width: 1.6; }
 .entity-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -757,13 +697,13 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .selection-actions svg { width: 21px; height: 21px; }
 .selection-delete { padding: 2px 4px 4px; }
 .selection-delete .danger-button { width: 100%; min-height: 46px; }
-.selection-more .filter-body { display: grid; align-content: start; }
+.selection-more .filter-body { display: grid; align-content: start; gap: 2px; }
 .selection-more .filter-body > button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); font-size: var(--fs-body); text-align: left; }
 .selection-more .filter-body > button:active { background: var(--piep-tag-bg); }
 .selection-more .filter-body svg { flex: none; width: 19px; height: 19px; }
 .selection-more .filter-body p { margin: 0; line-height: 1.7; }
 .selection-more .filter-footer > * { flex: 1 1 0; min-height: 46px; }
-[data-tone="danger"]:is(.detail-menu button, .selection-more button) { color: var(--piep-danger); }
+.selection-more button[data-tone="danger"] { color: var(--piep-danger); }
 :root[data-selecting] .bottom-nav { visibility: hidden; }
 :root[data-selecting] .main-content { scroll-padding-bottom: 120px; }
 :root[data-selecting] .main-content::after { content: ""; display: block; height: 110px; }
@@ -830,22 +770,6 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .group-continue-read { flex: 1 0 100%; }
 }
 
-/* 作品の画面の下の列。印の下に名前を出し、状態が変わっても幅は変えない。 */
-.dock-action { flex: none; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 62px; min-height: 48px; padding: 4px 3px; border: 0; border-radius: 10px; background: transparent; color: light-dark(#6b7684, #a3adb8); }
-.dock-action svg { flex: none; width: 20px; height: 20px; }
-.dock-action small { font-size: var(--fs-tiny); font-weight: 600; line-height: 1.2; white-space: nowrap; }
-button.dock-action:active { background: var(--piep-tag-bg); }
-.dock-action[data-tone="ok"] { color: var(--piep-ok); }
-.dock-action[data-tone="warn"] { color: var(--piep-warn); }
-.dock-action[data-busy] { color: var(--piep-active-text); }
-.dock-action[data-busy] svg { animation: icon-spin 900ms linear infinite; }
-@media (max-width: 379px) {
-  .detail-actions { padding-inline: 10px; }
-  .detail-actions-row { gap: 2px; }
-  .detail-actions .dock-action { min-width: 56px; padding-inline: 1px; }
-  .detail-actions .detail-read { padding-inline: 6px; }
-  .detail-read svg { display: none; }
-}
 .detail-missing { display: flex; align-items: center; gap: 9px; padding: 8px 10px 8px 13px; border: 1px solid var(--piep-line); border-radius: 10px; background: var(--piep-control); font-size: var(--fs-body); }
 .detail-missing > svg { flex: none; width: 18px; height: 18px; color: var(--piep-warn); }
 .detail-missing p { flex: 1; min-width: 0; margin: 0; }
@@ -917,5 +841,16 @@ button.dock-action:active { background: var(--piep-tag-bg); }
   .library-head > .active-filters { order: -1; flex: 1 0 100%; margin-top: 8px; }
   .library-head > .library-tabs { order: -1; flex: none; border: 0; }
   .library-head > :has(input) { flex: 1 1 260px; min-width: 0; }
-  .library-tabs svg { display: none; }
+}
+
+.tool-label { display: none; white-space: nowrap; }
+/* 横に広い画面は、デスクトップ版と同じ密度にする。1280 幅でカードが三列になり、道具には字が付く。 */
+@media (min-width: 1000px) and (orientation: landscape) {
+  :root { --phone-sidebar: 212px; }
+  .sidebar { width: 212px; flex-basis: 212px; }
+  .main-content { padding-inline: 24px; }
+  .tool-label { display: inline; font-size: var(--fs-body); font-weight: 600; }
+  .filter-button, .sort-menu > .sort-button { width: auto; gap: 7px; padding: 0 14px; }
+  /* 並び順は字で出しているので、件数の横には繰り返さない。 */
+  .results-sort { display: none; }
 }

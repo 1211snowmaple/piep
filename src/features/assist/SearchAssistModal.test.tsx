@@ -97,7 +97,7 @@ it("shows what the model looked up on the shelf in plain words", async () => {
   );
   fireEvent.change(screen.getByRole("textbox", { name: "読みたい内容" }), { target: { value: "催眠で壊れる話" } });
   fireEvent.click(screen.getByRole("button", { name: "検索条件に変換" }));
-  expect(await screen.findByText("ライブラリで調べたこと: 「催眠」を含むタグ · 催眠術／洗脳（NTRを除く）の件数")).toBeInTheDocument();
+  expect(await screen.findByText("ライブラリで調べたこと: 「催眠」を含むタグ・催眠術／洗脳（NTRを除く）の件数")).toBeInTheDocument();
 });
 
 it("names a failed or truncated lookup without guessing its arguments", () => {

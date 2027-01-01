@@ -177,7 +177,7 @@ export function AddToCollectionModal({
                               {/* 長い名前の末尾も、同じ連載の別の束を見分ける手掛かりになる。 */}
                               <Text size="sm" fw={650}>{collection.name}</Text>
                               <Text size="xs" c="dimmed">
-                                {included ? "追加済み · " : ""}{formatNumber(collection.memberCount)}作品 · {formatNumber(collection.totalTextLength)}字
+                                {included ? "追加済み・" : ""}{formatNumber(collection.memberCount)}作品・{formatNumber(collection.totalTextLength)}字
                               </Text>
                             </span>
                           </UnstyledButton>

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { OnlineReader } from "./OnlineReader";
-import type { PcWork } from "./pcApi";
+import type { OfflineWork, PcWork } from "./pcApi";
 import { defaultReaderBehavior } from "./readerPrefs";
 
 const api = vi.hoisted(() => ({ getOfflinePage: vi.fn(), rememberReading: vi.fn() }));
@@ -24,7 +24,7 @@ it("最後のページも末尾に届くまでは読みかけとして記録す�
     currentVersion: 1, snapshotId: "s1", edited: false, editId: null, favoriteGeneration: "0", watching: false, sourceCreatedAt: null, savedAt: "2026-11-01T00:00:00Z",
   } satisfies PcWork;
   api.getOfflinePage.mockResolvedValue({ page: 1, pageCount: 2, generation: "1", html: "<p>最後のページの本文</p>" });
-  render(<QueryClientProvider client={new QueryClient()}><OnlineReader work={work} offline startPage={1}
+  render(<QueryClientProvider client={new QueryClient()}><OnlineReader work={work} snapshot={{ work, savedAtMs: 1, pageCount: 2, collections: [], people: [], series: [] } as unknown as OfflineWork} startPage={1}
     type={{ fontSize: 16, lineHeight: 1.8, readerWidth: 660, fontFamily: "sans", readerTheme: "white" }}
     behavior={defaultReaderBehavior} onBack={() => {}} onTypeChange={() => {}} onBehaviorChange={() => {}} /></QueryClientProvider>);
   await screen.findByText("最後のページの本文");

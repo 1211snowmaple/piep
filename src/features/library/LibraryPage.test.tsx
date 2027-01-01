@@ -2,7 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
@@ -224,6 +224,24 @@ describe("LibraryPage search", () => {
     fireEvent.change(input, { target: { value: "存在しない" } });
     expect(document.querySelector(".library-search__suggestion-label")).toBeNull();
     expect(document.body.textContent).toContain("候補を検索中…");
+  });
+
+  it("keeps what is typed right after the previous word reaches the URL", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+    const input = await screen.findByLabelText("ライブラリを検索");
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(input, { target: { value: "青葉" } });
+      // act で包まない。URL は書けたが、画面へまだ届いていない瞬間を作る。
+      vi.advanceTimersByTime(260);
+      expect(window.location.hash).toContain(encodeURIComponent("青葉"));
+      fireEvent.change(input, { target: { value: "存在しない" } });
+      expect(input).toHaveValue("存在しない");
+      act(() => { vi.advanceTimersByTime(260); });
+      expect(input).toHaveValue("存在しない");
+      expect(window.location.hash).toContain(encodeURIComponent("存在しない"));
+    } finally { vi.useRealTimers(); }
   });
 
   it("keeps a column sort selectable during a search and drops it when the query is cleared", async () => {
@@ -575,7 +593,7 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(sectionTabs).getByRole("tab", { name: /^保存状態/ }));
     expect(within(within(spotlight).getByRole("group", { name: "検索する版" })).getByRole("button", { name: "現在版だけ" })).toHaveAttribute("aria-pressed", "true");
     expect(within(spotlight).getByRole("group", { name: "改稿状態" })).toBeInTheDocument();
-    expect(within(spotlight).getByRole("group", { name: "ローカル編集" })).toBeInTheDocument();
+    expect(within(spotlight).getByRole("group", { name: "編集版" })).toBeInTheDocument();
     expect(within(spotlight).getByRole("group", { name: "表紙" })).toBeInTheDocument();
     fireEvent.click(within(sectionTabs).getByRole("tab", { name: /^タグ/ }));
     expect((await within(spotlight).findAllByRole("button", { name: /を含めるタグへ追加/ })).length).toBeGreaterThan(0);
@@ -621,7 +639,7 @@ describe("LibraryPage search", () => {
     // 両方の状態が同時に見え、有効なほうに印が付くので、モードから抜けるのに一覧の
     // 終わりまで行く必要がない。
     const toggle = await screen.findByRole("radiogroup", { name: "一覧の読み込み方" });
-    expect(within(toggle).getByRole("radio", { name: /自動/ })).toBeChecked();
+    expect(within(toggle).getByRole("radio", { name: "続けて" })).toBeChecked();
     expect(within(toggle).getByRole("radio", { name: /ページ番号/ })).toBeInTheDocument();
   });
 
@@ -652,7 +670,7 @@ describe("LibraryPage search", () => {
     expect(screen.getByText("#創作").closest(".filter-token")).toBeInTheDocument();
     expect(screen.getByText("検索対象: 過去版も")).toBeInTheDocument();
     expect(screen.getByText("改稿あり")).toBeInTheDocument();
-    expect(screen.getByText("ローカル編集あり")).toBeInTheDocument();
+    expect(screen.getByText("編集版あり")).toBeInTheDocument();
     expect(screen.getByText("表紙あり")).toBeInTheDocument();
     await waitFor(() => {
       const query = client.getQueryCache().findAll({ queryKey: ["shelf"] })
@@ -676,7 +694,7 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^保存状態/ }));
     expect(within(within(spotlight).getByRole("group", { name: "検索する版" })).getByRole("button", { name: "過去版も含む" })).toHaveAttribute("aria-pressed", "true");
     expect(within(within(spotlight).getByRole("group",{name:"改稿状態"})).getByRole("button",{name:"改稿あり"})).toHaveAttribute("aria-pressed","true");
-    expect(within(within(spotlight).getByRole("group",{name:"ローカル編集"})).getByRole("button",{name:"編集あり"})).toHaveAttribute("aria-pressed","true");
+    expect(within(within(spotlight).getByRole("group",{name:"編集版"})).getByRole("button",{name:"編集あり"})).toHaveAttribute("aria-pressed","true");
     expect(within(within(spotlight).getByRole("group",{name:"表紙"})).getByRole("button",{name:"表紙あり"})).toHaveAttribute("aria-pressed","true");
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^タグ/ }));
     expect(within(within(spotlight).getByRole("region", { name: "含める条件" })).getByText("#創作")).toBeInTheDocument();
@@ -949,7 +967,7 @@ describe("what a saved search says about itself", () => {
   const summary = (params: object, query: string | null = null) => savedSearchSummary({ query, paramsJson: JSON.stringify(params) });
 
   it("names the conditions in the words of the filter chips and counts the rest", () => {
-    expect(summary({ tab: "works", filters: { readingState: "unread", minChars: 20000 } })).toBe("未読・20,000文字以上");
+    expect(summary({ tab: "works", filters: { readingState: "unread", minChars: 20000 } })).toBe("未読・20,000字以上");
     expect(summary({ tab: "works", filters: { favorite: true, tagsInclude: ["長編"], tagsExclude: ["短編"] } }, "温室")).toBe("「温室」・お気に入り・ほか2件");
   });
 

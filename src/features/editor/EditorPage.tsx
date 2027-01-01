@@ -9,7 +9,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icons, IconSize } from "@/lib/icons";
 import { useAppNavigate, useReturnTo, useRouteParams } from "@/app/router";
 import { ErrorState, LoadingState } from "@/components/AsyncState";
-import { errorMessage } from "@/lib/format";
+import { errorMessage, formatClock, formatNumber } from "@/lib/format";
 import { registerUnsavedGuard } from "@/lib/unsavedGuard";
 import { renderNotation, renderNotationLines } from "@/features/editor/notation";
 import { ProofreadPanel, buildProofreadBatches, replaceOnce, useProofread, type ProofreadItem } from "@/features/editor/ProofreadPanel";
@@ -362,7 +362,7 @@ export default function EditorPage() {
       source.afterSave(queryClient);
       notifications.show(kind === "discard"
         ? { color: "green", title: "下書きを破棄しました", message: fresh.activeRevision ? "反映済みの編集版に戻しました" : "取り込んだままの本文に戻しました" }
-        : { color: "green", title: `v${fresh.work.currentVersion}の本文を開きました`, message: fresh.activeRevision ? "反映するまで、読書画面とEPUBには今の編集版が出ます" : undefined });
+        : { color: "green", title: `第${fresh.work.currentVersion}版の本文を開きました`, message: fresh.activeRevision ? "反映するまで、読書画面とEPUBには今の編集版が出ます" : undefined });
     },
     onError: (error, kind) => notifications.show({ color: "red", title: kind === "discard" ? "下書きを破棄できません" : "新しい本文を開けません", message: errorMessage(error) }),
   });
@@ -673,7 +673,7 @@ export default function EditorPage() {
   const openProofreadItems = proofreadItems.filter((item) => item.status === "open").length;
   const assistItems: AssistLauncherItem[] = [
     { id: "proofread-active", label: "選んでいるブロックを校正", description: "このブロックの誤字・脱字の候補を挙げます", enabled: !proofreadUnavailable && Boolean(activeTextBlock) && !proofreadRunning, unavailableReason: proofreadUnavailable ?? (proofreadRunning ? "校正の途中です" : "文章・見出し・引用のブロックを選んでください"), onSelect: () => startProofread("active") },
-    { id: "proofread-all", label: "本文全体を校正", description: `${proofreadChars.toLocaleString("ja-JP")}字を約${Math.max(1, Math.ceil(proofreadChars / PROOFREAD_BATCH_CHARS))}回に分けて読みます。先に出た候補から直せます`, enabled: !proofreadUnavailable && proofreadChars > 0 && !proofreadRunning, unavailableReason: proofreadUnavailable ?? (proofreadRunning ? "校正の途中です" : "校正できる文章がありません"), onSelect: () => startProofread("all") },
+    { id: "proofread-all", label: "本文全体を校正", description: `${formatNumber(proofreadChars)}字を約${Math.max(1, Math.ceil(proofreadChars / PROOFREAD_BATCH_CHARS))}回に分けて読みます。先に出た候補から直せます`, enabled: !proofreadUnavailable && proofreadChars > 0 && !proofreadRunning, unavailableReason: proofreadUnavailable ?? (proofreadRunning ? "校正の途中です" : "校正できる文章がありません"), onSelect: () => startProofread("all") },
     ...(proofreadItems.length || proofreadRunning ? [{ id: "proofread-show", label: "校正の結果を開く", description: proofreadRunning ? "読んでいる途中の結果も見られます" : "直していない候補が残っています", enabled: true, badge: `${openProofreadItems}件`, onSelect: proofreadPanel.open }] : []),
   ];
   // 画面に一つの作品なので、入口はアプリのヘッダーの星に束ねる（AI 補助の方針）。
@@ -761,7 +761,7 @@ export default function EditorPage() {
     onConfirm: () => resetMutation.mutate("discard"),
   });
   const confirmRestart = () => modals.openConfirmModal({
-    title: `v${doc.work.currentVersion}の本文から編集し直しますか？`,
+    title: `第${doc.work.currentVersion}版の本文から編集し直しますか？`,
     children: <Text size="sm">{hasDraft || dirty ? "いまの下書きは消えます。" : ""}{doc.activeRevision ? "反映済みの編集版は、新しい編集を反映するまでそのまま使われます。" : ""}</Text>,
     confirmProps: hasDraft || dirty ? DANGER_CONFIRM : undefined,
     labels: { confirm: "編集し直す", cancel: "やめる" },
@@ -770,7 +770,7 @@ export default function EditorPage() {
   return (
     <div className="editor-page">
       <header className="editor-toolbar">
-        <Tooltip label="作品詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品詳細へ戻る" onClick={goBack}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
+        <Tooltip label="作品の詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品の詳細へ戻る" onClick={goBack}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
         <TextInput size="sm" variant="unstyled" className="editor-toolbar__title" aria-label="この作品のタイトル" value={title} placeholder="タイトル" onChange={(event) => { const nextTitle = event.currentTarget.value; titleRef.current = nextTitle; setTitle(nextTitle); setDirty(nextTitle !== savedTitleRef.current || JSON.stringify(form.getValues()) !== savedFingerprintRef.current); }} />
         <div className="editor-toolbar__state" role="status">
           {failure?.action === "draft"
@@ -779,7 +779,7 @@ export default function EditorPage() {
               ? <Tooltip multiline w={280} label="空のブロックや、整っていないURLがあるあいだは自動保存を止めています。書き終えるか、そのブロックを削除してください。"><Text size="xs" c="red">自動保存を停止中</Text></Tooltip>
               : dirty
                 ? <Text size="xs" c="dimmed">未保存</Text>
-                : savedAt && <Text size="xs" c="dimmed">{savedAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}に保存</Text>}
+                : savedAt && <Text size="xs" c="dimmed">{formatClock(savedAt)}に保存</Text>}
         </div>
         <EditStateBadge draft={hasDraft} active={Boolean(doc.activeRevision)} />
         <Group gap={2} wrap="nowrap" className="editor-toolbar__tools">
@@ -822,10 +822,10 @@ export default function EditorPage() {
             {staleBase !== null && <EditorNotice
               kind="warning"
               title="取り込み直した本文があります"
-              message={`この編集は v${staleBase} の本文をもとにしています。${doc.activeRevision ? "反映中の編集版が覆っているため、読書画面とEPUBには古い本文が出ます。" : "新しい本文は、まだこの編集に入っていません。"}`}
+              message={`この編集は第${staleBase}版の本文をもとにしています。${doc.activeRevision ? "反映中の編集版が覆っているため、読書画面とEPUBには古い本文が出ます。" : "新しい本文は、まだこの編集に入っていません。"}`}
               actions={<>
                 <Button size="xs" variant="default" loading={compareMutation.isPending} onClick={() => compareMutation.mutate("revision")}>差分を見る</Button>
-                <Button size="xs" variant="default" disabled={busy} onClick={confirmRestart}>{`v${doc.work.currentVersion}から編集し直す`}</Button>
+                <Button size="xs" variant="default" disabled={busy} onClick={confirmRestart}>{`第${doc.work.currentVersion}版から編集し直す`}</Button>
               </>}
             />}
           </div>
@@ -883,8 +883,8 @@ const EditorStats = forwardRef<StatsHandle, { blocks: () => EditorBlockValue[]; 
   const live = blocks();
   const count = (type: EditorBlockType) => live.filter((block) => block.blockType === type).length;
   const text = [
-    `${live.reduce((sum, block) => sum + (isTextBlock(block) ? Array.from(String(block.text ?? "")).length : 0), 0).toLocaleString("ja-JP")}字`,
-    `${live.length.toLocaleString("ja-JP")}ブロック`,
+    `${formatNumber(live.reduce((sum, block) => sum + (isTextBlock(block) ? Array.from(String(block.text ?? "")).length : 0), 0))}字`,
+    `${formatNumber(live.length)}ブロック`,
     ...(pages ? [`${count("pageBreak") + 1}ページ`] : []),
     `画像${count("image")}`,
   ].join("・");

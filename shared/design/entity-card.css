@@ -42,3 +42,9 @@
 .entity-card__content[data-row] .entity-card__actions { align-self: center; grid-area: actions; }
 .entity-card__content[data-row] .entity-card__marks { align-self: end; }
 .entity-card__content[data-row] .entity-card__main { flex-flow: row wrap; align-items: baseline; align-content: end; justify-content: flex-start; column-gap: 10px; row-gap: 0; }
+
+/* ---- 作者の画面の背景画像 ---- */
+/* 横いっぱいに置き、比は 8:3 までそのまま見せる。広い面では、一覧が最初の画面から押し出されないよう
+   画面の高さで頭打ちにし、上下を同じだけ切る。 */
+.entity-banner { width: 100%; max-height: clamp(150px, 28vh, 300px); overflow: hidden; aspect-ratio: 8 / 3; background: light-dark(#edf1f4, #1b222b); }
+.entity-banner img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }

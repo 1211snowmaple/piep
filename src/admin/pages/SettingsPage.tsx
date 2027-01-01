@@ -1,3 +1,4 @@
+import { formatFreshness, dayTime } from "@shared/format";
 import { useEffect, useMemo, useState } from "react";
 import { ActionIcon, Alert, Anchor, Button, Group, Loader, Menu, Modal, SegmentedControl, Skeleton, Stack, Switch, Text, TextInput } from "@mantine/core";
 import { modals } from "@mantine/modals";
@@ -9,7 +10,7 @@ import { SettingRow } from "@/components/SettingRow";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type Connection, type ConnectionChange, type ConnectionState, type TlsMode } from "../api";
-import { adminPlace, connectionWarnings, draftConnection, relativeTime, sameConnection, stamp, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
+import { adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
 import { CodeLine, copyText, PageHead, showFailure, TimeField, useReauth, useStatus } from "../shared";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
@@ -80,7 +81,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
   };
   const fresh = freshVersion(data);
   const applying = update.phase.state === "applying";
-  const checked = update.lastCheckedAt ? `・${relativeTime(update.lastCheckedAt)}に確認` : "・まだ確認していません";
+  const checked = update.lastCheckedAt ? `・${formatFreshness(update.lastCheckedAt)}に確認` : "・まだ確認していません";
   const saveSettings = (auto: boolean, window: string) => void perform("settings", () => adminApi.setUpdateSettings(auto, window));
   const commitWindow = () => {
     const next = `${start}-${end}`;
@@ -140,7 +141,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
       />
       <SettingRow
         label="更新の履歴"
-        description={history.isPending ? "確認しています" : latest ? `${stamp(new Date(latest.at))}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
+        description={history.isPending ? "確認しています" : latest ? `${dayTime(latest.at)}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
         control={<Button variant="default" disabled={!latest} onClick={() => go("update-history")}>すべて表示</Button>}
       />
     </>

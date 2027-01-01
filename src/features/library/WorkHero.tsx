@@ -14,6 +14,7 @@ import { confirmRemoveWork } from "@/features/library/removeWork";
 import { invalidateShelf, shelfEntry } from "@/features/library/shelf";
 import { formatReadingTime } from "@/features/reader/ReaderNextUp";
 import { contentTypeLabel, errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { splitSeriesTitle } from "@shared/workTitle";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider, sourceUrl } from "@/lib/providers";
 import { ProviderMark } from "@shared/ui/ProviderMark";
@@ -52,6 +53,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
   const url = sourceUrl(work.provider, work.external_key, work.content_type, work.authorKey);
   const edited = work.edit_id !== null;
   const favoriteLabel = work.favorite ? "お気に入りを解除" : "お気に入りに追加";
+  const watchLabel = watching ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
   const forgetReading = async () => {
@@ -77,7 +79,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
               {order && <Text component="span" size="xs" c="dimmed" className="work-hero__position">{formatNumber(order.position)} / {formatNumber(order.total)}話</Text>}
             </div>
           )}
-          <Title order={1} className="work-hero__title">{work.title}</Title>
+          <Title order={1} className="work-hero__title" title={work.title}>{splitSeriesTitle(work.title, work.series_title).rest}</Title>
         </div>
         <div className="work-hero__toprow">
           <div className="work-hero__marks">
@@ -98,7 +100,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
               </Tooltip>
             )}
             {entry.reading && <span className="work-card__mark" data-tone={entry.reading === "reading" ? "reading" : undefined}>{entry.reading === "reading" ? "読みかけ" : "読了"}</span>}
-            {edited && <Badge color="gray" variant="light">ローカル編集</Badge>}
+            {edited && <Badge color="gray" variant="light">編集版</Badge>}
           </div>
           <div className="work-hero__utility">
             <ActionBar
@@ -125,32 +127,18 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
           <div className="work-hero__actions">
             <Button className="work-hero__action work-hero__read" leftSection={<Icons.read size={IconSize.action} />} onClick={() => navigate(`/reader/${work.id}`)}>{entry.reading === "reading" ? "続きを読む" : "読む"}</Button>
             <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} disabled={readOnly} onClick={onFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
-            <Tooltip label="取得元での改稿を監視します">
-              <Button
-                className="work-hero__action watch-switch"
-                variant="default"
-                role="switch"
-                aria-checked={watching}
-                aria-label="更新監視"
-                data-state={watching ? "watching" : "off"}
-                disabled={readOnly || watchingBusy}
-                leftSection={<Icons.watch size={IconSize.menu} />}
-                onClick={() => onWatching(!watching)}
-              >
-                <span>{watching ? "監視中" : "監視する"}</span>
-              </Button>
-            </Tooltip>
+            <Tooltip label={watchLabel}><ActionIcon className="work-hero__action" size={38} variant="default" role="switch" aria-checked={watching} aria-label="更新監視" style={watching ? { "--ai-color": "var(--flag-watch)", "--ai-bg": "var(--flag-watch-bg)" } : undefined} disabled={readOnly || watchingBusy} onClick={() => onWatching(!watching)}><Icons.watch size={IconSize.action} /></ActionIcon></Tooltip>
             <span className="work-hero__gap" aria-hidden />
             <Tooltip label="編集"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="編集" onClick={() => navigate(`/editor/${work.id}`)}><Icons.edit size={IconSize.action} /></ActionIcon></Tooltip>
-            <Tooltip label={queueLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={queued ? { "--ai-color": "var(--flag-epub)", "--ai-bg": "var(--flag-epub-bg)" } : undefined} aria-label={queueLabel} aria-pressed={queued} onClick={() => queued ? removeFromEpubQueue(work.id) : addToEpubQueue(work.id)}><EpubQueueGlyph queued={queued} /></ActionIcon></Tooltip>
             <Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} aria-haspopup="dialog" disabled={readOnly} onClick={onCollection}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip>
             <Menu position="bottom-end" withinPortal>
-              <Menu.Target><Tooltip label="その他"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="その他" disabled={readOnly}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
+              <Menu.Target><Tooltip label={queued ? "その他（EPUBキューに追加済み）" : "その他"}><ActionIcon className="work-hero__action work-card__more" data-queued={queued || undefined} variant="default" size={38} aria-label="その他" disabled={readOnly}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
               <Menu.Dropdown>
+                <Menu.Item leftSection={<EpubQueueGlyph queued={queued} size={IconSize.menu} />} onClick={() => queued ? removeFromEpubQueue(work.id) : addToEpubQueue(work.id)}>{queueLabel}</Menu.Item>
                 {entry.reading === "reading" && <>
                   <Menu.Item leftSection={<Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>
-                  <Menu.Divider />
                 </>}
+                <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, { id: work.id, title: work.title }, () => navigate("/library", { replace: true }))}>ライブラリから外す</Menu.Item>
               </Menu.Dropdown>
             </Menu>

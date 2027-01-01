@@ -27,8 +27,15 @@ const saves: Show = async (page) => {
   if (await menu.isVisible()) await menu.getByRole("button", { name: /保存/ }).click();
   else await page.locator(".side-saves > .nav-item").click();
 };
-const work: Show = (page) => press(page, /の作品情報/);
-const reader: Show = async (page) => { await page.locator(".work-card__title").first().click(); await page.locator(".online-document").first().waitFor(); };
+/** 作品の先頭（扉）を、カードの「その他」から開く。 */
+const front = (index = 0): Show => async (page) => {
+  await page.locator(".work-card").nth(index).getByRole("button", { name: /その他/ }).click();
+  await press(page, "作品の詳細", true);
+  await page.locator(".reader-front").waitFor();
+};
+const work = front();
+const more: Show = async (page) => { await page.locator(".reader-front__more > summary").click(); await page.locator(".reader-front__extra").waitFor(); };
+const reader: Show = async (page) => { await page.locator(".work-card").first().locator(".work-card__read").click(); await page.locator(".online-document").first().waitFor(); };
 const guide: Show = async (page) => { await reader(page); await press(page, "目次・しおり・検索"); };
 const pick: Show = async (page) => { await press(page, "選択", true); for (const index of [0, 1]) await page.locator(".card-select").nth(index).click(); };
 
@@ -42,12 +49,13 @@ const SCREENS: Record<string, Show> = {
   "シリーズ": (page) => press(page, /^シリーズ .* を開く/),
   "絞り込み": (page) => press(page, /絞り込み/),
   "まとめて選ぶ": async (page) => { await pick(page); await page.locator(".selection-pick").click(); },
-  "まとめて選ぶ・その他": async (page) => { await pick(page); await press(page, "その他"); },
+  "まとめて選ぶ・その他": async (page) => { await pick(page); await press(page, "その他", true); },
   "作品": work,
-  "作品のコレクション": async (page) => { await work(page); await press(page, "追加・変更"); },
-  "変更": async (page) => { await page.getByRole("button", { name: /の作品情報/ }).nth(1).click(); await page.locator(".revision-list button").first().click(); await page.locator(".revision-text").first().waitFor(); },
-  "画像": async (page) => { await page.getByRole("button", { name: /の作品情報/ }).nth(2).click(); await press(page, "画像を見る"); await page.locator(".image-grid").waitFor(); },
-  "EPUBを作る": async (page) => { await work(page); await press(page, "その他の操作"); await press(page, "EPUBを書き出す"); },
+  "作品・たたんだ所": async (page) => { await work(page); await more(page); },
+  "作品のコレクション": async (page) => { await work(page); await more(page); await press(page, "追加・変更"); },
+  "変更": async (page) => { await front(1)(page); await more(page); await page.locator(".revision-list button").first().click(); await page.locator(".revision-text").first().waitFor(); },
+  "画像": async (page) => { await front(2)(page); await more(page); await press(page, "画像を見る"); await page.locator(".image-grid").waitFor(); },
+  "EPUBを作る": async (page) => { await work(page); await page.locator(".reader-front").getByRole("button", { name: "その他の操作" }).click(); await press(page, "EPUBを書き出す"); },
   "読む": reader,
   "目次": guide,
   "本文の検索": async (page) => { await guide(page); await page.getByRole("tab", { name: "検索" }).click(); await page.getByLabel("本文内の検索語").fill("雨"); await page.locator(".reader-hits button").first().waitFor(); },
@@ -79,7 +87,7 @@ async function count(page: Page, state: PhoneState, name: string, scale = 1): Pr
   await page.waitForTimeout(300);
   const { found } = await page.evaluate(layoutAudit);
   // 読書画面の操作は本文の上に重ねて出す。隠すと、下の本文がそのまま読める。
-  const real = found.filter((line: string) => !/^COVERED .* under (header\.reader-toolbar|div\.reader-panel)/.test(line));
+  const real = found.filter((line: string) => !/^COVERED .* under (header\.reader-toolbar|span\.reader-toolbar-title|div\.reader-panel)/.test(line));
   const hidden = await page.evaluate(() => {
     const list = document.querySelector(".side-scroll"), current = [...list?.querySelectorAll("[aria-current=page]") ?? []].pop();
     if (!list || !current || !list.checkVisibility()) return [];
@@ -116,3 +124,20 @@ test("端末の文字を大きくしても崩れない", async ({ page }) => {
   for (const name of Object.keys(SCREENS)) broken.push(...await count(page, "fine", name, 1.3));
   expect(broken).toEqual([]);
 });
+
+// 表紙の幅とカードの高さは別々の変数なので、片方だけ直すと上下に余りが出る。
+for (const width of [412, 600, 800, 1280]) {
+  test(`幅 ${width} のカードで、表紙が余白だけを残して上から下まで届く`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await servePhone(page, "fine");
+    // 題が長くて伸びたカードは余りが増えるので、いちばん低いカードで見る。
+    const gap = await page.locator(".work-card .work-card-cover").evaluateAll((covers) => Math.min(...covers.map((cover) => {
+      const card = cover.closest(".work-card")!.getBoundingClientRect(), box = cover.getBoundingClientRect();
+      return box.top - card.top - (box.left - card.left);
+    })));
+    expect(Math.abs(gap)).toBeLessThanOrEqual(3);
+    // 「続きを読む」の列は、下のカードの中の表紙と左端をそろえる。
+    const [shelf, card] = await Promise.all([".continue-cover", ".work-card .work-card-cover"].map((cover) => page.locator(cover).first().evaluate((node) => node.getBoundingClientRect().left)));
+    expect(Math.abs(shelf - card)).toBeLessThanOrEqual(1);
+  });
+}

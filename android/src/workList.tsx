@@ -1,3 +1,4 @@
+import type { ReaderOpening } from "./OnlineReader";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WorkCard, WorkCardSkeleton, type SavedState } from "./WorkCard";
@@ -132,7 +133,7 @@ function NumberedPager({ page, pageCount, canGoNext, onPage, limitHint }: { page
       <select aria-label="ページ番号" value={page} onChange={(event) => onPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / {pageCount}ページ</option>)}</select>
       <button type="button" disabled={page >= pageCount || !canGoNext} onClick={() => onPage(page + 1)}>次へ</button>
     </nav>
-    {limitHint && <p className="paging-relevance-hint">残りの作品は「スクロールで自動」で表示できます。</p>}
+    {limitHint && <p className="paging-relevance-hint">残りの作品は「続けて表示」で表示できます。</p>}
   </>;
 }
 
@@ -166,7 +167,7 @@ export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpen
   list: WorkList;
   savedRevision: number;
   reachable: boolean;
-  onOpenWork: (work: PcWork) => void;
+  onOpenWork: (work: PcWork, opening?: ReaderOpening) => void;
   onOpenDetail: (work: PcWork) => void;
   onSaved: () => void;
   onPage: (page: number) => void;
@@ -182,7 +183,7 @@ export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpen
   if (list.error && !list.items.length) return <section className="empty-card"><h2>一覧を読み込めません</h2><p>{pcErrorMessage(list.error)}</p></section>;
   return <div className="work-results" data-stale={list.stale || undefined}>
     {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
-    {list.items.length ? <VirtualWorkList listKey={list.listKey} items={list.items} itemKey={(work) => work.id} renderItem={(work) => <WorkCard key={work.id} work={work} onRead={() => onOpenWork(work)} onDetail={() => onOpenDetail(work)} omit={omit} select={selectionOf(selection, work)} savedState={savedState(work)} onSaved={reachable ? onSaved : undefined} />} /> : <section className="empty-card"><h2>{emptyTitle}</h2><p>{emptyHint}</p></section>}
+    {list.items.length ? <VirtualWorkList listKey={list.listKey} items={list.items} itemKey={(work) => work.id} renderItem={(work) => <WorkCard key={work.id} work={work} onRead={(opening) => onOpenWork(work, opening)} onDetail={() => onOpenDetail(work)} omit={omit} select={selectionOf(selection, work)} savedState={savedState(work)} onSaved={reachable ? onSaved : undefined} />} /> : <section className="empty-card"><h2>{emptyTitle}</h2><p>{emptyHint}</p></section>}
     {list.numbered && list.items.length > 0 && <NumberedPager page={list.page} pageCount={list.pageCount} canGoNext={list.items.length >= pageSize} onPage={onPage} limitHint={list.reachedDirectLimit} />}
     {!list.numbered && list.hasMore && <div className="load-more" ref={loadMore}>{list.fetchingMore ? <span className="load-more-status" role="status">続きを読み込んでいます…</span> : <button className="secondary-button" type="button" onClick={list.fetchMore}>さらに表示</button>}</div>}
   </div>;

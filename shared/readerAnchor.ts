@@ -170,7 +170,7 @@ export function atFlowEdge(viewport: HTMLElement, vertical: boolean, direction: 
 /**
  * 画面の上端に見えている本文の書き出し。
  *
- * しおりの見出しが「3ページ · 42%」だけでは、並んだときにどれがどれだか
+ * しおりの見出しが「3ページ・42%」だけでは、並んだときにどれがどれだか
  * 分からない。挟んだところに何が書いてあったかを一緒に憶えておく。
  */
 export function excerptAt(viewport: HTMLElement | null, article: HTMLElement | null, vertical = false, covered = 0): string {

@@ -280,6 +280,8 @@ export default function LibraryPage() {
   writeUrlRef.current = writeUrl;
   const searchTextRef = useRef(searchText);
   const queryWriteTimer = useRef<number | null>(null);
+  // 自分が URL へ書いた語。反映が届いたときに、その後の打鍵を消さないために覚える。
+  const writtenQuery = useRef<string | null>(null);
   const cancelPendingQueryWrite = () => {
     if (queryWriteTimer.current === null) return;
     window.clearTimeout(queryWriteTimer.current);
@@ -287,6 +289,10 @@ export default function LibraryPage() {
   };
   useEffect(() => {
     searchTextRef.current = searchText;
+    const own = writtenQuery.current !== null && writtenQuery.current.trim() === searchText.trim();
+    writtenQuery.current = null;
+    // 書いた後に次の語を打っていることがある。入力欄のほうが新しいので、戻さない。
+    if (own) return;
     cancelPendingQueryWrite();
     setQuery((current) => (current === searchText ? current : searchText));
   }, [searchText]);
@@ -296,7 +302,9 @@ export default function LibraryPage() {
     cancelPendingQueryWrite();
     queryWriteTimer.current = window.setTimeout(() => {
       queryWriteTimer.current = null;
-      if (value !== searchTextRef.current) writeUrlRef.current({ q: value });
+      if (value === searchTextRef.current) return;
+      writtenQuery.current = value;
+      writeUrlRef.current({ q: value });
     }, 260);
   }, []);
 
@@ -578,7 +586,7 @@ export default function LibraryPage() {
       }),
     }),
     onSuccess: (record) => {
-      notifications.show({ color: "green", title: "検索を保存しました", message: `サイドバーの「保存した検索」から開けます · ${record.name}` });
+      notifications.show({ color: "green", title: "検索を保存しました", message: `サイドバーの「保存した検索」から開けます・${record.name}` });
       queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
       writeUrl({ saved: record.id });
     },
@@ -723,7 +731,7 @@ export default function LibraryPage() {
             ? `${formatNumber(count)}件を書き出しました`
             : action === "watch"
               ? `${formatNumber(count)}件を更新監視に追加しました`
-              : `${formatNumber(count)}件の更新監視を止めました`,
+              : `${formatNumber(count)}件の更新監視をオフにしました`,
       });
     },
     onError: (error) => notifications.show({ color: "red", title: "一括操作に失敗しました", message: errorMessage(error) }),
@@ -1180,7 +1188,7 @@ export default function LibraryPage() {
         <SelectionBar
           count={selectedEntities.length}
           unit={tab === "people" ? "人" : "件"}
-          note={selectedEntities.length > 0 ? ` · 作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
+          note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
           allVisible={allVisibleEntitiesSelected}
           onToggleVisible={toggleVisibleEntitySelection}
           onClear={() => setSelectedEntities([])}
@@ -1204,7 +1212,7 @@ export default function LibraryPage() {
             <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
             <Menu.Dropdown>
               <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
-                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視を止める` : "更新監視を止める"}
+                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視をオフにする` : "更新監視をオフにする"}
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
@@ -1350,7 +1358,7 @@ function LibrarySearch({ value, onChange, versionScope, method, onMethodChange, 
         <Combobox.Options>
           {!suggestionQueryCurrent || suggestions.isLoading ? <Combobox.Empty>候補を検索中…</Combobox.Empty> : items.length ? items.map((item, index) => <Combobox.Option value={`suggestion:${index}`} key={`${item.kind}:${item.source ?? ""}:${item.sourceKey ?? item.value}`}><Group justify="space-between" wrap="nowrap"><Text size="sm" className="library-search__suggestion-label identity-name">{item.label}</Text><Group gap={5} wrap="nowrap" className="library-search__suggestion-meta">{item.exactMatch && <Badge size="xs" variant="filled" color="piep">完全一致</Badge>}<Badge size="xs" variant="light" color="piep">{SUGGESTION_KIND_LABEL[item.kind] ?? item.kind}</Badge>{typeof item.count === "number" && <Text size="xs" c="dimmed">{formatNumber(item.count)}件</Text>}</Group></Group></Combobox.Option>) : <Combobox.Empty>候補はありません。入力した言葉でそのまま探しています</Combobox.Empty>}
         </Combobox.Options>
-        <Combobox.Footer><Text size="xs" c="dimmed">Enterで入力した語を検索 · ↑↓で候補を選択 · 作品URLや id:番号 でも検索できます</Text></Combobox.Footer>
+        <Combobox.Footer><Text size="xs" c="dimmed">Enterで入力した語を検索・↑↓で候補を選択・作品URLや id:番号 でも検索できます</Text></Combobox.Footer>
       </Combobox.Dropdown>
     </Combobox>
   );
@@ -1762,8 +1770,8 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     { id: "revision:saved_revisions", label: "保存済みの改稿あり", detail: "保存状態", keywords: "過去版 履歴 保存済み", active: draft.revisionFilter === "saved_revisions" },
     { id: "revision:first_version", label: "改稿を保存していない作品", detail: "状態", keywords: "初版 未改稿 バージョン", active: draft.revisionFilter === "first_version" },
     ...acquisitionFilters.map(({ value, label }) => ({ id: `acquisition:${value}`, label: `${label}の作品`, detail: "状態", keywords: `取得 状態 保留 ${value === "incomplete" ? "本文保存済み 挿絵 欠落" : value === "unavailable" ? "削除 非公開" : ""}`, active: draft.acquisitionFilter === value })),
-    { id: "edit:edited", label: "ローカル編集がある作品", detail: "状態", keywords: "ローカル 編集 修正", active: draft.editFilter === "edited" },
-    { id: "edit:unedited", label: "ローカル編集がない作品", detail: "状態", keywords: "未編集 オリジナル", active: draft.editFilter === "unedited" },
+    { id: "edit:edited", label: "編集版がある作品", detail: "状態", keywords: "ローカル 編集 修正", active: draft.editFilter === "edited" },
+    { id: "edit:unedited", label: "編集版がない作品", detail: "状態", keywords: "未編集 オリジナル", active: draft.editFilter === "unedited" },
     { id: "cover:has_cover", label: "表紙がある作品", detail: "状態", keywords: "表紙 カバー 画像", active: draft.coverFilter === "has_cover" },
     { id: "cover:no_cover", label: "表紙がない作品", detail: "状態", keywords: "表紙なし カバーなし", active: draft.coverFilter === "no_cover" },
     { id: "tagmode:and", label: "タグをすべて含む", detail: "AND", keywords: "タグ すべて and 条件", active: draft.tagMode === "and" },
@@ -2039,7 +2047,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
               <FilterChoiceGroup label="取得状態" value={draft.acquisitionFilter} options={acquisitionFilters} onChange={(acquisitionFilter) => setDraft({ ...draft, acquisitionFilter })} />
               <FilterChoiceGroup label="改稿状態" value={draft.revisionFilter} options={[{ value: "revised", label: "改稿あり" }, { value: "pending_revision", label: "未保存の改稿あり", startsGroup: true }, { value: "saved_revisions", label: "保存済みの改稿あり" }, { value: "first_version", label: "保存済みの改稿なし" }]} onChange={(revisionFilter) => setDraft({ ...draft, revisionFilter })} />
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                <FilterChoiceGroup label="ローカル編集" value={draft.editFilter} options={[{ value: "edited", label: "編集あり" }, { value: "unedited", label: "編集なし" }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
+                <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: "編集あり" }, { value: "unedited", label: "編集なし" }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
                 <FilterChoiceGroup label="表紙" value={draft.coverFilter} options={[{ value: "has_cover", label: "表紙あり" }, { value: "no_cover", label: "表紙なし" }]} onChange={(coverFilter) => setDraft({ ...draft, coverFilter })} />
                 {/* 読みかけと検索する版も、上と同じ枠と押し方にする。枠の外に
                     チェックボックスと横いっぱいの切り替えが浮いていた。 */}

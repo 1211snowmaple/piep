@@ -1,3 +1,4 @@
+import { dayTime } from "@shared/format";
 import { useEffect, useState } from "react";
 import { useEpubs, type EpubItem } from "./epubs";
 import { EpubRow } from "./EpubSheet";
@@ -8,7 +9,6 @@ import { BusyRow, FailedRow, JobRow, ReconnectSheet, UnsentRow, useJobGroups, us
 import type { BrowserSource } from "./sourceBrowser";
 import { useSaveRequests } from "./useSaveRequests";
 import { useSeenNotices } from "./notices";
-import { dayTime } from "@shared/dayTime";
 
 const FILTERS = [["all", "すべて"], ["busy", "進行中"], ["failed", "失敗"], ["saved", "保存済み"]] as const;
 type Filter = (typeof FILTERS)[number][0];
@@ -64,7 +64,7 @@ export function JobsPage({ onOpenDetail, onOpenPage }: { onOpenDetail: (work: Pc
             {epubSection}
             {show("saved") && saved.length > 0 && <section aria-label="保存済み">
               <div className="job-head"><h2>保存済み</h2></div>
-              <ul className="job-list">{saved.map((item) => <JobRow key={item.requestId} source={item.source} title={item.title ?? targetName(item)} state="保存しました" tone="saved" detail={dayTime(new Date(item.updatedAt))} action={<button type="button" className="secondary-button" onClick={() => void actions.open(item)}>作品を開く</button>} />)}</ul>
+              <ul className="job-list">{saved.map((item) => <JobRow key={item.requestId} source={item.source} title={item.title ?? targetName(item)} state="保存しました" tone="saved" detail={dayTime(item.updatedAt)} action={<button type="button" className="secondary-button" onClick={() => void actions.open(item)}>作品を開く</button>} />)}</ul>
             </section>}
           </>}
     {reconnect && <ReconnectSheet source={reconnect} onClose={() => setReconnect(null)} onRetry={cutOff.length ? () => void actions.retry(cutOff) : undefined} />}

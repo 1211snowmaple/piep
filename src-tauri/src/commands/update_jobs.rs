@@ -502,7 +502,7 @@ fn describe_candidate_save(
         Some((title, before)) if shelf.revised => ItemOutcome::Saved(
             reference,
             format!(
-                "改稿を保存: {}（{}, v{}）",
+                "改稿を保存: {}（{}、第{}版）",
                 shelf.title,
                 describe_source_change(title, &shelf.title, before, shelf.text_length),
                 shelf.version
@@ -572,6 +572,7 @@ fn candidate_payload(
         // 「（対象と違えば）誰の」と「いつの」だけにする。
         // 改稿は「取得元が新しい」という話なので、公開日を並べても仕方がない。
         // 何が置き換わるのか - いま手元にある版 - を言う。
+        // 日時は取得元と同じ形のまま渡し、書き方は画面が決める（`formatUpdateSubtitle`）。
         "subtitle": match kind {
             CandidateKind::Revision => match (
                 item.get("localVersion").and_then(Value::as_i64),
@@ -581,15 +582,14 @@ fn candidate_payload(
                     let title_changed = string_at(item, &[&["localTitle"]])
                         .is_some_and(|local| string_at(item, &[&["title"]]).is_some_and(|title| title != local));
                     format!(
-                        "手元は v{version}（{}に保存）{}",
-                        saved.chars().take(10).collect::<String>(),
+                        "手元は第{version}版（{saved}に保存）{}",
                         if title_changed { "・題名が変わっています" } else { "" }
                     )
                 }
                 _ => date.clone(),
             },
             _ if author == target_label => date.clone(),
-            _ => format!("{} ・ {}", author, date),
+            _ => format!("{}・{}", author, date),
         },
         "kind": kind.key(),
         "targetLabel": target_label,
@@ -4292,7 +4292,10 @@ mod tests {
         )
         .unwrap();
         let subtitle = payload.get("subtitle").and_then(|v| v.as_str()).unwrap();
-        assert_eq!(subtitle, "手元は v1（2026-08-19に保存）");
+        assert_eq!(
+            subtitle,
+            "手元は第1版（2026-08-19T14:19:33.782735500+00:00に保存）"
+        );
     }
 
     /// 本文が同じで題名だけ直された更新がある。保存する前に、そうと分かるようにする。
@@ -4316,7 +4319,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             payload.get("subtitle").and_then(|v| v.as_str()).unwrap(),
-            "手元は v1（2026-08-19に保存）・題名が変わっています"
+            "手元は第1版（2026-08-19T14:19:33.782735500+00:00に保存）・題名が変わっています"
         );
         assert_eq!(
             describe_source_change("元の題名", "直した題名", 980, 980),
@@ -4392,7 +4395,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             payload.get("subtitle").and_then(|v| v.as_str()),
-            Some("別の人 ・ 2026-07-26T00:00:01+09:00")
+            Some("別の人・2026-07-26T00:00:01+09:00")
         );
     }
 

@@ -201,7 +201,7 @@ describe("ReaderPage position restoration", () => {
       page === 0 ? Promise.resolve(content(0, "<p>1ページの本文</p>")) : pageTwo.promise
     ));
     window.localStorage.setItem("piep.bookmarks", JSON.stringify({
-      101: [{ id: "page-two", page: 2, top: 240, label: "2ページ · 20%", createdAt: "2026-08-23T00:00:00.000Z" }],
+      101: [{ id: "page-two", page: 2, top: 240, label: "2ページ・20%", createdAt: "2026-08-23T00:00:00.000Z" }],
     }));
 
     const view = renderReader();
@@ -214,7 +214,7 @@ describe("ReaderPage position restoration", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "しおり一覧（1件）" }));
-    fireEvent.click(await screen.findByRole("button", { name: "2ページ · 20%" }));
+    fireEvent.click(await screen.findByRole("button", { name: "2ページ・20%" }));
     await waitFor(() => expect(dbApi.getReaderContentPage).toHaveBeenCalledWith(101, null, 1));
     expect(viewport!.scrollTop).not.toBe(240);
 
@@ -374,7 +374,8 @@ describe("ReaderPage library works", () => {
     expect(api.shelfContent).toHaveBeenCalledWith(WORK, null, 0);
     expect(api.shelfOutline).toHaveBeenCalledWith(WORK, null);
     expect(screen.getByAltText("挿絵")).toHaveAttribute("src", `http://piep-library.localhost/${IMAGE}`);
-    fireEvent.click(screen.getByRole("button", { name: "編集" }));
+    fireEvent.click(screen.getByRole("button", { name: "その他" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "編集" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/editor/${WORK}`));
   });
 
@@ -412,7 +413,7 @@ describe("ReaderPage library works", () => {
   it("labels an edit based on an older version", async () => {
     api.shelfWork.mockResolvedValue({ ...work, edit_id: FIRST, editBaseVersion: 1 });
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByText("編集版（v1基準）")).toBeInTheDocument();
+    expect(await screen.findByText("編集版（第1版をもとに）")).toBeInTheDocument();
   });
 
   it("does not warn about an edit made on the current version", async () => {
@@ -441,7 +442,7 @@ describe("ReaderPage library works", () => {
     expect(api.shelfNeighbors).toHaveBeenCalledWith(WORK);
     expect(api.shelfNextReads).toHaveBeenCalledWith(WORK);
     const ending = screen.getByRole("region", { name: "次の話" });
-    expect(ending).toHaveTextContent("シリーズ「続き物」 · 2 / 3");
+    expect(ending).toHaveTextContent("シリーズ「続き物」・2 / 3");
     expect(ending.querySelector("img")).toHaveAttribute("src", `http://piep-library.localhost/${COVER}`);
     expect(ending).toHaveTextContent("読みかけ・続きから");
     expect(next).toHaveTextContent("次の話を読む");

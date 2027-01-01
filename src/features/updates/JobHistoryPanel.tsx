@@ -2,7 +2,7 @@ import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import { DangerButton } from "@/components/DangerButton";
 import { ActivityRow } from "@/features/jobs/ActivityRow";
 import { groupByDay, updateActivity } from "@/features/jobs/activityRows";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { isUpdateJobTerminal, type UpdateJobSummary } from "./updateJobs";
 
@@ -23,7 +23,7 @@ export function JobHistoryPanel({ jobs, clearingAll, clearingJobId, onSelect, on
   const finished = jobs.filter((job) => isUpdateJobTerminal(job.status)).length;
   const row = ({ job }: { job: UpdateJobSummary }) => {
     const view = updateActivity(job);
-    const at = formatDate(job.startedAt, true);
+    const at = dayTime(job.startedAt);
     return (
       <ActivityRow
         key={job.jobId}

@@ -3,13 +3,12 @@ import type { PcWork } from "./pcApi";
 import { useWatching, type WatchTarget } from "./watching";
 
 /** 作品の更新監視の印。デスクトップ版のカードと同じ絵と青で、付け外しできない端末では付いているときだけ出す。 */
-export function WorkWatchButton({ work, className, readOnly = false, named = false }: { work: PcWork; className: string; readOnly?: boolean; /** 印の下に名前を出す。 */ named?: boolean }) {
+export function WorkWatchButton({ work, className, readOnly = false }: { work: PcWork; className: string; readOnly?: boolean; }) {
   const { watching, busy, onToggle } = useWatching({ kind: "work", id: work.id, source: work.source, key: work.sourceId }, work);
   if (readOnly) return null;
-  const name = named && <small aria-hidden="true">{watching ? "監視中" : "更新監視"}</small>;
-  if (!onToggle) return watching ? <span className={className} data-tone="watch" data-on="true" role="img" aria-label="更新監視中" title="更新監視中"><Icons.watch aria-hidden="true" />{name}</span> : null;
+  if (!onToggle) return watching ? <span className={className} data-tone="watch" data-on="true" role="img" aria-label="更新監視中" title="更新監視中"><Icons.watch aria-hidden="true" /></span> : null;
   const label = watching ? "更新監視をオフにする" : "更新監視をオンにする";
-  return <button type="button" className={className} data-tone="watch" data-on={watching || undefined} aria-pressed={watching} disabled={busy} aria-label={label} title={label} onClick={() => onToggle(!watching)}><Icons.watch aria-hidden="true" />{name}</button>;
+  return <button type="button" className={className} data-tone="watch" data-on={watching || undefined} aria-pressed={watching} disabled={busy} aria-label={label} title={label} onClick={() => onToggle(!watching)}><Icons.watch aria-hidden="true" /></button>;
 }
 
 /** 作者・シリーズの更新監視。今の状態を字で出す。一覧（`mark`）では、作品のカードと同じ印だけにする。 */

@@ -138,7 +138,7 @@ async fn resumed_revision_uses_the_attempt_that_the_job_committed() {
     {
         ItemOutcome::Saved(work, message) => {
             assert_eq!(work, saved.work);
-            assert_eq!(message, "改稿を保存: 投稿（+2字, v2）");
+            assert_eq!(message, "改稿を保存: 投稿（+2字、第2版）");
         }
         _ => panic!("ジョブ自身が確定した改稿を返すはず"),
     }

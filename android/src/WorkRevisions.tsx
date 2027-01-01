@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
-import { formatDateNumeric, formatNumber } from "@shared/format";
+import { formatNumber, formatDateTime } from "@shared/format";
 import { compareRevisionMetadata, type MetadataChange } from "@shared/revisionMetadataDiff";
 import { compactTextDiff, createTextDiff, type DisplayDiffPart } from "@shared/textDiff";
 import { useTextDiff } from "@shared/useTextDiff";
@@ -19,12 +19,12 @@ export function WorkRevisions({ work, versions }: { work: PcWork; versions: Vers
   const ordered = [...versions].sort((a, b) => b.version - a.version);
   const before = (version: Version) => ordered.find((other) => other.version < version.version);
   if (ordered.length < 2) return null;
-  const read = (version: Version) => navigation.push({ reader: { kind: "online", work, version: version.version }, detail: null });
+  const read = (version: Version) => navigation.push({ reader: { kind: "online", work, version: version.version } });
   return <section className="detail-section">
     <h2>履歴</h2>
     <ul className="revision-list">
       {ordered.map((version, index) => <li key={version.snapshotId}>
-        <span><b>第{version.version}版{index === 0 && <em>{work.edited ? "取得元の最新" : "最新"}</em>}</b><small>{formatDateNumeric(version.savedAt)}保存{version.textLength !== null && `・${formatNumber(version.textLength)}字`}</small></span>
+        <span><b>第{version.version}版{index === 0 && <em>{work.edited ? "取得元の最新" : "最新"}</em>}</b><small>{formatDateTime(version.savedAt)}保存{version.textLength !== null && `・${formatNumber(version.textLength)}字`}</small></span>
         {before(version) && <button type="button" className="quiet-button" aria-label={`第${version.version}版の変更`} onClick={() => setCompared(version)}>変更</button>}
         {(index > 0 || work.edited) && <button type="button" className="quiet-button" aria-label={`第${version.version}版を読む`} onClick={() => read(version)}>読む</button>}
       </li>)}
@@ -98,8 +98,8 @@ const ASSET_CHANGE = { added: "追加", removed: "削除", changed: "変更", av
 
 function FieldChange({ field }: { field: MetadataChange }) {
   const date = field.label.endsWith("日時");
-  const before = date ? formatDateNumeric(field.before) : field.before;
-  const after = date ? formatDateNumeric(field.after) : field.after;
+  const before = date ? formatDateTime(field.before) : field.before;
+  const after = date ? formatDateTime(field.after) : field.after;
   const parts = useMemo(() => createTextDiff(before, after).parts, [before, after]);
   return <section aria-label={`${field.label}の変更`}><h3>{field.label}</h3><div className="revision-text">{date || field.label === "タグ"
     ? <><del className="revision-part">{before || "なし"}</del><br /><ins className="revision-part">{after || "なし"}</ins></>

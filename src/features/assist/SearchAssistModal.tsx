@@ -98,7 +98,7 @@ export function SearchAssistModal({
               </dl>
             )}
             {intent.consulted && intent.consulted.length > 0 && (
-              <Text size="xs" c="dimmed">ライブラリで調べたこと: {intent.consulted.map(describeLookup).join(" · ")}</Text>
+              <Text size="xs" c="dimmed">ライブラリで調べたこと: {intent.consulted.map(describeLookup).join("・")}</Text>
             )}
             <Text size="xs" c="dimmed">AIが作成しました。内容に誤りや抜けがある場合があります。</Text>
           </section>

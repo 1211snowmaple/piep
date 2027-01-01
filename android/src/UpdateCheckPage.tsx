@@ -1,6 +1,6 @@
+import { dayTime, formatNumber } from "@shared/format";
 import { useState } from "react";
 import { providerLabel } from "@shared/brand/providers";
-import { dayTime } from "@shared/dayTime";
 import type { MobileUpdateSource } from "@shared/mobileApi";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { pcErrorMessage } from "./pcApi";
@@ -17,7 +17,7 @@ const statusDetail: Record<string, string> = {
 };
 /** はじめに並べる履歴の数。 */
 const SHOWN = 6;
-const count = (value: number) => value.toLocaleString("ja-JP");
+const count = (value: number) => formatNumber(value);
 
 function sourceText(run: MobileUpdateSource | undefined, checking: boolean): string {
   if (!run) return checking ? "待機中" : "未確認";
@@ -69,7 +69,7 @@ export function UpdateCheckPage({ onShowWorks }: { onShowWorks: () => void }) {
           </div>
         </section>
         {sources.length > 0 && <>
-          <div className="job-head"><h2>{data?.checking ? "確認中" : "前回の確認"}</h2>{last && <small>{dayTime(new Date(last.startedAt))}</small>}<div>{data?.next && !data.checking && <small>次回 {dayTime(new Date(data.next))}ごろ</small>}</div></div>
+          <div className="job-head"><h2>{data?.checking ? "確認中" : "前回の確認"}</h2>{last && <small>{dayTime(last.startedAt)}</small>}<div>{data?.next && !data.checking && <small>次回 {dayTime(data.next)}ごろ</small>}</div></div>
           <section className="settings-card">
             <ul className="update-sources">{sources.flatMap((source): { source: string; run?: MobileUpdateSource }[] => {
               const runs = (last?.runs ?? []).filter((item) => item.source === source);
@@ -95,7 +95,7 @@ export function UpdateCheckPage({ onShowWorks }: { onShowWorks: () => void }) {
             {(historyOpen ? history : history.slice(0, SHOWN)).map((entry) => {
               const [run] = entry.runs;
               return <li key={`${entry.startedAt}-${run.source}-${run.newWorksOnly}`} data-problem={run.status === "auth_required" || run.status === "failed" || undefined}>
-                <ProviderMark provider={run.source} compact /><time dateTime={new Date(entry.startedAt).toISOString()}>{dayTime(new Date(entry.startedAt))}</time><span>{run.target && `${run.target}・`}{checkResult(run)}</span>
+                <ProviderMark provider={run.source} compact /><time dateTime={new Date(entry.startedAt).toISOString()}>{dayTime(entry.startedAt)}</time><span>{run.target && `${run.target}・`}{checkResult(run)}</span>
               </li>;
             })}
             {!historyOpen && history.length > SHOWN && <li className="update-history-more"><button type="button" className="job-more" onClick={() => setHistoryOpen(true)}>すべて見る（{history.length}回）</button></li>}

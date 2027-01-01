@@ -1,3 +1,4 @@
+import { formatNumber } from "./format";
 type TextDiffKind = "equal" | "added" | "removed";
 
 interface TextDiffPart {
@@ -375,5 +376,5 @@ function result(parts: TextDiffPart[], granularity: TextDiffResult["granularity"
 }
 
 function omitted(characters: number): DisplayDiffPart {
-  return { kind: "omitted", value: `… ${characters.toLocaleString("ja-JP")}字省略 …`, characters };
+  return { kind: "omitted", value: `… ${formatNumber(characters)}字省略 …`, characters };
 }

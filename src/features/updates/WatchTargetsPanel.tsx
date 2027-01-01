@@ -24,7 +24,7 @@ import { modals } from "@mantine/modals";
 import { ActionRow } from "@/components/ActionRow";
 import { Icons, IconSize } from "@/lib/icons";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
-import { errorMessage, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatNumber, formatFreshness } from "@/lib/format";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { getAssetUrl } from "@/services/dbApi";
 import type { UpdateTarget, WatchGroup, WatchId } from "@/types/library";
@@ -163,7 +163,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
             <TargetHealthBadge target={target} />
           </Group>
           <Text size="xs" c="dimmed" className="line-clamp-1">
-            {target.targetType === "series" ? "シリーズ" : "作者"}・{target.sourceKey}・最終確認 {formatDate(target.lastCheckedAt, true)}・最後の新作・改稿 {target.lastHitAt ? formatDate(target.lastHitAt, true) : "なし"}
+            {target.targetType === "series" ? "シリーズ" : "作者"}・{target.sourceKey}・最終確認 {formatFreshness(target.lastCheckedAt)}・最後の新作・改稿 {target.lastHitAt ? formatFreshness(target.lastHitAt) : "なし"}
           </Text>
           {groupNames.length > 0 && (
             <Group gap={4} wrap="nowrap" className="watch-target__groups">

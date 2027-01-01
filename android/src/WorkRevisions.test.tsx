@@ -32,7 +32,7 @@ it("改稿の無い作品には履歴を出さず、編集版を読んでいる�
   cleanup();
   show(true);
   await press("第3版を読む");
-  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: { id: "w", edited: true }, version: 3 }, detail: null });
+  expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: { id: "w", edited: true }, version: 3 } });
 });
 
 it("一つ前の版と本文・題を比べ、変更を順にたどれる", async () => {

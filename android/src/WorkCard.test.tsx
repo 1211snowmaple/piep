@@ -23,23 +23,25 @@ function card(props: Partial<React.ComponentProps<typeof WorkCard>> = {}) {
   return { ...view, onRead, onDetail, marks };
 }
 
-beforeEach(() => vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} }));
+beforeEach(() => vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("携帯の作品カード", () => {
   it("シリーズ名は題の上に一度だけ出し、押したときの名前は全部を読む", () => {
     card();
-    expect(screen.getAllByRole("button", { name: "星を編む人 第十二話を読む" }).find((node) => node.className === "work-card__title")).toHaveProperty("textContent", "第十二話");
+    expect(screen.getAllByRole("button", { name: "星を編む人 第十二話を開く" }).find((node) => node.className === "work-card__title")).toHaveProperty("textContent", "第十二話");
     expect(screen.getByRole("button", { name: "シリーズ 星を編む人 を開く" }).textContent).toBe("星を編む人");
   });
 
-  it("余白と読むボタンは読み、作品情報の印は詳細を開く", () => {
+  it("余白と読むボタンは読み、「その他」の作品の詳細は先頭を開く", () => {
     const { container, onRead, onDetail } = card();
     fireEvent.click(container.querySelector(".work-card__facts")!);
     fireEvent.click(container.querySelector(".work-card__read")!);
-    expect(onRead).toHaveBeenCalledTimes(2);
+    // 面は表紙とあらすじから、読むと決めた「読む」は本文から始める。
+    expect(onRead.mock.calls).toEqual([[], ["body"]]);
     expect(onDetail).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "星を編む人 第十二話の作品情報" }));
+    fireEvent.click(screen.getByRole("button", { name: "星を編む人 第十二話のその他の操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "作品の詳細" }));
     expect(onDetail).toHaveBeenCalledTimes(1);
     expect(onRead).toHaveBeenCalledTimes(2);
   });
@@ -47,7 +49,7 @@ describe("携帯の作品カード", () => {
   it("読みかけは割合と「続き」、読み終えた作品は「読了」を出す", () => {
     const midway = card({ reading: 42 });
     expect(midway.marks()).toEqual(["42%"]);
-    expect(screen.getByRole("button", { name: "星を編む人 第十二話を続きから読む" }).textContent).toBe("続き");
+    expect(screen.getByRole("button", { name: "星を編む人 第十二話の続きを読む" }).textContent).toBe("続き");
     midway.unmount();
     const finished = card({ reading: "finished", work: { ...work, currentVersion: 3 } });
     expect(finished.marks()).toEqual(["読了", "履歴 3版"]);

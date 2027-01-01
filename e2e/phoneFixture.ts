@@ -131,6 +131,7 @@ function installPhone({ data, unreachable }: { data: Answers; unreachable: boole
       case "offline_search_text": return lists.saved.slice(0, 2).map((item) => ({ workId: item.work.id, page: 2, snippet: "窓辺に置いた本の表紙が少しだけ明るくなった。読みかけのページには", pages: 3 }));
       case "offline_save_shelf_work": return { ...lists.saved[0], work: byId(args.work) };
       case "reading_local_shelf": return args.finished ? [] : data.shelfReading;
+      case "reading_local_marks": return (data.shelfReading as Item[]).map((row: Item) => ({ workId: row.key.workId, snapshotId: row.snapshotId, editId: row.editId, progress: row.progress, finished: row.finished }));
       case "reading_local_get": return null;
       case "app_update_installed_version": case "plugin:app|version": return "0.49.0";
       case "app_update_check": return { current: "0.49.0", latest: "0.49.0", available: false };

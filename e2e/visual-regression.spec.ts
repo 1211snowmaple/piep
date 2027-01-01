@@ -714,7 +714,7 @@ test("detail headers keep long names and many marks clear of their actions", asy
     const link = document.querySelector<HTMLElement>(".work-hero__series-link")!;
     link.textContent = series;
     const marks = document.querySelector(".work-hero__marks")!;
-    for (const text of ["ローカル編集", "未反映の下書き", "もう一つの長めの印"]) {
+    for (const text of ["編集版", "未反映の下書き", "もう一つの長めの印"]) {
       const copy = marks.lastElementChild!.cloneNode(true) as HTMLElement;
       (copy.querySelector(".mantine-Badge-label") ?? copy).textContent = text;
       marks.appendChild(copy);

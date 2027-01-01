@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { candidatesAt, CANDIDATES_SHOWN } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,7 +19,7 @@ export function readerContentEnd(viewport: HTMLElement): number {
   return Math.max(0, end - viewport.clientHeight);
 }
 
-const length = (work: PcWork) => work.textLength > 0 ? `${work.textLength.toLocaleString("ja-JP")}字` : null;
+const length = (work: PcWork) => work.textLength > 0 ? `${formatNumber(work.textLength)}字` : null;
 
 interface Neighbor { work: PcWork; saved?: OfflineWork; onOpen: () => void }
 
@@ -46,7 +47,7 @@ function OrderGroup({ title, note, onAll, previous, next }: { title: string; not
 }
 
 function Candidate({ work, saved, showAuthor, sharedTags = [], onOpen }: { work: PcWork; saved?: OfflineWork; showAuthor: boolean; sharedTags?: string[]; onOpen: () => void }) {
-  const facts = [showAuthor ? work.authorName : null, hasLocalPosition(work) ? "読みかけ" : length(work)].filter(Boolean).join(" · ");
+  const facts = [showAuthor ? work.authorName : null, hasLocalPosition(work) ? "読みかけ" : length(work)].filter(Boolean).join("・");
   return <button type="button" className="reader-candidate" onClick={onOpen}>
     <WorkThumbnail work={work} offline={Boolean(saved)} snapshotGeneration={saved?.savedAtMs} />
     <span className="reader-next-text"><strong>{work.title}</strong><span>{facts}</span>{sharedTags.length > 0 && <span>共通：{sharedTags.join("、")}</span>}</span>
@@ -77,10 +78,10 @@ function ShelfContinuation({ work }: { work: PcWork }) {
   if (!shown.length && !groups.length) return null;
   // 同じ名前のコレクションがあることもある。シリーズの並びはコレクションの後に来る。
   const series = shown.map((order) => order.title).lastIndexOf(work.seriesTitle ?? "");
-  const read = (chosen: PcWork) => navigation.push({ reader: { kind: "online", work: chosen }, detail: null });
+  const read = (chosen: PcWork) => navigation.push({ reader: { kind: "online", work: chosen, opening: "body" } });
   const heading = (group: PcNextReads) => group.kind === "collection" ? `コレクション「${group.title}」` : group.kind === "author" ? `${group.title || "同じ作者"}の作品` : "タグが似ている作品";
   const all = (group: PcNextReads) => group.collection
-    ? () => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: group.collection }, detail: null, reader: null })
+    ? () => navigation.push({ page: { ...homePage, criteria: defaultPcSearch, tab: "collections", collectionId: group.collection }, reader: null })
     : group.kind === "author" && authorId ? () => navigation.openEntity("person", work.source, authorId, work.authorName) : undefined;
   return <section className="reader-continuation" aria-label="次に読む作品">
     {shown.map((order, index) => <OrderGroup
@@ -124,7 +125,7 @@ function SavedContinuation({ work }: { work: PcWork }) {
   const byAuthor = others.filter((item) => work.authorId && item.work.source === work.source && item.work.authorId === work.authorId);
   const picked = [...byAuthor, ...others.filter((item) => !byAuthor.includes(item))].slice(0, CANDIDATES_SHOWN);
   if (!next && !previous && !picked.length) return null;
-  const read = (chosen: OfflineWork) => navigation.push({ reader: { kind: "offline", work: chosen }, detail: null });
+  const read = (chosen: OfflineWork) => navigation.push({ reader: { kind: "offline", work: chosen, opening: "body" } });
   return <section className="reader-continuation" aria-label="次に読む作品">
     {(next || previous) && <OrderGroup
       title={(next ?? previous)!.title}

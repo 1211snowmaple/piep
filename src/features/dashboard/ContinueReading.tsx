@@ -66,7 +66,7 @@ function ContinueCard({ row, main }: { row: ShelfContinueReading; main: boolean 
           {progress && <Progress size={4} value={progress.ratio * 100} aria-label={`${work.title}の読んだところ`} />}
         </div>
         <div className="continue-card__foot">
-          <Text component="span">{place}<br />{formatFreshness(new Date(row.readAt).toISOString())}</Text>
+          <Text component="span">{place}<br />{formatFreshness(row.readAt)}</Text>
           {/* 題の押せる面がカード全体を覆うので、読み上げと Tab では一つにまとめる。 */}
           <Button size="xs" variant={main ? "filled" : "default"} tabIndex={-1} aria-hidden onClick={open}>{action}</Button>
         </div>

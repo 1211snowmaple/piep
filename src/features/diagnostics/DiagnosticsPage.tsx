@@ -10,7 +10,7 @@ import { SettingRow } from "@/components/SettingRow";
 import { startOperation } from "@/features/jobs/operationJobs";
 import { searchShelf } from "@/features/library/shelf";
 import { SettingsFacts, SettingsGroup, SettingsHead } from "@/features/settings/SettingsParts";
-import { errorMessage, formatBytes, formatDate, formatNumber } from "@/lib/format";
+import { errorMessage, formatBytes, formatNumber, formatFreshness } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getIpc } from "@/services/ipc";
 import {
@@ -117,7 +117,7 @@ export default function DiagnosticsPage() {
   const measuring = !measured && !settled;
   const imageCount = images.data ? images.data.covers + images.data.illustrations : 0;
   const problems = [partialCount > 0, Boolean(profiles.data?.totalCount), imageCount > 0, fragmented, Boolean(data?.pendingLibraryTasks)].filter(Boolean).length;
-  const checkedAt = data ? `${formatDate(data.measuredAt, true)}に確認` : undefined;
+  const checkedAt = data ? `${formatFreshness(data.measuredAt)}に確認` : undefined;
   const refreshAll = () => { void diagnostics.refetch(); void partial.refetch(); void profiles.refetch(); void images.refetch(); };
   const head = measuring || diagnostics.isFetching
     ? { icon: <Loader size={16} />, status: "確認しています" }

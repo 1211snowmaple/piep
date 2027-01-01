@@ -31,9 +31,9 @@ export type PagingPreference = PagingMode | "inherit";
 
 /** 設定画面が個別に並べる一覧。名前は画面上の呼び方に合わせる。 */
 export const PAGING_SCOPES: { value: PagingScope; label: string }[] = [
-  { value: "library-works", label: "ライブラリ · 作品" },
-  { value: "library-entities", label: "ライブラリ · 作者とシリーズ" },
-  { value: "library-collections", label: "ライブラリ · コレクション" },
+  { value: "library-works", label: "ライブラリ・作品" },
+  { value: "library-entities", label: "ライブラリ・作者とシリーズ" },
+  { value: "library-collections", label: "ライブラリ・コレクション" },
   { value: "entity", label: "作者・シリーズのページ" },
   { value: "collection-members", label: "コレクションの中身" },
 ];
@@ -201,7 +201,7 @@ export function usePagingMode(scope: PagingScope): [PagingMode, (mode: PagingMod
 export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; size?: "xs" | "sm" }) {
   const [mode, setMode] = usePagingMode(scope);
   const options: { value: PagingMode; label: string; icon: LucideIcon; hint: string }[] = [
-    { value: "auto", label: "自動", icon: Icons.pagingContinuous, hint: "スクロールすると続きを自動で読み込みます" },
+    { value: "auto", label: "続けて", icon: Icons.pagingContinuous, hint: "スクロールすると続きを自動で読み込みます" },
     { value: "pages", label: "ページ番号", icon: Icons.pagingNumbered, hint: "ページ番号で移動します（並び順を選んでいるときのみ）" },
   ];
   return (
@@ -437,7 +437,7 @@ function PageNumbers({ current, actualLast, maxDirectPage, limitNotice = false, 
       </Group>
       {total !== null
         ? directLimitReached
-          ? <Text size="xs" c="dimmed">{formatNumber(total)}{unit}中 {current}ページ目 · ページ番号は{last}ページ目まで</Text>
+          ? <Text size="xs" c="dimmed">{formatNumber(total)}{unit}中 {current}ページ目・ページ番号は{last}ページ目まで</Text>
           : <Text size="xs" c="dimmed">{formatNumber(total)}{unit}中 {current} / {last}ページ</Text>
         : <Text size="xs" c="dimmed">{current}ページ目{openEnded ? "" : "（最後）"}</Text>}
       {(directLimitReached || limitNotice) && (

@@ -25,7 +25,7 @@ export function searchIndexNote(status: SearchIndexNoteInput | undefined): strin
   if (!status.isComplete) return `${formatNumber(status.pendingWorks)}件を処理中`;
   if (status.semanticIndexedChunks === 0) return "全文検索は最新です";
   if (status.semanticPendingWorks > 0) {
-    return `全文検索は最新です · 意味検索は${formatNumber(status.semanticPendingWorks)}件が未反映`;
+    return `全文検索は最新です・意味検索は${formatNumber(status.semanticPendingWorks)}件が未反映`;
   }
   return "全文・意味検索は最新です";
 }

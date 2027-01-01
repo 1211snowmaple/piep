@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAppNavigation } from "./appHistory";
@@ -117,5 +118,5 @@ export async function watchWorks(shelf: ShelfScope, works: PcWork[], next: boole
   }
   for (const name of WORK_QUERIES) void queryClient.invalidateQueries({ queryKey: [name] });
   if (problem) { showNotice(problem); return null; }
-  return changed ? `${changed.toLocaleString("ja-JP")}作品の更新監視を${next ? "オン" : "オフ"}にしました` : `すべて更新監視が${next ? "オン" : "オフ"}です`;
+  return changed ? `${formatNumber(changed)}作品の更新監視を${next ? "オン" : "オフ"}にしました` : `すべて更新監視が${next ? "オン" : "オフ"}です`;
 }

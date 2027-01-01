@@ -9,9 +9,9 @@ const demoSnapshot: UpdateJobSnapshot = {
     { id: 2, logType: "success", message: "3件の新しい候補が見つかりました", createdAt: "2026-08-02T03:00:00Z" },
   ],
   candidates: [
-    { id: 1, key: "pixiv:12001", source: "pixiv", sourceId: "12001", title: "星を編む人 第十三話", subtitle: "青葉しおり ・ 2026-08-14", targetLabel: "星を編む人", targetType: "series", selected: true, status: "candidate", kind: "sequel" },
-    { id: 2, key: "fanbox:10920", source: "fanbox", sourceId: "10920", title: "制作ノート #25", subtitle: "2026-08-12", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "new" },
-    { id: 3, key: "fanbox:10880", source: "fanbox", sourceId: "10880", title: "4月のまとめ（加筆）", subtitle: "手元は v1", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "revision" },
+    { id: 1, key: "pixiv:12001", source: "pixiv", sourceId: "12001", title: "星を編む人 第十三話", subtitle: "青葉しおり・2026-08-14T00:00:00+09:00", targetLabel: "星を編む人", targetType: "series", selected: true, status: "candidate", kind: "sequel" },
+    { id: 2, key: "fanbox:10920", source: "fanbox", sourceId: "10920", title: "制作ノート #25", subtitle: "2026-08-12T00:00:00+09:00", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "new" },
+    { id: 3, key: "fanbox:10880", source: "fanbox", sourceId: "10880", title: "4月のまとめ（加筆）", subtitle: "手元は第1版", targetLabel: "mizu atelier", targetType: "author", selected: true, status: "candidate", kind: "revision" },
   ],
   nextCandidateCursor: null,
   previousLogCursor: null,

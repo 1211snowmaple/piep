@@ -86,10 +86,13 @@ export function fitTagRow(row: HTMLElement, gap: number): number | null {
   return visible;
 }
 
-/** 行の幅が変わったときと、書体が届いたときに測り直す。止める関数を返す。 */
+/** 行の幅か字の大きさが変わったときと、書体が届いたときに測り直す。止める関数を返す。 */
 export function observeTagRow(row: HTMLElement, measure: () => void): () => void {
   const observer = new ResizeObserver(measure);
   observer.observe(row);
+  // 端末の文字を大きくしても行の幅は変わらない。先頭の札の大きさで気づく。
+  const first = row.querySelector("[data-tag]");
+  if (first) observer.observe(first);
   // 書体が届くころには行が捨てられていることもある。
   let alive = true;
   document.fonts?.ready.then(() => { if (alive) measure(); }).catch(() => undefined);

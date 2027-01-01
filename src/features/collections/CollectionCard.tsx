@@ -2,7 +2,7 @@ import { Badge, Card, Text } from "@mantine/core";
 import { AppLink } from "@/app/router";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { CollectionCover } from "@/components/CollectionCover";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber, formatDateNumeric } from "@/lib/format";
 import { EntityCardFrame } from "@shared/ui/EntityCardFrame";
 import type { ViewMode } from "@/lib/viewMode";
 import type { WorkCollectionSummary } from "@/types/collections";
@@ -44,7 +44,7 @@ export function CollectionCard({ collection, view = "gallery" }: { collection: W
         facts={<>
           <b>{formatNumber(collection.memberCount)}作品</b>
           <span>{formatNumber(collection.totalTextLength)}字</span>
-          <span>更新 {formatDate(collection.updatedAt)}</span>
+          <span>更新 {formatDateNumeric(collection.updatedAt)}</span>
         </>}
         // 出自（続き物／テーマ）の紋は置かない。走査は続き物を順序付きで作るので、並べても
         // 片方がもう片方の言い換えになる。

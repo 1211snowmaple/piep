@@ -142,10 +142,10 @@ describe("ShelfWorkPage", () => {
     renderPage(`#/works/${WORK}?tab=history`);
     await waitFor(() => expect(api.shelfRevisionSnapshot).toHaveBeenCalledWith(WORK, SECOND));
     expect(api.shelfRevisionSnapshot).toHaveBeenCalledWith(WORK, FIRST);
-    fireEvent.click(await screen.findByRole("button", { name: /^v1/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^第1版/ }));
     fireEvent.click(await screen.findByRole("button", { name: "この版の本文を見る" }));
     await waitFor(() => expect(api.shelfContent).toHaveBeenCalledWith(WORK, FIRST, 0));
-    expect(await screen.findByText("v1 の本文です")).toBeInTheDocument();
+    expect(await screen.findByText("第1版の本文です")).toBeInTheDocument();
   });
 
   it("compares an unsaved rewrite with the current saved version without saving it", async () => {
@@ -153,7 +153,7 @@ describe("ShelfWorkPage", () => {
     updates.previewPendingRevisionCommand.mockResolvedValue({ work: WORK, baseVersion: 2, text: "二行目と追記", textLength: 6 });
     renderPage(`#/works/${WORK}?tab=history&compare=pending`);
 
-    expect(await screen.findByText("保存済み v2 → 取得元の改稿（未保存） の変更")).toBeInTheDocument();
+    expect(await screen.findByText("保存済みの第2版 → 取得元の改稿（未保存） の変更")).toBeInTheDocument();
     expect(updates.previewPendingRevisionCommand).toHaveBeenCalledWith(WORK);
     expect(api.shelfRevisionSnapshot).toHaveBeenCalledWith(WORK, SECOND);
     expect(api.shelfRevisionSnapshot).not.toHaveBeenCalledWith(WORK, FIRST);
@@ -161,7 +161,7 @@ describe("ShelfWorkPage", () => {
     expect(Array.from(document.querySelectorAll('ins[data-kind="added"]')).map((node) => node.textContent).join("")).toContain("追記");
 
     // 保存した版を選べば、いつもの版どうしの比較へ戻る。
-    fireEvent.click(screen.getByRole("button", { name: /^v2/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^第2版/ }));
     await waitFor(() => expect(api.shelfRevisionSnapshot).toHaveBeenCalledWith(WORK, FIRST));
     expect(screen.getByRole("button", { name: /取得元の改稿/ })).not.toHaveAttribute("data-active");
     expect(updates.previewPendingRevisionCommand).toHaveBeenCalledTimes(1);
@@ -201,10 +201,10 @@ describe("ShelfWorkPage", () => {
     expect(screen.getByLabelText("作品情報の差分")).toHaveTextContent("旧題");
     expect(screen.getByLabelText("作品情報の差分")).toHaveTextContent("新題");
     expect(screen.queryByText("本文の変更はありません。")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /^v1/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^第1版/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: "この版の本文を見る" })).toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "この版の保存データを見る" }));
-    expect(await screen.findByText("v1 の保存データです")).toBeInTheDocument();
+    expect(await screen.findByText("第1版の保存データです")).toBeInTheDocument();
     await waitFor(() => expect(api.shelfOriginal).toHaveBeenCalledWith(WORK, FIRST));
     expect(await screen.findByText(/選んだ原本/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "現在の保存データを表示" }));
@@ -297,7 +297,7 @@ describe("ShelfWorkPage", () => {
     renderPage(`#/works/${WORK}`);
     expect(await screen.findByText("取得元に未保存の改稿があります")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "差分を見る" }));
-    expect(await screen.findByText("保存済み v2 → 取得元の改稿（未保存） の変更")).toBeInTheDocument();
+    expect(await screen.findByText("保存済みの第2版 → 取得元の改稿（未保存） の変更")).toBeInTheDocument();
   });
 
   it("takes the work off the shelf after a confirmation and leaves the page", async () => {
@@ -323,7 +323,7 @@ describe("ShelfWorkPage", () => {
   it("says which version an edit was made on and that a later one is not shown", async () => {
     api.shelfWork.mockResolvedValue({ ...work, edit_id: FIRST, editBaseVersion: 1 });
     renderPage(`#/works/${WORK}?tab=content`);
-    expect(await screen.findByText("v1 をもとに編集した本文です。取り込み済みの v2 は表示されていません。")).toBeInTheDocument();
+    expect(await screen.findByText("第1版をもとに編集した本文です。取り込み済みの第2版は表示されていません。")).toBeInTheDocument();
   });
 
   it("re-publishes an earlier edit and takes one off the list", async () => {
@@ -344,9 +344,9 @@ describe("ShelfWorkPage", () => {
 
     // 下書きは作品の画面でも知らせる。
     expect(await screen.findByText("未反映")).toBeInTheDocument();
-    const rows = screen.getAllByRole("button", { name: /^v\d をもとに/ });
+    const rows = screen.getAllByRole("button", { name: /^第\d版をもとに/ });
     fireEvent.click(rows[0]);
-    expect(await screen.findByText("v2 → 以前の編集版 の変更")).toBeInTheDocument();
+    expect(await screen.findByText("第2版 → 以前の編集版 の変更")).toBeInTheDocument();
     expect(api.shelfCompareEdit).toHaveBeenCalledWith(WORK, OLD);
     fireEvent.click(screen.getByRole("button", { name: "もう一度反映" }));
     fireEvent.click(await screen.findByRole("button", { name: "反映する" }));

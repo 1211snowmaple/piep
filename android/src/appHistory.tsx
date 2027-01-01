@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { defaultPcSearch, type OfflineWork, type PcSearchCriteria, type PcWork } from "./pcApi";
-import type { SelectedWork } from "./WorkDetail";
+import type { ReaderOpening } from "./OnlineReader";
 
 export type LibraryTab = "works" | "people" | "series" | "collections";
 export type EntityTab = "works" | "series" | "collections";
@@ -42,8 +42,8 @@ export type SettingsView = "server" | "type" | "behavior";
 /** 取得元のページをアプリの中で開き、作品を選んで保存を頼む画面。 */
 export type BrowsePageState = { name: "browse"; source: "pixiv" | "fanbox" };
 export type AppPage = LibraryPage | EntityPageState | OfflinePageState | SavesPageState | BrowsePageState | { name: "jobs" } | { name: "updates" } | { name: "settings"; view?: SettingsView };
-type ReaderOverlay = { kind: "online"; work: PcWork; version?: number } | { kind: "offline"; work: OfflineWork; page?: number } | { kind: "preview" };
-type AppEntry = { id: number; page: AppPage; detail: SelectedWork | null; reader: ReaderOverlay | null };
+type ReaderOverlay = { kind: "online"; work: PcWork; version?: number; opening?: ReaderOpening } | { kind: "offline"; work: OfflineWork; page?: number; opening?: ReaderOpening } | { kind: "preview" };
+type AppEntry = { id: number; page: AppPage; reader: ReaderOverlay | null };
 type EntryPatch = Partial<Omit<AppEntry, "id">>;
 
 export const homePage: LibraryPage = { name: "library", tab: "works", criteria: defaultPcSearch, queries: { people: "", series: "", collections: "", members: "" }, listPage: 1, collectionId: null, shelf: null };
@@ -87,7 +87,6 @@ function isEntry(value: unknown): value is AppEntry {
   const entry = value as Partial<AppEntry>;
   return typeof entry.id === "number" && Number.isSafeInteger(entry.id)
     && !!entry.page && typeof entry.page === "object" && PAGE_NAMES.has((entry.page as { name?: unknown }).name as string)
-    && (entry.detail === null || typeof entry.detail === "object")
     && (entry.reader === null || typeof entry.reader === "object");
 }
 
@@ -125,7 +124,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
   // OS に終わらされたあとの起動なら、見ていた場所とスクロール位置から始める。
   const [saved] = useState(readSavedPlace);
   const nextId = useRef(saved ? Math.max(...saved.stack.map((entry) => entry.id)) + 1 : 1);
-  const [stack, setStack] = useState<AppEntry[]>(() => saved?.stack ?? [{ id: 0, page: homePage, detail: null, reader: null }]);
+  const [stack, setStack] = useState<AppEntry[]>(() => saved?.stack ?? [{ id: 0, page: homePage, reader: null }]);
   const stackRef = useRef(stack);
   stackRef.current = stack;
   const positions = useRef(new Map<number, number>(saved?.positions));
@@ -144,7 +143,7 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
   const push = useCallback((patch: EntryPatch) => {
     const top = stackRef.current[stackRef.current.length - 1];
     const next = { ...top, ...patch };
-    if (JSON.stringify(next.page) === JSON.stringify(top.page) && next.detail === top.detail && next.reader === top.reader) return;
+    if (JSON.stringify(next.page) === JSON.stringify(top.page) && next.reader === top.reader) return;
     stopRestore.current();
     remember();
     recording.current = false;
@@ -171,8 +170,8 @@ export function useAppHistory(scroller: RefObject<HTMLElement | null>) {
     stopRestore.current();
     positions.current.clear();
     const { page } = stackRef.current[stackRef.current.length - 1];
-    const home: AppEntry = { id: nextId.current++, page: homePage, detail: null, reader: null };
-    const kept = page.name === "settings" || page.name === "offline" ? [home, { id: nextId.current++, page, detail: null, reader: null }] : [home];
+    const home: AppEntry = { id: nextId.current++, page: homePage, reader: null };
+    const kept = page.name === "settings" || page.name === "offline" ? [home, { id: nextId.current++, page, reader: null }] : [home];
     stackRef.current = kept;
     setStack(kept);
   }, []);
@@ -282,8 +281,8 @@ export function NavigationProvider({ value, children }: { value: Omit<AppNavigat
   const { push } = value;
   const full = useMemo<AppNavigation>(() => ({
     ...value,
-    openEntity: (kind, source, key, displayName) => push({ page: entityPage(kind, source, key, displayName), detail: null, reader: null }),
-    openTag: (tag) => push({ page: { ...homePage, criteria: { ...defaultPcSearch, tag: [tag] } }, detail: null, reader: null }),
+    openEntity: (kind, source, key, displayName) => push({ page: entityPage(kind, source, key, displayName), reader: null }),
+    openTag: (tag) => push({ page: { ...homePage, criteria: { ...defaultPcSearch, tag: [tag] } }, reader: null }),
   }), [value, push]);
   return <NavigationContext.Provider value={full}>{children}</NavigationContext.Provider>;
 }

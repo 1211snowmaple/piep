@@ -28,7 +28,7 @@ it("does not invent old metadata or confuse the same instant with a date change"
 });
 
 it("shows removed files, tag order and FANBOX formatting changes", () => {
-  const changes = compareRevisionMetadata({ ...metadata, assets: [image], bodyStructure: "段落" }, { ...metadata, tags: ["二", "一"], bodyStructure: "段落 · 太字" });
+  const changes = compareRevisionMetadata({ ...metadata, assets: [image], bodyStructure: "段落" }, { ...metadata, tags: ["二", "一"], bodyStructure: "段落・太字" });
   expect(changes.assets[0].change).toBe("removed");
   expect(changes.fields.map((field) => field.label)).toEqual(["本文の構成・リンク・書式", "タグの並び順"]);
 });

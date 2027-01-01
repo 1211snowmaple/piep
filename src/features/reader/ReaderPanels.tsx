@@ -9,7 +9,7 @@ import { WorkInfo } from "@/features/library/WorkOverview";
 import type { Bookmark } from "@shared/bookmarks";
 import { highlightMatches } from "@shared/readerSearch";
 import { defaults, type ReaderSettings } from "@/features/reader/readerSettings";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { shelfWork } from "@/services/shelfApi";
 import type { ReaderOutlineEntry, ReaderSearchHit } from "@/types/library";
@@ -74,7 +74,7 @@ export function BookmarksPanel({ bookmarks, addDisabled, onAdd, onOpen, onRemove
               {/* 番号と割合だけでは、どれがどれだか分からなかった。書き出しを先に出す。 */}
               <UnstyledButton className="reader-list__row" data-stack aria-label={bookmark.label} onClick={() => onOpen(bookmark)}>
                 {bookmark.excerpt && <span className="reader-list__title">{bookmark.excerpt}</span>}
-                <span className="reader-list__note">{bookmark.label} · {formatDate(bookmark.createdAt, true)}</span>
+                <span className="reader-list__note">{bookmark.label}・{dayTime(bookmark.createdAt)}</span>
               </UnstyledButton>
               <Tooltip label="しおりを削除"><ActionIcon variant="subtle" color="red" size={30} aria-label={`${bookmark.label}のしおりを削除`} onClick={() => onRemove(bookmark.id)}><Icons.delete size={IconSize.menu} /></ActionIcon></Tooltip>
             </div>
@@ -143,7 +143,7 @@ export function FindPanel({ value, onChange, term, hits, loading, error, onRetry
               ? <div className="reader-list">{hits.map((hit) => (
                 <UnstyledButton key={`${hit.page}-${hit.snippet}`} className="reader-list__row" data-stack data-active={(paged && steps && hit.page === page) || undefined} onClick={() => onOpen(hit)}>
                   <Snippet text={hit.snippet} term={term.trim()} />
-                  <span className="reader-list__note">{paged ? `${hit.page}ページ · ` : ""}{formatNumber(hit.count)}件</span>
+                  <span className="reader-list__note">{paged ? `${hit.page}ページ・` : ""}{formatNumber(hit.count)}件</span>
                 </UnstyledButton>
               ))}</div>
               : hits && <EmptyState icon={Icons.search} title={`「${term.trim()}」は見つかりません`} description="かな・カナ、全角・半角の違いは区別しません。" />}

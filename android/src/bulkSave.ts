@@ -1,3 +1,4 @@
+import { formatNumber } from "@shared/format";
 import { useSyncExternalStore } from "react";
 import { showNotice } from "./editNotice";
 import { pcErrorMessage, saveOfflineWork, type PcWork } from "./pcApi";
@@ -27,7 +28,7 @@ export const useBulkSave = (): BulkSave | null => useSyncExternalStore((listener
   return () => { listeners.delete(listener); };
 }, () => current);
 
-const count = (value: number) => value.toLocaleString("ja-JP");
+const count = (value: number) => formatNumber(value);
 
 /** いま保存している一作品は、最後まで保存する。 */
 export function stopBulkSave(): void {
