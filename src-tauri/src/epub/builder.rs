@@ -26,6 +26,16 @@ const MAX_TOTAL_PACKAGED_IMAGE_BYTES: usize = 128 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 const MAX_PACKAGED_IMAGE_COUNT: usize = 10_000;
 
+/// 同時に縮める画像の数。画面や読書の邪魔をしないよう CPU の半分までにし、展開した画像で
+/// メモリを使い切らない数（上限の画素数の一枚で、展開と縮小に 512 MiB を見込む）に抑える。
+fn images_at_once() -> usize {
+    const ONE_IMAGE_BYTES: u64 = 512 * 1024 * 1024;
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let memory = crate::resource_budget::available_memory_bytes()
+        .map_or(1, |free| (free / 2 / ONE_IMAGE_BYTES) as usize);
+    (cores / 2).min(memory).clamp(1, 4)
+}
+
 const CONTAINER_XML: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 <container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
   <rootfiles>
@@ -312,12 +322,9 @@ impl EpubBuilder {
                     .map(|image| (image, false)),
             );
 
+        // 読む前に分かる事で除き、残りだけを縮める。
+        let mut readable = Vec::new();
         for (image, is_cover) in sources {
-            // 件数と合計の上限も、一枚の上限と同じ扱い。入らない絵は置いていき、本は出す。
-            if packaged.len() >= MAX_PACKAGED_IMAGE_COUNT {
-                self.note_skipped_image(&image.local_path, "画像の件数が多すぎます");
-                continue;
-            }
             let path = Path::new(&image.local_path);
             if !path.exists() {
                 log::warn!("画像が見つからないため除外します: {}", image.local_path);
@@ -354,8 +361,41 @@ impl EpubBuilder {
                     continue;
                 }
             }
-            let (bytes, media_type) =
-                match image_processor::process_image(path, &self.compress_options) {
+            readable.push((image, is_cover, path));
+        }
+
+        let options = &self.compress_options;
+        for group in readable.chunks(images_at_once()) {
+            // 件数と合計の上限も、一枚の上限と同じ扱い。入らない絵は置いていき、本は出す。
+            if packaged.len() >= MAX_PACKAGED_IMAGE_COUNT {
+                for (image, ..) in group {
+                    self.note_skipped_image(&image.local_path, "画像の件数が多すぎます");
+                }
+                continue;
+            }
+            // 縮めるのに一枚で何秒もかかる。元の並びのまま受け取るので、本の中身は順に処理したときと同じ。
+            let processed: Vec<_> = std::thread::scope(|scope| {
+                let working: Vec<_> = group
+                    .iter()
+                    .map(|(_, _, path)| {
+                        scope.spawn(move || image_processor::process_image(path, options))
+                    })
+                    .collect();
+                working
+                    .into_iter()
+                    .map(|one| {
+                        one.join()
+                            .unwrap_or_else(|_| Err("画像の処理が途中で止まりました".into()))
+                    })
+                    .collect()
+            });
+            for ((image, is_cover, path), processed) in group.iter().zip(processed) {
+                let (is_cover, path) = (*is_cover, *path);
+                if packaged.len() >= MAX_PACKAGED_IMAGE_COUNT {
+                    self.note_skipped_image(&image.local_path, "画像の件数が多すぎます");
+                    continue;
+                }
+                let (bytes, media_type) = match processed {
                     Ok(result) => result,
                     Err(error) => {
                         // 一枚の失敗で本ごと落とさない。参照はあとで取り除かれる。
@@ -368,46 +408,47 @@ impl EpubBuilder {
                         continue;
                     }
                 };
-            let next_total = total_packaged_bytes.saturating_add(bytes.len());
-            if next_total > MAX_TOTAL_PACKAGED_IMAGE_BYTES {
-                self.note_skipped_image(&image.local_path, "画像の合計が大きすぎます");
-                continue;
+                let next_total = total_packaged_bytes.saturating_add(bytes.len());
+                if next_total > MAX_TOTAL_PACKAGED_IMAGE_BYTES {
+                    self.note_skipped_image(&image.local_path, "画像の合計が大きすぎます");
+                    continue;
+                }
+                total_packaged_bytes = next_total;
+                let extension = image_processor::mime_to_extension(&media_type);
+                let stem = path
+                    .file_stem()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("image");
+
+                // まとめたコレクションには、元の stem が同じファイルがあり得る（例えば
+                // FANBOX のどの投稿にも `image-0` がある）。manifest の画像 ID はコレクションの
+                // まとめ役が名前空間を付けているので、梱包する名前はこれを正とする。
+                let base = if is_cover { "cover" } else { image.id.as_str() };
+                let filename = unique_name(base, extension, &mut used_names);
+                let id = unique_id(
+                    &if is_cover {
+                        "cover-image".to_string()
+                    } else {
+                        format!("img-{}", xhtml::ncname(stem))
+                    },
+                    &mut used_ids,
+                );
+                let dimensions = image_dimensions(&bytes);
+
+                let mut keys = reference_keys(stem, is_cover);
+                keys.push(image.id.clone());
+                keys.sort();
+                keys.dedup();
+                packaged.push(PackagedImage {
+                    zip_path: format!("OEBPS/images/{}", filename),
+                    id,
+                    media_type,
+                    bytes,
+                    keys,
+                    is_cover,
+                    dimensions,
+                });
             }
-            total_packaged_bytes = next_total;
-            let extension = image_processor::mime_to_extension(&media_type);
-            let stem = path
-                .file_stem()
-                .and_then(|value| value.to_str())
-                .unwrap_or("image");
-
-            // まとめたコレクションには、元の stem が同じファイルがあり得る（例えば
-            // FANBOX のどの投稿にも `image-0` がある）。manifest の画像 ID はコレクションの
-            // まとめ役が名前空間を付けているので、梱包する名前はこれを正とする。
-            let base = if is_cover { "cover" } else { image.id.as_str() };
-            let filename = unique_name(base, extension, &mut used_names);
-            let id = unique_id(
-                &if is_cover {
-                    "cover-image".to_string()
-                } else {
-                    format!("img-{}", xhtml::ncname(stem))
-                },
-                &mut used_ids,
-            );
-            let dimensions = image_dimensions(&bytes);
-
-            let mut keys = reference_keys(stem, is_cover);
-            keys.push(image.id.clone());
-            keys.sort();
-            keys.dedup();
-            packaged.push(PackagedImage {
-                zip_path: format!("OEBPS/images/{}", filename),
-                id,
-                media_type,
-                bytes,
-                keys,
-                is_cover,
-                dimensions,
-            });
         }
 
         Ok(packaged)
@@ -580,7 +621,13 @@ pub(crate) fn nav_entries(manifest: &EpubManifest, settings: &TemplateSettings) 
                 .chapters
                 .first()
                 .is_some_and(|chapter| Some(&chapter.title) == page.title.as_ref());
-            for chapter in page.chapters.iter().skip(usize::from(skip_first)) {
+            // 作者は見出しの記号だけを書くことがある。字の無い項目は押せず、目次として通らない。
+            for chapter in page
+                .chapters
+                .iter()
+                .skip(usize::from(skip_first))
+                .filter(|chapter| !chapter.title.trim().is_empty())
+            {
                 order += 1;
                 children.push(NavEntry {
                     id: chapter.id.clone(),
@@ -1181,6 +1228,33 @@ mod tests {
             first_page_href(&manifest).as_deref(),
             Some("text/page_001.xhtml")
         );
+    }
+
+    /// 実際の作品に、字の無い見出しと、中身がアプリの番号だけの出どころがあった。
+    #[test]
+    fn a_blank_heading_and_an_internal_source_stay_out_of_the_book() {
+        let mut manifest = hostile_manifest();
+        manifest.content.pages[0].title = Some("第一ページ".into());
+        manifest.content.pages[0].chapters.push(EpubChapter {
+            id: "chapter-blank".into(),
+            title: "　".into(),
+        });
+        let entries = nav_entries(&manifest, &TemplateSettings::default());
+        assert!(entries
+            .iter()
+            .flat_map(|entry| &entry.children)
+            .all(|child| child.id != "chapter-blank"));
+
+        let settings = TemplateSettings::default();
+        let contents = default_template_contents();
+        let renderer = EpubRenderer::new(contents, settings);
+        assert!(renderer
+            .render_info_page(&manifest, None)
+            .unwrap()
+            .contains("配信元URL"));
+        manifest.core.main_entity_of_page = "piep://collections/1".into();
+        let page = renderer.render_info_page(&manifest, None).unwrap();
+        assert!(!page.contains("配信元URL") && !page.contains("piep://"));
     }
 
     #[test]

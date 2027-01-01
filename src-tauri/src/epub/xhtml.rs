@@ -895,7 +895,33 @@ fn sanitize_uri(value: &str) -> Option<String> {
             return None;
         }
     }
-    Some(trimmed.to_string())
+    Some(encode_stray_characters(trimmed))
+}
+
+/// 作者が書き写しそこねた住所（末尾の `]` など）にある、住所に書けない字を %XX にする。
+/// 角括弧は IPv6 の相手先にだけ使えるので、相手先より後ろだけを直す。
+fn encode_stray_characters(address: &str) -> String {
+    let path = match address.find("://") {
+        Some(at) => address[at + 3..]
+            .find(['/', '?', '#'])
+            .map_or(address.len(), |next| at + 3 + next),
+        None => 0,
+    };
+    let (host, rest) = address.split_at(path);
+    let mut out = host.to_owned();
+    for (at, character) in rest.char_indices() {
+        let broken_percent = character == '%'
+            && !rest
+                .as_bytes()
+                .get(at + 1..at + 3)
+                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit));
+        if broken_percent || " \"<>[]\\^`{|}".contains(character) {
+            out.push_str(&format!("%{:02X}", u32::from(character)));
+        } else {
+            out.push(character);
+        }
+    }
+    out
 }
 
 // ============================================================
@@ -1019,6 +1045,28 @@ mod tests {
             sanitize_fragment("<a href=\"https://a?b=1&c=2\">t</a>"),
             "<a href=\"https://a?b=1&amp;c=2\">t</a>"
         );
+    }
+
+    #[test]
+    fn characters_an_address_cannot_hold_are_encoded() {
+        for (written, kept) in [
+            (
+                "https://example.com/users/1]",
+                "https://example.com/users/1%5D",
+            ),
+            (
+                "https://example.com/a b?q=[x]",
+                "https://example.com/a%20b?q=%5Bx%5D",
+            ),
+            ("https://[::1]/a", "https://[::1]/a"),
+            (
+                "https://example.com/%E3%81%82?100%",
+                "https://example.com/%E3%81%82?100%25",
+            ),
+            ("https://example.com/あ#い", "https://example.com/あ#い"),
+        ] {
+            assert_eq!(sanitize_uri(written).as_deref(), Some(kept));
+        }
     }
 
     #[test]

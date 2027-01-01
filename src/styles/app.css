@@ -2313,7 +2313,8 @@ textarea { scrollbar-gutter: stable; }
 .reader-candidate__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
 .reader-next-up__heading { display: flex; min-height: 26px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; color: var(--reader-ink); }
 .reader-next-up__heading h2 { margin: 0; }
-.reader-next-up__actions { display: flex; flex: none; gap: 4px; }
+/* 「すべて表示」は、字の左に押せる余白を 8px 張り出している。 */
+.reader-next-up__actions { display: flex; flex: none; gap: 16px; }
 /* 引き出しは本文の紙の外なので、紙の色の代わりにアプリの色を渡す。 */
 .reader-next-panel { --reader-ink: var(--mantine-color-text); --reader-muted: var(--mantine-color-dimmed); --reader-bg: var(--mantine-color-body); --reader-line: var(--mantine-color-default-border); }
 .reader-next-up__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }

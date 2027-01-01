@@ -10,6 +10,7 @@ use crate::epub::intermediate::*;
 use crate::epub::meta;
 use crate::epub::xhtml;
 use piep_reader_render::image_reference::{image_references, ImageReference, ImageTarget};
+use piep_reader_render::parser::safe_link_href;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -1008,10 +1009,15 @@ fn decorate_fanbox_text(text: &str, block: &Value) -> String {
             ) else {
                 continue;
             };
+            // 番号だけの行き先など、読み手が辿れない書式は、読む画面と同じく文字として置く。
+            // 残すと本の中のファイルを指すリンクになり、検証に落ちて一冊も作れなくなる。
+            let Some(address) = safe_link_href(&url) else {
+                continue;
+            };
             add(
                 offset,
                 length,
-                format!("<a href=\"{}\">", xhtml::escape_attr(&url)),
+                format!("<a href=\"{address}\">"),
                 "</a>".to_string(),
             );
         }
@@ -1486,6 +1492,19 @@ mod tests {
         assert_eq!(
             rendered,
             "🙂<strong>太字</strong><a href=\"https://example.com\">です</a>"
+        );
+    }
+
+    /// 番号だけの行き先は、本の中のファイルを指すリンクになって検証に落ちる。文字だけを残す。
+    #[test]
+    fn a_fanbox_link_that_leads_nowhere_stays_as_text() {
+        let block = serde_json::json!({"links": [
+            {"offset": 0, "length": 2, "url": "5514261"},
+            {"offset": 2, "length": 2, "url": " HTTPS://example.com/a "},
+        ]});
+        assert_eq!(
+            decorate_fanbox_text("前編後編", &block),
+            "前編<a href=\"HTTPS://example.com/a\">後編</a>"
         );
     }
 

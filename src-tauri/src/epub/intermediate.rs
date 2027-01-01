@@ -192,7 +192,6 @@ pub struct ImageCompressOptions {
     pub png_palette_reduction: bool,
     pub png_grayscale_reduction: bool,
     pub png_idat_recoding: bool,
-    pub png_fast_evaluation: bool,
     pub png_force: bool,
     pub png_fix_errors: bool,
 
@@ -236,7 +235,6 @@ impl Default for ImageCompressOptions {
             png_palette_reduction: true,
             png_grayscale_reduction: true,
             png_idat_recoding: true,
-            png_fast_evaluation: false,
             png_force: false,
             png_fix_errors: true,
 

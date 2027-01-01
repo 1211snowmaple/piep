@@ -676,8 +676,35 @@ fn check_ncx_order(ncx: &str, location: &str, issues: &mut Vec<EpubValidationIss
     }
 }
 
+/// 文書の中の開始タグだけを、順に取り出す。
+fn tags(document: &str) -> impl Iterator<Item = &str> {
+    document.split('<').skip(1).map(|piece| {
+        let mut quote = None;
+        let end = piece.find(|character| match (quote, character) {
+            (None, '>') => true,
+            (None, '"' | '\'') => {
+                quote = Some(character);
+                false
+            }
+            (Some(open), _) if open == character => {
+                quote = None;
+                false
+            }
+            _ => false,
+        });
+        &piece[..end.unwrap_or(piece.len())]
+    })
+}
+
 /// 本文から参照される、書庫内のファイル。
-fn local_references(text: &str) -> Vec<String> {
+///
+/// 作者は `<player src="5514261" />` のような字を本文に書くことがある。字は参照ではない
+/// ので、タグの中だけを見る。
+fn local_references(document: &str) -> Vec<String> {
+    tags(document).flat_map(references_in_tag).collect()
+}
+
+fn references_in_tag(text: &str) -> Vec<String> {
     let mut references = Vec::new();
     for attribute in ["src=\"", "href=\"", "xlink:href=\""] {
         let mut cursor = 0;
@@ -1243,6 +1270,17 @@ mod tests {
         // 文字参照で書かれた区切りも同じ場所を指す。
         assert_eq!(decode_path("text&#x2f;info.xhtml"), "text/info.xhtml");
         assert_eq!(decode_xml_entities("a&amp;b"), "a&b");
+    }
+
+    #[test]
+    fn an_address_written_as_text_is_not_a_reference() {
+        assert_eq!(
+            local_references(concat!(
+                r#"<p title="a > b">&lt;player src="5514261" size="100%" /&gt;</p>"#,
+                r#"<img alt="x > y" src="../images/a.jpg" /><a href="page_002.xhtml#n">次</a>"#,
+            )),
+            ["../images/a.jpg", "page_002.xhtml"]
+        );
     }
 
     #[test]

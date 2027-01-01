@@ -221,7 +221,8 @@ fn encode_png(
     oxipng_options.palette_reduction = options.png_palette_reduction;
     oxipng_options.grayscale_reduction = options.png_grayscale_reduction;
     oxipng_options.idat_recoding = options.png_idat_recoding;
-    oxipng_options.fast_evaluation = options.png_fast_evaluation;
+    // 実データの挿絵5枚では、出来上がりの大きさは同じで 17.0 秒が 7.4 秒になった（2027-01-01）。
+    oxipng_options.fast_evaluation = true;
     oxipng_options.force = options.png_force;
     oxipng_options.fix_errors = options.png_fix_errors;
 
