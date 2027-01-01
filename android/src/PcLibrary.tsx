@@ -1,7 +1,7 @@
 import type { ReaderOpening } from "./OnlineReader";
 import { contentTypeLabel, formatNumber } from "@shared/format";
 import { dateFieldLabel } from "@shared/dateFields";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icons } from "./icons";
 import { ContinueShelf } from "./ContinueShelf";
 import { activeFilterCount, FilterSheet } from "./FilterSheet";
@@ -57,6 +57,9 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   onRememberedSortChange: (sort: FixedSort) => void;
 }) {
   const navigation = useAppNavigation();
+  // 端末の文字を大きくすると種類の列がはみ出す。選んでいる種類は、いつも見える所へ送る。
+  const tabsRow = useRef<HTMLElement>(null);
+  useEffect(() => { tabsRow.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [page.tab]);
   const { tab, criteria, queries, collectionId, listPage, shelf } = page;
   const [filterOpen, setFilterOpen] = useState(false);
   const readingShelf = useReadingShelf();
@@ -156,7 +159,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     </SearchField>
     {filterChips.length > 0 && <div className="active-filters" aria-label="適用中の絞り込み">{filterChips.map((chip) => <button key={chip.key} type="button" className="active-filter" aria-label={`${chip.text}を解除`} onClick={() => changeCriteria({ ...criteria, ...chip.clear })}>{chip.text}<Icons.cancel aria-hidden="true" /></button>)}{filterChips.length > 1 && <button type="button" className="quiet-button active-filters-clear" onClick={() => changeCriteria({ ...defaultPcSearch, text: criteria.text })}>すべて解除</button>}</div>}
     {filterOpen && <FilterSheet criteria={criteria} onClose={() => setFilterOpen(false)} onSaveCondition={onSaveCondition} onApply={(next) => { setFilterOpen(false); changeCriteria(next); }} />}
-    <nav className="library-tabs" aria-label="ライブラリの種類">{tabs.map(([id, label]) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => move({ tab: id, collectionId: null, listPage: 1 })}>{label}</button>)}</nav>
+    <nav className="library-tabs" ref={tabsRow} aria-label="ライブラリの種類">{tabs.map(([id, label]) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => move({ tab: id, collectionId: null, listPage: 1 })}>{label}</button>)}</nav>
     </div>
     {tab === "people" && <EntityBrowser kind="people" query={queries.people} sort={entitySorts.people} onOpen={(entity) => navigation.openEntity("person", entity.source, entity.sourceKey, entity.displayName)} />}
     {tab === "series" && <EntityBrowser kind="series" query={queries.series} sort={entitySorts.series} onOpen={(entity) => navigation.openEntity("series", entity.source, entity.sourceKey, entity.displayName)} />}
@@ -167,7 +170,8 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
       {plainShelf && showContinue && <ContinueShelf items={readingShelf} onOpen={onOpenWork} onAll={() => move({ shelf: "reading" })} />}
       <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約${formatNumber(list.total)}件` : list.loading ? "" : `${list.items.length}件を表示`}<span className="results-sort">{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span></span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
       <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
-      <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />
+      {plainShelf && reachable && !list.loading && !list.error && !list.items.length ? <section className="empty-card"><h2>作品はまだありません</h2><p>pixiv や FANBOX から保存すると、ここに並びます。</p><button type="button" className="secondary-button" onClick={() => navigation.push({ page: { name: "saves", shared: null }, reader: null })}>作品を保存</button></section> :
+      <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />}
       {pagingMode === "pages" && !list.numbered && <p className="paging-relevance-hint">関連度順の検索は自動読み込みです。ページ番号を使うには並び順を選んでください。</p>}
     </>}
   </>;

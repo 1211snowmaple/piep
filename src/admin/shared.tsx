@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionIcon, Button, Group, Loader, Modal, PasswordInput, Stack, Text, TextInput } from "@mantine/core";
+import { ActionIcon, Button, Group, Loader, Modal, PasswordInput, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 import { SettingsHead } from "@/features/settings/SettingsParts";
@@ -13,7 +13,9 @@ type HeadProps = Parameters<typeof SettingsHead>[0];
 export function PageHead(props: HeadProps) {
   const status = useStatus();
   const phase = status.data?.update?.phase;
-  const unreachable = status.isError && !(status.error instanceof ApiFailure);
+  // 一度も読めていない間は、聞き直すたびに失敗の印が消える。前に失敗していれば、届いていないままとして扱う。
+  const failed = status.data ? status.isError : status.errorUpdateCount > 0;
+  const unreachable = failed && !(status.error instanceof ApiFailure);
   if (phase?.state === "applying") {
     return <SettingsHead {...props} tone="plain" icon={<Loader size={14} />} status={`サーバーを${phase.version}に更新しています`} sub="数十秒ほど操作できません。戻ったら続けます" />;
   }
@@ -48,33 +50,6 @@ export function CodeLine({ children, label = "コピー" }: { children: string; 
       <span className="adm-code">{children}</span>
       <ActionIcon size={36} variant="default" aria-label={label} onClick={() => void copyText(children)}><Icons.copy size={IconSize.menu} /></ActionIcon>
     </div>
-  );
-}
-
-/** 時刻の欄。時計は左に置き、欄のどこを押しても選べるようにする。 */
-export function TimeField({ label, hideLabel = false, value, disabled, onChange, onCommit }: { label: string; hideLabel?: boolean; value: string; disabled: boolean; onChange: (value: string) => void; onCommit?: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <TextInput
-      ref={input}
-      type="time"
-      label={hideLabel ? undefined : label}
-      aria-label={hideLabel ? label : undefined}
-      w={118}
-      className="adm-time"
-      leftSection={<Icons.pending size={IconSize.action} />}
-      disabled={disabled}
-      value={value}
-      onChange={(event) => onChange(event.currentTarget.value)}
-      onClick={() => {
-        try {
-          input.current?.showPicker();
-        } catch {
-          // 選ぶ窓を出せないブラウザでは、打って入れる。
-        }
-      }}
-      onBlur={onCommit}
-    />
   );
 }
 

@@ -1,5 +1,6 @@
+import { THEME_CHOICES } from "@shared/themeChoices";
 import { useEffect, useState } from "react";
-import { Image, Loader, Menu, Modal, NativeSelect, NavLink, UnstyledButton, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
+import { Image, Loader, Menu, Modal, NativeSelect, NavLink, UnstyledButton, useMantineColorScheme } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import piepIcon from "@/assets/icon.svg";
 import { PiepLockup } from "@shared/ui/PiepLockup";
@@ -20,22 +21,21 @@ import { ReauthProvider, showFailure, useStatus } from "./shared";
 
 const PAGES: Array<{ id: AdminPage; label: string; icon: LucideIcon }> = [
   { id: "overview", label: "概要", icon: Icons.home },
-  { id: "autosave", label: "自動保存", icon: Icons.collect },
+  { id: "autosave", label: "自動保存", icon: Icons.updates },
   { id: "library", label: "ライブラリとバックアップ", icon: Icons.library },
   { id: "devices", label: "端末", icon: Icons.phone },
   { id: "records", label: "記録", icon: Icons.history },
   { id: "settings", label: "設定", icon: Icons.settings },
 ];
 
+/** 開いている窓の上にも出す。裏に回ると、保存を押しても何も起きないように見える。 */
+const ABOVE_DIALOGS = 400;
+
 function pageFromHash(): AdminPage {
   return pageFromName(window.location.hash.replace(/^#/, "")) ?? "overview";
 }
 
-const THEMES: Array<{ value: MantineColorScheme; label: string; icon: LucideIcon }> = [
-  { value: "light", label: "ライト", icon: Icons.themeLight },
-  { value: "dark", label: "ダーク", icon: Icons.themeDark },
-  { value: "auto", label: "システム", icon: Icons.appearance },
-];
+const THEME_ICONS = { light: Icons.themeLight, dark: Icons.themeDark, auto: Icons.appearance };
 
 /** 自分のアカウント。表示の切り替えとログアウトもここに置く。 */
 function AccountMenu({ username, compact, onAccount, onLogout }: { username: string; compact: boolean; onAccount: () => void; onLogout: () => void }) {
@@ -64,7 +64,7 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
         <Menu.Item leftSection={<Icons.person size={IconSize.menu} />} onClick={onAccount}>管理者アカウント</Menu.Item>
         <Menu.Divider />
         <Menu.Label>テーマ</Menu.Label>
-        {THEMES.map(({ value, label, icon: Icon }) => (
+        {THEME_CHOICES.map(({ value, label }) => { const Icon = THEME_ICONS[value]; return (
           <Menu.Item
             key={value}
             leftSection={<Icon size={IconSize.menu} />}
@@ -72,7 +72,7 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
             closeMenuOnClick={false}
             onClick={() => setColorScheme(value)}
           >{label}</Menu.Item>
-        ))}
+        ); })}
         <Menu.Divider />
         <Menu.Item leftSection={<Icons.logout size={IconSize.menu} />} onClick={onLogout}>ログアウト</Menu.Item>
       </Menu.Dropdown>
@@ -193,7 +193,7 @@ export function AdminApp() {
     <ReauthProvider>
       <Workspace username={web.data.username ?? "管理者"} onLoggedOut={() => { client.clear(); setExpired(false); void web.refetch(); }} />
       {/* 画面を消さず上に出す。書きかけの設定を失わない。 */}
-      <Modal opened={expired} onClose={() => undefined} withCloseButton={false} closeOnEscape={false} closeOnClickOutside={false} centered title="ログインが切れました">
+      <Modal opened={expired} onClose={() => undefined} withCloseButton={false} closeOnEscape={false} closeOnClickOutside={false} centered zIndex={ABOVE_DIALOGS} title="ログインが切れました">
         <LoginForm onDone={entered} />
       </Modal>
     </ReauthProvider>

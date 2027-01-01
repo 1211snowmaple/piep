@@ -107,7 +107,7 @@ button.card-action:active { background-color: var(--piep-tag-bg); color: var(--p
 .card-action[data-tone="watch"][data-on], .icon-button[data-tone="watch"][data-on] { background-color: light-dark(rgb(8 114 211 / 11%), transparent); }
 .watch-state { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 104px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font-size: var(--fs-body); font-weight: 600; white-space: nowrap; }
 .watch-state svg { width: 16px; height: 16px; }
-.watch-state[data-on] { border-color: color-mix(in srgb, var(--piep-active-text) 45%, transparent); background: light-dark(rgb(8 114 211 / 11%), transparent); color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
+.watch-state[data-on] { border-color: light-dark(transparent, color-mix(in srgb, var(--piep-active-text) 45%, transparent)); background: light-dark(rgb(8 114 211 / 11%), transparent); color: light-dark(var(--piep-blue-7), var(--piep-blue-3)); }
 button.watch-state:active { background: var(--piep-active); }
 .card-action[data-tone="ok"] { color: var(--piep-ok); background-color: light-dark(rgb(35 134 95 / 12%), transparent); }
 .card-action[data-tone="warn"] { color: var(--piep-warn); }
@@ -150,9 +150,6 @@ button.watch-state:active { background: var(--piep-active); }
 .continue-shelf { margin: 0 0 12px; }
 .continue-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; margin-bottom: 4px; }
 .continue-heading h2 { margin: 0; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 700; }
-.continue-all { display: inline-flex; align-items: center; gap: 1px; min-height: 32px; margin-right: -6px; padding: 0 2px 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--piep-active-text); font-size: var(--fs-small); font-weight: 650; }
-.continue-all svg { width: 15px; height: 15px; }
-.continue-all:active { background: var(--piep-active); }
 /* 表紙の左右の端は、下の作品カードの中の表紙にそろえる。カードは白い枠の内側 9px（枠線と余白）に表紙を置くので、
    棚もその分だけ内側から始める（枠の外端にそろえると、白い余白がないぶん詰まって見えた）。
    列の数で幅を割り、端に半端な表紙を出さない。多いときは横に送る。 */
@@ -307,7 +304,7 @@ button.watch-state:active { background: var(--piep-active); }
 .save-page { container: save-page / inline-size; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 760px; margin-inline: auto; }
 .save-head, .job-head { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 .save-head { margin-block: -7px; }
-.save-head .text-button { display: inline-flex; align-items: center; gap: 7px; margin: 0 -10px 0 auto; }
+.save-head .more-link { gap: 5px; margin-left: auto; }
 .save-columns, .save-ways, .save-recent { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .job-head h2 { margin: 0; color: var(--piep-text); font-size: var(--fs-control); font-weight: 680; }
 .job-head small { color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
@@ -539,8 +536,9 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-description p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--piep-text); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .entity-description p[data-expanded] { display: block; }
 .entity-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.entity-links button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--piep-line); border-radius: 999px; background: transparent; color: var(--piep-text); font-size: var(--fs-small); }
-.entity-links svg { width: 13px; height: 13px; color: var(--piep-muted); }
+.entity-links button { display: inline-flex; max-width: 100%; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--piep-line); border-radius: 999px; background: transparent; color: var(--piep-text); font-size: var(--fs-small); }
+.entity-links .external-service-mark { min-width: 0; max-width: 100%; }
+.entity-links button > span:last-child { max-width: 100%; color: var(--piep-muted); overflow-wrap: anywhere; text-align: start; }
 .entity-tabs { margin-bottom: 12px; }
 .entity-tabs-anchor { display: block; height: 0; }
 .entity-section { display: flex; flex-direction: column; gap: 10px; }
@@ -853,4 +851,22 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .filter-button, .sort-menu > .sort-button { width: auto; gap: 7px; padding: 0 14px; }
   /* 並び順は字で出しているので、件数の横には繰り返さない。 */
   .results-sort { display: none; }
+}
+
+/* 読み込めなかった知らせと、やり直すボタン。 */
+.load-problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.load-problem span { min-width: 0; overflow-wrap: anywhere; }
+.load-problem .secondary-button { flex: none; margin: 0; }
+
+/* 見た目は小さいままで、指の当たる所だけを広げる。 */
+.select-start, .results-clear { position: relative; }
+.select-start::after, .results-clear::after { content: ""; position: absolute; inset: -6px 0; }
+.work-card__heading > button.work-card__series { margin-block: -5px -3px; padding-block: 5px 3px; }
+
+/* 横向きの携帯では、見出しと操作の段を詰めて中身を見せる。 */
+@media (max-height: 480px) {
+  .filter-layer { padding-block: 6px calc(6px + var(--piep-safe-bottom)); }
+  .filter-sheet { max-height: 100%; }
+  .filter-header { padding-block: 4px 2px; }
+  .filter-footer { padding-block: 6px; }
 }

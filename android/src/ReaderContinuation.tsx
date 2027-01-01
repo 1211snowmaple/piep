@@ -1,5 +1,6 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { formatNumber } from "@shared/format";
-import { candidatesAt, CANDIDATES_SHOWN } from "@shared/nextReads";
+import { candidatesAt, CANDIDATES_SHOWN, distinctOrders } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { homePage, useAppNavigation } from "./appHistory";
@@ -55,7 +56,7 @@ function Candidate({ work, saved, showAuthor, sharedTags = [], onOpen }: { work:
 }
 
 function Heading({ title, note, onAll, onTurn }: { title: string; note?: string; onAll?: () => void; onTurn?: () => void }) {
-  return <div className="reader-continuation-heading"><h2>{title}{note && <small>{note}</small>}</h2>{onTurn && <button type="button" aria-label={`${title}のほかの候補`} onClick={onTurn}>ほかの候補</button>}{onAll && <button type="button" aria-label={`${title}をすべて見る`} onClick={onAll}>すべて見る</button>}</div>;
+  return <div className="reader-continuation-heading"><h2>{title}{note && <small>{note}</small>}</h2>{onTurn && <button type="button" aria-label={`${title}のほかの候補`} onClick={onTurn}>ほかの候補</button>}{onAll && <MoreLink aria-label={`${title}をすべて表示`} onClick={onAll}>すべて表示</MoreLink>}</div>;
 }
 
 /** 候補の一つのまとまり。多いときは同じ場所で入れ替え、下の物を動かさない。 */
@@ -72,7 +73,7 @@ function ShelfContinuation({ work }: { work: PcWork }) {
   const navigation = useAppNavigation();
   const orders = useReadingOrder(work, true);
   // シリーズとコレクションで前後が同じ作品になったら、先の並びだけに出す。
-  const shown = orders.filter((order, index) => !orders.slice(0, index).some((other) => other.next?.id === order.next?.id && other.previous?.id === order.previous?.id));
+  const shown = distinctOrders(orders);
   const groups = useQuery({ queryKey: ["work-next-reads", work.id, connectedShelfKey()], queryFn: () => getPcNextReads(work.id) }).data ?? [];
   const { seriesId, authorId } = work;
   if (!shown.length && !groups.length) return null;

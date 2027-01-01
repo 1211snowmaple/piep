@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { useState, type ReactNode } from "react";
 import { Button, Skeleton, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -60,7 +61,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
   const fresh = freshVersion(data);
   return (
     <div className="setting-rows adm-state" role="group" aria-label="サーバーの状態">
-      <SettingRow icon={<Icons.updates size={IconSize.nav} />} label="ライブラリの同期" description={sync} control={shipment?.state === "ready" && !shipment.restarting ? <Button variant="default" onClick={() => go("library")}>確認する</Button> : undefined} />
+      <SettingRow icon={<Icons.sync size={IconSize.nav} />} label="ライブラリの同期" description={sync} control={shipment?.state === "ready" && !shipment.restarting ? <Button variant="default" onClick={() => go("library")}>確認する</Button> : undefined} />
       {SERVER_UPDATE_SOURCES.map(({ key, label }) => {
         const provider = getProvider(key);
         const source = updates?.sources.find((item) => item.source === key);
@@ -135,7 +136,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
     <>
       <PageHead title="概要" {...headline(data, issues.length)} />
       {issues.filter((issue) => !issue.shown).map((issue) => (
-        <ScreenNotice key={issue.message} tone="warning" title={issue.message} actions={issue.page !== "overview" && <Button size="xs" variant="default" onClick={() => go(issue.page)}>開く</Button>} />
+        <ScreenNotice key={issue.message} tone="warning" title={issue.message} actions={issue.page !== "overview" && <Button size="xs" variant="default" aria-label={`開く：${issue.message}`} onClick={() => go(issue.page)}>開く</Button>} />
       ))}
       {data ? <StateRows data={data} storage={storage.data} go={go} /> : <Skeleton height={300} radius="lg" className="adm-state" />}
       <dl className="adm-stats" aria-label="サーバーの数字">
@@ -154,7 +155,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
           ? <Text className="adm-none">{works.isError ? "読み込めませんでした。" : "自動保存や同期で入った作品が、ここに並びます。"}</Text>
           : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(work.savedAt)} />)}</ul>}
       </SettingsGroup>
-      <SettingsGroup title="最近の記録" bare action={<Button variant="default" size="xs" onClick={() => go("records")}>すべて表示</Button>}>
+      <SettingsGroup title="最近の記録" bare action={<MoreLink aria-label="最近の記録をすべて表示" onClick={() => go("records")}>すべて表示</MoreLink>}>
         {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? <Text className="adm-none">{records.isError ? "読み込めませんでした。" : "まだ何もありません。"}</Text> : (
           <table className="adm-table" aria-label="最近の記録">
             <tbody>

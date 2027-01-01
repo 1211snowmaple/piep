@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { useState } from "react";
 import { Group, NavLink, Text, TextInput } from "@mantine/core";
 import { BetaBadge } from "@/components/BetaBadge";
@@ -9,7 +10,7 @@ interface SettingsItem { id: string; label: string; description: string; icon: L
 
 export function SettingsNavigation({ items, active, onSelect }: { items: SettingsItem[]; active: string; onSelect: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  const visible = items.filter((item) => `${item.label} ${item.description} ${item.keywords ?? ""} ${item.beta ? "β ベータ" : ""}`.toLocaleLowerCase("ja-JP").includes(query.trim().toLocaleLowerCase("ja-JP")));
+  const visible = items.filter((item) => foldText(`${item.label} ${item.description} ${item.keywords ?? ""} ${item.beta ? "β ベータ" : ""}`).includes(foldText(query)));
   return <nav className="settings-nav" aria-label="設定の項目">
     <TextInput className="settings-nav__search" size="sm" aria-label="設定項目を検索" placeholder="設定項目を検索" value={query} onChange={(event) => setQuery(event.currentTarget.value)} leftSection={<Icons.search size={IconSize.menu} />} />
     <div className="settings-nav__groups">

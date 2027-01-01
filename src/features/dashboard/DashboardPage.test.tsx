@@ -137,7 +137,7 @@ describe("DashboardPage", () => {
     expect(screen.getByText("第四話")).toBeTruthy();
     expect(screen.getByText(/12,033字/)).toBeTruthy();
     expect(screen.getAllByRole("progressbar")).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /すべて表示 12作品/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /12作品をすべて表示/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "長い話 第四話：続きを読む" }));
     expect(window.location.hash).toBe(`#/reader/${part.id}`);
   });

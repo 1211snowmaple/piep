@@ -44,7 +44,7 @@ export function CollectionCard({ collection, view = "gallery" }: { collection: W
         facts={<>
           <b>{formatNumber(collection.memberCount)}作品</b>
           <span>{formatNumber(collection.totalTextLength)}字</span>
-          <span>更新 {formatDateNumeric(collection.updatedAt)}</span>
+          <span>変更 {formatDateNumeric(collection.updatedAt)}</span>
         </>}
         // 出自（続き物／テーマ）の紋は置かない。走査は続き物を順序付きで作るので、並べても
         // 片方がもう片方の言い換えになる。

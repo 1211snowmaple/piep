@@ -24,7 +24,7 @@ export type EntityWatchState = "watching" | "paused" | null;
 function watchTooltip(watch: EntityWatchState, kind: "person" | "series"): string {
   const noun = kind === "person" ? "この作者" : "このシリーズ";
   if (watch === "watching") return `${noun}の更新監視をオフにする`;
-  if (watch === "paused") return `${noun}の更新監視を再開する（いまは停止中）`;
+  if (watch === "paused") return `${noun}の更新監視をオンにする（いまは停止中）`;
   return `${noun}の更新監視をオンにする`;
 }
 

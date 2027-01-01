@@ -1,8 +1,10 @@
+import { LoadProblem } from "./LoadProblem";
+import { foldText } from "@shared/searchText";
 import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { getPcCollection, listPcCollections, listPcEntities, pcErrorMessage, type PcCollection, type PcEntity, type PcWork } from "./pcApi";
+import { getPcCollection, listPcCollections, listPcEntities, type PcCollection, type PcEntity, type PcWork } from "./pcApi";
 import { connectedShelfKey } from "./shelf";
 import { EntityCardFrame, type EntityCardParts } from "@shared/ui/EntityCardFrame";
 import type { MobileEntityFilter } from "@shared/mobileApi";
@@ -91,7 +93,7 @@ export function EntityBrowser({ kind, query, sort, onOpen }: {
   return <section className="group-browser" data-stale={list.isPlaceholderData || undefined}>
     <div className="quick-filters" role="group" aria-label={`${noun}を絞り込む`}>{([[null, "すべて"], ...filters[kind]] as [MobileEntityFilter | null, string][]).map(([value, label]) => <button key={label} type="button" aria-pressed={filter === value} onClick={() => choose(value)}>{label}</button>)}</div>
     <div className="results-bar">{list.data && <span>{formatNumber(total)}件</span>}</div>
-    {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
+    {list.error ? <LoadProblem error={list.error} busy={list.isFetching} onRetry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())} /> : null}
     {list.isPending ? <GroupSkeleton /> : items.length ? <VirtualWorkList listKey={`entities:${kind}:${query}:${sort}:${filter ?? ""}`} minColumn={300} estimatedHeight={72} items={items} itemKey={(entity) => `${entity.source}:${entity.sourceKey}`} renderItem={(entity) => <EntityCard kind={kind} entity={entity} onOpen={() => onOpen(entity)} />} />
       : !list.error && <section className="empty-card"><h2>{noun}が見つかりません</h2><p>{query ? "検索語を変えて試してください。" : filter ? "条件に合うものがありません。" : `作品を保存すると、${noun}がここに並びます。`}</p></section>}
     {list.hasNextPage && <div className="load-more" ref={loadMore}>{list.isFetchingNextPage ? <span className="load-more-status" role="status">続きを読み込んでいます…</span> : <button className="secondary-button" type="button" onClick={() => void list.fetchNextPage()}>さらに表示</button>}</div>}
@@ -103,7 +105,7 @@ export function CollectionCard({ collection, onOpen }: { collection: PcCollectio
   return <GroupCard name={collection.name} onOpen={onOpen}
     face={<CollectionArtwork collection={collection} />}
     description={collection.description && <span className="entity-card__description">{collection.description}</span>}
-    facts={<><b>{formatNumber(collection.memberCount)}作品</b>{collection.textLength > 0 && <span>{formatNumber(collection.textLength)}字</span>}{collection.updatedAt > 0 && <span>更新 {savedDate(collection.updatedAt)}</span>}</>}
+    facts={<><b>{formatNumber(collection.memberCount)}作品</b>{collection.textLength > 0 && <span>{formatNumber(collection.textLength)}字</span>}{collection.updatedAt > 0 && <span>変更 {savedDate(collection.updatedAt)}</span>}</>}
     action={(missing > 0 || collection.collectionKind === "ordered") && <>
       {missing > 0 && <span className="work-card__mark" data-tone="warn">未保存 {formatNumber(missing)}</span>}
       {collection.collectionKind === "ordered" && <span className="work-card__mark">順序付き</span>}
@@ -115,11 +117,11 @@ export function CollectionBrowser({ query, onOpen }: { query: string; onOpen: (c
   const list = useQuery({ queryKey: ["collections", connectedShelfKey()], queryFn: listPcCollections });
   useStatusRecovery(list.error);
   const items = list.data ?? [];
-  const needle = query.toLocaleLowerCase();
-  const visible = items.filter((item) => `${item.name} ${item.description ?? ""}`.toLocaleLowerCase().includes(needle));
+  const needle = foldText(query);
+  const visible = items.filter((item) => foldText(`${item.name} ${item.description ?? ""}`).includes(needle));
   return <section className="group-browser">
-    <div className="results-bar">{list.data && <span>{items.length}件</span>}</div>
-    {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
+    <div className="results-bar">{list.data && <span>{formatNumber(items.length)}件</span>}</div>
+    {list.error ? <LoadProblem error={list.error} busy={list.isFetching} onRetry={() => void list.refetch()} /> : null}
     {list.isPending ? <GroupSkeleton /> : visible.length ? <div className="group-grid">{visible.map((item) => <CollectionCard key={item.id} collection={item} onOpen={() => onOpen(item)} />)}</div>
       : !list.error && <section className="empty-card"><h2>{query ? "該当するコレクションがありません" : "コレクションがありません"}</h2><p>{query ? "検索語を変えて試してください。" : "デスクトップ版で作成したコレクションがここに表示されます。"}</p></section>}
   </section>;
@@ -129,17 +131,17 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
   const detail = useQuery({ queryKey: ["collection", collectionId, connectedShelfKey()], queryFn: () => getPcCollection(collectionId) });
   useStatusRecovery(detail.error);
   const selected = detail.data;
-  const needle = query.trim().toLocaleLowerCase();
-  const members = selected?.members.filter((member) => !needle || `${member.title} ${member.authorName} ${member.work?.seriesTitle ?? ""} ${member.work?.tags.join(" ") ?? ""}`.toLocaleLowerCase().includes(needle)) ?? [];
+  const needle = foldText(query);
+  const members = selected?.members.filter((member) => !needle || foldText(`${member.title} ${member.authorName} ${member.work?.seriesTitle ?? ""} ${member.work?.tags.join(" ") ?? ""}`).includes(needle)) ?? [];
   const savedState = useSavedStates(savedRevision);
   const [exporting, setExporting] = useState(false);
   const selection = useWorkSelection();
   const savedIds = useSavedIds(savedRevision);
   const works = members.flatMap((member) => member.work ? [member.work] : []);
   return <section className="group-browser">
-    {detail.error ? <div className="inline-alert" role="alert">{pcErrorMessage(detail.error)}</div> : null}
+    {detail.error ? <LoadProblem error={detail.error} busy={detail.isFetching} onRetry={() => void detail.refetch()} /> : null}
     {detail.isPending ? <GroupSkeleton /> : selected && <>
-      <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{selected.memberCount}作品</span>{selected.availableCount > 0 && <button type="button" className="quiet-button group-export" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}</div>
+      <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{formatNumber(selected.memberCount)}作品</span>{selected.availableCount > 0 && <button type="button" className="quiet-button group-export" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}</div>
       {exporting && <EpubSheet target={{ kind: "collection", targetId: selected.id, title: selected.name }} onClose={() => setExporting(false)} />}
       {selected.description && <p className="group-description">{selected.description}</p>}
       {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}

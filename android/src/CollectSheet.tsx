@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { formatNumber } from "@shared/format";
 import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,8 +26,8 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
   const list = useQuery({ queryKey: ["collections", connectedShelfKey()], queryFn: listPcCollections });
   const joined = useQuery({ queryKey: ["work-collections", single?.id, connectedShelfKey()], queryFn: () => getPcWorkCollections(single!.id), enabled: single !== null });
   const member = useMemo(() => new Set((joined.data ?? []).map((collection) => collection.id)), [joined.data]);
-  const needle = query.trim().toLocaleLowerCase();
-  const shown = (list.data ?? []).filter((collection) => collection.name.toLocaleLowerCase().includes(needle));
+  const needle = foldText(query);
+  const shown = (list.data ?? []).filter((collection) => foldText(collection.name).includes(needle));
   const ids = works.map((work) => work.id);
   const noun = single ? "" : `${formatNumber(works.length)}作品を`;
 
@@ -74,7 +75,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
           const on = member.has(collection.id);
           return <li key={collection.id}><button type="button" role={single ? "checkbox" : undefined} aria-checked={single ? on : undefined} disabled={busy !== null} onClick={() => void toggle(collection)}>
             {single && <span className="check-box" data-on={on || undefined} aria-hidden="true">{busy === collection.id ? <Icons.busy /> : on && <Icons.confirm />}</span>}
-            <span className="collect-name"><strong>{collection.name}</strong><small>{formatNumber(collection.memberCount)}作品{collection.collectionKind === "ordered" ? "・順序あり" : ""}</small></span>
+            <span className="collect-name"><strong>{collection.name}</strong><small>{formatNumber(collection.memberCount)}作品{collection.collectionKind === "ordered" ? "・順序付き" : ""}</small></span>
           </button></li>;
         })}</ul>
           : <p className="filter-hint">{needle ? "該当するコレクションがありません。" : "コレクションはまだありません。下のボタンから作れます。"}</p>}

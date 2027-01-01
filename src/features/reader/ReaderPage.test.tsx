@@ -455,14 +455,14 @@ describe("ReaderPage library works", () => {
     expect(similar.getAllByRole("button", { name: /を読む$/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["七", "八", "一", "二", "三", "四"].map((name) => `似た作品${name}を読む`));
     const author = within(screen.getByRole("region", { name: "作者の作品" }));
     expect(author.getByRole("button", { name: "同じ作者の二作を読む" })).toHaveTextContent("読みかけ");
-    expect(author.getByRole("button", { name: "作者の作品をすべて見る" })).toBeInTheDocument();
+    expect(author.getByRole("button", { name: "作者の作品をすべて表示" })).toBeInTheDocument();
     expect(author.queryByRole("button", { name: /ほかの候補/ })).toBeNull();
-    expect(similar.queryByRole("button", { name: /すべて見る/ })).toBeNull();
+    expect(similar.queryByRole("button", { name: /すべて表示/ })).toBeNull();
     // 前と次の話は、読んでいる途中でも下の帯から選べる。
     expect(screen.getByRole("button", { name: "前の話へ：前の回" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "次の話へ：次の回" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "シリーズ「続き物」をすべて見る" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "コレクション「夏のコレクション」をすべて見る" }));
+    expect(screen.getByRole("button", { name: "シリーズ「続き物」をすべて表示" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "コレクション「夏のコレクション」をすべて表示" }));
     await waitFor(() => expect(window.location.hash).toBe(`#/collections/${collection}`));
   });
 

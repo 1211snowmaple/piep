@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { externalBrand, getProvider, providers, sourceUrl } from "@/lib/providers";
-import { cleanProfileLink, profileLinkList } from "@/features/library/EntityPage";
+import { cleanProfileLink, profileLinkList } from "@shared/profileLinks";
 
 describe("service marks", () => {
   it("gives a provider one identity wherever its link appears", () => {

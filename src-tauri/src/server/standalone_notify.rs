@@ -160,8 +160,8 @@ impl Event {
 
     fn title(self) -> &'static str {
         match self {
-            Self::SyncApplied => "ライブラリを受け取りました",
-            Self::SyncFailed => "ライブラリの受け取りに失敗しました",
+            Self::SyncApplied => "ライブラリを同期しました",
+            Self::SyncFailed => "ライブラリを同期できませんでした",
             Self::BackupFinished => "バックアップが終わりました",
             Self::BackupFailed => "バックアップに失敗しました",
             Self::CheckFinished => "作品の更新の確認が終わりました",

@@ -1,3 +1,4 @@
+import { THEME_CHOICES } from "@shared/themeChoices";
 import { formatNumber } from "@shared/format";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -94,7 +95,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
           <SettingLink title="読み方とページ送り" value={readerBehavior.layout === "continuous" ? "つなげて読む" : "ページごと"} onClick={() => open("behavior")} />
         </SettingGroup>
         <SettingGroup title="表示">
-          <SettingChoice label="テーマ" name="アプリのカラーテーマ" value={appearance} options={[["auto", "システム"], ["light", "ライト"], ["dark", "ダーク"]]} onChange={onAppearance} />
+          <SettingChoice label="テーマ" name="アプリのカラーテーマ" value={appearance} options={THEME_CHOICES.map(({ value, label }) => [value, label] as const)} onChange={onAppearance} />
           <SettingChoice label="作品一覧の続き" name="一覧の読み込み方" value={pagingMode} options={[["auto", "続けて表示"], ["pages", "ページ番号"]]} onChange={onPagingMode} />
           {pagingMode === "pages" && <p className="settings-help">関連度順の検索は自動で続きを読み込みます。ページ番号は先頭251ページまで選べます。</p>}
           <Toggle label="「続きを読む」を表示" help="消しても、読みかけの作品はサイドバーの「読みかけ」から開けます" checked={continueShelf === "show"} onChange={(on) => onContinueShelf(on ? "show" : "hide")} />

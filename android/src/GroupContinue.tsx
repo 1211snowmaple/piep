@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatFreshness, formatNumber } from "@shared/format";
+import { continueLabel } from "@shared/nextReads";
 import { checkResult } from "@shared/updatePlan";
 import { showNotice } from "./editNotice";
 import { Icons } from "./icons";
@@ -18,7 +19,7 @@ export function GroupContinue({ reading, unit, onRead, children }: { reading: Pc
     {reading && reading.total > 0 && <p className="group-continue-text"><span>読了 <b>{formatNumber(reading.finished)}</b> / {formatNumber(reading.total)}{unit}</span>{next && <span className="group-continue-title">{next.work.title}</span>}{started && <span>{[percent !== null && `${percent}%`, next?.readAt && formatFreshness(next.readAt)].filter(Boolean).join("・")}</span>}</p>}
     <div className="group-continue-actions">
       {children}
-      {next && <button type="button" className="primary-button group-continue-read" onClick={() => onRead(next.work)}><Icons.read aria-hidden="true" />{started ? "続きを読む" : reading!.finished ? "次を読む" : "最初から読む"}</button>}
+      {next && <button type="button" className="primary-button group-continue-read" onClick={() => onRead(next.work)}><Icons.read aria-hidden="true" />{continueLabel(started, reading!.finished)}</button>}
     </div>
   </div>;
 }

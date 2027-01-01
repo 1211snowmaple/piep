@@ -1,5 +1,6 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import type { ReactNode } from "react";
-import { ActionIcon, Anchor, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, Switch, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, Switch, Text, Tooltip } from "@mantine/core";
 import { DangerButton } from "@/components/DangerButton";
 import type { SidebarItem } from "@/features/browser/downloadCandidates";
 import { formatNumber } from "@/lib/format";
@@ -177,7 +178,7 @@ function SaveNoteLine({ tone, text, link }: SaveNote) {
     <>
       {Icon && <Icon size={IconSize.menu} aria-hidden />}
       <span className="candidate-panel__note-text line-clamp-2">{text}</span>
-      <Anchor component="button" type="button" size="xs" onClick={link.onClick}>{link.label}</Anchor>
+      <MoreLink onClick={link.onClick}>{link.label}</MoreLink>
     </>
   );
 }

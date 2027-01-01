@@ -49,14 +49,15 @@ const isOpen = (address: string) => !address.startsWith("127.") && !address.star
 const isAnyAddress = (address: string) => address.startsWith("0.0.0.0:") || address.startsWith("[::]:");
 
 /** 管理画面を開く場所。出さない設定なら null。 */
-export function adminPlace(connection: Connection): { url: string; thisMachineOnly: boolean } | null {
+export function adminPlace(connection: Connection): { url: string; thisMachineOnly: boolean; /** アドレスの所が言葉で、そのままでは開けない。 */ placeholder?: true } | null {
   const scheme = connection.tls === "none" ? "http" : "https";
   const at = (address: string) => isAnyAddress(address) ? `サーバーのPCのアドレス:${address.slice(address.lastIndexOf(":") + 1)}` : address;
+  const placeholder = (address: string) => isAnyAddress(address) ? { placeholder: true as const } : {};
   if (connection.adminListen) {
-    return { url: `${scheme}://${at(connection.adminListen)}/admin/`, thisMachineOnly: !isOpen(connection.adminListen) };
+    return { ...placeholder(connection.adminListen), url: `${scheme}://${at(connection.adminListen)}/admin/`, thisMachineOnly: !isOpen(connection.adminListen) };
   }
   if (!connection.publicUrl) {
-    return { url: `${scheme}://${at(connection.listen)}/admin/`, thisMachineOnly: !isOpen(connection.listen) };
+    return { ...placeholder(connection.listen), url: `${scheme}://${at(connection.listen)}/admin/`, thisMachineOnly: !isOpen(connection.listen) };
   }
   if (connection.localAdmin) {
     return { url: `http://${connection.localAdmin}/admin/`, thisMachineOnly: true };
@@ -86,11 +87,11 @@ interface Issue {
 /** 棚の受け取りの今の様子。 */
 export function shipmentLabel(shipment: ShipmentStatus | undefined): string {
   switch (shipment?.state) {
-    case "receiving": return "受け取っています";
-    case "paused": return "受け取りを再開できます";
+    case "receiving": return "同期しています";
+    case "paused": return "同期を再開できます";
     case "assembling": return "組み立てています";
     case "ready": return shipment.restarting ? "切り替えています" : "再起動で切り替わります";
-    case "failed": return "受け取れませんでした";
+    case "failed": return "同期できませんでした";
     default: return "なし";
   }
 }
@@ -125,7 +126,7 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
     issues.push({ message: `${version}は起動できなかったため、飛ばしています`, page: "settings" });
   }
   if (status.shipment?.state === "failed") {
-    issues.push({ message: "送られたライブラリを受け取れませんでした", page: "library", shown: true });
+    issues.push({ message: "ライブラリを同期できませんでした", page: "library", shown: true });
   }
   if (status.backup && backupProblems(status.backup).length > 0) {
     issues.push({ message: "バックアップを作れませんでした", page: "library", shown: true });

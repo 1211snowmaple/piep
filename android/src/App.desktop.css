@@ -89,6 +89,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .paging-relevance-hint { margin: 14px 0; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.5; }
 .library-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 0 0 12px; border-bottom: 1px solid var(--piep-line); scrollbar-width: thin; }
 .library-tabs button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--piep-muted); font-size: var(--fs-body); font-weight: 650; }
+@media (max-width: 380px) { .library-tabs button { padding-inline: 9px; } }
 .library-tabs button.active { color: var(--piep-active-text); border-bottom-color: var(--piep-blue); }
 .group-heading { display: flex; justify-content: space-between; align-items: center; }
 .group-heading span, .group-description { color: var(--piep-muted); font-size: var(--fs-body); }

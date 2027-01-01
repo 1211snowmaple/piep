@@ -1,5 +1,6 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionIcon, Anchor, Badge, Button, Group, Loader, Paper, SegmentedControl, Select, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Loader, Paper, SegmentedControl, Select, Text, Tooltip } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -385,7 +386,7 @@ export default function UpdatesPage() {
   // 再接続が要るほうにだけボタンが無いと、連携し直しても戻る道が無くなる。
   const stalled = status === "paused" || status === "auth_required";
   const activeSummary = jobs.find((job) => job.jobId === activeSnapshot?.jobId);
-  const runLink = activeSnapshot && !runId && <Anchor component="button" type="button" size="sm" style={{ flex: "none" }} onClick={() => showRun(activeSnapshot.jobId)}>この回の詳細</Anchor>;
+  const runLink = activeSnapshot && !runId && <MoreLink onClick={() => showRun(activeSnapshot.jobId)}>この回の詳細</MoreLink>;
   // 履歴の詳細は、選んだ回を読み終えてから出す。別の回の中身を、その回の物として見せない。
   const run = runId !== null && activeSnapshot?.jobId === runId ? activeSnapshot : null;
   const { selectJob } = updateJobs;

@@ -57,6 +57,22 @@ export function unsavedWorkSaver(scope: UnsavedGuardScope): SaveWork | null {
   };
 }
 
+/** 閉じる前に書き終えたい小さな記録。訊かずに書き、長くは待たない。 */
+const closingWrites = new Set<() => Promise<void>>();
+const CLOSING_WRITE_MS = 1_500;
+
+/** ウィンドウを閉じる直前に書く物を登録する。登録を解除する関数を返す。 */
+export function registerClosingWrite(write: () => Promise<void>): () => void {
+  closingWrites.add(write);
+  return () => { closingWrites.delete(write); };
+}
+
+async function finishClosingWrites() {
+  if (!closingWrites.size) return;
+  const writes = Promise.allSettled([...closingWrites].map(async (write) => write()));
+  await Promise.race([writes, new Promise((resolve) => setTimeout(resolve, CLOSING_WRITE_MS))]);
+}
+
 /**
  * `beforeunload` はブラウザーだけの約束事。Tauri のウィンドウを閉じても起きないので、
  * 未保存の編集が確認もなく消えていた。これはネイティブの閉じる要求に取り付ける。
@@ -72,7 +88,9 @@ export async function installCloseGuard(confirmDiscard: () => Promise<boolean>) 
     let closing = false;
     let confirmationPending = false;
     return await appWindow.onCloseRequested(async (event) => {
-      if (closing || (!confirmationPending && !hasUnsavedWork("close"))) return;
+      if (closing) return;
+      // `preventDefault` を呼ばなければ、この処理が終わってから閉じる。
+      if (!confirmationPending && !hasUnsavedWork("close")) return finishClosingWrites();
       event.preventDefault();
       if (confirmationPending) return;
       confirmationPending = true;
@@ -87,6 +105,7 @@ export async function installCloseGuard(confirmDiscard: () => Promise<boolean>) 
         return;
       }
       closing = true;
+      await finishClosingWrites();
       try {
         await appWindow.destroy();
       } catch {

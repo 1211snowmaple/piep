@@ -1,3 +1,5 @@
+import { MoreLink } from "@shared/ui/MoreLink";
+import { distinctOrders } from "@shared/nextReads";
 import type { ReactNode } from "react";
 import { Button, Card, Text, Title } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +26,7 @@ function Section({ title, note, path, children, wide }: { title: string; note?: 
       <div className="work-related__heading">
         <Title order={2}>{title}</Title>
         {note && <Text component="span" size="sm" c="dimmed">{note}</Text>}
-        {path && <Button className="work-related__more" size="xs" variant="subtle" color="gray" rightSection={<Icons.next size={IconSize.inline} />} aria-label={`${title}をすべて表示`} onClick={() => navigate(path)}>すべて表示</Button>}
+        {path && <MoreLink className="work-related__more" aria-label={`${title}をすべて表示`} onClick={() => navigate(path)}>すべて表示</MoreLink>}
       </div>
       <div className="work-related__grid">{children}</div>
     </section>
@@ -78,7 +80,7 @@ export function WorkRelated({ work, readOnly }: { work: ShelfWork; readOnly: boo
   // 上のまとまりがあとから届いて下を押し下げないよう、両方そろってから出す。
   if (!orders || !groups) return null;
   // シリーズとコレクションで前後が同じ作品になったら、先の並びだけに出す。
-  const shown = orders.filter((order, index) => !orders.slice(0, index).some((other) => other.next?.id === order.next?.id && other.previous?.id === order.previous?.id));
+  const shown = distinctOrders(orders);
   if (!shown.length && !groups.length) return null;
   // 広い窓では二つずつ横に並ぶ。似た作品は、隣が空くときだけ横いっぱいに広げない。
   const similarWide = (shown.length + groups.filter((group) => group.kind !== "similar").length) % 2 === 0;

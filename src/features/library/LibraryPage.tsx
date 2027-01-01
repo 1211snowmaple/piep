@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
 import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
 import { SeriesFilterSelect } from "./SeriesFilterSelect";
@@ -42,7 +43,7 @@ import { useWorkspace } from "@/app/WorkspaceContext";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
 import { ScrollToTop } from "@/components/ScrollToTop";
-import { contentTypeLabel, errorMessage, formatNumber } from "@/lib/format";
+import { calendarDate, contentTypeLabel, errorMessage, formatNumber } from "@/lib/format";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { scrollViewportToTop } from "@/lib/scroll";
 import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
@@ -562,6 +563,14 @@ export default function LibraryPage() {
   const activeFilterCount = tab === "collections"
     ? 0
     : workFilterCount + (tab === "works" ? Number(versionScope === "all") : visibleEntityScopeCount);
+  // 何も絞っていないときに、条件を減らすよう案内しない。棚も、利用者が足した条件ではない。
+  const emptyShelf = tab !== "works" || searchText || versionScope === "all" ? null
+    : workFilterCount === 0 ? { title: "作品はまだありません", description: "pixiv や FANBOX から保存すると、ここに並びます。", save: true }
+      : workFilterCount > 1 ? null
+        : filters.favorite ? { title: "お気に入りはまだありません", description: "作品のハートを押すと、ここに並びます。", save: false }
+          : filters.readingState === "reading" ? { title: "読みかけの作品はありません", description: "途中まで読んだ作品が、ここに並びます。", save: false }
+            : filters.readingState === "finished" ? { title: "読了した作品はまだありません", description: "最後まで読んだ作品が、ここに並びます。", save: false }
+              : null;
   const suggestedName = () => query.trim()
     || [filters.sources.join("・"), filters.authorsInclude.join("・"), filters.tagsInclude.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join(" / ")
     || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者・クリエイター" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
@@ -1078,7 +1087,7 @@ export default function LibraryPage() {
                 }}
               />
             </>
-          ) : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
+          ) : emptyShelf ? <EmptyState icon={Icons.library} title={emptyShelf.title} description={emptyShelf.description} action={emptyShelf.save && <Button variant="default" onClick={() => navigate("/save/pixiv")}>作品を保存</Button>} /> : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
         ) : entities.isLoading ? <LoadingState /> : entities.error ? <ErrorState error={entities.error} retry={() => entities.refetch()} /> : entityItems.length ? (
           <>
             <VirtualizedEntityGrid
@@ -1102,7 +1111,8 @@ export default function LibraryPage() {
               pages={{ current: pageParam, size: pageSize, onGoTo: setPage, maxDirectPage, limitNotice: pageLimitNotice }}
             />
           </>
-        ) : <EmptyState icon={Icons.people} title="一致する項目がありません" description="名前を変えて検索してください。" />}
+        ) : !searchText && activeFilterCount === 0 ? <EmptyState icon={Icons.people} title={tab === "series" ? "シリーズはまだありません" : "作者はまだいません"} description="作品を保存すると、ここに並びます。" />
+          : <EmptyState icon={Icons.people} title="一致する項目がありません" description="名前を変えて検索してください。" />}
         </>}
       </div>
 
@@ -1389,11 +1399,11 @@ function orderedAuthorSources(sources: string[] | undefined) {
 }
 
 function facetMatches(facets: FacetCount[], query: string, limit: number) {
-  const normalized = query.trim().toLocaleLowerCase("ja-JP");
+  const normalized = foldText(query);
   if (!normalized) return facets.slice(0, limit);
   return facets
     .map((facet, index) => {
-      const name = facet.name.toLocaleLowerCase("ja-JP");
+      const name = foldText(facet.name);
       const position = name.indexOf(normalized);
       return { facet, index, position, rank: name === normalized ? 0 : position === 0 ? 1 : 2 };
     })
@@ -1648,8 +1658,7 @@ type RecentDatePreset = (typeof RECENT_DATE_PRESETS)[number]["value"];
 /** 今日から `days` 日さかのぼった日付（その日を含む）。入力欄と同じ YYYY-MM-DD。 */
 function recentDateFrom(days: RecentDatePreset, today = new Date()): string {
   const from = new Date(today.getFullYear(), today.getMonth(), today.getDate() - Number(days) + 1);
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${from.getFullYear()}-${pad(from.getMonth() + 1)}-${pad(from.getDate())}`;
+  return calendarDate(from);
 }
 
 /** いまの開始日・終了日が、どの「直近」と同じか。手で入れた期間なら null。 */
@@ -1699,7 +1708,8 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
   const maxSizeMb = decimalFilter(draft.maxSizeMb);
   const invalidSizeRange = minSizeMb !== "" && maxSizeMb !== "" && minSizeMb > maxSizeMb;
   const invalidDateRange = Boolean(draft.dateFrom && draft.dateTo && draft.dateFrom > draft.dateTo);
-  const normalizedSearch = debouncedFilterSearch.trim().toLocaleLowerCase("ja-JP");
+  const normalizedSearch = debouncedFilterSearch.trim().toLowerCase();
+  const foldedSearch = foldText(debouncedFilterSearch);
   const remoteAuthors = useQuery({
     queryKey: ["filter-facet-search", "authors", normalizedSearch],
     queryFn: () => shelfSearchFilterFacets("authors", normalizedSearch, 12),
@@ -1797,8 +1807,8 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     })),
   ], [activeSection, contentTypes, draft.acquisitionFilter, draft.assetFilter, draft.contentType, draft.coverFilter, draft.editFilter, draft.favorite, draft.excludeFavorite, draft.readingState, draft.revisionFilter, draft.seriesFilter, draft.sources, draft.tagMode, draft.watch, entityTab, versionScopeDraft]);
   const conditionResults = useMemo(() => conditions.filter((condition) => (
-    `${condition.label} ${condition.detail} ${condition.keywords}`.toLocaleLowerCase("ja-JP").includes(normalizedSearch)
-  )).slice(0, 8), [conditions, normalizedSearch]);
+    foldText(`${condition.label} ${condition.detail} ${condition.keywords}`).includes(foldedSearch)
+  )).slice(0, 8), [conditions, foldedSearch]);
 
   const toggleFacet = (kind: FacetKind, name: string, target: FacetTarget) => {
     setDraft((current) => {

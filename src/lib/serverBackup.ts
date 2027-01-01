@@ -64,7 +64,7 @@ export function nextBackup({ enabled, time, running, lastAt }: ServerBackup, now
 export function backupState({ running, lastAt, copies, after }: ServerBackup): string {
   if (running) return after?.state === "pending" ? "バックアップ後のコマンドを動かしています" : "作っています";
   if (!lastAt) return "まだ作っていません";
-  return `前回 ${formatFreshness(lastAt)}・${formatNumber(copies)}個を保管`;
+  return `前回 ${formatFreshness(lastAt)}・${formatNumber(copies)}回分を保管`;
 }
 
 /** 前回うまくいかなかったことと、確かめる所。作っている間と、問題が無いときは空。 */

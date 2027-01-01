@@ -1,3 +1,4 @@
+import { useBackLayer } from "./backLayer";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -88,6 +89,7 @@ function ImageViewer({ images, start, onClose }: { images: WorkImage[]; start: n
   const goRef = useRef(go);
   goRef.current = go;
 
+  useBackLayer(true, () => close.current());
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const beneath = document.querySelector(".filter-layer");
@@ -98,9 +100,6 @@ function ImageViewer({ images, start, onClose }: { images: WorkImage[]; start: n
     // 向きを変えても、見ている画像を保つ。
     const resize = typeof ResizeObserver === "undefined" || !row ? null : new ResizeObserver(() => { row.scrollLeft = current.current * row.clientWidth; });
     if (row) resize?.observe(row);
-    const backWindow = window as Window & { piepAndroidSortBack?: () => boolean };
-    const outer = backWindow.piepAndroidSortBack;
-    backWindow.piepAndroidSortBack = () => { close.current(); return true; };
     const keys = (event: KeyboardEvent) => {
       if (!["Escape", "ArrowLeft", "ArrowRight", "Tab"].includes(event.key)) return;
       event.stopImmediatePropagation();
@@ -118,7 +117,6 @@ function ImageViewer({ images, start, onClose }: { images: WorkImage[]; start: n
     window.addEventListener("keydown", keys, true);
     return () => {
       resize?.disconnect();
-      if (outer) backWindow.piepAndroidSortBack = outer; else delete backWindow.piepAndroidSortBack;
       window.removeEventListener("keydown", keys, true);
       beneath?.removeAttribute("inert");
       opener?.focus({ preventScroll: true });

@@ -64,7 +64,7 @@ type Stage =
   | { kind: "installing" }
   | { kind: "problem"; message: string };
 
-/** アプリを閉じていても、新しい版を知らせるかを選ぶ。 */
+/** アプリを閉じていても、新しいバージョンを知らせるかを選ぶ。 */
 export function AppUpdateNoticeChoice() {
   const [status, refresh] = useNoticeStatus();
   const [asked, setAsked] = useState(false);
@@ -79,7 +79,7 @@ export function AppUpdateNoticeChoice() {
   };
   const blocked = !allowed && (updates || asked);
   return <>
-    <Toggle label="アプリの新しい版" help="1日1回確かめます" checked={updates} onChange={turn} />
+    <Toggle label="アプリの新しいバージョン" help="1日1回確かめます" checked={updates} onChange={turn} />
     {blocked && <p className="settings-help">受け取るには、端末の設定でこのアプリの通知を許可してください。</p>}
   </>;
 }
@@ -117,7 +117,7 @@ export function AppUpdateSettings({ info, onInfo, opened }: { info: AppUpdateInf
       const result = window.piepAndroidUpdate?.installDownloadedUpdate() ?? "missing";
       if (result === "started") setStage({ kind: "installing" });
       else if (result === "needs_permission") setStage({ kind: "needsPermission" });
-      else setStage({ kind: "problem", message: "新しい版を開けません。もう一度試してください" });
+      else setStage({ kind: "problem", message: "新しいバージョンを開けません。もう一度試してください" });
     } catch (error) {
       setStage({ kind: "problem", message: String(error) });
     } finally {
@@ -137,7 +137,7 @@ export function AppUpdateSettings({ info, onInfo, opened }: { info: AppUpdateInf
   const available = info?.available === true;
   return <SettingGroup title="アプリの更新">
     <div className="setting-row" ref={card}>
-      <span className="setting-text"><span>{info ? `バージョン ${info.current}` : "このアプリ"}</span><small data-tone={available ? "warn" : undefined}>{available ? `新しい版 ${info.latest} があります（${formatSize(info.size)}）` : checked ? "最新の版です" : "1日1回確かめます"}</small></span>
+      <span className="setting-text"><span>{info ? `バージョン ${info.current}` : "このアプリ"}</span><small data-tone={available ? "warn" : undefined}>{available ? `新しいバージョン ${info.latest} があります（${formatSize(info.size)}）` : checked ? "最新の版です" : "1日1回確かめます"}</small></span>
       {available
         ? <button type="button" className="primary-button" disabled={busy} onClick={() => void install()}>{stage.kind === "downloading" ? `${stage.percent}%` : "更新する"}</button>
         : <button type="button" className="secondary-button" disabled={busy} onClick={() => void check()}>{stage.kind === "checking" ? "確認中" : "更新を確認"}</button>}
@@ -152,7 +152,7 @@ export function AppUpdateSettings({ info, onInfo, opened }: { info: AppUpdateInf
 export function AppUpdateNotice({ info, onOpenSettings }: { info: AppUpdateInfo | null; onOpenSettings: () => void }) {
   if (!info?.available) return null;
   return <div className="app-update-notice" role="status">
-    <span>新しい版 {info.latest} があります</span>
+    <span>新しいバージョン {info.latest} があります</span>
     <button type="button" className="secondary-button" onClick={onOpenSettings}>更新する</button>
   </div>;
 }

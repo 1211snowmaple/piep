@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { useMemo, useState } from "react";
 import { Button, Checkbox, Pagination, Select, Text, TextInput } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -40,9 +41,9 @@ export function DeferredCandidatesPanel({ onRechecked }: { onRechecked: (jobId: 
   const decoratedRows = useMemo(() => rows.map((row) => ({ row, ...candidateReason(row) })), [rows]);
   const filteredRows = useMemo(() => decoratedRows.filter(({ row, reason, category }) => {
     if (statusFilter !== "all" && category !== statusFilter) return false;
-    const needle = search.trim().toLocaleLowerCase();
+    const needle = foldText(search);
     if (!needle) return true;
-    return `${row.title} ${row.metadata?.authorName ?? ""} ${row.source} ${row.sourceId} ${reason}`.toLocaleLowerCase().includes(needle);
+    return foldText(`${row.title} ${row.metadata?.authorName ?? ""} ${row.source} ${row.sourceId} ${reason}`).includes(needle);
   }), [decoratedRows, search, statusFilter]);
   const pageCount = Math.ceil(filteredRows.length / PAGE_SIZE);
   const currentPage = Math.min(page, Math.max(1, pageCount));

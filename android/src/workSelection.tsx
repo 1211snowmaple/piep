@@ -1,3 +1,5 @@
+import { useBackLayer } from "./backLayer";
+import { ConfirmSheet } from "./ConfirmSheet";
 import { formatNumber } from "@shared/format";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -60,8 +62,6 @@ export function SelectButton({ selection }: { selection: WorkSelection }) {
   return <button type="button" className="select-start" aria-pressed={selection.active} onClick={selection.active ? selection.leave : selection.start}>{selection.active ? "選択をやめる" : "選択"}</button>;
 }
 
-type BackWindow = Window & { piepAndroidSortBack?: () => boolean };
-
 /**
  * 選択中の操作の帯。画面の下に重ね、一覧は動かさない。
  * `items` は表示中の作品、`more` は続きを読んで先頭から選ぶ口（続きがあるときだけ渡す）。
@@ -88,19 +88,15 @@ export function SelectionBar({ selection, items, more, total = null, onSaved, sa
   const [sheet, setSheet] = useState<"collect" | "more" | "delete" | null>(null);
   const quit = useRef(leave);
   quit.current = leave;
+  useBackLayer(active, leave);
 
   useEffect(() => {
     if (!active) return;
     // 戻る・Escape では、画面を移る前に選択をやめる。上に面が開いている間は、その面が先に受け取る。
-    const backWindow = window as BackWindow;
-    const outer = backWindow.piepAndroidSortBack;
-    const back = () => { quit.current(); return true; };
-    backWindow.piepAndroidSortBack = back;
     const keys = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); quit.current(); } };
     window.addEventListener("keydown", keys);
     document.documentElement.dataset.selecting = "true";
     return () => {
-      if (backWindow.piepAndroidSortBack === back) { if (outer) backWindow.piepAndroidSortBack = outer; else delete backWindow.piepAndroidSortBack; }
       window.removeEventListener("keydown", keys);
       delete document.documentElement.dataset.selecting;
     };
@@ -157,11 +153,9 @@ export function SelectionBar({ selection, items, more, total = null, onSaved, sa
       {reading && <button type="button" disabled={busy} onClick={() => void run(async () => { await forgetReading(works); return `${count(chosen)}作品を読みかけから外しました`; })}><Icons.hide aria-hidden="true" />読みかけから外す</button>}
       {onDeleteSaved && stored.length > 0 && <button type="button" data-tone="danger" disabled={busy} onClick={() => setSheet("delete")}><Icons.delete aria-hidden="true" />端末から削除（{count(stored.length)}作品）</button>}
     </Sheet>}
-    {sheet === "delete" && onDeleteSaved && <Sheet title="端末から削除" className="selection-more" onClose={() => setSheet(null)} footer={<>
-      <button type="button" className="secondary-button" onClick={() => setSheet(null)}>キャンセル</button>
-      <button type="button" className="danger-button" disabled={busy} onClick={() => void run(async () => { await onDeleteSaved(onSaved ? stored : works); return null; })}>{busy ? "削除中…" : deleteLabel}</button>
-    </>}>
-      <p className="message">端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。</p>
-    </Sheet>}
+    {sheet === "delete" && onDeleteSaved && <ConfirmSheet title="端末から削除" action={busy ? "削除中…" : deleteLabel} busy={busy} onClose={() => setSheet(null)}
+      onConfirm={() => void run(async () => { await onDeleteSaved(onSaved ? stored : works); return null; })}>
+      端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。
+    </ConfirmSheet>}
   </>;
 }

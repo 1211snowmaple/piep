@@ -1,5 +1,5 @@
 import { formatDateNumeric, formatFreshness } from "@shared/format";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ActionIcon, Alert, Button, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,10 +13,18 @@ import { copyText, PageHead, showFailure, useReauth, useStatus } from "../shared
 
 const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」";
 
-function PairingDialog({ title, note, after, pairing, qr, onClose }: { title: string; note: string; after?: string; pairing: Pairing | null; qr: boolean; onClose: () => void }) {
+function PairingDialog({ title, note, after, pairing, qr, onClose }: { title: string; note: ReactNode; after?: string; pairing: Pairing | null; qr: boolean; onClose: () => void }) {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    setExpired(false);
+    if (!pairing) return;
+    const timer = window.setTimeout(() => setExpired(true), pairing.expiresInSeconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [pairing]);
   return (
     <Modal opened={pairing !== null} onClose={onClose} title={title} centered>
-      {pairing && (
+      {pairing && expired && <Text size="sm" role="alert">登録文字列の期限が切れました。閉じてから、もう一度表示してください。</Text>}
+      {pairing && !expired && (
         <Stack gap="md">
           <Text size="sm">{note}</Text>
           {qr && <div className="adm-qr"><QRCodeSVG value={pairing.payload} size={240} level="M" aria-label="登録用の QR コード" /></div>}
@@ -104,7 +112,7 @@ export function DevicesPage() {
             <tbody>
               {readers.map((device) => (
                 <tr key={device.id}>
-                  <td><b className="adm-clamp">{device.name || "名前なし"}</b><small data-only-narrow>{permission(device)}</small></td>
+                  <td><b>{device.name || "名前なし"}</b><small data-only-narrow>{permission(device)}</small></td>
                   <td data-only-wide data-tone={device.readsShelf ? undefined : "dim"}>{permission(device)}</td>
                   <td className="adm-end">{seen(device)}</td>
                   <td className="adm-end" data-only-wide>{added(device)}</td>
@@ -126,13 +134,13 @@ export function DevicesPage() {
             <thead><tr><th>名前</th><th className="adm-end">最終接続</th><th className="adm-end" data-only-wide>登録日</th></tr></thead>
             <tbody>
               {admins.map((device) => (
-                <tr key={device.id}><td><b className="adm-clamp">{device.name || "名前なし"}</b></td><td className="adm-end">{seen(device)}</td><td className="adm-end" data-only-wide>{added(device)}</td></tr>
+                <tr key={device.id}><td><b>{device.name || "名前なし"}</b></td><td className="adm-end">{seen(device)}</td><td className="adm-end" data-only-wide>{added(device)}</td></tr>
               ))}
             </tbody>
           </table>
         )}
       </SettingsGroup>
-      <PairingDialog title="携帯を追加" note="携帯のアプリで QR コードを読み取るか、登録文字列を貼り付けてください。" after={`登録した後、${PERMISSION_PLACE}で閲覧を許可すると、ライブラリを読めるようになります。`} pairing={reader} qr onClose={() => { setReader(null); void refresh(); }} />
+      <PairingDialog title="携帯を追加" note={<>携帯のアプリで<span className="adm-qr-words"> QR コードを読み取るか、</span>登録文字列を貼り付けてください。</>} after={`登録した後、${PERMISSION_PLACE}で閲覧を許可すると、ライブラリを読めるようになります。`} pairing={reader} qr onClose={() => { setReader(null); void refresh(); }} />
       <PairingDialog title="別のPCに切り替える" note="新しいPCのデスクトップ版で「設定 → サーバー」を開き、貼り付けてください。" pairing={admin} qr={false} onClose={() => { setAdmin(null); void refresh(); }} />
     </>
   );

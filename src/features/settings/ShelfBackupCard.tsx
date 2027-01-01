@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionRow } from "@/components/ActionRow";
 import { DangerButton } from "@/components/DangerButton";
 import { Icons, IconSize } from "@/lib/icons";
-import { errorMessage, formatBytes, formatNumber, dayTime } from "@/lib/format";
+import { calendarDate, errorMessage, formatBytes, formatNumber, dayTime } from "@/lib/format";
 import { openSingleDialog } from "@/services/dialogApi";
 import { startOperation, useOperationJobs } from "@/features/jobs/operationJobs";
 import { SettingRow } from "@/components/SettingRow";
@@ -31,14 +31,6 @@ function archiveImportMessage(result: ShelfArchiveImport): string {
     result.conflicts ? `${formatNumber(result.conflicts)}作品は同じ作品が別に保存し直されているため足していません` : "",
   ].filter(Boolean);
   return parts.length ? `${parts.join("。")}。` : "取り込む作品はありませんでした。";
-}
-
-function backupDate(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
 }
 
 /** 区切り文字はフォルダーの書き方に合わせる（Windows は `\`）。 */
@@ -94,7 +86,7 @@ export function ShelfBackupCard({ runtime, busy, children }: { runtime: boolean;
     mutationFn: async () => {
       const directory = await openSingleDialog({ directory: true, title: "バックアップを置くフォルダー" });
       if (!directory) return null;
-      const destination = join(directory, `piep-library-backup-${backupDate(new Date())}-${Date.now().toString(36)}`);
+      const destination = join(directory, `piep-library-backup-${calendarDate(new Date())}-${Date.now().toString(36)}`);
       const operation = startOperation({ kind: "backup", label: "ライブラリのバックアップ", detail: destination, total: null, onRetry: () => backup.mutate() });
       operation.progress(0, null, "ライブラリを写して検査しています");
       try {

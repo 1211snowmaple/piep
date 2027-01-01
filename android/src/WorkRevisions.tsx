@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { formatNumber, formatDateTime } from "@shared/format";
 import { compareRevisionMetadata, type MetadataChange } from "@shared/revisionMetadataDiff";
-import { compactTextDiff, createTextDiff, type DisplayDiffPart } from "@shared/textDiff";
+import { changeHunks, compactTextDiff, createTextDiff, type DisplayDiffPart } from "@shared/textDiff";
 import { useTextDiff } from "@shared/useTextDiff";
 import { Icons } from "./icons";
 import { pcErrorMessage, type PcMetadata, type PcWork } from "./pcApi";
@@ -56,18 +56,7 @@ function RevisionSheet({ work, before, after, onClose }: { work: PcWork; before:
   const parts = useMemo(() => diff?.changed ? compactTextDiff(diff.parts) : [], [diff]);
   const content = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(-1);
-  // 変わらない文章に挟まれた、削除と追加の連なりを一つの変更とする。
-  const { hunks, total } = useMemo(() => {
-    let count = 0;
-    let previous = false;
-    const hunks = parts.map((part) => {
-      const changed = part.kind === "added" || part.kind === "removed";
-      if (changed && !previous) count += 1;
-      previous = changed;
-      return changed ? count - 1 : -1;
-    });
-    return { hunks, total: count };
-  }, [parts]);
+  const { hunks, total } = useMemo(() => changeHunks(parts), [parts]);
   const go = (next: number) => {
     setCurrent(next);
     content.current?.querySelector(`[data-hunk="${next}"]`)?.scrollIntoView({ block: "center" });

@@ -11,7 +11,7 @@ vi.mock("./shelf", async (original) => ({ ...await original<typeof import("./she
 const pages = ['<p>a<img data-asset-id="3"><img data-asset-id="1"></p>', '<img data-asset-id="1"><img data-asset-id="x"><img src="y"><img data-asset-id="0">'];
 const onClose = vi.fn();
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WorkImages work={{ id: "w", snapshotId: "s", editId: null } as PcWork} offline={false} onClose={onClose} /></QueryClientProvider>);
-const back = () => act(async () => { (window as Window & { piepAndroidSortBack?: () => boolean }).piepAndroidSortBack?.(); });
+const back = () => act(async () => { (window as Window & { piepAndroidLayerBack?: () => boolean }).piepAndroidLayerBack?.(); });
 
 beforeEach(() => {
   onClose.mockReset();

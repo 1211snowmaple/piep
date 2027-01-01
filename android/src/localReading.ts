@@ -199,10 +199,13 @@ export function markLocalReading(work: WorkIdentity, time: number): void {
 }
 
 /** サーバーの位置で開いたとき。位置と時刻を一緒に書かないと、次に開いたとき古い位置を最新と扱う。 */
-export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number, restart?: "finished" | "cleared"): void {
-  // ほかで読み終えた・読みかけから外した作品は、端末の印もそろえる。
-  const status = restart && { finished: restart === "finished", shelved: restart === "finished", progress: restart === "finished" ? 1 : 0 };
-  store({ ...editable(work), page: position.page, position, readAt: time, ...status }, true);
+export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number, progress: number, restart?: "finished" | "cleared"): void {
+  const row = editable(work);
+  // 端末の印もほかの端末にそろえる。読了の印を残すと、読み直している作品が次から先頭で開く。
+  const status = restart
+    ? { finished: restart === "finished", shelved: restart === "finished", progress: restart === "finished" ? 1 : 0 }
+    : { finished: false, shelved: partRead(progress) || (row.shelved && !row.finished), progress };
+  store({ ...row, page: position.page, position, readAt: time, ...status }, true);
 }
 
 /** 読書画面で 1% 以上と出る作品だけを棚に載せる（`readingPercent` と同じ境目）。 */

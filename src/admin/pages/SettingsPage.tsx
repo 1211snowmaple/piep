@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { formatFreshness, dayTime } from "@shared/format";
 import { useEffect, useMemo, useState } from "react";
 import { ActionIcon, Alert, Anchor, Button, Group, Loader, Menu, Modal, SegmentedControl, Skeleton, Stack, Switch, Text, TextInput } from "@mantine/core";
@@ -11,7 +12,8 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type Connection, type ConnectionChange, type ConnectionState, type TlsMode } from "../api";
 import { adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
-import { CodeLine, copyText, PageHead, showFailure, TimeField, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
 
@@ -142,7 +144,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
       <SettingRow
         label="更新の履歴"
         description={history.isPending ? "確認しています" : latest ? `${dayTime(latest.at)}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
-        control={<Button variant="default" disabled={!latest} onClick={() => go("update-history")}>すべて表示</Button>}
+        control={<MoreLink aria-label="更新の履歴をすべて表示" disabled={!latest} onClick={() => go("update-history")}>すべて表示</MoreLink>}
       />
     </>
   );
@@ -300,7 +302,12 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
           actions={state.restartable && state.saved && (
             <Button size="xs" variant="default" onClick={() => {
               const saved = state.saved as Connection;
-              void restartNow(saved, movedTo(saved)).catch(showFailure);
+              modals.openConfirmModal({
+                title: "再起動しますか？",
+                children: <Text size="sm">数秒間、携帯から接続できません。新しい設定で起動できないときは、前の設定に戻します。</Text>,
+                labels: { confirm: "再起動", cancel: "キャンセル" },
+                onConfirm: () => void restartNow(saved, movedTo(saved)).catch(showFailure),
+              });
             }}>再起動</Button>
           )}
         >サーバーを再起動すると切り替わります</ScreenNotice>
@@ -345,7 +352,7 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
         <SettingRow
           label={moves && dirty ? "再起動した後の管理画面" : "管理画面の場所"}
           description={place ? <><span className="adm-code">{place.url}</span>{place.thisMachineOnly && <span className="adm-line">サーバーのPCのブラウザでだけ開けます</span>}</> : "表示しません"}
-          control={place && <ActionIcon size={36} variant="default" aria-label="管理画面の場所をコピー" onClick={() => void copyText(place.url)}><Icons.copy size={IconSize.menu} /></ActionIcon>}
+          control={place && !place.placeholder && <ActionIcon size={36} variant="default" aria-label="管理画面の場所をコピー" onClick={() => void copyText(place.url)}><Icons.copy size={IconSize.menu} /></ActionIcon>}
         />
         <div className="adm-form-foot">
           <span role="status" data-tone={problem ? "bad" : undefined}>

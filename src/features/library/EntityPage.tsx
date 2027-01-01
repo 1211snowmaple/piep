@@ -1,3 +1,4 @@
+import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
 import { getIpc } from "@/services/ipc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
@@ -715,7 +716,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" /></Tools>
               <Tools hidden={tab === "history" || tab === "json"}>
                 <Select
-                  className="library-toolbar__sort"
+                  className={kind === "series" ? "library-toolbar__sort library-toolbar__sort--series" : "library-toolbar__sort"}
                   value={tab === "series" ? sortChoice(seriesSortBy, seriesSortOrder) : tab === "collections" ? sortChoice(collectionSortBy, collectionSortOrder) : sortChoice(sortBy, sortOrder)}
                   onChange={(value) => {
                     const choice = parseSortChoice(value);
@@ -1030,66 +1031,7 @@ function Meta({ label, value }: { label: string; value: string }) {
   return <Group justify="space-between" gap="md"><Text size="xs" c="dimmed">{label}</Text><Text size="xs" fw={650} ta="right">{value}</Text></Group>;
 }
 
-/**
- * プロフィールのリンクから、抜き出し元の地の文を削る。
- *
- * プロフィールはリンクを文中に書く (`twitter【https://twitter.com/name】※進捗報告`)。
- * 抽出は次の空白までを取るので、かっこと後の文が URL に入る。文字列が違うため、
- * 同じアカウントがそのままのものと尾の付いたものの 2 回出る。
- */
-export function cleanProfileLink(raw: string): string | null {
-  const match = /^https?:\/\/\S+/.exec(raw.trim());
-  if (!match) return null;
-  // URL に含まれえない最初の文字で切る。全角かっこや日本語の文字は、地の文が
-  // 続いたもの。
-  let url = match[0].split(/[】【〕〔）（＞＜「」『』、。※\s]/)[0];
-  // 末尾の閉じかっこや文の区切り記号も、アドレスの一部ではない。
-  url = url.replace(/[)\]}>,.;:!?'"｝］〉》]+$/, "");
-  try {
-    const parsed = new URL(url);
-    if (!/^https?:$/.test(parsed.protocol)) return null;
-    return parsed.toString();
-  } catch {
-    return null;
-  }
-}
-
-/** 書き方が違っても、同じアカウントなら同じリンク。 */
-function profileLinkIdentity(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-    const path = parsed.pathname.replace(/\/+$/, "").toLowerCase();
-    return `${host}${path}`;
-  } catch {
-    return url.toLowerCase();
-  }
-}
-
-/** 地の文を取り除いた、重複のないプロフィールのリンク。 */
-export function profileLinkList(rawLinks: string[], extra: string | null): string[] {
-  const seen = new Map<string, string>();
-  for (const candidate of [...rawLinks, ...(extra ? [extra] : [])]) {
-    const url = cleanProfileLink(candidate);
-    if (!url) continue;
-    const identity = profileLinkIdentity(url);
-    // 最初の短い形を残す。後から出るのは尾の付いたほう。
-    const existing = seen.get(identity);
-    if (!existing || url.length < existing.length) seen.set(identity, url);
-  }
-  return [...seen.values()];
-}
-
 function parseLinks(raw: string | null): string[] {
   try { return (JSON.parse(raw ?? "[]") as unknown[]).filter((value): value is string => typeof value === "string"); }
   catch { return []; }
-}
-
-function profileLinkValue(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const path = decodeURIComponent(parsed.pathname).replace(/^\//, "").replace(/\/$/, "");
-    if (/^(x\.com|twitter\.com)$/i.test(parsed.hostname.replace(/^www\./, "")) && path) return `@${path.split("/")[0]}`;
-    return path ? path.replace(/^@/, "@") : parsed.hostname.replace(/^www\./, "");
-  } catch { return url; }
 }

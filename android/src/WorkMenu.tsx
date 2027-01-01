@@ -1,3 +1,4 @@
+import { ConfirmSheet } from "./ConfirmSheet";
 import { useState } from "react";
 import { CollectSheet } from "./CollectSheet";
 import { EpubSheet } from "./EpubSheet";
@@ -39,10 +40,7 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
       onClose();
     } catch (error) { setBusy(false); showNotice(pcErrorMessage(error)); }
   };
-  if (step === "delete") return <Sheet title="端末から削除" className="selection-more" onClose={onClose} footer={<>
-    <button type="button" className="secondary-button" onClick={onClose}>キャンセル</button>
-    <button type="button" className="danger-button" disabled={busy} onClick={() => void remove()}>{busy ? "削除中…" : "端末から削除"}</button>
-  </>}><p className="message">「{work.title}」の端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。</p></Sheet>;
+  if (step === "delete") return <ConfirmSheet title="端末から削除" action={busy ? "削除中…" : "端末から削除"} busy={busy} onClose={onClose} onConfirm={() => void remove()}>「{work.title}」の端末に保存したデータだけを削除します。サーバーのライブラリの作品と、読んだ位置は残ります。</ConfirmSheet>;
 
   /** 面を閉じてから動かす。詳細を開く時に、面の後片付けが焦点を奪わないようにする。 */
   const then = (run: () => void) => () => { onClose(); run(); };

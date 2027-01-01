@@ -22,6 +22,7 @@ import { splitSeriesTitle } from "@shared/workTitle";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
 import { prepareDocumentHtml } from "@/lib/content";
+import { registerClosingWrite } from "@/lib/unsavedGuard";
 import { useContentLinkNavigation, useLibraryLinkMarks } from "@/lib/contentLinks";
 import { getIpc } from "@/services/ipc";
 import { shelfEditHistory, shelfRouteWorkId, shelfSetUserState } from "@/services/shelfApi";
@@ -717,7 +718,14 @@ function Reader({ source }: { source: ReaderSource }) {
     };
     viewport.addEventListener("scroll", update, { passive: true });
     update();
+    // 読む画面のまま閉じると、下の片付けは走らない。間引いた分を棚へ届けてから閉じる。
+    const unregister = registerClosingWrite(async () => {
+      flush();
+      if (shelfDirty) toShelf(false, true);
+      await shelfQueueRef.current;
+    });
     return () => {
+      unregister();
       viewport.removeEventListener("scroll", update);
       if (progressFrame !== null) {
         window.cancelAnimationFrame(progressFrame);
@@ -898,7 +906,7 @@ function Reader({ source }: { source: ReaderSource }) {
           <Group wrap="nowrap" miw={0} gap="sm">
             <Tooltip label="作品の詳細へ戻る"><ActionIcon variant="subtle" color="gray" aria-label="作品の詳細へ戻る" onClick={() => returnTo(`/works/${work.id}`)}><Icons.back size={IconSize.nav} /></ActionIcon></Tooltip>
             {/* タイトルだけにする。取得元と作者は文書の先頭にあり、ここで繰り返すとバーが混むだけ。 */}
-            <ClippedTooltip label={work.title}><Text size="sm" fw={700} className="line-clamp-1">{work.title}</Text></ClippedTooltip>
+            <ClippedTooltip label={work.title}><Text size="sm" fw={700} className="line-clamp-1 reader-toolbar__title">{work.title}</Text></ClippedTooltip>
             <Text component="span" ref={progressTextRef} size="xs" c="dimmed" className="reader-progress-text" aria-live="off" />
           </Group>
           <Group gap={6} wrap="nowrap">

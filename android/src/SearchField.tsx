@@ -1,3 +1,4 @@
+import { useBackLayer } from "./backLayer";
 import { formatNumber } from "@shared/format";
 import { Icons } from "./icons";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -38,6 +39,7 @@ export function SearchField({ value, placeholder, label, onChange, onSubmit, onS
   useEffect(() => {
     if (expanded && active >= 0) document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: "nearest" });
   }, [expanded, active, id]);
+  useBackLayer(expanded, () => { setDismissed(true); setActive(-1); });
   const choose = (item: SearchSuggestion) => { setDismissed(true); setFocused(false); input.current?.blur(); onSuggestion?.(item); };
   return <form className="search-row" role="search" onSubmit={(event) => {
     event.preventDefault();

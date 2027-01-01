@@ -45,15 +45,13 @@ export const theme = createTheme({
   components: {
     Button: Button.extend({
       defaultProps: { radius: "md" },
-      // 地の薄いボタンは、色を指定しなければ灰色にする。app.css が Mantine の
-      // ホバー色を常時の地に使うので、既定の青のままだと濃い文字に強い青の地が
-      // 付き、light より目立って主操作と競う。赤などは color で渡せば残る。
+      // 控えのボタン（subtle）は、色を指定しなければ字を地の文と同じ色にする。形は app.css が
+      // 白地と細い線にそろえる。既定の青のままだと主操作と競う。赤などは color で渡せば残る。
       vars: (_theme, props) => ({
         root: props.variant === "subtle" && !props.color
           ? {
-              "--button-color": "var(--mantine-color-gray-light-color)",
-              "--button-hover": "var(--mantine-color-gray-light-hover)",
-              "--button-hover-color": "var(--mantine-color-gray-light-color)",
+              "--button-color": "var(--mantine-color-default-color)",
+              "--button-hover-color": "var(--mantine-color-default-color)",
             }
           : {},
       }),

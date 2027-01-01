@@ -16,6 +16,19 @@ export interface TextDiffResult {
 
 export type DisplayDiffPart = TextDiffPart | { kind: "omitted"; value: string; characters: number };
 
+/** 変更の番号。変わらない文章に挟まれた、削除と追加の連なりを一つの変更とし、変更でない所は -1 にする。 */
+export function changeHunks(parts: readonly DisplayDiffPart[]): { hunks: number[]; total: number } {
+  let total = 0;
+  let previous = false;
+  const hunks = parts.map((part) => {
+    const changed = part.kind === "added" || part.kind === "removed";
+    if (changed && !previous) total += 1;
+    previous = changed;
+    return changed ? total - 1 : -1;
+  });
+  return { hunks, total };
+}
+
 const MAX_EDIT_DISTANCE = 2_048;
 const MAX_LINE_EDIT_DISTANCE = 1_024;
 
