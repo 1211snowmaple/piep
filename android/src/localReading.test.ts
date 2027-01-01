@@ -123,7 +123,7 @@ describe("端末の読書の記録", () => {
     store.rememberReading(work, 1, true);
     expect(store.localFinished(work)).toBe(true);
     expect(store.hasLocalPosition(work)).toBe(false);
-    store.adoptLocalPosition(work, { ...position, page: 0, top: 0, ratio: 0 }, 2_000, 0, "cleared");
+    store.adoptLocalPosition(work, { ...position, page: 0, ratio: 0 }, 2_000, 0, "cleared");
     expect(store.localFinished(work)).toBe(false);
     expect(await store.loadShelf()).toEqual([]);
     expect(await store.loadShelf(true)).toEqual([]);

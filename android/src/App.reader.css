@@ -160,6 +160,8 @@
 .online-document img { display: block; max-width: 100%; height: auto; margin: 1.5em auto; }
 /* 届くまでは枠だけを見せる。代わりの文字を枠の中に出さない。 */
 .online-document img.reader-image-waiting { color: transparent; background: color-mix(in srgb, currentColor 6%, transparent); }
+/* 縦横の分からない絵は、よくある縦長の形で場所を取っておく。届いた時と、割合で戻す時のずれが小さい。 */
+.online-document img.reader-image-waiting:not([width]) { width: 100%; aspect-ratio: 3 / 4; }
 .online-document figure { margin: 1.7em 0; text-align: center; }
 .online-document figcaption { margin-top: .5em; color: var(--reader-muted); font-size: .75em; }
 .online-document blockquote { margin: 1.4em 0; padding-left: 1.1em; border-left: 3px solid var(--reader-line); color: var(--reader-muted); }

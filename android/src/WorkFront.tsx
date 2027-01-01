@@ -6,7 +6,7 @@ import { homePage, useAppNavigation } from "./appHistory";
 import { CollectSheet } from "./CollectSheet";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { Icons } from "./icons";
-import { defaultPcSearch, getPcMetadata, getPcWorkCollections, listOfflineWorks, sameSavedVersion, sameWork, saveOfflineWork, pcErrorMessage, type OfflineWork, type PcMetadata, type PcWork } from "./pcApi";
+import { defaultPcSearch, getPcMetadata, getPcWorkCollections, listOfflineWorks, sameSavedVersion, sameWork, type OfflineWork, type PcMetadata, type PcWork } from "./pcApi";
 import { connectedShelfKey } from "./shelf";
 import { WorkWatchButton } from "./WatchButton";
 import { AuthorAvatar } from "./WorkCard";
@@ -16,6 +16,7 @@ import { WorkMenu } from "./WorkMenu";
 import { MissingImages, WorkHold, WorkNote } from "./WorkNotes";
 import { WorkRevisions } from "./WorkRevisions";
 import { WorkThumbnail } from "./WorkThumbnail";
+import { useSaveToDevice } from "./saveToDevice";
 import { splitSeriesTitle } from "@shared/workTitle";
 import { plainText } from "./workText";
 
@@ -49,17 +50,8 @@ export function WorkFront({ work, metadata, snapshot, resuming, onRead, onSaved,
   const saves = useQuery({ queryKey: ["offline-works", "front", work.id], queryFn: listOfflineWorks, enabled: online });
   const saved = snapshot ?? saves.data?.find((item) => sameWork(item.work, work)) ?? null;
   const outdated = Boolean(online && saved && !sameSavedVersion(work, saved));
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { saving, problem, save } = useSaveToDevice(work, () => { void saves.refetch(); onSaved?.(); });
   const [menu, setMenu] = useState(false);
-
-  const save = async () => {
-    setSaving(true);
-    setProblem(null);
-    try { await saveOfflineWork(work.id); await saves.refetch(); onSaved?.(); }
-    catch (error) { setProblem(pcErrorMessage(error)); }
-    finally { setSaving(false); }
-  };
 
   const people = snapshot ? snapshot.people : info?.people;
   const seriesList = snapshot ? snapshot.series : info?.series;

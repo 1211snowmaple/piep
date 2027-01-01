@@ -16,7 +16,8 @@
  * pixiv の本文は `<br>` が行の終わりを作り、FANBOX や編集した本文は段落や
  * 見出しが並ぶ。両方を拾っておけば、どの取得元でも目印が足りなくならない。
  */
-const MARK_SELECTOR = "br, p, h2, h3, hr, img, figure, blockquote, li";
+// 読めなかった画像は、代わりの文に替わっても同じ一つに数える。数が変わると、後ろの目印が全部ずれる。
+const MARK_SELECTOR = "br, p, h2, h3, hr, img, .reader-missing-image, figure, blockquote, li";
 
 function marks(article: HTMLElement): HTMLElement[] {
   return [...article.querySelectorAll<HTMLElement>(MARK_SELECTOR)];
@@ -121,6 +122,45 @@ export function steadyVerticalImages(viewport: HTMLElement, article: HTMLElement
   return () => observer.disconnect();
 }
 
+/** 画面の上端にある本文の場所。目印の番号と、そこから先へ進んだ量で持つ。番号 -1 は最初の目印より前。 */
+export interface LinePlace {
+  index: number;
+  /** 目印そのものの高さに対する割合。段落や絵の途中を指す。 */
+  ratio: number;
+  /** 目印を過ぎてからの px。 */
+  past: number;
+}
+
+function placeIn(viewport: HTMLElement, mark: HTMLElement, index: number): LinePlace {
+  const box = mark.getBoundingClientRect();
+  const past = Math.max(0, viewport.getBoundingClientRect().top - box.top);
+  if (index < 0) return { index, ratio: 0, past };
+  return { index, ratio: box.height > 0 ? Math.min(1, past / box.height) : 0, past: Math.max(0, past - box.height) };
+}
+
+/** 横書きの本文で、今いる場所を控える。送るたびに呼んでも重くならないよう、目印は二分して探す。 */
+export function linePlace(viewport: HTMLElement, article: HTMLElement): LinePlace {
+  const found = marks(article);
+  const edge = viewport.getBoundingClientRect().top + 1;
+  let low = 0;
+  let high = found.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (found[middle].getBoundingClientRect().top <= edge) low = middle + 1;
+    else high = middle;
+  }
+  return placeIn(viewport, found[low - 1] ?? article, low - 1);
+}
+
+/** 控えた場所の目印になった要素。無くなっていれば null。 */
+export const lineMark = (article: HTMLElement, place: LinePlace): HTMLElement | null => place.index < 0 ? article : anchorMark(article, place.index);
+
+/** 控えた場所を画面の上端へ出すのに送る量。目印が無くなっていれば null。 */
+export function lineShift(viewport: HTMLElement, article: HTMLElement, place: LinePlace): number | null {
+  const box = lineMark(article, place)?.getBoundingClientRect();
+  return box ? box.top + place.ratio * box.height + place.past - viewport.getBoundingClientRect().top : null;
+}
+
 /**
  * 横書きで、行の並びが変わる前に画面の上端の段と、その中のどこまで読んだかを控える。
  * 返した関数を並べ直した後に呼ぶと、同じ所を上端へ戻す。先頭の題が見えている間は動かさない。
@@ -129,14 +169,8 @@ export function keepPlace(viewport: HTMLElement, article: HTMLElement): () => vo
   const index = currentAnchor(viewport, article);
   const mark = index === null ? null : marks(article)[index];
   if (!mark) return () => undefined;
-  const before = mark.getBoundingClientRect();
-  const past = viewport.getBoundingClientRect().top - before.top;
-  const ratio = before.height > 0 ? Math.min(1, past / before.height) : 0;
-  const beyond = Math.max(0, past - before.height);
-  return () => {
-    const after = mark.getBoundingClientRect();
-    viewport.scrollTop += after.top + ratio * after.height + beyond - viewport.getBoundingClientRect().top;
-  };
+  const place = placeIn(viewport, mark, index!);
+  return () => { viewport.scrollTop += lineShift(viewport, article, place) ?? 0; };
 }
 
 /** 読み進んだ量。向きの取り決めに依らず、始まりからの距離で測る。 */

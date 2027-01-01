@@ -13,7 +13,7 @@ import { ReaderGuideSheet, type GuideTab } from "./ReaderGuideSheet";
 import { ReaderInfoSheet, type InfoTab } from "./ReaderInfoSheet";
 import { stepHit, useHitMarks, useReaderFind, type ReaderHit } from "./readerFind";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { anchorMark, currentAnchor, excerptAt } from "@shared/readerAnchor";
+import { anchorMark, currentAnchor, excerptAt, lineMark, linePlace, lineShift } from "@shared/readerAnchor";
 import { matchRanges } from "@shared/readerSearch";
 import { ReaderPager } from "./ReaderPager";
 import { ReaderContinuation, readerContentEnd } from "./ReaderContinuation";
@@ -24,10 +24,11 @@ import { coveredTop, fillDocumentImages, isBlankDocument, readerPageHtml } from 
 import { readerKeyDirection } from "./readerKeyboard";
 import { currentView, readShelfPosition, recordReading, refreshReading, refreshReadingWithin, sendReading, shelfReadingFor, shelfStart, type ReadingWrite, type RemoteStart } from "./readingSync";
 import { connectedShelf, isCurrentShelf, NO_SHELF, onShelfConnected, SHELF_UNREACHABLE, shelfWhenConnected, shelfImageUrl, shelfPage, openShelfWork, type OpenedShelfWork, type ShelfScope } from "./shelf";
-import { getOfflineAsset, getOfflineOutline, getOfflinePage, getPcMetadata, getPcWorkCollections, pcErrorMessage, sameReadingScope, sameWork, saveOfflineWork, type OfflineWork, type PcCollection, type PcMetadata, type PcOutlineEntry, type PcPage, type PcWork } from "./pcApi";
+import { getOfflineAsset, getOfflineOutline, getOfflinePage, getPcMetadata, getPcWorkCollections, pcErrorMessage, sameReadingScope, sameWork, type OfflineWork, type PcCollection, type PcMetadata, type PcOutlineEntry, type PcPage, type PcWork } from "./pcApi";
 import { formatNumber } from "@shared/format";
 import { READER_FONTS } from "@shared/readerType";
-import type { ReaderBehavior, ReaderFont, ReaderType } from "./readerPrefs";
+import type { ReaderBehavior, ReaderType } from "./readerPrefs";
+import { useSaveToDevice } from "./saveToDevice";
 
 function offlineSnapshotChanged(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "offline_snapshot_changed";
@@ -55,10 +56,8 @@ async function remoteStartFor(work: PcWork, document: OpenedShelfWork | null): P
   return shelf ? shelfStart(await readShelfPosition(shelf.entityId), localReadingTime(work), shelf) : null;
 }
 
-function positionFromRemote(start: RemoteStart, fontFamily: ReaderFont): SavedPosition {
-  // 別の端末とは文字の大きさが違うので、割合で戻す。先頭から順に画像が埋まるのを待つよう top は末尾にする。
-  return { page: start.page, top: Number.MAX_SAFE_INTEGER, ratio: start.ratio, fontSize: 0, lineHeight: 0, readerWidth: 0, fontFamily };
-}
+/** 別の端末とは文字の大きさも画面の幅も違うので、割合で戻す。 */
+const positionFromRemote = (start: RemoteStart): SavedPosition => ({ page: start.page, ratio: start.ratio });
 
 /** 本文の始まり。扉のある画面では、その下端（上に重なる帯の分は除く）。 */
 function bodyStart(viewport: HTMLElement): number {
@@ -70,6 +69,19 @@ function bodyStart(viewport: HTMLElement): number {
 function readSpan(viewport: HTMLElement): { start: number; length: number } {
   const start = bodyStart(viewport);
   return { start, length: Math.max(0, readerContentEnd(viewport) - start) };
+}
+
+/** 覚えた位置を画面の上端へ出すスクロール量。行が分かればその行、無ければ本文の割合で決める。 */
+function savedTop(viewport: HTMLElement, saved: SavedPosition): number {
+  const { start, length } = readSpan(viewport);
+  const body = viewport.querySelector<HTMLElement>(".online-document");
+  const shift = body && saved.line ? lineShift(viewport, body, saved.line) : null;
+  return shift === null ? start + saved.ratio * length : Math.min(start + length, viewport.scrollTop + shift);
+}
+
+function lineHere(viewport: HTMLElement): Pick<SavedPosition, "line"> {
+  const body = viewport.querySelector<HTMLElement>(".online-document");
+  return body ? { line: linePlace(viewport, body) } : {};
 }
 
 /** 画面を送るときに一行だけ残す。読んでいた行を見失わないため。 */
@@ -103,7 +115,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [assetsReady, setAssetsReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [saving, setSaving] = useState(false);
   // 作品の先頭から開いた読みかけ。元の位置を越えて読むまで、記録を書き換えない。
   const [held, setHeldState] = useState<SavedPosition | null>(null);
   const heldRef = useRef<SavedPosition | null>(null);
@@ -116,8 +127,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     return false;
   };
   const skipFront = useRef(opening === "body");
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const { saving, saved, problem: saveProblem, save, dismiss: dismissSave } = useSaveToDevice(work, onSaved);
+  const [linkProblem, setLinkProblem] = useState<string | null>(null);
+  const saveMessage = saveProblem ?? (saved ? "端末に保存しました" : null);
+  const message = linkProblem ?? saveMessage;
   const [outline, setOutline] = useState<PcOutlineEntry[]>([]);
   const [offlineGeneration, setOfflineGeneration] = useState<string | null>(null);
   // 本文の上に開いている面。一つずつしか開かない。
@@ -238,9 +251,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   // 作品の ID・版・再試行が変わったときだけ開き直す。作品の他の値と文字の設定は、開く時点のものを使う。
-  const openContext = useEffectEvent(() => ({ work, fontFamily, opening, setHeld }));
+  const openContext = useEffectEvent(() => ({ work, opening, setHeld }));
   useEffect(() => {
-    const { work, fontFamily, opening, setHeld } = openContext();
+    const { work, opening, setHeld } = openContext();
     if (offline) return;
     let alive = true;
     void (async () => {
@@ -274,8 +287,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       setDetailWork(metadata.work);
       if (start) {
         // 時刻だけ新しくなると、次に開いたとき古い位置を「最新」と扱ってしまう。位置も同時に書く。
-        const adopted = positionFromRemote(start, fontFamily);
-        adoptLocalPosition(metadata.work, { ...adopted, top: 0 }, start.deviceTime, (start.page + start.ratio) / Math.max(1, document.pageCount), start.restart);
+        const adopted = positionFromRemote(start);
+        adoptLocalPosition(metadata.work, adopted, start.deviceTime, (start.page + start.ratio) / Math.max(1, document.pageCount), start.restart);
         if (opening === "front" && !start.restart) {
           setHeld({ ...adopted, ratio: start.guide ? 0 : start.ratio });
           setPageIndex(0);
@@ -307,14 +320,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const top = Math.min(Math.max(0, viewport.scrollTop - start), length);
     pendingRestore.current = {
       page: pageIndex,
-      top,
       ratio: length > 0 ? top / length : 0,
-      fontSize,
-      lineHeight,
-      readerWidth,
-      fontFamily,
-      layout: "pages",
-      viewWidth: viewport.clientWidth,
+      ...lineHere(viewport),
     };
   };
 
@@ -323,13 +330,12 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     setContinuousTarget({ ...goal, nonce: targetNonce.current });
   };
 
-  /** 開始位置を、一続きの読み方の形へ直す。同じ設定で読んでいたなら正確な位置へ戻す。 */
+  /** 開始位置を、一続きの読み方の形へ直す。 */
   const continuousStart = (): ContinuousTarget => {
     const saved = pendingRestore.current?.page === pageIndex ? pendingRestore.current : null;
     pendingRestore.current = null;
-    if (!saved) return { page: pageIndex, top: 0, front: pageIndex === 0 && startPage === undefined && !skipFront.current, restored: true, nonce: 0 };
-    const sameType = saved.layout === "continuous" && saved.viewWidth === scrollRef.current?.clientWidth && saved.fontSize === fontSize && saved.lineHeight === lineHeight && saved.readerWidth === readerWidth && saved.fontFamily === fontFamily;
-    return sameType ? { page: saved.page, top: saved.top, restored: true, nonce: 0 } : { page: saved.page, ratio: saved.ratio, restored: true, nonce: 0 };
+    if (!saved) return { page: pageIndex, front: pageIndex === 0 && startPage === undefined && !skipFront.current, restored: true, nonce: 0 };
+    return { ...saved, restored: true, nonce: 0 };
   };
 
   const sendQueuedWrite = () => {
@@ -378,7 +384,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       setRemoteOffer(null);
       return;
     }
-    pendingRestore.current = remoteOffer.guide ? null : positionFromRemote(remoteOffer, fontFamily);
+    pendingRestore.current = remoteOffer.guide ? null : positionFromRemote(remoteOffer);
     if (remoteOffer.page === pageIndex) setRetry((current) => current + 1);
     else setPageIndex(remoteOffer.page);
     setRemoteOffer(null);
@@ -427,9 +433,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const images = [...viewport.querySelectorAll<HTMLImageElement>(".online-document img")];
     const body = viewport.querySelector<HTMLElement>(".online-document");
     const spot = body && pendingSpot.current?.page === pageIndex ? pendingSpot.current.spot(body) : null;
-    const spotNode = spot instanceof Range ? spot.startContainer : spot;
     const saved = pendingRestore.current?.page === pageIndex ? pendingRestore.current : null;
-    const threshold = (saved?.top ?? 0) + viewport.clientHeight;
+    const spotNode = spot instanceof Range ? spot.startContainer : spot ?? (body && saved?.line ? lineMark(body, saved.line) : null);
+    // 割合で戻す位置は、全部の高さが決まらないと定まらない。
+    const threshold = saved ? Number.MAX_SAFE_INTEGER : viewport.clientHeight;
     // 落ち着くのを待つのは、復元する読書位置 (または目次・しおり・検索の送り先) より前にあり、
     // 高さが分からない画像だけでよい。サーバーは幅と高さを送るので、寸法のある画像は
     // はじめから最終的な場所を取っている。
@@ -483,14 +490,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     return () => sheetTrigger.current?.focus();
   }, [sheetOpen]);
 
-  const save = async () => {
-    setSaving(true);
-    setSaveMessage(null);
-    setSaved(false);
-    try { await saveOfflineWork(work.id); onSaved?.(); setSaved(true); setSaveMessage("端末に保存しました"); }
-    catch (error) { setSaveMessage(pcErrorMessage(error)); }
-    finally { setSaving(false); }
-  };
 
   // ページが変わったときだけ書く。版と読む作品は書く時点のものを使う。
   const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork, behind: behindHeld(pageIndex, 0) }));
@@ -539,19 +538,13 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       fraction = viewport.scrollHeight > 0 ? viewport.scrollTop / viewport.scrollHeight : 0;
       const position: SavedPosition = {
         page: pageIndex,
-        top,
         // 動かせないほど短いページは全部見えている。0 にすると最後のページで 100% に届かない。
         ratio: length > 1 ? top / length : ended ? 1 : 0,
-        fontSize,
-        lineHeight,
-        readerWidth,
-        fontFamily,
-        layout: "pages",
-        viewWidth: viewport.clientWidth,
+        ...lineHere(viewport),
       };
       latest = position;
-      reportPosition({ page: pageIndex, top: position.top, ratio: position.ratio, pageCount, atPageEnd: ended });
-      return position;
+      reportPosition({ ...position, pageCount, atPageEnd: ended });
+      return top;
     };
     const flush = () => {
       if (!changed || !restored || !latest) return;
@@ -565,7 +558,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (!restored) return;
       // 回転の直後は高さが変わっただけで、読み進めたわけではない。
       if (size.width !== viewport.clientWidth || size.height !== viewport.clientHeight) return;
-      if (Math.abs(readPosition().top - restoredTop) > 2) moved = true;
+      if (Math.abs(readPosition() - restoredTop) > 2) moved = true;
       changed = true;
       if (timer === null) timer = window.setTimeout(() => { timer = null; flush(); }, 400);
     };
@@ -575,7 +568,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       // 画像がそろう前に読み始めた。仮に移した所から続け、もう動かさない。
       pendingRestore.current = null;
       restored = true;
-      restoredTop = readPosition().top;
+      restoredTop = readPosition();
     };
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (size.width === viewport.clientWidth && size.height === viewport.clientHeight) return;
@@ -590,15 +583,13 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     viewport.addEventListener(readerMove, onUserInput);
     let placeAgain: (() => void) | null = null;
     if (saved) {
-      const sameType = (saved.layout ?? "pages") === "pages" && saved.viewWidth === viewport.clientWidth && saved.fontSize === fontSize && saved.lineHeight === lineHeight && saved.readerWidth === readerWidth && saved.fontFamily === fontFamily;
       const deadline = performance.now() + 2000;
       const restore = () => {
-        const { start, length } = readSpan(viewport);
-        const target = start + (sameType ? Math.min(saved.top, length) : saved.ratio * length);
+        const target = savedTop(viewport, saved);
         viewport.scrollTop = target;
         if (Math.abs(viewport.scrollTop - target) < 2 || performance.now() >= deadline) {
           restored = true;
-          restoredTop = Math.max(0, viewport.scrollTop - start);
+          restoredTop = Math.max(0, viewport.scrollTop - bodyStart(viewport));
           pendingRestore.current = null;
           readPosition();
         } else frame = requestAnimationFrame(restore);
@@ -606,14 +597,10 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (assetsReady) frame = requestAnimationFrame(restore);
       else {
         // 位置より上の画像は、縦横が届くまで高さが決まらない。そろうまで先頭で待たせず、
-        // 割合で近くへ移し、届くたびに合わせ直す。
-        placeAgain = () => {
-          if (restored) return;
-          const { start, length } = readSpan(viewport);
-          viewport.scrollTop = start + saved.ratio * length;
-        };
+        // 今の並びで同じ所へ移し、届くたびに合わせ直す。
+        placeAgain = () => { if (!restored) viewport.scrollTop = savedTop(viewport, saved); };
         placeAgain();
-        reportPosition({ page: pageIndex, top: Math.max(0, viewport.scrollTop - readSpan(viewport).start), ratio: saved.ratio, pageCount, atPageEnd: false });
+        reportPosition({ ...saved, pageCount, atPageEnd: false });
         viewport.addEventListener("piep-asset-change", placeAgain);
       }
     } else {
@@ -794,7 +781,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if (!page || !Number.isSafeInteger(next)) return;
     const target = Math.min(Math.max(next, 0), page.pageCount - 1);
     if (continuous) {
-      continuousJump({ page: target, top: 0 });
+      continuousJump({ page: target });
       return;
     }
     if (target === pageIndex) {
@@ -802,7 +789,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       return;
     }
     setEnterDirection(behavior.motion === "slide" ? (target > pageIndex ? "next" : "prev") : null);
-    pendingRestore.current = edge === "end" ? { page: target, top: Number.MAX_SAFE_INTEGER, ratio: 1, fontSize, lineHeight, readerWidth, fontFamily, layout: "pages", viewWidth: scrollRef.current?.clientWidth } : null;
+    pendingRestore.current = edge === "end" ? { page: target, ratio: 1 } : null;
     setPageIndex(target);
   };
 
@@ -818,7 +805,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     }
     const href = anchor.getAttribute("href");
     if (href && /^https?:\/\//i.test(href)) {
-      void followContentLink(href, navigation).catch(() => setSaveMessage("リンクを開けませんでした"));
+      void followContentLink(href, navigation).catch(() => setLinkProblem("リンクを開けませんでした"));
     }
   };
 
@@ -897,7 +884,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       }
       return;
     }
-    pendingRestore.current = { page: targetPage, top: Number.MAX_SAFE_INTEGER, ratio, fontSize: 0, lineHeight: 0, readerWidth: 0, fontFamily };
+    pendingRestore.current = { page: targetPage, ratio };
     setPageIndex(targetPage);
   };
 
@@ -976,8 +963,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       const position = latestPosition.current;
       flushContinuous.current?.();
       if (position) {
-        // 読み方を変えても同じ場所から続ける。top の基準が違うので割合で戻す。
-        pendingRestore.current = { page: position.page, top: Number.MAX_SAFE_INTEGER, ratio: position.ratio, fontSize: 0, lineHeight: 0, readerWidth: 0, fontFamily };
+        // 読み方を変えても同じ場所から続ける。
+        pendingRestore.current = { page: position.page, ratio: position.ratio, line: position.line };
         syncedPage.current = position.page;
         setPageIndex(position.page);
       }
@@ -1013,8 +1000,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
 
   const continuousCommit = (position: LivePosition) => {
     if (selectedVersion !== null || !positionKey || behindHeld(position.page, position.ratio)) return;
-    const saved: SavedPosition = { page: position.page, top: position.top, ratio: position.ratio, fontSize, lineHeight, readerWidth, fontFamily, layout: "continuous", viewWidth: scrollRef.current?.clientWidth };
-    saveLocalPosition(readingWork, saved);
+    saveLocalPosition(readingWork, { page: position.page, ratio: position.ratio, line: position.line });
     queueReadingWrite(position.page, position.ratio, position.pageCount, position.atPageEnd);
   };
 
@@ -1026,7 +1012,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       // 目安のページが今の版に無い。最初から読む。
       syncedPage.current = null;
       setPageIndex(0);
-      continuousJump({ page: 0, top: 0 });
+      continuousJump({ page: 0 });
       return true;
     }
     return false;
@@ -1049,12 +1035,12 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     setHeld(null);
     const viewport = scrollRef.current;
     if (kept && (kept.page > 0 || kept.ratio > 0)) {
-      if (continuous) { continuousJump({ page: Math.min(kept.page, pageCount - 1), ratio: kept.ratio, restored: true }); return; }
+      if (continuous) { continuousJump({ ...kept, page: Math.min(kept.page, pageCount - 1), restored: true }); return; }
       if (kept.page === pageIndex) {
-        if (viewport) { const { start, length } = readSpan(viewport); viewport.scrollTop = start + kept.ratio * length; }
+        if (viewport) viewport.scrollTop = savedTop(viewport, kept);
         return;
       }
-      pendingRestore.current = { ...kept, top: Number.MAX_SAFE_INTEGER, fontSize: 0, lineHeight: 0, readerWidth: 0 };
+      pendingRestore.current = kept;
       syncedPage.current = kept.page;
       setPageIndex(Math.min(kept.page, pageCount - 1));
       return;
@@ -1084,7 +1070,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     </header>
     <div className="reader-toasts" aria-hidden={sheetOpen} inert={sheetOpen}>
       {marked && <div className="reader-notice" role="status"><span>{marked.text}</span>{marked.undo && <button type="button" onClick={() => { removeBookmark(marked.undo!); setMarked(null); }}>取り消す</button>}</div>}
-      {saveMessage && sheet !== "info" && <div className="reader-notice" role="status"><span>{saveMessage}</span><button type="button" onClick={() => setSaveMessage(null)} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>}
+      {message && sheet !== "info" && <div className="reader-notice" role="status"><span>{message}</span><button type="button" onClick={() => { setLinkProblem(null); dismissSave(); }} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>}
       {remoteOffer && <div className="reader-notice reader-sync-offer" role="status"><span>{remoteOffer.guide ? "別の版を" : "別の端末で"} {remoteOffer.page + 1}ページまで読んでいます</span><button onClick={acceptRemote}>そこへ移動</button><button onClick={dismissRemote}>閉じる</button></div>}
       {reopenLatest && <div className="reader-notice" role="status"><button type="button" onClick={() => {
         setReopenLatest(false);

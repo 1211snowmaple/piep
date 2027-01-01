@@ -29,7 +29,7 @@ const work = (id: string): PcWork => ({
 /** 3ページ目の途中まで読んだ、端末の記録。 */
 const record = (of: PcWork, finished: boolean) => ({
   key: { scope: { libraryId: "l", subjectId: "u" }, workId: of.id }, snapshotId: "s1", editId: null, shelved: true, work: of, page: 2,
-  position: { page: 2, top: 300, ratio: 0.5, fontSize: 16, lineHeight: 1.8, readerWidth: 660, fontFamily: "sans", layout: "pages" },
+  position: { page: 2, ratio: 0.5 },
   progress: finished ? 1 : 0.8, finished, readAt: 1_000,
 });
 const reader = (of: PcWork, saved?: { snapshot: OfflineWork; startPage?: number }) => render(

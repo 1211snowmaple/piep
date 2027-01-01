@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "r
 import { Icons } from "./icons";
 import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkWatchButton } from "./WatchButton";
-import { pcErrorMessage, saveOfflineWork, type PcWork } from "./pcApi";
+import type { PcWork } from "./pcApi";
+import { useSaveToDevice } from "./saveToDevice";
 import { WorkThumbnail } from "./WorkThumbnail";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { MobileTagRow } from "./MobileTagRow";
@@ -11,7 +12,6 @@ import { useAppNavigation } from "./appHistory";
 import { displayDate, plainText } from "./workText";
 import { WorkMenu } from "./WorkMenu";
 import { readingStateLabel, useReadingMark, type ReadingState } from "./readingMarks";
-import { useSavingWorks } from "./savingWorks";
 import { useLongPress } from "./longPress";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -34,18 +34,12 @@ export type SavedState = { changed: boolean };
  * 保存の状態と操作を一つの印にまとめる。デスクトップ版の EPUB の印と同じく、
  * 済んだものは色の付いた印、まだのものは灰色の押せる印にする。
  */
-function CardSave({ work, state, onSaved, onProblem }: { work: PcWork; state: SavedState | null; onSaved?: () => void; onProblem: (message: string | null) => void }) {
-  const saving = useSavingWorks().has(work.id);
+function CardSave({ work, state, saving, onSave }: { work: PcWork; state: SavedState | null; saving: boolean; onSave?: () => void }) {
   if (state && !state.changed && !saving) return <span className="card-action" data-tone="ok" role="img" aria-label="端末に保存済み"><Icons.confirm aria-hidden="true" /></span>;
-  if (!onSaved) return null;
-  const save = async () => {
-    onProblem(null);
-    try { await saveOfflineWork(work.id); onSaved(); }
-    catch (error) { onProblem(pcErrorMessage(error)); }
-  };
+  if (!onSave) return null;
   const Icon = saving ? Icons.busy : state?.changed ? Icons.updates : Icons.saveOffline;
   const label = saving ? `${work.title}を保存しています` : state?.changed ? `${work.title}の端末の保存を更新` : `${work.title}を端末に保存`;
-  return <button type="button" className="card-action" data-tone={state?.changed ? "warn" : undefined} data-busy={saving || undefined} disabled={saving} aria-label={label} onClick={() => void save()}><Icon aria-hidden="true" /></button>;
+  return <button type="button" className="card-action" data-tone={state?.changed ? "warn" : undefined} data-busy={saving || undefined} disabled={saving} aria-label={label} onClick={onSave}><Icon aria-hidden="true" /></button>;
 }
 
 /** カードの余白を押したら読む。作者やタグなど中の操作はそれぞれの行き先を優先する。 */
@@ -91,7 +85,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   textHit?: { snippet: string; page: number; pages: number; terms: string[]; onOpen: () => void };
 }) {
   const navigation = useAppNavigation();
-  const [problem, setProblem] = useState<string | null>(null);
+  const { saving, problem, save } = useSaveToDevice(work, onSaved);
   const [menu, setMenu] = useState(false);
   const recorded = useReadingMark(work);
   const reading = given ?? recorded;
@@ -135,7 +129,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         <button className="work-card__read" type="button" aria-label={`${work.title}${midway ? "の続きを" : "を"}読む`} onClick={() => onRead("body")}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
         <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
         <WorkWatchButton work={work} className="card-action" readOnly={offline} />
-        {!offline && <CardSave work={work} state={savedState} onSaved={onSaved} onProblem={setProblem} />}
+        {!offline && <CardSave work={work} state={savedState} saving={saving} onSave={onSaved && (() => void save())} />}
         <button className="card-action" type="button" onClick={() => setMenu(true)} aria-label={`${work.title}のその他の操作`} aria-haspopup="dialog" title="その他"><Icons.more aria-hidden="true" /></button>
       </div>}
     />;

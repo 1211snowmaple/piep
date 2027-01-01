@@ -48,3 +48,14 @@ it("本文の傍点と太字・斜体を安全な HTML に残す", () => {
   expect(clean).toContain('>太字</b>');
   expect(clean).toContain('>斜体</i>');
 });
+
+it("URL だけの行はデスクトップ版と同じカードにし、文の中のリンクは文字のまま残す", () => {
+  const holder = document.createElement("div");
+  holder.innerHTML = safePageHtml('前の話<br>https://www.pixiv.net/novel/show.php?id=90000006<br>と<a href="https://example.com/a">この頁</a>');
+  const [card, inline] = holder.querySelectorAll("a");
+  expect(card.classList.contains("novel-link-card")).toBe(true);
+  expect(card.getAttribute("href")).toBe("https://www.pixiv.net/novel/show.php?id=90000006");
+  expect(card.querySelector(".link-card-host")?.textContent).toBe("pixiv.net");
+  expect(inline.classList.contains("novel-link-card")).toBe(false);
+  expect(inline.textContent).toBe("この頁");
+});

@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { sameReadingScope, type PcWork, type ReadingScope } from "./pcApi";
-import type { ReaderFont, ReaderLayout } from "./readerPrefs";
+import type { LinePlace } from "@shared/readerAnchor";
 import { minimumReadProgress } from "./workText";
 import { readingSyncEnabled } from "./readingSync";
 import { connectedShelf } from "./shelf";
@@ -13,8 +13,11 @@ import { connectedShelf } from "./shelf";
  * SQLite に確定する。書けなかった記録は次回の書き込みか画面を離れるときに再試行する。
  */
 
-// layout が違う位置は、割合だけを使って戻す。ページごとと一続きでは top の基準が違う。
-export type SavedPosition = { page: number; top: number; ratio: number; fontSize: number; lineHeight: number; readerWidth: number; fontFamily: ReaderFont; layout?: ReaderLayout; /** 覚えたときの画面の幅。違えば行の折り返しが変わるので、割合で戻す。 */ viewWidth?: number };
+/**
+ * 端末で読んでいた場所。`line` は本文の何行目かで、字の大きさ・画面の幅・挿絵の届き具合が
+ * 変わっても同じ行を指す。ほかの端末から来た位置は割合しか無い。
+ */
+export type SavedPosition = { page: number; ratio: number; line?: LinePlace };
 
 type ReadingKey = { scope: ReadingScope; workId: string };
 

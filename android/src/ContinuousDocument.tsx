@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { coveredTop, fillDocumentImages } from "./readerDocument";
+import { linePlace, lineShift, type LinePlace } from "@shared/readerAnchor";
 import type { PcPage } from "./pcApi";
 import { readerContentEnd } from "./ReaderContinuation";
 
 export type ContinuousTarget = {
   page: number;
-  /** 区切りの先頭からの位置。文字の設定が同じときだけ使う。 */
-  top?: number;
+  /** この端末で読んでいた行。割合より正確なので、あればこちらで戻す。 */
+  line?: LinePlace;
   /** 読書位置の割合。別の端末から来た位置はこれで戻す。 */
   ratio?: number;
   /** 区切りの高さに対する割合。文字の設定や画面の向きが変わったときに使う。 */
@@ -23,7 +24,7 @@ export type ContinuousTarget = {
 /** 指で触らずに画面を送った印（音量キー・タップ送り）。位置の合わせ直しを止める。 */
 export const readerMove = "piep-reader-move";
 
-export type LivePosition = { page: number; top: number; ratio: number; pageCount: number; atPageEnd: boolean };
+export type LivePosition = { page: number; ratio: number; line?: LinePlace; pageCount: number; atPageEnd: boolean };
 
 type Section = { page: number; html: string; generation: string | null };
 export type LoadedSection = { page: PcPage; html: string; generation: string | null };
@@ -120,9 +121,11 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const lastSection = sectionsRef.current[sectionsRef.current.length - 1];
     const contentEnd = readerContentEnd(viewport);
     const atEnd = lastSection.page === count - 1 && viewport.scrollTop >= contentEnd - 2;
+    const body = current.node.querySelector<HTMLElement>(".online-document");
+    const line = body ? linePlace(viewport, body) : undefined;
     const position: LivePosition = atEnd
-      ? { page: count - 1, top: Math.max(0, offset - Math.max(0, viewport.scrollTop - contentEnd)), ratio: 1, pageCount: count, atPageEnd: true }
-      : { page: current.page, top: offset, ratio: length > 0 ? Math.min(1, offset / length) : 0, pageCount: count, atPageEnd: false };
+      ? { page: count - 1, ratio: 1, ...(current.page === count - 1 ? { line } : {}), pageCount: count, atPageEnd: true }
+      : { page: current.page, ratio: length > 0 ? Math.min(1, offset / length) : 0, line, pageCount: count, atPageEnd: false };
     latest.current = position;
     callbacks.current.onPosition(position);
     const origin = restoredAt.current;
@@ -195,8 +198,8 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     if (goal.spot) {
       const spot = goal.spot(node.querySelector<HTMLElement>(".online-document") ?? node);
       offset = spot ? spot.getBoundingClientRect().top - node.getBoundingClientRect().top - coveredTop(viewport) : 0;
-    } else if (goal.fraction) offset = goal.fraction * height;
-    else if (goal.top) offset = Math.min(goal.top, height);
+    } else if (goal.line) offset = (lineShift(viewport, node.querySelector<HTMLElement>(".online-document") ?? node, goal.line) ?? 0) + viewport.scrollTop - base;
+    else if (goal.fraction) offset = goal.fraction * height;
     else if (goal.ratio) offset = goal.ratio * Math.max(0, height - viewport.clientHeight);
     viewport.scrollTop = Math.max(0, base + offset);
     // 目次やつまみで移った先は、動かさずに閉じても残す。

@@ -1,5 +1,5 @@
 import { normalizeContentLinkUrl } from "@/features/browser/downloadCandidates";
-import { brandGlyphElement, externalBrand } from "@/lib/providers";
+import { decorateContentLink, linkifyBareUrls } from "@shared/contentCards";
 
 type LocalAssetResolver = (path: string | null | undefined) => string | null;
 
@@ -45,60 +45,6 @@ interface PrepareDocumentOptions {
   pageJumps?: boolean;
 }
 
-/**
- * 地の文の中の素の URL。
- *
- * 日本語の約物は符号化せずにアドレスに入れられないので、文字クラスはそこで止まる。
- * そうしないと、読点が続く URL が文の残りを飲み込む。
- */
-const BARE_URL = /https?:\/\/[^\s<>"'`、。，；：！？「」『』【】〈〉《》（）()[\]{}]+/g;
-
-/** この中の文字にはリンクを付けない。引用であって、宛先ではない。 */
-const NO_LINKIFY_INSIDE = new Set(["A", "CODE", "PRE", "KBD", "SAMP", "TEXTAREA"]);
-
-function linkifyTextNodes(document: Document) {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  const targets: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node as Text;
-    if (!text.data || !/https?:\/\//i.test(text.data)) continue;
-    let parent = text.parentElement;
-    let skip = false;
-    while (parent && parent !== document.body) {
-      if (NO_LINKIFY_INSIDE.has(parent.tagName)) { skip = true; break; }
-      parent = parent.parentElement;
-    }
-    if (!skip) targets.push(text);
-  }
-
-  for (const text of targets) {
-    const fragment = document.createDocumentFragment();
-    let lastIndex = 0;
-    BARE_URL.lastIndex = 0;
-    for (let match = BARE_URL.exec(text.data); match; match = BARE_URL.exec(text.data)) {
-      // 末尾の文の区切り記号は地の文のもので、アドレスではない。
-      const raw = match[0].replace(/[.,;:!?、。）)\]}>」』】]+$/, "");
-      if (!raw) continue;
-      let url: URL;
-      try {
-        url = new URL(raw);
-      } catch {
-        continue;
-      }
-      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
-      fragment.append(text.data.slice(lastIndex, match.index));
-      const anchor = document.createElement("a");
-      anchor.href = raw;
-      anchor.textContent = raw;
-      fragment.append(anchor);
-      lastIndex = match.index + raw.length;
-    }
-    if (lastIndex === 0) continue;
-    fragment.append(text.data.slice(lastIndex));
-    text.replaceWith(fragment);
-  }
-}
-
 export function prepareDocumentHtml(
   html: string,
   resolveLocalAsset: LocalAssetResolver,
@@ -135,7 +81,7 @@ export function prepareDocumentHtml(
     }
   });
 
-  if (options.linkifyBareUrls) linkifyTextNodes(document);
+  if (options.linkifyBareUrls) linkifyBareUrls(document.body);
 
   document.body.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((anchor) => {
     if (options.pageJumps && anchor.classList.contains("jump-link") && /^\d+$/.test(anchor.dataset.page ?? "")) return;
@@ -161,7 +107,7 @@ export function prepareDocumentHtml(
       anchor.target = "_blank";
       anchor.rel = "noopener noreferrer";
       if (options.inlineLinks) anchor.classList.add("novel-inline-link");
-      else decorateDocumentLink(document, anchor, url);
+      else decorateContentLink(anchor, url);
     }
   });
 
@@ -184,60 +130,6 @@ export function prepareDocumentHtml(
   });
 
   return document.body.innerHTML;
-}
-
-/** リンクカードの印。画面が使うのと同じ定義から作る。 */
-function linkCardBrand(document: Document, url: URL): HTMLElement {
-  const brand = externalBrand(url.href);
-  const host = document.createElement("span");
-  host.className = "link-card-brand";
-  host.style.setProperty("--link-card-brand", brand.color);
-  host.title = brand.label;
-  host.append(brandGlyphElement(document, brand.brandGlyph));
-  return host;
-}
-
-function decorateDocumentLink(document: Document, anchor: HTMLAnchorElement, url: URL) {
-  const hostname = url.hostname.replace(/^www\./, "");
-  const fanbox = hostname === "fanbox.cc" || hostname.endsWith(".fanbox.cc");
-  const plainUrl = (anchor.textContent ?? "").trim();
-  const isUrlOnly = /^https?:\/\/\S+$/i.test(plainUrl);
-
-  if (!anchor.classList.contains("novel-link-card") && !isUrlOnly) {
-    anchor.classList.add("novel-inline-link");
-    return;
-  }
-
-  anchor.classList.add("novel-link-card");
-  if (fanbox) anchor.classList.add("novel-link-card--fanbox");
-  anchor.dataset.provider = externalBrand(url.href).provider ?? "web";
-
-  const existingBrand = anchor.querySelector<HTMLElement>(".link-card-brand, .link-card-icon");
-  if (existingBrand) existingBrand.replaceWith(linkCardBrand(document, url));
-
-  if (!anchor.querySelector(".link-card-info")) {
-    const title = plainUrl || url.href;
-    anchor.replaceChildren();
-    const brand = linkCardBrand(document, url);
-    const info = document.createElement("span");
-    info.className = "link-card-info";
-    const titleNode = document.createElement("span");
-    titleNode.className = "link-card-title";
-    titleNode.textContent = title;
-    const hostNode = document.createElement("span");
-    hostNode.className = "link-card-host";
-    hostNode.textContent = hostname;
-    info.append(titleNode, hostNode);
-    const arrow = document.createElement("span");
-    arrow.className = "link-card-arrow";
-    arrow.textContent = "↗";
-    anchor.append(brand, info, arrow);
-  } else if (!anchor.querySelector(".link-card-arrow")) {
-    const arrow = document.createElement("span");
-    arrow.className = "link-card-arrow";
-    arrow.textContent = "↗";
-    anchor.append(arrow);
-  }
 }
 
 export function summaryText(value: string | null | undefined): string {
