@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { applyProviderBrandColors } from "@shared/brand/providers";
 import App from "./App";
+import { applyTextScale } from "./textScale";
 
 // 一覧を覚えておき、戻ったときに読み込み中を見せない。古くなったものは表示したまま裏で取り直す。
 const queryClient = new QueryClient({
@@ -19,6 +20,9 @@ const queryClient = new QueryClient({
 });
 
 applyProviderBrandColors(document.documentElement);
+applyTextScale();
+// 端末の設定で変えて戻ってきたときにも合わせる。
+document.addEventListener("visibilitychange", () => { if (!document.hidden) applyTextScale(); });
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

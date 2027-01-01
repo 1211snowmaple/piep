@@ -840,7 +840,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .bottom-item.active { background: var(--piep-active); color: var(--piep-active-text); }
   .bottom-item.active .icon { background: none; box-shadow: none; }
   :root[data-selecting] .bottom-nav { visibility: visible; }
-  .sidebar { display: flex; position: fixed; z-index: 31; top: 0; bottom: var(--piep-visual-viewport-bottom-inset, 0px); left: var(--phone-sidebar); width: 280px; height: auto; padding: calc(8px + var(--piep-safe-top)) 12px calc(8px + var(--piep-safe-bottom)); box-shadow: 8px 0 28px #101c2d24; transform: translateX(-130%); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility .2s ease; }
+  .sidebar { display: flex; position: fixed; z-index: 31; top: 0; bottom: var(--piep-visual-viewport-bottom-inset, 0px); left: var(--phone-sidebar); width: max(280px, min(280px * var(--piep-text-scale, 1), 60vw)); height: auto; padding: calc(8px + var(--piep-safe-top)) 12px calc(8px + var(--piep-safe-bottom)); box-shadow: 8px 0 28px #101c2d24; transform: translateX(-130%); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility .2s ease; }
   .sidebar.mobile-open { transform: none; visibility: visible; pointer-events: auto; }
   .sidebar .brand { display: none; }
   .side-nav { margin-top: 0; }
@@ -857,8 +857,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .tool-label { display: none; white-space: nowrap; }
 /* 横に広い画面は、デスクトップ版と同じ密度にする。1280 幅でカードが三列になり、道具には字が付く。 */
 @media (min-width: 1000px) and (orientation: landscape) {
-  :root { --phone-sidebar: 212px; }
-  .sidebar { width: 212px; flex-basis: 212px; }
+  :root { --phone-sidebar: max(212px, min(212px * var(--piep-text-scale, 1), 32vw)); }
+  .sidebar { width: var(--phone-sidebar); flex-basis: var(--phone-sidebar); }
   .main-content { padding-inline: 24px; }
   .tool-label { display: inline; font-size: var(--fs-body); font-weight: 600; }
   .filter-button, .sort-menu > .sort-button { width: auto; gap: 7px; padding: 0 14px; }

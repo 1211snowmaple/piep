@@ -57,6 +57,8 @@ export function DevicesPage() {
   // 読み込み中は押せなくなり、焦点が外れる。窓を閉じたら戻す。
   const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
+  // 追加できなかったら、無効の解けたボタンへ焦点を戻す。
+  useEffect(() => { if (!adding && problem && document.activeElement === document.body) addButton.current?.focus(); }, [adding, problem]);
   const url = window.location.origin;
   const refresh = () => client.invalidateQueries({ queryKey: ["status"] });
   const addReader = async () => {
@@ -67,8 +69,6 @@ export function DevicesPage() {
     } catch (error) {
       setProblem(failureMessage(error));
       setNeedsAddress(error instanceof ApiFailure && error.code === "invalid_request");
-      // 無効が解けてから、押したボタンへ焦点を戻す。
-      window.setTimeout(() => addButton.current?.focus());
     } finally {
       setAdding(false);
     }
