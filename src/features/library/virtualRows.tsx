@@ -102,7 +102,7 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     scrollMargin,
   });
 
-  useKeptRow(scrollElement, virtualizer, width > 0 ? columns : 0);
+  useKeptRow(scrollElement, virtualizer, columns, width);
 
   useEffect(() => () => {
     const sizes = new Map(measuredRows.get(widthKey)?.width === width ? measuredRows.get(widthKey)?.sizes : undefined);

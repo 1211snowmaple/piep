@@ -5,15 +5,15 @@ interface RowList {
   measurementsCache: readonly { index: number; start: number; size: number }[];
 }
 
-/** 一覧のどこを見ていたか。`item` は先頭に見えていた項目の番号、`into` はその行の上端からの距離。 */
-export interface ListPlace { item: number; into: number; columns: number }
+/** 一覧のどこを見ていたか。`item` は先頭に見えていた項目の番号、`into` はその行の上端からの距離、`width` は覚えたときの一覧の幅。 */
+export interface ListPlace { item: number; into: number; width: number }
 
 /** 置き直しをやめるまでの時間。行は描かれてから高さが決まるので、落ち着くまで合わせ続ける。 */
 const SETTLE_MS = 1_200;
 const STABLE_FRAMES = 4;
 
 /** 画面の上端 `top` に見えている項目。一覧より上（見出しなど）を見ているときは無い。 */
-export function listPlaceAt(rows: RowList["measurementsCache"], columns: number, top: number): ListPlace | null {
+export function listPlaceAt(rows: RowList["measurementsCache"], columns: number, width: number, top: number): ListPlace | null {
   if (!rows.length || columns < 1 || top < rows[0].start) return null;
   let low = 0;
   let high = rows.length - 1;
@@ -24,7 +24,7 @@ export function listPlaceAt(rows: RowList["measurementsCache"], columns: number,
   }
   // 大半が隠れた行でなく、次の行を見ていると数える。
   const row = top - rows[low].start > rows[low].size / 2 && rows[low + 1] ? rows[low + 1] : rows[low];
-  return { item: row.index * columns, into: top - row.start, columns };
+  return { item: row.index * columns, into: top - row.start, width };
 }
 
 /** 覚えた項目がある行の、いまの並びでの位置。 */
@@ -38,33 +38,37 @@ const finders = new WeakMap<HTMLElement, Finder>();
 
 /** この枠の中の一覧で見ている所。一覧が無ければ null。 */
 export const readListPlace = (scroller: HTMLElement): ListPlace | null => finders.get(scroller)?.at(scroller.scrollTop) ?? null;
-/** 覚えた所の、いまの位置。列の数が覚えたときと同じなら null を返し、呼び手の px をそのまま使わせる。 */
+/** 覚えた所の、いまの位置。一覧の幅が覚えたときと同じなら null を返し、呼び手の px をそのまま使わせる。 */
 export const findListPlace = (scroller: HTMLElement, place: ListPlace): number | null => finders.get(scroller)?.top(place) ?? null;
 
 /**
- * 画面を回したり窓の幅を変えたりして列の数が変わっても、見ていた項目を上端に保つ。
- * 位置を px のまま残すと、一列が三列になった時点で、三倍先の項目を見ていることになる。
+ * 画面を回したり窓の幅を変えたりしても、見ていた項目を上端に保つ。位置を px のまま残すと、一列が三列に
+ * なった時点で、三倍先の項目を見ていることになる。列の数が同じでも、行の高さと上の見出しの高さは変わる。
  *
- * `columns` は、幅がまだ分からない間は 0 を渡す。
+ * `width` は、まだ分からない間は 0 を渡す。
  */
-export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns: number): void {
-  const latest = useRef({ list, columns });
-  latest.current = { list, columns };
+export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns: number, width: number): void {
+  const latest = useRef({ list, columns, width });
+  latest.current = { list, columns, width };
   const kept = useRef<{ place: ListPlace | null; top: number }>({ place: null, top: 0 });
   const placing = useRef(false);
   const before = useRef(0);
+  // 幅が変わってから並び直すまでの間の、ブラウザーが詰めた位置を読まない。
+  const frameWidth = useRef(0);
 
   useEffect(() => {
     if (!scroller) return;
+    const placeAt = (top: number) => latest.current.width > 0 ? listPlaceAt(latest.current.list.measurementsCache, latest.current.columns, latest.current.width, top) : null;
     const read = () => {
+      if (latest.current.width > 0 && frameWidth.current !== scroller.clientWidth) return;
       const top = scroller.scrollTop;
       // 置き直した所のままなら、覚えた項目を変えない。行き来するたびに少しずつ前へずれる。
       if (placing.current || (kept.current.place && Math.abs(top - kept.current.top) < 2)) return;
-      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, latest.current.columns, top), top };
+      kept.current = { place: placeAt(top), top };
     };
     const finder: Finder = {
-      at: (top) => listPlaceAt(latest.current.list.measurementsCache, latest.current.columns, top),
-      top: (place) => latest.current.columns < 1 || latest.current.columns === place.columns ? null
+      at: placeAt,
+      top: (place) => latest.current.width <= 0 || latest.current.width === place.width ? null
         : listPlaceTop(latest.current.list.measurementsCache, latest.current.columns, place),
     };
     read();
@@ -78,13 +82,14 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
 
   useLayoutEffect(() => {
     const previous = before.current;
-    if (columns < 1) return;
-    before.current = columns;
+    if (width <= 0) return;
+    before.current = width;
+    if (scroller) frameWidth.current = scroller.clientWidth;
     const place = kept.current.place;
-    if (!scroller || previous === columns) return;
-    if (previous < 1 || !place) {
+    if (!scroller || previous === width) return;
+    if (previous <= 0 || !place) {
       const top = scroller.scrollTop;
-      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, top), top };
+      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, width, top), top };
       return;
     }
     placing.current = true;
@@ -110,5 +115,5 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
     for (const name of moves) window.addEventListener(name, stop, { capture: true, passive: true });
     step();
     return () => { if (placing.current) stop(); };
-  }, [columns, scroller]);
+  }, [columns, scroller, width]);
 }

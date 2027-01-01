@@ -60,7 +60,7 @@ export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minCol
     scrollMargin,
   });
 
-  useKeptRow(scroller, virtualizer, width > 0 ? columns : 0);
+  useKeptRow(scroller, virtualizer, columns, width);
 
   const latest = useRef({ memoryKey, virtualizer });
   latest.current = { memoryKey, virtualizer };

@@ -8,24 +8,24 @@ const rows = (count: number, height = 100) => Array.from({ length: count }, (_, 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it("見えている先頭の項目を読み、大半が隠れた行は次の行と数える", () => {
-  expect(listPlaceAt(rows(20), 1, 100)).toBeNull();
-  expect(listPlaceAt([], 1, 300)).toBeNull();
-  expect(listPlaceAt(rows(20), 1, 1_230)).toEqual({ item: 10, into: 30, columns: 1 });
-  expect(listPlaceAt(rows(20), 3, 1_280)).toEqual({ item: 33, into: -20, columns: 3 });
-  expect(listPlaceTop(rows(20), 2, { item: 11, into: 0, columns: 1 })).toBe(700);
-  expect(listPlaceTop(rows(2), 1, { item: 11, into: 0, columns: 1 })).toBeNull();
+  expect(listPlaceAt(rows(20), 1, 400, 100)).toBeNull();
+  expect(listPlaceAt([], 1, 400, 300)).toBeNull();
+  expect(listPlaceAt(rows(20), 1, 400, 1_230)).toEqual({ item: 10, into: 30, width: 400 });
+  expect(listPlaceAt(rows(20), 3, 1_200, 1_280)).toEqual({ item: 33, into: -20, width: 1_200 });
+  expect(listPlaceTop(rows(20), 2, { item: 11, into: 0, width: 400 })).toBe(700);
+  expect(listPlaceTop(rows(2), 1, { item: 11, into: 0, width: 400 })).toBeNull();
 });
 
 it("列の数が変わっても見ていた項目に留まり、元の向きへ戻すと元の所に出る", () => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   const scroller = document.createElement("div");
-  const view = renderHook(({ columns }) => useKeptRow(scroller, { measurementsCache: rows(Math.ceil(60 / Math.max(1, columns))) }, columns), { initialProps: { columns: 0 } });
+  const view = renderHook(({ columns, height = 100 }: { columns: number; height?: number }) => useKeptRow(scroller, { measurementsCache: rows(Math.ceil(60 / Math.max(1, columns)), height) }, Math.max(1, columns), columns && columns * 400 + height - 100), { initialProps: { columns: 0 } as { columns: number; height?: number } });
   view.rerender({ columns: 1 });
   scroller.scrollTop = 4_800;
   act(() => { scroller.dispatchEvent(new Event("scroll")); });
   const place = readListPlace(scroller)!;
   expect(place.item).toBe(46);
-  // 列の数が同じなら、px のまま使わせる。
+  // 幅が同じなら、px のまま使わせる。
   expect(findListPlace(scroller, place)).toBeNull();
 
   view.rerender({ columns: 3 });
@@ -35,6 +35,10 @@ it("列の数が変わっても見ていた項目に留まり、元の向きへ�
   view.rerender({ columns: 1 });
   act(() => { vi.advanceTimersByTime(200); });
   expect(scroller.scrollTop).toBe(4_800);
+  // 列の数が同じでも、幅が変われば行の高さが変わる。
+  view.rerender({ columns: 1, height: 150 });
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(7_100);
 
   // 利用者が動かしたら、そこで手を離す。
   view.rerender({ columns: 3 });
