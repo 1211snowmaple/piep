@@ -154,7 +154,7 @@ export interface ShelfMatch {
 
 type ShelfIntent =
   | { kind: "author"; label: string }
-  | { kind: "series"; label: string; series: string | null };
+  | { kind: "series"; label: string };
 
 interface ShelfSearchView {
   page: { items: unknown[]; next: ShelfCursor | null; total: number | null };
@@ -222,8 +222,8 @@ export function shelfSetReadingPosition(work: string, snapshot: string | null, p
 }
 
 /** 読みかけから外す（読書位置を消す）。外した数を返す。 */
-export function shelfClearReadingPositions(works: string[]): Promise<number> {
-  return invoke<number>("shelf_clear_reading_positions", { works });
+export function shelfClearReadingPositions(works: string[], mark: "reading" | "finished" = "reading"): Promise<number> {
+  return invoke<number>("shelf_clear_reading_positions", { works, finished: mark === "finished" });
 }
 
 /** 作品を棚から外す。 */

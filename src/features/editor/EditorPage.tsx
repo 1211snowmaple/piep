@@ -681,9 +681,26 @@ export default function EditorPage() {
 
   const insertBlock = useCallback((blockType: EditorBlockType, index = blocks.length) => {
     const nextBlocks = [...form.getValues().blocks];
-    nextBlocks.splice(index, 0, makeBlock(blockType));
+    const added = makeBlock(blockType);
+    nextBlocks.splice(index, 0, added);
     replaceBlocks(nextBlocks);
-  }, [blocks.length, form, replaceBlocks]);
+    // 足したらそのまま書ける。行が描かれるまで数コマ待つ。先にほかの所を触ったら、そこから奪わない。
+    const touched = new AbortController();
+    for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => touched.abort(), { capture: true, signal: touched.signal });
+    setActiveBlock(added.clientId);
+    syncLeaderRef.current = "editor";
+    let tries = 20;
+    const focus = () => {
+      if (touched.signal.aborted) return;
+      const block = editorScrollRef.current?.querySelector(`[data-editor-block-id="${CSS.escape(added.clientId)}"]`);
+      if (!block && tries === 14) editorVirtualizer.scrollToIndex(index, { align: "center" });
+      const field = block?.querySelector<HTMLElement>("textarea, input:not([type='hidden'])");
+      if (field && document.activeElement !== field) field.focus();
+      if (tries-- > 0) window.requestAnimationFrame(focus);
+      else touched.abort();
+    };
+    window.requestAnimationFrame(focus);
+  }, [blocks.length, editorVirtualizer, form, replaceBlocks]);
   const moveBlock = useCallback((index: number, direction: -1 | 1) => {
     const nextBlocks = [...form.getValues().blocks];
     const target = index + direction;

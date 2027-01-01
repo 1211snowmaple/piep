@@ -223,6 +223,28 @@ describe("ReaderPage position restoration", () => {
     await waitFor(() => expect(viewport!.scrollTop).toBe(240));
   });
 
+  it("作者の目次の「2ページへ」で、そのページを開き、送っただけの位置も残す", async () => {
+    dbApi.getReaderContentPage.mockImplementation((_id: number, _version: number | null, page: number) => Promise.resolve({
+      ...content(page, page ? `<p>${page + 1}ページの本文</p>` : '<a href="#" class="jump-link" data-page="2">2ページへ</a>'),
+      pageCount: 3,
+      sourcePageStarts: [0, 1, 2],
+    }));
+    const view = renderReader();
+    fireEvent.click(await screen.findByText("2ページへ"));
+    expect(await screen.findByText("2ページの本文")).toBeInTheDocument();
+    view.unmount();
+    renderReader();
+    expect(await screen.findByText("2ページの本文")).toBeInTheDocument();
+  });
+
+  it("本文を受け取れなかった作品は、そう言って、読了にしない", async () => {
+    dbApi.getReaderContentPage.mockResolvedValue({ ...content(0, ""), pageCount: 1, sourcePageStarts: [0] });
+    const view = renderReader();
+    expect(await screen.findByText("この版に本文はありません")).toBeInTheDocument();
+    expect(view.container.querySelector(".reader-progress-text")).toHaveTextContent("");
+    expect(view.container.querySelector(".reader-finish")).toBeNull();
+  });
+
   it("coalesces trackpad scroll events into one progress paint", async () => {
     dbApi.getReaderContentPage.mockResolvedValue({
       ...content(0, "<p>長い本文</p>"),

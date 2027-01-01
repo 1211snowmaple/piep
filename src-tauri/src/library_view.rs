@@ -208,12 +208,26 @@ impl Library {
             )?
             .query_map([work.as_bytes().as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
+        // 作品の見出しと同じく、本文を数えた字数を先に使う。取得元の申告は数え方が違う。
+        let counted: BTreeMap<Vec<u8>, i64> = self
+            .reader()?
+            .prepare(
+                "SELECT s.id,t.text_length FROM revision_snapshots s
+                 JOIN body_text_stats t ON t.file_id=s.body_file_id WHERE s.entity_id=?1",
+            )?
+            .query_map([work.as_bytes().as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
         let mut versions: BTreeMap<i64, VersionView> = BTreeMap::new();
         for snapshot in self.snapshots(work)? {
-            let text_length = snapshot
-                .metadata
-                .get("text_length")
-                .and_then(serde_json::Value::as_i64)
+            let text_length = counted
+                .get(snapshot.id.as_bytes().as_slice())
+                .copied()
+                .or_else(|| {
+                    snapshot
+                        .metadata
+                        .get("text_length")
+                        .and_then(serde_json::Value::as_i64)
+                })
                 .map(|length| {
                     length
                         + attached

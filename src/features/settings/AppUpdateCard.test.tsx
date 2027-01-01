@@ -107,7 +107,7 @@ describe("AppUpdateCard", () => {
     checkForAppUpdate.mockResolvedValueOnce(null);
     renderCard();
 
-    expect(await screen.findByText("更新できませんでした")).toBeInTheDocument();
+    expect(await screen.findByText("更新を確認できませんでした")).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
     expect(await screen.findByText("最新です")).toBeInTheDocument();

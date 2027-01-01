@@ -56,14 +56,14 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
   const watchLabel = watching ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
-  const forgetReading = async () => {
+  const forgetReading = async (mark: "reading" | "finished") => {
     try {
-      await shelfClearReadingPositions([work.id]);
+      await shelfClearReadingPositions([work.id], mark);
       forgetReadingPositions(work.id);
       await invalidateShelf(queryClient);
-      notifications.show({ color: "piep", message: "読みかけから外しました" });
+      notifications.show({ color: "piep", message: mark === "finished" ? "未読に戻しました" : "読みかけから外しました" });
     } catch (error) {
-      notifications.show({ color: "red", title: "読みかけから外せません", message: errorMessage(error) });
+      notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読みかけから外せません", message: errorMessage(error) });
     }
   };
   return (
@@ -121,7 +121,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
             <Fact>公開 {formatDate(entry.sourceCreatedAt)}</Fact>
             <span className="work-hero__facts-break" />
             <Fact>{edited && "取得元 "}{formatNumber(work.text_length)}字</Fact>
-            <Fact>{formatReadingTime(work.text_length)}</Fact>
+            {work.text_length > 0 && <Fact>{formatReadingTime(work.text_length)}</Fact>}
             {work.media_count > 0 && <Fact>画像・添付 {formatNumber(work.media_count)}件</Fact>}
           </div>
           <div className="work-hero__actions">
@@ -135,9 +135,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
               <Menu.Target><Tooltip label={queued ? "その他（EPUBキューに追加済み）" : "その他"}><ActionIcon className="work-hero__action work-card__more" data-queued={queued || undefined} variant="default" size={38} aria-label="その他" disabled={readOnly}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<EpubQueueGlyph queued={queued} size={IconSize.menu} />} onClick={() => queued ? removeFromEpubQueue(work.id) : addToEpubQueue(work.id)}>{queueLabel}</Menu.Item>
-                {entry.reading === "reading" && <>
-                  <Menu.Item leftSection={<Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>
-                </>}
+                {entry.reading && <Menu.Item leftSection={entry.reading === "finished" ? <Icons.undo size={IconSize.menu} /> : <Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(entry.reading!); }}>{entry.reading === "finished" ? "未読に戻す" : "読みかけから外す"}</Menu.Item>}
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, { id: work.id, title: work.title }, () => navigate("/library", { replace: true }))}>ライブラリから外す</Menu.Item>
               </Menu.Dropdown>

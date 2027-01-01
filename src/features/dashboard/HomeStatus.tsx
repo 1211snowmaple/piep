@@ -80,7 +80,8 @@ export function HomeStatus() {
     ({ data: query.data, failed: query.isError, retry: () => void query.refetch() });
   const active = jobs.find((job) => isUpdateJobActive(job.status));
   const stopped = jobs.find((job) => job.status === "auth_required");
-  const last = jobs.find((job) => job.finishedAt);
+  // 作品を保存しただけの処理は、新作や改稿を確かめたことにならない。
+  const last = jobs.find((job) => job.finishedAt && job.mode !== "save");
   const rows = statusRows([
     accountRow(read(auth), () => go("/settings")),
     {

@@ -20,7 +20,7 @@ import { ReaderContinuation, readerContentEnd } from "./ReaderContinuation";
 import { ReaderRail } from "./ReaderRail";
 import { PullIndicator, usePullToRefresh } from "./pullToRefresh";
 import { ReaderBehaviorControls, ReaderTypeControls } from "./ReaderSettings";
-import { coveredTop, fillDocumentImages, safePageHtml } from "./readerDocument";
+import { coveredTop, fillDocumentImages, isBlankDocument, readerPageHtml } from "./readerDocument";
 import { readerKeyDirection } from "./readerKeyboard";
 import { currentView, readShelfPosition, recordReading, refreshReading, refreshReadingWithin, sendReading, shelfReadingFor, shelfStart, type ReadingWrite, type RemoteStart } from "./readingSync";
 import { connectedShelf, isCurrentShelf, NO_SHELF, shelfImageUrl, shelfPage, openShelfWork, type OpenedShelfWork, type ShelfScope } from "./shelf";
@@ -337,6 +337,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
 
   const queueReadingWrite = (pageNumber: number, ratio: number, pageCount: number, atPageEnd: boolean) => {
     if (selectedVersion !== null || !positionKey || behindHeld(pageNumber, ratio)) return;
+    // 読む本文の無い作品を、開いただけで読了にしない。
+    if (page && isBlankDocument(page)) return;
     const time = Date.now();
     markLocalReading(readingWork, time);
     setRemoteOffer(null);
@@ -698,7 +700,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         }
         setPage(next);
         if (next.page !== pageIndex) setPageIndex(next.page);
-        const clean = safePageHtml(next.html);
+        const clean = readerPageHtml(next);
         setHtml(clean);
         setLoading(false);
         // 画像を埋める前に、React にサニタイズ済みの文書を差し込ませる。
@@ -940,7 +942,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if (!next) return null;
     const generation = "generation" in next && typeof next.generation === "string" ? next.generation : null;
     if (offline && !generation) throw new Error("保存済み作品の版を確認できませんでした。もう一度読み込んでください");
-    return { page: next, html: safePageHtml(next.html), generation };
+    return { page: next, html: readerPageHtml(next), generation };
   };
 
   const continuousInfo = (next: PcPage, generation: string | null) => {

@@ -273,6 +273,9 @@ function ExportStatus({ run, nativeActions, onSelectOutput, onOpen }: { run: Exp
   );
 }
 
+/** 元の画像そのものについての指摘。 */
+const IMAGE_ISSUES = new Set(["KINDLE-COVER-SMALL", "EPUB-IMAGES-SKIPPED"]);
+
 /**
  * 書けなかった理由と、書き出した後の検査で見つかった点。
  *
@@ -286,7 +289,10 @@ function ExportFindings({ run, onEditTemplate }: { run: ExportRun; onEditTemplat
   });
   if (!found.length) return null;
   const invalid = found.some(({ book }) => book.status === "invalid");
-  const checked = found.some(({ book }) => book.issues.length > 0);
+  const issues = found.flatMap(({ book }) => book.issues);
+  const checked = issues.length > 0;
+  // 画像の大きさや収録できない画像は、テンプレートでは直せない。
+  const templateHelps = issues.some((issue) => !IMAGE_ISSUES.has(issue.code));
   return (
     <section className="epub-findings" aria-label="書き出しの結果">
       <h2>{checked ? "検査の結果" : "書き出せなかった理由"}</h2>
@@ -300,7 +306,7 @@ function ExportFindings({ run, onEditTemplate }: { run: ExportRun; onEditTemplat
           </div>
         ))}
       </div>
-      {checked && <Button variant="default" size="xs" onClick={onEditTemplate}>テンプレートを編集</Button>}
+      {templateHelps && <Button variant="default" size="xs" onClick={onEditTemplate}>テンプレートを編集</Button>}
     </section>
   );
 }

@@ -41,6 +41,8 @@ interface PrepareDocumentOptions {
    * 作者のほかのアカウント) で、そこにカードを積むと、読みに来た説明文自体より背が高くなる。
    */
   inlineLinks?: boolean;
+  /** 作者が書いた「Nページへ」を残す。押したときの移動は、出す側の画面が受け持つ。 */
+  pageJumps?: boolean;
 }
 
 /**
@@ -136,6 +138,7 @@ export function prepareDocumentHtml(
   if (options.linkifyBareUrls) linkifyTextNodes(document);
 
   document.body.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((anchor) => {
+    if (options.pageJumps && anchor.classList.contains("jump-link") && /^\d+$/.test(anchor.dataset.page ?? "")) return;
     // pixiv は自分の説明文に、アプリ向けの `pixiv://` の deep link を書く。ブラウザーは開けず、
     // protocol の検査がアドレスを消して anchor だけを残していた。リンクの見た目 (下線と青)
     // なのに、押しても何も起きない。指すのは小説・ユーザー・イラストなので、同じものの
@@ -247,7 +250,10 @@ export function summaryText(value: string | null | undefined): string {
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#(?:39|x27);/gi, "'")
+    .replace(/&#(?:(\d{1,7})|x([\da-f]{1,6}));/gi, (whole, decimal?: string, hex?: string) => {
+      const code = decimal ? Number(decimal) : Number.parseInt(hex ?? "", 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    })
     // 最後に戻す。先に戻すと、文字として書かれた「&lt;」まで記号に変わる。
     .replace(/&amp;/gi, "&")
     .replace(/[ \t\f\v]+/g, " ")

@@ -17,18 +17,17 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
-/// 問い合わせが作者名やシリーズ名とそのまま一致したときの解釈。
+/// 問い合わせが作者名やシリーズ名とそのまま一致したときに、画面が勧める絞り込み。
+///
+/// **自動では絞らない。** よくあるタグと同じ題のシリーズがあり（実際のライブラリで43語）、絞ると
+/// 2万件あるタグの検索が4件になる。減った理由に気づけず、持っていないと読める。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum EntityIntent {
-    /// この名前の作者の作品に絞った（本文に名前が出てくるだけの作品は含めない）。
+    /// `author:"…"` で、この名前の作者の作品だけにできる。
     Author { label: String },
-    /// このシリーズの作品に絞った。同じ題のシリーズが複数あれば（取得元の違いなど）、
-    /// `series` は空で、その題のシリーズすべてに絞る。
-    Series {
-        label: String,
-        series: Option<LibraryId>,
-    },
+    /// `series:"…"` で、この題のシリーズの作品だけにできる。同じ題のシリーズは、どれも入る。
+    Series { label: String },
 }
 
 /// どの版を探すか。
@@ -161,8 +160,7 @@ impl Library {
     /// 本文の検索で一致した作品の一覧。
     ///
     /// 問い合わせが一人の作者名、または一つのシリーズ名と大文字小文字を除いてそのまま
-    /// 一致し、もう一方には一致しなければ、その作者・シリーズの作品に絞る。
-    /// このときは本文の一致を使わないので、関連度の順は保存日の新しい順に置き換える。
+    /// 一致し、もう一方には一致しなければ、その絞り込みを `intent` で勧める。結果は絞らない。
     ///
     /// 過去の改稿も探すときは、作品ごとに一件にまとめる。いまの版で一致した作品はその関連度、
     /// 過去の改稿だけで一致した作品は、いちばん関連度の高い改稿の関連度に `HISTORY_WEIGHT` を
@@ -199,52 +197,26 @@ impl Library {
         } else {
             None
         };
-        let Some(intent) = intent else {
-            let mut found = self.matching_documents(text)?;
-            let past = match search.versions {
-                VersionScope::Current => HashMap::new(),
-                VersionScope::All => self.past_matches(text)?,
-            };
-            let current_len = found.len();
-            if !past.is_empty() {
-                let current: HashSet<i64> = found.iter().map(|(key, _)| *key).collect();
-                found.extend(
-                    past.iter()
-                        .filter(|(key, _)| !current.contains(key))
-                        .map(|(key, hit)| (*key, hit.score)),
-                );
-            }
-            let page = self.list_works_matching(query, &TextMatches::new(&found))?;
-            let matches = self.page_matches(&page, &found, current_len, &past)?;
-            return Ok(SearchPage {
-                page,
-                intent: None,
-                matches,
-            });
+        let mut found = self.matching_documents(text)?;
+        let past = match search.versions {
+            VersionScope::Current => HashMap::new(),
+            VersionScope::All => self.past_matches(text)?,
         };
-        // 続きのページの位置は、最初のページを保存日の順で返したときのもの。そのまま使える。
-        if query.sort == WorkSort::Relevance {
-            query.sort = WorkSort::Field(MobileWorkSort::Saved);
-            query.descending = !query.sort.ascending_by_default();
+        let current_len = found.len();
+        if !past.is_empty() {
+            let current: HashSet<i64> = found.iter().map(|(key, _)| *key).collect();
+            found.extend(
+                past.iter()
+                    .filter(|(key, _)| !current.contains(key))
+                    .map(|(key, hit)| (*key, hit.score)),
+            );
         }
-        match &intent {
-            EntityIntent::Author { label } => query.filter.authors = vec![label.clone()],
-            EntityIntent::Series {
-                series: Some(series),
-                ..
-            } => query.filter.series = Some(*series),
-            EntityIntent::Series { series: None, .. } => {
-                let mut works = self.works_in_series_titled(text)?;
-                if let Some(only) = &query.filter.works {
-                    works.retain(|work| only.contains(work));
-                }
-                query.filter.works = Some(works);
-            }
-        }
+        let page = self.list_works_matching(query, &TextMatches::new(&found))?;
+        let matches = self.page_matches(&page, &found, current_len, &past)?;
         Ok(SearchPage {
-            page: self.list_works(query)?,
-            intent: Some(intent),
-            matches: Vec::new(),
+            page,
+            intent,
+            matches,
         })
     }
 
@@ -384,46 +356,20 @@ impl Library {
             )?
             .query_row([text], |r| r.get(0))
             .optional()?;
-        let series: Vec<(String, Vec<u8>)> = conn
+        let series: Option<String> = conn
             .prepare_cached(
-                "SELECT min(ss.title),ss.series_id FROM snapshot_series ss
+                "SELECT ss.title FROM snapshot_series ss
                  JOIN work_current_projection p ON p.snapshot_id=ss.snapshot_id
-                 WHERE ss.title=?1 COLLATE NOCASE GROUP BY ss.series_id
-                 ORDER BY count(*) DESC,ss.series_id LIMIT 2",
+                 WHERE ss.title=?1 COLLATE NOCASE GROUP BY ss.title
+                 ORDER BY count(*) DESC,ss.title LIMIT 1",
             )?
-            .query_map([text], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(match (author, series.as_slice()) {
-            (Some(label), []) => Some(EntityIntent::Author { label }),
-            (None, [(label, series)]) => Some(EntityIntent::Series {
-                label: label.clone(),
-                series: Some(
-                    LibraryId::from_slice(series)
-                        .map_err(|_| Error::Integrity("シリーズの ID が不正です".into()))?,
-                ),
-            }),
-            (None, [(label, _), _]) => Some(EntityIntent::Series {
-                label: label.clone(),
-                series: None,
-            }),
+            .query_row([text], |r| r.get(0))
+            .optional()?;
+        Ok(match (author, series) {
+            (Some(label), None) => Some(EntityIntent::Author { label }),
+            (None, Some(label)) => Some(EntityIntent::Series { label }),
             _ => None,
         })
-    }
-
-    /// いまの版がこの題のシリーズに入っている作品。
-    fn works_in_series_titled(&self, title: &str) -> Result<Vec<LibraryId>> {
-        let conn = self.reader()?;
-        let mut statement = conn.prepare_cached(
-            "SELECT DISTINCT p.work_id FROM snapshot_series ss
-             JOIN work_current_projection p ON p.snapshot_id=ss.snapshot_id
-             WHERE ss.title=?1 COLLATE NOCASE",
-        )?;
-        let rows = statement.query_map([title], |r| r.get::<_, Vec<u8>>(0))?;
-        rows.map(|bytes| {
-            LibraryId::from_slice(&bytes?)
-                .map_err(|_| Error::Integrity("作品の ID が不正です".into()))
-        })
-        .collect()
     }
 
     /// 一ページぶんの一致について、問い合わせに一致した箇所の抜粋と理由を作る。文書は索引に

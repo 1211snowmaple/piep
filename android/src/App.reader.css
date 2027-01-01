@@ -166,6 +166,8 @@
 .online-document ruby rt { font-size: .5em; }
 .online-document a[href] { color: var(--reader-link); text-decoration: underline; text-underline-offset: .15em; }
 .online-document .jump-link { font-family: system-ui, sans-serif; font-size: .8em; }
+.reader-blank { margin: 3em 0; color: var(--reader-muted); font-family: system-ui, sans-serif; font-size: .85em; text-align: center; text-indent: 0; }
+.reader-blank b { display: block; margin-bottom: .4em; color: var(--reader-ink); }
 .reader-missing-image { display: block; margin: 1.5em auto; padding: .8em 1em; border: 1px solid #e8c7c2; border-radius: 8px; background: #fff7f5; color: #a42e2a; font-family: system-ui, sans-serif; font-size: .7em; }
 /* 読み込めなかったときは、文と操作を本文の真ん中にまとめる。 */
 .reader-error { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 3em 0; color: #c0443e; text-align: center; }

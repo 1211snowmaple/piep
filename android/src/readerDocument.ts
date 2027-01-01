@@ -27,6 +27,18 @@ export function safePageHtml(source: string): string {
   return holder.innerHTML;
 }
 
+/** 取得元から本文を受け取れなかった作品か。画像だけの作品は本文がある。 */
+export function isBlankDocument(page: { html: string; pageCount: number }): boolean {
+  return page.pageCount <= 1 && !page.html.trim();
+}
+
+/** 紙に出す本文。無いときは、白い紙の代わりに理由を出す。 */
+export function readerPageHtml(page: { html: string; pageCount: number }): string {
+  return isBlankDocument(page)
+    ? '<p class="reader-blank"><b>本文はありません</b>取得元の公開範囲などにより、保存したときに本文を受け取れませんでした。</p>'
+    : safePageHtml(page.html);
+}
+
 function missingImage(image: HTMLImageElement): void {
   const message = document.createElement("span");
   message.className = "reader-missing-image";

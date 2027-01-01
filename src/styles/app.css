@@ -1928,7 +1928,7 @@ textarea { scrollbar-gutter: stable; }
 /* シリーズは印と操作を同じ段に置く。文字の畳みは .entity-hero__actions の幅で測る。 */
 .entity-hero__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); }
 .entity-hero__facts b { color: var(--mantine-color-text); font-weight: 700; }
-.entity-hero__author { display: inline-flex; max-width: 100%; align-items: center; gap: 7px; font-size: var(--mantine-font-size-sm); text-align: left; overflow-wrap: anywhere; }
+.entity-hero__author { display: inline-flex; color: inherit; max-width: 100%; align-items: center; gap: 7px; font-size: var(--mantine-font-size-sm); text-align: left; overflow-wrap: anywhere; }
 /* 監視の入切。一覧の印と同じ色で、止めているだけの状態も言葉で分ける。 */
 .action-bar__item.watch-switch { min-width: 7.2rem; }
 /* 表紙の横が狭いときは、操作を右寄せのまま二段に折る。表紙には重ねない。 */
@@ -2366,7 +2366,8 @@ textarea { scrollbar-gutter: stable; }
 }
 
 .reader-hit-bar {
-  position: fixed;
+  /* 道具の帯（高さ 48px）のすぐ下。 */
+  position: absolute;
   z-index: 20;
   top: 60px;
   right: calc(var(--reader-panel-width) + 24px);
@@ -2463,6 +2464,8 @@ textarea { scrollbar-gutter: stable; }
 /* 文字が入れ替わるのは題の側の端だけ。右の札と操作は動かない。 */
 .editor-toolbar__state { flex: none; white-space: nowrap; }
 .editor-toolbar > .mantine-Badge-root,
+.editor-toolbar > .mantine-Button-root,
+.editor-toolbar > span,
 .editor-toolbar__tools { flex: none; }
 
 .editor-layout { display: grid; min-height: 0; grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr); }
@@ -2521,7 +2524,7 @@ textarea { scrollbar-gutter: stable; }
 .editor-text textarea,
 .editor-text__marks { padding: 0; border: 0; font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.8; letter-spacing: normal; overflow-wrap: break-word; white-space: pre-wrap; }
 .editor-text textarea { position: relative; display: block; min-height: 0; background: transparent; }
-.editor-text__marks { position: absolute; inset: 0; color: transparent; pointer-events: none; }
+.editor-text__marks { position: absolute; inset: 0; overflow: hidden; color: transparent; pointer-events: none; scrollbar-gutter: stable; }
 .editor-text__marks mark { border-radius: 2px; color: transparent; background: light-dark(#ffe58a, #6b5310); }
 .editor-text__marks mark[data-current] { background: light-dark(#ffb84d, #a8741a); }
 .editor-heading-input textarea,
@@ -3121,7 +3124,6 @@ textarea { scrollbar-gutter: stable; }
   text-overflow: ellipsis;
 }
 .library-search > .active-conditions { min-width: 0; max-width: 56%; flex: 0 1 auto; }
-.library-search .search-interpretation { max-width: 180px; }
 .active-conditions { display: flex; overflow: hidden; align-items: center; gap: 6px; }
 .active-conditions > * { flex: none; }
 .active-conditions > [hidden] { display: none; }
@@ -3911,6 +3913,8 @@ ul.settings-list { padding-left: 20px; }
 .global-search .mantine-Spotlight-actionsList { flex: 0 1 min(480px, calc(100dvh - 232px)); height: min(480px, calc(100dvh - 232px)); overflow-y: auto; scrollbar-gutter: stable; padding: 8px; }
 /* 選んだ行は薄い地にする。濃い地では、添え書き・一致の印・表紙が読めない。 */
 .global-search .mantine-Spotlight-action[data-selected] { background: var(--mantine-color-piep-light); color: inherit; --action-description-color: var(--mantine-color-dimmed); }
+/* 中身の幅を窓に合わせる。長い題があると、字数や「読む」が右の外へ出ていた。 */
+.global-search .mantine-ScrollArea-content { width: 100%; min-width: 0; }
 .global-search__field { position: relative; display: flex; align-items: center; padding-right: 10px; }
 .global-search__field > :first-child { flex: 1; }
 .global-search .mantine-Spotlight-search { border: 0; }

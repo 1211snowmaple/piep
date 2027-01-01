@@ -552,12 +552,13 @@ pub async fn shelf_set_reading_position(
     .map_err(|e| e.to_string())?
 }
 
-/// 読みかけから外す（読書位置を消す）。位置の無い作品と、選んだあとに読み終えた作品は
-/// 何もしない。途中でほかの端末が書いた作品は飛ばす。外した作品の数を返す。
+/// 読みかけから外す、または読了を取り消す（読書位置を消す）。頼まれたほうの状態でなくなった
+/// 作品（選んだあとに読み終えた、など）は何もしない。途中でほかの端末が書いた作品は飛ばす。外した作品の数を返す。
 #[tauri::command]
 pub async fn shelf_clear_reading_positions(
     state: State<'_, Arc<Shelf>>,
     works: Vec<LibraryId>,
+    finished: bool,
 ) -> Result<usize, String> {
     let state = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
@@ -567,7 +568,7 @@ pub async fn shelf_clear_reading_positions(
             let current = library
                 .reading_position(work, library.id)
                 .map_err(|e| e.to_string())?;
-            if current.location.is_none() || current.finished {
+            if current.finished != finished || (!finished && current.location.is_none()) {
                 continue;
             }
             match library.set_reading_position(crate::library::ReadingUpdate {

@@ -71,6 +71,8 @@ let _ = app.emit("update-job-progress", snapshot);
   ばらばらの文字に当たり、具体的な語で棚の4割が当たった（`a_phrase_matches_only_where_the_words_actually_sit_together`）
 - 読みの正規化（`wana_kana` + `unicode-normalization`）でかな・カナ・ローマ字の
   表記ゆれを吸収する
+- 検索語に読みの分からない語が混じるときは、ローマ字の形を使わない。残った語だけの
+  ローマ字は別の短い語になる（「料理アプリ」が「料理」を含む作品すべてに当たっていた）。
 
 **書き手は一つだけ。** Tantivy は一つのディレクトリに `IndexWriter` を一つしか
 許さない。アプリは起動時にライブラリを一つ開いて排他ロックを取るので、これが

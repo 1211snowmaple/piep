@@ -72,6 +72,36 @@ export function scrollToAnchor(_viewport: HTMLElement, article: HTMLElement, anc
 }
 
 /**
+ * 縦書きで、あとから届いた画像の分だけ読んでいる所がずれるのを戻す。返り値で止める。
+ *
+ * 座標は左端から数えるので、まだ読んでいない側（左）の画像が伸びると、読んでいる行が右へ
+ * 押し出される。読み終えた側の画像が伸びても行は動かないので、何もしない。
+ */
+export function steadyVerticalImages(viewport: HTMLElement, article: HTMLElement, onShift: () => void): () => void {
+  const images = [...article.querySelectorAll("img")];
+  if (!images.length || typeof ResizeObserver === "undefined") return () => undefined;
+  const widths = new Map(images.map((image) => [image, image.getBoundingClientRect().width]));
+  const observer = new ResizeObserver(() => {
+    const edge = viewport.getBoundingClientRect().right;
+    let pushed = 0;
+    // 左（後ろ）の画像から見る。伸びる前の右端は、そこまでに伸びた分を引けば分かる。
+    for (const image of [...images].reverse()) {
+      const rect = image.getBoundingClientRect();
+      const grown = rect.width - (widths.get(image) ?? 0);
+      widths.set(image, rect.width);
+      if (rect.right - pushed - grown <= edge + 1) pushed += grown;
+      else break;
+    }
+    for (const image of images) widths.set(image, image.getBoundingClientRect().width);
+    if (Math.abs(pushed) < 1) return;
+    viewport.scrollLeft += pushed;
+    onShift();
+  });
+  images.forEach((image) => observer.observe(image));
+  return () => observer.disconnect();
+}
+
+/**
  * 横書きで、行の並びが変わる前に画面の上端の段と、その中のどこまで読んだかを控える。
  * 返した関数を並べ直した後に呼ぶと、同じ所を上端へ戻す。先頭の題が見えている間は動かさない。
  */

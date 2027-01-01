@@ -22,7 +22,6 @@ import {
   Menu,
   Modal,
   NumberInput,
-  Popover,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -448,10 +447,6 @@ export default function LibraryPage() {
   // 外れなくなる。写しを持つこと自体が、作品から戻ると引き出しの条件が消える原因だった。
   // ページが unmount されても残るのは URL だけ。
   const filters = useMemo<Filters>(() => readFilters(urlParams), [urlParams]);
-  // 値で比べる。引数のオブジェクトは移動のたびに新しくなり、変化のたびに選択を消すと、
-  // ページを送った瞬間に選択が捨てられた。
-  const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
-  const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
 
   // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
@@ -544,8 +539,10 @@ export default function LibraryPage() {
   // 画面に並べる作品。
   const listedItems = useMemo(() => uniqueWorks(listing.data?.pages), [listing.data?.pages]);
   const workSelection = useWorkSelection(listedItems);
-  const { active: selectionMode, clear: clearSelectedWorks } = workSelection;
-  useEffect(() => { clearSelectedWorks(); setSelectedEntities([]); }, [clearSelectedWorks, searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
+  const { active: selectionMode } = workSelection;
+  // 選んだ物は、検索語・条件・並び順を変えても残す。探しては選ぶ、を繰り返してまとめられる。
+  // 作者とシリーズは別の物なので、タブを移ったら選び直す。
+  useEffect(() => setSelectedEntities([]), [tab]);
   const listingPages = listing.data?.pages;
   const worksAtCacheLimit = !numberedPages
     && (listingPages?.length ?? 0) >= INFINITE_LIST_MAX_PAGES
@@ -942,7 +939,7 @@ export default function LibraryPage() {
     works: countText(worksShown, tab === "works" && totalCount === null && Boolean(listing.hasNextPage)),
     people: entityCountText("people", personCount.data),
     series: entityCountText("series", seriesCount.data),
-    collections: countText(collectionList.data ? filterCollections(collectionList.data, searchText).length : null),
+    collections: countText(collectionList.data && workFilterCount === 0 ? filterCollections(collectionList.data, searchText).length : null),
   };
 
   const activeConditions: ActiveCondition[] = filterConditions(tab, filters, entityScope, versionScope)
@@ -967,7 +964,7 @@ export default function LibraryPage() {
             searchHint={tab === "works" ? undefined : tab === "people" ? "作者を検索" : tab === "series" ? "シリーズを検索" : "コレクションの名前と説明を検索"}
             conditions={activeConditions}
             onClearConditions={() => writeUrl({ filters: initialFilters, entityScope: initialEntityScope, versionScope: "current" })}
-            interpretation={tab === "works" && searchText && searchMeta?.explanations?.length ? <SearchInterpretation meta={searchMeta} /> : null}
+            interpretation={tab === "works" && searchText && searchMeta?.exactEntity && !searchMeta.exactEntity.label.includes('"') ? <SearchNarrow entity={searchMeta.exactEntity} onNarrow={onQueryChange} /> : null}
           />
         </Box>
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
@@ -1045,7 +1042,7 @@ export default function LibraryPage() {
         {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} view={view} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
         {pageLimitNotice && (
-          <ScreenNotice title={`${maxDirectPage}ページ目までを直接開けます`}>それより先は、続けて表示するか、検索と絞り込みで対象を狭めてください</ScreenNotice>
+          <ScreenNotice title={`${maxDirectPage}ページ目までを直接開けます`}>それより先は、並び順を逆にするか、絞り込んでください</ScreenNotice>
         )}
 
         {semanticPartial && (
@@ -1071,11 +1068,7 @@ export default function LibraryPage() {
                 loaded={listedItems.length}
                 total={totalCount}
                 onLoad={() => listing.fetchNextPage()}
-                endMessage={worksAtCacheLimit
-                  ? sortBy === "relevance"
-                    ? `メモリ使用量を抑えるため${formatNumber(listedItems.length)}件で停止しました。検索条件を絞ると続きへ到達できます。`
-                    : `メモリ使用量を抑えるため${formatNumber(listedItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。`
-                  : undefined}
+                stopped={worksAtCacheLimit}
                 pages={{
                   current: pageParam,
                   size: pageSize,
@@ -1108,7 +1101,7 @@ export default function LibraryPage() {
               loaded={entityItems.length}
               total={entityTotal.data ?? null}
               onLoad={() => entities.fetchNextPage()}
-              endMessage={entitiesAtCacheLimit ? `メモリ使用量を抑えるため${formatNumber(entityItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。` : undefined}
+              stopped={entitiesAtCacheLimit}
               pages={{ current: pageParam, size: pageSize, onGoTo: setPage, maxDirectPage, limitNotice: pageLimitNotice }}
             />
           </>
@@ -1235,42 +1228,14 @@ export default function LibraryPage() {
   );
 }
 
-/**
- * 検索がどう解釈されたかを 1 行で示す。
- *
- * 以前は結果の上の全幅の alert で、検索のたびに作品が画面の下へ押し出されていた。
- * ざっと読む価値があるのは 1 行目で、残りは結果が思ったものと違うときに 1 回押せば読める。
- */
-function SearchInterpretation({ meta }: { meta: SearchResult["searchMeta"] }) {
-  const explanations = meta.explanations ?? [];
-  const [first, ...rest] = explanations;
-  const strict = meta.exactEntity?.strict;
-  const summary = (
-    <Badge
-      size="sm"
-      variant="light"
-      color={strict ? "piep" : "gray"}
-      leftSection={<Icons.search size={IconSize.inline} />}
-      className="search-interpretation"
-      style={{ cursor: rest.length ? "pointer" : "default", textTransform: "none" }}
-    >
-      {first}
-      {rest.length > 0 ? ` +${rest.length}` : ""}
-    </Badge>
-  );
-  if (rest.length === 0) return <Tooltip label={first} multiline w={280}>{summary}</Tooltip>;
+/** 検索語が作者・シリーズの名前そのものだったときに、その作品だけへ絞る。絞った条件は検索欄に残る。 */
+function SearchNarrow({ entity, onNarrow }: { entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>; onNarrow: (query: string) => void }) {
+  const kind = entity.kind === "series" ? "シリーズ" : "作者";
+  const label = `${kind}「${entity.label}」の作品だけにする`;
   return (
-    <Popover width={340} position="bottom-start" withArrow shadow="md">
-      <Popover.Target>
-        <UnstyledButton aria-label={`この検索の解釈、全${explanations.length}件`}>{summary}</UnstyledButton>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Text size="xs" fw={700} c="dimmed" mb={6}>この検索の解釈</Text>
-        <Stack gap={4}>
-          {explanations.map((explanation) => <Text size="sm" key={explanation}>{explanation}</Text>)}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <Tooltip label={label} multiline maw={320}>
+      <Button size="compact-xs" variant="default" aria-label={label} onClick={() => onNarrow(`${entity.kind}:"${entity.label}"`)}>この{kind}だけ</Button>
+    </Tooltip>
   );
 }
 

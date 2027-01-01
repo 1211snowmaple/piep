@@ -757,7 +757,7 @@ describe("library optimistic flag rollback", () => {
     await waitFor(() => expect(window.location.hash).toContain("page=251"));
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent("251ページ目までを直接開けます");
-    expect(notice).toHaveTextContent("続けて表示");
+    expect(notice).toHaveTextContent("並び順を逆にする");
   });
 });
 

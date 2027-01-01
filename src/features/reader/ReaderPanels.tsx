@@ -103,7 +103,7 @@ export function HitSteps({ label, canPrevious, canNext, onStep }: { label: strin
   );
 }
 
-export function FindPanel({ value, onChange, term, hits, loading, error, onRetry, paged, page, steps, onOpen, onClose }: {
+export function FindPanel({ value, onChange, term, hits, loading, error, onRetry, paged, page, steps, onNext, onOpen, onClose }: {
   value: string;
   onChange: (value: string) => void;
   /** 実際に探した語。打っている途中の語とは、少しの間ずれる。 */
@@ -116,6 +116,8 @@ export function FindPanel({ value, onChange, term, hits, loading, error, onRetry
   page: number;
   /** 本文に印を入れてあるあいだの、前後の移動。 */
   steps: ReactNode;
+  /** Enter で移る次の一致。最後の一致では無く、先頭に戻る。 */
+  onNext?: () => void;
   onOpen: (hit: ReaderSearchHit) => void;
   onClose: () => void;
 }) {
@@ -127,7 +129,7 @@ export function FindPanel({ value, onChange, term, hits, loading, error, onRetry
         data-panel-focus
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && hits?.length) onOpen(hits[0]); }}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && hits?.length) { if (steps && onNext) onNext(); else onOpen(hits[0]); } }}
         leftSection={<Icons.search size={IconSize.action} />}
         rightSection={value && <ActionIcon variant="subtle" color="gray" size={26} aria-label="検索語を消す" onClick={() => onChange("")}><Icons.cancel size={IconSize.menu} /></ActionIcon>}
         placeholder="検索語を入力"
@@ -186,7 +188,7 @@ export function SettingsPanel({ settings, onChange, onClose }: { settings: Reade
 export function InfoPanel({ workId, onOpenWork, onClose }: { workId: string; onOpenWork: () => void; onClose: () => void }) {
   const query = useQuery({ queryKey: ["shelf-work", workId], queryFn: () => shelfWork(workId) });
   return (
-    <ReaderPanel title="作品情報" wide onClose={onClose} foot={<Button fullWidth size="xs" variant="default" onClick={onOpenWork}>作品の画面を開く</Button>}>
+    <ReaderPanel title="作品情報" wide onClose={onClose} foot={<Button fullWidth size="xs" variant="default" onClick={onOpenWork}>作品の詳細を開く</Button>}>
       {query.data
         ? <Stack gap="md"><WorkCard work={shelfEntry(query.data)} /><WorkInfo work={query.data} /></Stack>
         : query.error ? <ErrorState error={query.error} retry={() => query.refetch()} /> : <LoadingState />}

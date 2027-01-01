@@ -5,6 +5,7 @@ import { EpubSheet } from "./EpubSheet";
 import { Icons } from "./icons";
 import { isShelvedReading } from "./localReading";
 import { deleteOfflineWork, pcErrorMessage, type PcWork } from "./pcApi";
+import { useReadingMark } from "./readingMarks";
 import { forgetReading } from "./recentReading";
 import { showNotice } from "./editNotice";
 import { Sheet } from "./Sheet";
@@ -28,6 +29,7 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
 }) {
   const [step, setStep] = useState<"menu" | "collect" | "epub" | "delete">("menu");
   const [busy, setBusy] = useState(false);
+  const mark = useReadingMark(work);
   if (step === "collect") return <CollectSheet works={[work]} onClose={onClose} />;
   if (step === "epub") return <EpubSheet target={{ kind: "work", targetId: work.id, title: work.title }} onClose={onClose} />;
 
@@ -49,6 +51,7 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
     {editable && <button type="button" onClick={() => setStep("collect")}><Icons.collection aria-hidden="true" />コレクションに追加</button>}
     {online && <button type="button" onClick={() => setStep("epub")}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}
     {isShelvedReading(work) && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("読みかけから外しました", false)); })}><Icons.hide aria-hidden="true" />読みかけから外す</button>}
+    {mark === "finished" && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("未読に戻しました", false)); })}><Icons.undo aria-hidden="true" />未読に戻す</button>}
     {saved && onSaved && <button type="button" data-tone="danger" onClick={() => setStep("delete")}><Icons.delete aria-hidden="true" />端末から削除</button>}
   </Sheet>;
 }

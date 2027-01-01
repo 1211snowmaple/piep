@@ -235,8 +235,8 @@ interface ListPagerProps {
   /** 確認できている総件数。 */
   total: number | null;
   onLoad: () => void;
-  /** 上限で読み込みを止めた場合に出す案内。 */
-  endMessage?: string;
+  /** 続きはあるが、一度に並べる上限で止めた。 */
+  stopped?: boolean;
   unit?: string;
   /** ページ番号で移動できる一覧だけに渡す。 */
   pages?: {
@@ -312,8 +312,8 @@ function usePageSlots(ref: React.RefObject<HTMLDivElement | null>): number {
  * 自動読み込みは長い一覧を追いやすい。末尾の操作に移りたい場合は、
  * 行が増えて末尾が逃げないページ番号を選べる。
  */
-export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endMessage, unit = "件", pages }: ListPagerProps) {
-  const [stored] = usePagingMode(scope);
+export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, stopped = false, unit = "件", pages }: ListPagerProps) {
+  const [stored, setStored] = usePagingMode(scope);
   // 番号を指定できない一覧では自動読み込みを使う。
   const numbersUnavailable = stored === "pages" && (!pages || Boolean(pages.unavailableReason));
   const mode: PagingMode = numbersUnavailable ? "auto" : stored;
@@ -340,7 +340,7 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
   }, [hasNext, mode]);
 
   const remaining = total === null ? null : Math.max(0, total - loaded);
-  const reason = numbersUnavailable && pages?.unavailableReason
+  const reason = (numbersUnavailable || (stopped && !hasNext)) && pages?.unavailableReason
     ? <Text size="xs" c="dimmed" ta="center" maw={420}>{pages.unavailableReason}</Text>
     : null;
 
@@ -367,7 +367,10 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
         />
       ) : !hasNext ? (
         <>
-          {loaded > 0 && <Text size="xs" c="dimmed">{endMessage ?? `すべて表示しました（${formatNumber(loaded)}${unit}）`}</Text>}
+          {loaded > 0 && <Text size="xs" c="dimmed">{stopped ? `続けて表示できるのは${formatNumber(loaded)}${unit}までです` : `すべて表示しました（${formatNumber(loaded)}${unit}）`}</Text>}
+          {stopped && pages && !pages.unavailableReason && (
+            <Button variant="default" onClick={() => { setStored("pages"); pages.onGoTo(Math.floor(loaded / pages.size) + 1); }}>続きをページ番号で開く</Button>
+          )}
           {reason}
         </>
       ) : (
@@ -442,7 +445,7 @@ function PageNumbers({ current, actualLast, maxDirectPage, limitNotice = false, 
         : <Text size="xs" c="dimmed">{current}ページ目{openEnded ? "" : "（最後）"}</Text>}
       {(directLimitReached || limitNotice) && (
         <Text size="xs" c="dimmed" ta="center" maw={520}>
-          負荷を抑えるため、ページ番号で直接移動できるのは{maxDirectPage ?? last}ページ目までです。それより先は「自動」を選び、検索や絞り込みを使ってください。
+          ページ番号で開けるのは{maxDirectPage ?? last}ページ目までです。それより先の{unit === "件" ? "もの" : unit}は、並び順を逆にするか、絞り込んでください。
         </Text>
       )}
     </>

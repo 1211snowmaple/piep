@@ -73,6 +73,13 @@ describe("document content helpers", () => {
   it("turns stored html excerpts into readable compact text", () => {
     expect(summaryText("一行目<br />二行目 <b>強調</b> &amp; 続き")).toBe("一行目\n二行目 強調 & 続き");
     expect(summaryText("&amp;lt;b&amp;gt;")).toBe("&lt;b&gt;");
+    expect(summaryText("前編&#44; 後編&#x2661; &#0;")).toBe("前編, 後編♡ &#0;");
+  });
+
+  it("作者の書いたページの移動は、受け持つ画面でだけ残す", () => {
+    const html = '<a href="#" class="jump-link" data-page="3">3ページへ</a>';
+    expect(prepareDocumentHtml(html, () => null, { pageJumps: true })).toContain('data-page="3"');
+    expect(prepareDocumentHtml(html, () => null)).toBe("3ページへ");
   });
 
   it("受け取ったページの本文を途中で切らずに整える", () => {

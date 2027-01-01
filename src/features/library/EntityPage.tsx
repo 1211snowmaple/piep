@@ -781,7 +781,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               </Stack>
               {pageLimitNotice && (
                 <Alert color="yellow" title="ページ番号を調整しました" role="status" mt="md">
-                  負荷を抑えるため、直接開けるのは{maxDirectPage}ページ目までです。それより先は「自動」で続きを読み込むか、作品検索・タグで対象を狭めてください。
+                  ページ番号で開けるのは{maxDirectPage}ページ目までです。それより先の作品は、並び順を逆にするか、検索やタグで絞り込んでください。
                 </Alert>
               )}
               <Box mt="md">
@@ -795,11 +795,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                       loaded={workItems.length}
                       total={works.data?.pages[0]?.totalEstimate ?? null}
                       onLoad={() => works.fetchNextPage()}
-                      endMessage={worksAtCacheLimit
-                        ? searchingByRelevance
-                          ? `メモリ使用量を抑えるため${formatNumber(workItems.length)}件で停止しました。検索条件を絞ると続きへ到達できます。`
-                          : `メモリ使用量を抑えるため${formatNumber(workItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。`
-                        : undefined}
+                      stopped={worksAtCacheLimit}
                       pages={{
                         current: pageParam,
                         size: pageSize,
@@ -863,9 +859,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                         loaded={authorSeriesItems.length}
                         total={authorSeriesTotal}
                         onLoad={() => authorSeries.fetchNextPage()}
-                        endMessage={authorSeriesAtCacheLimit
-                          ? `メモリ使用量を抑えるため${formatNumber(authorSeriesItems.length)}件で停止しました。検索語を追加すると残りのシリーズへ到達できます。`
-                          : undefined}
+                        stopped={authorSeriesAtCacheLimit}
                         pages={{
                           current: 1,
                           size: ENTITY_SERIES_PAGE_SIZE,

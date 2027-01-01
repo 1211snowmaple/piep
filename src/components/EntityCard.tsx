@@ -77,7 +77,9 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   // 押して意図しないことが起きない。
   const activate = () => selectionMode ? onSelect?.(entity, !selected) : open();
   const row = view === "compact";
-  const description = row ? null : entity.description || entity.sampleTitle;
+  // 紹介が無ければ作品の題を出す。何の題かを名乗り、紹介文と読み違えないようにする。
+  const sample = entity.sampleTitle ? `${kind === "person" ? "最新作" : "最初の作品"}：${entity.sampleTitle}` : null;
+  const description = row ? null : entity.description || sample;
   const recent = kind === "person" && !row ? entity.recentWorks ?? [] : [];
   return (
     <Card

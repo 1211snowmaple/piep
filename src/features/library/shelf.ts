@@ -268,11 +268,6 @@ export async function searchShelf(params: SearchParams, scope: ShelfEntityScope 
   const decorationByWork = new Map(decorations.map((decoration) => [decoration.work, decoration]));
   const items = view.cards.map((card) => shelfEntry(card, matchByWork.get(card.id), decorationByWork.get(card.id)));
   const total = view.page.total;
-  // 文言は `search_explanations` と同じにする。
-  const intent = view.intent;
-  const explanations = intent
-    ? [`${intent.kind === "series" ? "シリーズ" : "作者"}「${intent.label}」への完全一致として解釈し、関係する作品だけに限定しました`]
-    : [];
   return {
     items,
     // ページ番号で開いたページに続きの位置はない（次のページも番号で開く）。
@@ -283,8 +278,7 @@ export async function searchShelf(params: SearchParams, scope: ShelfEntityScope 
       query: search.text || null,
       totalEstimate: total,
       indexComplete: true,
-      explanations,
-      exactEntity: intent ? { kind: intent.kind, label: intent.label, strict: true } : null,
+      exactEntity: view.intent,
     },
     facetsVersion: 0,
   };

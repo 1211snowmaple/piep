@@ -35,7 +35,7 @@ function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetai
   const works = useMemo(() => items.map((item) => item.work), [items]);
   return <>
     <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
-    <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={!finished} />
+    <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={finished ? "finished" : "reading"} />
     {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={(opening) => onOpenWork(item.work, opening)} onDetail={() => onOpenDetail(item.work)} />} />
       : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;

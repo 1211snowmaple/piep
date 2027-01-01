@@ -8,13 +8,13 @@ import { notifications } from "@mantine/notifications";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart } from "@shared/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages } from "@shared/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@shared/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
 import { clearReadingPosition, readReadingPosition, writeReadingPosition } from "@/features/library/readingShelf";
 import { useAppNavigate, useAppSearchParams, useReturnTo, useRouteParams } from "@/app/router";
-import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { PdfOriginalViewer, type PdfOriginalTarget } from "@/components/PdfOriginalViewer";
 import { sourceUrl } from "@/lib/providers";
@@ -91,6 +91,8 @@ function Reader({ source }: { source: ReaderSource }) {
   // 見つけた場所が分からなくなるのでは、探した意味がない。
   const [markedTerm, setMarkedTerm] = useState("");
   const [hitIndex, setHitIndex] = useState(0);
+  // 同じ一致を選び直しても、そこへ送り直すための番号。
+  const [hitRequest, setHitRequest] = useState(0);
   const [zoomImage, setZoomImage] = useState<{ src: string; alt: string } | null>(null);
   const [pdfOriginal, setPdfOriginal] = useState<PdfOriginalTarget | null>(null);
   const [sourcePage, setSourcePage] = useState(1);
@@ -110,6 +112,8 @@ function Reader({ source }: { source: ReaderSource }) {
   const pendingOutlineRef = useRef<number | null>(null);
   // ページを送ったあと、届いた本文の先頭へ寄せるための印。
   const pendingPageStartRef = useRef(false);
+  // ページを送った。スクロールしなくても、そのページを読書位置として書く。
+  const turnedPageRef = useRef(false);
   const metadataQuery = useQuery({
     queryKey: source.head.queryKey,
     queryFn: source.head.queryFn,
@@ -199,7 +203,7 @@ function Reader({ source }: { source: ReaderSource }) {
   // 読書中は開けない宛先を隠す。詳細画面では作者が書いたとおりに表示する。
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === sourcePage - 1;
   const currentContent = contentReady ? contentQuery.data : null;
-  const cleanHtml = useMemo(() => prepareDocumentHtml(currentContent?.html ?? "", source.assetUrl, { linkifyBareUrls: true }), [currentContent?.html, source]);
+  const cleanHtml = useMemo(() => prepareDocumentHtml(currentContent?.html ?? "", source.assetUrl, { linkifyBareUrls: true, pageJumps: true }), [currentContent?.html, source]);
   // 探した語には本文の中で印を入れる。ページ番号を返すだけだったころは、
   // 押しても本文の頭へ動くだけで、どこに在ったのかは自分で探し直しだった。
   const marked = useMemo(() => highlightMatches(cleanHtml, markedTerm), [cleanHtml, markedTerm]);
@@ -211,6 +215,8 @@ function Reader({ source }: { source: ReaderSource }) {
   if (contentQuery.data) pageCountRef.current = { key: pageCountKey, count: contentQuery.data.pageCount };
   const pageCount = contentQuery.data?.pageCount ?? (pageCountRef.current.key === pageCountKey ? pageCountRef.current.count : 1);
   const hasSourcePages = pageCount > 1;
+  // 取得元から本文を受け取れなかった作品。白い紙だけを出さず、読んだことにもしない。
+  const blank = contentReady && pageCount === 1 && !contentQuery.data?.html.trim();
   const vertical = settings.writing === "vertical";
   const docked = panel !== null && roomy && !vertical;
   const holdPlace = () => {
@@ -316,8 +322,14 @@ function Reader({ source }: { source: ReaderSource }) {
         viewport.scrollBy({ top: vertical ? 0 : step, left: vertical ? -step : 0, behavior: "auto" });
         return;
       }
-      if (event.key === "Home") { event.preventDefault(); return goToPageRef.current(1); }
-      if (event.key === "End") { event.preventDefault(); return goToPageRef.current(pageCount); }
+      if (event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        const page = event.key === "Home" ? 1 : pageCount;
+        if (sourcePageRef.current !== page) return goToPageRef.current(page);
+        // もうそのページにいれば、ページの端まで送る。
+        if (viewport) scrollToFlowOffset(viewport, vertical, event.key === "Home" ? 0 : readingLength(viewport, vertical));
+        return;
+      }
       if (event.key === "t") { event.preventDefault(); return openPanelRef.current("outline"); }
     };
     window.addEventListener("keydown", onKey);
@@ -388,6 +400,17 @@ function Reader({ source }: { source: ReaderSource }) {
     if (viewport) scrollToStart(viewport, vertical, false);
   }, [contentReady, sourcePage, vertical]);
 
+  // 縦書きでは、あとから届いた挿絵の幅だけ先の方へずれる。
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    const article = articleRef.current;
+    if (!vertical || !contentReady || !viewport || !article) return;
+    return steadyVerticalImages(viewport, article, () => {
+      const restored = restoredPositionRef.current;
+      if (restored && restored.offset !== null) restored.offset = flowOffset(viewport, vertical);
+    });
+  }, [contentReady, preparedHtml, vertical]);
+
   // 縦書きに切り替えた直後も、また本の先頭が右端になる。読んでいた行へ
   // 戻し直す。
   useEffect(() => {
@@ -409,8 +432,9 @@ function Reader({ source }: { source: ReaderSource }) {
     const target = article.querySelector<HTMLElement>(`[${HIT_ATTRIBUTE}="${index}"]`);
     if (!target) return;
     target.classList.add("reader-hit--current");
-    scrollElementIntoView(target, { block: "center", inline: "center", behavior: "smooth" });
-  }, [contentReady, hitCount, hitIndex, markedTerm, preparedHtml]);
+    // 縦書きは、途中で挿絵が届くと滑らかな送りが打ち切られる。
+    scrollElementIntoView(target, { block: "center", inline: "center", behavior: vertical ? "auto" : "smooth" });
+  }, [contentReady, hitCount, hitIndex, hitRequest, markedTerm, preparedHtml, vertical]);
 
   /**
    * 目次で選んだ見出しへ寄せる。
@@ -549,7 +573,7 @@ function Reader({ source }: { source: ReaderSource }) {
   }, [contentQuery.data?.page, contentReady, sourcePage, vertical]);
   useEffect(() => {
     const viewport = scrollRef.current;
-    if (!viewport || !contentReady || readingId === null) return;
+    if (!viewport || !contentReady || blank || readingId === null) return;
     // 読んでいる位置の保存は、スクロールのたびに `getItem` + `parse` +
     // `stringify` + `setItem` を同期で走らせていた。指を滑らせている間は
     // 1秒に数十回になり、長い本ではその分だけ引っかかる。**進み具合の表示は
@@ -565,6 +589,10 @@ function Reader({ source }: { source: ReaderSource }) {
     let lastRatio = 0;
     let shelfWriteSequence = 0;
     const finished = () => readingFinished(sourcePage - 1, pageCount, atReadingEnd(viewport, vertical));
+    // 読み切ったかは、この本文が画面にある間に測る。片付けのときは次のページに替わったか画面から
+    // 外れていて、高さの無い本文を「末尾にいる」と測ってしまう。
+    const article = articleRef.current;
+    let ended = false;
     const toShelf = (finished: boolean, force: boolean) => {
       if (!shelfReading) return;
       if (finished && shelfWrite.finished) {
@@ -620,6 +648,7 @@ function Reader({ source }: { source: ReaderSource }) {
     let progressFrame: number | null = null;
     const flush = () => {
       saveTimer = null;
+      if (article?.isConnected) ended = finished();
       // 背景の窓では描画が間引かれてもタイマーは動く。描画前の最後のスクロールを失わない。
       if (pendingTop === null && pendingPersist && restoredPositionRef.current?.key === positionKey) {
         pendingTop = flowOffset(viewport, vertical);
@@ -629,7 +658,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // 行の多い本で指を滑らせている間じゅう本文を走査することになる。
       // 最後のページを読み切ったら、読みかけの棚から降ろす。降ろす口が
       // 「作品を消したとき」しか無かったので、読み終えた本も棚に積まれ続けていた。
-      if (finished()) {
+      if (ended) {
         clearReadingPosition(readingId, version);
         toShelf(true, true);
         pendingTop = null;
@@ -655,8 +684,7 @@ function Reader({ source }: { source: ReaderSource }) {
         pendingPersist = false;
         return;
       }
-      const article = articleRef.current;
-      const anchor = article ? currentAnchor(viewport, article, vertical) : null;
+      const anchor = article?.isConnected ? currentAnchor(viewport, article, vertical) : null;
       writeReadingPosition(readingId, version, {
         page: sourcePage,
         top: pendingTop,
@@ -692,6 +720,7 @@ function Reader({ source }: { source: ReaderSource }) {
       toTopRef.current?.toggleAttribute("data-visible", progress > 8);
       // 最初の呼び出しは保存位置の復元前なので、そこで書くと毎回 0 で上書きしてしまう。
       // 利用者が実際にスクロールした位置だけを保存する。
+      ended = finished();
       if (!persist || restoredPositionRef.current?.key !== positionKey) return;
       // 縦書きの `scrollTop` は常に 0 なので、そのまま憶えると「先頭」しか
       // 記録されない。読み始めからの距離で憶える。
@@ -718,6 +747,11 @@ function Reader({ source }: { source: ReaderSource }) {
     };
     viewport.addEventListener("scroll", update, { passive: true });
     update();
+    if (turnedPageRef.current && restoredPositionRef.current?.key === positionKey) {
+      turnedPageRef.current = false;
+      pendingPersist = true;
+      saveTimer = window.setTimeout(flush, 400);
+    }
     // 読む画面のまま閉じると、下の片付けは走らない。間引いた分を棚へ届けてから閉じる。
     const unregister = registerClosingWrite(async () => {
       flush();
@@ -737,7 +771,7 @@ function Reader({ source }: { source: ReaderSource }) {
       flush();
       if (shelfDirty) toShelf(false, true);
     };
-  }, [contentReady, hasSourcePages, id, positionKey, queryClient, readingId, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
+  }, [blank, contentReady, hasSourcePages, id, positionKey, queryClient, readingId, shelfReading, shelfWrite, sourcePage, pageCount, totalChars, version, vertical]);
   // 手元にある作品・作者を指すリンクに印を付ける。押す前に、それがこの道具の
   // 中の場所だと分かる。
   useLibraryLinkMarks(articleRef, preparedHtml);
@@ -800,13 +834,14 @@ function Reader({ source }: { source: ReaderSource }) {
     // ここで直に動かしていたころは、まだ届いていないページの寸法に対して
     // 動かしていたので、縦書きでは着く場所が定まらなかった。
     if (pendingBookmarkRef.current === null && pendingHitRef.current === null && pendingOutlineRef.current === null) pendingPageStartRef.current = true;
+    turnedPageRef.current = true;
     setSourcePage(next);
   };
   /** 目次の項目へ。同じページなら、その場でその見出しまで寄せる。 */
   const goToOutline = (entry: { page: number; index: number }) => {
     if (entry.page === sourcePage && contentReady) {
       const heading = articleRef.current?.querySelectorAll<HTMLElement>("h2")[entry.index];
-      if (heading) scrollElementIntoView(heading, { block: "start", inline: "start", behavior: "smooth" });
+      if (heading) scrollElementIntoView(heading, { block: "start", inline: "start", behavior: vertical ? "auto" : "smooth" });
       return;
     }
     pendingOutlineRef.current = entry.index;
@@ -842,19 +877,17 @@ function Reader({ source }: { source: ReaderSource }) {
     }
     // 一度の描画待ちではページ取得が終わらない。目的のページが届くまで移動先を保つ。
     pendingBookmarkRef.current = { page, top: bookmark.top, anchor: bookmark.anchor };
+    turnedPageRef.current = true;
     setSourcePage(page);
   };
   /** 検索結果や目次から、そのページの目当ての場所へ送る。 */
   const goToHit = (page: number, index: number) => {
     setMarkedTerm(readerSearch.trim());
-    if (page === sourcePage) {
-      setHitIndex(index);
-      pendingHitRef.current = index;
-    } else {
-      pendingHitRef.current = index;
-      setHitIndex(index);
-      goToSourcePage(page);
-    }
+    setHitIndex(index);
+    setHitRequest((value) => value + 1);
+    if (page === sourcePage) return;
+    pendingHitRef.current = index;
+    goToSourcePage(page);
   };
   /** その向きに、まだ一致の残っているページがあるか。 */
   const nextHitPage = (delta: number): number | undefined => delta > 0
@@ -929,7 +962,8 @@ function Reader({ source }: { source: ReaderSource }) {
             {choosesVersion && <Select
               size="xs"
               value={work.isEdited && version === null ? EDITED_VERSION : String(currentVersion)}
-              onChange={(value) => setVersion(!value || value === EDITED_VERSION ? null : Number(value))}
+              // 今の版は番号を持たない扱いにする。番号で開くと、しおりも読書位置も別の物になる。
+              onChange={(value) => setVersion(!value || value === EDITED_VERSION || (!work.isEdited && Number(value) === work.currentVersion) ? null : Number(value))}
               data={[
                 ...(work.isEdited ? [{ value: EDITED_VERSION, label: "編集版" }] : []),
                 ...work.versions.map((item) => ({ value: String(item), label: `第${item}版` })),
@@ -1006,9 +1040,10 @@ function Reader({ source }: { source: ReaderSource }) {
               {authorPath
                 ? <Anchor component="button" type="button" className="reader-title-page__author" onClick={() => openPath(authorPath)}>{work.authorName}</Anchor>
                 : <Text className="reader-title-page__author">{work.authorName}</Text>}
-              <Text size="sm" c="dimmed" className="reader-title-page__meta">{[work.sourceCreatedAt && formatDate(work.sourceCreatedAt), `${formatNumber(work.textLength)}字`, formatReadingTime(work.textLength)].filter(Boolean).join("・")}</Text>
+              <Text size="sm" c="dimmed" className="reader-title-page__meta">{[work.sourceCreatedAt && formatDate(work.sourceCreatedAt), `${formatNumber(work.textLength)}字`, work.textLength > 0 && formatReadingTime(work.textLength)].filter(Boolean).join("・")}</Text>
               </Box>}
               {sourcePage === 1 && <Divider my="xl" />}
+              {blank && <EmptyState icon={Icons.textLength} title="この版に本文はありません" description="取得元の公開範囲などにより、保存したときに本文を受け取れませんでした。" action={<Button variant="default" onClick={() => returnTo(`/works/${work.id}`)}>作品の詳細へ戻る</Button>} />}
               <article ref={articleRef} className="reader-content" onClick={handleArticleClick} dangerouslySetInnerHTML={{ __html: preparedHtml }} />
               {/* 本文の終わりに、まだ続きがあることを置く。転送のために割った
                   だけの切れ目なので、何も無いと作品が終わったように見える。 */}
@@ -1016,7 +1051,7 @@ function Reader({ source }: { source: ReaderSource }) {
                 <Text size="sm" c="dimmed">{sourcePage} / {pageCount}ページ</Text>
                 <Button variant="light" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => goToSourcePage(sourcePage + 1)}>次のページを読む</Button>
               </Box>}
-              {sourcePage === pageCount && <Box className="reader-finish">
+              {sourcePage === pageCount && !blank && <Box className="reader-finish">
                 <ReaderFinish
                   workId={source.shelfReading ? String(work.id) : null}
                   title={work.title}
@@ -1081,6 +1116,7 @@ function Reader({ source }: { source: ReaderSource }) {
         onRetry={() => { void readerSearchQuery.refetch(); }}
         paged={hasSourcePages}
         page={sourcePage}
+        onNext={canStepHit(1) ? () => stepHit(1) : undefined}
         steps={markedTerm && markedTerm === readerSearch.trim() ? steps : null}
         onOpen={(hit) => { goToHit(hit.page, 0); closeOverlay(); }}
         onClose={() => togglePanel(null)}

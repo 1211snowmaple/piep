@@ -66,7 +66,7 @@ fn relevance() -> WorkListQuery {
 }
 
 #[test]
-fn names_of_one_author_or_one_series_narrow_to_their_works() {
+fn names_of_one_author_or_one_series_are_offered_but_never_narrow() {
     let temp =
         Temp(std::env::temp_dir().join(format!("piep-search-intent-{}", LibraryId::now_v7())));
     let library = Library::create(&temp.0).unwrap();
@@ -118,7 +118,7 @@ fn names_of_one_author_or_one_series_narrow_to_their_works() {
     ));
     library.sync_search_index(&mut |_, _| {}).unwrap();
 
-    // 作者名は大文字小文字を問わない。保存日の新しい順に並ぶ。
+    // 作者名は大文字小文字を問わない。勧めるだけで、名前の出てくるほかの作品も隠さない。
     let author = library
         .search_works(&TextSearch::current(" alice "), &relevance())
         .unwrap();
@@ -128,49 +128,35 @@ fn names_of_one_author_or_one_series_narrow_to_their_works() {
             label: "Alice".into()
         })
     );
-    assert_eq!(ids(&author), vec![alice_2, alice_1]);
-    assert_eq!(author.page.total, Some(2));
+    let found = ids(&author);
+    assert!([alice_1, alice_2, mentions]
+        .iter()
+        .all(|work| found.contains(work)));
+    let only = library
+        .search_works(&TextSearch::current("author:\"Alice\""), &relevance())
+        .unwrap();
+    assert_eq!(ids(&only), vec![alice_2, alice_1]);
 
     // 一つのシリーズの題。
     let series = library
         .search_works(&TextSearch::current("灯台"), &relevance())
         .unwrap();
-    let Some(EntityIntent::Series {
-        label,
-        series: Some(_),
-    }) = &series.intent
-    else {
-        panic!("シリーズとして解釈する: {:?}", series.intent)
-    };
-    assert_eq!(label, "灯台");
-    assert_eq!(ids(&series), vec![lighthouse, alice_2]);
+    assert_eq!(
+        series.intent,
+        Some(EntityIntent::Series {
+            label: "灯台".into()
+        })
+    );
+    let only = library
+        .search_works(&TextSearch::current("series:\"灯台\""), &relevance())
+        .unwrap();
+    assert_eq!(ids(&only), vec![lighthouse, alice_2]);
 
     // 同じ題のシリーズが複数なら、その題のシリーズすべて。
     let tide = library
-        .search_works(&TextSearch::current("潮"), &relevance())
+        .search_works(&TextSearch::current("series:\"潮\""), &relevance())
         .unwrap();
-    assert_eq!(
-        tide.intent,
-        Some(EntityIntent::Series {
-            label: "潮".into(),
-            series: None
-        })
-    );
     assert_eq!(ids(&tide), vec![tide_fanbox, tide_pixiv]);
-    // ほかの絞り込みとも重なる。
-    let narrowed = library
-        .search_works(
-            &TextSearch::current("潮"),
-            &WorkListQuery {
-                filter: WorkFilter {
-                    provider: Some("pixiv".into()),
-                    ..Default::default()
-                },
-                ..relevance()
-            },
-        )
-        .unwrap();
-    assert_eq!(ids(&narrowed), vec![tide_pixiv]);
 
     // 作者名とシリーズ名の両方に当たる名前、式の書き方を含むもの、作者がもう絞られているときは
     // ふつうの本文の検索。
