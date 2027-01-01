@@ -50,7 +50,7 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
     {onDetail && <button type="button" onClick={then(onDetail)}><Icons.workDetail aria-hidden="true" />作品の詳細</button>}
     {editable && <button type="button" onClick={() => setStep("collect")}><Icons.collection aria-hidden="true" />コレクションに追加</button>}
     {online && <button type="button" onClick={() => setStep("epub")}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}
-    {isShelvedReading(work) && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("読みかけから外しました", false)); })}><Icons.hide aria-hidden="true" />読みかけから外す</button>}
+    {(isShelvedReading(work) || mark === "reading") && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("読みかけから外しました", false)); })}><Icons.hide aria-hidden="true" />読みかけから外す</button>}
     {mark === "finished" && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("未読に戻しました", false)); })}><Icons.undo aria-hidden="true" />未読に戻す</button>}
     {saved && onSaved && <button type="button" data-tone="danger" onClick={() => setStep("delete")}><Icons.delete aria-hidden="true" />端末から削除</button>}
   </Sheet>;

@@ -155,6 +155,12 @@ pub(crate) fn build(scope: ShelfScope, bundle: ReaderBundle) -> Result<ShelfDocu
         })
         .collect::<Result<Vec<_>, _>>()
         .map_err(|_| ClientError::protocol())?;
+    // 取得元から本文を受け取れなかった作品も、空の一枚として開く。作品の情報と理由は読める。
+    let (pages, source_page_starts) = if pages.is_empty() {
+        (vec![String::new()], vec![0])
+    } else {
+        (pages, source_page_starts)
+    };
     Ok(ShelfDocument {
         key: view_key(scope, bundle.entity_id, &bundle.scope),
         scope,
@@ -379,5 +385,28 @@ mod tests {
         assert_eq!(document.images.len(), 1);
         // 一式に載っていない画像を指す本文は組まない。
         assert!(build(scope(), bundle(Vec::new())).is_err());
+    }
+
+    #[test]
+    fn a_work_without_a_body_opens_as_one_blank_page() {
+        let document = build(
+            scope(),
+            ReaderBundle {
+                format: piep_library_protocol::BUNDLE_FORMAT.into(),
+                library_id: id(1),
+                entity_id: id(4),
+                scope: ResourceScope::Snapshot(id(5)),
+                document: json!({
+                    "format": "piep-reader-v1",
+                    "body": { "kind": "pixiv_text", "value": "" },
+                    "bindings": [],
+                    "reading": { "provider": "pixiv", "text_chars": 0 }
+                }),
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(document.pages, [String::new()]);
+        assert_eq!(document.source_page_starts, [0]);
     }
 }

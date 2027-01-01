@@ -9,6 +9,7 @@ import { activeFilterCount, FilterSheet } from "./FilterSheet";
 import { SearchField } from "./SearchField";
 import { WorkCard } from "./WorkCard";
 import { VirtualWorkList } from "./VirtualWorkList";
+import { useReadingWorks } from "./readingWorks";
 import { useReadingShelf } from "./recentReading";
 import { CollectionBrowser, CollectionMembers, EntityBrowser } from "./LibraryGroups";
 import { ChoiceMenu, SortMenu, relevanceLabel } from "./SortMenu";
@@ -17,7 +18,7 @@ import { defaultPcSearch, lookupPcWork, pcConnectionIssue, type PcConnectionStat
 import { useAppNavigation, type LibraryPage, type LibraryTab } from "./appHistory";
 import { deleteSavedWorks, SelectButton, selectionOf, SelectionBar, useWorkSelection } from "./workSelection";
 import { useSavedIds, useSavedStates, useWorkList, WorkListSkeleton, WorkResults } from "./workList";
-import { readingPercent, scrollMainToTop } from "./workText";
+import { scrollMainToTop } from "./workText";
 
 const tabs: [LibraryTab, string][] = [
   ["works", "作品"],
@@ -26,17 +27,17 @@ const tabs: [LibraryTab, string][] = [
   ["collections", "コレクション"],
 ];
 
-/** 端末の読書記録に、同期で受け取った読了と消去を反映した一覧。 */
-function ReadingShelf({ finished = false, savedRevision, onOpenWork, onOpenDetail, onSaved }: { finished?: boolean; savedRevision: number; onOpenWork: (work: PcWork, opening?: ReaderOpening) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
-  const items = useReadingShelf(finished);
+/** 端末とほかの端末の読書記録を合わせた一覧。 */
+function ReadingShelf({ finished = false, reachable, savedRevision, onOpenWork, onOpenDetail, onSaved }: { finished?: boolean; reachable: boolean; savedRevision: number; onOpenWork: (work: PcWork, opening?: ReaderOpening) => void; onOpenDetail: (work: PcWork) => void; onSaved: () => void }) {
+  const items = useReadingWorks(finished, reachable);
   const savedState = useSavedStates(savedRevision);
   const savedIds = useSavedIds(savedRevision);
   const selection = useWorkSelection();
   const works = useMemo(() => items.map((item) => item.work), [items]);
   return <>
-    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{items.length}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
+    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{formatNumber(items.length)}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
     <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={finished ? "finished" : "reading"} />
-    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={finished ? "finished" : readingPercent(item.progress)} savedState={savedState(item.work)} onSaved={onSaved} onRead={(opening) => onOpenWork(item.work, opening)} onDetail={() => onOpenDetail(item.work)} />} />
+    {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={item.state} savedState={savedState(item.work)} onSaved={onSaved} onRead={(opening) => onOpenWork(item.work, opening)} onDetail={() => onOpenDetail(item.work)} />} />
       : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;
 }
@@ -117,7 +118,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   const conditionSortLabel = criteria.sort !== "remembered" && criteria.sort !== "standard" ? sortLabels[criteria.sort] : null;
   const target = tab === "works" ? "作品" : tab === "people" ? "作者" : tab === "series" ? "シリーズ" : inCollection ? "コレクション内の作品" : "コレクション";
 
-  if (shelf) return <ReadingShelf finished={shelf === "finished"} savedRevision={savedRevision} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} />;
+  if (shelf) return <ReadingShelf finished={shelf === "finished"} reachable={reachable} savedRevision={savedRevision} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} />;
   if (statusLoading) return <WorkListSkeleton />;
   if (!reachable) return <section className="empty-card pc-connection-empty"><h2>{status?.paired ? "サーバーのライブラリを開けません" : "サーバーのライブラリをつなぐ"}</h2><p>{status?.issue ? pcConnectionIssue(status) : "設定でサーバーとの接続を登録すると、作品がここに並びます。"}</p><button className="primary-button" onClick={onGoToSettings}>{status?.issue === "protocol_mismatch" ? "設定で更新を確かめる" : "設定で接続を確認"}</button></section>;
 
@@ -148,6 +149,8 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   return <>
     <div className="library-head">
     <SearchField value={input} label={`${target}を検索`} placeholder={tab === "works" ? "作品・作者・本文を検索" : `${target}を検索`} onChange={setInput} onSubmit={submitSearch} onSuggestion={tab === "works" && status?.shelf ? (item) => {
+      // ほかの画面へ移る候補では、打ちかけの語を残さない。戻ったときに、絞られていない一覧と食い違う。
+      setInput(appliedQuery);
       if (item.kind === "tag") navigation.openTag(item.value);
       else if ((item.kind === "author" || item.kind === "series") && item.source && item.sourceKey) navigation.openEntity(item.kind === "author" ? "person" : "series", item.source, item.sourceKey, item.label);
       else if (item.kind === "author") changeCriteria({ ...criteria, text: "", author: [item.label] });
@@ -169,7 +172,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     {tab === "works" && <>
       {/* 種類の切り替えより下に置く。上に置くと、作品以外へ切り替えたときに切り替えの列ごと動く。 */}
       {plainShelf && showContinue && <ContinueShelf items={readingShelf} onOpen={onOpenWork} onAll={() => move({ shelf: "reading" })} />}
-      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `約${formatNumber(list.total)}件` : list.loading ? "" : `${list.items.length}件を表示`}<span className="results-sort">{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span></span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+      <div className="results-bar">{resultsTitle && <h2>{resultsTitle}</h2>}<span>{list.total != null ? `${formatNumber(list.total)}件` : list.loading ? "" : `${list.items.length}件を表示`}<span className="results-sort">{list.total != null || !list.loading ? "・" : ""}{sentSort === "standard" ? relevanceLabel : sortLabels[sentSort]}</span></span>{list.items.length > 0 && <SelectButton selection={selection} />}</div>
       <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
       {plainShelf && reachable && !list.loading && !list.error && !list.items.length ? <section className="empty-card"><h2>作品はまだありません</h2><p>pixiv や FANBOX から保存すると、ここに並びます。</p><button type="button" className="secondary-button" onClick={() => navigation.push({ page: { name: "saves", shared: null }, reader: null })}>作品を保存</button></section> :
       <WorkResults selection={selection} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => move({ listPage: next })} emptyTitle={criteria.favorite ? "お気に入りの作品が見つかりません" : "作品が見つかりません"} emptyHint={criteria.favorite ? "お気に入りの登録と絞り込み条件を確認してください。" : "検索語や絞り込み条件を変えて試してください。"} />}

@@ -10,7 +10,8 @@ import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, 
 import { useAppNavigation } from "./appHistory";
 import { displayDate, plainText } from "./workText";
 import { WorkMenu } from "./WorkMenu";
-import { useReadingMark } from "./readingMarks";
+import { readingStateLabel, useReadingMark, type ReadingState } from "./readingMarks";
+import { useSavingWorks } from "./savingWorks";
 import { useLongPress } from "./longPress";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -34,15 +35,13 @@ export type SavedState = { changed: boolean };
  * 済んだものは色の付いた印、まだのものは灰色の押せる印にする。
  */
 function CardSave({ work, state, onSaved, onProblem }: { work: PcWork; state: SavedState | null; onSaved?: () => void; onProblem: (message: string | null) => void }) {
-  const [saving, setSaving] = useState(false);
+  const saving = useSavingWorks().has(work.id);
   if (state && !state.changed && !saving) return <span className="card-action" data-tone="ok" role="img" aria-label="端末に保存済み"><Icons.confirm aria-hidden="true" /></span>;
   if (!onSaved) return null;
   const save = async () => {
-    setSaving(true);
     onProblem(null);
     try { await saveOfflineWork(work.id); onSaved(); }
     catch (error) { onProblem(pcErrorMessage(error)); }
-    finally { setSaving(false); }
   };
   const Icon = saving ? Icons.busy : state?.changed ? Icons.updates : Icons.saveOffline;
   const label = saving ? `${work.title}を保存しています` : state?.changed ? `${work.title}の端末の保存を更新` : `${work.title}を端末に保存`;
@@ -78,10 +77,10 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   offlineAuthorCover?: boolean;
   snapshotGeneration?: number;
   savedState?: SavedState | null;
-  /** 渡すとカードから保存できる。サーバーにつながっているときだけ。 */
+  /** 渡すとカードから保存できる。サーバーにつながっているときだけ。端末内の一覧では、端末から削除した後に呼ぶ。 */
   onSaved?: () => void;
-  /** どこまで読んだか。読みかけは割合（%）、読み終えていれば "finished"。渡さなければ端末の記録から出す。 */
-  reading?: number | "finished";
+  /** どこまで読んだか。渡さなければ記録から出す。 */
+  reading?: ReadingState;
   /** 並びの中の順や、保存したページ数。 */
   prefix?: string;
   /** 作者やシリーズの画面では、その名前を全カードで繰り返さない。 */
@@ -104,7 +103,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
 
   const series = omit !== "series" ? work.seriesTitle : null;
   const split = splitSeriesTitle(work.title, work.seriesTitle);
-  const midway = typeof reading === "number";
+  const midway = reading !== undefined && reading !== "finished";
 
   const frame = <WorkCardFrame
       cover={<button className="work-card-cover" type="button" tabIndex={-1} aria-label={`${work.title}を開く`} onClick={() => onRead()}><WorkThumbnail work={work} offline={offline} snapshotGeneration={snapshotGeneration} /></button>}
@@ -117,7 +116,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         : <span className="work-card-author">{authorInner}</span>)}
       provider={<ProviderMark provider={work.source} compact />}
       status={(prefix || reading !== undefined || work.currentVersion > 1) && <>
-        {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{midway ? `${reading}%` : "読了"}</span>}
+        {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{readingStateLabel(reading)}</span>}
         {prefix && <span className="work-card__mark">{prefix}</span>}
         {work.currentVersion > 1 && <span className="work-card__mark">履歴 {work.currentVersion}版</span>}
       </>}
@@ -146,7 +145,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   </article>;
   return <>
     <article className="work-card" {...press} onClick={(event: MouseEvent) => { if (!isCardControl(event.target)) onRead(); }}>{frame}</article>
-    {menu && <WorkMenu work={work} online={!offline && browsable} editable={!offline && browsable && navigation.canWriteFavorites} saved={savedState} onDetail={onDetail} onSaved={offline ? undefined : onSaved} onClose={() => setMenu(false)} />}
+    {menu && <WorkMenu work={work} online={!offline && browsable} editable={!offline && browsable && navigation.canWriteFavorites} saved={savedState} onDetail={onDetail} onSaved={onSaved} onClose={() => setMenu(false)} />}
   </>;
 }
 

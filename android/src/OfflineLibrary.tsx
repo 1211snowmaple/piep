@@ -12,6 +12,7 @@ import { CollectionArtwork } from "./CollectionArtwork";
 import { GroupArtwork, GroupCard } from "./LibraryGroups";
 import { savedEntityCoverUrl } from "./images";
 import { useAppNavigation, type OfflinePageState, type OfflineTab } from "./appHistory";
+import { useSavingWorks } from "./savingWorks";
 import { SortMenu } from "./SortMenu";
 import { sortOfflineWorks, type FixedSort } from "./librarySort";
 import { deleteOfflineIssue, listOfflineIssues, listOfflineWorks, searchOfflineText, type OfflineIssue, type OfflineTextHit, type OfflineWork, type PcCollection, type PcWork } from "./pcApi";
@@ -120,6 +121,9 @@ function textHitFor(item: OfflineWork, search: TextSearch | null, open: (work: O
   if (!hit) return undefined;
   return { snippet: hit.snippet, page: hit.page, pages: hit.pages, terms: search!.query.split(/\s+/), onOpen: () => open(item, hit.page) };
 }
+
+/** 端末内の一覧のカードは、どれも保存済み。 */
+const SAVED = { changed: false };
 
 export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRemoved, savedRevision, pagingMode, rememberedSort, onRememberedSortChange }: {
   page: OfflinePageState;
@@ -241,6 +245,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
     void findInText(query).then((found) => { if (request === textRequest.current) setTextSearch(found); });
   }, [works]);
 
+  const saving = useSavingWorks().size > 0;
   const selection = useWorkSelection();
   const leaveSelection = selection.leave;
   const selectable = !loading && (tab === "works" || Boolean(selected)) && visibleWorks.length > 0;
@@ -270,10 +275,10 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
         face={tab === "collections" ? group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <span className="offline-group-art"><WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} /></span> : <SavedGroupArtwork group={group} kind={tab} />}
         facts={<><b>{formatNumber(group.works.length)}作品</b><span>{formatNumber(group.works.reduce((sum, item) => sum + item.work.textLength, 0))}字</span></>} />)}</div>}
       {(tab === "works" || selected) && visibleWorks.length > 0 && <VirtualWorkList listKey={`offline:${tab}:${selectedGroup ?? ""}:${query}:${rememberedSort}:${currentPage}`} items={pagedWorks} itemKey={(item) => item.work.id} renderItem={(item) => <div className="offline-row">
-        <WorkCard work={item.work} select={selectionOf(selection, item.work)} offline offlineAuthorCover={item.hasAuthorCover} snapshotGeneration={item.savedAtMs} onRead={(opening) => onOpenWork(item, undefined, opening)} onDetail={() => onOpenDetail(item)} prefix={`${item.pageCount}ページ`} textHit={textHitFor(item, textHits, onOpenWork)} />
+        <WorkCard work={item.work} select={selectionOf(selection, item.work)} offline savedState={SAVED} onSaved={onRemoved} offlineAuthorCover={item.hasAuthorCover} snapshotGeneration={item.savedAtMs} onRead={(opening) => onOpenWork(item, undefined, opening)} onDetail={() => onOpenDetail(item)} prefix={`${item.pageCount}ページ`} textHit={textHitFor(item, textHits, onOpenWork)} />
       </div>} />}
       {pagingMode === "pages" && (tab === "works" || selected) && visibleWorks.length > 20 && <nav className="numbered-pager" aria-label="端末内作品のページ"><button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage((page) => page - 1)}>前へ</button><select aria-label="端末内のページ番号" value={currentPage} onChange={(event) => setCurrentPage(Number(event.target.value))}>{Array.from({ length: pageCount }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} / {pageCount}ページ</option>)}</select><button type="button" disabled={currentPage >= pageCount} onClick={() => setCurrentPage((page) => page + 1)}>次へ</button></nav>}
-      {!works.length && !issues.length && !problem && !issuesProblem && <section className="empty-card"><h2>保存した作品はまだありません</h2><p>サーバーのライブラリで作品を開き、「端末に保存」を押すと、ここでオフラインでも読めます。</p><button className="primary-button" onClick={onShowPc}>サーバーのライブラリを見る</button></section>}
+      {!works.length && !issues.length && !problem && !issuesProblem && <section className="empty-card" aria-live="polite"><h2>{saving ? "端末に保存しています" : "保存した作品はまだありません"}</h2><p>{saving ? "保存が終わると、ここに並びます。" : "サーバーのライブラリで作品を開き、「端末に保存」を押すと、ここでオフラインでも読めます。"}</p><button className="primary-button" onClick={onShowPc}>ライブラリを見る</button></section>}
       {works.length > 0 && tab !== "works" && !selected && !matchingGroups.length && <section className="empty-card"><h2>{query ? "該当する項目はありません" : `${tabLabel[tab]}はまだありません`}</h2><p>{query ? "検索語を変えて試してください。" : "対応する作品を保存すると、ここにまとまって表示されます。以前に保存した作品のコレクションは、サーバーに接続して保存し直すと反映されます。"}</p></section>}
       {works.length > 0 && (tab === "works" || selected) && !visibleWorks.length && <section className="empty-card"><h2>作品が見つかりません</h2><p>{textHits?.failed ? "本文を検索できませんでした。題名・作者・タグだけで探しています。" : "検索語を変えて試してください。"}</p></section>}
     </>}

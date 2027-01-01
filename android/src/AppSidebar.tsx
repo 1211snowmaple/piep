@@ -11,7 +11,7 @@ import type { BrowserSource } from "./sourceBrowser";
 import type { AppPage } from "./appHistory";
 import { defaultPcSearch, searchPcWorks, type PcConnectionStatus, type PcSearchCriteria } from "./pcApi";
 import type { SavedCondition } from "./librarySort";
-import { useReadingShelf } from "./recentReading";
+import { useReadingWorks } from "./readingWorks";
 
 export type Section = "pc" | "offline" | "saves" | "settings";
 export type Shelf = "all" | "favorite" | "reading" | "finished" | "revised" | "attention";
@@ -95,10 +95,10 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
   useEffect(() => { [...destinations.current?.querySelectorAll('[aria-current="page"]') ?? []].pop()?.scrollIntoView?.({ block: "nearest" }); }, [page, section, open]);
   const version = useAppVersion();
   const active = currentShelf(page);
-  const reading = useReadingShelf();
-  const finished = useReadingShelf(true);
   // 閉じている引き出しの数字のために、起動時の通信を増やさない。
   const visible = open || !window.matchMedia(drawerLayout).matches;
+  const reading = useReadingWorks(false, reachable && visible);
+  const finished = useReadingWorks(true, reachable && visible);
   const all = useShelfCount("all", reachable && visible);
   const favorite = useShelfCount("favorite", reachable && visible);
   const revised = useShelfCount("revised", reachable && visible);

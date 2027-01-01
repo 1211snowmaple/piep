@@ -905,7 +905,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if ((event.target as Element).closest("a[href], button, input, summary, label, .reader-front")) return;
     const selection = window.getSelection();
     if (selection && !selection.isCollapsed) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    // 右端の進み具合の上を押したときも、本文の面の中の場所で決める。
+    const rect = (scrollRef.current ?? event.currentTarget).getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
     let zone = 0;
@@ -1072,7 +1073,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
           {page && page.page === pageCount - 1 && continuation}
         </>}
     </article></main>
-    <ReaderRail progress={shownProgress} interactive={barsVisible && !loading && !problem} label={dragLabel} onPreview={setDragPosition} onCommit={(value) => { goToProgress(value); setDragPosition(null); }} />
+    <ReaderRail progress={shownProgress} interactive={barsVisible && !loading && !problem} label={dragLabel} onPreview={setDragPosition} onCommit={(value) => { goToProgress(value); setDragPosition(null); }} onTap={tapReader} />
     </div>
     <div className="reader-bottom" aria-hidden={sheetOpen} inert={sheetOpen}>
       {hit && <div className="reader-hit-bar" role="group" aria-label="本文内検索の結果">

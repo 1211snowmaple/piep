@@ -68,7 +68,7 @@ const SCREENS: Record<string, Show> = {
   "取得元": async (page) => { await saves(page); await press(page, "フォロー新着"); },
   "設定": go("設定"),
   "設定・接続": async (page) => { await go("設定")(page); await press(page, /接続中/); },
-  "設定・文字": async (page) => { await go("設定")(page); await press(page, /文字と背景/); },
+  "設定・文字": async (page) => { await go("設定")(page); await press(page, /文字と色/); },
   "設定・読み方": async (page) => { await go("設定")(page); await press(page, /読み方とページ送り/); },
 };
 /** 普段と違う様子でも開く画面。 */

@@ -452,7 +452,9 @@ function App() {
     const inside = currentPage.name === "settings" && currentPage.view !== undefined;
     if (next === section && next !== "pc" && !inside) { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (next === "pc") {
-      if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      // 読みかけ・読了からは、元の一覧へ戻る。
+      if (currentPage.name === "library" && currentPage.shelf) showLibrary(homePage);
+      else if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       else showLibrary(lastLibrary.current);
       return;
     }

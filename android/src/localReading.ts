@@ -212,8 +212,7 @@ export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, 
 const partRead = (progress: number) => progress >= minimumReadProgress;
 
 /**
- * 「続きを読む」の材料。サーバーの検索は「読みかけ」で絞れず、読書位置からは作品を引けないので、
- * この端末で読んだ作品を表示に要る情報ごと覚える。開いただけでは棚に並べない。
+ * 「続きを読む」の材料。つながらない間も出せるよう、この端末で読んだ作品を表示に要る情報ごと覚える。開いただけでは棚に並べない。
  */
 export function rememberReading(work: PcWork, progress: number, finished: boolean): void {
   const row = editable(work);
@@ -262,8 +261,10 @@ export interface ReadingMark {
   workId: string;
   snapshotId: string;
   editId: string | null;
-  progress: number;
+  /** ほかの端末だけで読んだ作品は、割合が分からないので null。 */
+  progress: number | null;
   finished: boolean;
+  readAt: number;
 }
 
 /** 一覧のカードに出す印。棚の一覧と同じ記録から、件数で切らずに全部を返す。読めなければ null。 */
@@ -273,7 +274,7 @@ export async function loadReadingMarks(): Promise<ReadingMark[] | null> {
   await flushLocalReading();
   try {
     const rows = await invoke<ReadingMark[] | null>("reading_local_marks", { scope, syncedScope: syncedShelf(scope) });
-    return scope === currentScope ? (rows ?? []).filter((row) => row.finished || partRead(row.progress)) : null;
+    return scope === currentScope ? (rows ?? []).filter((row) => row.finished || row.progress === null || partRead(row.progress)) : null;
   } catch { return null; }
 }
 

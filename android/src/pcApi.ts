@@ -6,6 +6,7 @@ import type {
 import { invoke } from "@tauri-apps/api/core";
 import type { CollectionCoverMode } from "@shared/collectionCover";
 import { markRead, nextReadRevision } from "./readFreshness";
+import { trackSaving } from "./savingWorks";
 import { listShelfCollections, listShelfEntities, listShelfEntitySeries, lookupShelfWork, connectedShelf, NO_SHELF, searchShelf, shelfCollectionDetail, shelfEntityDetail, shelfMetadata, shelfSuggestions, shelfWork, shelfWorkCollections, shelfWorkNeighbors, shelfWorkNextReads } from "./shelf";
 
 export interface PcConnectionStatus {
@@ -334,7 +335,7 @@ export const listOfflineWorks = () => invoke<StoredOfflineWork[]>("offline_list_
 export const saveOfflineWork = (workId: string) => {
   const library = connectedShelf();
   if (!library) return noShelf();
-  return invoke<StoredOfflineWork>("offline_save_shelf_work", { library, work: workId }).then(offlineWork);
+  return trackSaving(workId, invoke<StoredOfflineWork>("offline_save_shelf_work", { library, work: workId }).then(offlineWork));
 };
 export async function getOfflinePage(work: PcWork, page: number): Promise<OfflinePage> {
   const saved = await invoke<OfflinePage>("offline_get_page", { workId: work.id, page });

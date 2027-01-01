@@ -10,6 +10,7 @@ use super::shelf::ShelfScope;
 use super::shelf_reading::ReadingKeys;
 use super::*;
 use rusqlite::OptionalExtension;
+use std::collections::HashSet;
 use uuid::Uuid;
 
 const MAX_WORK_JSON: usize = 64 * 1024;
@@ -303,8 +304,10 @@ pub struct ReadingMark {
     work_id: String,
     snapshot_id: String,
     edit_id: Option<String>,
-    progress: f64,
+    /// 0 から 1。ほかの端末だけで読んだ作品は、作品の全体に対する割合が分からないので無い。
+    progress: Option<f64>,
     finished: bool,
+    read_at: i64,
 }
 
 /// 印は件数で切らない。切ると、古い読了の作品が読んでいないように見える。
@@ -330,16 +333,72 @@ fn marks(
 ) -> Result<Vec<ReadingMark>, ClientError> {
     let mut rows = status_rows(tx, scope, synced, i64::MAX, false)?;
     rows.extend(status_rows(tx, scope, synced, i64::MAX, true)?);
-    Ok(rows
+    let mut marks: Vec<_> = rows
         .into_iter()
         .map(|row| ReadingMark {
             work_id: row.key.work_id,
             snapshot_id: row.snapshot_id,
             edit_id: row.edit_id,
-            progress: row.progress,
+            progress: Some(row.progress),
             finished: row.finished,
+            read_at: row.read_at,
         })
-        .collect())
+        .collect();
+    if let Some(current) = synced {
+        let known: HashSet<String> = marks.iter().map(|mark| mark.work_id.clone()).collect();
+        marks.extend(
+            remote_marks(tx, scope, &ReadingKeys::new(current))?
+                .into_iter()
+                .filter(|mark| !known.contains(&mark.work_id)),
+        );
+    }
+    Ok(marks)
+}
+
+/// この端末では読んでいない作品の、ほかの端末で読んだ印。読みかけの判定は棚の一覧の絞り込みと同じ。
+fn remote_marks(
+    tx: &rusqlite::Transaction<'_>,
+    scope: &ReadingScope,
+    keys: &ReadingKeys,
+) -> Result<Vec<ReadingMark>, ClientError> {
+    let mut query = tx
+        .prepare(
+            "SELECT remote.work, json_extract(remote.data, '$.location.viewKind'),
+                 json_extract(remote.data, '$.location.viewId'),
+                 json_extract(remote.data, '$.finished'),
+                 coalesce(json_extract(remote.data, '$.updatedAt'), 0)
+             FROM shelf_positions remote
+             LEFT JOIN readings local ON local.library_id=?1 AND local.subject_id=?2
+                 AND local.work_id=remote.work
+             LEFT JOIN shelf_pending pending ON pending.scope=?4 AND pending.work=remote.work
+             WHERE remote.scope=?3 AND pending.work IS NULL
+                 AND (local.work_id IS NULL OR (local.shelved=0
+                     AND json_extract(remote.data, '$.mine')=0
+                     AND json_extract(remote.data, '$.updatedAt')>local.read_at))
+                 AND (json_extract(remote.data, '$.finished')=1
+                     OR (json_extract(remote.data, '$.location') IS NOT NULL
+                         AND NOT (json_extract(remote.data, '$.location.page')=0
+                             AND json_extract(remote.data, '$.location.ratioPpm')=0)))",
+        )
+        .map_err(records_error)?;
+    let rows = query
+        .query_map(
+            rusqlite::params![scope.library_id, scope.subject_id, keys.epoch, keys.owner],
+            |row| {
+                let view: Option<String> = row.get(2)?;
+                let edited = row.get::<_, Option<String>>(1)?.as_deref() == Some("edit");
+                Ok(ReadingMark {
+                    work_id: row.get(0)?,
+                    edit_id: if edited { view.clone() } else { None },
+                    snapshot_id: if edited { None } else { view }.unwrap_or_default(),
+                    progress: None,
+                    finished: row.get(3)?,
+                    read_at: row.get(4)?,
+                })
+            },
+        )
+        .map_err(records_error)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(records_error)
 }
 
 fn status_rows(
@@ -552,6 +611,65 @@ mod tests {
                 Some(original)
             );
         }
+    }
+
+    #[test]
+    fn marks_include_works_read_only_on_other_devices() {
+        let db = DeviceDb::in_memory();
+        let scope = reading(1, 10).key.scope;
+        let owner = format!("{}/{}", scope.library_id, scope.subject_id);
+        let keys = ReadingKeys {
+            epoch: format!("{owner}/{}", id(15)),
+            owner,
+        };
+        let marks = db
+            .transaction(|tx| {
+                // 3 は端末で開いただけ、4 は端末のほうが新しい、5 は未送信がある。
+                for (work, read_at) in [(3, 10), (4, 30)] {
+                    let mut opened = reading(work, read_at);
+                    opened.shelved = false;
+                    opened.progress = 0.0;
+                    put(tx, &opened)?;
+                }
+                for (work, page, ratio, finished) in [
+                    (1, 0, 0, true),
+                    (2, 0, 10, false),
+                    (3, 2, 0, false),
+                    (4, 2, 0, false),
+                    (5, 2, 0, true),
+                    (6, 0, 0, false),
+                ] {
+                    let data = serde_json::json!({
+                        "finished": finished, "mine": false, "updatedAt": 20,
+                        "location": { "viewKind": "snapshot", "viewId": id(12), "page": page, "ratioPpm": ratio },
+                    });
+                    tx.execute(
+                        "INSERT INTO shelf_positions VALUES (?1, ?2, ?3)",
+                        rusqlite::params![keys.epoch, id(work), data.to_string()],
+                    )
+                    .map_err(records_error)?;
+                }
+                tx.execute(
+                    "INSERT INTO shelf_pending VALUES (?1, ?2, '{}')",
+                    [&keys.owner, &id(5)],
+                )
+                .map_err(records_error)?;
+                remote_marks(tx, &scope, &keys)
+            })
+            .unwrap();
+        let mut found: Vec<_> = marks
+            .iter()
+            .map(|mark| (mark.work_id.clone(), mark.finished, mark.progress))
+            .collect();
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            found,
+            [
+                (id(1), true, None),
+                (id(2), false, None),
+                (id(3), false, None)
+            ]
+        );
     }
 
     #[test]

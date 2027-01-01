@@ -16,14 +16,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it("どの一覧のカードにも、端末の記録から読みかけと読了の印を出す", async () => {
-  api.rows = [row("a"), row("b", { finished: true, snapshotId: "old" }), row("c", { snapshotId: "old" }), row("d", { progress: 0.001 })];
+  api.rows = [row("a"), row("b", { finished: true, snapshotId: "old" }), row("c", { snapshotId: "old" }), row("d", { progress: 0.001 }), row("f", { progress: null, snapshotId: "old" })];
   const { setReadingScope } = await import("./localReading");
   const { useReadingMark } = await import("./readingMarks");
   setReadingScope(scope);
-  const { result } = renderHook(() => ["a", "b", "c", "d", "e"].map((id) => useReadingMark(work(id))));
+  const { result } = renderHook(() => ["a", "b", "c", "d", "e", "f"].map((id) => useReadingMark(work(id))));
   await act(async () => {});
-  // 本文が替わった読みかけ（c）と、頭にいるだけの作品（d）には出さない。
-  expect(result.current).toEqual([42, "finished", undefined, undefined, undefined]);
+  // 本文が替わった読みかけ（c）と、頭にいるだけの作品（d）には出さない。ほかの端末で読んだ作品（f）は、割合なしで出す。
+  expect(result.current).toEqual([42, "finished", undefined, undefined, undefined, "reading"]);
   expect(api.invoke.mock.calls.filter(([command]) => command === "reading_local_marks")).toHaveLength(1);
 });
 

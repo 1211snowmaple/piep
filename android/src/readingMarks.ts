@@ -44,12 +44,21 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** 読みかけは割合（%）、読み終えていれば "finished"。本文が替わった読みかけは、続きの位置が無いので出さない。 */
-export function useReadingMark(work: WorkIdentity): number | "finished" | undefined {
+/** いまの棚の印のすべて。作品の識別子で引く。 */
+export const useReadingMarks = (): ReadonlyMap<string, ReadingMark> => useSyncExternalStore(subscribe, () => marks);
+
+/** 読みかけは割合（%）、割合が分からなければ "reading"、読み終えていれば "finished"。 */
+export type ReadingState = number | "reading" | "finished";
+
+export const readingStateLabel = (state: ReadingState): string => state === "finished" ? "読了" : state === "reading" ? "読みかけ" : `${state}%`;
+
+/** 本文が替わった読みかけは、続きの位置が無いので出さない。 */
+export function useReadingMark(work: WorkIdentity): ReadingState | undefined {
   return useSyncExternalStore(subscribe, () => {
     const mark = marks.get(work.id);
     if (!mark || !sameReadingScope(work.readingScope, marksScope)) return undefined;
     if (mark.finished) return "finished";
+    if (mark.progress === null) return "reading";
     return mark.snapshotId === work.snapshotId && mark.editId === work.editId ? readingPercent(mark.progress) : undefined;
   });
 }

@@ -53,7 +53,8 @@
 .work-card-author { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; min-width: 0; min-height: 26px; padding: 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); text-align: left; }
 /* 見た目は小さくても、指で押せる幅を上下へ広げる。 */
 button.work-card-author::after { position: absolute; inset: -5px -3px; content: ""; }
-.work-card-author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease; }
+/* 名前は略さず、長ければ折り返す。 */
+.work-card-author > span:last-child { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; transition: color 120ms ease; }
 .work-card-author .work-author-avatar { width: 20px; height: 20px; }
 .work-card__identity .provider-mark { flex: none; }
 .work-card__count svg, .work-card__fact svg { flex: none; width: 13px; height: 13px; }
@@ -63,8 +64,9 @@ button.work-card-author::after { position: absolute; inset: -5px -3px; content: 
 .work-card-hit-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
 .work-card-hit mark { padding: 0 1px; border-radius: 3px; background: light-dark(#ffe58f, #6b5a17); color: inherit; }
 button.work-card-hit:active { color: var(--piep-active-text); }
-.work-card .work-tags { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; height: 26px; flex-wrap: nowrap; overflow: hidden; }
-.work-card .work-tag, .work-card .work-tag-overflow { height: 26px; line-height: 22px; }
+/* 高さは字の高さから決める。端末の文字を大きくしても、札の字の下が切れない。 */
+.work-card .work-tags { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; min-height: 26px; flex-wrap: nowrap; overflow: hidden; }
+.work-card .work-tag, .work-card .work-tag-overflow { height: auto; min-height: 26px; line-height: 22px; }
 .work-card button.work-tag { border: 0; font-family: inherit; color: var(--piep-tag-text); transition: background-color 120ms ease, color 120ms ease; }
 /* 押したところだけが色を変える。デスクトップ版で指を乗せたときと同じ色。 */
 button.work-card__series:active, button.work-card__title:active, button.work-card-author:active > span:last-child { color: var(--piep-active-text); }
@@ -76,6 +78,14 @@ button.work-card__series:active, button.work-card__title:active, button.work-car
 .work-card__read svg { width: 18px; height: 18px; color: var(--piep-active-text); }
 .work-card__read:active { background: var(--piep-tag-bg); }
 .work-card__actions .card-action { width: 36px; height: 40px; }
+/* 携帯の操作はデスクトップ版より一つ多く、印も大きい。日付と字数が並びきらない幅も、その分だけ広い。
+   段の分け方は shared/design/work-card.css の狭い幅と同じ。 */
+@container (min-width: 30.4rem) and (max-width: 34rem) {
+  .work-card__inner { grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) minmax(1.5rem, auto) auto; }
+  .work-card__footer { display: contents; }
+  .work-card__facts { grid-row: 2; grid-column: 2; padding: 0 12px 0 var(--wc-gap); }
+  .work-card__actions { grid-row: 3; grid-column: 2; min-height: var(--wc-foot); padding: 0 6px var(--wc-foot-pad) 0; }
+}
 /* いちばん狭い端末でも、操作を表紙の横に収める。 */
 @container (max-width: 20rem) {
   .work-card__actions { padding-right: 2px; }
@@ -498,7 +508,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-description[data-expanded] { display: block; }
 /* 開け閉めは読んだ文の終わり、右下に置く。 */
-.detail-more, .entity-more { align-self: flex-start; min-width: 96px; min-height: 44px; margin-bottom: -6px; padding: 10px 24px 10px 0; text-align: left; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 650; }
+.detail-more, .entity-more { align-self: flex-end; min-width: 96px; min-height: 44px; margin-bottom: -6px; padding: 10px 0 10px 24px; text-align: right; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 650; }
 .detail-more:active, .entity-more:active { opacity: .6; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 高さは行の高さで決める。決まった高さにすると、端末の文字を大きくした時に字が下へずれる。 */
@@ -593,6 +603,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .revision-list b { font-weight: 600; }
 .revision-list em { margin-left: 8px; color: var(--piep-muted); font-size: var(--fs-small); font-style: normal; font-weight: 500; }
 .revision-list small { color: var(--piep-muted); font-size: var(--fs-small); }
+.revision-list small > span { white-space: nowrap; }
 .revision-list .quiet-button { flex: none; min-height: 44px; min-width: 56px; }
 .revision-sheet { height: 92dvh; }
 .revision-state { margin: auto; color: var(--piep-muted); text-align: center; }
@@ -736,7 +747,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-card { --entity-name-size: var(--fs-control); position: relative; container-type: inline-size; min-width: 0; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); cursor: pointer; --ec-text: var(--piep-text); --ec-muted: var(--piep-muted); --ec-facts-size: var(--fs-small); }
 .entity-card:active { background: color-mix(in srgb, var(--piep-active) 45%, var(--piep-surface)); }
 .virtual-work-cell > .entity-card { height: 100%; }
-.entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
 .entity-card__byline { display: flex; min-width: 0; flex: 1 0 100%; align-items: center; gap: 6px; }
 .entity-card__byline .work-card__mark { flex: none; }
 .entity-card__author { min-width: 0; overflow: hidden; color: var(--piep-muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }

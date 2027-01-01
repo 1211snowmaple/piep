@@ -24,7 +24,7 @@ export function WorkRevisions({ work, versions }: { work: PcWork; versions: Vers
     <h2>履歴</h2>
     <ul className="revision-list">
       {ordered.map((version, index) => <li key={version.snapshotId}>
-        <span><b>第{version.version}版{index === 0 && <em>{work.edited ? "取得元の最新" : "最新"}</em>}</b><small>{formatDateTime(version.savedAt)}保存{version.textLength !== null && `・${formatNumber(version.textLength)}字`}</small></span>
+        <span><b>第{version.version}版{index === 0 && <em>{work.edited ? "取得元の最新" : "最新"}</em>}</b><small><span>{formatDateTime(version.savedAt)}保存</span>{version.textLength !== null && <>・<wbr /><span>{formatNumber(version.textLength)}字</span></>}</small></span>
         {before(version) && <button type="button" className="quiet-button" aria-label={`第${version.version}版の変更`} onClick={() => setCompared(version)}>変更</button>}
         {(index > 0 || work.edited) && <button type="button" className="quiet-button" aria-label={`第${version.version}版を読む`} onClick={() => read(version)}>読む</button>}
       </li>)}

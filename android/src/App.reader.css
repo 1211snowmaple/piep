@@ -181,7 +181,7 @@
 .reader-continuation-heading { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .reader-continuation-heading h2 { min-width: 0; flex: 1; margin: 0; overflow: hidden; font: 650 1em/1.45 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 .reader-continuation .reader-continuation-heading button:not(.more-link) { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--reader-link); }
-.reader-continuation button { border: 1px solid var(--reader-line); border-radius: 10px; background: var(--reader-control); color: var(--reader-control-ink); font: inherit; text-align: start; }
+.reader-continuation button:where(:not(.more-link)) { border: 1px solid var(--reader-line); border-radius: 10px; background: var(--reader-control); color: var(--reader-control-ink); font: inherit; text-align: start; }
 .reader-continuation-heading h2 small { margin-inline-start: 8px; color: var(--reader-muted); font-size: 12px; font-weight: 400; }
 .reader-neighbor { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; min-height: 108px; padding: 10px; }
 .reader-continuation .reader-neighbor--next { border-color: var(--reader-link); }
@@ -325,7 +325,7 @@
 .reader-info-save svg { flex: none; width: 18px; height: 18px; }
 .reader-info-save[data-busy] svg { animation: icon-spin 900ms linear infinite; }
 /* 字は小さくても、押せる範囲は指の幅ぶん取る。 */
-.reader-more { align-self: flex-start; min-width: 96px; min-height: 44px; margin: 0 0 -6px; border: 0; padding: 10px 24px 10px 0; background: transparent; color: var(--reader-accent); font-size: 14px; font-weight: 650; text-align: left; }
+.reader-more { align-self: flex-end; min-width: 96px; min-height: 44px; margin: 0 0 -6px; border: 0; padding: 10px 0 10px 24px; background: transparent; color: var(--reader-accent); font-size: 14px; font-weight: 650; text-align: right; }
 .reader-info-section { display: flex; flex-direction: column; }
 .reader-info-status { margin: 14px 0 0; color: var(--reader-muted); font-size: 13px; }
 .reader-info-section { margin-top: 18px; }

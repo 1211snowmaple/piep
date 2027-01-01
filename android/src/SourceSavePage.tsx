@@ -182,7 +182,7 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
 
   const onSourcePage = state ? isSourcePage(source, state.url) : false;
   const host = (() => { try { return new URL(state?.url ?? "").hostname; } catch { return ""; } })();
-  const readButton = <button type="button" className="primary-button" disabled={!onSourcePage || busy !== null} onClick={() => void read()}><Icons.search aria-hidden="true" />{busy === "read" ? "読み取り中" : "作品を読み取る"}</button>;
+  const readButton = <button type="button" className="primary-button" disabled={!onSourcePage || state?.failed || busy !== null} onClick={() => void read()}><Icons.search aria-hidden="true" />{busy === "read" ? "読み取り中" : "作品を読み取る"}</button>;
   const showPanel = wide || panel;
 
   return <div className="source-page" ref={root}>
@@ -190,7 +190,7 @@ export function SourceSavePage({ source, covered, onSource, onOpenRequests }: {
       <button type="button" className="source-icon" aria-label="ページを戻る" disabled={!state?.back} onClick={() => browser?.back()}><Icons.back aria-hidden="true" /></button>
       <button type="button" className="source-icon" aria-label="ページを進む" disabled={!state?.forward} onClick={() => browser?.forward()}><Icons.forward aria-hidden="true" /></button>
       <button type="button" className="source-icon" aria-label="ページを読み込み直す" onClick={() => state?.failed ? browser?.open(state.url || sourceHome[source]) : browser?.reload()}><Icons.retry aria-hidden="true" /></button>
-      <span className="source-host" data-loading={state?.loading || undefined}>{state?.loading ? "読み込んでいます" : host}</span>
+      <span className="source-host" data-loading={(state?.loading && !state.failed) || undefined}>{state?.loading && !state.failed ? "読み込んでいます" : host}</span>
       <div className="source-switch" role="group" aria-label="取得元">
         {SOURCES.map((id) => <button type="button" key={id} aria-label={providerLabel(id)} aria-pressed={id === source} className={id === source ? "selected" : ""} onClick={() => onSource(id)}><ProviderMark provider={id} compact /></button>)}
       </div>
