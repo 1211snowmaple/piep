@@ -150,6 +150,8 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
   .adm-time-cell { width: 7.5em; }
   .adm-body .adm-table:not([data-inset]) :is(th, td) { padding-inline: 6px; }
   .adm-table[data-inset] :is(th, td):not(:first-child) { padding-inline: 5px; }
+  /* 字を大きくしたときは折り返す。折らないと、右端の操作が枠の外に出て押せない。 */
+  .adm-table[data-inset] .adm-num { white-space: normal; }
   .adm-body .adm-table :is(th, td):first-child:not([data-inset] *) { padding-left: 0; }
   .adm-body .adm-table :is(th, td):last-child:not([data-inset] *) { padding-right: 0; }
   .adm-body .adm-table .adm-end:has(+ [data-only-wide]:last-child) { padding-right: 0; }
