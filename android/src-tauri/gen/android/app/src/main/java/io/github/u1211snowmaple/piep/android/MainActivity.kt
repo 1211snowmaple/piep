@@ -41,6 +41,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var systemBottomInsetPx = 0
   @Volatile private var volumeKeysTurnPages = false
   private var readerWebView: WebView? = null
+  private var shownDensity = 0
   private var sourceBrowser: SourceBrowser? = null
   // OS が裏で終わらせたあとに作り直されたときだけ、保存状態が渡される。利用者が閉じたあとの起動では null。
   @Volatile private var restoredBySystem = false
@@ -97,10 +98,23 @@ class MainActivity : TauriActivity() {
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     val webView = readerWebView ?: return
+    if (newConfig.densityDpi != shownDensity) {
+      shownDensity = newConfig.densityDpi
+      fitToDensity(webView)
+    }
     val zoom = (newConfig.fontScale * 100).roundToInt()
     if (webView.settings.textZoom == zoom) return
     webView.settings.textZoom = zoom
     webView.evaluateJavascript("window.dispatchEvent(new Event('piep-text-scale'))", null)
+  }
+
+  /** WebView は大きさが変わるまで、前の密度で数えた幅のまま並べる。一度だけ大きさを変えて数え直させる。 */
+  private fun fitToDensity(webView: WebView) {
+    webView.post {
+      val height = webView.layoutParams.height
+      webView.layoutParams = webView.layoutParams.apply { this.height = webView.height - 1 }
+      webView.post { webView.layoutParams = webView.layoutParams.apply { this.height = height } }
+    }
   }
 
   override fun onStart() {
@@ -328,6 +342,7 @@ class MainActivity : TauriActivity() {
     }, "piepAndroidUpdate")
     // 読書画面だけが使う。音量キーのページ送り。
     readerWebView = webView
+    shownDensity = resources.configuration.densityDpi
     webView.addJavascriptInterface(object {
       @JavascriptInterface
       fun setVolumeKeys(enabled: Boolean) {
