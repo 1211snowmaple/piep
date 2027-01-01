@@ -72,7 +72,7 @@ const connection = (overrides: Partial<Connection> = {}): Connection => ({
 describe("connection", () => {
   it("says where the admin page is", () => {
     expect(adminPlace(connection())).toEqual({ url: "http://127.0.0.1:38777/admin/", thisMachineOnly: true });
-    expect(adminPlace(connection({ adminListen: "0.0.0.0:38778", tls: "self-signed" }))).toEqual({ url: "https://サーバーのPCのアドレス:38778/admin/", thisMachineOnly: false });
+    expect(adminPlace(connection({ adminListen: "0.0.0.0:38778", tls: "self-signed" }))).toEqual({ url: "https://サーバーのPCのアドレス:38778/admin/", thisMachineOnly: false, placeholder: true });
     expect(adminPlace(connection({ publicUrl: "https://example.com/", localAdmin: "127.0.0.1:38778" }))).toEqual({ url: "http://127.0.0.1:38778/admin/", thisMachineOnly: true });
     expect(adminPlace(connection({ publicUrl: "https://example.com/" }))).toBeNull();
   });

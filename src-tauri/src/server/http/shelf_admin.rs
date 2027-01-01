@@ -88,7 +88,7 @@ pub(super) async fn open(
             audit(
                 &ctx,
                 &headers,
-                "ライブラリの受け取りを開始",
+                "ライブラリの同期を開始",
                 format!("送信 ID {id}"),
             )
             .await;
@@ -196,7 +196,7 @@ pub(super) async fn commit(
         shipments.commit(&id, &request.database)
     })
     .await?;
-    audit(&ctx, &headers, "ライブラリの受け取りを確定", detail).await;
+    audit(&ctx, &headers, "ライブラリの同期を確定", detail).await;
     Ok((StatusCode::ACCEPTED, json(&status)?))
 }
 

@@ -5,7 +5,8 @@ use crate::AppState;
 use std::sync::Arc;
 #[path = "job_queue_store.rs"]
 mod store;
-use store::{Queue, WaitingItem};
+pub(crate) use store::WaitingItem;
+use store::{LeftAtLimit, Queue};
 
 pub(super) const REPAIR_SNAPSHOT: &str = "repairSnapshot";
 
@@ -176,6 +177,9 @@ impl Jobs {
     }
     pub(crate) fn close_at_save_limit(&self, job_id: &str, limit: i64) -> Result<usize, String> {
         self.queue()?.close_at_save_limit(job_id, limit)
+    }
+    pub(crate) fn left_at_save_limit(&self, job_id: &str) -> Result<Option<LeftAtLimit>, String> {
+        self.queue()?.left_at_save_limit(job_id)
     }
     pub(crate) fn waiting_item(&self, job_id: &str) -> Result<Option<WaitingItem>, String> {
         self.queue()?.waiting_item(job_id)

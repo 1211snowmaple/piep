@@ -16,6 +16,7 @@ use super::super::update::set_value_kept;
 use super::notify::{Detail, Event, Notifier};
 use super::{edit_config, ServerPaths};
 use crate::auth::saved::{Vault, SOURCES};
+use crate::commands::job_queue::WaitingItem;
 use crate::commands::update_jobs::{self, JobEvents, JobHost, Pace, SaveResult, SaveTrouble};
 use crate::library::Library;
 use crate::models::{
@@ -234,13 +235,15 @@ fn slot(now: NaiveDateTime, at: NaiveTime, every: chrono::Duration) -> NaiveDate
 
 /// 前に始めた予定 `last` の次に始める予定。もう来ていればその予定を返す。
 ///
-/// 時刻や間隔を変えた直後に続けて確かめないよう、間隔の半分は空ける。
+/// 時刻や間隔を変えた直後に続けて確かめないよう、間隔の半分は空ける。時計が進みすぎていた間に
+/// 控えた予定は使わない。残すと、直した後もその時刻まで確認が始まらない。
 fn next_slot(
     now: NaiveDateTime,
     at: NaiveTime,
     every: chrono::Duration,
     last: Option<NaiveDateTime>,
 ) -> NaiveDateTime {
+    let last = last.filter(|last| *last - now <= every);
     let mut next = slot(now, at, every);
     while last.is_some_and(|last| next - last < every / 2) {
         next += every;
@@ -271,6 +274,8 @@ struct Record {
     checks: Vec<Check>,
     /// 改稿の確認が次に始める所。取得元ごと。
     cursors: BTreeMap<String, Cursor>,
+    /// 新作だけの確認が次に始める所。相手の並びが違うので、改稿の確認とは分ける。
+    new_works_cursors: BTreeMap<String, Cursor>,
     /// 最後に始めた予定。取得元ごと。
     clocks: BTreeMap<String, Clock>,
 }
@@ -356,7 +361,24 @@ struct Cursor {
     candidates: Option<String>,
 }
 
+/// 続きの位置に残す項目の名前。
+fn waiting_key(item: &WaitingItem) -> String {
+    item_key(
+        &item.item_type,
+        item.target_type.as_deref(),
+        item.source_id.as_deref(),
+    )
+}
+
 impl Record {
+    fn cursors(&mut self, new_works_only: bool) -> &mut BTreeMap<String, Cursor> {
+        if new_works_only {
+            &mut self.new_works_cursors
+        } else {
+            &mut self.cursors
+        }
+    }
+
     /// いちばん新しい回の確認。始めた順。
     fn run_checks(&self) -> &[Check] {
         let Some(run) = &self.run else { return &[] };
@@ -1093,22 +1115,29 @@ impl ScheduledUpdates {
             if matches!(status.as_str(), "paused" | "auth_required" | "canceled") {
                 // 止まった相手の次から始める。同じ相手でまた止まっても、その後ろまで届く。
                 if let Some(item) = jobs.waiting_item(job)? {
-                    let key = item_key(
-                        &item.item_type,
-                        item.target_type.as_deref(),
-                        item.source_id.as_deref(),
-                    );
+                    let key = waiting_key(&item);
                     if item.item_type == "candidate" {
                         next.candidates = Some(key);
                     } else {
                         next.checks = Some(key);
                     }
                 }
+            } else if let Some(left) = jobs.left_at_save_limit(job)? {
+                // 上限で見送った相手から始める。先頭から見送ったなら、今回と同じ所から始める。
+                next.checks = match left.behind {
+                    Some(item) => Some(waiting_key(&item)),
+                    None => record
+                        .cursors(last.new_works_only)
+                        .get(&last.source)
+                        .and_then(|cursor| cursor.checks.clone()),
+                };
             }
         }
-        // 新作だけの確認は相手の並びが違うので、改稿の確認の続きの位置に触れない。
-        if !last.new_works_only {
-            record.cursors.insert(last.source, next);
+        // 一つに絞った確認は全体の並びと関わりがないので、続きの位置に触れない。
+        if last.target.is_none() {
+            record
+                .cursors(last.new_works_only)
+                .insert(last.source, next);
         }
         Ok(())
     }
@@ -1221,9 +1250,13 @@ impl ScheduledUpdates {
             }
             None => plan.daily_saves,
         };
-        let after = match new_works_only {
-            true => Cursor::default(),
-            false => record.cursors.get(&source).cloned().unwrap_or_default(),
+        let after = match target {
+            Some(_) => Cursor::default(),
+            None => record
+                .cursors(new_works_only)
+                .get(&source)
+                .cloned()
+                .unwrap_or_default(),
         };
         let mut next = Cursor::default();
         let started = update_jobs::start_check(
@@ -1864,6 +1897,9 @@ mod tests {
         assert_eq!(next_slot(at(23, 10, 0), three, six, last), at(23, 15, 0));
         assert_eq!(next_slot(at(25, 10, 0), three, six, last), at(25, 9, 0));
         assert_eq!(next_slot(at(23, 10, 0), three, day, None), at(23, 3, 0));
+        // 時計が進みすぎていた間の控えは、直した後の確認を止めない。
+        let ahead = Some(at(30, 3, 0));
+        assert_eq!(next_slot(at(23, 10, 0), three, six, ahead), at(23, 9, 0));
         // 時刻だけを変えても、その日のうちにもう一度は確かめない。
         let four = parse_time("04:00").unwrap();
         let last = Some(at(23, 3, 0));
@@ -2235,6 +2271,74 @@ mod tests {
         let left = jobs.list_update_job_item_states(&id).unwrap();
         assert_eq!(left[0].status, "candidate");
         assert!(jobs.next_update_job_item(&id).unwrap().is_none());
+    }
+
+    /// 作品 `a`〜`e` を確かめ、`done` 件を終えた所で保存の上限に達した仕事。
+    fn limited(updates: &ScheduledUpdates, done: usize) -> String {
+        let id = LibraryId::now_v7().to_string();
+        let jobs = updates.host.state.jobs();
+        let request = StartUpdateJobRequest {
+            scope: "all".into(),
+            mode: "detect".into(),
+            work_ids: None,
+            target_ids: None,
+            watch_saved: None,
+            new_works_only: None,
+            adhoc_targets: None,
+        };
+        let items: Vec<_> = ["a", "b", "c", "d", "e"]
+            .map(|key| UpdateJobItemInput {
+                item_type: "work".into(),
+                source: Some("pixiv".into()),
+                source_id: Some(key.into()),
+                target_type: None,
+                title: key.into(),
+                payload_json: "{}".into(),
+                status: "queued".into(),
+            })
+            .into();
+        jobs.create_update_job(&id, &request, &items).unwrap();
+        jobs.set_update_job_status(&id, "running", None).unwrap();
+        for _ in 0..done {
+            let item = jobs.next_update_job_item(&id).unwrap().unwrap();
+            jobs.complete_update_job_item(item.id, "done", None)
+                .unwrap();
+        }
+        assert_eq!(jobs.close_at_save_limit(&id, 0).unwrap(), 5 - done);
+        jobs.set_update_job_status(&id, "completed", None).unwrap();
+        id
+    }
+
+    #[tokio::test]
+    async fn works_left_at_the_save_limit_come_first_in_the_next_run() {
+        let (_root, updates) = fixture();
+        let own = limited(&updates, 2);
+        remember(&updates, &own, false);
+        let mut record = updates.record().unwrap();
+        // 最後まで進んでいれば、次は `e` の後ろから始めるはずだった。
+        record.checks[0].next.checks = Some("work::e".into());
+        updates.settle(&mut record).unwrap();
+        assert_eq!(record.cursors["pixiv"].checks.as_deref(), Some("work::b"));
+
+        // 一つも確かめられなかった回は、同じ所からやり直す。
+        let own = limited(&updates, 0);
+        record.checks[0].job = Some(own);
+        updates.settle(&mut record).unwrap();
+        assert_eq!(record.cursors["pixiv"].checks.as_deref(), Some("work::b"));
+    }
+
+    #[tokio::test]
+    async fn a_new_works_run_that_keeps_stopping_still_reaches_the_targets_behind() {
+        let (_root, updates) = fixture();
+        let own = job(&updates, "paused");
+        remember(&updates, &own, false);
+        let mut record = updates.record().unwrap();
+        record.checks[0].new_works_only = true;
+        updates.settle(&mut record).unwrap();
+        let cursor = &record.new_works_cursors["pixiv"];
+        assert_eq!(cursor.candidates.as_deref(), Some("candidate:work:1"));
+        // 改稿の確認の続きの位置には触れない。
+        assert!(record.cursors.is_empty());
     }
 
     #[tokio::test]

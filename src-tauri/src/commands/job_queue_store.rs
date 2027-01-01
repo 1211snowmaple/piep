@@ -16,6 +16,8 @@ const CLAIM_ORDER: &str =
 /// 選んだ候補の保存に移ったため、確かめずに残した作者・作品の印（項目の `error` に入れる）。
 /// 探す段階の進み具合はこれを数えない（要約の SQL に同じ文字列がある。試験で突き合わせる）。
 const UNCHECKED_BEFORE_SAVE: &str = "選んだ候補の保存に移ったため、確かめていません";
+/// 保存の上限に達し、確かめずに次の回へ回した作品・作者・シリーズの印（項目の `error` に入れる）。
+const LEFT_AT_SAVE_LIMIT: &str = "保存の上限に達したため、次の回に回しました";
 fn job_bytes(value: impl AsRef<str>) -> Result<Vec<u8>, String> {
     value
         .as_ref()
@@ -62,6 +64,12 @@ fn uuid_text(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<String> 
             )
         })
 }
+/// 保存の上限で見送った所。
+pub(crate) struct LeftAtLimit {
+    /// 見送った最初の相手の一つ前。先頭から見送ったときは無い。
+    pub behind: Option<WaitingItem>,
+}
+
 /// 止まった仕事が、次に取りかかるはずだった項目。
 pub(crate) struct WaitingItem {
     pub item_type: String,
@@ -806,13 +814,48 @@ impl Queue<'_> {
         conn.execute(
             "UPDATE execution_items
              SET status = CASE item_type WHEN 'candidate' THEN 'candidate' ELSE 'skipped' END,
+                 error = CASE item_type WHEN 'candidate' THEN error ELSE ?3 END,
                  updated_at = CURRENT_TIMESTAMP
              WHERE job_id = ?1 AND status = 'queued'
                AND (SELECT COUNT(*) FROM execution_items
                     WHERE job_id = ?1 AND result_work_id IS NOT NULL) >= ?2",
-            params![job_bytes(job_id)?, limit],
+            params![job_bytes(job_id)?, limit, LEFT_AT_SAVE_LIMIT],
         )
         .map_err(|e| format!("Failed to close job at its save limit: {e}"))
+    }
+
+    /// 保存の上限で見送った相手のうち、並びで最初の物と、その一つ前。見送りが無ければ無い。
+    ///
+    /// 取りかかる順（作品が先）ではなく、仕事に入れた順で見る。続きの位置はその並びの上にある。
+    pub fn left_at_save_limit(&self, job_id: &str) -> Result<Option<LeftAtLimit>, String> {
+        let conn = self.read_conn()?;
+        let job = job_bytes(job_id)?;
+        let first: Option<i64> = conn
+            .query_row(
+                "SELECT MIN(id) FROM execution_items
+                 WHERE job_id = ?1 AND status = 'skipped' AND error = ?2",
+                params![job, LEFT_AT_SAVE_LIMIT],
+                |row| row.get(0),
+            )
+            .map_err(|e| format!("Failed to read items left at the save limit: {e}"))?;
+        let Some(first) = first else { return Ok(None) };
+        let behind = conn
+            .query_row(
+                "SELECT item_type, target_type, source_id FROM execution_items
+                 WHERE job_id = ?1 AND id < ?2 AND item_type != 'candidate'
+                 ORDER BY id DESC LIMIT 1",
+                params![job, first],
+                |row| {
+                    Ok(WaitingItem {
+                        item_type: row.get(0)?,
+                        target_type: row.get(1)?,
+                        source_id: row.get(2)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(|e| format!("Failed to read the item before the save limit: {e}"))?;
+        Ok(Some(LeftAtLimit { behind }))
     }
 
     /// 止まった仕事が、次に取りかかるはずだった項目。
