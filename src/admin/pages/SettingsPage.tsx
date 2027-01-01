@@ -17,17 +17,20 @@ import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
 
-function NameRow() {
+function NameRow({ unsaved }: { unsaved: RefObject<string | null> }) {
   const status = useStatus();
   const client = useQueryClient();
   const serverName = status.data?.serverName;
-  const [name, setName] = useState("");
-  useEffect(() => { if (serverName !== undefined) setName(serverName); }, [serverName]);
+  const [draft, setDraft] = useState(unsaved.current);
+  const name = draft ?? serverName ?? "";
+  // 書きかけは、ほかのページへ移っても残す（「接続」と同じ）。
+  useEffect(() => { unsaved.current = draft === serverName ? null : draft; }, [draft, serverName, unsaved]);
   const save = async () => {
     try {
       await adminApi.setServerName(name);
       notifications.show({ message: "名前を変更しました" });
       await client.invalidateQueries({ queryKey: ["status"] });
+      setDraft(null);
     } catch (error) {
       showFailure(error);
     }
@@ -40,7 +43,7 @@ function NameRow() {
         description="携帯のアプリと、この画面の左上に表示します"
         control={(
           <form className="adm-inline-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-            <TextInput aria-label="サーバーの名前" aria-describedby="server-name" className="adm-field" value={name} maxLength={64} onChange={(event) => setName(event.currentTarget.value)} />
+            <TextInput aria-label="サーバーの名前" aria-describedby="server-name" className="adm-field" value={name} maxLength={64} onChange={(event) => setDraft(event.currentTarget.value)} />
             <Button type="submit" variant="default" disabled={!status.data || !name.trim() || name === status.data.serverName}>保存</Button>
           </form>
         )}
@@ -86,8 +89,14 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
   const checked = update.lastCheckedAt ? `・${formatFreshness(update.lastCheckedAt)}に確認` : "・まだ確認していません";
   const saveSettings = (auto: boolean, window: string) => void perform("settings", () => adminApi.setUpdateSettings(auto, window));
   const commitWindow = () => {
+    if (!start || !end) {
+      const [from, to] = update.window.split("-");
+      if (!start) setStart(from);
+      if (!end) setEnd(to);
+      return;
+    }
     const next = `${start}-${end}`;
-    if (start && end && next !== update.window) saveSettings(update.auto, next);
+    if (start !== end && next !== update.window) saveSettings(update.auto, next);
   };
   const rollback = () => modals.openConfirmModal({
     title: `${update.previous}に戻しますか？`,
@@ -135,6 +144,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
       />
       <SettingRow
         label="更新する時間帯"
+        description={start !== "" && start === end ? <span className="settings-error" role="alert">開始と終了を別の時刻にすると、保存します</span> : undefined}
         control={<>
           <TimeField hideLabel label="更新する時間帯の開始" disabled={!update.auto} value={start} onChange={setStart} onCommit={commitWindow} />
           <span aria-hidden>〜</span>
@@ -401,7 +411,7 @@ function sameDraft(a: ConnectionDraft, b: ConnectionDraft): boolean {
     && a.tls === b.tls;
 }
 
-export function SettingsPage({ go, onDisabled, unsaved, onRestart }: { go: (page: AdminPage) => void; onDisabled: () => void; unsaved: RefObject<ConnectionDraft | null>; onRestart: (restart: Restart) => void }) {
+export function SettingsPage({ go, onDisabled, unsaved, unsavedName, onRestart }: { go: (page: AdminPage) => void; onDisabled: () => void; unsaved: RefObject<ConnectionDraft | null>; unsavedName: RefObject<string | null>; onRestart: (restart: Restart) => void }) {
   const status = useStatus();
   const { confirmed } = useReauth();
   const connection = useQuery({ queryKey: ["connection"], queryFn: adminApi.connection });
@@ -435,7 +445,7 @@ export function SettingsPage({ go, onDisabled, unsaved, onRestart }: { go: (page
               : { status: data.serverName, sub: data.version, tone: "ok" as const })}
       />
       <SettingsGroup title="サーバーの更新"><UpdateRows go={go} /></SettingsGroup>
-      <NameRow />
+      <NameRow unsaved={unsavedName} />
       <SettingsGroup title="接続" bare description="変更は、サーバーを再起動すると使われます。">
         {warnings.map((warning) => <Alert key={warning} color="red" variant="light" mb="sm" icon={<Icons.warning size={IconSize.action} />}>{warning}</Alert>)}
         {connection.data?.problem && <Alert color="red" variant="light" mb="sm">{connection.data.problem}</Alert>}

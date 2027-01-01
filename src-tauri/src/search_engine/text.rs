@@ -56,8 +56,101 @@ impl SearchDocument {
     }
 }
 
+/// 除く語の前に付ける印。日本語入力のまま打てる全角のマイナスも同じに読む。長音「ー」は語に使う。
+fn is_exclusion_mark(c: char) -> bool {
+    matches!(c, '-' | '－' | '−')
+}
+
+/// 除く語の印を `-` にそろえ、題の副題を囲む印（`夏 -海辺の話-`）を外す。
+///
+/// 副題を `-` で囲む題は多い。印を除く語と読むと、題をそのまま貼って探した作品が出なくなる。
+/// 引用符の中は触らない。結果にもう一度掛けても変わらない。
+pub(crate) fn settle_exclusion_marks(query: &str) -> String {
+    let chars: Vec<char> = query.chars().collect();
+    let mut openers = Vec::new();
+    let mut closers = Vec::new();
+    let mut quoted = false;
+    for (index, &c) in chars.iter().enumerate() {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        if quoted || !is_exclusion_mark(c) {
+            continue;
+        }
+        let word = |at: Option<usize>| {
+            at.and_then(|at| chars.get(at))
+                .is_some_and(|&c| !c.is_whitespace() && !is_exclusion_mark(c))
+        };
+        let space = |at: Option<usize>| {
+            at.and_then(|at| chars.get(at))
+                .is_none_or(|c| c.is_whitespace())
+        };
+        let (before, after) = (index.checked_sub(1), Some(index + 1));
+        if space(before) && word(after) {
+            openers.push(index);
+        } else if word(before) && space(after) {
+            closers.push(index);
+        }
+    }
+    let mut settled: Vec<Option<char>> = chars.iter().copied().map(Some).collect();
+    for (order, &opener) in openers.iter().enumerate() {
+        let until = openers.get(order + 1).copied().unwrap_or(chars.len());
+        match closers.iter().find(|&&at| at > opener && at < until) {
+            Some(&closer) => {
+                settled[opener] = None;
+                settled[closer] = None;
+            }
+            None => settled[opener] = Some('-'),
+        }
+    }
+    settled.into_iter().flatten().collect()
+}
+
+/// 作者・シリーズの名前を、検索欄の語で照らすときの条件。除く語は、名前に含まないことを見る。
+pub(crate) struct NameQuery {
+    whole: String,
+    include: String,
+    exclude: Vec<String>,
+}
+
+impl NameQuery {
+    pub fn new(query: &str) -> Self {
+        let settled = settle_exclusion_marks(query.trim());
+        let (exclude, include): (Vec<&str>, Vec<&str>) = settled
+            .split_whitespace()
+            .partition(|term| term.len() > 1 && term.starts_with('-'));
+        Self {
+            whole: query.trim().to_ascii_lowercase(),
+            include: if exclude.is_empty() {
+                settled.trim().to_ascii_lowercase()
+            } else {
+                include.join(" ").to_ascii_lowercase()
+            },
+            exclude: exclude
+                .iter()
+                .map(|term| term[1..].to_ascii_lowercase())
+                .collect(),
+        }
+    }
+
+    /// 名前か説明のどちらかが一致するか。打ったとおりの字を含む名前は、除く語があっても一致とする。
+    pub fn matches(&self, name: &str, description: Option<&str>) -> bool {
+        let texts: Vec<String> = std::iter::once(name)
+            .chain(description)
+            .map(str::to_ascii_lowercase)
+            .collect();
+        texts.iter().any(|text| text.contains(&self.whole))
+            || (texts.iter().any(|text| text.contains(&self.include))
+                && !self
+                    .exclude
+                    .iter()
+                    .any(|word| texts.iter().any(|text| text.contains(word))))
+    }
+}
+
 pub fn parse_search_query(query: &str) -> ParsedSearchQuery {
     let mut parsed = ParsedSearchQuery::default();
+    let query = settle_exclusion_marks(query);
     let mut chars = query.trim().chars().peekable();
 
     while chars.peek().is_some() {
@@ -600,6 +693,31 @@ mod tests {
         assert_eq!(&text[start..start + length], "Alice");
     }
     use serde_json::json;
+
+    #[test]
+    fn exclusion_marks_are_read_in_any_width_but_not_around_a_subtitle() {
+        for (typed, settled) in [
+            ("－催眠", "-催眠"),
+            ("海 −空", "海 -空"),
+            ("夏 -海辺の話-", "夏 海辺の話"),
+            ("夏 －海辺 の話－ -冬", "夏 海辺 の話 -冬"),
+            ("-催眠 -海辺-", "-催眠 海辺"),
+            ("ラーメン A-B - \"-海 空-\"", "ラーメン A-B - \"-海 空-\""),
+        ] {
+            assert_eq!(settle_exclusion_marks(typed), settled);
+            assert_eq!(settle_exclusion_marks(settled), settled);
+        }
+    }
+
+    #[test]
+    fn names_are_matched_without_the_excluded_words() {
+        let query = NameQuery::new("海 －冬");
+        assert!(query.matches("海の話", None));
+        assert!(!query.matches("海の話", Some("冬に書いた")));
+        assert!(!query.matches("山の話", None));
+        assert!(NameQuery::new("-冬").matches("海の話", None));
+        assert!(NameQuery::new("夏 -冬").matches("夏 -冬", None));
+    }
 
     #[test]
     fn an_excerpt_never_shows_the_markup_it_was_stored_with() {

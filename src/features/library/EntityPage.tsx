@@ -55,6 +55,7 @@ import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
 import { openSingleDialog } from "@/services/dialogApi";
 import { AuthorAssist } from "@/features/assist/AuthorAssist";
 import { CollectionCard } from "@/features/collections/CollectionCard";
+import { ranksByRelevance } from "@shared/searchText";
 import { sortCollections } from "@/features/collections/CollectionsPanel";
 import {
   getUpdateTarget,
@@ -152,11 +153,12 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     getInitialValueInEffect: false,
   });
   const preferredWorkSort = parseEntityWorkSort(storedWorkSort, builtInWorkSort, kind, false);
-  const defaultWorkSort: LibrarySortBy = workQuery ? "relevance" : preferredWorkSort;
-  const sortBy = parseEntityWorkSort(urlParams.get("sort"), defaultWorkSort, kind, Boolean(workQuery));
+  const ranked = ranksByRelevance(workQuery);
+  const defaultWorkSort: LibrarySortBy = ranked ? "relevance" : preferredWorkSort;
+  const sortBy = parseEntityWorkSort(urlParams.get("sort"), defaultWorkSort, kind, ranked);
   const sortOrder = parseSortOrder(
     urlParams.get("order"),
-    !urlParams.has("sort") && !workQuery && sortBy === preferredWorkSort
+    !urlParams.has("sort") && !ranked && sortBy === preferredWorkSort
       ? parseSortOrder(storedWorkSortOrder, defaultSortOrderFor(sortBy))
       : defaultSortOrderFor(sortBy),
   );
@@ -169,8 +171,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     const columnOptions = kind === "series"
       ? [...SERIES_ORDER_SORT_OPTIONS, ...workOptions]
       : workOptions;
-    return workQuery ? [RELEVANCE_SORT_OPTION, ...columnOptions] : columnOptions;
-  }, [kind, workQuery]);
+    return ranked ? [RELEVANCE_SORT_OPTION, ...columnOptions] : columnOptions;
+  }, [kind, ranked]);
   // 検索は打ち終えるまで待って書く。待つ間にタグや並び順を変えても消さないよう、書く時の URL に足す。
   const latestParams = useRef(urlParams);
   latestParams.current = urlParams;
@@ -208,7 +210,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const [view, setView] = useViewMode("entity");
   const [pageSize] = usePageSize();
   // 関連度順は点数の続きから読み進めるので、何ページ目という位置が無い。ほかの並び順だけ番号で開ける。
-  const searchingByRelevance = Boolean(workQuery) && sortBy === "relevance";
+  const searchingByRelevance = ranked && sortBy === "relevance";
   const numberedPages = (pagingMode === "pages" || urlParams.has("page")) && !searchingByRelevance;
   const {
     page: pageParam,
@@ -726,7 +728,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     setStoredWorkSort(choice.key);
                     setStoredWorkSortOrder(choice.order);
                     patchUrl({
-                      sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, Boolean(workQuery)),
+                      sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, ranked),
                       sortOrder: choice.order,
                     });
                   }}

@@ -1,3 +1,4 @@
+import { ranksByRelevance } from "@shared/searchText";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Badge, Button, Chip, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -101,7 +102,7 @@ export function CollectionAddWorksModal({
   const params = useMemo<SearchParams>(() => {
     const base: SearchParams = {
       query: debouncedQuery.trim() || null,
-      sortBy: debouncedQuery.trim() ? "relevance" : "saved",
+      sortBy: ranksByRelevance(debouncedQuery) ? "relevance" : "saved",
       sortOrder: "desc",
       limit: PAGE_SIZE,
       projection: "libraryGallery",

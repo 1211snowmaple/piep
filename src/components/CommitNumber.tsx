@@ -25,5 +25,9 @@ export function CommitNumber({ label, value, min, max, onCommit, ...props }: {
     sent.current = next;
     onCommit(next);
   };
+  // 欄を離れずに画面が替わっても（「戻る」など）、打った数を落とさない。
+  const leave = useRef(commit);
+  leave.current = commit;
+  useEffect(() => () => leave.current(), []);
   return <NumberInput {...props} aria-label={label} min={min} max={max} hideControls allowDecimal={false} allowNegative={false} clampBehavior="none" thousandSeparator="," value={draft} onChange={(next) => { setDraft(next); sent.current = value; }} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />;
 }

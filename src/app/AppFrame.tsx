@@ -270,7 +270,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     ["mod+K", () => spotlight.open()],
     ["mod+P", () => spotlight.open()],
     ["mod+L", () => navigate("/library", { scroll: "top" })],
-    ["mod+comma", () => navigate("/settings")],
+    ["mod+,", () => navigate("/settings")],
     ["mod+shift+S", () => navigate("/save/pixiv")],
   ]);
 

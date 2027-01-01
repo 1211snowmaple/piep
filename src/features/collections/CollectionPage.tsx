@@ -17,7 +17,7 @@ import { notifications } from "@mantine/notifications";
 import { modals } from "@mantine/modals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
-import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { CollectionCover } from "@/components/CollectionCover";
 import { NamedWorkList } from "@/components/NamedWorkList";
@@ -106,7 +106,10 @@ export default function CollectionPage() {
 
   if (!collectionId) return null;
   if (collectionQuery.isLoading) return <div className="page"><LoadingState label="コレクションを開いています" /></div>;
-  if (collectionQuery.error || !collectionQuery.data) return <div className="page"><ErrorState error={collectionQuery.error ?? "コレクションが見つかりません"} retry={() => collectionQuery.refetch()} /></div>;
+  if (!collectionQuery.data && MISSING.test(errorMessage(collectionQuery.error))) return (
+    <div className="page"><EmptyState icon={Icons.collection} title="コレクションが見つかりません" description="削除したか、別のライブラリに切り替えています。" action={<Button variant="default" onClick={() => navigate("/library?tab=collections", { replace: true })}>コレクションの一覧を開く</Button>} /></div>
+  );
+  if (collectionQuery.error || !collectionQuery.data) return <div className="page"><ErrorState error={collectionQuery.error} retry={() => collectionQuery.refetch()} /></div>;
   return (
     <>
       <CollectionDetail
@@ -131,6 +134,9 @@ export default function CollectionPage() {
     </>
   );
 }
+
+const MISSING = /コレクションが見つかりません/;
+const SORT_NOTICE = "collection-sorted";
 
 type MemberAction =
   | { type: "remove"; keys: WorkKey[] }
@@ -209,13 +215,27 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
     mutationFn: async (action: MemberAction) => {
       return editOnShelf(shelfChange(action));
     },
-    onSuccess: (value, action) => {
+    // 整列は手で決めた順を丸ごと書き換える。押す前の順を覚えておき、知らせから戻せるようにする。
+    onMutate: () => {
+      notifications.hide(SORT_NOTICE);
+      return { before: collection.members.map(workKey) };
+    },
+    onSuccess: (value, action, { before }) => {
       onChanged(value);
       setSelected([]);
       if (action.type === "add") addModal.close();
       if (action.type === "remove") setSelectionMode(false);
+      if (action.type === "sort") {
+        notifications.show({
+          id: SORT_NOTICE,
+          color: "green",
+          autoClose: 12_000,
+          message: <Group justify="space-between" wrap="nowrap" gap="sm"><Text size="sm">並べ替えました</Text><Button size="compact-sm" variant="default" onClick={() => mutation.mutate({ type: "reorder", keys: before })}>元に戻す</Button></Group>,
+        });
+        return;
+      }
       // 一つずつの並べ替えは、動いた行で分かる。押すたびに知らせを積まない。
-      if (action.type !== "reorder") notifications.show({ color: "green", message: action.type === "add" ? `${formatNumber(action.works.length)}作品を追加しました` : action.type === "remove" ? `${formatNumber(action.keys.length)}作品をコレクションから外しました` : "並べ替えました" });
+      if (action.type !== "reorder") notifications.show({ color: "green", message: action.type === "add" ? `${formatNumber(action.works.length)}作品を追加しました` : action.type === "remove" ? `${formatNumber(action.keys.length)}作品をコレクションから外しました` : "" });
     },
     onError: (error) => notifications.show({ color: "red", title: "コレクションを変更できません", message: errorMessage(error) }),
   });
@@ -400,7 +420,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
         await editShelfCollection(collection.id, { kind: "delete" });
         queryClient.removeQueries({ queryKey: ["shelf-collection", collection.id] });
         void invalidateShelf(queryClient);
-        navigate("/library?tab=collections");
+        navigate("/library?tab=collections", { replace: true });
       } catch (error) { notifications.show({ color: "red", title: "削除できません", message: errorMessage(error) }); } },
   });
 

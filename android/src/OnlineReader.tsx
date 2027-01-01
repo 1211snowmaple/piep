@@ -554,6 +554,12 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       // 位置を戻しただけのスクロールは、読み進めた印ではない。
       if (moved) queueReadingWrite(pageIndex, latest.ratio, pageCount, ended);
     };
+    /** 組み直された本文で、読んでいた行へ戻す。扉を見ていたなら、見ていた割合へ戻す。 */
+    const keepReading = (place: SavedPosition | null, share: number) => {
+      viewport.scrollTop = place && place.ratio > 0 ? savedTop(viewport, place) : share * viewport.scrollHeight;
+      restoredTop = Math.max(0, viewport.scrollTop - readSpan(viewport).start);
+      readPosition();
+    };
     const onScroll = () => {
       if (!restored) return;
       // 回転の直後は高さが変わっただけで、読み進めたわけではない。
@@ -573,8 +579,15 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
       if (size.width === viewport.clientWidth && size.height === viewport.clientHeight) return;
       size = { width: viewport.clientWidth, height: viewport.clientHeight };
-      if (restored) { viewport.scrollTop = fraction * viewport.scrollHeight; restoredTop = Math.max(0, viewport.scrollTop - readSpan(viewport).start); readPosition(); }
+      if (restored) keepReading(latest, fraction);
     });
+    // 端末の文字の倍率が変わったときは、画面の大きさはそのままで本文だけが組み直る。
+    const onTextScale = () => {
+      const place = latest;
+      const share = fraction;
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (restored) keepReading(place, share); }));
+    };
+    window.addEventListener("piep-text-scale", onTextScale);
     resize?.observe(viewport);
     viewport.addEventListener("scroll", onScroll, { passive: true });
     viewport.addEventListener("touchstart", onUserInput, { passive: true });
@@ -635,6 +648,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       viewport.removeEventListener("pointerdown", onUserInput);
       viewport.removeEventListener(readerMove, onUserInput);
       if (placeAgain) viewport.removeEventListener("piep-asset-change", placeAgain);
+      window.removeEventListener("piep-text-scale", onTextScale);
       resize?.disconnect();
       cancelAnimationFrame(frame);
       if (timer !== null) window.clearTimeout(timer);

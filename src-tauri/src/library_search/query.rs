@@ -12,6 +12,7 @@
 //!   両方を満たす作品（つまりなし）にする。
 
 use crate::library::{Error, Library, LibraryId, Result, WorkFilter};
+use crate::search_engine::text::settle_exclusion_marks;
 
 /// 問い合わせから読み取った絞り込みと、本文の検索に残る語。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,7 +131,7 @@ const FIELDS: [&str; 14] = [
 pub fn parse_query(query: &str) -> QueryParts {
     let mut parts = QueryParts::default();
     let mut text = Vec::new();
-    for raw in split_terms(query) {
+    for raw in split_terms(&settle_exclusion_marks(query)) {
         let excluded = raw.starts_with('-');
         let term = raw.trim_start_matches('-');
         // URL も `:` を含むので、項目名より先に見る。

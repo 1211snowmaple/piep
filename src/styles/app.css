@@ -2080,6 +2080,7 @@ textarea { scrollbar-gutter: stable; }
    紙面の中だけ、紙面の明暗に合った値に置き換える。 */
 .reader-theme--white .reader-stage,
 .reader-theme--paper .reader-stage {
+  color-scheme: light;
   --mantine-color-text: var(--reader-ink);
   --mantine-color-dimmed: var(--reader-muted);
   --mantine-color-gray-light-color: #3f3b36;
@@ -2089,6 +2090,7 @@ textarea { scrollbar-gutter: stable; }
   --mantine-color-disabled-border: var(--reader-line);
 }
 .reader-theme--night .reader-stage {
+  color-scheme: dark;
   --mantine-color-text: var(--reader-ink);
   --mantine-color-dimmed: var(--reader-muted);
   --mantine-color-gray-light-color: #c9d1da;
@@ -3319,6 +3321,8 @@ textarea { scrollbar-gutter: stable; }
   border-radius: 8px;
   text-align: left;
 }
+/* 名前の案は後から届く。三つぶんの高さを先に取り、窓とボタンを動かさない。 */
+.collection-names { min-height: 13.5rem; }
 .collection-pick:hover { background: light-dark(#f3f5f8, #1c222a); }
 .collection-pick[data-selected] {
   border-color: var(--mantine-color-piep-6);
@@ -3360,10 +3364,10 @@ textarea { scrollbar-gutter: stable; }
   display: grid;
   gap: 16px;
   /* 番号・取っ手・外すボタンも同じ枠に入る。その幅を足して数えないと、広い窓で列が増えたときに
-     カードだけが 230px まで縮み、作者名が一文字ずつ縦に並んだ。 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr));
+     カードだけが 230px まで縮み、作者名が一文字ずつ縦に並んだ。カードそのものは 368px 以上にする。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 412px), 1fr));
 }
-.collection-members--gallery[data-ordered] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 422px), 1fr)); }
+.collection-members--gallery[data-ordered] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 464px), 1fr)); }
 
 .collection-member {
   position: relative;
@@ -3388,6 +3392,9 @@ textarea { scrollbar-gutter: stable; }
 }
 .collection-member[data-drop-target][data-drop-after]::before { top: auto; bottom: -5px; }
 .collection-member__body { min-width: 0; }
+/* 「別版 N件」はカードの下に続く。カードを枠いっぱいの高さにすると、その分が次の段に隠れる。 */
+.collection-members--gallery .collection-member__body { display: flex; flex-direction: column; }
+.collection-members--gallery .collection-member__body > .work-card { height: auto; flex: 1 1 auto; }
 .collection-member__rail {
   display: flex;
   width: 44px;
@@ -3704,12 +3711,14 @@ textarea { scrollbar-gutter: stable; }
 .server-plan__cell { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 16px; border-left: 1px solid var(--piep-line); }
 .server-plan__head .server-plan__cell { min-height: 40px; font-size: 0.84375rem; }
 .server-plan__note { margin-left: auto; font-variant-numeric: tabular-nums; text-align: right; }
+.server-plan__note--narrow { display: none; }
 .server-plan__cell .mantine-NumberInput-input { text-align: right; }
 .server-plan__start { display: grid; align-items: center; grid-template-columns: 7rem auto minmax(0, 1fr); border-top: 1px solid var(--piep-line); }
 .server-plan__start > :nth-child(2) { margin: 12px 16px; }
 .server-plan__start > :last-child { padding: 12px 16px 12px 0; line-height: 1.6; }
 @container server-plan (max-width: 640px) {
   .server-plan__head { display: none; }
+  .server-plan__note--narrow { display: block; }
   .server-plan__row { grid-template-columns: minmax(0, 1fr); padding: 10px 16px; gap: 6px; }
   .server-plan__label { padding: 0; color: inherit; font-weight: 600; }
   .server-plan__cell { flex-wrap: nowrap; padding: 0; border: 0; }

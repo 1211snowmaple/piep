@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -27,6 +28,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 private const val MAX_SHARED_CHARS = 4000
 private const val EPUB_TYPE = "application/epub+zip"
@@ -86,6 +88,19 @@ class MainActivity : TauriActivity() {
     // 作り直しでは、新しい画面が先に入れ替えている。
     if (Notices.onChange === onNotices) Notices.onChange = null
     super.onDestroy()
+  }
+
+  /**
+   * 文字や表示の大きさが変わっても、画面を作り直さない。作り直すと、読んでいる途中の画面が閉じ、古い
+   * WebView が裏で動き続ける。WebView は作ったときの文字の倍率しか見ないので、変わったらここで渡す。
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val webView = readerWebView ?: return
+    val zoom = (newConfig.fontScale * 100).roundToInt()
+    if (webView.settings.textZoom == zoom) return
+    webView.settings.textZoom = zoom
+    webView.evaluateJavascript("window.dispatchEvent(new Event('piep-text-scale'))", null)
   }
 
   override fun onStart() {

@@ -15,6 +15,9 @@ const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」"
 
 function PairingDialog({ title, note, after, pairing, qr, onClose }: { title: string; note: ReactNode; after?: string; pairing: Pairing | null; qr: boolean; onClose: () => void }) {
   const [expired, setExpired] = useState(false);
+  // 押していたボタンは期限と一緒に消える。窓の外へ焦点が抜けないよう、残る操作へ移す。
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (expired) closeButton.current?.focus(); }, [expired]);
   useEffect(() => {
     setExpired(false);
     if (!pairing) return;
@@ -23,7 +26,12 @@ function PairingDialog({ title, note, after, pairing, qr, onClose }: { title: st
   }, [pairing]);
   return (
     <Modal opened={pairing !== null} onClose={onClose} title={title} centered>
-      {pairing && expired && <Text size="sm" role="alert">登録文字列の期限が切れました。閉じてから、もう一度表示してください。</Text>}
+      {pairing && expired && (
+        <Stack gap="md">
+          <Text size="sm" role="alert">登録文字列の期限が切れました。閉じてから、もう一度表示してください。</Text>
+          <Group justify="flex-end"><Button ref={closeButton} variant="default" onClick={onClose}>閉じる</Button></Group>
+        </Stack>
+      )}
       {pairing && !expired && (
         <Stack gap="md">
           <Text size="sm">{note}</Text>
@@ -86,6 +94,7 @@ export function DevicesPage() {
         }).catch((error) => {
           if (error instanceof ApiFailure && error.code === "invalid_request") {
             setProblem(failureMessage(error));
+            setNeedsAddress(true);
           } else {
             showFailure(error);
           }
@@ -114,7 +123,7 @@ export function DevicesPage() {
       <PageHead title="端末" status={devices ? `携帯 ${readers.length}台・デスクトップ版 ${admins.length}台` : "状態を確認しています"} actions={add} />
       {problem && <Alert color="red" variant="light" mt="md" withCloseButton closeButtonLabel="閉じる" onClose={() => setProblem(null)}>{problem}{needsAddress && <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" component="a" href="#settings">設定を開く</Button></Group>}</Alert>}
       <SettingsGroup title="携帯" bare description={readers.length > 0 ? `閲覧と保存の許可は、${PERMISSION_PLACE}で変更できます。` : undefined}>
-        {!devices ? <Skeleton height={120} radius="lg" /> : readers.length === 0 ? <EmptyState icon={Icons.phone} title="携帯はまだありません" description="「携帯を追加」を押し、携帯のアプリで QR コードを読み取ります。" /> : (
+        {!devices ? <Skeleton height={120} radius="lg" /> : readers.length === 0 ? <EmptyState icon={Icons.phone} title="携帯はまだありません" description={<>「携帯を追加」を押し、携帯のアプリで<span className="adm-qr-words"> QR コードを読み取るか、</span>登録文字列を貼り付けます。</>} /> : (
           <table className="adm-table" aria-label="携帯">
             <thead><tr><th>名前</th><th data-only-wide>許可</th><th className="adm-end">最終接続</th><th className="adm-end" data-only-wide>登録日</th><th aria-label="操作" /></tr></thead>
             <tbody>

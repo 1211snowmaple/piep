@@ -85,6 +85,7 @@ type Section = (typeof SECTIONS)[number];
 |---|---|
 | 日付・数・暦日の書き方 | `shared/format.ts`（試験が見張る） |
 | 名前を探すときの文字のそろえ方（全角と半角、大文字と小文字） | `shared/searchText.ts` の `foldText`（試験が見張る） |
+| 除く語（`-語`。全角の `－` も同じ。題の副題を囲む `-副題-` は除く語にしない）と、関連度を付けられる検索かの判定 | 画面は `shared/searchText.ts` の `matchesNames`・`ranksByRelevance`、索引とサーバーは `search_engine/text.rs` の `settle_exclusion_marks`。片方を変えたら両方を変える |
 | 取得元の名前・色・印 | `shared/brand/providers.ts` |
 | それ以外のサービスへのリンクの名前と印、紹介文から拾ったリンクの掃除 | `shared/brand/links.ts`、`shared/profileLinks.ts` |
 | 絵の役割 | `shared/icons.ts` |

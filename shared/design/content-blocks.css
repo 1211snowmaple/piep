@@ -42,6 +42,7 @@
 /* 寸法は印そのものの決め（`.brand-word-glyph`）に任せる。ここで別の寸法を
    重ねていたので、同じ印がカードの中だけ違う形になっていた。 */
 .link-card-info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.link-card-kicker { color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.625rem; font-weight: 800; letter-spacing: 0.04em; }
 .link-card-title { overflow: hidden; color: currentColor; font-size: 0.88rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-host { overflow: hidden; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
 .link-card-arrow { flex: 0 0 auto; color: color-mix(in srgb, currentColor 62%, transparent); font-family: inherit; font-size: 0.875rem; }
@@ -78,7 +79,14 @@
   border-radius: 10px;
   background: color-mix(in srgb, currentColor 3%, transparent);
 }
-.novel-file-attachment .file-icon { font-size: 1.1rem; line-height: 1; }
+/* 本文の 📎 は端末の書体で形も大きさも変わるので、画面のほかの印と同じ線の絵で描く。 */
+.novel-file-attachment .file-icon {
+  flex: 0 0 20px;
+  height: 20px;
+  background: color-mix(in srgb, currentColor 62%, transparent);
+  font-size: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .novel-file-attachment .file-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .novel-file-attachment .file-name { overflow-wrap: anywhere; }
 .novel-file-attachment .file-size,

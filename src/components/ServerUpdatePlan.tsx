@@ -59,6 +59,8 @@ export function ServerUpdatePlan({ updates, disabled: blocked, onChange }: {
         {row("新作の確認", (key, name) => <>
           <Select aria-label={`${name}の新作の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(HOURS, settings[key].newWorksHours, hoursLabel)} value={String(settings[key].newWorksHours)} onChange={(value) => value !== null && change(key, { newWorksHours: Number(value) })} />
           {note(nextLabel(source(key)?.nextNewWorks ?? null))}
+          {/* 狭い幅では取得元の見出しを出さないので、ここで知らせる。 */}
+          {!source(key)?.connected && <Text size="xs" c="dimmed" className="server-plan__note server-plan__note--narrow">接続なし</Text>}
         </>)}
         {row("改稿の確認", (key, name) => <>
           <Select aria-label={`${name}の改稿の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(REVISION_DAYS, settings[key].revisionDays, daysLabel)} value={String(settings[key].revisionDays)} onChange={(value) => value !== null && change(key, { revisionDays: Number(value) })} />

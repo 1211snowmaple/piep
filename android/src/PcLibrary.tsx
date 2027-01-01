@@ -1,4 +1,4 @@
-import { unsearchable } from "@shared/searchText";
+import { ranksByRelevance, unsearchable } from "@shared/searchText";
 import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import type { ReaderOpening } from "./OnlineReader";
 import { contentTypeLabel, formatNumber } from "@shared/format";
@@ -88,7 +88,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
 
   const submitSearch = (query: string) => {
     if (tab === "works") {
-      changeCriteria({ ...criteria, text: query, sort: !query && criteria.sort === "standard" ? "remembered" : criteria.sort });
+      changeCriteria({ ...criteria, text: query, sort: !ranksByRelevance(query) && criteria.sort === "standard" ? "remembered" : criteria.sort });
     } else if (inCollection) {
       move({ queries: { ...queries, members: query } });
     } else {
@@ -159,7 +159,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
       else submitSearch(item.label);
     } : undefined}>
       {tab === "works" && <button type="button" className="filter-button" data-active={filterCount > 0 || undefined} aria-haspopup="dialog" aria-label={filterCount ? `絞り込み（${filterCount} 個の条件）` : "絞り込み"} onClick={() => setFilterOpen(true)}><Icons.filter aria-hidden="true" /><span className="tool-label" aria-hidden="true">絞り込み</span>{filterCount > 0 && <small aria-hidden="true">{filterCount}</small>}</button>}
-      {tab === "works" && <SortMenu current={sentSort} relevance={Boolean(criteria.text.trim())} onSelect={selectSort} conditionLabel={conditionSortLabel} />}
+      {tab === "works" && <SortMenu current={sentSort} relevance={ranksByRelevance(criteria.text)} onSelect={selectSort} conditionLabel={conditionSortLabel} />}
       {(tab === "people" || tab === "series") && <ChoiceMenu current={entitySorts[tab]} label={entitySortLabel(entitySorts[tab])} groups={entitySortGroups} onSelect={(sort) => selectEntitySort(tab, sort)} />}
     </SearchField>
     {filterChips.length > 0 && <div className="active-filters" aria-label="適用中の絞り込み">{filterChips.map((chip) => <button key={chip.key} type="button" className="active-filter" aria-label={`${chip.text}を解除`} onClick={() => changeCriteria({ ...criteria, ...chip.clear })}>{chip.text}<Icons.cancel aria-hidden="true" /></button>)}{filterChips.length > 1 && <button type="button" className="quiet-button active-filters-clear" onClick={() => changeCriteria({ ...defaultPcSearch, text: criteria.text })}>すべて解除</button>}</div>}

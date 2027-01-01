@@ -1,4 +1,4 @@
-import { unsearchable } from "@shared/searchText";
+import { ranksByRelevance, unsearchable } from "@shared/searchText";
 import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
@@ -179,8 +179,8 @@ export default function LibraryPage() {
     const q = patch.q ?? searchText;
     const nextTab = patch.tab ?? tab;
     const nextSort = patch.sortBy === null
-      ? resolveSortBy(null, Boolean(q), preferredSortRef.current)
-      : patch.sortBy ?? resolveSortBy(urlParams.get("sort"), Boolean(q), preferredSortRef.current);
+      ? resolveSortBy(null, ranksByRelevance(q), preferredSortRef.current)
+      : patch.sortBy ?? resolveSortBy(urlParams.get("sort"), ranksByRelevance(q), preferredSortRef.current);
     // 何か変えれば、元の保存した検索ではなくなる。呼び出し側が適用している場合を除き、
     // 印を外す。
     if (patch.saved) next.set("saved", String(patch.saved)); else next.delete("saved");
@@ -234,7 +234,7 @@ export default function LibraryPage() {
     if (patch.sortBy === null) {
       next.delete("sort");
       next.delete("order");
-    } else if (nextSort !== resolveSortBy(null, Boolean(q), preferredSortRef.current)) next.set("sort", nextSort); else next.delete("sort");
+    } else if (nextSort !== resolveSortBy(null, ranksByRelevance(q), preferredSortRef.current)) next.set("sort", nextSort); else next.delete("sort");
     if (patch.sortBy !== null && (patch.sortBy !== undefined || patch.sortOrder !== undefined)) {
       const order = patch.sortOrder ?? defaultSortOrderFor(nextSort);
       if (order !== defaultSortOrderFor(nextSort)) {
@@ -327,7 +327,7 @@ export default function LibraryPage() {
   const preferredSort = parseSortBy(storedSort);
   const preferredSortOrder = parseSortOrder(storedSortOrder, defaultSortOrderFor(preferredSort));
   preferredSortRef.current = preferredSort;
-  const urlSortBy = resolveSortBy(urlParams.get("sort"), Boolean(searchText), preferredSort);
+  const urlSortBy = resolveSortBy(urlParams.get("sort"), ranksByRelevance(searchText), preferredSort);
   const [sortBy, setSortByState] = useState<LibrarySortBy>(urlSortBy);
   useEffect(() => setSortByState((current) => current === urlSortBy ? current : urlSortBy), [urlSortBy]);
   const sortOrder = parseSortOrder(
@@ -335,7 +335,7 @@ export default function LibraryPage() {
     // 共有された URL で明示した並びのキーは、その自然な向きも持つ。そうしないと、覚えている
     // 好みがたまたま同じキーの端末では、キーの既定の向きなので `order` を省いた URL が
     // 黙って逆順になりうる。
-    !urlParams.has("sort") && !searchText && sortBy === preferredSort
+    !urlParams.has("sort") && !ranksByRelevance(searchText) && sortBy === preferredSort
       ? preferredSortOrder
       : defaultSortOrderFor(sortBy),
   );
@@ -1022,7 +1022,7 @@ export default function LibraryPage() {
               else if (tab === "collections") setCollectionSortBy(parseCollectionSortBy(choice.key), choice.order);
               else setEntitySortBy(parseEntitySortBy(choice.key), choice.order);
             }}
-            data={tab === "works" ? (searchText ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
+            data={tab === "works" ? (ranksByRelevance(searchText) ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
             allowDeselect={false}
             maxDropdownHeight={360}
             leftSection={<Icons.sort size={IconSize.menu} />}

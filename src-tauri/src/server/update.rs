@@ -964,6 +964,9 @@ impl UpdateController {
     /// 自動更新と時間帯を変える。`server.toml` に書き戻し、再起動せずに効かせる。
     pub fn set_settings(&self, auto: bool, window_text: &str) -> Result<(), String> {
         let window = UpdateWindow::parse(window_text)?;
+        if window.start == window.end {
+            return Err("更新の時間帯は、開始と終了を別の時刻にしてください".into());
+        }
         // 保存と通知を同じ順にする。設定変更が重なっても、ファイルと待つ側に同じ値が残る。
         let settings = self
             .settings

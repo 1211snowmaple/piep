@@ -1,4 +1,4 @@
-import { foldText } from "@shared/searchText";
+import { matchesNames } from "@shared/searchText";
 import { formatNumber } from "@shared/format";
 import { useId, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,8 +26,7 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
   const list = useQuery({ queryKey: ["collections", connectedShelfKey()], queryFn: listPcCollections });
   const joined = useQuery({ queryKey: ["work-collections", single?.id, connectedShelfKey()], queryFn: () => getPcWorkCollections(single!.id), enabled: single !== null });
   const member = useMemo(() => new Set((joined.data ?? []).map((collection) => collection.id)), [joined.data]);
-  const needle = foldText(query);
-  const shown = (list.data ?? []).filter((collection) => foldText(collection.name).includes(needle));
+  const shown = (list.data ?? []).filter((collection) => matchesNames(query, collection.name));
   const ids = works.map((work) => work.id);
   const noun = single ? "" : `${formatNumber(works.length)}作品を`;
 
@@ -78,6 +77,6 @@ export function CollectSheet({ works, onClose, onAdded }: { works: PcWork[]; onC
             <span className="collect-name"><strong>{collection.name}</strong><small>{formatNumber(collection.memberCount)}作品{collection.collectionKind === "ordered" ? "・順序付き" : ""}</small></span>
           </button></li>;
         })}</ul>
-          : <p className="filter-hint">{needle ? "該当するコレクションがありません。" : "コレクションはまだありません。下のボタンから作れます。"}</p>}
+          : <p className="filter-hint">{query.trim() ? "該当するコレクションがありません。" : "コレクションはまだありません。下のボタンから作れます。"}</p>}
   </Sheet>;
 }

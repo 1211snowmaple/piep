@@ -1,5 +1,5 @@
 import { LoadProblem } from "./LoadProblem";
-import { foldText } from "@shared/searchText";
+import { matchesNames } from "@shared/searchText";
 import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useEffect, useMemo, useState } from "react";
@@ -117,8 +117,7 @@ export function CollectionBrowser({ query, onOpen }: { query: string; onOpen: (c
   const list = useQuery({ queryKey: ["collections", connectedShelfKey()], queryFn: listPcCollections });
   useStatusRecovery(list.error);
   const items = list.data ?? [];
-  const needle = foldText(query);
-  const visible = items.filter((item) => foldText(`${item.name} ${item.description ?? ""}`).includes(needle));
+  const visible = items.filter((item) => matchesNames(query, item.name, item.description));
   return <section className="group-browser">
     <div className="results-bar">{list.data && <span>{formatNumber(items.length)}件</span>}</div>
     {list.error ? <LoadProblem error={list.error} busy={list.isFetching} onRetry={() => void list.refetch()} /> : null}
@@ -131,8 +130,7 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
   const detail = useQuery({ queryKey: ["collection", collectionId, connectedShelfKey()], queryFn: () => getPcCollection(collectionId) });
   useStatusRecovery(detail.error);
   const selected = detail.data;
-  const needle = foldText(query);
-  const members = selected?.members.filter((member) => !needle || foldText(`${member.title} ${member.authorName} ${member.work?.seriesTitle ?? ""} ${member.work?.tags.join(" ") ?? ""}`).includes(needle)) ?? [];
+  const members = selected?.members.filter((member) => matchesNames(query, member.title, member.authorName, member.work?.seriesTitle, member.work?.tags.join(" "))) ?? [];
   const savedState = useSavedStates(savedRevision);
   const [exporting, setExporting] = useState(false);
   const selection = useWorkSelection();
@@ -147,7 +145,7 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
       {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}
       {works.length > 0 && <div className="results-bar"><span>{selected.collectionKind === "ordered" ? "読む順" : ""}</span><SelectButton selection={selection} /></div>}
       <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} />
-      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${needle}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={(opening) => onOpenWork(member.work!, opening)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName}・サーバーに作品データがありません</span></div>} />
+      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${query.trim()}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={(opening) => onOpenWork(member.work!, opening)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName}・サーバーに作品データがありません</span></div>} />
         : <section className="empty-card"><h2>作品が見つかりません</h2><p>このコレクション内の検索語を変えてください。</p></section>}
     </>}
   </section>;

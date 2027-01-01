@@ -18,6 +18,7 @@ import { RecordsPage } from "./pages/RecordsPage";
 import { RestartDialog, SettingsPage, type Restart } from "./pages/SettingsPage";
 import { UpdateHistoryPage } from "./pages/UpdateHistoryPage";
 import { onSessionExpired } from "./queryClient";
+import { useFocusMemory, useScrollMemory } from "./keepPlace";
 import { ReauthProvider, showFailure, useStatus } from "./shared";
 
 const PAGES: Array<{ id: AdminPage; label: string; icon: LucideIcon }> = [
@@ -87,6 +88,9 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
   const status = useStatus();
   const [restart, setRestart] = useState<Restart | null>(null);
   const unsavedConnection = useRef<ConnectionDraft | null>(null);
+  const unsavedName = useRef<string | null>(null);
+  useScrollMemory();
+  useFocusMemory();
   const go = (next: AdminPage) => {
     if (next === page) return;
     setPage(next);
@@ -166,7 +170,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
           {page === "devices" && <DevicesPage />}
           {page === "library" && <LibraryPage />}
           {page === "records" && <RecordsPage />}
-          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} onRestart={setRestart} />}
+          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} unsavedName={unsavedName} onRestart={setRestart} />}
           {page === "update-history" && <UpdateHistoryPage go={go} />}
           {page === "account" && <AccountPage username={username} onLogout={() => void logout()} />}
         </div>

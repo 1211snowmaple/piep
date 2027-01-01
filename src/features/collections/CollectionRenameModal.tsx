@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Group, Loader, Modal, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
+import { Button, Group, Loader, Modal, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { ActionRow } from "@/components/ActionRow";
 import { errorMessage, formatDateNumeric } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { proposeCollectionNames } from "@/services/collectionApi";
@@ -98,8 +99,21 @@ export function CollectionRenameModal({
 
   const options = [...(proposals.data ?? []), ...(modelOption ? [modelOption] : [])];
 
+  const submit = () => {
+    if (!name.trim() || busy) return;
+    onSave({
+      id: collection.id,
+      name: name.trim(),
+      description: description.trim() || null,
+      collectionKind: collection.collectionKind,
+      // どこから来た名前かを覚える。自動命名が後から上書きしない。
+      nameSource: source,
+    });
+  };
+
   return (
     <Modal opened={opened} onClose={onClose} title="名前と説明を付け直す" size="lg">
+      <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <Stack>
         <TextInput
           label="名前"
@@ -130,7 +144,7 @@ export function CollectionRenameModal({
           </Group>
         )}
 
-        <Stack gap={6}>
+        <Stack gap={6} className="collection-names">
           <Group gap="xs" justify="space-between">
             <Text size="sm" fw={650}>名前の案</Text>
             {proposals.isFetching && <Loader size="xs" />}
@@ -175,29 +189,12 @@ export function CollectionRenameModal({
           </Button>
         )}
 
-        <Group justify="space-between">
-          <Badge variant="light" color="gray">{SOURCE_LABEL[source] ?? source}</Badge>
-          <Group gap="xs">
-            <Button variant="default" onClick={onClose}>キャンセル</Button>
-            <Button
-              loading={busy}
-              disabled={!name.trim()}
-              onClick={() =>
-                onSave({
-                  id: collection.id,
-                  name: name.trim(),
-                  description: description.trim() || null,
-                  collectionKind: collection.collectionKind,
-                  // どこから来た名前かを覚える。自動命名が後から上書きしない。
-                  nameSource: source,
-                })
-              }
-            >
-              保存
-            </Button>
-          </Group>
-        </Group>
+        <ActionRow>
+          <Button variant="default" onClick={onClose}>キャンセル</Button>
+          <Button type="submit" loading={busy} disabled={!name.trim()}>保存</Button>
+        </ActionRow>
       </Stack>
+      </form>
     </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import { ranksByRelevance } from "@shared/searchText";
 import { LoadProblem } from "./LoadProblem";
 import { externalBrand } from "@shared/brand/links";
 import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
@@ -136,9 +137,9 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   const [seriesSort, setSeriesSort] = useState<EntitySort>(() => loadEntitySort(entitySeriesKey));
   const [collectionSort, setCollectionSort] = useState<CollectionSort>("name");
   useEffect(() => { setWorkSort(loadEntityWorkSort(page.kind)); setRelevance(false); }, [page.kind, page.source, page.key]);
-  useEffect(() => { if (!page.query) setRelevance(false); }, [page.query]);
+  useEffect(() => { if (!ranksByRelevance(page.query)) setRelevance(false); }, [page.query]);
 
-  const sentSort: PcWorkSort = relevance && page.query ? "standard" : workSort;
+  const sentSort: PcWorkSort = relevance && ranksByRelevance(page.query) ? "standard" : workSort;
   // 本棚と同じ絞り込みを、この作者・シリーズの中で使う。含めるタグは札、並び順は並び替えで決める。
   const filters = page.filters ?? defaultPcSearch;
   const filterCount = activeFilterCount({ ...filters, tag: [], sort: "remembered" });
@@ -195,7 +196,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   const openCollection = (collection: PcCollection) => navigation.push({ page: { name: "library", tab: "collections", collectionId: collection.id, criteria: defaultPcSearch, queries: { people: "", series: "", collections: "", members: "" }, listPage: 1, shelf: null } });
 
   const workLabel = sentSort === "standard" ? relevanceLabel : entityWorkSortLabel(sentSort);
-  const workGroups = entityWorkSortGroups(page.kind, Boolean(page.query));
+  const workGroups = entityWorkSortGroups(page.kind, ranksByRelevance(page.query));
 
   return <div className="entity-page">
     <Hero page={page} detail={detail} onRead={onOpenWork} />

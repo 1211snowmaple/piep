@@ -21,8 +21,10 @@ const queryClient = new QueryClient({
 
 applyProviderBrandColors(document.documentElement);
 applyTextScale();
-// 端末の設定で変えて戻ってきたときにも合わせる。
-document.addEventListener("visibilitychange", () => { if (!document.hidden) applyTextScale(); });
+// 端末の設定で変えたときにも合わせる。倍率が渡ってから字が描き直されるまで待って測る。
+const textScaleChanged = () => requestAnimationFrame(applyTextScale);
+window.addEventListener("piep-text-scale", textScaleChanged);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) textScaleChanged(); });
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

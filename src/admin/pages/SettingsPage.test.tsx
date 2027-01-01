@@ -26,7 +26,7 @@ it("既定の管理画面アドレスが変わったら、ほかの入力を保�
   render(
     <MantineProvider>
       <QueryClientProvider client={client}>
-        <ReauthProvider><SettingsPage go={vi.fn()} onDisabled={vi.fn()} unsaved={{ current: null }} onRestart={vi.fn()} /></ReauthProvider>
+        <ReauthProvider><SettingsPage go={vi.fn()} onDisabled={vi.fn()} unsaved={{ current: null }} unsavedName={{ current: null }} onRestart={vi.fn()} /></ReauthProvider>
       </QueryClientProvider>
     </MantineProvider>,
   );

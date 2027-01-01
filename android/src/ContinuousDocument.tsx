@@ -80,7 +80,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
   // 画像が埋まるまでは、読者が触らないかぎり目標の位置へ合わせ直す。
   const settling = useRef<ContinuousTarget | null>(null);
   const anchor = useRef<{ page: number; offset: number } | null>(null);
-  const live = useRef<{ page: number; fraction: number; front: boolean; width: number; height: number } | null>(null);
+  const live = useRef<{ page: number; fraction: number; line?: LinePlace; front: boolean; width: number; height: number } | null>(null);
   const latest = useRef<LivePosition | null>(null);
   const restoredAt = useRef<{ page: number; offset: number } | null>(null);
   const dirty = useRef(false);
@@ -117,12 +117,12 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const offset = Math.max(0, top - current.rect.top);
     const height = current.rect.height;
     const length = Math.max(0, height - viewport.clientHeight);
-    live.current = { page: current.page, fraction: height > 0 ? offset / height : 0, front: current.page === 0 && current.rect.top > top + coveredTop(viewport) + 2, width: viewport.clientWidth, height: viewport.clientHeight };
+    const body = current.node.querySelector<HTMLElement>(".online-document");
+    const line = body ? linePlace(viewport, body) : undefined;
+    live.current = { page: current.page, fraction: height > 0 ? offset / height : 0, line, front: current.page === 0 && current.rect.top > top + coveredTop(viewport) + 2, width: viewport.clientWidth, height: viewport.clientHeight };
     const lastSection = sectionsRef.current[sectionsRef.current.length - 1];
     const contentEnd = readerContentEnd(viewport);
     const atEnd = lastSection.page === count - 1 && viewport.scrollTop >= contentEnd - 2;
-    const body = current.node.querySelector<HTMLElement>(".online-document");
-    const line = body ? linePlace(viewport, body) : undefined;
     const position: LivePosition = atEnd
       ? { page: count - 1, ratio: 1, ...(current.page === count - 1 ? { line } : {}), pageCount: count, atPageEnd: true }
       : { page: current.page, ratio: length > 0 ? Math.min(1, offset / length) : 0, line, pageCount: count, atPageEnd: false };
@@ -331,7 +331,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const resize = new ResizeObserver(() => {
       const state = live.current;
       if (!state || (state.width === viewport.clientWidth && state.height === viewport.clientHeight)) return;
-      applyTarget({ page: state.page, fraction: state.fraction, front: state.front, restored: true, nonce: 0 });
+      applyTarget({ page: state.page, fraction: state.fraction, line: state.line, front: state.front, restored: true, nonce: 0 });
       measure();
     });
     viewport.addEventListener("scroll", onScroll, { passive: true });
@@ -339,8 +339,19 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     viewport.addEventListener("wheel", stopSettling, { passive: true });
     viewport.addEventListener("pointerdown", stopSettling, { passive: true });
     viewport.addEventListener(readerMove, stopSettling);
+    // 端末の文字の倍率が変わったときは、画面の大きさはそのままで本文だけが組み直る。
+    const onTextScale = () => {
+      const state = live.current;
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (!state) return;
+        applyTarget({ page: state.page, fraction: state.fraction, line: state.line, front: state.front, restored: true, nonce: 0 });
+        measure();
+      }));
+    };
+    window.addEventListener("piep-text-scale", onTextScale);
     resize.observe(viewport);
     return () => {
+      window.removeEventListener("piep-text-scale", onTextScale);
       viewport.removeEventListener("scroll", onScroll);
       viewport.removeEventListener("touchstart", stopSettling);
       viewport.removeEventListener("wheel", stopSettling);
@@ -352,7 +363,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     };
   }, [applyTarget, extend, measure, viewportRef]);
 
-  // 文字の設定が変わったら、読んでいた場所を割合で保つ。
+  // 文字の設定が変わっても、読んでいた行を保つ。
   const lastType = useRef(typeKey);
   useLayoutEffect(() => {
     if (lastType.current === typeKey) return;
@@ -360,7 +371,7 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     const state = live.current;
     if (!state) return;
     settling.current = null;
-    applyTarget({ page: state.page, fraction: state.fraction, front: state.front, restored: true, nonce: 0 });
+    applyTarget({ page: state.page, fraction: state.fraction, line: state.line, front: state.front, restored: true, nonce: 0 });
     measure();
   }, [applyTarget, measure, typeKey]);
 

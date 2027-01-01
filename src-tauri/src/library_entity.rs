@@ -7,6 +7,7 @@ use crate::library::{
     WorkFilter,
 };
 use crate::library_view::VersionView;
+use crate::search_engine::text::NameQuery;
 use piep_mobile_api::MobileEntitySort;
 use rusqlite::{params, params_from_iter, OptionalExtension};
 use serde::Serialize;
@@ -123,13 +124,6 @@ pub(crate) fn text(value: Option<&serde_json::Value>) -> Option<String> {
         .and_then(serde_json::Value::as_str)
         .filter(|value| !value.trim().is_empty())
         .map(str::to_owned)
-}
-
-/// SQLite の `LIKE … COLLATE NOCASE`（ASCII だけ大文字と小文字を区別しない）と同じ一致。
-pub(crate) fn contains_nocase(haystack: &str, needle: &str) -> bool {
-    haystack
-        .to_ascii_lowercase()
-        .contains(&needle.to_ascii_lowercase())
 }
 
 /// SQLite の `COLLATE NOCASE` と同じ比べ方（ASCII だけ大文字を小文字に寄せる）。
@@ -401,6 +395,7 @@ impl Library {
         offset: usize,
         limit: usize,
     ) -> Result<SeriesFacetPage> {
+        let wanted = NameQuery::new(query);
         let conn = self.reader()?;
         let mut statement = conn.prepare_cached(
             "SELECT ss.series_id,x.provider,x.external_key,
@@ -487,12 +482,7 @@ impl Library {
                 .or(listed_title.filter(|title| !title.is_empty()))
                 .unwrap_or_else(|| key.clone());
             let description = text(metadata.get("description"));
-            if !query.is_empty()
-                && !contains_nocase(&name, query)
-                && !description
-                    .as_deref()
-                    .is_some_and(|description| contains_nocase(description, query))
-            {
+            if !query.is_empty() && !wanted.matches(&name, description.as_deref()) {
                 continue;
             }
             items.push(SeriesFacet {

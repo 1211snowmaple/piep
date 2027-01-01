@@ -257,7 +257,7 @@ describe("CollectionPage library collections", () => {
       expect(screen.getByRole("button", { name: "候補を探す" })).not.toHaveAttribute("data-disabled");
       fireEvent.click(screen.getByRole("button", { name: "新しいコレクションを作成" }));
       fireEvent.change(await screen.findByRole("textbox", { name: "名前" }), { target: { value: "新しいコレクション" } });
-      fireEvent.click(screen.getByRole("button", { name: "保存" }));
+      fireEvent.click(screen.getByRole("button", { name: "作成" }));
       await waitFor(() => expect(api.shelfEditCollection).toHaveBeenCalledWith(expect.any(String), {
         kind: "create", title: "新しいコレクション", description: null, ordered: true, works: [],
       }));

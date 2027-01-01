@@ -90,6 +90,7 @@ export function AppearanceSection({ colorScheme, setColorScheme, openLists }: { 
         { label: "検索・移動", value: <Kbd>Ctrl K</Kbd> },
         { label: "ライブラリを開く", value: <Kbd>Ctrl L</Kbd> },
         { label: "保存を開く", value: <Kbd>Ctrl Shift S</Kbd> },
+        { label: "設定を開く", value: <Kbd>Ctrl ,</Kbd> },
         { label: "入力を残して画面を更新", value: <Kbd>F5</Kbd> },
         { label: "編集の下書きを保存", value: <Kbd>Ctrl S</Kbd> },
       ]} />
