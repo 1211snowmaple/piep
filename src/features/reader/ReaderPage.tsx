@@ -1076,9 +1076,9 @@ function Reader({ source }: { source: ReaderSource }) {
           <Popover opened={jumpOpened} onChange={setJumpOpened} position="top" withArrow shadow="md">
             <Popover.Target><Button variant="subtle" color="gray" size="compact-sm" onClick={() => setJumpOpened((value) => !value)} aria-label="ページ番号を指定">{sourcePage} / {pageCount}</Button></Popover.Target>
             <Popover.Dropdown>
-              <form onSubmit={(event) => { event.preventDefault(); goToSourcePage(Number(jumpPage) || 1); setJumpOpened(false); }}>
+              <form onSubmit={(event) => { event.preventDefault(); goToSourcePage(Math.min(pageCount, Number(jumpPage) || 1)); setJumpOpened(false); }}>
                 <Stack gap="xs" w={180}>
-                  <NumberInput label="移動先のページ" min={1} max={pageCount} value={jumpPage} onChange={setJumpPage} clampBehavior="strict" aria-label="移動先ページ" />
+                  <NumberInput label="移動先のページ" min={1} max={pageCount} value={jumpPage} onChange={setJumpPage} clampBehavior="blur" aria-label="移動先ページ" />
                   <Button size="xs" type="submit">移動</Button>
                 </Stack>
               </form>

@@ -216,6 +216,31 @@ pub struct UpdateSettings {
 }
 
 impl Schedule {
+    /// 管理画面の記録に残す一行。何を変えたかが、前の行と比べて分かるようにする。
+    pub(crate) fn summary(&self) -> String {
+        let source = |name: &str, plan: &SourcePlan| {
+            let new_works = match plan.new_works_hours {
+                0 => "新作は確認しない".to_string(),
+                hours => format!("新作{hours}時間ごと"),
+            };
+            let revisions = match plan.revision_days {
+                0 => "改稿は確認しない".to_string(),
+                days => format!("改稿{days}日ごと"),
+            };
+            format!(
+                "{name} {new_works}・{revisions}・上限{}作品",
+                plan.daily_saves
+            )
+        };
+        format!(
+            "{}・{}／{}／{}",
+            if self.enabled { "オン" } else { "オフ" },
+            self.at.format("%H:%M"),
+            source("pixiv", &self.pixiv),
+            source("FANBOX", &self.fanbox)
+        )
+    }
+
     fn plan(&self, source: &str) -> SourcePlan {
         if source == "pixiv" {
             self.pixiv
@@ -703,7 +728,7 @@ impl ScheduledUpdates {
         }
     }
 
-    fn schedule(&self) -> Schedule {
+    pub(crate) fn schedule(&self) -> Schedule {
         *self
             .schedule
             .lock()
@@ -2481,5 +2506,16 @@ mod tests {
         let detail = updates.introduce(&many);
         assert_eq!(detail.text.as_deref(), Some("『手元の作品』 ほか 4 作品"));
         assert_eq!(detail.work, None);
+    }
+
+    #[test]
+    fn the_record_line_tells_what_was_changed() {
+        let mut schedule = Schedule::default();
+        let before = schedule.summary();
+        assert!(before.starts_with("オフ・03:00／pixiv "), "{before}");
+        schedule.fanbox.daily_saves += 1;
+        assert_ne!(schedule.summary(), before);
+        schedule.pixiv.new_works_hours = 0;
+        assert!(schedule.summary().contains("pixiv 新作は確認しない"));
     }
 }

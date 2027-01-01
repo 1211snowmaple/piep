@@ -1,5 +1,6 @@
+import { CommitNumber } from "@/components/CommitNumber";
 import { useEffect, useRef, useState } from "react";
-import { NumberInput, SegmentedControl, Select, Switch, Text } from "@mantine/core";
+import { SegmentedControl, Select, Switch, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { SettingRow, SettingRows } from "@/components/SettingRow";
 import { errorMessage } from "@/lib/format";
@@ -98,7 +99,7 @@ export function UpdateScheduleCard({ onChanged, groups }: { onChanged?: () => vo
           label="確認の間隔"
           description="0にすると、間隔をおいた確認をしません"
           descriptionId="schedule-interval"
-          control={<NumberInput w={120} aria-label="確認の間隔" aria-describedby="schedule-interval" suffix="時間" min={0} max={336} hideControls allowDecimal={false} allowNegative={false} clampBehavior="strict" styles={{ input: { textAlign: "right" } }} value={settings.intervalHours} disabled={disabled} onChange={(value) => apply({ intervalHours: typeof value === "number" ? value : 0 })} />}
+          control={<CommitNumber label="確認の間隔" w={120} aria-describedby="schedule-interval" suffix="時間" min={0} max={336} styles={{ input: { textAlign: "right" } }} value={settings.intervalHours} disabled={disabled} onCommit={(intervalHours) => apply({ intervalHours })} />}
         />
         <SettingRow
           label="対象"

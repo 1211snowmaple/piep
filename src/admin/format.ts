@@ -49,13 +49,15 @@ const isOpen = (address: string) => !address.startsWith("127.") && !address.star
 const isAnyAddress = (address: string) => address.startsWith("0.0.0.0:") || address.startsWith("[::]:");
 
 /** 形の違うアドレスを、確認の窓やパスワードの前に知らせる。 */
-export function addressProblem({ listen, adminListen, publicUrl }: Connection): string | null {
+export function addressProblem({ listen, adminListen, publicUrl, tls }: Connection): string | null {
   const isAddress = (address: string) => {
     const [, ip, port] = /^(\[[0-9a-fA-F:.]+\]|\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(address) ?? [];
     return ip !== undefined && (ip.startsWith("[") || ip.split(".").every((part) => Number(part) < 256)) && Number(port) > 0 && Number(port) < 65536;
   };
   if (!isAddress(listen)) return "携帯用のアドレスは、127.0.0.1:38777 のように「IPアドレス:番号」で入力してください";
   if (adminListen && !isAddress(adminListen)) return "管理画面用のアドレスは、127.0.0.1:38778 のように「IPアドレス:番号」で入力してください";
+  const open = tls === "none" ? [listen, adminListen].find((address) => address && !/^(127\.|\[::1\])/.test(address)) : undefined;
+  if (open) return `${open} で待ち受けるには HTTPS が要ります。127.0.0.1 にするか、証明書を選んでください`;
   if (publicUrl && !/^https:\/\/[^/\s]/i.test(publicUrl)) return "公開URLは https:// から入力してください";
   return null;
 }

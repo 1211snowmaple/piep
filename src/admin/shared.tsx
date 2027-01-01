@@ -98,6 +98,8 @@ export function useReauth(): ReauthContextValue {
 
 /** 入力の窓の上に開いても隠れない高さ。 */
 const ABOVE_FORMS = 300;
+/** 窓が閉じる動きと、無効になったボタンが戻るのを待つ。 */
+const FOCUS_RETURN_MS = 260;
 
 /** 読み込めなかったときの一行。理由と、やり直す押し所を一緒に出す。 */
 export function LoadFailed({ query }: { query: { error: unknown; isFetching: boolean; refetch: () => unknown } }) {
@@ -114,6 +116,23 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // 閉じる Esc を、下の入力の窓まで受け取らせない。同じ押下の処理が終わってから戻す。
+  const [lingering, setLingering] = useState(false);
+  useEffect(() => {
+    if (opened) { setLingering(true); return; }
+    const timer = window.setTimeout(() => setLingering(false));
+    return () => window.clearTimeout(timer);
+  }, [opened]);
+  // 押したボタンは送信中に無効になり、焦点が外れる。確認をやめたら、元の所か、窓の外で最後に居た所へ戻す。
+  const origin = useRef<HTMLElement | null>(null);
+  const outside = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && !event.target.closest("[role=dialog],[role=alertdialog]")) outside.current = event.target;
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
   const waiting = useRef<{ result: Promise<boolean>; resolve: (passed: boolean) => void } | null>(null);
 
   useEffect(() => () => {
@@ -133,12 +152,20 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const confirmed = useCallback(async <T,>(action: () => Promise<T>): Promise<T | undefined> => {
+    const pressed = document.activeElement;
     try {
       return await action();
     } catch (error) {
       if (!(error instanceof ApiFailure && error.code === "reauth_required")) throw error;
     }
-    if (!(await ask())) return undefined;
+    origin.current = pressed instanceof HTMLElement ? pressed : null;
+    if (!(await ask())) {
+      window.setTimeout(() => {
+        if (document.activeElement !== document.body) return;
+        [origin.current, outside.current].find((element) => element?.isConnected && !element.matches(":disabled, [inert] *"))?.focus();
+      }, FOCUS_RETURN_MS);
+      return undefined;
+    }
     return action();
   }, [ask]);
 
@@ -177,7 +204,7 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <ReauthContext.Provider value={{ confirmed, asking: opened }}>
+    <ReauthContext.Provider value={{ confirmed, asking: opened || lingering }}>
       {children}
       <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered zIndex={ABOVE_FORMS}>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>

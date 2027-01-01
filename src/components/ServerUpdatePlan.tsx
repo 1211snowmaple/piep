@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NumberInput, Select, Text } from "@mantine/core";
+import { Select, Text } from "@mantine/core";
+import { CommitNumber } from "@/components/CommitNumber";
 import { TimeField } from "@/components/TimeField";
 import { formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
@@ -44,7 +45,7 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
           {note(nextLabel(source(key)?.nextRevisions ?? null))}
         </>)}
         {row("1日の保存上限", (key, name) => <>
-          <SaveLimit label={`${name}の1日の保存上限`} value={settings[key].dailySaves} disabled={disabled} onCommit={(dailySaves) => change(key, { dailySaves })} />
+          <CommitNumber label={`${name}の1日の保存上限`} w={150} suffix="作品" min={1} max={10_000} value={settings[key].dailySaves} disabled={disabled} onCommit={(dailySaves) => change(key, { dailySaves })} />
           {note(source(key)?.connected ? `今日 ${formatNumber(source(key)?.savedToday)}作品${(source(key)?.savedToday ?? 0) >= settings[key].dailySaves ? "・上限に達しました" : ""}` : null)}
         </>)}
       </div>
@@ -63,14 +64,4 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
       </div>
     </div>
   );
-}
-
-function SaveLimit({ label, value, disabled, onCommit }: { label: string; value: number; disabled: boolean; onCommit: (value: number) => void }) {
-  const [draft, setDraft] = useState<number | string>(value);
-  useEffect(() => setDraft(value), [value]);
-  const commit = () => {
-    if (typeof draft !== "number" || draft < 1) setDraft(value);
-    else if (draft !== value) onCommit(draft);
-  };
-  return <NumberInput aria-label={label} w={150} suffix="作品" min={1} max={10_000} hideControls allowDecimal={false} allowNegative={false} clampBehavior="strict" thousandSeparator="," disabled={disabled} value={draft} onChange={setDraft} onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />;
 }

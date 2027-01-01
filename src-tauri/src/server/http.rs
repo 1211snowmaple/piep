@@ -971,7 +971,7 @@ fn pairing_url(ctx: &ServerContext, page: Option<&str>, role: Role) -> Result<St
     let url = server_url(url, scheme).map_err(ApiError::invalid)?;
     if only_this_machine(&url) {
         return Err(ApiError::invalid(
-            "このアドレスは、サーバーの PC でしか使えません。管理画面の「設定」の「接続」に、携帯から届く公開URLを入れてください",
+            "このアドレスは、サーバーのPCでしか使えません。「設定」の「接続」で、携帯から開けるアドレスを公開URLに入れてください",
         ));
     }
     Ok(url.into())

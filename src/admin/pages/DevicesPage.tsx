@@ -1,6 +1,6 @@
-import { formatDateNumeric, formatFreshness } from "@shared/format";
+import { formatDateNumeric, formatDateTime, formatFreshness } from "@shared/format";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActionIcon, Alert, Button, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
+import { ActionIcon, Alert, Button, Group, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
@@ -53,6 +53,7 @@ export function DevicesPage() {
   const [reader, setReader] = useState<Pairing | null>(null);
   const [admin, setAdmin] = useState<Pairing | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [needsAddress, setNeedsAddress] = useState(false);
   // 読み込み中は押せなくなり、焦点が外れる。窓を閉じたら戻す。
   const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
@@ -65,6 +66,9 @@ export function DevicesPage() {
       setReader(await adminApi.addReader(url));
     } catch (error) {
       setProblem(failureMessage(error));
+      setNeedsAddress(error instanceof ApiFailure && error.code === "invalid_request");
+      // 無効が解けてから、押したボタンへ焦点を戻す。
+      window.setTimeout(() => addButton.current?.focus());
     } finally {
       setAdding(false);
     }
@@ -76,6 +80,7 @@ export function DevicesPage() {
       labels: { confirm: "登録文字列を表示", cancel: "キャンセル" },
       onConfirm: () => {
         setProblem(null);
+        setNeedsAddress(false);
         void confirmed(() => adminApi.replaceAdmin(url)).then((pairing) => {
           if (pairing) setAdmin(pairing);
         }).catch((error) => {
@@ -91,7 +96,8 @@ export function DevicesPage() {
   const revoke = (device: Device) => {
     modals.openConfirmModal({
       title: `${device.name || "名前なし"}の登録を解除しますか？`,
-      children: <Text size="sm">この携帯からサーバーを使えなくなります。端末内の作品は残ります。もう一度使うには、登録し直してください。</Text>,
+      // 同じ名前の携帯が並ぶことがある。どれを解除するか、ここでも見分けられるようにする。
+      children: <><Text size="sm" mb="xs">最終接続 {seen(device)}・登録 {formatDateTime(device.createdAt)}</Text><Text size="sm">この携帯からサーバーを使えなくなります。端末内の作品は残ります。もう一度使うには、登録し直してください。</Text></>,
       labels: { confirm: "登録を解除", cancel: "キャンセル" },
       confirmProps: DANGER_CONFIRM,
       onConfirm: () => {
@@ -106,7 +112,7 @@ export function DevicesPage() {
   return (
     <>
       <PageHead title="端末" status={devices ? `携帯 ${readers.length}台・デスクトップ版 ${admins.length}台` : "状態を確認しています"} actions={add} />
-      {problem && <Alert color="red" variant="light" mt="md" withCloseButton closeButtonLabel="閉じる" onClose={() => setProblem(null)}>{problem}</Alert>}
+      {problem && <Alert color="red" variant="light" mt="md" withCloseButton closeButtonLabel="閉じる" onClose={() => setProblem(null)}>{problem}{needsAddress && <Group justify="flex-end" mt="xs"><Button size="xs" variant="default" component="a" href="#settings">設定を開く</Button></Group>}</Alert>}
       <SettingsGroup title="携帯" bare description={readers.length > 0 ? `閲覧と保存の許可は、${PERMISSION_PLACE}で変更できます。` : undefined}>
         {!devices ? <Skeleton height={120} radius="lg" /> : readers.length === 0 ? <EmptyState icon={Icons.phone} title="携帯はまだありません" description="「携帯を追加」を押し、携帯のアプリで QR コードを読み取ります。" /> : (
           <table className="adm-table" aria-label="携帯">

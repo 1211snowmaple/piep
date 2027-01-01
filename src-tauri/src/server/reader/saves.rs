@@ -252,7 +252,7 @@ pub(super) async fn set_update_schedule(
         if !updates.set_from_phone(paths, &settings)? {
             return Ok(Err(invalid()));
         }
-        desk.audit_schedule(settings.enabled);
+        desk.audit_schedule(&updates.schedule().summary());
         updates.phone_status(true).map(|status| Ok(Json(status)))
     })
     .await?

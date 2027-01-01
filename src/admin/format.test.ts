@@ -98,6 +98,9 @@ it("形の違うアドレスは、保存する前に知らせる", () => {
   const connection = { listen: "127.0.0.1:38777", adminListen: null, publicUrl: null, localAdmin: null, tls: "self-signed" as const };
   for (const listen of ["127.0.0.1:38777", "0.0.0.0:1", "[::]:38777", "[::1]:65535"]) expect(addressProblem({ ...connection, listen })).toBeNull();
   for (const listen of ["abc", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "localhost:38777", "999.1.1.1:80", ""]) expect(addressProblem({ ...connection, listen })).toContain("携帯用のアドレス");
+  // 証明書なしで外へ開けると、サーバーは断る。確認の窓を出す前に同じ理由を伝える。
+  expect(addressProblem({ ...connection, tls: "none", listen: "0.0.0.0:38777" })).toContain("HTTPS");
+  expect(addressProblem({ ...connection, tls: "none", listen: "127.0.0.1:38777" })).toBeNull();
   expect(addressProblem({ ...connection, adminListen: "abc" })).toContain("管理画面用のアドレス");
   expect(addressProblem({ ...connection, publicUrl: "http://example.com/" })).toContain("公開URL");
   expect(addressProblem({ ...connection, publicUrl: "https://example.com/piep/" })).toBeNull();

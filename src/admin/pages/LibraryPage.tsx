@@ -39,6 +39,8 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
   // 開いている間の読み直しで、書きかけを消さない。
   useEffect(() => { if (!opened) setDraft({ time, keep, weekly }); }, [opened, time, keep, weekly]);
   const complete = draft.time !== "" && draft.keep !== "" && draft.weekly !== "";
+  const keepProblem = outOfRange(draft.keep, 1, 30, "日分");
+  const weeklyProblem = outOfRange(draft.weekly, 0, 52, "週分");
   const dirty = draft.time !== time || draft.keep !== keep || draft.weekly !== weekly;
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -59,19 +61,23 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
         <Stack gap="md">
           <TimeField label="作成する時刻" disabled={false} value={draft.time} onChange={(value) => setDraft((current) => ({ ...current, time: value }))} />
           <Group grow gap="sm" align="flex-start">
-            <NumberInput label="日ごとに残す数" min={1} max={30} clampBehavior="strict" allowDecimal={false} suffix="日分" value={draft.keep} onChange={(value) => setDraft((current) => ({ ...current, keep: value }))} />
-            <NumberInput label="週ごとに残す数" min={0} max={52} clampBehavior="strict" allowDecimal={false} suffix="週分" value={draft.weekly} onChange={(value) => setDraft((current) => ({ ...current, weekly: value }))} />
+            <NumberInput label="日ごとに残す数" min={1} max={30} clampBehavior="none" error={keepProblem} allowDecimal={false} suffix="日分" value={draft.keep} onChange={(value) => setDraft((current) => ({ ...current, keep: value }))} />
+            <NumberInput label="週ごとに残す数" min={0} max={52} clampBehavior="none" error={weeklyProblem} allowDecimal={false} suffix="週分" value={draft.weekly} onChange={(value) => setDraft((current) => ({ ...current, weekly: value }))} />
           </Group>
           <Text size="sm" c="dimmed">数を減らすと、次のバックアップのあとに古いものから消えます。</Text>
           <Group justify="flex-end" gap={8}>
             <Button variant="default" onClick={onClose}>キャンセル</Button>
-            <Button type="submit" loading={pending} disabled={!dirty || !complete}>保存</Button>
+            <Button type="submit" loading={pending} disabled={!dirty || !complete || Boolean(keepProblem ?? weeklyProblem)}>保存</Button>
           </Group>
         </Stack>
       </form>
     </Modal>
   );
 }
+
+/** 打った数と違う数で黙って保存しない。減った分のバックアップが消える。 */
+const outOfRange = (value: number | string, min: number, max: number, unit: string) =>
+  value === "" || (Number(value) >= min && Number(value) <= max) ? null : `${min}〜${max}${unit}で入力してください`;
 
 function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
@@ -104,7 +110,7 @@ function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opene
             description="別のドライブに置くと、ライブラリのドライブが壊れてもバックアップが残ります。変更した後の最初の1回は、ライブラリ全体をコピーします。"
             value={folder}
             error={problem}
-            onChange={(event) => setFolder(event.currentTarget.value)}
+            onChange={(event) => { setFolder(event.currentTarget.value); setProblem(null); }}
             data-autofocus
           />
           {list.copies.length > 0 && <Text size="sm" c="dimmed">今の保存先にある{list.copies.length}回分は、そのまま残ります。</Text>}
