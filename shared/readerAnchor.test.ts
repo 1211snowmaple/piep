@@ -135,3 +135,12 @@ it("控えた行は、上の絵が伸びても、段落の途中と行の先の�
   expect(lineShift(viewport, article, { index: -1, ratio: 0, past: 40 })).toBe(-860);
   expect(lineShift(viewport, article, { ...past, index: 9 })).toBeNull();
 });
+
+it("本文の頭では、上の余白が見えたまま戻る", () => {
+  const viewport = viewportWith({ top: 0, right: 800 }, { width: 800, height: 600 });
+  const article = document.createElement("article");
+  article.getBoundingClientRect = () => new DOMRect(0, 68, 400, 3_000);
+  const top = linePlace(viewport, article);
+  expect(top).toEqual({ index: -1, ratio: 0, past: -68 });
+  expect(lineShift(viewport, article, top)).toBe(0);
+});

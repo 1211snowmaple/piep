@@ -127,14 +127,16 @@ export interface LinePlace {
   index: number;
   /** 目印そのものの高さに対する割合。段落や絵の途中を指す。 */
   ratio: number;
-  /** 目印を過ぎてからの px。 */
+  /** 目印を過ぎてからの px。番号 -1 では、本文の上の余白が見えている分だけ負になる。 */
   past: number;
 }
 
 function placeIn(viewport: HTMLElement, mark: HTMLElement, index: number): LinePlace {
   const box = mark.getBoundingClientRect();
-  const past = Math.max(0, viewport.getBoundingClientRect().top - box.top);
-  if (index < 0) return { index, ratio: 0, past };
+  const passed = viewport.getBoundingClientRect().top - box.top;
+  // 本文の頭では余白も控える。0 に丸めると、戻すときに余白の分だけ送られ、一行目が上の帯に隠れる。
+  if (index < 0) return { index, ratio: 0, past: passed };
+  const past = Math.max(0, passed);
   return { index, ratio: box.height > 0 ? Math.min(1, past / box.height) : 0, past: Math.max(0, past - box.height) };
 }
 
