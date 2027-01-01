@@ -1,16 +1,37 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const RESTORE_MS = 4_000;
 
-interface Entry { y?: number }
+interface Entry { y?: number; [key: string]: unknown }
+
+function remember(change: Entry): void {
+  window.history.replaceState({ ...(window.history.state as Entry | null), ...change }, "");
+}
+
+/** 絞り込みなど、中身を決める状態。位置と同じ履歴の項目に覚え、戻ったときに同じ中身を出す。 */
+export function useEntryState<T extends string | boolean>(name: string, initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    const kept = (window.history.state as Entry | null)?.[name];
+    return typeof kept === typeof initial ? kept as T : initial;
+  });
+  const change = useCallback((next: T) => { remember({ [name]: next }); setValue(next); }, [name]);
+  return [value, change];
+}
 
 /**
  * 「戻る」「進む」と再読込で、読んでいた位置に戻す。
  *
  * 位置は履歴の項目ごとに覚える。ブラウザの復元は中身を読み込む前に働き、長い記録では先頭に戻るため、
  * 中身が足りるまで待ってから戻す。利用者が動かしたら、そこでやめる。
+ * 別のページへ戻るときは、そのページに入れ替わってから始める。前のページの高さで足りると見誤らない。
  */
-export function useScrollMemory(): void {
+export function useScrollMemory(page: string): void {
+  const arrive = useRef<(() => void) | null>(null);
+  const shown = useRef("");
+  useLayoutEffect(() => {
+    shown.current = window.location.hash;
+    arrive.current?.();
+  }, [page]);
   useEffect(() => {
     const before = window.history.scrollRestoration;
     window.history.scrollRestoration = "manual";
@@ -18,7 +39,7 @@ export function useScrollMemory(): void {
     let timer = 0;
     const save = () => {
       if (stop) return;
-      window.history.replaceState({ ...(window.history.state as Entry | null), y: Math.round(window.scrollY) }, "");
+      remember({ y: Math.round(window.scrollY) });
     };
     const restore = () => {
       stop?.();
@@ -39,8 +60,18 @@ export function useScrollMemory(): void {
       const limit = window.setTimeout(end, RESTORE_MS);
       stop = end;
       gestures.forEach((name) => window.addEventListener(name, end, true));
-      // 前のページがまだ残っているうちに、高さが足りると見誤らない。
-      window.requestAnimationFrame(() => { if (stop === end) { watch.observe(document.body); move(); } });
+      watch.observe(document.body);
+      move();
+    };
+    const onPop = () => {
+      if (window.location.hash === shown.current) { restore(); return; }
+      shown.current = window.location.hash;
+      stop?.();
+      window.clearTimeout(timer);
+      // 入れ替わるまでは、前のページの位置をこの項目に書かない。
+      const fallback = window.setTimeout(() => arrive.current?.(), 500);
+      stop = () => { window.clearTimeout(fallback); stop = null; arrive.current = null; };
+      arrive.current = restore;
     };
     const onScroll = () => {
       window.clearTimeout(timer);
@@ -48,12 +79,12 @@ export function useScrollMemory(): void {
     };
     restore();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("popstate", restore);
+    window.addEventListener("popstate", onPop);
     return () => {
       stop?.();
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("popstate", restore);
+      window.removeEventListener("popstate", onPop);
       window.history.scrollRestoration = before;
     };
   }, []);

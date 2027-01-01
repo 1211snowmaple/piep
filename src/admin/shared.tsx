@@ -9,6 +9,9 @@ import { notifyIfExpired } from "./queryClient";
 
 type HeadProps = Parameters<typeof SettingsHead>[0];
 
+/** 更新の間に届かなくなってから、止まったかもしれないと知らせるまで。 */
+const UPDATE_LIMIT_MS = 150_000;
+
 /** ページの頭。サーバーに届かない間と更新の間は、どのページでも状態の一行をそれに替える。 */
 export function PageHead(props: HeadProps) {
   const status = useStatus();
@@ -16,6 +19,9 @@ export function PageHead(props: HeadProps) {
   // 一度も読めていない間は、聞き直すたびに失敗の印が消える。前に失敗していれば、届いていないままとして扱う。
   const failed = status.data ? status.isError : status.errorUpdateCount > 0;
   const unreachable = failed && !(status.error instanceof ApiFailure);
+  if (phase?.state === "applying" && failed && Date.now() - status.dataUpdatedAt > UPDATE_LIMIT_MS) {
+    return <SettingsHead {...props} tone="bad" icon={undefined} status="更新に時間がかかっています" sub="まだ接続できません。サーバーのPCを確認してください" />;
+  }
   if (phase?.state === "applying") {
     return <SettingsHead {...props} tone="plain" icon={<Loader size={14} />} status={`サーバーを${phase.version}に更新しています`} sub="数十秒ほど操作できません。戻ったら続けます" />;
   }

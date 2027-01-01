@@ -163,6 +163,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
   /* 日時の幅は行で変わる（前の年は年も出す）。列は表全体でそろえる。 */
   .adm-checks tbody { display: grid; grid-template-columns: max-content minmax(0, 1fr) 40px; }
   .adm-checks tr { display: grid; align-items: center; padding-block: 6px; border-bottom: 1px solid var(--piep-line); grid-column: 1 / -1; grid-template-columns: subgrid; }
+  .adm-body .adm-checks .adm-time-cell { width: auto; }
   .adm-body .adm-checks td { height: auto; padding-block: 2px; border-bottom: 0; }
   .adm-body .adm-checks td:nth-child(3) { padding-left: 0; grid-column: 1 / 3; grid-row: 2; }
   .adm-checks .adm-act { grid-column: 3; grid-row: 1 / span 2; }

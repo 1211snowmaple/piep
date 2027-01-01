@@ -199,7 +199,7 @@ export function AddToCollectionModal({
               onChange={(event) => setName(event.currentTarget.value)}
               maxLength={200}
               required
-              autoFocus
+              data-autofocus
               placeholder="前後編、非公式の連載、テーマなど"
             />
             <Radio.Group value={kind} onChange={(value) => setKind(value as CollectionKind)} label="並び方">

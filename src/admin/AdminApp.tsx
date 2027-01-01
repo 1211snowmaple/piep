@@ -89,7 +89,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
   const [restart, setRestart] = useState<Restart | null>(null);
   const unsavedConnection = useRef<ConnectionDraft | null>(null);
   const unsavedName = useRef<string | null>(null);
-  useScrollMemory();
+  useScrollMemory(page);
   useFocusMemory();
   const go = (next: AdminPage) => {
     if (next === page) return;
@@ -168,7 +168,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
           {page === "overview" && <OverviewPage go={go} />}
           {page === "autosave" && <AutoSavePage />}
           {page === "devices" && <DevicesPage />}
-          {page === "library" && <LibraryPage />}
+          {page === "library" && <LibraryPage onRestart={setRestart} />}
           {page === "records" && <RecordsPage />}
           {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} unsavedName={unsavedName} onRestart={setRestart} />}
           {page === "update-history" && <UpdateHistoryPage go={go} />}

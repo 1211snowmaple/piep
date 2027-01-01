@@ -26,7 +26,7 @@ function show(overrides: Partial<AdminStatus> = {}) {
   vi.spyOn(adminApi, "backups").mockResolvedValue(list);
   vi.spyOn(adminApi, "storage").mockResolvedValue({ contentBytes: 1, databaseBytes: 1, indexBytes: 1, freeBytes: 4e11 });
   const client = new QueryClient();
-  render(<MantineProvider><ModalsProvider><QueryClientProvider client={client}><ReauthProvider><LibraryPage /></ReauthProvider></QueryClientProvider></ModalsProvider></MantineProvider>);
+  render(<MantineProvider><ModalsProvider><QueryClientProvider client={client}><ReauthProvider><LibraryPage onRestart={vi.fn()} /></ReauthProvider></QueryClientProvider></ModalsProvider></MantineProvider>);
   return { client };
 }
 

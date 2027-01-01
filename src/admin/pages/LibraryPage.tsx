@@ -12,6 +12,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
+import type { Restart } from "./SettingsPage";
 import { CodeLine, copyText, Facts, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 
@@ -144,13 +145,16 @@ function CopyTable({ copies, running }: { copies: ServerBackupCopy[]; running: b
   return (
     <>
       <table className="adm-table" data-inset aria-label="残っているバックアップ">
-        <thead><tr><th>作成日時</th><th className="adm-end">作品数</th><th className="adm-end">増えた分</th><th aria-label="操作" /></tr></thead>
+        <thead><tr><th>作成日時</th><th className="adm-end" data-only-wide>作品数</th><th className="adm-end" data-only-wide>増えた分</th><th aria-label="操作" /></tr></thead>
         <tbody>
           {copies.map((copy) => (
             <tr key={copy.name}>
-              <td className="adm-num">{label(copy)}</td>
-              <td className="adm-end">{copy.works === null ? "—" : formatNumber(copy.works)}</td>
-              <td className="adm-end">{copy.addedBytes === null ? "—" : bytes(copy.addedBytes)}</td>
+              <td className="adm-num">
+                {label(copy)}
+                <small data-only-narrow>{[copy.works !== null && `${formatNumber(copy.works)}作品`, copy.addedBytes !== null && `増えた分 ${bytes(copy.addedBytes)}`].filter(Boolean).join("・")}</small>
+              </td>
+              <td className="adm-end" data-only-wide>{copy.works === null ? "—" : formatNumber(copy.works)}</td>
+              <td className="adm-end" data-only-wide>{copy.addedBytes === null ? "—" : bytes(copy.addedBytes)}</td>
               <td className="adm-act">
                 <Menu position="bottom-end" width={220}>
                   <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${label(copy)}のバックアップの操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
@@ -224,7 +228,7 @@ function Backups({ data }: { data: AdminStatus }) {
   );
 }
 
-export function LibraryPage() {
+export function LibraryPage({ onRestart }: { onRestart: (restart: Restart) => void }) {
   const status = useStatus();
   const client = useQueryClient();
   const { confirmed } = useReauth();
@@ -249,7 +253,11 @@ export function LibraryPage() {
     title: "再起動しますか？",
     children: <Text size="sm">数秒間、携帯から接続できません。起動すると、同期した内容に切り替わります。</Text>,
     labels: { confirm: "再起動", cancel: "キャンセル" },
-    onConfirm: () => void perform(() => confirmed(adminApi.restart)),
+    onConfirm: () => void perform(async () => {
+      const startedAt = data?.startedAt ?? null;
+      const done = await confirmed(async () => { await adminApi.restart(); return true; });
+      if (done) onRestart({ startedAt, expected: null, moveTo: null });
+    }),
   });
   const admin = data?.devices.find((device) => device.role === "admin");
   const used = storage.data && storage.data.contentBytes + storage.data.databaseBytes + storage.data.indexBytes;

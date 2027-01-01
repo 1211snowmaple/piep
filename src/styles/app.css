@@ -69,6 +69,8 @@ body:has(.candidate-pane:not([data-collapsed])) .mantine-Notifications-root { to
 body:has(.library-page) .mantine-Notifications-root { --piep-notification-top: 160px; }
 body:has(.entity-page, .work-page) .mantine-Notifications-root { --piep-notification-top: 124px; }
 body:has(.page--members) .mantine-Notifications-root { --piep-notification-top: 148px; }
+body:has(.epub-page) .mantine-Notifications-root { --piep-notification-top: 156px; }
+body:has(.template-studio) .mantine-Notifications-root { --piep-notification-top: 180px; }
 .mantine-Notification-root { width: 100%; max-width: 100%; overflow: hidden; pointer-events: auto; }
 .mantine-Notification-description {
   display: -webkit-box;
@@ -1617,8 +1619,9 @@ textarea { scrollbar-gutter: stable; }
   display: inline-block;
   padding: 1px 6px;
   border-radius: 999px;
-  color: light-dark(#1f6f43, #7fdcab);
-  background: light-dark(#e4f6ec, #17321f);
+  /* 読む画面は、紙面の明暗に合わせた色を渡す。 */
+  color: var(--saved-mark-ink, light-dark(#1f6f43, #7fdcab));
+  background: var(--saved-mark-ground, light-dark(#e4f6ec, #17321f));
   font-size: 0.625rem;
   font-weight: 800;
   white-space: nowrap;
@@ -2081,6 +2084,9 @@ textarea { scrollbar-gutter: stable; }
 .reader-theme--white .reader-stage,
 .reader-theme--paper .reader-stage {
   color-scheme: light;
+  --saved-mark-ink: #1f6f43;
+  --saved-mark-ground: #e4f6ec;
+  --reader-link: var(--mantine-color-piep-7);
   --mantine-color-text: var(--reader-ink);
   --mantine-color-dimmed: var(--reader-muted);
   --mantine-color-gray-light-color: #3f3b36;
@@ -2091,6 +2097,9 @@ textarea { scrollbar-gutter: stable; }
 }
 .reader-theme--night .reader-stage {
   color-scheme: dark;
+  --saved-mark-ink: #7fdcab;
+  --saved-mark-ground: #17321f;
+  --reader-link: var(--mantine-color-piep-3);
   --mantine-color-text: var(--reader-ink);
   --mantine-color-dimmed: var(--reader-muted);
   --mantine-color-gray-light-color: #c9d1da;
@@ -2146,11 +2155,11 @@ textarea { scrollbar-gutter: stable; }
 .reader-content h2,
 .reader-content h3 { margin: 2.8em 0 1.2em; font-family: var(--piep-reading-font); line-height: 1.55; }
 .reader-content img { display: block; max-width: 100%; height: auto; margin: 2em auto; border-radius: 8px; }
-.reader-content a { color: var(--mantine-color-piep-7); }
+.reader-content a { color: var(--reader-link, var(--mantine-color-piep-7)); }
 .reader-content blockquote {
   margin: 1.8em 0;
   padding-left: 1.2em;
-  border-left: 3px solid light-dark(#ccd8e3, #3c4a58);
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
   color: var(--mantine-color-dimmed);
 }
 

@@ -121,7 +121,7 @@ export function CollectionRenameModal({
           onChange={(event) => { setName(event.currentTarget.value); setSource("manual"); }}
           maxLength={200}
           required
-          autoFocus
+          data-autofocus
         />
         <Textarea
           label="説明"

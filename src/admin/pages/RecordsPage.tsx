@@ -1,9 +1,9 @@
-import { useState } from "react";
 import { Button, Checkbox, NativeSelect, SegmentedControl, Skeleton } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, type AuditEntry } from "../api";
+import { useEntryState } from "../keepPlace";
 import { stamp, stampWithOffset } from "../format";
 import { RECORD_KINDS, recordKind } from "../recordFormat";
 import { copyText, LoadFailed, PageHead } from "../shared";
@@ -17,8 +17,8 @@ function line(entry: AuditEntry): string {
 }
 
 export function RecordsPage() {
-  const [kind, setKind] = useState("all");
-  const [failures, setFailures] = useState(false);
+  const [kind, setKind] = useEntryState<string>("kind", "all");
+  const [failures, setFailures] = useEntryState<boolean>("failures", false);
   const records = useInfiniteQuery({
     queryKey: ["audit", kind, failures],
     initialPageParam: null as number | null,

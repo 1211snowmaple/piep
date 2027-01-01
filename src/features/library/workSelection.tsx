@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { ActionIcon, Button, Divider, Group, Menu, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -12,6 +12,7 @@ import { forgetReadingPositions } from "@/features/library/readingShelf";
 import { invalidateShelf } from "@/features/library/shelf";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
+import { isTyping } from "@/lib/isTyping";
 import { getIpc } from "@/services/ipc";
 import { shelfClearReadingPositions, shelfRemoveWork, shelfSetUserState } from "@/services/shelfApi";
 import type { ShelfEntry } from "@/types/library";
@@ -60,6 +61,17 @@ export function SelectionBar({ count, unit = "件", note, allVisible, visibleLab
   onLeave: () => void;
   children: ReactNode;
 }) {
+  const leaveOnEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || isTyping(event.target)) return;
+    // 窓やメニューが開いている間の Esc は、そちらを閉じるためのもの。
+    if (document.querySelector("[role='dialog'], [role='menu']") || document.activeElement?.getAttribute("aria-expanded") === "true") return;
+    onLeave();
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => leaveOnEscape(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
   return (
     <Paper className="selection-bar" shadow="xl" withBorder p="sm" role="region" aria-label="複数選択の操作">
       <div className="selection-bar__inner">

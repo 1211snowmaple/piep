@@ -10,6 +10,7 @@ import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
+import { useEntryState } from "../keepPlace";
 import { adminApi, ApiFailure, type AdminStatus } from "../api";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
@@ -48,7 +49,7 @@ function SavedWorks({ check, onClose }: { check: ServerUpdateCheck | null; onClo
 
 function History() {
   const checks = useQuery({ queryKey: ["checks"], queryFn: adminApi.checks, refetchInterval: 15_000 });
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useEntryState<boolean>("allChecks", false);
   const [opened, setOpened] = useState<ServerUpdateCheck | null>(null);
   const items = checks.data ?? [];
   return (

@@ -107,6 +107,41 @@ describe("AppRouter", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/library"));
   });
 
+  it("keeps guarded work painted when the user goes back again while being asked", async () => {
+    window.location.hash = "#/library";
+    window.history.replaceState(null, "", window.location.href);
+    let answer: (discard: boolean) => void = () => undefined;
+    const confirmNavigation = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    const wrapper = ({ children }: { children: ReactNode }) => <AppRouter confirmNavigation={confirmNavigation}>{children}</AppRouter>;
+    const { result } = renderHook(() => useAppRouter(), { wrapper });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    act(() => result.current.navigate("/works/101"));
+    act(() => result.current.navigate("/editor/101"));
+    await waitFor(() => expect(result.current.pathname).toBe("/editor/101"));
+    const unregister = registerUnsavedGuard(() => true);
+    const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 200)); });
+
+    act(() => window.history.back());
+    await settle();
+    act(() => window.history.back());
+    await settle();
+    expect(result.current.pathname).toBe("/editor/101");
+    expect(window.location.hash).toBe("#/editor/101");
+    expect(confirmNavigation).toHaveBeenCalledOnce();
+    await act(async () => { answer(false); });
+    await settle();
+    expect(result.current.pathname).toBe("/editor/101");
+
+    // アプリ内の移動を確かめている間の「戻る」も同じ。
+    act(() => result.current.navigate("/settings"));
+    act(() => window.history.back());
+    await settle();
+    expect(result.current.pathname).toBe("/editor/101");
+    await act(async () => { answer(true); });
+    await waitFor(() => expect(result.current.pathname).toBe("/settings"));
+    unregister();
+  });
+
   it("replays a confirmed browser back without reversing the physical stack", async () => {
     window.location.hash = "#/library";
     window.history.replaceState(null, "", window.location.href);

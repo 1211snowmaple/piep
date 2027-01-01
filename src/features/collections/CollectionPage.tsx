@@ -578,6 +578,19 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
               </div>
             </div>
 
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {selectionMode && (
+        <SelectionBar
+          count={selected.length}
+          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
+          visibleLabel="すべて選択"
+          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
+          onClear={() => setSelected([])}
+          onLeave={() => { setSelectionMode(false); setSelected([]); }}
+        >
+          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
+        </SelectionBar>
+      )}
             <CollectionMemberList
               members={collection.members}
               ordered={ordered}
@@ -615,18 +628,6 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
         )}
       </Stack>
 
-      {selectionMode && (
-        <SelectionBar
-          count={selected.length}
-          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
-          visibleLabel="すべて選択"
-          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
-          onClear={() => setSelected([])}
-          onLeave={() => { setSelectionMode(false); setSelected([]); }}
-        >
-          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
-        </SelectionBar>
-      )}
 
       {!readOnly && <CollectionAddWorksModal
         opened={addOpened}

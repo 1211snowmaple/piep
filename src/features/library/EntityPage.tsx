@@ -754,6 +754,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               </Tools>
             </div>
             </div>
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {selection.active && <WorkSelectionBar selection={selection} />}
             <Tabs.Panel value="works" pt={0}>
               <Stack gap="sm">
                 {/* 作風のメモ。作者のときだけ、設定してあるときだけ出る。 */}
@@ -897,7 +899,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       </div>
       {/* 多作の作者の作品一覧は、ライブラリの一覧と同じくらい長い。 */}
       <ScrollToTop offsetBottom={selection.active ? 104 : undefined} />
-      {selection.active && <WorkSelectionBar selection={selection} />}
     </div>
   );
 }

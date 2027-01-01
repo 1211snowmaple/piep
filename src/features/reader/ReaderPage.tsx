@@ -6,6 +6,7 @@ import { ActionIcon, Anchor, Badge, Box, Button, Divider, Group, Menu, Modal, Nu
 import { useDebouncedValue, useLocalStorage } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
+import { isTyping } from "@/lib/isTyping";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
 import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages } from "@shared/readerAnchor";
@@ -262,10 +263,6 @@ function Reader({ source }: { source: ReaderSource }) {
   const sourcePageRef = useRef(sourcePage);
   sourcePageRef.current = sourcePage;
   useEffect(() => {
-    const isTyping = (target: EventTarget | null) => {
-      const element = target as HTMLElement | null;
-      return Boolean(element) && (element!.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element!.tagName));
-    };
     const onKey = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();

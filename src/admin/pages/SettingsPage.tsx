@@ -166,7 +166,8 @@ const TLS_CHOICES: Array<{ value: TlsMode; label: string; description: string }>
   { value: "files", label: "ファイルを指定", description: "持っている証明書と鍵を使うときに選びます" },
 ];
 
-export interface Restart { startedAt: string | null; expected: Connection; moveTo: string | null }
+/** `expected` は変えた接続の設定。設定を変えずに再起動しただけなら無い。 */
+export interface Restart { startedAt: string | null; expected: Connection | null; moveTo: string | null }
 
 /** 再起動を待つ。ほかのページへ移っても消えないよう、ページの外に置く。始まった時刻が変われば立ち上がり直している。 */
 export function RestartDialog({ restart, onDone }: { restart: Restart | null; onDone: () => void }) {
@@ -187,7 +188,7 @@ export function RestartDialog({ restart, onDone }: { restart: Restart | null; on
           const connection = await adminApi.connection();
           client.setQueryData(["connection"], connection);
           await client.invalidateQueries();
-          setState(sameConnection(connection.running, restart.expected) ? "back" : "rolledBack");
+          setState(!restart.expected || sameConnection(connection.running, restart.expected) ? "back" : "rolledBack");
           return;
         } catch {
           // 止まっている間は届かない。
@@ -212,11 +213,11 @@ export function RestartDialog({ restart, onDone }: { restart: Restart | null; on
       ) : waiting ? (
         <Stack gap="md" align="flex-start">
           <Group gap="sm"><Loader size="sm" /><Text>サーバーを再起動しています。数秒から数十秒かかります。</Text></Group>
-          {state === "slow" && <Text c="dimmed" size="sm">時間がかかっています。新しい設定で起動できないときは、前の設定に戻して起動します。サーバーのPCも確認してください。</Text>}
+          {state === "slow" && <Text c="dimmed" size="sm">時間がかかっています。{restart?.expected ? "新しい設定で起動できないときは、前の設定に戻して起動します。サーバーのPCも確認してください。" : "サーバーのPCも確認してください。"}</Text>}
         </Stack>
       ) : state === "back" ? (
         <Stack gap="md">
-          <Text>新しい設定で起動しました。</Text>
+          <Text>{restart?.expected ? "新しい設定で起動しました。" : "再起動しました。"}</Text>
           <Group justify="flex-end"><Button onClick={onDone}>閉じる</Button></Group>
         </Stack>
       ) : (

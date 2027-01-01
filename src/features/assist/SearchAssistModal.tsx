@@ -81,7 +81,7 @@ export function SearchAssistModal({
           minRows={2}
           maxRows={5}
           maxLength={500}
-          autoFocus
+          data-autofocus
         />
 
         {intent && (

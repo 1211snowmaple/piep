@@ -1049,6 +1049,46 @@ export default function LibraryPage() {
 
       </div>
 
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {/* コレクションのタブは束そのものが単位なので、作品の複数選択は出さない。 */}
+      {selectionMode && tab === "works" && <WorkSelectionBar selection={workSelection} reading={shelfParam === "reading"} />}
+      {selectionMode && (tab === "people" || tab === "series") && (
+        // 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊飛ぶのかは、押す前に分かっていなければならない。
+        <SelectionBar
+          count={selectedEntities.length}
+          unit={tab === "people" ? "人" : "件"}
+          note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
+          allVisible={allVisibleEntitiesSelected}
+          onToggleVisible={toggleVisibleEntitySelection}
+          onClear={() => setSelectedEntities([])}
+          onLeave={leaveSelection}
+        >
+          {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
+              追加しました」が実際は9件だった、を無くす。 */}
+          <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
+            <Button
+              size="sm"
+              leftSection={<Icons.watch size={IconSize.menu} />}
+              disabled={!entitiesToWatch.length}
+              loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
+              onClick={() => entitySelectionMutation.mutate("watch")}
+            >
+              {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
+            </Button>
+          </Tooltip>
+          <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
+          <Menu position="top-end">
+            <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
+                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視をオフにする` : "更新監視をオフにする"}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </SelectionBar>
+      )}
       <div className="library-results">
         {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} view={view} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
@@ -1196,45 +1236,6 @@ export default function LibraryPage() {
           });
         }}
       />
-      {/* コレクションのタブは束そのものが単位なので、作品の複数選択は出さない。 */}
-      {selectionMode && tab === "works" && <WorkSelectionBar selection={workSelection} reading={shelfParam === "reading"} />}
-      {selectionMode && (tab === "people" || tab === "series") && (
-        // 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊飛ぶのかは、押す前に分かっていなければならない。
-        <SelectionBar
-          count={selectedEntities.length}
-          unit={tab === "people" ? "人" : "件"}
-          note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
-          allVisible={allVisibleEntitiesSelected}
-          onToggleVisible={toggleVisibleEntitySelection}
-          onClear={() => setSelectedEntities([])}
-          onLeave={leaveSelection}
-        >
-          {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
-              追加しました」が実際は9件だった、を無くす。 */}
-          <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
-            <Button
-              size="sm"
-              leftSection={<Icons.watch size={IconSize.menu} />}
-              disabled={!entitiesToWatch.length}
-              loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
-              onClick={() => entitySelectionMutation.mutate("watch")}
-            >
-              {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
-            </Button>
-          </Tooltip>
-          <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
-          <Menu position="top-end">
-            <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
-                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視をオフにする` : "更新監視をオフにする"}
-              </Menu.Item>
-              <Menu.Divider />
-              <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </SelectionBar>
-      )}
     </div>
   );
 }
