@@ -119,20 +119,21 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [held, setHeldState] = useState<SavedPosition | null>(null);
   const heldRef = useRef<SavedPosition | null>(null);
   const setHeld = (position: SavedPosition | null) => { heldRef.current = position; setHeldState(position); };
-  /** 一致を見に移っている間。元の位置と、着いた所。そこから一画面ぶん読み進めるまで、記録を書き換えない。 */
-  const peek = useRef<{ from: SavedPosition | null; at: { page: number; ratio: number } | null; touched: boolean } | null>(null);
-  const peeking = (target: number, ratio: number) => {
+  /** 一致を見に移っている間。元の位置と、着いた所。そこから一画面ぶん読み進めるか、作品の終わりに着くまで、記録を書き換えない。 */
+  const peek = useRef<{ from: SavedPosition | null; at: { page: number; ratio: number; ended: boolean } | null; touched: boolean } | null>(null);
+  const peeking = (target: number, ratio: number, ended: boolean) => {
     const now = peek.current;
     if (!now) return false;
     const viewport = scrollRef.current;
-    if (!now.touched || !now.at) { now.at = { page: target, ratio }; return true; }
+    if (!now.touched || !now.at) { now.at = { page: target, ratio, ended }; return true; }
     const length = viewport ? (continuous ? viewport.querySelector<HTMLElement>(`section[data-page="${target}"]`)?.offsetHeight ?? 0 : readSpan(viewport).length) : 0;
-    if (now.at.page === target && Math.abs(ratio - now.at.ratio) * length < (viewport?.clientHeight ?? 0)) return true;
+    // 残りが一画面より短い所へ移ると、一画面ぶんは動けない。終わりに着いたら読んだものとする。
+    if (!(ended && !now.at.ended) && now.at.page === target && Math.abs(ratio - now.at.ratio) * length < (viewport?.clientHeight ?? 0)) return true;
     peek.current = null;
     return false;
   };
-  const behindHeld = (target: number, ratio: number) => {
-    if (peeking(target, ratio)) return true;
+  const behindHeld = (target: number, ratio: number, ended = false) => {
+    if (peeking(target, ratio, ended)) return true;
     const kept = heldRef.current;
     if (!kept) return false;
     if (target < kept.page || (target === kept.page && ratio < kept.ratio)) return true;
@@ -361,7 +362,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   const queueReadingWrite = (pageNumber: number, ratio: number, pageCount: number, atPageEnd: boolean) => {
-    if (selectedVersion !== null || !positionKey || behindHeld(pageNumber, ratio)) return;
+    if (selectedVersion !== null || !positionKey || behindHeld(pageNumber, ratio, readingFinished(pageNumber, pageCount, atPageEnd))) return;
     // 読む本文の無い作品を、開いただけで読了にしない。
     if (page && isBlankDocument(page)) return;
     const time = Date.now();
@@ -562,7 +563,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const flush = () => {
       if (!changed || !restored || !latest) return;
       changed = false;
-      if (behindHeld(latest.page, latest.ratio)) return;
+      if (behindHeld(latest.page, latest.ratio, readingFinished(pageIndex, pageCount, ended))) return;
       if (selectedVersion === null) saveLocalPosition(readingWork, latest);
       // 位置を戻しただけのスクロールは、読み進めた印ではない。
       if (moved) queueReadingWrite(pageIndex, latest.ratio, pageCount, ended);
@@ -1057,7 +1058,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   const continuousCommit = (position: LivePosition) => {
-    if (selectedVersion !== null || !positionKey || behindHeld(position.page, position.ratio)) return;
+    if (selectedVersion !== null || !positionKey || behindHeld(position.page, position.ratio, readingFinished(position.page, position.pageCount, position.atPageEnd))) return;
     saveLocalPosition(readingWork, { page: position.page, ratio: position.ratio, line: position.line });
     queueReadingWrite(position.page, position.ratio, position.pageCount, position.atPageEnd);
   };

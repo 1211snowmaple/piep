@@ -119,7 +119,7 @@ export function CollectionBrowser({ query, onOpen }: { query: string; onOpen: (c
   const items = list.data ?? [];
   const visible = items.filter((item) => matchesNames(query, item.name, item.description));
   return <section className="group-browser">
-    <div className="results-bar">{list.data && <span>{formatNumber(items.length)}件</span>}</div>
+    <div className="results-bar">{list.data && <span>{formatNumber(visible.length)}件</span>}</div>
     {list.error ? <LoadProblem error={list.error} busy={list.isFetching} onRetry={() => void list.refetch()} /> : null}
     {list.isPending ? <GroupSkeleton /> : visible.length ? <div className="group-grid">{visible.map((item) => <CollectionCard key={item.id} collection={item} onOpen={() => onOpen(item)} />)}</div>
       : !list.error && <section className="empty-card"><h2>{query ? "該当するコレクションがありません" : "コレクションがありません"}</h2><p>{query ? "検索語を変えて試してください。" : "デスクトップ版で作成したコレクションがここに表示されます。"}</p></section>}
@@ -143,9 +143,9 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
       {exporting && <EpubSheet target={{ kind: "collection", targetId: selected.id, title: selected.name }} onClose={() => setExporting(false)} />}
       {selected.description && <p className="group-description">{selected.description}</p>}
       {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}
-      {works.length > 0 && <div className="results-bar"><span>{selected.collectionKind === "ordered" ? "読む順" : ""}</span><SelectButton selection={selection} /></div>}
+      {works.length > 0 && <div className="results-bar"><span>{[query.trim() && `${formatNumber(members.length)}作品`, selected.collectionKind === "ordered" && "読む順"].filter(Boolean).join("・")}</span><SelectButton selection={selection} /></div>}
       <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} />
-      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${query.trim()}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={(opening) => onOpenWork(member.work!, opening)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} prefix={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName}・サーバーに作品データがありません</span></div>} />
+      {members.length ? <VirtualWorkList listKey={`collection:${collectionId}:${query.trim()}`} items={members} itemKey={(member) => `${member.position}:${member.work?.id ?? member.title}`} renderItem={(member) => member.work ? <WorkCard work={member.work} select={selectionOf(selection, member.work)} onRead={(opening) => onOpenWork(member.work!, opening)} onDetail={() => onOpenDetail(member.work!)} savedState={savedState(member.work)} onSaved={onSaved} order={selected.collectionKind === "ordered" ? `${member.position + 1}番目` : undefined} /> : <div className="group-missing"><strong>{member.title}</strong><span>{member.authorName}・サーバーに作品データがありません</span></div>} />
         : <section className="empty-card"><h2>作品が見つかりません</h2><p>このコレクション内の検索語を変えてください。</p></section>}
     </>}
   </section>;

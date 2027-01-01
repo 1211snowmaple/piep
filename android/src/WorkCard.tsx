@@ -58,7 +58,7 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
  * 並びと寸法はデスクトップ版と同じ骨組み（`shared/ui/WorkCardFrame.tsx`）が決める。
  * 差し込む部品だけが携帯のもの。カードを押すと読み、長押しか「その他」から作品の先頭を開く。
  */
-export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading: given, prefix, omit, textHit, select }: {
+export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading: given, order, prefix, omit, textHit, select }: {
   work: PcWork;
   /**
    * 作品を開く。カードの面からは、読みかけは続きの位置、まだ読んでいない作品は表紙とあらすじから。
@@ -75,7 +75,9 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
   onSaved?: () => void;
   /** どこまで読んだか。渡さなければ記録から出す。 */
   reading?: ReadingState;
-  /** 並びの中の順や、保存したページ数。 */
+  /** 読む順のある並びの中の順。 */
+  order?: string;
+  /** 保存したページ数。 */
   prefix?: string;
   /** 作者やシリーズの画面では、その名前を全カードで繰り返さない。 */
   omit?: "author" | "series";
@@ -109,6 +111,7 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
         : <span className="work-card-author">{authorInner}</span>)}
       provider={<ProviderMark provider={work.source} compact />}
+      order={order}
       status={(prefix || reading !== undefined || work.currentVersion > 1) && <>
         {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{readingStateLabel(reading)}</span>}
         {prefix && <span className="work-card__mark">{prefix}</span>}
