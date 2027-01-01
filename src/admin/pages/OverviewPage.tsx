@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { useState, type ReactNode } from "react";
 import { Button, Skeleton, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -154,7 +155,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
           ? <Text className="adm-none">{works.isError ? "読み込めませんでした。" : "自動保存や同期で入った作品が、ここに並びます。"}</Text>
           : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(work.savedAt)} />)}</ul>}
       </SettingsGroup>
-      <SettingsGroup title="最近の記録" bare action={<Button variant="default" size="xs" onClick={() => go("records")}>すべて表示</Button>}>
+      <SettingsGroup title="最近の記録" bare action={<MoreLink aria-label="最近の記録をすべて表示" onClick={() => go("records")}>すべて表示</MoreLink>}>
         {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? <Text className="adm-none">{records.isError ? "読み込めませんでした。" : "まだ何もありません。"}</Text> : (
           <table className="adm-table" aria-label="最近の記録">
             <tbody>

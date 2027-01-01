@@ -50,9 +50,8 @@ export const theme = createTheme({
       vars: (_theme, props) => ({
         root: props.variant === "subtle" && !props.color
           ? {
-              "--button-color": "var(--mantine-color-gray-light-color)",
-              "--button-hover": "var(--mantine-color-gray-light-hover)",
-              "--button-hover-color": "var(--mantine-color-gray-light-color)",
+              "--button-color": "var(--mantine-color-default-color)",
+              "--button-hover-color": "var(--mantine-color-default-color)",
             }
           : {},
       }),

@@ -55,8 +55,8 @@ it("コレクションとシリーズが同じ名前でも、並びを取り違�
   await screen.findByRole("button", { name: /次の話\s*二話/ });
   const [collection, series] = screen.getAllByRole("region", { name: "連載" });
   // 一覧へ移れるのはシリーズの並びだけ。コレクションからシリーズへは移さない。
-  expect(within(collection).queryByRole("button", { name: "連載をすべて見る" })).toBeNull();
-  fireEvent.click(within(series).getByRole("button", { name: "連載をすべて見る" }));
+  expect(within(collection).queryByRole("button", { name: "連載をすべて表示" })).toBeNull();
+  fireEvent.click(within(series).getByRole("button", { name: "連載をすべて表示" }));
   expect(api.openEntity).toHaveBeenCalledWith("series", "pixiv", "s", "連載");
   expect(failed).not.toHaveBeenCalled();
 });

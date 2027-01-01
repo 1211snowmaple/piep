@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { Button, Group, Progress, Text, Title, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
@@ -5,7 +6,6 @@ import { WorkCover } from "@/components/WorkCover";
 import { shelfEntry } from "@/features/library/shelf";
 import { useAppNavigate } from "@/app/router";
 import { formatFreshness, formatNumber } from "@/lib/format";
-import { Icons, IconSize } from "@/lib/icons";
 import { shelfContinueReading, type ShelfContinueReading } from "@/services/shelfApi";
 import { shelfCounts } from "@/services/shelfHealthApi";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -29,11 +29,7 @@ export function ContinueReading() {
     <section aria-labelledby="home-reading">
       <Group justify="space-between" mb="xs" wrap="nowrap">
         <Title order={2} id="home-reading">読みかけ</Title>
-        {total > 0 && (
-          <Button variant="subtle" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => navigate("/library?shelf=reading")}>
-            すべて表示 {formatNumber(total)}作品
-          </Button>
-        )}
+        {total > 0 && <MoreLink aria-label={`読みかけの${formatNumber(total)}作品をすべて表示`} onClick={() => navigate("/library?shelf=reading")}>{formatNumber(total)}作品をすべて表示</MoreLink>}
       </Group>
       <div className="continue-reading">
         <div className="continue-reading__grid">

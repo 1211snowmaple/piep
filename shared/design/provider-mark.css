@@ -48,3 +48,7 @@
 .brand-word-glyph svg { display: block; width: 15px; height: 15px; fill: currentColor; }
 .brand-word-glyph--pixiv { color: light-dark(var(--provider-pixiv-color), #79c8ff); }
 .brand-word-glyph[data-wide] { color: light-dark(var(--provider-fanbox-mark-ink), #f5d874); }
+/* 取得元でないサービスへのリンクの印と名前。 */
+.external-service-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--external-brand); }
+.external-service-mark > svg { color: var(--piep-muted); }
+.external-service-mark__label { color: var(--piep-text); font-size: var(--mantine-font-size-xs, var(--fs-small, 12px)); font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }

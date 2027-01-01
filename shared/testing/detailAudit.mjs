@@ -6,6 +6,7 @@
 //   ICON-OFF    ボタンの中の印が、真ん中からずれている
 //   ICON-TEXT   印と横の字の、高さの真ん中が合っていない
 //   TEXT-OFF    ボタンの字が、上下の真ん中からずれている
+//   GREY-BOX    灰色の地に枠を付けた札、または灰色の塊になった押せないボタン（05-frontend.md の「押しボタンの形」）
 /** @returns {string[]} */
 export function detailAudit() {
   const found = [];
@@ -61,6 +62,15 @@ export function detailAudit() {
       if (word(/[0-9０-９]/, /[0-9作品件話字版回日時分秒人台枚月年%]/) || word(/[A-Za-z]/, /[A-Za-z]/) || word(/[ァ-ヴー]/, /[ァ-ヴー]/) || /[、。，．）」』】！？ー]/.test(b)) found.push(`SPLIT ${name(el)} 「${seen[i].text.trim().slice(-6)}｜${seen[i + 1].text.trim().slice(0, 6)}」`);
     }
     if (el.closest("button,[role=tab],[role=button],label.mantine-SegmentedControl-label") && el.textContent.trim().length <= 12 && !el.closest("[class*=card],[class*=candidate],[class*=neighbor]")) found.push(`TWO-LINE ${name(el)}`);
+  }
+
+  const parts = (color) => { const [r = 0, g = 0, b = 0, a = 1] = (color.match(/[\d.]+/g) ?? []).map(Number); return { a, grey: a > 0.05 && Math.max(r, g, b) - Math.min(r, g, b) < 20, top: Math.max(r, g, b) }; };
+  const surface = (el) => { for (let node = el.parentElement; node; node = node.parentElement) { const back = parts(getComputedStyle(node).backgroundColor); if (back.a > 0.9) return back; } return { a: 1, grey: true, top: 255 }; };
+  for (const el of all) {
+    // 札の集まり（タグ・見え方の切り替え）と一覧の行は、地の色で見分ける物なので数えない。
+    if (!el.matches("button.mantine-Button-root,a.mantine-Button-root,button.mantine-ActionIcon-root,.secondary-button,.quiet-button,.icon-button") || el.matches(":hover,:active")) continue;
+    const style = getComputedStyle(el), back = parts(style.backgroundColor);
+    if (document.documentElement.dataset.mantineColorScheme !== "dark" && back.grey && back.top < 246 && surface(el).top > back.top + 4) found.push(`GREY-BOX ${name(el)} ${style.backgroundColor}`);
   }
 
   for (const icon of all) {

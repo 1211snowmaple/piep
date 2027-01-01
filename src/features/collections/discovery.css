@@ -30,7 +30,8 @@
 .discovery-candidates > li + li { margin-top: 3px; }
 .discovery-candidate { appearance: none; border: 1px solid transparent; border-radius: 8px; width: 100%; min-width: 0; display: flex; align-items: flex-start; gap: 9px; padding: 12px 10px; color: inherit; background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .discovery-candidate:hover { background: light-dark(#eef1f4, #1d252f); }
-.discovery-candidate[aria-current="true"] { background: light-dark(#eaf1f3, #20303a); border-color: light-dark(#bdced4, #3b5262); }
+/* 選択中の色は、設定や絞り込みの項目と同じ。 */
+.discovery-candidate[aria-current="true"] { background: var(--piep-active); }
 .discovery-candidate:focus-visible, .discovery-name-options button:focus-visible { outline: 2px solid var(--mantine-color-piep-6); outline-offset: -2px; }
 .discovery-candidate:disabled { cursor: wait; }
 .discovery-candidate__number { padding-top: 2px; color: var(--mantine-color-dimmed); font-size: 10px; font-variant-numeric: tabular-nums; }
@@ -44,7 +45,7 @@
 .discovery-review__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; padding-inline-end: calc(24px - var(--piep-scrollbar-size)); overscroll-behavior: contain; scrollbar-gutter: stable; }
 .discovery-review__heading h2 { margin: 10px 0 8px; font-size: clamp(16px, 1.6vw, 21px); font-weight: 700; line-height: 1.6; overflow-wrap: anywhere; }
 .discovery-review__heading h2:focus { outline: none; }
-.discovery-evidence { display: flex; align-items: flex-start; gap: 10px; margin: 20px 0 24px; padding: 12px 14px; border-left: 2px solid light-dark(#8ca7ac, #567d88); border-radius: 0 6px 6px 0; background: light-dark(#f2f5f6, #1b242b); }
+.discovery-evidence { display: flex; align-items: flex-start; gap: 10px; margin: 20px 0 24px; padding: 12px 14px; border-radius: 10px; background: light-dark(#f4f6f9, #1b222c); }
 .discovery-evidence > svg { flex-shrink: 0; margin-top: 3px; color: var(--mantine-color-dimmed); }
 .discovery-evidence > div { min-width: 0; overflow-wrap: anywhere; }
 .discovery-evidence .mantine-Text-root + .mantine-Text-root { margin-top: 4px; line-height: 1.8; }

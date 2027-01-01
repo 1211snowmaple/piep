@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { formatFreshness, dayTime } from "@shared/format";
 import { useEffect, useMemo, useState } from "react";
 import { ActionIcon, Alert, Anchor, Button, Group, Loader, Menu, Modal, SegmentedControl, Skeleton, Stack, Switch, Text, TextInput } from "@mantine/core";
@@ -143,7 +144,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
       <SettingRow
         label="更新の履歴"
         description={history.isPending ? "確認しています" : latest ? `${dayTime(latest.at)}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
-        control={<Button variant="default" disabled={!latest} onClick={() => go("update-history")}>すべて表示</Button>}
+        control={<MoreLink aria-label="更新の履歴をすべて表示" disabled={!latest} onClick={() => go("update-history")}>すべて表示</MoreLink>}
       />
     </>
   );

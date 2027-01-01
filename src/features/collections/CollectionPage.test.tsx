@@ -190,8 +190,7 @@ describe("CollectionPage library collections", () => {
     it("edits the collection on the shelf", async () => {
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
       expect(await screen.findByRole("heading", { name: "雨のコレクション" })).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole("button", { name: "表紙を変える" })).not.toHaveAttribute("data-disabled"));
-      expect(screen.getByRole("button", { name: "一冊のEPUB" })).not.toHaveAttribute("data-disabled");
+      await waitFor(() => expect(screen.getByRole("button", { name: "一冊のEPUB" })).not.toHaveAttribute("data-disabled"));
       expect(screen.getByRole("button", { name: "合う作品を探す" })).not.toHaveAttribute("data-disabled");
 
       // 並べ替えは作品の鍵で、画面の ID のまま送る。
@@ -214,7 +213,8 @@ describe("CollectionPage library collections", () => {
       openSingleDialog.mockResolvedValueOnce("C:/画像/表紙.png");
       api.shelfImportEditImage.mockResolvedValueOnce({ file, selection: "cover-selection" });
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
-      fireEvent.click(await screen.findByRole("button", { name: "表紙を変える" }));
+      fireEvent.click(await screen.findByRole("button", { name: "このコレクションのその他の操作" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "表紙を変える" }));
       fireEvent.click(await screen.findByRole("button", { name: /画像を選ぶ/ }));
       expect(await screen.findByText(file)).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "この表紙にする" }));

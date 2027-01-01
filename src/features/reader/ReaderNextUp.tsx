@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { Box, Button, Text, UnstyledButton } from "@mantine/core";
 import { candidatesAt, CANDIDATES_SHOWN, distinctOrders } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
@@ -73,7 +74,7 @@ function OrderGroup({ order, path, onOpen }: { order: ShelfNeighbors; path: stri
   return (
     <Box component="section" className="reader-order" aria-label={title}>
       <GroupHeading title={title} note={`${order.position} / ${order.total}`}>
-        {path && <Button size="compact-xs" variant="subtle" color="gray" aria-label={`${title}をすべて見る`} onClick={() => onOpen(path)}>すべて見る</Button>}
+        {path && <MoreLink aria-label={`${title}をすべて表示`} onClick={() => onOpen(path)}>すべて表示</MoreLink>}
       </GroupHeading>
       <Box className="reader-order__pair">
         {order.previous && <NeighborTile side="previous" card={order.previous} onOpen={onOpen} />}
@@ -105,7 +106,7 @@ function CandidateGroup({ group, title, path, onOpen }: { group: ShelfNextReads;
     <Box component="section" aria-label={title}>
       <GroupHeading title={title}>
         {group.works.length > CANDIDATES_SHOWN && <Button size="compact-xs" variant="subtle" color="gray" aria-label={`${title}のほかの候補`} onClick={() => setTurn((value) => value + 1)}>ほかの候補</Button>}
-        {path && <Button size="compact-xs" variant="subtle" color="gray" aria-label={`${title}をすべて見る`} onClick={() => onOpen(path)}>すべて見る</Button>}
+        {path && <MoreLink aria-label={`${title}をすべて表示`} onClick={() => onOpen(path)}>すべて表示</MoreLink>}
       </GroupHeading>
       <Box className="reader-next-up__grid">
         {candidatesAt(group.works, turn).map((card) => <CandidateTile key={card.id} card={card} kind={group.kind} onOpen={onOpen} />)}
@@ -199,9 +200,9 @@ export function ReaderFinish({ workId, title, seriesTitle, series, authorPath, s
               : <Button size="md" variant="default" onClick={onBack}>作品の詳細へ戻る</Button>}
           </>}
         <Box className="reader-finish__links">
-          <Button variant="subtle" color="gray" size="compact-sm" leftSection={<Icons.up size={IconSize.inline} />} onClick={onTop}>先頭へ戻る</Button>
-          {(next || (order?.kind === "series" && series)) && <Button variant="subtle" color="gray" size="compact-sm" onClick={onBack}>作品の詳細へ戻る</Button>}
-          {listPath && <Button variant="subtle" color="gray" size="compact-sm" aria-label={`${orderTitle(order)}をすべて見る`} onClick={() => onOpen(listPath)}>すべての話</Button>}
+          <MoreLink lead={<Icons.up size={IconSize.menu} aria-hidden />} onClick={onTop}>先頭へ戻る</MoreLink>
+          {(next || (order?.kind === "series" && series)) && <MoreLink onClick={onBack}>作品の詳細</MoreLink>}
+          {listPath && <MoreLink aria-label={`${orderTitle(order)}をすべて表示`} onClick={() => onOpen(listPath)}>すべての話</MoreLink>}
         </Box>
       </Box>}
       {workId !== null && <ReaderNextUp workId={workId} authorPath={authorPath} seriesPath={seriesPath} onOpen={onOpen} skipFirst />}

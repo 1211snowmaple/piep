@@ -168,8 +168,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
           </Text>
           {groupNames.length > 0 && (
             <Group gap={4} wrap="nowrap" className="watch-target__groups">
-              {groupNames.slice(0, ROW_GROUP_BADGES).map((name) => <Badge key={name} size="xs" variant="outline" color="gray" style={{ flex: "none", textTransform: "none" }}>{name}</Badge>)}
-              {groupNames.length > ROW_GROUP_BADGES && <Tooltip label={groupNames.slice(ROW_GROUP_BADGES).join("、")}><Badge size="xs" variant="outline" color="gray" style={{ flex: "none" }}>+{groupNames.length - ROW_GROUP_BADGES}</Badge></Tooltip>}
+              {groupNames.slice(0, ROW_GROUP_BADGES).map((name) => <Badge key={name} size="xs" variant="light" color="gray" style={{ flex: "none", textTransform: "none" }}>{name}</Badge>)}
+              {groupNames.length > ROW_GROUP_BADGES && <Tooltip label={groupNames.slice(ROW_GROUP_BADGES).join("、")}><Badge size="xs" variant="light" color="gray" style={{ flex: "none" }}>+{groupNames.length - ROW_GROUP_BADGES}</Badge></Tooltip>}
             </Group>
           )}
         </Stack>

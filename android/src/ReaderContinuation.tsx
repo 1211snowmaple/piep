@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { formatNumber } from "@shared/format";
 import { candidatesAt, CANDIDATES_SHOWN, distinctOrders } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
@@ -55,7 +56,7 @@ function Candidate({ work, saved, showAuthor, sharedTags = [], onOpen }: { work:
 }
 
 function Heading({ title, note, onAll, onTurn }: { title: string; note?: string; onAll?: () => void; onTurn?: () => void }) {
-  return <div className="reader-continuation-heading"><h2>{title}{note && <small>{note}</small>}</h2>{onTurn && <button type="button" aria-label={`${title}のほかの候補`} onClick={onTurn}>ほかの候補</button>}{onAll && <button type="button" aria-label={`${title}をすべて見る`} onClick={onAll}>すべて見る</button>}</div>;
+  return <div className="reader-continuation-heading"><h2>{title}{note && <small>{note}</small>}</h2>{onTurn && <button type="button" aria-label={`${title}のほかの候補`} onClick={onTurn}>ほかの候補</button>}{onAll && <MoreLink aria-label={`${title}をすべて表示`} onClick={onAll}>すべて表示</MoreLink>}</div>;
 }
 
 /** 候補の一つのまとまり。多いときは同じ場所で入れ替え、下の物を動かさない。 */

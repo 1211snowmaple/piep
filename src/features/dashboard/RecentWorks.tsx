@@ -1,10 +1,10 @@
-import { Button, Card, Group, Stack, Text, Title, UnstyledButton } from "@mantine/core";
+import { MoreLink } from "@shared/ui/MoreLink";
+import { Card, Group, Stack, Text, Title, UnstyledButton } from "@mantine/core";
 import { useAppNavigate } from "@/app/router";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { WorkCard } from "@/components/WorkCard";
 import { WorkCover } from "@/components/WorkCover";
 import { formatNumber, formatDayHeading } from "@/lib/format";
-import { Icons, IconSize } from "@/lib/icons";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import type { ShelfEntry } from "@/types/library";
 import { WorkCardFrame } from "@shared/ui/WorkCardFrame";
@@ -27,7 +27,7 @@ export function RecentWorks({ works, more }: { works: ShelfEntry[]; more: boolea
     <section aria-labelledby="home-recent">
       <Group justify="space-between" mb="xs" wrap="nowrap">
         <Title order={2} id="home-recent">最近保存した作品</Title>
-        <Button variant="subtle" rightSection={<Icons.next size={IconSize.menu} />} onClick={() => navigate("/library")}>すべて表示</Button>
+        <MoreLink aria-label="最近保存した作品をすべて表示" onClick={() => navigate("/library")}>すべて表示</MoreLink>
       </Group>
       <Stack gap="lg">
         {recentSections(works, more).slice(0, SECTIONS).map((section) => <Section key={section.to} section={section} />)}
@@ -52,7 +52,7 @@ function Section({ section }: { section: RecentSection }) {
       <Group justify="space-between" wrap="nowrap" className="recent-day__head">
         <Text component="h3">{name && from === to ? <><b>{name}</b><span>{dates}</span></> : <b>{dates}</b>}</Text>
         {cards.length > SECTION_CARDS || !complete
-          ? <Button variant="subtle" size="compact-sm" rightSection={<Icons.next size={IconSize.inline} />} onClick={() => navigate(`/library?${periodQuery(section)}`)}>{count ? `${count}をすべて表示` : "この期間をすべて表示"}</Button>
+          ? <MoreLink onClick={() => navigate(`/library?${periodQuery(section)}`)}>{count ? `${count}をすべて表示` : "この期間をすべて表示"}</MoreLink>
           : <Text component="span">{count}</Text>}
       </Group>
       <div className="work-grid">
@@ -99,7 +99,7 @@ function GroupCard({ works, section }: { works: ShelfEntry[]; section: RecentSec
           </ul>
         )}
         facts={complete && <Text component="span" size="xs">合計 {formatNumber(works.reduce((sum, work) => sum + work.textLength, 0))}字</Text>}
-        actions={<Button variant="subtle" size="compact-sm" rightSection={<Icons.next size={IconSize.inline} />} onClick={openAll}>{complete ? `${formatNumber(works.length)}作品を表示` : "すべて表示"}</Button>}
+        actions={<MoreLink onClick={openAll}>{complete ? `${formatNumber(works.length)}作品を表示` : "すべて表示"}</MoreLink>}
       />
     </Card>
   );

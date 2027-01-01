@@ -1413,7 +1413,7 @@ textarea { scrollbar-gutter: stable; }
 .work-caption p { margin: 0 0 0.55em; }
 .work-caption a { color: var(--mantine-color-piep-7); text-decoration: underline; text-underline-offset: 2px; }
 
-.work-hero__series-link { min-width: 0; border-radius: var(--mantine-radius-sm); color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: none; }
+.work-hero__series-link { min-width: 0; border-radius: var(--mantine-radius-sm); color: var(--mantine-color-dimmed); text-decoration: none; }
 .work-hero__author-link { display: inline-flex; min-width: 0; align-items: center; gap: 8px; border-radius: var(--mantine-radius-sm); font-size: var(--mantine-font-size-sm); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
 .work-hero__series-link:hover,
 .work-hero__author-link:not(:disabled):hover { color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-2)); text-decoration: underline; text-underline-offset: 3px; }
@@ -1481,7 +1481,7 @@ textarea { scrollbar-gutter: stable; }
 .work-info__row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .work-info dt { flex: none; color: var(--mantine-color-dimmed); }
 .work-info dd { display: flex; min-width: 0; flex-direction: column; margin: 0; align-items: flex-end; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
-.work-info__link { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-3)); text-decoration: none; }
+.work-info__link { color: inherit; text-decoration: none; }
 .work-info__link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .screen-notice { display: flex; min-height: 52px; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border: 1px solid var(--piep-line); border-radius: var(--mantine-radius-md); background: var(--piep-surface); }
@@ -1934,7 +1934,7 @@ textarea { scrollbar-gutter: stable; }
 /* 表紙の横が狭いときは、操作を右寄せのまま二段に折る。表紙には重ねない。 */
 @container heroactions (max-width: 300px) { .action-bar { flex-wrap: wrap; } .action-bar, .action-bar > * { min-width: 0; } }
 .watch-switch .mantine-Button-section[data-position="left"] { margin-inline-end: var(--mantine-spacing-xs) !important; }
-.watch-switch[data-state="watching"] { border-color: color-mix(in srgb, var(--flag-watch) 45%, transparent); color: var(--flag-watch); background: var(--flag-watch-bg); }
+.watch-switch[data-state="watching"] { border-color: light-dark(transparent, color-mix(in srgb, var(--flag-watch) 40%, transparent)); color: var(--flag-watch); background: var(--flag-watch-bg); }
 /* 見出しの下段。どこまで読んだかと、続きへの入口。 */
 .group-continue { display: flex; min-height: 53px; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding-top: 14px; border-top: 1px solid light-dark(#e6eaef, #29313b); }
 .group-continue__text { display: flex; min-width: 0; align-items: baseline; gap: 14px; }
@@ -1986,10 +1986,7 @@ textarea { scrollbar-gutter: stable; }
   height: auto;
   min-height: 30px;
   padding: 3px 9px;
-  border-color: color-mix(in srgb, var(--profile-link-color) 30%, light-dark(#d8dde4, #333b46));
-  background: color-mix(in srgb, var(--profile-link-color) 5%, light-dark(#fff, #171d25));
 }
-.profile-link:hover { border-color: color-mix(in srgb, var(--profile-link-color) 60%, transparent); }
 .profile-link .mantine-Button-label { display: flex; gap: 9px; min-width: 0; }
 .profile-link__value { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .entity-hero h1 { font-size: clamp(23px, 2vw, 30px); line-height: 1.3; letter-spacing: -0.025em; }
@@ -2156,6 +2153,7 @@ textarea { scrollbar-gutter: stable; }
 .reader-panel .work-info { padding: 0 4px; border: 0; }
 
 .reader-stage {
+  --more-link-ink: var(--reader-muted);
   min-height: calc(100vh - 120px);
   padding: clamp(28px, 4vw, 58px) 18px 100px;
 }
@@ -2330,14 +2328,15 @@ textarea { scrollbar-gutter: stable; }
 .reader-finish__next { display: grid; width: min(100%, 420px); justify-items: center; gap: 12px; margin: 14px auto 44px; color: var(--reader-ink); text-align: center; }
 .reader-finish__next > .mantine-Button-root { width: 100%; }
 /* 白地のボタンも、アプリの明暗でなく紙の色に合わせる。 */
-.reader-stage .mantine-Button-root[data-variant="default"]:not(:disabled, [data-disabled]) { border-color: var(--reader-line); color: var(--reader-ink); background: var(--reader-bg); }
-.reader-stage .mantine-Button-root[data-variant="default"]:not(:disabled, [data-disabled]):hover { background: color-mix(in srgb, var(--reader-ink) 6%, var(--reader-bg)); }
-.reader-finish__order { color: var(--reader-muted); font-variant-numeric: tabular-nums; }
+.reader-stage .mantine-Button-root:is([data-variant="default"], [data-variant="subtle"]):not(:disabled, [data-disabled]) { border-color: var(--reader-line); color: var(--reader-ink); background: var(--reader-bg); }
+.reader-stage .mantine-Button-root:is([data-variant="default"], [data-variant="subtle"]):not(:disabled, [data-disabled]):hover { background: color-mix(in srgb, var(--reader-ink) 6%, var(--reader-bg)); }
+.reader-stage .reader-finish .reader-finish__next > .mantine-Button-root:is(:disabled, [data-disabled]):not([data-loading]) { border-color: var(--reader-line); color: var(--reader-muted); opacity: .6; }
+.reader-finish__order { overflow-wrap: anywhere; color: var(--reader-muted); font-variant-numeric: tabular-nums; }
 .reader-finish__work { display: flex; max-width: 100%; align-items: center; gap: 14px; text-align: left; }
 .reader-finish__work .work-cover--compact { width: 70px; height: auto; aspect-ratio: var(--work-cover-shape); flex: none; border-radius: 6px; }
 .reader-finish__copy { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
 .reader-finish__title { display: grid; min-height: 60px; place-items: center; }
-.reader-finish__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.reader-finish__links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; }
 
 .reader-to-top {
   position: fixed;
@@ -2969,8 +2968,8 @@ textarea { scrollbar-gutter: stable; }
 /* 広い窓では窓を送らず、直す欄だけを送る。直しながら見本を見失わない。 */
 @media (min-width: 880px) {
   .template-studio { display: grid; height: 100%; min-height: 520px; grid-template-rows: auto minmax(0, 1fr); }
-  .template-studio > .mantine-Alert-root { align-self: start; }
   .template-layout { height: 100%; align-items: stretch; grid-template-columns: clamp(150px, 17vw, 230px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .template-studio > .mantine-Alert-root { align-self: start; }
   .template-list { max-height: 100%; align-self: start; overflow-y: auto; scrollbar-gutter: stable; }
   .template-main { display: grid; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
   .template-tabs { display: grid; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
@@ -3205,9 +3204,9 @@ textarea { scrollbar-gutter: stable; }
 }
 
 @media (max-width: 61.99em) {
+  .selection-bar { left: 18px; right: 18px; }
 }
 @media (max-width: 47.99em) {
-  .selection-bar { left: 18px; right: 18px; }
   .selection-bar__inner { align-items: stretch; flex-direction: column; }
   .selection-bar__actions { justify-content: flex-end; }
 }
@@ -3690,18 +3689,39 @@ textarea { scrollbar-gutter: stable; }
 .epub-glyph[data-on] .epub-glyph__pages { fill: light-dark(#fff, #1f2a0d); }
 .epub-glyph[data-on] .epub-glyph__book { stroke: light-dark(#4c6c0a, #d3ec9f); }
 .epub-glyph[data-on] .epub-glyph__plus { stroke: light-dark(#fff, #1f2a0d); }
-/* 文字だけのボタンは、押せるものに見えない。地と細い枠を常に付ける。色は Mantine が
-   ボタンごとに渡す値から作る。解除と削除は DangerButton で白地にする。文の中のリンクのように
-   読ませたいものだけ .button-plain で外す（docs/policy/05-frontend.md）。 */
+/* 押しボタンの形は三つだけにする（docs/policy/05-frontend.md の「押しボタンの形」）。
+   青い主操作、白地に細い線の札、行き先を示す字（shared/ui/MoreLink.tsx）。灰色の地と灰色の枠は
+   付けない。押せない物に見え、並ぶと画面がくすむ。 */
 .mantine-Button-root[data-variant="subtle"]:not(:disabled, [data-disabled], .button-plain) {
-  background: var(--button-hover);
-  border-color: color-mix(in srgb, var(--button-color) 24%, transparent);
+  border-color: var(--mantine-color-default-border);
+  background: var(--mantine-color-default);
 }
-.mantine-Button-root[data-variant="subtle"]:not(:disabled, [data-disabled], .button-plain):hover {
-  background: color-mix(in srgb, var(--button-color) 16%, transparent);
+.mantine-Button-root[data-variant="subtle"]:not(:disabled, [data-disabled], .button-plain):hover { background: var(--mantine-color-default-hover); }
+/* 押せないボタンは、形を残して字と線だけを薄くする。Mantine は灰色の地を敷くので、使えない物が
+   並びの中でいちばん重い塊になっていた。主操作だけは、休んでいる主操作だと分かる淡い青を残す。 */
+.mantine-Button-root:is(:disabled, [data-disabled]):not([data-loading], [data-state="watching"]),
+.mantine-ActionIcon-root:is(:disabled, [data-disabled]):not([data-loading]) {
+  border-color: transparent;
+  background: transparent;
+  color: light-dark(#a3adb8, #5d6875);
+  box-shadow: none;
 }
-.mantine-ActionIcon-root[data-variant="subtle"]:disabled,
-.mantine-ActionIcon-root[data-variant="subtle"][data-disabled] { background: transparent; }
+.mantine-Button-root:is([data-variant="default"], [data-variant="subtle"], [data-variant="outline"]):is(:disabled, [data-disabled]):not([data-loading], .button-plain, [data-state="watching"]),
+.mantine-ActionIcon-root:is([data-variant="default"], [data-variant="outline"]):is(:disabled, [data-disabled]):not([data-loading]) {
+  border-color: light-dark(#e6eaef, #262d37);
+}
+/* 変えられない入力欄も同じ。並ぶと灰色の壁になるので、地は面に近づけ、字と線で見せる。 */
+.mantine-Input-input:is(:disabled, [data-disabled]) {
+  border-color: light-dark(#e6eaef, #262d37);
+  background: light-dark(#f8f9fb, #171d26);
+  color: light-dark(#7d8894, #8591a0);
+  opacity: 1;
+}
+.mantine-Button-root:is([data-variant="filled"], :not([data-variant])):is(:disabled, [data-disabled]):not([data-loading]),
+.mantine-ActionIcon-root:is([data-variant="filled"], :not([data-variant])):is(:disabled, [data-disabled]):not([data-loading]) {
+  background: light-dark(#e6f2fd, #172b3d);
+  color: light-dark(#86aed4, #55789a);
+}
 .app-history-controls [data-refreshing] svg { animation: header-refresh 1.2s linear infinite; }
 @keyframes header-refresh { to { transform: rotate(360deg); } }
 .search-method-control { width: 38px; display: inline-flex; gap: 2px; }
@@ -3938,7 +3958,7 @@ ul.settings-list { padding-left: 20px; }
 .app-header__trail:not(:empty) + .app-header__title { display: none; }
 .app-header__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-trail { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.page-trail__parent { flex: 0 0 auto; }
+.page-trail__parent { flex: 0 0 auto; color: var(--mantine-color-dimmed); }
 .page-trail > svg { flex: 0 0 auto; color: var(--mantine-color-dimmed); }
 .page-trail__current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-search {

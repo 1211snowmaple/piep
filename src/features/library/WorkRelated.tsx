@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { distinctOrders } from "@shared/nextReads";
 import type { ReactNode } from "react";
 import { Button, Card, Text, Title } from "@mantine/core";
@@ -25,7 +26,7 @@ function Section({ title, note, path, children, wide }: { title: string; note?: 
       <div className="work-related__heading">
         <Title order={2}>{title}</Title>
         {note && <Text component="span" size="sm" c="dimmed">{note}</Text>}
-        {path && <Button className="work-related__more" size="xs" variant="subtle" color="gray" rightSection={<Icons.next size={IconSize.inline} />} aria-label={`${title}をすべて表示`} onClick={() => navigate(path)}>すべて表示</Button>}
+        {path && <MoreLink className="work-related__more" aria-label={`${title}をすべて表示`} onClick={() => navigate(path)}>すべて表示</MoreLink>}
       </div>
       <div className="work-related__grid">{children}</div>
     </section>

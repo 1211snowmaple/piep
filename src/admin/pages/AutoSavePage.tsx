@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { useState } from "react";
 import { ActionIcon, Button, Loader, Modal, Skeleton, Switch, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,7 +52,7 @@ function History() {
   const [opened, setOpened] = useState<ServerUpdateCheck | null>(null);
   const items = checks.data ?? [];
   return (
-    <SettingsGroup title="確認の履歴" bare action={items.length > SHOWN && !all ? <Button size="xs" variant="default" onClick={() => setAll(true)}>すべて表示</Button> : undefined}>
+    <SettingsGroup title="確認の履歴" bare action={items.length > SHOWN && !all ? <MoreLink lead={<Icons.expand size={IconSize.inline} aria-hidden />} onClick={() => setAll(true)}>すべて表示</MoreLink> : undefined}>
       {checks.isPending ? <Skeleton height={240} radius="lg" /> : checks.isError ? <Text className="adm-none">読み込めませんでした。</Text> : items.length === 0
         ? <EmptyState icon={Icons.history} title="まだ確認していません" description="確認が終わるたびに、見つけた作品の数が並びます。" />
         : (

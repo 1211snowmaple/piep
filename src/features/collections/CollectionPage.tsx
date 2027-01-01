@@ -464,7 +464,6 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
           <Group wrap="nowrap" align="flex-start" gap="md">
             <div className="collection-hero__cover">
               <CollectionCover collection={collection} variant="detail" />
-              <Button variant="subtle" size="compact-xs" color="gray" disabled={editOff} onClick={coverModal.open}>表紙を変える</Button>
             </div>
             <div className="collection-hero__copy">
               <div className="collection-hero__toprow">
@@ -507,6 +506,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                     <Menu.Item leftSection={<Icons.sort size={IconSize.menu} />} disabled={readOnly || !ordered || collection.members.length < 2} onClick={() => sortBy("published")}>投稿日順に整列</Menu.Item>
                     <Menu.Item leftSection={<Icons.sort size={IconSize.menu} />} disabled={readOnly || !ordered || collection.members.length < 2} onClick={() => sortBy("episode")}>題名の連番順に整列</Menu.Item>
                     <Menu.Divider />
+                    <Menu.Item leftSection={<Icons.imageFile size={IconSize.menu} />} disabled={editOff} onClick={coverModal.open}>表紙を変える</Menu.Item>
                     {/* 削除は最下部に大きく置いていた。押す機会より、押して
                         しまう機会のほうが多い場所だった。 */}
                     <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={readOnly} onClick={deleteCollection}>コレクションを削除</Menu.Item>

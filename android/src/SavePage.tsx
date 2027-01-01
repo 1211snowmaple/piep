@@ -1,3 +1,4 @@
+import { MoreLink } from "@shared/ui/MoreLink";
 import { calendarDate, dayTime, formatNumber } from "@shared/format";
 import type { ReaderOpening } from "./OnlineReader";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -121,7 +122,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         : data && !allowed ? { text: "この端末からは作品を保存できません", action: "許可の方法", run: () => setPermission(true) } : null;
 
   return <div className="save-page">
-    <header className="save-head"><h1 className="settings-title">保存</h1><button type="button" className="text-button" onClick={onShowJobs}>{failedJobs > 0 && <span className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</span>}処理状況</button></header>
+    <header className="save-head"><h1 className="settings-title">保存</h1><MoreLink onClick={onShowJobs}>{failedJobs > 0 && <span className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</span>}処理状況</MoreLink></header>
     <div className="save-columns">
       <div className="save-ways">
         {notice ? <div className="save-url" role="status"><Icons.warning className="save-url-warn" aria-hidden="true" /><p>{notice.text}</p><button type="button" className="text-button" onClick={notice.run}>{notice.action}</button></div>
@@ -150,7 +151,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
         </ul>}
       </div>
       <section className="save-recent" aria-label="最近保存した作品">
-        <div className="job-head"><h2>最近保存した作品</h2>{today > 0 && <small>今日 {count(today)}作品</small>}<div><button type="button" className="text-button" disabled={!shelf} onClick={onShowLibrary}>ライブラリで見る</button></div></div>
+        <div className="job-head"><h2>最近保存した作品</h2>{today > 0 && <small>今日 {count(today)}作品</small>}<div><MoreLink disabled={!shelf} onClick={onShowLibrary}>ライブラリで見る</MoreLink></div></div>
         {recent.data?.items.length ? <ul className="job-list">{recent.data.items.map((work) => <li key={work.id} className="recent-row">
           <button type="button" className="recent-open" onClick={() => onOpenDetail(work)}>
             <span className="recent-cover"><WorkThumbnail work={work} /></span>

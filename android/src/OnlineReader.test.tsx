@@ -79,8 +79,8 @@ it("同じ棚の切り替えでは開いた版のまま次のページへ進み�
   fireEvent.click(await screen.findByRole("button", { name: /似た作品\s*別の作者・10字\s*共通：灯台、海/ }));
   expect(api.push).toHaveBeenLastCalledWith({ reader: { kind: "online", opening: "body", work: expect.objectContaining({ id: "similar-work" }) } });
   expect(screen.getByRole("button", { name: /同じ作者の作品\s*10字/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "連載をすべて見る" }));
-  fireEvent.click(screen.getByRole("button", { name: "作者の作品をすべて見る" }));
+  fireEvent.click(screen.getByRole("button", { name: "連載をすべて表示" }));
+  fireEvent.click(screen.getByRole("button", { name: "作者の作品をすべて表示" }));
   expect(api.openEntity).toHaveBeenCalledWith("series", "pixiv", "3", "連載");
   expect(api.openEntity).toHaveBeenCalledWith("person", "pixiv", "7", "作者");
   unavailable = true;
