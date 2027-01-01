@@ -3065,6 +3065,7 @@ textarea { scrollbar-gutter: stable; }
 /* 狭いときは、自動確認の言葉から畳む。行き先の記号と、読み上げの名前は残す。 */
 @container (max-width: 800px) {
   .updates-toolbar__schedule-label { display: none; }
+  .updates-toolbar__schedule { padding-inline: var(--button-padding-x); }
   .updates-toolbar__schedule .mantine-Button-section { margin-inline-end: 0; }
 }
 
@@ -3162,8 +3163,8 @@ textarea { scrollbar-gutter: stable; }
   /* コレクションの操作が一つ増えても、右の列が動かない余りを残す。 */
   .library-view-row__controls, .library-view-row__last { gap: 6px; }
 }
-@media (max-width: 64em) {
-  /* 狭い窓では、読み込み方は印だけにする。名前は吹き出しと読み上げに残る。 */
+@media (max-width: 74.99em) {
+  /* 既定より狭い窓では、読み込み方は印だけにする。名前は吹き出しと読み上げに残る。 */
   .library-view-row [aria-label="一覧の読み込み方"] .paging-mode__label { display: none; }
 }
 .library-search__suggestion-label { min-width: 0; flex: 1 1 0; }

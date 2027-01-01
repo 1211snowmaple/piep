@@ -306,7 +306,8 @@ button.watch-state:active { background: var(--piep-active); }
 .danger-button:active { background: color-mix(in srgb, var(--piep-danger) 9%, var(--piep-control)); }
 .danger-button:disabled { opacity: .5; }
 .count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #d6303c; color: #fff !important; font-size: var(--fs-tiny); font-weight: 700; font-variant-numeric: tabular-nums; }
-.bottom-item { position: relative; }
+/* 端末の文字を大きくしても、行き先の名前を途中で折らない。 */
+.bottom-item { position: relative; padding-inline: 0; white-space: nowrap; }
 .bottom-item .count-badge { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 17px; height: 17px; padding: 0 4px; }
 /* 印と名前が横に並ぶ幅では、名前の右に置く。 */
 @media (min-width: 721px) and (max-width: 900px) and (orientation: portrait) { .bottom-item .count-badge { top: calc(50% - 8px); left: calc(50% + 34px); } }

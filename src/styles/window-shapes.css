@@ -20,13 +20,14 @@
 }
 
 /* ---- 細い窓 ---- */
-@media (max-width: 55.99em) {
-  /* 種類のタブと一覧の操作を、それぞれ一段ずつにする。 */
+/* 種類のタブと一覧の操作を、それぞれ一段ずつにする。サイドバーが出たまま本文が狭い幅でも同じ。 */
+@media (max-width: 55.99em), (min-width: 62em) and (max-width: 68.74em) {
   .library-view-row { flex-wrap: wrap; row-gap: 6px; padding-bottom: 6px; }
   .library-view-row > .mantine-Tabs-root { flex: 1 0 100%; border-bottom: 1px solid light-dark(#e2e7ed, #29313b); }
   .library-view-row__controls { flex: 1 1 auto; justify-content: flex-end; }
   .library-view-row__controls > :first-child { margin-right: auto; }
-
+}
+@media (max-width: 55.99em) {
   .updates-toolbar__row { flex-wrap: wrap; }
   .updates-toolbar__scope { flex: 1 1 200px; }
   .updates-toolbar .updates-toolbar__schedule-label { display: inline-block; }
