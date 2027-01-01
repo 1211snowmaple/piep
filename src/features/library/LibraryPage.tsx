@@ -340,7 +340,7 @@ export default function LibraryPage() {
   // 関連度順の作品には点数の cursor しかない。entity のタブと、順を明示した作品は、
   // 範囲の決まったページを直接取れる。それ以外では、古い page の引数を黙って無視せず
   // 取り除く。
-  const numberedPageEnabled = pagingMode === "pages" && (tab !== "works" || sortBy !== "relevance");
+  const numberedPageEnabled = (pagingMode === "pages" || urlParams.has("page")) && (tab !== "works" || sortBy !== "relevance");
   const {
     page: pageParam,
     maxPage: maxDirectPage,
@@ -569,8 +569,8 @@ export default function LibraryPage() {
           : filters.readingState === "reading" ? { title: "読みかけの作品はありません", description: "途中まで読んだ作品が、ここに並びます。", save: false }
             : filters.readingState === "finished" ? { title: "読了した作品はまだありません", description: "最後まで読んだ作品が、ここに並びます。", save: false }
               : null;
-  const suggestedName = () => query.trim()
-    || [filters.sources.join("・"), filters.authorsInclude.join("・"), filters.tagsInclude.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join(" / ")
+  // 条件を全部入れる。一部だけだと、違う検索が同じ名前になり、続けて保存したときに置き換わる。
+  const suggestedName = () => [query.trim(), ...activeConditions.map((condition) => condition.label)].filter(Boolean).join("・").slice(0, 80)
     || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
 
   const saveMutation = useMutation({
@@ -594,6 +594,8 @@ export default function LibraryPage() {
     }),
     onSuccess: (record) => {
       notifications.show({ color: "green", title: "検索を保存しました", message: `サイドバーの「保存した検索」から開けます・${record.name}` });
+      // いま見ている条件を保存した物なので、読み直しの前の古い中身を当て直さない。
+      appliedSavedRef.current = record.id;
       queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
       writeUrl({ saved: record.id });
     },
@@ -964,7 +966,13 @@ export default function LibraryPage() {
             searchHint={tab === "works" ? undefined : tab === "people" ? "作者を検索" : tab === "series" ? "シリーズを検索" : "コレクションの名前と説明を検索"}
             conditions={activeConditions}
             onClearConditions={() => writeUrl({ filters: initialFilters, entityScope: initialEntityScope, versionScope: "current" })}
-            interpretation={tab === "works" && searchText && searchMeta?.exactEntity && !searchMeta.exactEntity.label.includes('"') ? <SearchNarrow entity={searchMeta.exactEntity} onNarrow={onQueryChange} /> : null}
+            interpretation={tab === "works" && searchText && searchMeta?.exactEntity && !searchMeta.exactEntity.label.includes('"') ? <SearchNarrow
+              entity={searchMeta.exactEntity}
+              onNarrow={({ kind, label }) => {
+                onQueryChange("");
+                writeUrl({ q: "", filters: { ...filters, ...(kind === "series" ? { seriesKey: label, seriesSource: null, seriesLabel: label } : { authorsInclude: [label] }) } });
+              }}
+            /> : null}
           />
         </Box>
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
@@ -995,7 +1003,7 @@ export default function LibraryPage() {
         <div className="library-view-row__controls">
           <div ref={setCollectionTools} className="library-view-row__extra" />
           {/* 読み込み方は一覧の上で変えられるようにする。下に置くと、行が増え続けて届かない。 */}
-          <PagingModeToggle scope={pagingScope} />
+          <PagingModeToggle scope={pagingScope} page={{ current: numberedPageEnabled ? pageParam : 1, onGoTo: setPage }} />
           {/* 場所は変えず、中身だけ差し替える。タブを切り替えるたびに
               ツールバーの部品が動くのが、いちばん目に障る。 */}
           <Select
@@ -1106,7 +1114,7 @@ export default function LibraryPage() {
             />
           </>
         ) : !searchText && activeFilterCount === 0 ? <EmptyState icon={Icons.people} title={tab === "series" ? "シリーズはまだありません" : "作者はまだいません"} description="作品を保存すると、ここに並びます。" />
-          : <EmptyState icon={Icons.people} title="一致する項目がありません" description="名前を変えて検索してください。" />}
+          : <EmptyState icon={Icons.people} title={tab === "series" ? "一致するシリーズがありません" : "一致する作者がいません"} description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters, entityScope: initialEntityScope }); }}>条件をすべて解除</Button>} />}
         </>}
       </div>
 
@@ -1228,13 +1236,17 @@ export default function LibraryPage() {
   );
 }
 
-/** 検索語が作者・シリーズの名前そのものだったときに、その作品だけへ絞る。絞った条件は検索欄に残る。 */
-function SearchNarrow({ entity, onNarrow }: { entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>; onNarrow: (query: string) => void }) {
+/** 検索語が作者・シリーズの名前そのものだったときに、その作品だけへ絞る。検索語の代わりに、外せる条件として付ける。 */
+function SearchNarrow({ entity, onNarrow }: { entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>; onNarrow: (entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>) => void }) {
   const kind = entity.kind === "series" ? "シリーズ" : "作者";
   const label = `${kind}「${entity.label}」の作品だけにする`;
   return (
     <Tooltip label={label} multiline maw={320}>
-      <Button size="compact-xs" variant="default" aria-label={label} onClick={() => onNarrow(`${entity.kind}:"${entity.label}"`)}>この{kind}だけ</Button>
+      <Button size="compact-xs" variant="default" aria-label={label} onClick={(event) => {
+        // 押すとこのボタンは消える。焦点は検索欄へ移す。
+        event.currentTarget.closest(".library-toolbar__search")?.querySelector("input")?.focus();
+        onNarrow(entity);
+      }}>この{kind}だけ</Button>
     </Tooltip>
   );
 }

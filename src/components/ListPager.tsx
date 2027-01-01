@@ -198,7 +198,13 @@ export function usePagingMode(scope: PagingScope): [PagingMode, (mode: PagingMod
  * 件数の横に切り替えを置き、二つの読み込み方のどちらかを開かずに見分けられるようにする。
  * 一覧の下に置くと、行が次々に増えて切り替えまでたどり着けない。
  */
-export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; size?: "xs" | "sm" }) {
+export function PagingModeToggle({ scope, size = "xs", page }: {
+  scope: PagingScope;
+  size?: "xs" | "sm";
+  /** 開いているページ。二ページ目以降にいる間は、設定によらず番号で出ている。 */
+  page?: { current: number; onGoTo: (page: number) => void };
+}) {
+  const numbered = (page?.current ?? 1) > 1;
   const [mode, setMode] = usePagingMode(scope);
   const options: { value: PagingMode; label: string; icon: LucideIcon; hint: string }[] = [
     { value: "auto", label: "続けて", icon: Icons.pagingContinuous, hint: "スクロールすると続きを自動で読み込みます" },
@@ -207,8 +213,11 @@ export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; s
   return (
     <SegmentedControl
       size={size}
-      value={mode}
-      onChange={(value) => setMode(value as PagingMode)}
+      value={numbered ? "pages" : mode}
+      onChange={(value) => {
+        setMode(value as PagingMode);
+        if (value === "auto" && numbered) page?.onGoTo(1);
+      }}
       aria-label="一覧の読み込み方"
       data={options.map((option) => ({
         value: option.value,
@@ -313,10 +322,11 @@ function usePageSlots(ref: React.RefObject<HTMLDivElement | null>): number {
  * 行が増えて末尾が逃げないページ番号を選べる。
  */
 export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, stopped = false, unit = "件", pages }: ListPagerProps) {
-  const [stored, setStored] = usePagingMode(scope);
+  const [stored] = usePagingMode(scope);
   // 番号を指定できない一覧では自動読み込みを使う。
+  // 続けて読む設定でも、ページ番号の付いた住所を開いている間は番号で出す。設定は変えない。
   const numbersUnavailable = stored === "pages" && (!pages || Boolean(pages.unavailableReason));
-  const mode: PagingMode = numbersUnavailable ? "auto" : stored;
+  const mode: PagingMode = numbersUnavailable ? "auto" : pages && pages.current > 1 && !pages.unavailableReason ? "pages" : stored;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const pagerRef = useRef<HTMLDivElement>(null);
   const slots = usePageSlots(pagerRef);
@@ -369,7 +379,7 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, stop
         <>
           {loaded > 0 && <Text size="xs" c="dimmed">{stopped ? `続けて表示できるのは${formatNumber(loaded)}${unit}までです` : `すべて表示しました（${formatNumber(loaded)}${unit}）`}</Text>}
           {stopped && pages && !pages.unavailableReason && (
-            <Button variant="default" onClick={() => { setStored("pages"); pages.onGoTo(Math.floor(loaded / pages.size) + 1); }}>続きをページ番号で開く</Button>
+            <Button variant="default" onClick={() => pages.onGoTo(Math.floor(loaded / pages.size) + 1)}>続きをページ番号で開く</Button>
           )}
           {reason}
         </>

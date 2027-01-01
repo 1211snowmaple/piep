@@ -68,6 +68,7 @@ body:has(.candidate-pane:not([data-collapsed])) .mantine-Notifications-root { to
 /* ライブラリの検索と並びの段、作品・作者・シリーズの操作列にも重ねない。 */
 body:has(.library-page) .mantine-Notifications-root { --piep-notification-top: 160px; }
 body:has(.entity-page, .work-page) .mantine-Notifications-root { --piep-notification-top: 124px; }
+body:has(.page--members) .mantine-Notifications-root { --piep-notification-top: 148px; }
 .mantine-Notification-root { width: 100%; max-width: 100%; overflow: hidden; pointer-events: auto; }
 .mantine-Notification-description {
   display: -webkit-box;
@@ -578,6 +579,10 @@ textarea { scrollbar-gutter: stable; }
   font-size: var(--mantine-font-size-xs);
   font-weight: 700;
 }
+/* 矢印で選んでいる行は青い地になる。字も白にそろえる。 */
+.filter-spotlight__result-choice[data-combobox-selected],
+.filter-spotlight__result-choice[data-combobox-selected] .filter-spotlight__result-action-label { color: var(--mantine-color-white); }
+.filter-spotlight__result-choice--exclude[data-combobox-selected] { border-color: transparent; background: var(--mantine-primary-color-filled); }
 .filter-spotlight__provider-marks {
   display: inline-flex;
   flex: 0 0 auto;
@@ -4003,6 +4008,11 @@ ul.settings-list { padding-left: 20px; }
 .filter-choice[data-selected] { color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-1)); background: light-dark(var(--mantine-color-piep-0), #203d59); border-color: light-dark(var(--mantine-color-piep-2), var(--mantine-color-piep-8)); }
 .filter-choice:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 1px; }
 .filter-form > [aria-label="適用する条件"] { max-height: 76px; overflow: auto; flex: 0 0 auto; }
+/* 低い窓では札を一行にして横へ送る。条件を選ぶ所を残す。 */
+@media (max-height: 560px) {
+  .filter-form > [aria-label="適用する条件"] { flex-wrap: nowrap; max-height: 44px; overflow: auto hidden; }
+  .filter-form > [aria-label="適用する条件"] > * { flex: none; }
+}
 
 /* Mantine は見えない input を Switch の根全体に広げるので、設定の右の空白を押しても
    切り替わった。 */

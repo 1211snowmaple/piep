@@ -36,7 +36,7 @@ export function TemplatePreviewPane({ preview, loading, error, sampleId, onSampl
       <div className="template-preview__paper" aria-busy={loading || undefined}>
         {error ? <div className="template-preview__message"><Icons.error size={IconSize.feature} /><b>{label}を表示できません</b><Text size="xs">{errorMessage(error)}</Text></div>
           : !preview ? null
-            : !document ? <div className="template-preview__message"><Text size="sm">このテンプレートでは作られない部分です</Text></div>
+            : !document ? <div className="template-preview__message"><Text size="sm">{target === "cover" ? "表紙のページは作られません。テンプレートでオフにしているか、作品に表紙の画像がありません。" : "このテンプレートでは作られない部分です"}</Text></div>
               : target === "opf" ? <pre className="template-studio__source" tabIndex={0}>{document}</pre>
                 : <PreviewFrame html={document} css={preview.css} label={label} />}
       </div>

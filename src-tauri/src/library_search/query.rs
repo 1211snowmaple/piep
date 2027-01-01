@@ -142,8 +142,12 @@ pub fn parse_query(query: &str) -> QueryParts {
             ("author" | "creator", true) => push_unique(&mut parts.excluded_authors, value),
             ("series" | "series_key" | "series_id", false) => {
                 parts.series.push(match value.split_once(':') {
+                    // 「:」を含む題と、取得元つきのキーを取り違えない。
                     Some((provider, key))
-                        if !provider.trim().is_empty() && !key.trim().is_empty() =>
+                        if matches!(
+                            provider.trim().to_ascii_lowercase().as_str(),
+                            "pixiv" | "fanbox"
+                        ) && !key.trim().is_empty() =>
                     {
                         SeriesRef::Key {
                             provider: provider.trim().to_ascii_lowercase(),

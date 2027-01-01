@@ -487,6 +487,8 @@ export default function EditorPage() {
    */
   const applyBlocks = useCallback((nextBlocks: EditorBlockValue[], remount = false) => {
     form.setFieldValue("blocks", nextBlocks);
+    // 誤りは何番目かで覚えている。ブロックが動くと、別の段落の誤りとして出る。
+    form.clearErrors();
     setBlocks(nextBlocks);
     if (remount) setGeneration((value) => value + 1);
     setDirty(JSON.stringify({ blocks: nextBlocks }) !== savedFingerprintRef.current || titleRef.current !== savedTitleRef.current);

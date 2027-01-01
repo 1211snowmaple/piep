@@ -141,6 +141,11 @@ export function CollectionMemberList({
     const to = index + delta;
     announceMoveResult(onMove(index, delta), members[index], to);
   };
+  /** 押せない間も焦点を保つ。`disabled` にすると、続けて動かすたびに焦点が外れ、吹き出しも残る。 */
+  const nudge = (atEdge: boolean, move: () => void) => {
+    const off = atEdge || selectionMode;
+    return { "aria-disabled": off || busy || undefined, "data-disabled": off || undefined, onClick: () => { if (!off && !busy) move(); } };
+  };
   const continueAutoScroll = () => {
     if (autoScrollFrameRef.current !== null) return;
     const step = () => {
@@ -245,12 +250,12 @@ export function CollectionMemberList({
                   しない。 */}
               <Group gap={0} className="collection-member__nudge">
                 <Tooltip label="一つ前へ">
-                  <ActionIcon variant="subtle" size="sm" aria-label={`${member.title}を一つ前へ`} disabled={index === 0 || busy || selectionMode} onClick={() => moveWithKeyboard(index, -1)}>
+                  <ActionIcon variant="subtle" size="sm" aria-label={`${member.title}を一つ前へ`} {...nudge(index === 0, () => moveWithKeyboard(index, -1))}>
                     <Icons.up size={IconSize.menu} />
                   </ActionIcon>
                 </Tooltip>
                 <Tooltip label="一つ後へ">
-                  <ActionIcon variant="subtle" size="sm" aria-label={`${member.title}を一つ後へ`} disabled={index === members.length - 1 || busy || selectionMode} onClick={() => moveWithKeyboard(index, 1)}>
+                  <ActionIcon variant="subtle" size="sm" aria-label={`${member.title}を一つ後へ`} {...nudge(index === members.length - 1, () => moveWithKeyboard(index, 1))}>
                     <Icons.down size={IconSize.menu} />
                   </ActionIcon>
                 </Tooltip>

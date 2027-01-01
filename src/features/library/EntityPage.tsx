@@ -209,7 +209,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const [pageSize] = usePageSize();
   // 関連度順は点数の続きから読み進めるので、何ページ目という位置が無い。ほかの並び順だけ番号で開ける。
   const searchingByRelevance = Boolean(workQuery) && sortBy === "relevance";
-  const numberedPages = pagingMode === "pages" && !searchingByRelevance;
+  const numberedPages = (pagingMode === "pages" || urlParams.has("page")) && !searchingByRelevance;
   const {
     page: pageParam,
     maxPage: maxDirectPage,
@@ -713,7 +713,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
             </Tabs.List>
             {/* 場所は変えず、使わない道具だけ隠す。タブを切り替えても段の高さと並びは動かない。 */}
             <div className="library-view-row__controls">
-              <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" /></Tools>
+              <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" page={{ current: numberedPages ? pageParam : 1, onGoTo: setPage }} /></Tools>
               <Tools hidden={tab === "history" || tab === "json"}>
                 <Select
                   className={kind === "series" ? "library-toolbar__sort library-toolbar__sort--series" : "library-toolbar__sort"}

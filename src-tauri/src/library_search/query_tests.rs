@@ -207,6 +207,10 @@ fn filters_written_in_the_query_narrow_the_list() {
         vec![second, first]
     );
     assert_eq!(ids(&search("series:無い")), Vec::<LibraryId>::new());
+    // 「:」の前が取得元でなければ、題の一部として読む。
+    assert!(
+        matches!(&parse_query("series:\"街: 雨\"").series[0], SeriesRef::KeyOrTitle(title) if title == "街: 雨")
+    );
     // ID と URL は取得元の ID がそのまま一致する作品だけ。
     assert_eq!(ids(&search("id:3")), vec![third]);
     assert_eq!(

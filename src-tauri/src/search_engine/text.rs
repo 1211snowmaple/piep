@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
 
 use serde_json::Value;
@@ -378,10 +379,20 @@ pub fn make_match_highlights(
     parsed: &ParsedSearchQuery,
 ) -> Vec<SearchHighlight> {
     let mut highlights = Vec::new();
+    // 概要は取得元の HTML のまま入っている。印が抜粋に出ないよう、外してから切り出す。
+    let fields = doc.fields().map(|(field, text, _)| {
+        let text = if field == "excerpt" && text.contains('<') {
+            Cow::Owned(crate::epub::xhtml::strip_tags(text))
+        } else {
+            Cow::Borrowed(text)
+        };
+        (field, text)
+    });
     // 形態素の分割を呼ぶ前に、安い文字通り・同義語の範囲を文書全体から探す。
     // 以前は、本文やタグの直接の一致がこのループの少し後の欄にあっても、題・
     // 作者・抜粋を結果ごとに分割していた。
-    for (field, text, _) in doc.fields() {
+    for (field, text) in &fields {
+        let text = text.as_ref();
         if text.is_empty() {
             continue;
         }
@@ -426,8 +437,9 @@ pub fn make_match_highlights(
 
     // 文字通りの範囲が無いので、結果は Tantivy のかな・ローマ字の読みの欄から
     // 来たと考えられる。語の解析の費用を払うのはこの場合だけ。
-    for (field, text, _) in doc.fields() {
-        if text.is_empty() || field == "body" {
+    for (field, text) in &fields {
+        let text = text.as_ref();
+        if text.is_empty() || *field == "body" {
             continue;
         }
         for term in &parsed.include {
@@ -588,6 +600,21 @@ mod tests {
         assert_eq!(&text[start..start + length], "Alice");
     }
     use serde_json::json;
+
+    #[test]
+    fn an_excerpt_never_shows_the_markup_it_was_stored_with() {
+        let document = SearchDocument {
+            title: "題".into(),
+            author_name: String::new(),
+            tags: String::new(),
+            series_title: String::new(),
+            excerpt: "前置き<br /><br />硝子の街 &amp; 雨".into(),
+            body: String::new(),
+        };
+        let found = make_match_highlights(&document, &parse_search_query("硝子"));
+        let shown: String = found[0].segments.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(shown, "前置き 硝子の街 & 雨");
+    }
 
     #[test]
     fn normalizes_width_case_and_symbols() {

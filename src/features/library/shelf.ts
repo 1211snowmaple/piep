@@ -168,7 +168,8 @@ export function shelfRequest(params: SearchParams, scope: ShelfEntityScope = {})
 
   const terms = [params.text?.trim() ?? ""];
   if (params.seriesKey) {
-    terms.push(params.seriesSource ? `series:${params.seriesSource}:${params.seriesKey}` : `series:${params.seriesKey}`);
+    // 取得元が無ければ題で指している。空白を含むので引用符で囲む。
+    terms.push(params.seriesSource ? `series:${params.seriesSource}:${params.seriesKey}` : `series:"${params.seriesKey}"`);
   }
   const text = terms.filter(Boolean).join(" ");
 

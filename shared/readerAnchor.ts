@@ -61,6 +61,26 @@ export function scrollElementIntoView(element: Element, options: ScrollIntoViewO
   return true;
 }
 
+/**
+ * 要素を窓の中央に置き、あとから届く挿絵で動いても置き直す。利用者が自分で動かしたらやめる。
+ *
+ * 滑らかに送ると、途中で挿絵が届いたときに打ち切られ、手前で止まる。
+ */
+export function holdInView(viewport: HTMLElement, article: HTMLElement, element: Element): () => void {
+  const place = () => scrollElementIntoView(element, { block: "center", inline: "center", behavior: "auto" });
+  place();
+  if (typeof ResizeObserver === "undefined") return () => undefined;
+  const observer = new ResizeObserver(place);
+  observer.observe(article);
+  const moves = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+  const stop = () => {
+    observer.disconnect();
+    for (const name of moves) viewport.ownerDocument.removeEventListener(name, stop, true);
+  };
+  for (const name of moves) viewport.ownerDocument.addEventListener(name, stop, { capture: true, passive: true });
+  return stop;
+}
+
 /** その番号の目印。本文が変わって無くなっていれば null。 */
 export const anchorMark = (article: HTMLElement, anchor: number): HTMLElement | null => marks(article)[anchor] ?? null;
 

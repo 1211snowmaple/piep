@@ -8,7 +8,7 @@ import { notifications } from "@mantine/notifications";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages } from "@shared/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages } from "@shared/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@shared/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
@@ -249,6 +249,8 @@ function Reader({ source }: { source: ReaderSource }) {
   const positionKey = `piep.reader-position.${readingId ?? "pending"}.${version ?? "current"}`;
   // 残り時間の目安に使う全体の字数。編集版なら編集版の字数になる。
   const totalChars = contentQuery.data?.totalPlainTextChars || metadataQuery.data?.head.textLength || 0;
+  /** 扉に出す字数。前の版を開いているときは、その版の字数。 */
+  const shownLength = version === null ? metadataQuery.data?.head.textLength ?? totalChars : totalChars;
 
   useEffect(() => { setVersion(normalizedRequestedVersion); }, [normalizedRequestedVersion]);
   useEffect(() => {
@@ -432,8 +434,8 @@ function Reader({ source }: { source: ReaderSource }) {
     const target = article.querySelector<HTMLElement>(`[${HIT_ATTRIBUTE}="${index}"]`);
     if (!target) return;
     target.classList.add("reader-hit--current");
-    // 縦書きは、途中で挿絵が届くと滑らかな送りが打ち切られる。
-    scrollElementIntoView(target, { block: "center", inline: "center", behavior: vertical ? "auto" : "smooth" });
+    const viewport = scrollRef.current;
+    if (viewport) return holdInView(viewport, article, target);
   }, [contentReady, hitCount, hitIndex, hitRequest, markedTerm, preparedHtml, vertical]);
 
   /**
@@ -841,7 +843,7 @@ function Reader({ source }: { source: ReaderSource }) {
   const goToOutline = (entry: { page: number; index: number }) => {
     if (entry.page === sourcePage && contentReady) {
       const heading = articleRef.current?.querySelectorAll<HTMLElement>("h2")[entry.index];
-      if (heading) scrollElementIntoView(heading, { block: "start", inline: "start", behavior: vertical ? "auto" : "smooth" });
+      if (heading) scrollElementIntoView(heading, { block: "start", inline: "start", behavior: "auto" });
       return;
     }
     pendingOutlineRef.current = entry.index;
@@ -1040,7 +1042,7 @@ function Reader({ source }: { source: ReaderSource }) {
               {authorPath
                 ? <Anchor component="button" type="button" className="reader-title-page__author" onClick={() => openPath(authorPath)}>{work.authorName}</Anchor>
                 : <Text className="reader-title-page__author">{work.authorName}</Text>}
-              <Text size="sm" c="dimmed" className="reader-title-page__meta">{[work.sourceCreatedAt && formatDate(work.sourceCreatedAt), `${formatNumber(work.textLength)}字`, work.textLength > 0 && formatReadingTime(work.textLength)].filter(Boolean).join("・")}</Text>
+              <Text size="sm" c="dimmed" className="reader-title-page__meta">{[work.sourceCreatedAt && formatDate(work.sourceCreatedAt), `${formatNumber(shownLength)}字`, shownLength > 0 && formatReadingTime(shownLength)].filter(Boolean).join("・")}</Text>
               </Box>}
               {sourcePage === 1 && <Divider my="xl" />}
               {blank && <EmptyState icon={Icons.textLength} title="この版に本文はありません" description="取得元の公開範囲などにより、保存したときに本文を受け取れませんでした。" action={<Button variant="default" onClick={() => returnTo(`/works/${work.id}`)}>作品の詳細へ戻る</Button>} />}

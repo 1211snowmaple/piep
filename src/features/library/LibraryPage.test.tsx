@@ -42,8 +42,8 @@ describe("LibraryPage search", () => {
 
   it.each([
     { tab: "works", label: "作品", command: "shelf_search", loading: "ライブラリを検索しています", empty: "一致する作品がありません" },
-    { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
-    { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
+    { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する作者がいません" },
+    { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致するシリーズがありません" },
   ])("$label の件数は一覧の読み込みに成功してから出す", async ({ tab, label, command, loading, empty }) => {
     window.location.hash = `#/library?tab=${tab}&q=件数確認だけに使う検索語`;
     let rejectList!: (error: Error) => void;

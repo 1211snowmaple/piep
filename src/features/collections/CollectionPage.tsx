@@ -214,7 +214,8 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       setSelected([]);
       if (action.type === "add") addModal.close();
       if (action.type === "remove") setSelectionMode(false);
-      notifications.show({ color: "green", message: "コレクションを変更しました" });
+      // 一つずつの並べ替えは、動いた行で分かる。押すたびに知らせを積まない。
+      if (action.type !== "reorder") notifications.show({ color: "green", message: action.type === "add" ? `${formatNumber(action.works.length)}作品を追加しました` : action.type === "remove" ? `${formatNumber(action.keys.length)}作品をコレクションから外しました` : "並べ替えました" });
     },
     onError: (error) => notifications.show({ color: "red", title: "コレクションを変更できません", message: errorMessage(error) }),
   });
@@ -403,15 +404,11 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       } catch (error) { notifications.show({ color: "red", title: "削除できません", message: errorMessage(error) }); } },
   });
 
-  // 選んで外すのは、この画面で唯一**確認を出さない**まとめ操作だった。
-  // 1件ずつ外すときも、束ごと消すときも窓が出るのに、選んだぶんをまとめて
-  // 外すときだけ、押した瞬間に消えていた。並びも一緒に失われる。
-  const removeSelected = () => {
-    const chosen = collection.members
-      .filter((member) => selectedSet.has(collectionMemberKey(member)));
+  // 外すと、手で決めた順番の位置も失う。一つでもまとめてでも、同じ確認を出す。
+  const askRemove = (chosen: WorkCollectionMember[]) => {
     if (chosen.length === 0) return;
     modals.openConfirmModal({
-      title: "選んだ作品をこのコレクションから外しますか？",
+      title: "コレクションから外しますか？",
       children: (
         <Stack gap="xs">
           <Text size="sm">
@@ -426,6 +423,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       onConfirm: () => mutation.mutate({ type: "remove", keys: chosen.map(workKey) }),
     });
   };
+  const removeSelected = () => askRemove(collection.members.filter((member) => selectedSet.has(collectionMemberKey(member))));
 
   const assistItems = [
     {
@@ -570,7 +568,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
               onSelect={(id, next) => setSelected((current) => (next ? [...new Set([...current, id])] : current.filter((value) => value !== id)))}
               onMove={move}
               onDropAt={dropAt}
-              onRemove={(member) => mutation.mutate({ type: "remove", keys: [workKey(member)] })}
+              onRemove={(member) => askRemove([member])}
               page={memberWindow}
             />
 
