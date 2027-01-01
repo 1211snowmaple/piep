@@ -502,6 +502,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 /* 事実は升目にしない。印と文字を文の続きのように流す。 */
 .work-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .work-facts li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* 大きな字では、長い日付が枠を越えて本文ごと横に動く。入らない分は折り返す。 */
+:root[data-piep-large-text] .work-facts li { min-width: 0; white-space: normal; }
 .work-facts svg { flex: none; width: 14px; height: 14px; opacity: .85; }
 .detail-section { display: flex; flex-direction: column; }
 .detail-section h2 { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; }
