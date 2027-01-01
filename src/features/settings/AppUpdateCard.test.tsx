@@ -118,7 +118,7 @@ describe("AppUpdateCard", () => {
     checkForAppUpdate.mockRejectedValue(new Error("404 Not Found"));
     renderCard();
 
-    expect(await screen.findByText(/配信された更新がまだありません/)).toBeInTheDocument();
+    expect(await screen.findByText(/配布されている更新は、まだありません/)).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
     expect(screen.queryByText("更新できませんでした")).toBeNull();
   });

@@ -50,9 +50,10 @@ export function describeCheckFailure(message: string): string {
     return `更新の確認に失敗しました。配布物の署名鍵がまだ設定されていない可能性があります（${message}）`;
   }
   if (noReleasePublishedYet(message)) {
-    return "配信された更新がまだありません。リリースが下書きのままか、まだ1本も公開されていない状態です。";
+    return "配布されている更新は、まだありません。";
   }
-  return `更新の確認に失敗しました（${message}）`;
+  if (/error sending request|dns|timed? ?out|connect/i.test(message)) return "インターネットにつながっているか確かめてから、もう一度「更新を確認」を押してください。";
+  return `しばらくしてから、もう一度試してください（${message}）`;
 }
 
 /**

@@ -46,7 +46,7 @@ describe("app update failures", () => {
     expect(describeCheckFailure("failed to parse pubkey")).toContain("署名鍵");
     expect(describeCheckFailure("Updater is disabled")).toContain("署名鍵");
     expect(describeCheckFailure("error sending request")).not.toContain("署名鍵");
-    expect(describeCheckFailure("error sending request")).toContain("error sending request");
+    expect(describeCheckFailure("error sending request for url")).toContain("インターネット");
   });
 
   // 下書きのままのリリースは、壊れているのではなくまだ配っていないだけ。
