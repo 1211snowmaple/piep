@@ -28,7 +28,6 @@ interface EpubCompressionSettings {
   pngPaletteReduction: boolean;
   pngGrayscaleReduction: boolean;
   pngIdatRecoding: boolean;
-  pngFastEvaluation: boolean;
   pngForce: boolean;
   pngFixErrors: boolean;
   webpQuality: number;
@@ -65,7 +64,7 @@ export const AUTO_TEMPLATE = "__auto__";
 const defaultCompression: EpubCompressionSettings = {
   enabled: true, maxWidth: 2000, maxHeight: 2000, outputFormat: null,
   jpegQuality: 85, jpegProgressive: true, jpegChromaSubsampling: "4:2:0", jpegAutoOptimize: false, jpegDeringing: true, jpegSeparateChromaTables: true, jpegSharpYuv: false,
-  pngCompression: "2", pngInterlace: false, pngStrip: true, pngOptimizeAlpha: false, pngBitDepthReduction: true, pngColorTypeReduction: true, pngPaletteReduction: true, pngGrayscaleReduction: true, pngIdatRecoding: true, pngFastEvaluation: false, pngForce: false, pngFixErrors: true,
+  pngCompression: "2", pngInterlace: false, pngStrip: true, pngOptimizeAlpha: false, pngBitDepthReduction: true, pngColorTypeReduction: true, pngPaletteReduction: true, pngGrayscaleReduction: true, pngIdatRecoding: true, pngForce: false, pngFixErrors: true,
   webpQuality: 78, webpLossless: false, webpMethod: 4, webpFilterStrength: 60, webpFilterSharpness: 0, webpFilterType: 1, webpSnsStrength: 50, webpNearLossless: 100, webpExact: false, webpUseSharpYuv: false,
 };
 
@@ -148,7 +147,6 @@ export function toCompressOptions(compression: EpubCompressionSettings) {
     pngPaletteReduction: compression.pngPaletteReduction,
     pngGrayscaleReduction: compression.pngGrayscaleReduction,
     pngIdatRecoding: compression.pngIdatRecoding,
-    pngFastEvaluation: compression.pngFastEvaluation,
     pngForce: compression.pngForce,
     pngFixErrors: compression.pngFixErrors,
     webpQuality: compression.webpQuality,

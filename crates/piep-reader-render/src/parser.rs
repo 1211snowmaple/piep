@@ -55,7 +55,7 @@ pub fn escape_html(text: &str) -> String {
 /// ありうる。
 ///
 /// 通すのは http / https と、アプリが自分で組み立てる `#` だけ。
-fn safe_link_href(url: &str) -> Option<String> {
+pub fn safe_link_href(url: &str) -> Option<String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return None;

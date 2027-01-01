@@ -836,10 +836,15 @@ impl EpubRenderer {
         let tmpl = env
             .get_template("info_page.xhtml.j2")
             .map_err(|e| format!("info_page: {}", e))?;
+        let mut fields = self.settings.enabled_info_fields();
+        // まとめた本の出どころはアプリの中の番号で、読む人が開ける場所ではない。
+        if !manifest.core.main_entity_of_page.starts_with("http") {
+            fields.retain(|field| field.key != "source");
+        }
         let ctx = context! {
             cover_href => cover_href,
             css_path => "../style/style.css",
-            fields => MjValue::from_serialize(self.settings.enabled_info_fields()),
+            fields => MjValue::from_serialize(fields),
             ..self.base_context(manifest),
         };
         tmpl.render(ctx)
