@@ -136,7 +136,7 @@
 .reader-front__actions .card-action { width: 44px; height: 46px; }
 .reader-front__actions .card-action svg { width: 20px; height: 20px; }
 .reader-front__actions .detail-read { min-height: 46px; margin-right: 2px; }
-.reader-front__extra { display: grid; gap: 16px; padding: 4px 13px 14px; }
+.reader-front__extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 4px 13px 14px; }
 .reader-front__extra .detail-images { justify-self: start; }
 @container (max-width: 330px) {
   .reader-front__actions { gap: 0; }

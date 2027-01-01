@@ -58,3 +58,28 @@ it.each([false, true])("保存世代が変わった次の本文を混ぜない�
     expect(view.container.textContent).toContain("Page 0 from snapshot-A");
   }
 });
+
+it("区切りの終わり近くへ戻すときは、次の区切りが入ってから合わせ直す", async () => {
+  const viewport = document.createElement("div");
+  Object.defineProperty(viewport, "clientHeight", { value: 100 });
+  // 区切りは一つ 300px。置ける位置は、入っている区切りの分まで。
+  const sections = () => viewport.querySelectorAll("section").length;
+  let top = 0;
+  Object.defineProperty(viewport, "scrollHeight", { get: () => sections() * 300 });
+  Object.defineProperty(viewport, "scrollTop", { get: () => top, set: (value: number) => { top = Math.max(0, Math.min(value, sections() * 300 - 100)); } });
+  const box = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.tagName !== "SECTION") return new DOMRect(0, 0, 0, 100);
+    return new DOMRect(0, [...viewport.querySelectorAll("section")].indexOf(this as HTMLElement) * 300 - top, 0, 300);
+  });
+  render(<ContinuousDocument
+    viewportRef={{ current: viewport }}
+    load={async (page) => ({ page: { page, pageCount: 2, html: "", totalPlainTextChars: 2, sourcePageStarts: [0, 1] }, html: `<p>Page ${page}</p>`, generation: "A" })}
+    imageSource={() => ""} isSnapshotChange={() => false} onSnapshotChanged={() => {}}
+    start={() => ({ page: 0, top: 280, restored: true, nonce: 0 })} target={null} typeKey="fixture" header={null}
+    onInfo={() => {}} onPosition={() => {}} onCommit={() => {}} onLink={() => {}}
+    onStartRejected={() => false} flushRef={{ current: null }}
+  />, { container: viewport });
+  await waitFor(() => expect(sections()).toBe(2));
+  expect(top).toBe(280);
+  box.mockRestore();
+});

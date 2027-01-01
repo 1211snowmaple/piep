@@ -19,4 +19,6 @@ export function applyTextScale(): void {
   probe.remove();
   const scale = plain > 0 && shown > 0 ? Math.round(shown / plain * 100) / 100 : 1;
   document.documentElement.style.setProperty("--piep-text-scale", String(Math.max(1, scale)));
+  // 横に並べきれない大きさ。並べ方を替える画面が見る。
+  document.documentElement.toggleAttribute("data-piep-large-text", scale >= 1.25);
 }

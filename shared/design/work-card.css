@@ -49,11 +49,15 @@
 .work-card__identity-divider { flex: none; width: 1px; height: 1rem; background: light-dark(#d5dae0, #38414c); }
 /* 状態の札は行の右端。入りきらない札は、切らずに後ろから隠れた段へ送る。作者名が最後に譲る
    （桁違いの比にするのは、名前が端数だけ縮んで折り返すのを防ぐため）。 */
-.work-card__status { display: flex; min-width: 0; height: 1.25rem; flex: 0 100000 auto; flex-wrap: wrap; justify-content: flex-end; gap: 1.5rem 4px; margin-left: auto; overflow: hidden; }
+.work-card__status { --wc-mark: calc(1.25rem * var(--piep-text-scale, 1)); display: flex; min-width: 0; height: var(--wc-mark); flex: 0 100000 auto; flex-wrap: wrap; justify-content: flex-end; gap: 1.5rem 4px; margin-left: auto; overflow: hidden; }
 .work-card__status > * { flex: none; max-width: none; }
 /* 一つ目の札も入りきらなければ隠れた段へ送る。見える段は、幅の無いこの印が占める。 */
-.work-card__status::before { width: 0; height: 1.25rem; margin-right: -4px; content: ""; }
-.work-card__mark { display: inline-flex; height: 1.25rem; align-items: center; padding: 0 6px; border-radius: 6px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: 0.6875rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.work-card__status::before { width: 0; height: var(--wc-mark); margin-right: -4px; content: ""; }
+.work-card__mark { display: inline-flex; height: var(--wc-mark, 1.25rem); align-items: center; padding: 0 6px; border-radius: 6px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: 0.6875rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 文字を大きくした画面では、札を隠さず次の段の右端へ送る。 */
+:root[data-piep-large-text] .work-card__identity { flex-wrap: wrap; row-gap: 2px; }
+:root[data-piep-large-text] .work-card__identity > .work-card__status { height: auto; flex-shrink: 0; gap: 4px; max-width: 100%; }
+:root[data-piep-large-text] .work-card__identity > .work-card__status::before { display: none; }
 .work-card__mark[data-tone="reading"] { background: var(--piep-active); color: var(--piep-active-text); }
 .work-card__summary { flex: none; min-width: 0; margin-top: 7px; color: var(--piep-muted); font-size: var(--wc-text); line-height: var(--wc-text-line); }
 .work-card__summary[data-lines="0"] { display: none; }

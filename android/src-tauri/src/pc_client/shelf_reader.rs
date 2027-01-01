@@ -4,8 +4,9 @@
 //! 組み立て（`piep-reader-render`）でページにする。ページの切れ目が同じなので、「何ページ目の
 //! どこ」で憶えた読書位置はデスクトップと携帯で同じ場所を指す。画像は一式に載っている
 //! ファイルだけを部分実体で受け取り、中身のハッシュを確かめてから出す。
+use super::image_validation::exceeds_device;
 use super::shelf::{self, ShelfScope};
-use super::{ClientError, PcClientState};
+use super::{ClientError, MAX_ASSET_BYTES, PcClientState};
 use piep_library_protocol::{BundleFile, Id, ReaderBundle, ResourceReference, ResourceScope};
 use piep_mobile_api::MobilePage;
 use piep_reader_render::document::ReaderView;
@@ -250,11 +251,33 @@ pub(crate) fn image_target(
     reader.find(key)?.image(asset)
 }
 
-/// 部分実体を順に受け取り、それぞれと全体のハッシュを確かめてつなぐ。
+/// 本文の画像を受け取る。端末が開ける大きさを超える画像は、サーバーが縮めたものを受け取る。
 pub(crate) async fn fetch_image(
     state: &PcClientState,
     target: &ImageTarget,
 ) -> Result<Vec<u8>, ClientError> {
+    if target.file.length <= MAX_ASSET_BYTES as u64
+        && let Some(bytes) = fetch_original(state, target).await?
+    {
+        return Ok(bytes);
+    }
+    shelf::page_image(
+        state,
+        target.scope,
+        target.entity,
+        &target.view,
+        &target.resource,
+        target.file.id,
+    )
+    .await
+}
+
+/// 部分実体を順に受け取り、それぞれと全体のハッシュを確かめてつなぐ。縦横が端末の上限を
+/// 超えると分かったら、残りを受け取らずに `None` を返す。
+async fn fetch_original(
+    state: &PcClientState,
+    target: &ImageTarget,
+) -> Result<Option<Vec<u8>>, ClientError> {
     let mut bytes = Vec::with_capacity(target.file.length as usize);
     for (ordinal, chunk) in target.file.chunks.iter().enumerate() {
         let encoded = shelf::chunk(
@@ -270,11 +293,15 @@ pub(crate) async fn fetch_image(
         let part =
             piep_storage::decode_chunk(&encoded, chunk).map_err(|_| ClientError::protocol())?;
         bytes.extend_from_slice(&part);
+        // 縦横は画像の初めに書いてある。
+        if ordinal == 0 && exceeds_device(&bytes) {
+            return Ok(None);
+        }
     }
     if bytes.len() as u64 != target.file.length || Fingerprint::of(&bytes) != target.file.id {
         return Err(ClientError::protocol());
     }
-    Ok(bytes)
+    Ok(Some(bytes))
 }
 
 #[cfg(test)]

@@ -544,7 +544,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-hero h1 { margin: 0; color: var(--piep-text); font-size: clamp(18px, 4.6vw, 24px); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .entity-stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--piep-muted); font-size: var(--fs-small); }
 .entity-stats strong { color: var(--piep-text); font-size: var(--fs-control); font-variant-numeric: tabular-nums; }
-.entity-description { margin-top: 12px; }
+.entity-description { display: flex; flex-direction: column; margin-top: 12px; }
 .entity-description p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--piep-text); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .entity-description p[data-expanded] { display: block; }
 .entity-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -805,7 +805,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .setting-list .settings-help { margin: 0; padding-top: 0; }
 .setting-list > .inline-alert { margin: 0 16px 12px; padding: 10px 12px; }
 .setting-list .setting-choice { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 56px; }
-.setting-list .setting-choice > [role="group"] { flex-wrap: nowrap; margin-left: auto; }
+/* 名前の横に入らなければ次の段へ、それでも入らない大きな文字では選択肢を折り返す。 */
+.setting-list .setting-choice > [role="group"] { justify-content: flex-end; margin-left: auto; }
 .setting-list .setting-choice button { min-height: 36px; white-space: nowrap; }
 .setting-list .reader-toggle { min-height: 56px; border-radius: 0; font-size: var(--fs-control); }
 .setting-list > .reader-toggle + .settings-help, .setting-list > .setting-choice + .settings-help { margin-top: -6px; }

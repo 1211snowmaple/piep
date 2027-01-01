@@ -20,6 +20,9 @@ export type ContinuousTarget = {
   nonce: number;
 };
 
+/** 指で触らずに画面を送った印（音量キー・タップ送り）。位置の合わせ直しを止める。 */
+export const readerMove = "piep-reader-move";
+
 export type LivePosition = { page: number; top: number; ratio: number; pageCount: number; atPageEnd: boolean };
 
 type Section = { page: number; html: string; generation: string | null };
@@ -275,6 +278,8 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     } else if (anchor.current) {
       const node = nodes.current.get(anchor.current.page);
       if (node) viewport.scrollTop += node.getBoundingClientRect().top - viewport.getBoundingClientRect().top - anchor.current.offset;
+      // 区切りの終わり近くへ戻すときは、次の区切りが入るまで下に余りがなく、途中で止まっている。
+      if (settling.current) applyTarget(settling.current);
     }
     anchor.current = null;
     measure();
@@ -330,12 +335,14 @@ export function ContinuousDocument({ viewportRef, load, imageSource, isSnapshotC
     viewport.addEventListener("touchstart", stopSettling, { passive: true });
     viewport.addEventListener("wheel", stopSettling, { passive: true });
     viewport.addEventListener("pointerdown", stopSettling, { passive: true });
+    viewport.addEventListener(readerMove, stopSettling);
     resize.observe(viewport);
     return () => {
       viewport.removeEventListener("scroll", onScroll);
       viewport.removeEventListener("touchstart", stopSettling);
       viewport.removeEventListener("wheel", stopSettling);
       viewport.removeEventListener("pointerdown", stopSettling);
+      viewport.removeEventListener(readerMove, stopSettling);
       resize.disconnect();
       if (frame.current) cancelAnimationFrame(frame.current);
       frame.current = 0;

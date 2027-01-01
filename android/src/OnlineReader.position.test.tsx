@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { hasLocalPosition, loadLocalReading, localFinished, localPage } from "./localReading";
+import { hasLocalPosition, loadLocalReading, localFinished, localPage, localPosition } from "./localReading";
 import { OnlineReader } from "./OnlineReader";
 import type { OfflineWork, PcConnectionStatus, PcWork } from "./pcApi";
 import { defaultReaderBehavior } from "./readerPrefs";
@@ -91,4 +91,38 @@ it("ほかの端末で読み直した読了作品は、二度目も続きから�
   reader(mine);
   await waitFor(() => expect(pages[0]).toBe(1));
   await settle();
+});
+
+it("挿絵がそろう前から続きの近くに置き、触っても覚えた位置を失わない", async () => {
+  vi.stubGlobal("IntersectionObserver", class { observe() {} unobserve() {} disconnect() {} });
+  let height = 1_000;
+  const spies = [vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => height), vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200)];
+  const mine = work("pictures");
+  api.invoke.mockImplementation(async (command: string, args: { page: number }) => {
+    if (command === "reading_local_get") return record(mine, false);
+    if (command === "offline_get_outline") return [];
+    if (command === "offline_get_asset") return new Promise(() => {});
+    if (command !== "offline_get_page") return null;
+    return { page: args.page, pageCount: 3, generation: "g", html: `<img data-asset-id="0" alt="挿絵"><p>${args.page}枚目</p>`, readingScope: scope, snapshotId: "s1", editId: null, totalPlainTextChars: 100, sourcePageStarts: [0, 1, 2] };
+  });
+  await loadLocalReading(mine);
+  const snapshot = { work: mine, savedAtMs: 1, pageCount: 3, collections: [], people: [], series: [] } as unknown as OfflineWork;
+  const view = reader(mine, { snapshot });
+  const text = await screen.findByText("2枚目");
+  const body = text.closest<HTMLElement>(".online-document")!;
+  let viewport: HTMLElement = body;
+  while (!viewport.scrollTop && viewport.parentElement) viewport = viewport.parentElement;
+  expect(viewport.scrollTop).toBe(400);
+  height = 2_000;
+  act(() => { viewport.dispatchEvent(new Event("piep-asset-change")); });
+  expect(viewport.scrollTop).toBe(900);
+  // 触ったあとは動かさない。
+  fireEvent.pointerDown(viewport);
+  height = 3_000;
+  act(() => { viewport.dispatchEvent(new Event("piep-asset-change")); });
+  expect(viewport.scrollTop).toBe(900);
+  view.unmount();
+  expect(localPage(mine)).toBe(2);
+  expect(localPosition(mine)?.ratio).toBe(0.5);
+  for (const spy of spies) spy.mockRestore();
 });

@@ -14,7 +14,7 @@ import { connectedShelf } from "./shelf";
  */
 
 // layout が違う位置は、割合だけを使って戻す。ページごとと一続きでは top の基準が違う。
-export type SavedPosition = { page: number; top: number; ratio: number; fontSize: number; lineHeight: number; readerWidth: number; fontFamily: ReaderFont; layout?: ReaderLayout };
+export type SavedPosition = { page: number; top: number; ratio: number; fontSize: number; lineHeight: number; readerWidth: number; fontFamily: ReaderFont; layout?: ReaderLayout; /** 覚えたときの画面の幅。違えば行の折り返しが変わるので、割合で戻す。 */ viewWidth?: number };
 
 type ReadingKey = { scope: ReadingScope; workId: string };
 

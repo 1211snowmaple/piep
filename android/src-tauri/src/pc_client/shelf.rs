@@ -1018,6 +1018,49 @@ pub(super) async fn bundle(
     .await
 }
 
+fn file_path(
+    scope: ShelfScope,
+    entity: Id,
+    view: &ResourceScope,
+    resource: &ResourceReference,
+    file: Fingerprint,
+    part: &str,
+) -> Result<String, ClientError> {
+    let (kind, slot) = match resource {
+        ResourceReference::Media { slot } => ("media", slot),
+        ResourceReference::File { slot } => ("file", slot),
+        _ => return Err(ClientError::remote()),
+    };
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("slot", slot)
+        .finish();
+    Ok(format!(
+        "{}/resources/{kind}/files/{file}/{part}?{query}",
+        view_path(scope, entity, view)
+    ))
+}
+
+/// 端末が原寸では開けない本文の画像を、サーバーが縮めた形で受け取る。
+pub(super) async fn page_image(
+    state: &PcClientState,
+    scope: ShelfScope,
+    entity: Id,
+    view: &ResourceScope,
+    resource: &ResourceReference,
+    file: Fingerprint,
+) -> Result<Vec<u8>, ClientError> {
+    let endpoint = file_path(scope, entity, view, resource, file, "page-image")?;
+    read_bounded(
+        state,
+        scope,
+        &endpoint,
+        super::MAX_ASSET_BYTES,
+        super::ASSET_TIMEOUT,
+        |bytes| Ok(bytes.to_vec()),
+    )
+    .await
+}
+
 /// 資産の部分実体を、保存したときの圧縮のまま受け取る。中身の確認は呼び手が行う。
 pub(super) async fn chunk(
     state: &PcClientState,
@@ -1028,18 +1071,14 @@ pub(super) async fn chunk(
     file: Fingerprint,
     ordinal: usize,
 ) -> Result<Vec<u8>, ClientError> {
-    let (kind, slot) = match resource {
-        ResourceReference::Media { slot } => ("media", slot),
-        ResourceReference::File { slot } => ("file", slot),
-        _ => return Err(ClientError::remote()),
-    };
-    let query = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("slot", slot)
-        .finish();
-    let endpoint = format!(
-        "{}/resources/{kind}/files/{file}/chunks/{ordinal}?{query}",
-        view_path(scope, entity, view)
-    );
+    let endpoint = file_path(
+        scope,
+        entity,
+        view,
+        resource,
+        file,
+        &format!("chunks/{ordinal}"),
+    )?;
     read_bounded(
         state,
         scope,

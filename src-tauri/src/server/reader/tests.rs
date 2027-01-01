@@ -3309,3 +3309,52 @@ async fn a_phone_orders_a_book_and_picks_it_up_until_it_expires() {
         .unwrap();
     assert_eq!(left.json::<serde_json::Value>().await.unwrap(), json!([]));
 }
+
+/// 携帯が原寸では開けない挿絵は、読む大きさに縮めて渡す。別の資産の中身は渡さない。
+#[tokio::test]
+async fn a_large_page_image_is_shrunk_for_the_phone() {
+    let server = Server::start().await;
+    let picture = png_with_size(4_800, 3_600);
+    let saved = save(&server.library, capture("wide", Some(&picture)));
+    let other = save(&server.library, capture("small", Some(&png())));
+    let file = crate::library::Fingerprint::of(&picture);
+    let path = |work: &crate::library::CaptureResult| {
+        format!(
+            "{}/files/{file}/page-image?slot=cover",
+            server.resource(work.entity_id, work.snapshot_id)
+        )
+    };
+    let response = server.get(&path(&saved)).send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/webp");
+    let image = image::load_from_memory(&response.bytes().await.unwrap()).unwrap();
+    assert_eq!((image.width(), image.height()), (2_160, 1_620));
+    let refused = server.get(&path(&other)).send().await.unwrap();
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+}
+
+/// 名前を変えた作者は一件にまとめ、どの名前からでも今の名前で出す。
+#[tokio::test]
+async fn a_renamed_author_is_suggested_once_under_the_latest_name() {
+    let server = Server::start().await;
+    for (key, name, at) in [("first", "ふるい名義", 1), ("second", "あたらしい名義", 2)]
+    {
+        let mut input = capture(key, None);
+        input.acquired_at = Some(at);
+        input.metadata.insert("author_key".into(), json!("77"));
+        input.metadata.insert("author_name".into(), json!(name));
+        save(&server.library, input);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for text in ["ふるい", "あたらしい", "るい名"] {
+        let mut url = url::form_urlencoded::Serializer::new(String::new());
+        url.append_pair("text", text);
+        let found: piep_mobile_api::MobileSearchSuggestions = server
+            .read(&format!("/works/suggest?{}", url.finish()), "fixture")
+            .await;
+        let authors: Vec<_> = found.items.iter().filter(|i| i.kind == "author").collect();
+        assert_eq!(authors.len(), 1, "{text}");
+        assert_eq!(authors[0].label, "あたらしい名義");
+        assert_eq!(authors[0].count, Some(2));
+    }
+}

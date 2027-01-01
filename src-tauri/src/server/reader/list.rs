@@ -38,7 +38,8 @@ use std::sync::{atomic::Ordering, Arc};
 /// 出力は最大約 61 万画素。元画像は原寸で保存されるので、上限は実際の棚の表紙を断らない大きさにする。
 /// 2026-11-28 の実測（表紙 33,956 件）で最大は 14 MB・5,808 万画素・長辺 8,842 px。
 /// ここを下げると、超えた作品は携帯で表紙が出なくなる。
-const MAX_COVER_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
+/// 本文の挿絵は最大 36.5 MB（2027-01-02 の実測）。
+const MAX_COVER_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_COVER_EDGE: u32 = 16_384;
 const MAX_COVER_PIXELS: u64 = 64_000_000;
 /// 6,400 万画素の RGBA（約 256 MiB）と作業用の余裕。
@@ -47,12 +48,14 @@ const MAX_COVER_DECODE_BYTES: u64 = 320 * 1024 * 1024;
 const REMEMBERED_COVERS: usize = 256;
 const REMEMBERED_COVER_BYTES: usize = 32 * 1024 * 1024;
 
-/// 縮める大きさ。作品の表紙は一覧（`Card`）と画面（`Large`）、作者のヘッダーは `Banner`。
+/// 縮める大きさ。作品の表紙は一覧（`Card`）と画面（`Large`）、作者のヘッダーは `Banner`、
+/// 携帯が原寸では開けない本文の挿絵は `Page`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CoverSize {
     Card,
     Large,
     Banner,
+    Page,
 }
 
 impl CoverSize {
@@ -61,6 +64,8 @@ impl CoverSize {
             Self::Card => (320, 480),
             Self::Large => (640, 960),
             Self::Banner => (1280, 480),
+            // 携帯が一枚に許す画素（16M）と辺（8192）に収める。
+            Self::Page => (2160, 7680),
         }
     }
 }
@@ -603,6 +608,15 @@ pub(super) fn shrunk_image(
         .objects
         .export(&content, &mut source)
         .map_err(|_| internal())?;
+    // 大きな挿絵は展開だけで百 MB を超える。続けて頼まれても、一枚ずつ縮める。携帯が覚えるので
+    // ここでは覚えず、表紙の覚えを押し出さない。
+    if size == CoverSize::Page {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _turn = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        return shrink_cover(source, size);
+    }
     let (bytes, mime) = shrink_cover(source, size)?;
     if let Ok(mut covers) = ctx.covers.lock() {
         covers.put(CoverEntry {

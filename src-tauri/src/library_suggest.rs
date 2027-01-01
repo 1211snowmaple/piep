@@ -26,6 +26,29 @@ fn identity(entity: &str, kind: &str) -> String {
     IDENTITY.replace("{entity}", entity).replace("{kind}", kind)
 }
 
+/// 作者・シリーズの候補。途中で名前が変わっても一件にまとめ、一番新しく保存した作品の名前と
+/// 全部の作品数を出す。どれか一つの名前に当たれば候補にする。最後の列は、これまでの名前の全部。
+fn named(table: &str, key: &str, column: &str, kind: &str, condition: bool) -> String {
+    let matched = if condition {
+        format!(
+            "r.{key} IN (SELECT m.{key} FROM {table} m
+              JOIN work_current_projection c ON c.snapshot_id=m.snapshot_id
+              WHERE m.{column} LIKE ?1 ESCAPE '\\')"
+        )
+    } else {
+        "?1 IS NULL".to_string()
+    };
+    format!(
+        "SELECT (SELECT n.{column} FROM {table} n
+                 JOIN work_current_projection c ON c.snapshot_id=n.snapshot_id
+                 WHERE n.{key}=r.{key} AND n.{column}<>'' ORDER BY c.saved_at DESC,c.work_id DESC LIMIT 1),
+                count(DISTINCT p.work_id),{},group_concat(DISTINCT r.{column})
+         FROM {table} r JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
+         WHERE r.{column}<>'' AND {matched} GROUP BY r.{key} ORDER BY 2 DESC,1 LIMIT ?2",
+        identity(&format!("r.{key}"), kind)
+    )
+}
+
 /// 種類ごとの問い合わせ。`condition` は前方一致（`?1`）か条件なし、`?2` が件数。
 fn sql(kind: &str, condition: bool) -> String {
     let like = |column: &str| {
@@ -43,25 +66,14 @@ fn sql(kind: &str, condition: bool) -> String {
              {} GROUP BY t.name ORDER BY 2 DESC,t.name LIMIT ?2",
             like("t.name")
         ),
-        "author" => format!(
-            "SELECT r.display_name,count(DISTINCT p.work_id),{} FROM snapshot_people r
-             JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
-             {} AND r.display_name<>'' GROUP BY r.display_name,r.person_id
-             ORDER BY 2 DESC,r.display_name LIMIT ?2",
-            identity("r.person_id", "person"),
-            if condition {
-                "WHERE r.display_name LIKE ?1 ESCAPE '\\' COLLATE NOCASE".to_string()
-            } else {
-                "WHERE ?1 IS NULL".to_string()
-            }
+        "author" => named(
+            "snapshot_people",
+            "person_id",
+            "display_name",
+            "person",
+            condition,
         ),
-        "series" => format!(
-            "SELECT r.title,count(DISTINCT p.work_id),{} FROM snapshot_series r
-             JOIN work_current_projection p ON p.snapshot_id=r.snapshot_id
-             {} GROUP BY r.series_id,r.title ORDER BY 2 DESC,r.title LIMIT ?2",
-            identity("r.series_id", "series"),
-            like("r.title")
-        ),
+        "series" => named("snapshot_series", "series_id", "title", "series", condition),
         _ => format!(
             "SELECT p.title,p.external_key,p.provider,p.work_id FROM work_current_projection p
              {} ORDER BY p.saved_at DESC,p.work_id DESC LIMIT ?2",
@@ -74,13 +86,17 @@ fn collect(
     conn: &Connection,
     prefix: Option<&str>,
     limit: i64,
-    out: &mut Vec<SearchSuggestion>,
+    mut out: impl FnMut(SearchSuggestion, Option<String>),
 ) -> Result<()> {
     for kind in ["tag", "author", "series", "title"] {
         let mut statement = conn.prepare_cached(&sql(kind, prefix.is_some()))?;
         let mut rows = statement.query(params![prefix, limit])?;
         while let Some(row) = rows.next()? {
             let label: String = row.get(0)?;
+            let names: Option<String> = match kind {
+                "author" | "series" => row.get(4)?,
+                _ => None,
+            };
             let item = match kind {
                 "tag" => SearchSuggestion {
                     kind: kind.into(),
@@ -120,7 +136,7 @@ fn collect(
                     source_key: Some(id(row.get(3)?)?.to_string()),
                 },
             };
-            out.push(item);
+            out(item, names);
         }
     }
     Ok(())
@@ -146,7 +162,7 @@ impl Library {
             &conn,
             Some(&search_suggest::like_prefix(text)),
             limit,
-            &mut items,
+            |item, _| items.push(item),
         )?;
         search_suggest::assemble(text, limit, items, || {
             let generation = self.catalogue_generation()?;
@@ -156,8 +172,10 @@ impl Library {
                 }
             }
             let mut loaded = Vec::new();
-            collect(&conn, None, POOL_PER_KIND, &mut loaded)?;
-            let candidates: Arc<[Candidate]> = loaded.into_iter().map(Candidate::new).collect();
+            collect(&conn, None, POOL_PER_KIND, |item, names| {
+                loaded.push(Candidate::new(item, names.as_deref()));
+            })?;
+            let candidates: Arc<[Candidate]> = loaded.into();
             if let Ok(mut guard) = pool.0.lock() {
                 *guard = Some((generation, candidates.clone()));
             }
