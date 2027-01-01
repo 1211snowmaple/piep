@@ -9,7 +9,7 @@ import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type Device, type Pairing } from "../api";
-import { CodeLine, copyText, fromMenu, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
 
 const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」";
 
@@ -127,7 +127,7 @@ export function DevicesPage() {
                   <td className="adm-act">
                     <Menu position="bottom-end" width={200}>
                       <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${device.name || "名前なし"}の操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
-                      <Menu.Dropdown><Menu.Item color="red" onClick={fromMenu(() => revoke(device))}>登録を解除</Menu.Item></Menu.Dropdown>
+                      <Menu.Dropdown><Menu.Item color="red" onClick={() => revoke(device)}>登録を解除</Menu.Item></Menu.Dropdown>
                     </Menu>
                   </td>
                 </tr>

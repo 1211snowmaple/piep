@@ -61,6 +61,13 @@ function queueRows(works: ShelfEntry[], queue: Set<EpubQueueId>, run: ExportRun 
   return rows;
 }
 
+/** 外した行のボタンは消える。続けて外せるよう、次の行（無ければ前の行）へ焦点を移す。 */
+function focusNextRow(button: HTMLElement) {
+  const row = button.closest("li");
+  const next = row?.nextElementSibling ?? row?.previousElementSibling;
+  Array.from(next?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? []).pop()?.focus();
+}
+
 export default function EpubPage() {
   const navigate = useAppNavigate();
   const nativeActions = !getIpc().isPreview;
@@ -165,7 +172,7 @@ export default function EpubPage() {
                     <span className="epub-row__fact">{row.state === "published" && book ? formatBytes(book.fileSizeBytes ?? 0) : `${formatNumber(row.work.textLength)}字`}</span>
                     {row.state === "published" && !running
                       ? <Tooltip label="EPUBを開く"><ActionIcon variant="subtle" color="gray" size="lg" aria-label={`${row.work.title}のEPUBを開く`} disabled={!nativeActions || !book?.path} onClick={() => { if (book?.path) void openPath(book.path, "EPUBを開けません"); }}><Icons.read size={IconSize.action} /></ActionIcon></Tooltip>
-                      : <Tooltip label="キューから外す"><ActionIcon variant="subtle" color="gray" size="lg" aria-label={`${row.work.title}をキューから外す`} disabled={running && row.state !== null} onClick={() => removeFromEpubQueue(row.work.id)}><Icons.cancel size={IconSize.action} /></ActionIcon></Tooltip>}
+                      : <Tooltip label="キューから外す"><ActionIcon variant="subtle" color="gray" size="lg" aria-label={`${row.work.title}をキューから外す`} disabled={running && row.state !== null} onClick={(event) => { focusNextRow(event.currentTarget); removeFromEpubQueue(row.work.id); }}><Icons.cancel size={IconSize.action} /></ActionIcon></Tooltip>}
                   </li>
                 );
               })}

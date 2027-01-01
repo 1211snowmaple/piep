@@ -1,7 +1,7 @@
 import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
-import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
+import { DATE_FIELD_OPTIONS } from "@shared/dateFields";
 import { SeriesFilterSelect } from "./SeriesFilterSelect";
 import { ActionRow } from "@/components/ActionRow";
 import { parseSearchMode, useDefaultSearchMode } from "@/lib/searchPreferences";
@@ -89,14 +89,15 @@ import {
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
 import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, SavedSearchRecord, SearchParams, SearchResult } from "@/types/library";
-import { type EntityScopeFilters, type Filters, type LibraryTab, MAX_SEARCH_LENGTH, READING_STATES, READING_STATE_LABEL, decimalFilter, entityScopeCount, filterConditions, LIBRARY_TAB_LABEL, summarizeConditions, initialEntityScope, initialFilters, normalizeFilters, numericFilter, numericFilterOrNull, parseAssetFilter, parseCoverFilter, parseDateField, parseEditFilter, parseLibraryTab, parseReadingState, parseRevisionFilter, parseSavedParams, parseSeriesFilter, parseSortBy, parseWatchFilter, readEntityScope, readFilters, resolveSortBy, sizeMbToBytesOrNull, sourceOptions, sourceSearchKeywords, writeEntityScope, writeFilters } from "@/features/library/libraryFilters";
+import { type EntityScopeFilters, type FilterCondition, type Filters, type LibraryTab, MAX_SEARCH_LENGTH, READING_STATES, READING_STATE_LABEL, decimalFilter, entityScopeCount, filterConditions, LIBRARY_TAB_LABEL, savedSearchSummary, summarizeConditions, initialEntityScope, initialFilters, normalizeFilters, numericFilter, numericFilterOrNull, parseAssetFilter, parseCoverFilter, parseDateField, parseEditFilter, parseLibraryTab, parseReadingState, parseRevisionFilter, parseSavedParams, parseSeriesFilter, parseSortBy, parseWatchFilter, readEntityScope, readFilters, resolveSortBy, sizeMbToBytesOrNull, sourceOptions, sourceSearchKeywords, writeEntityScope, writeFilters } from "@/features/library/libraryFilters";
 
 /** 一括で EPUB キューへ送るとき、1つの作者・シリーズから取る作品数の上限。 */
 const ENTITY_BULK_WORK_LIMIT = 500;
 
-function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onConfirm: (name: string) => void }) {
+function SaveSearchForm({ defaultName, saved, onConfirm }: { defaultName: string; saved: SavedSearchRecord[]; onConfirm: (name: string) => void }) {
   const [name, setName] = useState(defaultName);
   const trimmed = name.trim();
+  const replaced = saved.find((item) => item.name === trimmed);
   const submit = () => { if (trimmed) onConfirm(trimmed); };
   return (
     <Stack gap="sm">
@@ -109,10 +110,10 @@ function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onCon
         onChange={(event) => setName(event.currentTarget.value)}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }}
       />
-      <Text size="xs" c="dimmed">同じ名前で保存すると、その検索を置き換えます。</Text>
+      <Text size="xs" c="dimmed" aria-live="polite">{replaced ? `同じ名前の検索があります。今の中身（${savedSearchSummary(replaced)}）と置き換えます。` : "同じ名前で保存すると、その検索を置き換えます。"}</Text>
       <ActionRow>
         <Button variant="default" onClick={() => modals.close(SAVE_SEARCH_MODAL)}>キャンセル</Button>
-        <Button disabled={!trimmed} onClick={submit}>保存</Button>
+        <Button disabled={!trimmed} onClick={submit}>{replaced ? "置き換える" : "保存"}</Button>
       </ActionRow>
     </Stack>
   );
@@ -120,11 +121,11 @@ function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onCon
 
 const SAVE_SEARCH_MODAL = "save-search";
 
-function openSaveSearchModal(defaultName: string, onConfirm: (name: string) => void) {
+function openSaveSearchModal(defaultName: string, saved: SavedSearchRecord[], onConfirm: (name: string) => void) {
   modals.open({
     modalId: SAVE_SEARCH_MODAL,
     title: "この検索条件を保存",
-    children: <SaveSearchForm defaultName={defaultName} onConfirm={(name) => { modals.close(SAVE_SEARCH_MODAL); onConfirm(name); }} />,
+    children: <SaveSearchForm defaultName={defaultName} saved={saved} onConfirm={(name) => { modals.close(SAVE_SEARCH_MODAL); onConfirm(name); }} />,
   });
 }
 
@@ -549,18 +550,11 @@ export default function LibraryPage() {
     && Boolean(listing.hasNextPage);
   const totalCount = listingPages?.[0]?.totalEstimate ?? null;
   const searchMeta = listingPages?.[0]?.searchMeta;
-  const workFilterCount = filters.sources.length + Number(Boolean(filters.contentType)) + Number(filters.favorite || filters.excludeFavorite) + Number(Boolean(filters.readingState)) + Number(Boolean(filters.watch)) + filters.authorsInclude.length + filters.authorsExclude.length + filters.tagsInclude.length + filters.tagsExclude.length + Number(filters.minChars !== "") + Number(filters.maxChars !== "") + Number(filters.minAssets !== "") + Number(filters.maxAssets !== "") + Number(filters.minSizeMb !== "") + Number(filters.maxSizeMb !== "") + Number(Boolean(filters.assetFilter)) + Number(Boolean(filters.seriesFilter)) + Number(Boolean(filters.seriesKey)) + Number(Boolean(filters.revisionFilter)) + Number(Boolean(filters.acquisitionFilter)) + Number(Boolean(filters.editFilter)) + Number(Boolean(filters.coverFilter)) + Number(Boolean(filters.dateFrom)) + Number(Boolean(filters.dateTo));
-  // 束ね自身の条件も「適用中」に数える。数えないと、絞られている理由が
-  // どこにも出ない一覧ができる。
-  const visibleEntityScopeCount = entityScopeCount({
-    ...entityScope,
-    concluded: tab === "series" ? entityScope.concluded : null,
-  });
+  // 数は、検索欄に並ぶ条件の数と同じにする。
+  const workFilterCount = filterConditions("works", filters, initialEntityScope, "current").length;
   // コレクションの結果が持つのは、いまは名前の検索と並び順だけ。残している作品や
   // entity の条件が効いているとは言わず、ほかのタブに戻ったときのために条件は保つ。
-  const activeFilterCount = tab === "collections"
-    ? 0
-    : workFilterCount + (tab === "works" ? Number(versionScope === "all") : visibleEntityScopeCount);
+  const activeFilterCount = filterConditions(tab, filters, entityScope, versionScope).length;
   // 何も絞っていないときに、条件を減らすよう案内しない。棚も、利用者が足した条件ではない。
   const emptyShelf = tab !== "works" || searchText || versionScope === "all" ? null
     : workFilterCount === 0 ? { title: "作品はまだありません", description: "pixiv や FANBOX から保存すると、ここに並びます。", save: true }
@@ -570,8 +564,9 @@ export default function LibraryPage() {
             : filters.readingState === "finished" ? { title: "読了した作品はまだありません", description: "最後まで読んだ作品が、ここに並びます。", save: false }
               : null;
   // 条件を全部入れる。一部だけだと、違う検索が同じ名前になり、続けて保存したときに置き換わる。
-  const suggestedName = () => [query.trim(), ...activeConditions.map((condition) => condition.label)].filter(Boolean).join("・").slice(0, 80)
-    || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
+  const suggestedName = () => [tab !== "works" && LIBRARY_TAB_LABEL[tab], query.trim(), ...activeConditions.map((condition) => condition.label)].filter(Boolean).join("・").slice(0, 80)
+    // 条件が無ければ、どの一覧かだけを言う。
+    .replace(/^(作者|シリーズ|コレクション)$/, "") || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
 
   const saveMutation = useMutation({
     mutationFn: (name: string) => upsertSavedSearch({
@@ -606,7 +601,7 @@ export default function LibraryPage() {
       notifications.show({ color: "piep", message: "検索の保存はデスクトップアプリで利用できます" });
       return;
     }
-    openSaveSearchModal(suggestedName(), (name) => saveMutation.mutate(name));
+    openSaveSearchModal(suggestedName(), savedSearches, (name) => saveMutation.mutate(name));
   };
 
   const applySavedSearch = useCallback((record: SavedSearchRecord) => {
@@ -647,8 +642,15 @@ export default function LibraryPage() {
     appliedSavedRef.current = savedIdParam;
     // ほかで削除された。存在しない検索を強調せず印を外し、見ている結果はそのままにする。
     if (!record) writeUrl({ saved: null });
-    else applySavedSearch(record);
-  }, [applySavedSearch, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, writeUrl]);
+    else {
+      // 開いた作品から戻ったときは、もう同じ条件が住所にある。当て直すと先頭のページへ戻る。
+      const labels = (of: FilterCondition[]) => JSON.stringify(of.map((condition) => condition.label));
+      const parsed = parseSavedParams(record.paramsJson);
+      const same = urlParams.has("page") && parsed.tab === tab && (record.query ?? "").trim() === searchText.trim()
+        && labels(filterConditions(parsed.tab, parsed.filters, parsed.entityScope, parsed.versionScope)) === labels(filterConditions(tab, filters, entityScope, versionScope));
+      if (!same) applySavedSearch(record);
+    }
+  }, [applySavedSearch, entityScope, filters, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, searchText, tab, urlParams, versionScope, writeUrl]);
 
   const toggleVisibleEntitySelection = () => setSelectedEntities((current) => {
     const visible = entityItemsRef.current;
@@ -1717,7 +1719,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     + Number(Boolean(draft.watch));
   const authorCount = draft.authorsInclude.length + draft.authorsExclude.length;
   const tagCount = draft.tagsInclude.length + draft.tagsExclude.length;
-  const dateCount = Number(Boolean(draft.dateFrom)) + Number(Boolean(draft.dateTo));
+  const dateCount = Number(Boolean(draft.dateFrom || draft.dateTo));
   const contentCount = Number(draft.minChars !== "") + Number(draft.maxChars !== "")
     + Number(draft.minAssets !== "") + Number(draft.maxAssets !== "")
     + Number(draft.minSizeMb !== "") + Number(draft.maxSizeMb !== "")
@@ -1728,7 +1730,11 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     + Number(Boolean(draft.editFilter))
     + Number(Boolean(draft.coverFilter));
   const entityCount = entityScopeCount(scopeDraft);
-  const totalCount = basicCount + statusCount + authorCount + tagCount + dateCount + contentCount + (entityTab ? entityCount : 0);
+  // 検索欄に並ぶ条件と、同じ言葉・同じ数にする。作者とタグは、含める・除くに分けて下に出す。
+  const draftConditions = filterConditions(tab, draft, scopeDraft, versionScopeDraft);
+  const otherConditions = draftConditions.filter(({ without: { filters: rest } }) => !rest
+    || (rest.authorsInclude === draft.authorsInclude && rest.authorsExclude === draft.authorsExclude && rest.tagsInclude === draft.tagsInclude && rest.tagsExclude === draft.tagsExclude));
+  const totalCount = draftConditions.length;
   const sectionOptions: { value: FilterSection; label: string; count: number }[] = [
     ...(entityTab ? [{ value: "entity" as const, label: `${entityNoun}一覧`, count: entityCount }] : []),
     { value: "status", label: "保存状態", count: statusCount },
@@ -2146,11 +2152,12 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
           )}
         </section>
       </div>
-      {totalCount > 0 && <Group gap={6} px="md" py="xs" className="filter-draft-summary" aria-label="適用する条件">
-        {conditions.filter((condition) => condition.active && !condition.id.startsWith("section:") && condition.id !== "versions:current" && condition.id !== "tagmode:and").map((condition) => <FilterToken key={condition.id} label={condition.label} onRemove={() => condition.id === "versions:all" ? setVersionScopeDraft("current") : applyCondition(condition.id)} />)}
-        {draft.seriesKey && <FilterToken label={`シリーズ: ${draft.seriesLabel || draft.seriesKey}`} onRemove={() => setDraft({ ...draft, seriesKey: null, seriesSource: null, seriesLabel: "" })} />}
-        {([['minChars','文字数 ≥'],['maxChars','文字数 ≤'],['minAssets','添付数 ≥'],['maxAssets','添付数 ≤'],['minSizeMb','容量(MB) ≥'],['maxSizeMb','容量(MB) ≤']] as const).filter(([key]) => draft[key] !== "").map(([key,label]) => <FilterToken key={key} label={`${label} ${draft[key]}`} onRemove={() => setDraft({ ...draft, [key]: "" })} />)}
-        {(draft.dateFrom || draft.dateTo) && <FilterToken label={`${dateFieldLabel(draft.dateField)}: ${draft.dateFrom || "指定なし"}〜${draft.dateTo || "指定なし"}`} onRemove={() => setDraft({ ...draft, dateFrom: "", dateTo: "" })} />}
+      {otherConditions.length > 0 && <Group gap={6} px="md" py="xs" className="filter-draft-summary" aria-label="適用する条件">
+        {otherConditions.map(({ label, without }) => <FilterToken key={label} label={label} onRemove={() => {
+          if (without.filters) setDraft(without.filters);
+          if (without.entityScope) setScopeDraft(without.entityScope);
+          if (without.versionScope) setVersionScopeDraft(without.versionScope);
+        }} />)}
       </Group>}
       <FacetSelectionSummary filters={draft} onRemove={toggleFacet} />
       <div className="filter-form__actions">

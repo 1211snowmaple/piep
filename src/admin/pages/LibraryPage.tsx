@@ -12,7 +12,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
-import { CodeLine, copyText, Facts, fromMenu, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, Facts, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
@@ -155,10 +155,10 @@ function CopyTable({ copies, running }: { copies: ServerBackupCopy[]; running: b
                 <Menu position="bottom-end" width={220}>
                   <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${label(copy)}のバックアップの操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item leftSection={<Icons.restore size={IconSize.menu} />} onClick={fromMenu(() => setRestoring(copy))}>復元の方法</Menu.Item>
+                    <Menu.Item leftSection={<Icons.restore size={IconSize.menu} />} onClick={() => setRestoring(copy)}>復元の方法</Menu.Item>
                     <Menu.Item leftSection={<Icons.copy size={IconSize.menu} />} onClick={() => void copyText(copy.name)}>名前をコピー</Menu.Item>
                     <Menu.Divider />
-                    <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={running} onClick={fromMenu(() => remove(copy))}>削除</Menu.Item>
+                    <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={running} onClick={() => remove(copy)}>削除</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </td>

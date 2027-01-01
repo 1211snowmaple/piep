@@ -29,7 +29,7 @@ import {
   saveAssistSettings,
   toEngine,
   tryAssistEngine,
-  validateAssistSettings,
+  ASSIST_URL_PROBLEM, validateAssistSettings,
   type AssistSettings,
   type AssistFeatureId,
   type DiscoveredEngine,
@@ -216,6 +216,7 @@ export function AssistSection() {
   const local = isLocalAssistUrl(draft.baseUrl);
   const externalSecure = local || Boolean(normalizedUrl?.startsWith("https://"));
   const remoteAllowed = local || (normalizedUrl !== null && normalizeAssistBaseUrl(draft.remoteConsentUrl ?? "") === normalizedUrl);
+  const urlProblem = draft.baseUrl.trim() && !normalizedUrl ? ASSIST_URL_PROBLEM : undefined;
   const ready = Boolean(normalizedUrl && draft.model.trim() && externalSecure && remoteAllowed);
   const verified = draft.verifiedTarget === assistTarget(draft);
   const saveProblem = validateAssistSettings(draft);
@@ -331,14 +332,14 @@ export function AssistSection() {
       <SettingRow
         label="接続先"
         description="見つからない場所で動かしているときに入力します（OpenAI互換のURL。末尾は /v1）"
-        control={<TextInput w={280} aria-label="接続先" value={draft.baseUrl} disabled={!runtime} placeholder="http://127.0.0.1:1234/v1" onChange={(event) => changeTarget({ baseUrl: event.currentTarget.value })} />}
+        control={<TextInput w={280} aria-label="接続先" value={draft.baseUrl} error={urlProblem} disabled={!runtime} placeholder="http://127.0.0.1:1234/v1" onChange={(event) => changeTarget({ baseUrl: event.currentTarget.value })} />}
       />
       <SettingRow
         label="使うモデル"
         description="候補に無いモデルは、接続先で使う名前（モデルID）をそのまま入力します"
         control={<Autocomplete w={280} aria-label="使うモデル" data={models} value={draft.model} disabled={!runtime} placeholder={models.length ? "モデルを選ぶ" : "モデルID"} filter={showAllModels} onChange={(value) => changeTarget({ model: value })} />}
       />
-      {!local && <SettingRow
+      {!local && normalizedUrl && <SettingRow
         label="この端末の外へ送信することを許可"
         descriptionId="assist-remote"
         description={<>タイトル・作者名・タグ・公式シリーズ名を、この接続先へ送ります。タグの補完では概要も、文章で探すときは入力した文章も送ります。{draft.allowBody && <b>あらすじ・前回のあらすじ・本文の校正では、本文も送ります。</b>}{!externalSecure && <b className="settings-error">この端末の外の接続先には、HTTPSが必要です。</b>}</>}

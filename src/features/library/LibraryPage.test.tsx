@@ -157,8 +157,8 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(within(dialog).getByRole("group", { name: "改稿状態" })).getByRole("button", { name: "未保存の改稿あり" }));
     expect(window.location.hash).not.toContain("acquisition=");
     const summary = within(dialog).getByLabelText("適用する条件");
-    expect(within(summary).getByRole("button", { name: "一部保存の作品を解除" })).toBeVisible();
-    fireEvent.click(within(summary).getByRole("button", { name: "一部保存の作品を解除" }));
+    expect(within(summary).getByRole("button", { name: "一部保存を解除" })).toBeVisible();
+    fireEvent.click(within(summary).getByRole("button", { name: "一部保存を解除" }));
     expect(within(within(dialog).getByRole("group", { name: "取得状態" })).getByRole("button",{name:"すべて"})).toHaveAttribute("aria-pressed","true");
     fireEvent.click(within(dialog).getByRole("tab", { name: /^基本/ }));
     fireEvent.click(within(within(dialog).getByRole("group", { name: "お気に入り" })).getByRole("button", { name: "お気に入り以外" }));
@@ -385,6 +385,19 @@ describe("LibraryPage search", () => {
       expect(query.get("minchars")).toBe("10000");
       expect(query.get("saved")).toBe("43");
     });
+  });
+
+  it("keeps the page when coming back to an applied saved search", async () => {
+    window.location.hash = "#/library?source=fanbox&saved=44&page=3";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["saved-searches"], [{
+      id: "44", name: "FANBOX", query: null,
+      paramsJson: JSON.stringify({ tab: "works", filters: { sources: ["fanbox"] }, sortBy: "saved" }),
+      createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+    }]);
+    render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+    await screen.findByRole("group", { name: "適用中の条件" });
+    expect(window.location.hash).toContain("page=3");
   });
 
   it("does not advertise retained work or series-only filters on collections and people", async () => {

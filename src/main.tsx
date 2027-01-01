@@ -9,6 +9,7 @@ import "@mantine/notifications/styles.css";
 import "@mantine/spotlight/styles.css";
 import App from "@/App";
 import { applyStoredDensity } from "@/lib/density";
+import { keepMenuFocus } from "@/lib/menuFocus";
 import { queryClient } from "@/lib/queryClient";
 import { isTauriRuntime } from "@/services/dbApi";
 import { initializeIpc } from "@/services/ipc";
@@ -29,6 +30,7 @@ const container = document.getElementById("root");
 if (!container) throw new Error("#root element was not found");
 
 applyStoredDensity();
+keepMenuFocus();
 applyProviderBrandColors(document.documentElement);
 initializeIpc(isTauriRuntime());
 

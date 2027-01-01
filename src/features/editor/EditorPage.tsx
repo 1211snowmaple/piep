@@ -486,9 +486,13 @@ export default function EditorPage() {
    * 身元が切れ、やり直したときにそのあいだに書いた文字が消えていた。
    */
   const applyBlocks = useCallback((nextBlocks: EditorBlockValue[], remount = false) => {
+    const before = form.getValues().blocks;
+    const wrong = new Set(Object.keys(form.errors).map((path) => before[Number(path.split(".")[1])]?.clientId));
     form.setFieldValue("blocks", nextBlocks);
-    // 誤りは何番目かで覚えている。ブロックが動くと、別の段落の誤りとして出る。
+    // 誤りは何番目かで覚えている。ブロックが動くと別の段落の誤りとして出るので、消してから
+    // 同じ段落を新しい番号で見直す。直っていない印まで消さない。
     form.clearErrors();
+    nextBlocks.forEach((block, index) => { if (wrong.has(block.clientId)) form.validateField(`blocks.${index}.text`); });
     setBlocks(nextBlocks);
     if (remount) setGeneration((value) => value + 1);
     setDirty(JSON.stringify({ blocks: nextBlocks }) !== savedFingerprintRef.current || titleRef.current !== savedTitleRef.current);

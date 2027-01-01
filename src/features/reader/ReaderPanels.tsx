@@ -103,7 +103,7 @@ export function HitSteps({ label, canPrevious, canNext, onStep }: { label: strin
   );
 }
 
-export function FindPanel({ value, onChange, term, hits, loading, error, onRetry, paged, page, steps, onNext, onOpen, onClose }: {
+export function FindPanel({ value, onChange, term, hits, loading, error, onRetry, paged, page, steps, onNext, onPrevious, onOpen, onClose }: {
   value: string;
   onChange: (value: string) => void;
   /** 実際に探した語。打っている途中の語とは、少しの間ずれる。 */
@@ -118,6 +118,8 @@ export function FindPanel({ value, onChange, term, hits, loading, error, onRetry
   steps: ReactNode;
   /** Enter で移る次の一致。最後の一致では無く、先頭に戻る。 */
   onNext?: () => void;
+  /** Shift+Enter で戻る前の一致。 */
+  onPrevious?: () => void;
   onOpen: (hit: ReaderSearchHit) => void;
   onClose: () => void;
 }) {
@@ -129,7 +131,7 @@ export function FindPanel({ value, onChange, term, hits, loading, error, onRetry
         data-panel-focus
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
-        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && hits?.length) { if (steps && onNext) onNext(); else onOpen(hits[0]); } }}
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && hits?.length) { if (steps && event.shiftKey) onPrevious?.(); else if (steps && onNext) onNext(); else onOpen(hits[0]); } }}
         leftSection={<Icons.search size={IconSize.action} />}
         rightSection={value && <ActionIcon variant="subtle" color="gray" size={26} aria-label="検索語を消す" onClick={() => onChange("")}><Icons.cancel size={IconSize.menu} /></ActionIcon>}
         placeholder="検索語を入力"

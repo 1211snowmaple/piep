@@ -12,7 +12,7 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type Connection, type ConnectionChange, type ConnectionState, type TlsMode } from "../api";
 import { addressProblem, adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
-import { CodeLine, copyText, fromMenu, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
@@ -115,7 +115,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
             <Menu.Target><ActionIcon size={36} variant="default" aria-label="更新のほかの操作"><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {fresh && <Menu.Item onClick={() => void perform("check", adminApi.checkUpdate)}>更新を確認</Menu.Item>}
-              <Menu.Item color="red" disabled={!update.previous || applying} onClick={fromMenu(rollback)}>前のバージョンに戻す</Menu.Item>
+              <Menu.Item color="red" disabled={!update.previous || applying} onClick={rollback}>前のバージョンに戻す</Menu.Item>
             </Menu.Dropdown>
           </Menu>
         </>}

@@ -1119,6 +1119,7 @@ function Reader({ source }: { source: ReaderSource }) {
         paged={hasSourcePages}
         page={sourcePage}
         onNext={canStepHit(1) ? () => stepHit(1) : undefined}
+        onPrevious={canStepHit(-1) ? () => stepHit(-1) : undefined}
         steps={markedTerm && markedTerm === readerSearch.trim() ? steps : null}
         onOpen={(hit) => { goToHit(hit.page, 0); closeOverlay(); }}
         onClose={() => togglePanel(null)}

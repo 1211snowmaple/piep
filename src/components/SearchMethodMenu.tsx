@@ -16,7 +16,7 @@ export function SearchMethodMenu({ value, onChange, includeHistory, onHistoryCha
     <Menu.Dropdown onKeyDown={(event) => event.stopPropagation()}>
       <Menu.Label>検索方法</Menu.Label>
       {searchModes.map((mode) => <Menu.Item key={mode.value} disabled={mode.value === "semantic" && includeHistory} onClick={() => onChange(mode.value)} leftSection={<Icons.confirm size={IconSize.menu} opacity={value === mode.value ? 1 : 0} />}><Box><Text size="sm" fw={value === mode.value ? 650 : 400}>{mode.label}</Text><Text size="xs" c="dimmed">{mode.description}</Text></Box></Menu.Item>)}
-      {onHistoryChange && <><Menu.Divider /><Menu.Item closeMenuOnClick={false} leftSection={<Icons.versionHistory size={IconSize.menu} />} rightSection={includeHistory ? <Icons.confirm size={IconSize.menu} /> : undefined} onClick={() => onHistoryChange(!includeHistory)}>過去版も含める</Menu.Item></>}
+      {onHistoryChange && <><Menu.Divider /><Menu.Item closeMenuOnClick={false} data-stays leftSection={<Icons.versionHistory size={IconSize.menu} />} rightSection={includeHistory ? <Icons.confirm size={IconSize.menu} /> : undefined} onClick={() => onHistoryChange(!includeHistory)}>過去版も含める</Menu.Item></>}
     </Menu.Dropdown>
   </Menu>;
 }

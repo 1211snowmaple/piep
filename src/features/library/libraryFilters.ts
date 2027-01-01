@@ -442,7 +442,7 @@ function dateFieldName(value: LibraryDateField) {
 }
 
 /** 効いている条件の一つ。`without` は、その条件だけを外した後の値。 */
-interface FilterCondition {
+export interface FilterCondition {
   label: string;
   exclude?: boolean;
   without: { filters?: Filters; entityScope?: EntityScopeFilters; versionScope?: LibraryVersionScope };

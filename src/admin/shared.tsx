@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionIcon, Button, Group, Loader, Modal, PasswordInput, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
@@ -51,15 +51,6 @@ export function CodeLine({ children, label = "コピー" }: { children: string; 
       <ActionIcon size={36} variant="default" aria-label={label} onClick={() => void copyText(children)}><Icons.copy size={IconSize.menu} /></ActionIcon>
     </div>
   );
-}
-
-/** 一覧の「…」から窓を開く前に、焦点を「…」へ戻す。項目は消えるので、窓を閉じたときの戻り先にならない。 */
-export function fromMenu(open: () => void) {
-  return (event: MouseEvent<HTMLElement>) => {
-    const menu = event.currentTarget.closest("[role=menu]")?.id;
-    if (menu) document.querySelector<HTMLElement>(`[aria-controls="${menu}"]`)?.focus();
-    open();
-  };
 }
 
 export function showFailure(error: unknown): void {

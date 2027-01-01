@@ -21,6 +21,8 @@ export const cssVariablesResolver: CSSVariablesResolver = () => ({
     "--mantine-color-gray-light": "#28313c",
     "--mantine-color-gray-light-hover": "#323d4a",
     "--mantine-color-gray-light-color": "#c8d1db",
+    // 既定はほとんど白で、削除のアイコンが隣のアイコンと見分けられない。
+    "--mantine-color-red-light-color": "var(--mantine-color-red-4)",
   },
 });
 

@@ -1454,7 +1454,8 @@ textarea { scrollbar-gutter: stable; }
 .work-hero__actionbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: auto; padding-top: 12px; border-top: 1px solid light-dark(#e3e7ec, #303945); }
 .work-hero__facts { display: flex; min-width: 0; flex: 1 1 0; flex-wrap: wrap; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); line-height: 1.45; }
 .work-hero__fact { white-space: nowrap; }
-.work-hero__fact + .work-hero__fact::before { content: "・"; }
+/* 区切りは前の項目に付ける。折り返した行が「・」から始まらない。 */
+.work-hero__fact:has(+ .work-hero__fact)::after { content: "・"; }
 .work-hero__facts-break { flex-basis: 100%; }
 .work-hero__actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .work-hero__gap { width: 6px; }

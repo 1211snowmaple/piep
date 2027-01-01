@@ -57,7 +57,9 @@ const HEADINGS = [
 /** 並べる項目が何なのか。見出しは書き換えられるので、元の名前を別に出す。 */
 const INFO_FIELD_NAMES: Record<string, string> = {
   series: "シリーズ", title: "題", author: "作者", cover: "表紙", textLength: "文字数",
-  description: "紹介文", tags: "タグ", datePublished: "公開日", source: "作品のURL",
+  description: "紹介文", tags: "タグ", datePublished: "公開日", dateModified: "更新日", source: "作品のURL",
+  pageCount: "ページ数", imageCount: "画像の数", likeCount: "ブックマーク・いいね", commentCount: "コメント数",
+  feeRequired: "支援プラン", adult: "年齢制限", account: "作者のID", attachments: "添付ファイル",
 };
 
 export function StructureEditor({ editing }: { editing: TemplateEditing }) {

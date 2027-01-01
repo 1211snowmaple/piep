@@ -71,6 +71,7 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
             leftSection={<Icon size={IconSize.menu} />}
             rightSection={colorScheme === value ? <Icons.confirm size={IconSize.menu} aria-label="選択中" /> : null}
             closeMenuOnClick={false}
+            data-stays
             onClick={() => setColorScheme(value)}
           >{label}</Menu.Item>
         ); })}

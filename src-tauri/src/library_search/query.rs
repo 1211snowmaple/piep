@@ -107,6 +107,24 @@ pub fn work_from_url(value: &str) -> Option<(&'static str, String)> {
         .then_some((provider, id))
 }
 
+/// 絞り込みに使える項目名。
+const FIELDS: [&str; 14] = [
+    "tag",
+    "tags",
+    "author",
+    "creator",
+    "series",
+    "series_key",
+    "series_id",
+    "title",
+    "series_title",
+    "source",
+    "id",
+    "source_id",
+    "sourceid",
+    "url",
+];
+
 /// 問い合わせを絞り込みと本文の語に分ける。知らない項目名（`foo:bar`）と、除外を書けない
 /// 項目の除外（`-series:` `-source:` `-id:`）は、語のまま本文の検索に残す。
 pub fn parse_query(query: &str) -> QueryParts {
@@ -133,6 +151,10 @@ pub fn parse_query(query: &str) -> QueryParts {
         let field = field.to_ascii_lowercase();
         let value = value.trim_matches('"').trim();
         if value.is_empty() {
+            // 打ちかけの項目名だけを捨てる。「旅: 副題」のような題の語は、語のまま探す。
+            if !FIELDS.contains(&field.as_str()) {
+                text.push(raw);
+            }
             continue;
         }
         match (field.as_str(), excluded) {

@@ -247,3 +247,11 @@ fn filters_written_in_the_query_narrow_the_list() {
         .iter()
         .all(|mark| mark.score_reasons.iter().all(|reason| reason.term == "海")));
 }
+
+#[test]
+fn a_word_before_a_bare_colon_is_still_searched() {
+    assert_eq!(parse_query("旅: 温泉").text, "旅: 温泉");
+    assert_eq!(parse_query("旅:").text, "旅:");
+    // 打ちかけの項目名は、まだ何も絞らない。
+    assert_eq!(parse_query("tag: 温泉").text, "温泉");
+}
