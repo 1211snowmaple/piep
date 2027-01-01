@@ -72,7 +72,7 @@ export function optimisticCollectionOrder(
   };
 }
 
-/** コレクション一つの詳細画面。一覧はライブラリの「作者・クリエイター」「シリーズ」と並べて置くので、
+/** コレクション一つの詳細画面。一覧はライブラリの「作者」「シリーズ」と並べて置くので、
  *  番号の無い `/collections` はそこへ送り、二つ目の一覧は出さない。 */
 export default function CollectionPage() {
   const { collectionId } = useRouteParams("/collections/:collectionId?");

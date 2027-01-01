@@ -12,7 +12,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
-import { CodeLine, copyText, Facts, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, Facts, fromMenu, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
@@ -75,7 +75,7 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
 
 function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
-  const { confirmed } = useReauth();
+  const { confirmed, asking } = useReauth();
   const [folder, setFolder] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -96,7 +96,7 @@ function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opene
     }
   };
   return (
-    <Modal opened={opened} onClose={onClose} centered title="バックアップの保存先">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!asking} centered title="バックアップの保存先">
       <form onSubmit={(event) => { event.preventDefault(); void save(folder.trim()); }}>
         <Stack gap="md">
           <TextInput
@@ -149,10 +149,10 @@ function CopyTable({ copies, running }: { copies: ServerBackupCopy[]; running: b
                 <Menu position="bottom-end" width={220}>
                   <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${label(copy)}のバックアップの操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
                   <Menu.Dropdown>
-                    <Menu.Item leftSection={<Icons.restore size={IconSize.menu} />} onClick={() => setRestoring(copy)}>復元の方法</Menu.Item>
+                    <Menu.Item leftSection={<Icons.restore size={IconSize.menu} />} onClick={fromMenu(() => setRestoring(copy))}>復元の方法</Menu.Item>
                     <Menu.Item leftSection={<Icons.copy size={IconSize.menu} />} onClick={() => void copyText(copy.name)}>名前をコピー</Menu.Item>
                     <Menu.Divider />
-                    <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={running} onClick={() => remove(copy)}>削除</Menu.Item>
+                    <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={running} onClick={fromMenu(() => remove(copy))}>削除</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
               </td>
@@ -211,7 +211,7 @@ function Backups({ data }: { data: AdminStatus }) {
         description={list.data ? <><span className="adm-path">{list.data.folder}</span>{list.data.sameDrive ? "（ライブラリと同じドライブ）" : ""}{list.data.unreachable ? <span className="settings-error"> 開けません。ドライブがつながっているか確かめるか、別の場所に変えてください。</span> : <>・空き容量 <span className={typeof list.data.freeBytes === "number" && list.data.freeBytes < LOW_FREE_BYTES ? "settings-error" : undefined}>{bytes(list.data.freeBytes)}</span></>}</> : list.isError ? "読み込めませんでした" : "確認しています"}
         control={<Button variant="default" disabled={!list.data} onClick={() => setDialog("folder")}>変更</Button>}
       />
-      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && !list.data.unreachable && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
+      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.isError && !list.data ? <div className="setting-row"><LoadFailed query={list} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && !list.data.unreachable && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
       <PlanDialog backup={backup} opened={dialog === "plan"} onClose={() => setDialog(null)} />
       {list.data && <FolderDialog list={list.data} opened={dialog === "folder"} onClose={() => setDialog(null)} />}
     </SettingsGroup>

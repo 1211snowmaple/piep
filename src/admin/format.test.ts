@@ -42,8 +42,9 @@ describe("format", () => {
       }),
       { contentBytes: 0, databaseBytes: 0, indexBytes: 0, freeBytes: 1024 },
     );
-    expect(issues.map((issue) => issue.page)).toEqual(["library", "settings", "settings", "library"]);
-    expect(issues[2]?.message).toBe("0.36.1は起動できなかったため、飛ばしています");
+    expect(issues.map((issue) => issue.page)).toEqual(["library", "settings", "library"]);
+    // 飛ばす版は問題ではない。起動できなかったことは lastError に残り、自分で戻した版も飛ばすため。
+    expect(issues.some((issue) => issue.message.includes("0.36.1"))).toBe(false);
   });
 
   it("現行のページ名だけを受け付ける", () => {
@@ -54,9 +55,8 @@ describe("format", () => {
   });
 
   it("lines up record times to the second", () => {
-    const now = new Date(2026, 10, 7, 12, 0);
-    expect(stamp(new Date(2026, 10, 7, 9, 5, 3), now)).toBe("11/07 09:05:03");
-    expect(stamp(new Date(2025, 0, 2, 23, 59, 59), now)).toBe("2025/01/02 23:59:59");
+    expect(stamp(new Date(2026, 10, 7, 9, 5, 3), false)).toBe("11/07 09:05:03");
+    expect(stamp(new Date(2025, 0, 2, 23, 59, 59), true)).toBe("2025/01/02 23:59:59");
   });
 });
 
@@ -98,7 +98,7 @@ it("形の違うアドレスは、保存する前に知らせる", () => {
   const connection = { listen: "127.0.0.1:38777", adminListen: null, publicUrl: null, localAdmin: null, tls: "self-signed" as const };
   for (const listen of ["127.0.0.1:38777", "0.0.0.0:1", "[::]:38777", "[::1]:65535"]) expect(addressProblem({ ...connection, listen })).toBeNull();
   for (const listen of ["abc", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "localhost:38777", "999.1.1.1:80", ""]) expect(addressProblem({ ...connection, listen })).toContain("携帯用のアドレス");
-  expect(addressProblem({ ...connection, adminListen: "abc" })).toContain("管理画面のアドレス");
+  expect(addressProblem({ ...connection, adminListen: "abc" })).toContain("管理画面用のアドレス");
   expect(addressProblem({ ...connection, publicUrl: "http://example.com/" })).toContain("公開URL");
   expect(addressProblem({ ...connection, publicUrl: "https://example.com/piep/" })).toBeNull();
 });

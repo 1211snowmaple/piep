@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ActionIcon, Button, Group, Loader, Modal, PasswordInput, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
@@ -53,6 +53,15 @@ export function CodeLine({ children, label = "コピー" }: { children: string; 
   );
 }
 
+/** 一覧の「…」から窓を開く前に、焦点を「…」へ戻す。項目は消えるので、窓を閉じたときの戻り先にならない。 */
+export function fromMenu(open: () => void) {
+  return (event: MouseEvent<HTMLElement>) => {
+    const menu = event.currentTarget.closest("[role=menu]")?.id;
+    if (menu) document.querySelector<HTMLElement>(`[aria-controls="${menu}"]`)?.focus();
+    open();
+  };
+}
+
 export function showFailure(error: unknown): void {
   notifyIfExpired(error);
   if (error instanceof ApiFailure && error.status === 401) return;
@@ -75,6 +84,8 @@ export function useStatus() {
 interface ReauthContextValue {
   /** 大事な操作を通す。パスワードを聞き直されたら、入力のあとにもう一度試す。 */
   confirmed: <T>(action: () => Promise<T>) => Promise<T | undefined>;
+  /** パスワードを聞いている間。下の入力の窓は、この間 Esc で閉じない。 */
+  asking: boolean;
 }
 
 const ReauthContext = createContext<ReauthContextValue | null>(null);
@@ -140,6 +151,13 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
     request?.resolve(passed);
   };
 
+  // 「戻る」でページを移ったら、前のページの確認は取りやめる。
+  useEffect(() => {
+    const cancel = () => { if (waiting.current) finish(false); };
+    window.addEventListener("hashchange", cancel);
+    return () => window.removeEventListener("hashchange", cancel);
+  });
+
   const submit = async () => {
     const request = waiting.current;
     if (!request || pending) return;
@@ -159,7 +177,7 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <ReauthContext.Provider value={{ confirmed }}>
+    <ReauthContext.Provider value={{ confirmed, asking: opened }}>
       {children}
       <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered zIndex={ABOVE_FORMS}>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>

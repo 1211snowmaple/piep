@@ -12,7 +12,7 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type Connection, type ConnectionChange, type ConnectionState, type TlsMode } from "../api";
 import { addressProblem, adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
-import { CodeLine, copyText, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, fromMenu, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
@@ -115,7 +115,7 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
             <Menu.Target><ActionIcon size={36} variant="default" aria-label="更新のほかの操作"><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
             <Menu.Dropdown>
               {fresh && <Menu.Item onClick={() => void perform("check", adminApi.checkUpdate)}>更新を確認</Menu.Item>}
-              <Menu.Item color="red" disabled={!update.previous || applying} onClick={rollback}>前のバージョンに戻す</Menu.Item>
+              <Menu.Item color="red" disabled={!update.previous || applying} onClick={fromMenu(rollback)}>前のバージョンに戻す</Menu.Item>
             </Menu.Dropdown>
           </Menu>
         </>}
@@ -143,8 +143,8 @@ function UpdateRows({ go }: { go: (page: AdminPage) => void }) {
       />
       <SettingRow
         label="更新の履歴"
-        description={history.isPending ? "確認しています" : latest ? `${dayTime(latest.at)}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
-        control={<MoreLink aria-label="更新の履歴をすべて表示" disabled={!latest} onClick={() => go("update-history")}>すべて表示</MoreLink>}
+        description={history.isPending ? "確認しています" : history.isError && !history.data ? `履歴を読み込めませんでした。${failureMessage(history.error)}` : latest ? `${dayTime(latest.at)}・${latest.to}・${updateResult(latest)}` : "まだ更新していません"}
+        control={history.isError && !history.data ? <Button variant="default" loading={history.isFetching} onClick={() => void history.refetch()}>再試行</Button> : <MoreLink aria-label="更新の履歴をすべて表示" disabled={!latest} onClick={() => go("update-history")}>すべて表示</MoreLink>}
       />
     </>
   );
@@ -156,8 +156,10 @@ const TLS_CHOICES: Array<{ value: TlsMode; label: string; description: string }>
   { value: "files", label: "ファイルを指定", description: "持っている証明書と鍵を使うときに選びます" },
 ];
 
-/** 再起動を待つ。始まった時刻が変われば立ち上がり直している。 */
-function RestartDialog({ restart, onDone }: { restart: { startedAt: string | null; expected: Connection; moveTo: string | null } | null; onDone: () => void }) {
+export interface Restart { startedAt: string | null; expected: Connection; moveTo: string | null }
+
+/** 再起動を待つ。ほかのページへ移っても消えないよう、ページの外に置く。始まった時刻が変われば立ち上がり直している。 */
+export function RestartDialog({ restart, onDone }: { restart: Restart | null; onDone: () => void }) {
   const client = useQueryClient();
   const [state, setState] = useState<"waiting" | "back" | "rolledBack" | "slow">("waiting");
   useEffect(() => {
@@ -217,7 +219,7 @@ function RestartDialog({ restart, onDone }: { restart: { startedAt: string | nul
   );
 }
 
-function ConnectionForm({ state, unsaved }: { state: ConnectionState; unsaved: RefObject<ConnectionDraft | null> }) {
+function ConnectionForm({ state, unsaved, onRestart }: { state: ConnectionState; unsaved: RefObject<ConnectionDraft | null>; onRestart: (restart: Restart) => void }) {
   const client = useQueryClient();
   const status = useStatus();
   const { confirmed } = useReauth();
@@ -225,14 +227,16 @@ function ConnectionForm({ state, unsaved }: { state: ConnectionState; unsaved: R
   const [draft, setDraft] = useState<ConnectionDraft>(() => unsaved.current ?? draftConnection(base));
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [restart, setRestart] = useState<{ startedAt: string | null; expected: Connection; moveTo: string | null } | null>(null);
   const shown = useRef(base);
   useEffect(() => {
     if (shown.current === base) return;
     shown.current = base;
     setDraft(draftConnection(base));
   }, [base]);
-  const set = (patch: Partial<ConnectionDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const set = (patch: Partial<ConnectionDraft>) => {
+    setProblem(null);
+    setDraft((current) => ({ ...current, ...patch }));
+  };
   const adminListen = draft.adminListen ?? state.localAdminAddress;
   const next = useMemo(() => toConnection(draft, state.localAdminAddress), [draft, state.localAdminAddress]);
   const place = adminPlace(next);
@@ -260,7 +264,7 @@ function ConnectionForm({ state, unsaved }: { state: ConnectionState; unsaved: R
   const restartNow = async (expected: Connection, moveTo: string | null) => {
     const startedAt = status.data?.startedAt ?? null;
     const done = await confirmed(async () => { await adminApi.restart(); return true; });
-    if (done) setRestart({ startedAt, expected, moveTo });
+    if (done) onRestart({ startedAt, expected, moveTo });
   };
 
   const save = async (andRestart: boolean) => {
@@ -374,7 +378,6 @@ function ConnectionForm({ state, unsaved }: { state: ConnectionState; unsaved: R
           <Button type="submit" loading={pending} disabled={!dirty}>{state.restartable ? "保存して再起動" : "保存"}</Button>
         </div>
       </form>
-      <RestartDialog restart={restart} onDone={() => setRestart(null)} />
     </>
   );
 }
@@ -397,7 +400,7 @@ function sameDraft(a: ConnectionDraft, b: ConnectionDraft): boolean {
     && a.tls === b.tls;
 }
 
-export function SettingsPage({ go, onDisabled, unsaved }: { go: (page: AdminPage) => void; onDisabled: () => void; unsaved: RefObject<ConnectionDraft | null> }) {
+export function SettingsPage({ go, onDisabled, unsaved, onRestart }: { go: (page: AdminPage) => void; onDisabled: () => void; unsaved: RefObject<ConnectionDraft | null>; onRestart: (restart: Restart) => void }) {
   const status = useStatus();
   const { confirmed } = useReauth();
   const connection = useQuery({ queryKey: ["connection"], queryFn: adminApi.connection });
@@ -426,7 +429,7 @@ export function SettingsPage({ go, onDisabled, unsaved }: { go: (page: AdminPage
       <PageHead
         title="設定"
         {...(!data ? { status: "状態を確認しています" }
-          : data.update?.lastError ? { status: "サーバーを更新できませんでした", tone: "bad" as const }
+          : data.update?.lastError ? { status: "サーバーの更新に問題があります", tone: "bad" as const }
             : fresh ? { status: `${fresh}に更新できます`, sub: `今は${data.version}`, tone: "info" as const }
               : { status: data.serverName, sub: data.version, tone: "ok" as const })}
       />
@@ -435,7 +438,7 @@ export function SettingsPage({ go, onDisabled, unsaved }: { go: (page: AdminPage
       <SettingsGroup title="接続" bare description="変更は、サーバーを再起動すると使われます。">
         {warnings.map((warning) => <Alert key={warning} color="red" variant="light" mb="sm" icon={<Icons.warning size={IconSize.action} />}>{warning}</Alert>)}
         {connection.data?.problem && <Alert color="red" variant="light" mb="sm">{connection.data.problem}</Alert>}
-        {connection.isPending ? <Skeleton height={320} radius="lg" /> : !connection.data ? <LoadFailed query={connection} /> : <ConnectionForm state={connection.data} unsaved={unsaved} />}
+        {connection.isPending ? <Skeleton height={320} radius="lg" /> : !connection.data ? <LoadFailed query={connection} /> : <ConnectionForm state={connection.data} unsaved={unsaved} onRestart={onRestart} />}
       </SettingsGroup>
       <SettingsGroup title="管理画面">
         <SettingRow label="管理画面を停止する" description="携帯での閲覧と同期は続きます" control={<DangerButton onClick={disable}>停止</DangerButton>} />

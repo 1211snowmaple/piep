@@ -26,6 +26,8 @@ export function RecordsPage() {
     getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1]?.id ?? null : null),
   });
   const entries = records.data?.pages.flat() ?? [];
+  const thisYear = new Date().getFullYear();
+  const withYear = entries.some((entry) => new Date(entry.at).getFullYear() !== thisYear);
   const filtered = kind !== "all" || failures;
   const copy = () => {
     const head = ["日時", "種類", "出来事", "結果", "操作した人", "接続元", "詳しく"].join("\t");
@@ -56,7 +58,7 @@ export function RecordsPage() {
           <tbody>
             {entries.map((entry) => (
               <tr key={entry.id}>
-                <td className="adm-time-cell">{stamp(new Date(entry.at))}</td>
+                <td className="adm-time-cell">{stamp(new Date(entry.at), withYear)}</td>
                 <td data-tone={entry.ok ? undefined : "bad"}>
                   {entry.action}{!entry.ok && "（失敗）"}
                   {entry.detail && <small>{entry.detail}</small>}

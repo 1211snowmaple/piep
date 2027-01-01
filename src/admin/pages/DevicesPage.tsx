@@ -1,5 +1,5 @@
 import { formatDateNumeric, formatFreshness } from "@shared/format";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActionIcon, Alert, Button, Menu, Modal, Skeleton, Stack, Text } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import { DANGER_CONFIRM } from "@/components/DangerButton";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, ApiFailure, failureMessage, type Device, type Pairing } from "../api";
-import { copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, fromMenu, PageHead, showFailure, useReauth, useStatus } from "../shared";
 
 const PERMISSION_PLACE = "デスクトップ版の「設定 → サーバー」";
 
@@ -53,6 +53,8 @@ export function DevicesPage() {
   const [reader, setReader] = useState<Pairing | null>(null);
   const [admin, setAdmin] = useState<Pairing | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // 読み込み中は押せなくなり、焦点が外れる。窓を閉じたら戻す。
+  const addButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
   const url = window.location.origin;
   const refresh = () => client.invalidateQueries({ queryKey: ["status"] });
@@ -100,7 +102,7 @@ export function DevicesPage() {
   const devices = status.data?.devices;
   const readers = devices?.filter((device) => device.role === "reader") ?? [];
   const admins = devices?.filter((device) => device.role === "admin") ?? [];
-  const add = <Button leftSection={<Icons.add size={IconSize.action} />} loading={adding} disabled={!devices} onClick={() => void addReader()}>携帯を追加</Button>;
+  const add = <Button ref={addButton} leftSection={<Icons.add size={IconSize.action} />} loading={adding} disabled={!devices} onClick={() => void addReader()}>携帯を追加</Button>;
   return (
     <>
       <PageHead title="端末" status={devices ? `携帯 ${readers.length}台・デスクトップ版 ${admins.length}台` : "状態を確認しています"} actions={add} />
@@ -119,7 +121,7 @@ export function DevicesPage() {
                   <td className="adm-act">
                     <Menu position="bottom-end" width={200}>
                       <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${device.name || "名前なし"}の操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
-                      <Menu.Dropdown><Menu.Item color="red" onClick={() => revoke(device)}>登録を解除</Menu.Item></Menu.Dropdown>
+                      <Menu.Dropdown><Menu.Item color="red" onClick={fromMenu(() => revoke(device))}>登録を解除</Menu.Item></Menu.Dropdown>
                     </Menu>
                   </td>
                 </tr>
@@ -129,7 +131,7 @@ export function DevicesPage() {
         )}
       </SettingsGroup>
       <SettingsGroup title="デスクトップ版" bare description="ライブラリを変更できるPCは1台だけです。" action={admins.length > 0 ? <Button variant="default" onClick={replace}>別のPCに切り替える</Button> : undefined}>
-        {!devices ? <Skeleton height={60} radius="lg" /> : admins.length === 0 ? <Text className="adm-none">まだ登録していません。</Text> : (
+        {!devices ? <Skeleton height={60} radius="lg" /> : admins.length === 0 ? <Stack gap={8} className="adm-none"><Text size="sm">まだ登録していません。サーバーのPCで次を実行し、表示された登録文字列をデスクトップ版の「設定 → サーバー」に貼り付けてください。</Text><CodeLine label="コマンドをコピー">{"piep-server admin-pair --data <置き場所>"}</CodeLine></Stack> : (
           <table className="adm-table" aria-label="デスクトップ版">
             <thead><tr><th>名前</th><th className="adm-end">最終接続</th><th className="adm-end" data-only-wide>登録日</th></tr></thead>
             <tbody>
@@ -140,7 +142,7 @@ export function DevicesPage() {
           </table>
         )}
       </SettingsGroup>
-      <PairingDialog title="携帯を追加" note={<>携帯のアプリで<span className="adm-qr-words"> QR コードを読み取るか、</span>登録文字列を貼り付けてください。</>} after={`登録した後、${PERMISSION_PLACE}で閲覧を許可すると、ライブラリを読めるようになります。`} pairing={reader} qr onClose={() => { setReader(null); void refresh(); }} />
+      <PairingDialog title="携帯を追加" note={<>携帯のアプリで<span className="adm-qr-words"> QR コードを読み取るか、</span>登録文字列を貼り付けてください。</>} after={`登録した後、${PERMISSION_PLACE}で閲覧を許可すると、ライブラリを読めるようになります。`} pairing={reader} qr onClose={() => { setReader(null); addButton.current?.focus(); void refresh(); }} />
       <PairingDialog title="別のPCに切り替える" note="新しいPCのデスクトップ版で「設定 → サーバー」を開き、貼り付けてください。" pairing={admin} qr={false} onClose={() => { setAdmin(null); void refresh(); }} />
     </>
   );

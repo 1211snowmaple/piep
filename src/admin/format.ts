@@ -16,11 +16,11 @@ function stampParts(at: Date) {
   };
 }
 
-/** 記録の日時。並べたときに桁がそろうよう、秒まで同じ形で出す。年は今年でなければ付ける。 */
-export function stamp(at: Date, now = new Date()): string {
+/** 記録の日時。並べたときに桁がそろうよう、秒まで同じ形で出す。年は、並べる中に今年でない物があれば全部に付ける。 */
+export function stamp(at: Date, withYear: boolean): string {
   const { year, month, day, time } = stampParts(at);
   const date = `${month}/${day}`;
-  return year === now.getFullYear() ? `${date} ${time}` : `${year}/${date} ${time}`;
+  return withYear ? `${year}/${date} ${time}` : `${date} ${time}`;
 }
 
 /** コピーする日時には、年とその日時の UTC オフセットを付ける。 */
@@ -55,7 +55,7 @@ export function addressProblem({ listen, adminListen, publicUrl }: Connection): 
     return ip !== undefined && (ip.startsWith("[") || ip.split(".").every((part) => Number(part) < 256)) && Number(port) > 0 && Number(port) < 65536;
   };
   if (!isAddress(listen)) return "携帯用のアドレスは、127.0.0.1:38777 のように「IPアドレス:番号」で入力してください";
-  if (adminListen && !isAddress(adminListen)) return "管理画面のアドレスは、127.0.0.1:38778 のように「IPアドレス:番号」で入力してください";
+  if (adminListen && !isAddress(adminListen)) return "管理画面用のアドレスは、127.0.0.1:38778 のように「IPアドレス:番号」で入力してください";
   if (publicUrl && !/^https:\/\/[^/\s]/i.test(publicUrl)) return "公開URLは https:// から入力してください";
   return null;
 }
@@ -132,10 +132,7 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
     issues.push({ message: `ドライブの空きが少なくなっています（${bytes(storage.freeBytes)}）`, page: "library" });
   }
   if (status.update?.lastError) {
-    issues.push({ message: `更新に失敗しました（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
-  }
-  for (const version of status.update?.skipped ?? []) {
-    issues.push({ message: `${version}は起動できなかったため、飛ばしています`, page: "settings" });
+    issues.push({ message: `サーバーの更新に問題があります（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
   }
   if (status.shipment?.state === "failed") {
     issues.push({ message: "ライブラリを同期できませんでした", page: "library", shown: true });

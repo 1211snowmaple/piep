@@ -1,6 +1,7 @@
 import { THEME_CHOICES } from "@shared/themeChoices";
 import { useEffect, useRef, useState } from "react";
 import { Image, Loader, Menu, Modal, NativeSelect, NavLink, UnstyledButton, useMantineColorScheme } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import piepIcon from "@/assets/icon.svg";
 import { PiepLockup } from "@shared/ui/PiepLockup";
@@ -14,7 +15,7 @@ import { DevicesPage } from "./pages/DevicesPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RecordsPage } from "./pages/RecordsPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { RestartDialog, SettingsPage, type Restart } from "./pages/SettingsPage";
 import { UpdateHistoryPage } from "./pages/UpdateHistoryPage";
 import { onSessionExpired } from "./queryClient";
 import { ReauthProvider, showFailure, useStatus } from "./shared";
@@ -83,6 +84,7 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
 function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: () => void }) {
   const [page, setPage] = useState<AdminPage>(pageFromHash);
   const status = useStatus();
+  const [restart, setRestart] = useState<Restart | null>(null);
   const unsavedConnection = useRef<ConnectionDraft | null>(null);
   const go = (next: AdminPage) => {
     if (next === page) return;
@@ -91,10 +93,24 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
     window.scrollTo({ top: 0 });
   };
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash());
+    const onHash = () => {
+      // 前のページの確認の窓が、別のページの上に残らないようにする。
+      modals.closeAll();
+      setPage(pageFromHash());
+    };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
+  // 押した物がページと一緒に消えたら、新しいページの見出しへ焦点を移す。
+  const shownPage = useRef(page);
+  useEffect(() => {
+    if (shownPage.current === page) return;
+    shownPage.current = page;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const heading = document.querySelector<HTMLElement>(".adm-main h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+  }, [page]);
   const section = page === "update-history" ? "settings" : page;
   const logout = async () => {
     try {
@@ -149,11 +165,12 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
           {page === "devices" && <DevicesPage />}
           {page === "library" && <LibraryPage />}
           {page === "records" && <RecordsPage />}
-          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} />}
+          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} onRestart={setRestart} />}
           {page === "update-history" && <UpdateHistoryPage go={go} />}
           {page === "account" && <AccountPage username={username} onLogout={() => void logout()} />}
         </div>
       </main>
+      <RestartDialog restart={restart} onDone={() => setRestart(null)} />
     </div>
   );
 }

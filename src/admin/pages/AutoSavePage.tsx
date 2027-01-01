@@ -10,7 +10,7 @@ import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
-import { adminApi } from "../api";
+import { adminApi, ApiFailure } from "../api";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
@@ -39,7 +39,7 @@ function SavedWorks({ check, onClose }: { check: ServerUpdateCheck | null; onClo
   const works = useQuery({ queryKey: ["check-works", id], queryFn: () => adminApi.checkWorks(id!), enabled: id !== null });
   return (
     <Modal opened={check !== null} onClose={onClose} centered size="lg" title={check && `${dayTime(check.startedAt)}に保存した作品`}>
-      {works.isPending ? <Skeleton height={200} /> : works.isError ? <Text className="adm-none">この回の作品の記録は、もう残っていません。</Text>
+      {works.isPending ? <Skeleton height={200} /> : works.isError ? (works.error instanceof ApiFailure && works.error.status === 404 ? <Text className="adm-none">この回の作品の記録は、もう残っていません。</Text> : <LoadFailed query={works} />)
         : works.data.length === 0 ? <Text className="adm-none">保存した作品はありません。</Text>
           : <ul className="adm-works" data-single>{works.data.map((work) => <MiniWork key={`${work.source}-${work.sourceId}`} work={{ ...work, author: work.author ?? "" }} />)}</ul>}
     </Modal>

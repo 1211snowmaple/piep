@@ -580,7 +580,7 @@ interface ShelfEntityListScope {
 }
 
 /**
- * ライブラリの「作者・クリエイター」「シリーズ」タブの一ページ。`filter` は作品の
+ * ライブラリの「作者」「シリーズ」タブの一ページ。`filter` は作品の
  * 一覧と同じ絞り込みで、当てはまる作品を持つものだけを、その作品の数で出す。
  */
 export function shelfEntities(
