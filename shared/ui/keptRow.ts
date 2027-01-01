@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 /** 仮想一覧のうち、ここで使う分。二つのアプリの版が違っても同じ部品を使えるよう、形だけで受け取る。 */
 interface RowList {
@@ -61,18 +61,20 @@ export function useKeptRow(scroller: HTMLElement | null, listRef: RefObject<HTML
   latest.current = { list, columns, width };
   const kept = useRef<{ place: ListPlace | null; top: number }>({ place: null, top: 0 });
   const placing = useRef(false);
-  const before = useRef(0);
-  // 幅が変わってから並び直すまでの間の、ブラウザーが詰めた位置を読まない。
-  const frameWidth = useRef(0);
+  const before = useRef({ width: 0, columns: 0 });
 
-  useEffect(() => {
+  // 登録と片付けは描画と同じ時に済ませる。遅らせると、画面を移った直後の復元が、外れた一覧の並びを読む。
+  useLayoutEffect(() => {
     if (!scroller) return;
     const placeAt = (top: number) => {
       const { list: { measurementsCache: rows }, columns: across, width: wide } = latest.current;
       return wide > 0 ? listPlaceAt(rows, across, wide, top - drift(scroller, listRef.current, rows)) : null;
     };
     const read = () => {
-      if (latest.current.width > 0 && frameWidth.current !== scroller.clientWidth) return;
+      // 幅が変わってから並び直すまでの間の、ブラウザーが詰めた位置を読まない。比べるのは一覧自身の幅。
+      // 広い窓では、枠だけが広がって一覧は上限の幅に留まる。
+      const measured = listRef.current?.clientWidth ?? 0;
+      if (measured > 0 && measured !== latest.current.width) return;
       const top = scroller.scrollTop;
       // 置き直した所のままなら、覚えた項目を変えない。行き来するたびに少しずつ前へずれる。
       if (placing.current || (kept.current.place && Math.abs(top - kept.current.top) < 2)) return;
@@ -98,11 +100,10 @@ export function useKeptRow(scroller: HTMLElement | null, listRef: RefObject<HTML
   useLayoutEffect(() => {
     const previous = before.current;
     if (width <= 0) return;
-    before.current = width;
-    if (scroller) frameWidth.current = scroller.clientWidth;
+    before.current = { width, columns };
     const place = kept.current.place;
-    if (!scroller || previous === width) return;
-    if (previous <= 0 || !place) {
+    if (!scroller || (previous.width === width && previous.columns === columns)) return;
+    if (previous.width <= 0 || !place) {
       const top = scroller.scrollTop;
       kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, width, top - drift(scroller, listRef.current, latest.current.list.measurementsCache)), top };
       return;

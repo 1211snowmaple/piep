@@ -49,3 +49,25 @@ it("列の数が変わっても見ていた項目に留まり、元の向きへ�
   view.unmount();
   expect(readListPlace(scroller)).toBeNull();
 });
+
+it("一覧の幅が上限に達して枠だけが広がっても、見ている所を覚え続ける", () => {
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+  const scroller = document.createElement("div");
+  const list = document.createElement("div");
+  let listWidth = 1_200;
+  let frame = 1_300;
+  Object.defineProperty(list, "clientWidth", { get: () => listWidth });
+  Object.defineProperty(scroller, "clientWidth", { get: () => frame });
+  // 一覧の上端は、見出し 200px の下。
+  list.getBoundingClientRect = () => new DOMRect(0, 200 - scroller.scrollTop, listWidth, 6_000);
+  const view = renderHook(({ columns }) => useKeptRow(scroller, { current: list }, { measurementsCache: rows(Math.ceil(60 / columns)) }, columns, columns * 400), { initialProps: { columns: 3 } });
+  frame = 1_900;
+  scroller.scrollTop = 1_200;
+  act(() => { scroller.dispatchEvent(new Event("scroll")); });
+  listWidth = 400;
+  // 並び直す前に、ブラウザーが位置を詰めても覚え直さない。
+  act(() => { scroller.dispatchEvent(new Event("scroll")); });
+  view.rerender({ columns: 1 });
+  act(() => { vi.advanceTimersByTime(200); });
+  expect(scroller.scrollTop).toBe(3_200);
+});
