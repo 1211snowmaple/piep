@@ -1,8 +1,17 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 /** 仮想一覧のうち、ここで使う分。二つのアプリの版が違っても同じ部品を使えるよう、形だけで受け取る。 */
 interface RowList {
   measurementsCache: readonly { index: number; start: number; size: number }[];
+}
+
+/**
+ * 一覧の上端の、スクロールする中での本当の位置と、仮想一覧が思っている位置との差。一覧より上の見出しや
+ * 棚は後から高さが変わることがあり、その間は行の位置がまとめてずれる。
+ */
+function drift(scroller: HTMLElement, node: HTMLElement | null, rows: RowList["measurementsCache"]): number {
+  if (!node || !rows.length) return 0;
+  return node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - rows[0].start;
 }
 
 /** 一覧のどこを見ていたか。`item` は先頭に見えていた項目の番号、`into` はその行の上端からの距離、`width` は覚えたときの一覧の幅。 */
@@ -47,7 +56,7 @@ export const findListPlace = (scroller: HTMLElement, place: ListPlace): number |
  *
  * `width` は、まだ分からない間は 0 を渡す。
  */
-export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns: number, width: number): void {
+export function useKeptRow(scroller: HTMLElement | null, listRef: RefObject<HTMLElement | null>, list: RowList, columns: number, width: number): void {
   const latest = useRef({ list, columns, width });
   latest.current = { list, columns, width };
   const kept = useRef<{ place: ListPlace | null; top: number }>({ place: null, top: 0 });
@@ -58,7 +67,10 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
 
   useEffect(() => {
     if (!scroller) return;
-    const placeAt = (top: number) => latest.current.width > 0 ? listPlaceAt(latest.current.list.measurementsCache, latest.current.columns, latest.current.width, top) : null;
+    const placeAt = (top: number) => {
+      const { list: { measurementsCache: rows }, columns: across, width: wide } = latest.current;
+      return wide > 0 ? listPlaceAt(rows, across, wide, top - drift(scroller, listRef.current, rows)) : null;
+    };
     const read = () => {
       if (latest.current.width > 0 && frameWidth.current !== scroller.clientWidth) return;
       const top = scroller.scrollTop;
@@ -68,8 +80,11 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
     };
     const finder: Finder = {
       at: placeAt,
-      top: (place) => latest.current.width <= 0 || latest.current.width === place.width ? null
-        : listPlaceTop(latest.current.list.measurementsCache, latest.current.columns, place),
+      top: (place) => {
+        const { list: { measurementsCache: rows }, columns: across, width: wide } = latest.current;
+        const top = wide <= 0 || wide === place.width ? null : listPlaceTop(rows, across, place);
+        return top === null ? null : top + drift(scroller, listRef.current, rows);
+      },
     };
     read();
     finders.set(scroller, finder);
@@ -78,7 +93,7 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
       scroller.removeEventListener("scroll", read);
       if (finders.get(scroller) === finder) finders.delete(scroller);
     };
-  }, [scroller]);
+  }, [listRef, scroller]);
 
   useLayoutEffect(() => {
     const previous = before.current;
@@ -89,7 +104,7 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
     if (!scroller || previous === width) return;
     if (previous <= 0 || !place) {
       const top = scroller.scrollTop;
-      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, width, top), top };
+      kept.current = { place: listPlaceAt(latest.current.list.measurementsCache, columns, width, top - drift(scroller, listRef.current, latest.current.list.measurementsCache)), top };
       return;
     }
     placing.current = true;
@@ -104,8 +119,10 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
       for (const name of moves) window.removeEventListener(name, stop, true);
     };
     const step = () => {
-      const top = listPlaceTop(latest.current.list.measurementsCache, columns, place);
-      if (top === null) { stop(); return; }
+      const rows = latest.current.list.measurementsCache;
+      const inList = listPlaceTop(rows, columns, place);
+      if (inList === null) { stop(); return; }
+      const top = inList + drift(scroller, listRef.current, rows);
       const moved = Math.abs(scroller.scrollTop - top) > 1;
       if (moved) scroller.scrollTop = top;
       stable = moved ? 0 : stable + 1;
@@ -115,5 +132,5 @@ export function useKeptRow(scroller: HTMLElement | null, list: RowList, columns:
     for (const name of moves) window.addEventListener(name, stop, { capture: true, passive: true });
     step();
     return () => { if (placing.current) stop(); };
-  }, [columns, scroller, width]);
+  }, [columns, listRef, scroller, width]);
 }

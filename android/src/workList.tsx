@@ -12,7 +12,7 @@ import { sameSavedVersion, sameWork, listOfflineWorks, pcErrorMessage, searchPcW
 export const statusQueryKey = ["pc-status"] as const;
 const pageSize = 20;
 const maxDirectPage = 251;
-const statusErrors = new Set(["offline", "certificate_changed", "protocol_mismatch", "revoked"]);
+const statusErrors = new Set(["offline", "certificate_changed", "protocol_mismatch", "revoked", "library_changed"]);
 
 /**
  * 長く読み進めた一覧を戻るたびに先頭から取り直すと、その間ずっと通信が続く。

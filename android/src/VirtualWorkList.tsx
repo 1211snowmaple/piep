@@ -43,7 +43,8 @@ export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minCol
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
-    if (scrollNode) observer.observe(scrollNode);
+    // 一覧より上の棚や見出しの高さが後から変わったときも、行の位置を測り直す。
+    for (let box = node.parentElement; box && scrollNode?.contains(box); box = box.parentElement) observer.observe(box);
     return () => observer.disconnect();
   }, []);
 
@@ -60,7 +61,7 @@ export function VirtualWorkList<T>({ items, itemKey, renderItem, listKey, minCol
     scrollMargin,
   });
 
-  useKeptRow(scroller, virtualizer, columns, width);
+  useKeptRow(scroller, listRef, virtualizer, columns, width);
 
   const latest = useRef({ memoryKey, virtualizer });
   latest.current = { memoryKey, virtualizer };

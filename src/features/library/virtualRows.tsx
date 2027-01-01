@@ -78,7 +78,8 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     updateGeometry();
     const observer = new ResizeObserver(updateGeometry);
     observer.observe(node);
-    if (scroller) observer.observe(scroller);
+    // 一覧より上の棚や見出しの高さが後から変わったときも、行の位置を測り直す。
+    for (let box = node.parentElement; box && scroller?.contains(box); box = box.parentElement) observer.observe(box);
     return () => observer.disconnect();
   }, [widthKey]);
 
@@ -102,7 +103,7 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     scrollMargin,
   });
 
-  useKeptRow(scrollElement, virtualizer, columns, width);
+  useKeptRow(scrollElement, listRef, virtualizer, columns, width);
 
   useEffect(() => () => {
     const sizes = new Map(measuredRows.get(widthKey)?.width === width ? measuredRows.get(widthKey)?.sizes : undefined);

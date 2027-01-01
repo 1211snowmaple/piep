@@ -19,7 +19,7 @@ it("見えている先頭の項目を読み、大半が隠れた行は次の行�
 it("列の数が変わっても見ていた項目に留まり、元の向きへ戻すと元の所に出る", () => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
   const scroller = document.createElement("div");
-  const view = renderHook(({ columns, height = 100 }: { columns: number; height?: number }) => useKeptRow(scroller, { measurementsCache: rows(Math.ceil(60 / Math.max(1, columns)), height) }, Math.max(1, columns), columns && columns * 400 + height - 100), { initialProps: { columns: 0 } as { columns: number; height?: number } });
+  const view = renderHook(({ columns, height = 100 }: { columns: number; height?: number }) => useKeptRow(scroller, { current: null }, { measurementsCache: rows(Math.ceil(60 / Math.max(1, columns)), height) }, Math.max(1, columns), columns && columns * 400 + height - 100), { initialProps: { columns: 0 } as { columns: number; height?: number } });
   view.rerender({ columns: 1 });
   scroller.scrollTop = 4_800;
   act(() => { scroller.dispatchEvent(new Event("scroll")); });

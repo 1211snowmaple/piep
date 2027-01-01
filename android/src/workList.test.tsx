@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntityPage } from "./EntityPage";
 import { EntityBrowser } from "./LibraryGroups";
 import { defaultPcSearch, type PcEntity, type PcWork } from "./pcApi";
-import { useWorkList, WorkResults } from "./workList";
+import { statusQueryKey, useWorkList, WorkResults } from "./workList";
 
 const api = vi.hoisted(() => ({
   searchPcWorks: vi.fn(), listPcEntities: vi.fn(), listPcEntitySeries: vi.fn(),
@@ -81,4 +81,14 @@ describe("自動ページングの失敗", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.queryByRole("button", { name: "さらに表示" })).toBeNull();
   });
+});
+
+it("サーバーのライブラリが入れ替わっていたら、接続を確かめ直して新しいほうの一覧を出せるようにする", async () => {
+  api.searchPcWorks.mockRejectedValue({ code: "library_changed", message: "接続先のライブラリが変わりました。一覧を開き直してください" });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  clients.push(client);
+  client.setQueryData(statusQueryKey, { reachable: true });
+  render(<QueryClientProvider client={client}><WorkBrowser /></QueryClientProvider>);
+  await screen.findByText("一覧を読み込めません");
+  expect(client.getQueryState(statusQueryKey)?.isInvalidated).toBe(true);
 });
