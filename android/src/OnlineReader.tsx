@@ -128,7 +128,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if (!now.touched || !now.at) { now.at = { page: target, ratio, ended }; return true; }
     const length = viewport ? (continuous ? viewport.querySelector<HTMLElement>(`section[data-page="${target}"]`)?.offsetHeight ?? 0 : readSpan(viewport).length) : 0;
     // 残りが一画面より短い所へ移ると、一画面ぶんは動けない。終わりに着いたら読んだものとする。
-    if (!(ended && !now.at.ended) && now.at.page === target && Math.abs(ratio - now.at.ratio) * length < (viewport?.clientHeight ?? 0)) return true;
+    // 移った所でもう終わりが見えているなら、元の位置が無いときだけ。あれば「元の所へ」で戻れるように残す。
+    const arrived = ended && (!now.at.ended || !now.from);
+    if (!arrived && now.at.page === target && Math.abs(ratio - now.at.ratio) * length < (viewport?.clientHeight ?? 0)) return true;
     peek.current = null;
     return false;
   };
