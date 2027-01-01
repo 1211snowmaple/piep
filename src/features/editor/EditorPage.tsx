@@ -745,7 +745,7 @@ export default function EditorPage() {
       // 画像は作品に属する。エディタの手元だけ増やすと、作品詳細のアセット欄と
       // タブの件数が古いままになる。
       queryClient.invalidateQueries({ queryKey: ["work-assets", id] });
-      queryClient.invalidateQueries({ queryKey: ["reader-metadata", id] });
+      queryClient.invalidateQueries({ queryKey: ["shelf-work", id] });
       return asset.id;
     } catch (error) { notifications.show({ color: "red", title: "画像を追加できません", message: errorMessage(error) }); return null; }
   }, [id, query.data, queryClient, nativeActions, source]);

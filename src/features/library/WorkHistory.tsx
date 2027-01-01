@@ -58,8 +58,11 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
   ];
   const current = versions.find((version) => version.snapshot === work.snapshot_id) ?? versions[0] ?? null;
   // 選んだ物が一覧から消えたら（外した編集版など）、最初の並びへ戻る。
-  const edit = choice?.kind === "edit" ? edits.find((item) => item.revision.id === choice.edit) ?? null : null;
-  const showPending = pendingRevision !== null && (choice === null || choice.kind === "pending" || (choice.kind === "edit" && !edit));
+  const chosenEdit = choice?.kind === "edit" ? edits.find((item) => item.revision.id === choice.edit) ?? null : null;
+  const unchosen = choice === null || (choice.kind === "edit" && !chosenEdit);
+  const showPending = pendingRevision !== null && (unchosen || choice.kind === "pending");
+  // 何も選んでいなければ、いま読んでいる物を見せる。編集を反映していれば、その編集版。
+  const edit = chosenEdit ?? (unchosen && !showPending ? edits.find((item) => item.role === "active") ?? null : null);
   // 未保存の改稿を比べるときは、保存済みの現在の版を手前に置く。
   const selected = edit ? null : showPending ? current : versions.find((version) => choice?.kind === "version" && version.snapshot === choice.snapshot) ?? versions[0] ?? null;
   const edited = work.edit_id !== null;

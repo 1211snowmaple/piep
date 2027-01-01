@@ -182,6 +182,8 @@ export function shelfEditorSource(work: string): EditorSource {
     afterSave: (queryClient) => {
       queryClient.invalidateQueries({ queryKey: ["editor-document", work] });
       queryClient.invalidateQueries({ queryKey: ["shelf-work", work] });
+      // 作品の画面の「反映していない下書き」と履歴。
+      queryClient.invalidateQueries({ queryKey: ["shelf-edit-history", work] });
     },
     afterPublish: (queryClient) => { void invalidateShelf(queryClient); },
   };

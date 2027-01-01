@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, linePlace, lineShift, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, holdLine, isLinePlace, linePlace, lineShift, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
 
 /** 縦書き・横書きの箱を、寸法だけ本物らしく作る。jsdom は組版をしない。 */
 function viewportWith(box: { top: number; right: number }, size: { width: number; height: number }) {
@@ -143,4 +143,35 @@ it("本文の頭では、上の余白が見えたまま戻る", () => {
   const top = linePlace(viewport, article);
   expect(top).toEqual({ index: -1, ratio: 0, past: -68 });
   expect(lineShift(viewport, article, top)).toBe(0);
+});
+
+it("開いた行は、上の挿絵があとから伸びても同じ所に保ち、利用者が動かしたらやめる", () => {
+  let grow: () => void = () => undefined;
+  const disconnect = vi.fn();
+  const original = window.ResizeObserver;
+  window.ResizeObserver = class { constructor(callback: () => void) { grow = callback; } observe() {} unobserve() {} disconnect = disconnect; } as unknown as typeof ResizeObserver;
+  const viewport = viewportWith({ top: 0, right: 800 }, { width: 800, height: 600 });
+  document.body.append(viewport);
+  const article = document.createElement("article");
+  const mark = document.createElement("img");
+  let above = 0;
+  mark.getBoundingClientRect = () => new DOMRect(0, above - viewport.scrollTop, 400, 1_000);
+  article.append(mark);
+  const placed = vi.fn();
+  const release = holdLine(viewport, article, { index: 0, ratio: 0.5, past: 0 }, placed);
+  expect(viewport.scrollTop).toBe(500);
+  above = 700;
+  grow();
+  expect(viewport.scrollTop).toBe(1_200);
+  expect(placed).toHaveBeenCalledTimes(2);
+  document.dispatchEvent(new Event("wheel"));
+  expect(disconnect).toHaveBeenCalled();
+  expect(release).not.toBeNull();
+  expect(holdLine(viewport, article, { index: 9, ratio: 0, past: 0 }, placed)).toBeNull();
+  window.ResizeObserver = original;
+});
+
+it("壊れた記録は、場所として使わない", () => {
+  expect(isLinePlace({ index: -1, ratio: 0, past: -68 })).toBe(true);
+  for (const broken of [null, {}, { index: 1.5, ratio: 0, past: 0 }, { index: 1, ratio: 2, past: 0 }, { index: 1, ratio: 0, past: null }]) expect(isLinePlace(broken)).toBe(false);
 });

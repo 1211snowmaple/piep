@@ -3656,6 +3656,7 @@ textarea { scrollbar-gutter: stable; }
 .settings-nav-column { min-width: 0; border-right: 1px solid var(--piep-line); }
 .settings-nav { position: sticky; top: 0; max-height: calc(100dvh - var(--app-shell-header-height)); overflow-y: auto; padding: 14px 0 14px 10px; }
 .settings-nav__search { margin-bottom: 6px; }
+.settings-nav__empty { padding: 10px; }
 .settings-nav__group + .settings-nav__group { margin-top: 10px; }
 .settings-nav__title { padding: 5px 10px; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-weight: 600; }
 .settings-nav .mantine-NavLink-label,

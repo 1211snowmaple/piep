@@ -68,7 +68,23 @@ export function scrollElementIntoView(element: Element, options: ScrollIntoViewO
  * 滑らかに送ると、途中で挿絵が届いたときに打ち切られ、手前で止まる。
  */
 export function holdInView(viewport: HTMLElement, article: HTMLElement, element: Element): () => void {
-  const place = () => scrollElementIntoView(element, { block: "center", inline: "center", behavior: "auto" });
+  return holdUntilMoved(viewport, article, () => { scrollElementIntoView(element, { block: "center", inline: "center", behavior: "auto" }); });
+}
+
+/**
+ * 横書きで、控えた行を画面の上端に出し、あとから届く挿絵で動いても置き直す。利用者が自分で動かしたらやめる。
+ * `placed` は置くたびに呼ぶ。目印が無くなっていれば何もせず null を返し、呼び手が px へ落とす。
+ */
+export function holdLine(viewport: HTMLElement, article: HTMLElement, line: LinePlace, placed: () => void): (() => void) | null {
+  if (lineShift(viewport, article, line) === null) return null;
+  return holdUntilMoved(viewport, article, () => {
+    const shift = lineShift(viewport, article, line) ?? 0;
+    if (Math.abs(shift) >= 1) viewport.scrollTop += shift;
+    placed();
+  });
+}
+
+function holdUntilMoved(viewport: HTMLElement, article: HTMLElement, place: () => void): () => void {
   place();
   if (typeof ResizeObserver === "undefined") return () => undefined;
   const observer = new ResizeObserver(place);
@@ -129,6 +145,13 @@ export interface LinePlace {
   ratio: number;
   /** 目印を過ぎてからの px。番号 -1 では、本文の上の余白が見えている分だけ負になる。 */
   past: number;
+}
+
+/** 記録から読んだ値が、場所として使えるか。 */
+export function isLinePlace(value: unknown): value is LinePlace {
+  if (!value || typeof value !== "object") return false;
+  const { index, ratio, past } = value as Partial<LinePlace>;
+  return Number.isSafeInteger(index) && index! >= -1 && Number.isFinite(ratio) && ratio! >= 0 && ratio! <= 1 && Number.isFinite(past);
 }
 
 function placeIn(viewport: HTMLElement, mark: HTMLElement, index: number): LinePlace {

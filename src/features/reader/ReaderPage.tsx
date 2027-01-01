@@ -9,7 +9,7 @@ import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { isTyping } from "@/lib/isTyping";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, keepPlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages } from "@shared/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, holdLine, keepPlace, linePlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages, type LinePlace } from "@shared/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@shared/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
@@ -105,6 +105,8 @@ function Reader({ source }: { source: ReaderSource }) {
   const progressRef = useRef<HTMLDivElement>(null);
   const progressTextRef = useRef<HTMLSpanElement>(null);
   const toTopRef = useRef<HTMLButtonElement>(null);
+  /** 開いた行を保つのをやめる。 */
+  const releaseLineRef = useRef<(() => void) | null>(null);
   const restoredPositionRef = useRef<{ key: string; offset: number | null } | null>(null);
   const pendingBookmarkRef = useRef<{ page: number; top: number; anchor?: number } | null>(null);
   // ページを跨いで検索結果へ飛ぶとき、そのページが届くまで持っておく。
@@ -416,6 +418,27 @@ function Reader({ source }: { source: ReaderSource }) {
     restoredPositionRef.current = null;
   }, [vertical]);
 
+  // 開いた行を、あとから届く挿絵に押されても保つ。ページ・版・組み方が替わったら手放す。
+  useEffect(() => () => {
+    releaseLineRef.current?.();
+    releaseLineRef.current = null;
+  }, [positionKey, sourcePage, vertical]);
+
+  const holdLineHere = (line: LinePlace, placed: () => void): boolean => {
+    const viewport = scrollRef.current;
+    const article = articleRef.current;
+    if (!viewport || !article) return false;
+    releaseLineRef.current?.();
+    releaseLineRef.current = holdLine(viewport, article, line, placed);
+    return releaseLineRef.current !== null;
+  };
+  /** 目印の行へ送る。横書きでは、あとから届く挿絵で動いても保つ。 */
+  const goToAnchor = (viewport: HTMLElement, article: HTMLElement, anchor: number): boolean => vertical
+    ? scrollToAnchor(viewport, article, anchor)
+    : holdLineHere({ index: anchor, ratio: 0, past: 0 }, () => undefined);
+  const placeLineRef = useRef({ holdLineHere, goToAnchor });
+  placeLineRef.current = { holdLineHere, goToAnchor };
+
   // 探した語のところへ送る。縦書きでも効くように、向きの取り決めに依らない
   // `scrollIntoView` を使う。
   useEffect(() => {
@@ -471,7 +494,7 @@ function Reader({ source }: { source: ReaderSource }) {
       && (!local || (!remoteReading.mine && local.at !== undefined && remoteReading.updatedAt > local.at))
       ? remoteReading
       : null;
-    const saved = shelfPosition ? { page: shelfPosition.page, top: 0, mode: undefined, anchor: undefined } : local;
+    const saved = shelfPosition ? { page: shelfPosition.page, top: 0, mode: undefined, anchor: undefined, line: undefined } : local;
     const savedRatio = shelfPosition?.ratio ?? null;
     const savedPage = Math.min(Math.max(1, saved?.page ?? 1), Math.max(1, pageCount));
     const savedTop = Math.max(0, saved?.top ?? 0);
@@ -511,7 +534,14 @@ function Reader({ source }: { source: ReaderSource }) {
       }
       // 行の目印があればそれで戻す。文字の大きさを変えていても同じ行へ着く。
       // px しか憶えていなかったころは、読書設定を触った瞬間に迷子になった。
+      const line = vertical ? undefined : saved?.line ?? (saved?.anchor === undefined ? undefined : { index: saved.anchor, ratio: 0, past: 0 });
       const article = articleRef.current;
+      // 探した語を見せている間は、そちらが場所を決める。
+      if (line && article?.querySelector(".reader-hit--current")) {
+        markRestored();
+        return;
+      }
+      if (line && placeLineRef.current.holdLineHere(line, markRestored)) return;
       if (saved?.anchor !== undefined && article && scrollToAnchor(viewport, article, saved.anchor)) {
         markRestored();
         return;
@@ -556,7 +586,7 @@ function Reader({ source }: { source: ReaderSource }) {
     const apply = () => {
       if (cancelled) return;
       const article = articleRef.current;
-      if (pending.anchor !== undefined && article && scrollToAnchor(viewport, article, pending.anchor)) {
+      if (pending.anchor !== undefined && article && placeLineRef.current.goToAnchor(viewport, article, pending.anchor)) {
         pendingBookmarkRef.current = null;
         return;
       }
@@ -689,6 +719,7 @@ function Reader({ source }: { source: ReaderSource }) {
         top: pendingTop,
         mode: vertical ? "vertical" : "horizontal",
         ...(anchor === null ? {} : { anchor }),
+        ...(article?.isConnected && !vertical ? { line: linePlace(viewport, article) } : {}),
       });
       toShelf(false, false);
       pendingTop = null;
@@ -870,7 +901,7 @@ function Reader({ source }: { source: ReaderSource }) {
     if (page === sourcePage && contentReady) {
       const viewport = scrollRef.current;
       const article = articleRef.current;
-      if (bookmark.anchor !== undefined && viewport && article && scrollToAnchor(viewport, article, bookmark.anchor)) return;
+      if (bookmark.anchor !== undefined && viewport && article && goToAnchor(viewport, article, bookmark.anchor)) return;
       if (viewport) scrollToFlowOffset(viewport, vertical, bookmark.top);
       return;
     }

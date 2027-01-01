@@ -326,6 +326,15 @@ describe("ShelfWorkPage", () => {
     expect(await screen.findByText("第1版をもとに編集した本文です。取り込み済みの第2版は表示されていません。")).toBeInTheDocument();
   });
 
+  it("opens the history on the published edit, which is what the reader shows", async () => {
+    api.shelfStatus.mockResolvedValue({ state: "ready", path: "x" });
+    const ACTIVE = "0195f1c2-0000-7000-8000-0000000000e1";
+    api.shelfWork.mockResolvedValue({ ...work, edit_id: ACTIVE, editBaseVersion: 2 });
+    api.shelfEditHistory.mockResolvedValue({ generation: 3, active: { id: ACTIVE, baseVersion: 2, title: null, createdAt: Date.UTC(2026, 0, 4) }, draft: null, archived: [] });
+    renderPage(`#/works/${WORK}?tab=history`);
+    await waitFor(() => expect(api.shelfCompareEdit).toHaveBeenCalledWith(WORK, ACTIVE));
+  });
+
   it("re-publishes an earlier edit and takes one off the list", async () => {
     api.shelfStatus.mockResolvedValue({ state: "ready", path: "x" });
     const OLD = "0195f1c2-0000-7000-8000-0000000000e1";
