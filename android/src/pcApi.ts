@@ -34,7 +34,7 @@ const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, st
   certificate_changed: "サーバーの証明書が登録時と違います。接続先を確認して登録し直してください。",
   certificate_untrusted: "サーバーの証明書を確認できません。URL が正しいか確かめてください。",
   secret_lost: "この端末に保存した登録を読めません。登録し直してください。",
-  protocol_mismatch: "サーバーとの接続形式が合いません。アプリとサーバーを、どちらも新しい版にしてください。",
+  protocol_mismatch: "サーバーとの接続形式が合いません。アプリとサーバーを、どちらも新しいバージョンにしてください。",
   revoked: "端末の登録が解除されました。デスクトップ版の「携帯を追加」で登録文字列を出し直して再登録してください。",
   not_ready: "サーバーはライブラリの準備中です。しばらくしてからもう一度試してください。",
   remote_error: "サーバーは応答していますが、作品を読み込めません。サーバーの状態を確認してください。",

@@ -539,8 +539,9 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-description p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--piep-text); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .entity-description p[data-expanded] { display: block; }
 .entity-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.entity-links button { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--piep-line); border-radius: 999px; background: transparent; color: var(--piep-text); font-size: var(--fs-small); }
-.entity-links svg { width: 13px; height: 13px; color: var(--piep-muted); }
+.entity-links button { display: inline-flex; max-width: 100%; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 36px; padding: 5px 11px; border: 1px solid var(--piep-line); border-radius: 999px; background: transparent; color: var(--piep-text); font-size: var(--fs-small); }
+.entity-links .external-service-mark { min-width: 0; max-width: 100%; }
+.entity-links button > span:last-child { max-width: 100%; color: var(--piep-muted); overflow-wrap: anywhere; text-align: start; }
 .entity-tabs { margin-bottom: 12px; }
 .entity-tabs-anchor { display: block; height: 0; }
 .entity-section { display: flex; flex-direction: column; gap: 10px; }
@@ -851,6 +852,24 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .main-content { padding-inline: 24px; }
   .tool-label { display: inline; font-size: var(--fs-body); font-weight: 600; }
   .filter-button, .sort-menu > .sort-button { width: auto; gap: 7px; padding: 0 14px; }
+
+/* 読み込めなかった知らせと、やり直すボタン。 */
+.load-problem { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.load-problem span { min-width: 0; overflow-wrap: anywhere; }
+.load-problem .secondary-button { flex: none; margin: 0; }
+
+/* 見た目は小さいままで、指の当たる所だけを広げる。 */
+.select-start, .results-clear { position: relative; }
+.select-start::after, .results-clear::after { content: ""; position: absolute; inset: -6px 0; }
+.work-card__heading > button.work-card__series { margin-block: -5px -3px; padding-block: 5px 3px; }
+
+/* 横向きの携帯では、見出しと操作の段を詰めて中身を見せる。 */
+@media (max-height: 480px) {
+  .filter-layer { padding-block: 6px calc(6px + var(--piep-safe-bottom)); }
+  .filter-sheet { max-height: 100%; }
+  .filter-header { padding-block: 4px 2px; }
+  .filter-footer { padding-block: 6px; }
+}
   /* 並び順は字で出しているので、件数の横には繰り返さない。 */
   .results-sort { display: none; }
 }

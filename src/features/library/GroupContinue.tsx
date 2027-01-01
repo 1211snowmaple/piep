@@ -1,3 +1,4 @@
+import { continueLabel } from "@shared/nextReads";
 import { type ReactNode } from "react";
 import { Button, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ export function GroupContinue({ kind, group, children }: {
         {children}
         {next && (
           <Button leftSection={<Icons.read size={IconSize.menu} />} onClick={() => navigate(`/reader/${next.id}`)}>
-            {next.readAt !== null ? "続きを読む" : data?.finished ? "次を読む" : "最初から読む"}
+            {continueLabel(next.readAt !== null, data?.finished ?? 0)}
           </Button>
         )}
       </div>

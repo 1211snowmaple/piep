@@ -1,4 +1,4 @@
-import { parseDate } from "@/lib/format";
+import { calendarDate, parseDate } from "@/lib/format";
 import type { ShelfEntry } from "@/types/library";
 
 /** 同じ作者の作品がこの数以上あれば、一枚にまとめる。 */
@@ -18,11 +18,6 @@ export interface RecentSection {
   complete: boolean;
 }
 
-export function localDate(value: Date): string {
-  const pad = (part: number) => String(part).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-}
-
 function cardsOf(works: ShelfEntry[]): ShelfEntry[][] {
   const authors = new Map<string, ShelfEntry[]>();
   for (const work of works) {
@@ -37,7 +32,7 @@ function cardsOf(works: ShelfEntry[]): ShelfEntry[][] {
 export function recentSections(works: ShelfEntry[], more: boolean): RecentSection[] {
   const sections: RecentSection[] = [];
   for (const work of works) {
-    const date = localDate(parseDate(work.savedAt));
+    const date = calendarDate(parseDate(work.savedAt));
     const last = sections[sections.length - 1];
     if (last && (last.from === date || cardsOf(last.works).length < SECTION_FROM)) {
       last.works.push(work);
@@ -55,7 +50,7 @@ export function recentSections(works: ShelfEntry[], more: boolean): RecentSectio
 
 /** 今日・昨日は言葉で、ほかは日付だけで言う。 */
 export function dayName(date: string, now: Date = new Date()): string | null {
-  if (date === localDate(now)) return "今日";
-  if (date === localDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "昨日";
+  if (date === calendarDate(now)) return "今日";
+  if (date === calendarDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return "昨日";
   return null;
 }

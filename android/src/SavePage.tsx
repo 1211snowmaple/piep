@@ -1,4 +1,4 @@
-import { dayTime, formatNumber } from "@shared/format";
+import { calendarDate, dayTime, formatNumber } from "@shared/format";
 import type { ReaderOpening } from "./OnlineReader";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,8 +44,6 @@ async function pasted(): Promise<string> {
   if (bridge?.read) return bridge.read() ?? "";
   try { return await navigator.clipboard.readText(); } catch { return ""; }
 }
-
-const startOfToday = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; };
 
 /** 自動保存の今の様子を一行にする。 */
 export function checkSummary(data: MobileUpdateCheck): { text: string; tone?: "busy" | "saved" | "failed" } {
@@ -101,7 +99,7 @@ export function SavePage({ page, status, onSharedDone, onOpenWork, onOpenDetail,
   useSeenJobs(data);
   const allowed = data?.allowed === true;
   const recent = useQuery({ queryKey: ["recent-saves", connectedShelfKey()], queryFn: () => searchPcWorks({ ...defaultPcSearch, sort: "saved:desc" }, null, null, null, RECENT), enabled: shelf !== null });
-  const today = useQuery({ queryKey: ["recent-saves", "today", connectedShelfKey()], queryFn: () => searchPcWorks({ ...defaultPcSearch, sort: "saved:desc", dateFrom: startOfToday() }, null, null, null, 1), enabled: shelf !== null, select: (found) => found.totalEstimate ?? 0 }).data ?? 0;
+  const today = useQuery({ queryKey: ["recent-saves", "today", connectedShelfKey()], queryFn: () => searchPcWorks({ ...defaultPcSearch, sort: "saved:desc", dateFrom: calendarDate(new Date()) }, null, null, null, 1), enabled: shelf !== null, select: (found) => found.totalEstimate ?? 0 }).data ?? 0;
 
   const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim()) setAsked({ text, shared: false }); };
   const paste = async () => {

@@ -1,3 +1,4 @@
+import { ConfirmSheet } from "./ConfirmSheet";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isTauri } from "@tauri-apps/api/core";
@@ -79,8 +80,9 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
     return () => document.removeEventListener("visibilitychange", check);
   }, [blocked, denied]);
 
+  const [forgetting, setForgetting] = useState(false);
   const forget = async () => {
-    if (!window.confirm("この端末の登録を解除しますか？もう一度読むには、登録し直しが必要です。端末に保存した作品は残ります。")) return;
+    setForgetting(false);
     setBusy(true);
     setProblem(null);
     try { onStatusChange(await disconnectPc()); }
@@ -157,7 +159,8 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
     {status?.paired && <dl className="connection-facts"><div><dt>アドレス</dt><dd>{status.url}</dd></div>{status.deviceName && <div><dt>この端末の名前</dt><dd>{status.deviceName}</dd></div>}</dl>}
     {status?.paired && <div className="connection-actions"><button className="secondary-button" disabled={busy || !isTauri()} onClick={() => void refresh()}>{busy ? "確認中…" : "接続を確認"}</button></div>}
     {status?.paired ? <details className="connection-repair"><summary><Icons.next aria-hidden="true" />登録し直す</summary>{registrationForm}</details> : registrationForm}
-    {status?.paired && <button type="button" className="danger-button connection-forget" disabled={busy} onClick={() => void forget()}>この端末の登録を解除</button>}
+    {status?.paired && <button type="button" className="danger-button connection-forget" disabled={busy} onClick={() => setForgetting(true)}>この端末の登録を解除</button>}
+    {forgetting && <ConfirmSheet title="登録を解除しますか？" action="登録を解除" onClose={() => setForgetting(false)} onConfirm={() => void forget()}>もう一度サーバーの作品を読むには、登録し直しが必要です。端末に保存した作品は残ります。</ConfirmSheet>}
     {!isTauri() && <p className="settings-help">登録は Android アプリで利用できます。</p>}
   </section>;
 }

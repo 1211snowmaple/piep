@@ -1,3 +1,4 @@
+import { LoadProblem } from "./LoadProblem";
 import type { ReaderOpening } from "./OnlineReader";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,8 @@ type WorkList = {
   fetchingMore: boolean;
   hasMore: boolean;
   fetchMore: () => void;
+  retry: () => void;
+  retrying: boolean;
   /** 並びの頭から `limit` 件。足りない分は読み足す。 */
   first: (limit: number) => Promise<PcWork[]>;
   numbered: boolean;
@@ -72,6 +75,8 @@ export function useWorkList({ search, scope, pagingMode, page, enabled }: { sear
     enabled: enabled && numbered,
     placeholderData: keepPreviousData,
   });
+  const currentKey = useRef("");
+  currentKey.current = JSON.stringify([search, scopeKey, shelf]);
   const items = useMemo(() => numbered ? paged.data?.items ?? [] : infinite.data?.pages.flatMap((entry) => entry.items) ?? [], [numbered, paged.data, infinite.data]);
   const first = numbered ? paged.data : infinite.data?.pages[0];
   const total = first?.totalEstimate ?? null;
@@ -86,11 +91,17 @@ export function useWorkList({ search, scope, pagingMode, page, enabled }: { sear
     fetchingMore: infinite.isFetchingNextPage,
     hasMore: !numbered && infinite.hasNextPage && !infinite.isPlaceholderData,
     fetchMore: () => { void infinite.fetchNextPage(); },
+    // 続きで止まったときは、読めた所を捨てずに続きだけを読み直す。
+    retry: () => { void (numbered ? paged.refetch() : infinite.isFetchNextPageError ? infinite.fetchNextPage() : infinite.refetch()); },
+    retrying: numbered ? paged.isFetching : infinite.isFetching,
     first: async (limit) => {
+      const asked = currentKey.current;
       let pages = infinite.data?.pages ?? [];
       let more = infinite.hasNextPage;
       while (more && pages.reduce((sum, entry) => sum + entry.items.length, 0) < limit) {
         const next = await infinite.fetchNextPage();
+        // 待っている間に条件が変わったら、続きは別の一覧の物になる。混ぜない。
+        if (currentKey.current !== asked) break;
         if (next.error) { showNotice(pcErrorMessage(next.error)); break; }
         pages = next.data?.pages ?? pages;
         more = next.hasNextPage;
@@ -180,9 +191,9 @@ export function WorkResults({ list, savedRevision, reachable, onOpenWork, onOpen
   const loadMore = useAutoLoad(list.hasMore && !list.fetchingMore && !list.stale && !list.error, list.items.length, list.fetchMore);
 
   if (list.loading) return <WorkListSkeleton />;
-  if (list.error && !list.items.length) return <section className="empty-card"><h2>一覧を読み込めません</h2><p>{pcErrorMessage(list.error)}</p></section>;
+  if (list.error && !list.items.length) return <LoadProblem title="一覧を読み込めません" error={list.error} busy={list.retrying} onRetry={list.retry} />;
   return <div className="work-results" data-stale={list.stale || undefined}>
-    {list.error ? <div className="inline-alert" role="alert">{pcErrorMessage(list.error)}</div> : null}
+    {list.error ? <LoadProblem error={list.error} busy={list.retrying} onRetry={list.retry} /> : null}
     {list.items.length ? <VirtualWorkList listKey={list.listKey} items={list.items} itemKey={(work) => work.id} renderItem={(work) => <WorkCard key={work.id} work={work} onRead={(opening) => onOpenWork(work, opening)} onDetail={() => onOpenDetail(work)} omit={omit} select={selectionOf(selection, work)} savedState={savedState(work)} onSaved={reachable ? onSaved : undefined} />} /> : <section className="empty-card"><h2>{emptyTitle}</h2><p>{emptyHint}</p></section>}
     {list.numbered && list.items.length > 0 && <NumberedPager page={list.page} pageCount={list.pageCount} canGoNext={list.items.length >= pageSize} onPage={onPage} limitHint={list.reachedDirectLimit} />}
     {!list.numbered && list.hasMore && <div className="load-more" ref={loadMore}>{list.fetchingMore ? <span className="load-more-status" role="status">続きを読み込んでいます…</span> : <button className="secondary-button" type="button" onClick={list.fetchMore}>さらに表示</button>}</div>}

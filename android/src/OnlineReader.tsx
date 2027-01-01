@@ -270,7 +270,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (start) {
         // 時刻だけ新しくなると、次に開いたとき古い位置を「最新」と扱ってしまう。位置も同時に書く。
         const adopted = positionFromRemote(start, fontFamily);
-        adoptLocalPosition(metadata.work, { ...adopted, top: 0 }, start.deviceTime, start.restart);
+        adoptLocalPosition(metadata.work, { ...adopted, top: 0 }, start.deviceTime, (start.page + start.ratio) / Math.max(1, document.pageCount), start.restart);
         if (opening === "front" && !start.restart) {
           setHeld({ ...adopted, ratio: start.guide ? 0 : start.ratio });
           setPageIndex(0);
@@ -484,7 +484,11 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
 
   // ページが変わったときだけ書く。版と読む作品は書く時点のものを使う。
   const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork, behind: behindHeld(pageIndex, 0) }));
+  const openedPage = useRef(startPage);
   useEffect(() => {
+    // 検索の結果から開いただけでは、読みかけの位置を動かさない。読み進めるかページを送ったら書く。
+    if (openedPage.current === pageIndex) return;
+    openedPage.current = undefined;
     const { selectedVersion, readingWork, behind } = pageSaveContext();
     // 版が分からないあいだの位置は、どの本文のものか決まらないので残さない。
     if (selectedVersion !== null || !positionKey || behind) return;
@@ -554,6 +558,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (timer === null) timer = window.setTimeout(() => { timer = null; flush(); }, 400);
     };
     const onUserInput = () => {
+      skipFront.current = false;
       if (!saved || assetsReady) return;
       pendingRestore.current = null;
       restored = true;
@@ -590,9 +595,21 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (start > 0) {
         // 扉を見ているだけなら、読み進めた印にしない。
         restoredTop = 0;
-        if (skipFront.current) viewport.scrollTop = start;
-      }
-      skipFront.current = false;
+        if (skipFront.current) {
+          // 扉は字体や「もっと読む」が入ると背が伸びる。落ち着くまで、本文の始まりを追う。
+          const until = performance.now() + 1000;
+          viewport.scrollTop = start;
+          let placed = viewport.scrollTop;
+          const follow = () => {
+            if (!skipFront.current) return;
+            if (Math.abs(viewport.scrollTop - placed) > 2 || performance.now() >= until) { skipFront.current = false; return; }
+            const next = bodyStart(viewport);
+            if (Math.abs(next - placed) > 1) { viewport.scrollTop = next; placed = viewport.scrollTop; }
+            frame = requestAnimationFrame(follow);
+          };
+          frame = requestAnimationFrame(follow);
+        }
+      } else skipFront.current = false;
       readPosition();
     }
     return () => {

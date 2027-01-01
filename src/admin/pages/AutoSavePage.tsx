@@ -55,7 +55,7 @@ function History() {
       {checks.isPending ? <Skeleton height={240} radius="lg" /> : checks.isError ? <Text className="adm-none">読み込めませんでした。</Text> : items.length === 0
         ? <EmptyState icon={Icons.history} title="まだ確認していません" description="確認が終わるたびに、見つけた作品の数が並びます。" />
         : (
-          <table className="adm-table" aria-label="確認の履歴">
+          <table className="adm-table adm-checks" aria-label="確認の履歴">
             <tbody>
               {(all ? items : items.slice(0, SHOWN)).map((check) => {
                 const provider = getProvider(check.source);

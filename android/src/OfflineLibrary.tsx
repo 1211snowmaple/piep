@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import type { ReaderOpening } from "./OnlineReader";
 import { formatNumber } from "@shared/format";
 import { useEffect, useRef, useState } from "react";
@@ -149,6 +150,8 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
   // 本文で見つかった作品。検索語と一緒に入れ替え、一覧が二度に分けて変わらないようにする。
   const [textSearch, setTextSearch] = useState<TextSearch | null>(null);
   const textRequest = useRef(0);
+  /** 確定して、本文の結果を待っている語。 */
+  const pendingQuery = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isTauri()) { setLoading(false); return; }
@@ -192,13 +195,13 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
   const selected = groups.find((group) => group.id === selectedGroup);
   const searchInput = selected ? groupSearchInput : searchInputs[tab];
   const query = selected ? groupQuery : queries[tab];
-  const needle = query.toLocaleLowerCase();
+  const needle = foldText(query);
   const searchesText = tab === "works" || Boolean(selected);
   const textHits = searchesText && textSearch?.query === query ? textSearch : null;
-  const matchingGroups = needle ? groups.filter((group) => group.name.toLocaleLowerCase().includes(needle)) : groups;
+  const matchingGroups = needle ? groups.filter((group) => foldText(group.name).includes(needle)) : groups;
   // シリーズやコレクションの中は、そのグループ自身の順を保つ。
   const allVisibleWorks = tab === "works" ? sortOfflineWorks(works, rememberedSort) : selected?.works ?? [];
-  const visibleWorks = needle ? allVisibleWorks.filter((item) => textHits?.hits.has(item.work.id) || `${item.work.title} ${item.work.authorName} ${item.work.seriesTitle ?? ""} ${item.work.tags.join(" ")}`.toLocaleLowerCase().includes(needle)) : allVisibleWorks;
+  const visibleWorks = needle ? allVisibleWorks.filter((item) => textHits?.hits.has(item.work.id) || foldText(`${item.work.title} ${item.work.authorName} ${item.work.seriesTitle ?? ""} ${item.work.tags.join(" ")}`).includes(needle)) : allVisibleWorks;
   const pageCount = Math.max(1, Math.ceil(visibleWorks.length / 20));
   const pagedWorks = pagingMode === "pages" ? visibleWorks.slice((currentPage - 1) * 20, currentPage * 20) : visibleWorks;
   const tabLabel = { works: "作品", people: "作者・クリエイター", series: "シリーズ", collections: "コレクション" };
@@ -216,16 +219,22 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
   const submitSearch = (next: string) => {
     if (!searchesText) { applyQuery(next); return; }
     const request = ++textRequest.current;
+    pendingQuery.current = next;
     void findInText(next).then((found) => {
       if (request !== textRequest.current) return;
+      pendingQuery.current = null;
       setTextSearch(found);
       applyQuery(next);
     });
   };
+  const resubmit = useRef(submitSearch);
+  resubmit.current = submitSearch;
   // 保存し直した・消した作品があれば、同じ語で本文を探し直す。語が変わったときは submitSearch が探す。
   const currentSearch = useRef({ query, searchesText });
   currentSearch.current = { query, searchesText };
   useEffect(() => {
+    // 確定した語の結果を待っている間に一覧が変わったら、その語で探し直す。
+    if (pendingQuery.current !== null) { resubmit.current(pendingQuery.current); return; }
     const { query, searchesText } = currentSearch.current;
     if (!searchesText || !query.trim()) return;
     const request = ++textRequest.current;
@@ -242,7 +251,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
 
   return <>
     <SearchField value={searchInput} label={`${searchTarget}を検索`} placeholder={`${searchTarget}を検索`} onChange={(next) => { if (selected) setGroupSearchInput(next); else setSearchInputs((previous) => ({ ...previous, [tab]: next })); }} onSubmit={submitSearch}>{tab === "works" && <SortMenu current={rememberedSort} onSelect={(sort) => { if (sort !== "standard") onRememberedSortChange(sort); }} />}</SearchField>
-    <div className="offline-library-heading"><strong>保存した作品</strong><span>{loading ? "確認中…" : problem || issuesProblem ? "保存一覧を確認できません" : issues.length ? "読み込めない保存データがあります" : `${works.length}作品`}</span>{selectable && <SelectButton selection={selection} />}</div>
+    <div className="offline-library-heading"><strong>保存した作品</strong><span>{loading ? "確認中…" : problem || issuesProblem ? "保存一覧を確認できません" : issues.length ? "読み込めない保存データがあります" : `${formatNumber(works.length)}作品`}</span>{selectable && <SelectButton selection={selection} />}</div>
     {problem && <div className="inline-alert" role="alert">{problem}</div>}
     {problem && <button className="secondary-button offline-retry" type="button" onClick={() => setLoadRevision((revision) => revision + 1)} disabled={loading}>{loading ? "確認中…" : "もう一度確認"}</button>}
     {(issues.length > 0 || issuesProblem) && <section className="offline-issues" aria-labelledby="offline-issues-title">
@@ -255,7 +264,7 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
     <nav className="library-tabs" aria-label="端末内のライブラリの種類">{(["works", "people", "series", "collections"] as const).map((id) => <button key={id} type="button" className={tab === id ? "active" : ""} aria-current={tab === id ? "page" : undefined} onClick={() => navigation.push({ page: { name: "offline", tab: id, groupId: null } })}>{tabLabel[id]}</button>)}</nav>
     <SelectionBar selection={selection} items={visibleWorks.map((item) => item.work)} onDeleteSaved={removeSelected} />
     {loading ? <section className="empty-card"><p>保存した作品を確認しています…</p></section> : <>
-      {selected && <div className="group-context"><strong>{selected.name}</strong><span>端末に保存した{selected.works.length}作品</span></div>}
+      {selected && <div className="group-context"><strong>{selected.name}</strong><span>端末に保存した{formatNumber(selected.works.length)}作品</span></div>}
       {tab !== "works" && !selected && <div className="group-grid offline-group-grid">{matchingGroups.map((group) => <GroupCard key={group.id} row={tab !== "collections"} name={group.name} onOpen={() => { setGroupSearchInput(""); setGroupQuery(""); navigation.push({ page: { name: "offline", tab, groupId: group.id } }); }}
         provider={tab !== "collections" && <ProviderMark provider={group.cover.work.source} compact />}
         face={tab === "collections" ? group.collection?.coverMode ? <CollectionArtwork collection={group.collection} offlineWorks={group.works} /> : <span className="offline-group-art"><WorkThumbnail work={group.cover.work} offline snapshotGeneration={group.cover.savedAtMs} /></span> : <SavedGroupArtwork group={group} kind={tab} />}

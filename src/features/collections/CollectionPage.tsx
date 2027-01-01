@@ -214,9 +214,9 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       setSelected([]);
       if (action.type === "add") addModal.close();
       if (action.type === "remove") setSelectionMode(false);
-      notifications.show({ color: "green", message: "コレクションを更新しました" });
+      notifications.show({ color: "green", message: "コレクションを変更しました" });
     },
-    onError: (error) => notifications.show({ color: "red", title: "コレクションを更新できません", message: errorMessage(error) }),
+    onError: (error) => notifications.show({ color: "red", title: "コレクションを変更できません", message: errorMessage(error) }),
   });
   // 分けた先は**新しい束**として作る。元の束は触らない — 分けるかどうかは
   // 案を見てから決めることで、押した瞬間に元が壊れてはいけない。
@@ -519,7 +519,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                 <b>{formatNumber(collection.memberCount)}作品</b>
                 {missingCount > 0 && <Badge color="orange" variant="light">収録できない {formatNumber(missingCount)}</Badge>}
                 <span>{formatNumber(collection.totalTextLength)}字</span>
-                {collection.updatedAt && <span>更新 {formatDate(collection.updatedAt)}</span>}
+                {collection.updatedAt && <span>変更 {formatDate(collection.updatedAt)}</span>}
               </div>
               {collection.description && <ExpandableText className="entity-description" maw={860} lines={2} label="説明">{collection.description}</ExpandableText>}
             </div>

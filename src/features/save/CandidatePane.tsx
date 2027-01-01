@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ActionIcon, Anchor, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, Switch, Text, Tooltip } from "@mantine/core";
+import { Anchor, ActionIcon, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, Switch, Text, Tooltip } from "@mantine/core";
 import { DangerButton } from "@/components/DangerButton";
 import type { SidebarItem } from "@/features/browser/downloadCandidates";
 import { formatNumber } from "@/lib/format";

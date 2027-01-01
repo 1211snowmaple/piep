@@ -1,5 +1,5 @@
 import { Box, Button, Text, UnstyledButton } from "@mantine/core";
-import { candidatesAt, CANDIDATES_SHOWN } from "@shared/nextReads";
+import { candidatesAt, CANDIDATES_SHOWN, distinctOrders } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { splitSeriesTitle } from "@shared/workTitle";
@@ -117,7 +117,7 @@ function CandidateGroup({ group, title, path, onOpen }: { group: ShelfNextReads;
 /** 前後の並びと候補。末尾・下の帯・右の面で同じ物を使う。シリーズとコレクションで前後が同じ作品になったら、先の並びだけにする。 */
 function useOrders(workId: string | null) {
   const orders = useQuery({ queryKey: ["shelf-neighbors", workId], queryFn: () => shelfNeighbors(workId!), staleTime: 60_000, enabled: workId !== null }).data;
-  return orders?.filter((order, index) => !orders.slice(0, index).some((other) => other.next?.id === order.next?.id && other.previous?.id === order.previous?.id));
+  return orders && distinctOrders(orders);
 }
 
 interface NextUpPaths {

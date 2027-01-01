@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalStorage } from "@mantine/hooks";
 import { transitionContent } from "@/lib/contentTransition";
@@ -168,7 +169,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
   const draftOf = (suggestion: CollectionSuggestion) => drafts[suggestion.id] ?? savedDraft(suggestion);
   const isEdited = (suggestion: CollectionSuggestion) => { const current = draftOf(suggestion); return Boolean(current && draftToSave(suggestion, current)); };
   const deferredCount = inTrack.filter(isHeld).length;
-  const term = search.trim().toLocaleLowerCase();
+  const term = foldText(search);
   // 確度の高いほうから帯を取り、その中から引く。確度が横並びなので、
   // 上から 12 件を切ると毎回同じ顔ぶれになる。
   const sample = useMemo(() => {
@@ -180,7 +181,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
     // 絞り込みは棚ぜんぶを見る。引いた 12 件の中だけを探しても、探した気にならない。
     && (term ? true : sample.has(suggestion.id) || isHeld(suggestion) || isEdited(suggestion))
     && (!term ||
-    [suggestion.proposedName, ...suggestion.members.flatMap((member) => [member.title, member.authorName, getProvider(member.source).label])].some((value) => value.toLocaleLowerCase().includes(term))));
+    [suggestion.proposedName, ...suggestion.members.flatMap((member) => [member.title, member.authorName, getProvider(member.source).label])].some((value) => foldText(value).includes(term))));
   const selected = filtered.find((suggestion) => suggestion.id === selectedId) ?? filtered[0];
   const selectedIndex = selected ? filtered.findIndex((suggestion) => suggestion.id === selected.id) : -1;
   const draft = selected ? draftOf(selected) ?? initialDraft(selected) : null;

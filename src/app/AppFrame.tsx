@@ -254,6 +254,11 @@ export function AppFrame({ children }: { children: ReactNode }) {
     return "piep";
   }, [location.pathname]);
 
+  // 開いた直後から、スペースや PageDown で本文を送れるようにする。画面が自分で選んだ所は奪わない。
+  useEffect(() => {
+    if (document.activeElement === document.body) mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
   useEffect(() => { document.title = `${pageTitle}・piep`; }, [pageTitle]);
   // 自動の更新確認は、どの画面を開いていても回っていてほしい。
   useUpdateScheduler();

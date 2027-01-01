@@ -49,6 +49,10 @@ function readDate(value: DateInput): Date | null {
   return value instanceof Date ? value : typeof value === "number" ? new Date(value) : parseDate(value);
 }
 const unreadable = (value: DateInput) => typeof value === "string" ? value : "不明";
+/** 画面に出さない暦日（`2026-12-11`）。日付の欄・絞り込み・ファイル名に使う。その端末の日で数える。 */
+export function calendarDate(at: Date): string {
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
 const clock = (at: Date) => `${at.getHours()}:${pad(at.getMinutes())}`;
 const fullDay = (at: Date) => `${at.getFullYear()}年${at.getMonth() + 1}月${at.getDate()}日`;
 

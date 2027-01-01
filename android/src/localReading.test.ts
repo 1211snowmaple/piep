@@ -63,11 +63,11 @@ describe("端末の読書の記録", () => {
     const nextPosition = { ...position, page: 5 };
     store.setReadingScope(scope);
     await store.loadLocalReading(first);
-    store.adoptLocalPosition(first, position, 1_000);
+    store.adoptLocalPosition(first, position, 1_000, 0.5);
     store.setReadingScope(otherScope);
     await store.loadLocalReading(second);
     expect(store.localPosition(second)).toBeNull();
-    store.adoptLocalPosition(second, nextPosition, 2_000);
+    store.adoptLocalPosition(second, nextPosition, 2_000, 0.5);
     await store.flushLocalReading();
 
     store = await fresh();
@@ -84,7 +84,7 @@ describe("端末の読書の記録", () => {
     store.setReadingScope(otherScope);
     const anotherSubject = { ...work, readingScope: otherReader };
     await store.loadLocalReading(work);
-    store.adoptLocalPosition(work, position, 1_000);
+    store.adoptLocalPosition(work, position, 1_000, 0.5);
     store.rememberReading(work, 0.5, false);
     expect(await store.loadShelf()).toEqual([]);
 
@@ -118,12 +118,12 @@ describe("端末の読書の記録", () => {
     const store = await fresh();
     store.setReadingScope(scope);
     await store.loadLocalReading(work);
-    store.adoptLocalPosition(work, position, 1_000);
+    store.adoptLocalPosition(work, position, 1_000, 0.5);
     expect(store.hasLocalPosition(work)).toBe(true);
     store.rememberReading(work, 1, true);
     expect(store.localFinished(work)).toBe(true);
     expect(store.hasLocalPosition(work)).toBe(false);
-    store.adoptLocalPosition(work, { ...position, page: 0, top: 0, ratio: 0 }, 2_000, "cleared");
+    store.adoptLocalPosition(work, { ...position, page: 0, top: 0, ratio: 0 }, 2_000, 0, "cleared");
     expect(store.localFinished(work)).toBe(false);
     expect(await store.loadShelf()).toEqual([]);
     expect(await store.loadShelf(true)).toEqual([]);
@@ -132,7 +132,7 @@ describe("端末の読書の記録", () => {
   it("書いた位置は SQLite に残り、開き直しても同じ位置を返す", async () => {
     let store = await fresh();
     await store.loadLocalReading(work);
-    store.adoptLocalPosition(work, position, 1_000);
+    store.adoptLocalPosition(work, position, 1_000, 0.5);
     await store.flushLocalReading();
     expect(db.rows.get(workKey)).toMatchObject({ page: 3, readAt: 1_000, editId: null });
 
@@ -147,7 +147,7 @@ describe("端末の読書の記録", () => {
   it("版番号が同じでも保存版の UUID が違えば位置を戻さない", async () => {
     const store = await fresh();
     await store.loadLocalReading(work);
-    store.adoptLocalPosition(work, position, 1_000);
+    store.adoptLocalPosition(work, position, 1_000, 0.5);
     expect(store.localPosition({ ...work, snapshotId: "s2" })).toBeNull();
     const renumbered = { ...work, currentVersion: 3 };
     expect(store.localPosition(renumbered)).toEqual(position);
@@ -156,7 +156,7 @@ describe("端末の読書の記録", () => {
   it("版や編集が違う記録は使わず、書き直すときは位置と時刻を引き継がない", async () => {
     const store = await fresh();
     await store.loadLocalReading(work);
-    store.adoptLocalPosition(work, position, 1_000);
+    store.adoptLocalPosition(work, position, 1_000, 0.5);
     const revised = { ...work, currentVersion: 3, snapshotId: "s2" };
     expect(store.localPage(revised)).toBe(0);
     expect(store.localPage({ ...work, editId: "edit" })).toBe(0);

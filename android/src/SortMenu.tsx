@@ -1,3 +1,4 @@
+import { useBackLayer } from "./backLayer";
 import { Icons } from "./icons";
 import { useEffect, useRef, useState } from "react";
 import { relevanceLabel, sortGroups, sortLabels, type MenuGroup } from "./librarySort";
@@ -20,19 +21,18 @@ export function ChoiceMenu<T extends string>({ current, label, groups, note, mar
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  useBackLayer(open, close);
+
   useEffect(() => {
     if (!open) return;
-    const backWindow = window as Window & { piepAndroidSortBack?: () => boolean };
-    const close = () => { setOpen(false); trigger.current?.focus(); };
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
     const keys = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); close(); } };
-    backWindow.piepAndroidSortBack = () => { close(); return true; };
     document.addEventListener("pointerdown", outside);
     window.addEventListener("keydown", keys);
     root.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     root.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.scrollIntoView({ block: "nearest" });
     return () => {
-      delete backWindow.piepAndroidSortBack;
       document.removeEventListener("pointerdown", outside);
       window.removeEventListener("keydown", keys);
     };

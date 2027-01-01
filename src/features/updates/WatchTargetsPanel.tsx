@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { useState } from "react";
 import {
   ActionIcon,
@@ -91,8 +92,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
     return true;
   };
   const scoped = targets.filter(inView);
-  const search = searchText.trim().normalize("NFKC").toLocaleLowerCase();
-  const matching = scoped.filter((target) => !search || `${target.displayName} ${target.sourceKey} ${target.source} ${(target.watchGroups ?? []).join(" ")}`.normalize("NFKC").toLocaleLowerCase().includes(search));
+  const search = foldText(searchText);
+  const matching = scoped.filter((target) => !search || foldText(`${target.displayName} ${target.sourceKey} ${target.source} ${(target.watchGroups ?? []).join(" ")}`).includes(search));
   const active = matching.filter((target) => target.enabled);
   const paused = matching.filter((target) => !target.enabled);
   const checkableIds = scoped.filter((target) => target.enabled).map((target) => target.id);
@@ -172,7 +173,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
             </Group>
           )}
         </Stack>
-        <Tooltip label={target.enabled ? "監視を停止" : "監視を再開"}>
+        <Tooltip label={target.enabled ? "更新監視をオフにする" : "更新監視をオンにする"}>
           <Switch
             checked={target.enabled}
             disabled={mutation.isPending}
@@ -277,8 +278,8 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
                 </>}
               >
                 {viewGroup && <Button size="xs" variant="default" onClick={() => setMembers(viewGroup, false)}>このグループから外す</Button>}
-                {selectedTargets.some((target) => target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.pause size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => target.enabled), false); setSelected(new Set()); }}>監視を停止</Button>}
-                {selectedTargets.some((target) => !target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.resume size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => !target.enabled), true); setSelected(new Set()); }}>監視を再開</Button>}
+                {selectedTargets.some((target) => target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.pause size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => target.enabled), false); setSelected(new Set()); }}>更新監視をオフ</Button>}
+                {selectedTargets.some((target) => !target.enabled) && <Button size="xs" variant="default" leftSection={<Icons.resume size={IconSize.inline} />} onClick={() => { onSetEnabled(selectedTargets.filter((target) => !target.enabled), true); setSelected(new Set()); }}>更新監視をオン</Button>}
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target>
                     <Button size="xs" variant="default" rightSection={<Icons.expand size={IconSize.inline} />} loading={groupMutation.isPending}>グループに追加</Button>
@@ -296,7 +297,7 @@ export function TargetsPanel({ targets, groups, loading, error, retry, mutation,
           {!scoped.length ? (
             viewGroup
               ? <EmptyState icon={Icons.people} title="このグループは空です" description="監視対象を選んで「グループに追加」を押すと、ここに並びます。" />
-              : <EmptyState icon={Icons.people} title={currentView === "paused" ? "停止中の対象はありません" : "監視対象はまだありません"} description={currentView === "paused" ? "監視を停止した対象が並びます。" : "作者やシリーズの画面で監視をオンにするか、「監視対象を追加」から追加できます。"} />
+              : <EmptyState icon={Icons.people} title={currentView === "paused" ? "停止中の対象はありません" : "監視対象はまだありません"} description={currentView === "paused" ? "更新監視をオフにした対象が並びます。" : "作者やシリーズの画面で監視をオンにするか、「監視対象を追加」から追加できます。"} />
           ) : (
             <>
               {currentView !== "paused" && (

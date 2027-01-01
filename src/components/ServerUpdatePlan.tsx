@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NumberInput, Select, Text, TextInput } from "@mantine/core";
+import { NumberInput, Select, Text } from "@mantine/core";
+import { TimeField } from "@/components/TimeField";
 import { formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
 import { planOf, SERVER_UPDATE_SOURCES, type ServerSourcePlan, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
@@ -49,15 +50,14 @@ export function ServerUpdatePlan({ updates, disabled, onChange }: {
       </div>
       <div className="server-plan__start">
         <span className="server-plan__label" aria-hidden>開始時刻</span>
-        <TextInput
-          type="time"
-          aria-label="開始時刻"
-          aria-describedby="server-plan-time"
-          w={120}
+        <TimeField
+          hideLabel
+          label="開始時刻"
+          describedBy="server-plan-time"
           disabled={disabled}
           value={time}
-          onChange={(event) => setTime(event.currentTarget.value)}
-          onBlur={() => { if (!time) setTime(updates.time); else if (time !== updates.time) onChange({ ...settings, time }); }}
+          onChange={setTime}
+          onCommit={() => { if (!time) setTime(updates.time); else if (time !== updates.time) onChange({ ...settings, time }); }}
         />
         <Text id="server-plan-time" size="sm" c="dimmed">この時刻から数えて確認します。取得元の負担を減らすため、最大30分遅れて始めます。改稿は、監視対象の全体を決めた日数で一周するよう、毎日少しずつ確認します。</Text>
       </div>

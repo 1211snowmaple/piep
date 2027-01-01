@@ -258,7 +258,7 @@ function App() {
     const backWindow = window as Window & { piepAndroidBack?: () => boolean; piepAndroidReaderLayerBack?: () => boolean };
     backWindow.piepAndroidBack = () => {
       if (window.piepAndroidScannerBack?.()) return true;
-      if ((window as Window & { piepAndroidSortBack?: () => boolean }).piepAndroidSortBack?.()) return true;
+      if ((window as Window & { piepAndroidLayerBack?: () => boolean }).piepAndroidLayerBack?.()) return true;
       if (readerOpen && backWindow.piepAndroidReaderLayerBack?.()) return true;
       if (sidebarOpen) { setSidebarOpen(false); return true; }
       if (!readerOpen && (window as Window & { piepAndroidSourceBack?: () => boolean }).piepAndroidSourceBack?.()) return true;

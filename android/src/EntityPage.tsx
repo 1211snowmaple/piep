@@ -1,3 +1,7 @@
+import { LoadProblem } from "./LoadProblem";
+import { externalBrand } from "@shared/brand/links";
+import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
+import { ExternalServiceMark } from "@shared/ui/ExternalServiceMark";
 import { formatNumber } from "@shared/format";
 import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
@@ -14,7 +18,7 @@ import { nativeBrowser, setSourcePage, type BrowserSource } from "./sourceBrowse
 import { sourcePageUrl } from "@shared/sourcePageUrl";
 import { VirtualWorkList } from "./VirtualWorkList";
 import { entityCoverUrl, hasProfileImages, imageRecentlyFailed, NoProfileImage, SmoothImage } from "./images";
-import { defaultPcSearch, getPcEntityDetail, listPcEntitySeries, pcErrorMessage, type PcCollection, type PcConnectionStatus, type PcEntityDetail, type PcWork, type PcWorkSort } from "./pcApi";
+import { defaultPcSearch, getPcEntityDetail, listPcEntitySeries, type PcCollection, type PcConnectionStatus, type PcEntityDetail, type PcWork, type PcWorkSort } from "./pcApi";
 import { connectedShelfKey } from "./shelf";
 import { activeFilterCount, FilterSheet } from "./FilterSheet";
 import { entitySeriesKey, entitySortGroups, entitySortLabel, entityWorkSortGroups, entityWorkSortLabel, loadEntitySort, loadEntityWorkSort, saveEntitySort, saveEntityWorkSort, splitEntitySort, type EntitySort, type EntityWorkSort } from "./librarySort";
@@ -44,10 +48,6 @@ function LiveSearch({ value, onCommit, label, children }: { value: string; onCom
   </form>;
 }
 
-function hostName(link: string): string {
-  try { return new URL(link).hostname.replace(/^www\./, ""); } catch { return link; }
-}
-
 function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntityDetail | undefined; onRead: (work: PcWork) => void }) {
   const navigation = useAppNavigation();
   const isPerson = page.kind === "person";
@@ -65,8 +65,8 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
     const node = descriptionRef.current;
     if (node && !expanded) setClamped(node.scrollHeight > node.clientHeight + 2);
   }, [description, expanded]);
-  // 棚の値をそのまま OS へ渡さない。
-  const links = (detail?.links ?? []).filter((link) => /^https?:\/\//i.test(link));
+  // 棚の値をそのまま OS へ渡さない。文中に書かれたリンクに続く字も、ここで落ちる。
+  const links = isPerson && detail ? profileLinkList(detail.links ?? [], sourcePageUrl(page.source, page.key, "person")) : [];
   const workCount = detail?.workCount;
   const published = detail?.publishedCount;
   // 取得元の話数は、手元と違うときだけ意味がある。同じなら同じ数字を二度見せない。
@@ -88,7 +88,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
       </div>
     </div>
     {description && <div className="entity-description"><p ref={descriptionRef} data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="entity-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</div>}
-    {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" onClick={() => void openUrl(link)}><Icons.externalLink aria-hidden="true" />{hostName(link)}</button>)}</div>}
+    {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" aria-label={`${externalBrand(link).label} ${profileLinkValue(link)}をブラウザで開く`} onClick={() => void openUrl(link)}><ExternalServiceMark url={link} /><span>{profileLinkValue(link)}</span></button>)}</div>}
     {detail && <GroupContinue reading={detail.reading} unit="話" onRead={onRead}>
       {missing > 0 && sourcePage && <button type="button" className="secondary-button" onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, reader: null }); }}><Icons.saveOffline aria-hidden="true" />未保存の話を選ぶ</button>}
       <CheckTargetButton kind={isPerson ? "author" : "series"} source={page.source} sourceKey={page.key} name={detail.displayName} />
@@ -199,6 +199,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
 
   return <div className="entity-page">
     <Hero page={page} detail={detail} onRead={onOpenWork} />
+    {detailQuery.error && <LoadProblem error={detailQuery.error} busy={detailQuery.isFetching} onRetry={() => void detailQuery.refetch()} />}
     {!reachable && <section className="empty-card"><h2>サーバーにつながっていません</h2><p>つながると、この{isPerson ? "作者" : "シリーズ"}の作品がここに並びます。</p></section>}
     {reachable && <>
       {tabs.length > 1 && <nav className="library-tabs entity-tabs" ref={tabsRef} aria-label={`${isPerson ? "作者" : "シリーズ"}の中身`}>{tabs.map((tab) => <button key={tab.id} type="button" className={page.tab === tab.id ? "active" : ""} aria-current={page.tab === tab.id ? "page" : undefined} onClick={() => update({ tab: tab.id, listPage: 1 })}>{tab.label}{tab.count != null && <small>{formatNumber(tab.count)}</small>}</button>)}</nav>}
@@ -224,7 +225,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
         <LiveSearch value={page.seriesQuery} label="この作者のシリーズを検索" onCommit={(seriesQuery) => update({ seriesQuery })}>
           <ChoiceMenu current={seriesSort} label={entitySortLabel(seriesSort)} groups={entitySortGroups} onSelect={(sort) => { setSeriesSort(sort); saveEntitySort(entitySeriesKey, sort); showListStart(); }} />
         </LiveSearch>
-        {series.error ? <div className="inline-alert" role="alert">{pcErrorMessage(series.error)}</div> : null}
+        {series.error ? <LoadProblem error={series.error} busy={series.isFetching} onRetry={() => void (series.isFetchNextPageError ? series.fetchNextPage() : series.refetch())} /> : null}
         {series.isPending ? <GroupSkeleton /> : seriesItems.length ? <VirtualWorkList listKey={`entity-series:${page.source}:${page.key}:${page.seriesQuery}:${seriesSort}`} minColumn={300} estimatedHeight={72} items={seriesItems} itemKey={(entity) => `${entity.source}:${entity.sourceKey}`} renderItem={(entity) => <EntityCard kind="series" entity={entity} onOpen={() => navigation.openEntity("series", entity.source, entity.sourceKey, entity.displayName)} />} />
           : !series.error && <section className="empty-card"><h2>シリーズが見つかりません</h2><p>検索語を変えて試してください。</p></section>}
         {series.hasNextPage && <div className="load-more" ref={loadMoreSeries}>{series.isFetchingNextPage ? <span className="load-more-status" role="status">続きを読み込んでいます…</span> : <button className="secondary-button" type="button" onClick={() => void series.fetchNextPage()}>さらに表示</button>}</div>}

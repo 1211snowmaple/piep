@@ -1,3 +1,4 @@
+import { THEME_CHOICES } from "@shared/themeChoices";
 import { useState } from "react";
 import { Button, Checkbox, Kbd, SegmentedControl, Switch } from "@mantine/core";
 import { optionalLibraryShelves, useLibrarySidebarVisibility } from "@/app/librarySidebarPreferences";
@@ -40,7 +41,7 @@ export function AppearanceSection({ colorScheme, setColorScheme, openLists }: { 
       <SettingRow
         label="テーマ"
         description="「システム」はOSの設定に合わせます"
-        control={<SegmentedControl aria-label="テーマ" value={colorScheme} onChange={(value) => setColorScheme(value as Scheme)} data={[{ value: "light", label: "ライト" }, { value: "dark", label: "ダーク" }, { value: "auto", label: "システム" }]} />}
+        control={<SegmentedControl aria-label="テーマ" value={colorScheme} onChange={(value) => setColorScheme(value as Scheme)} data={[...THEME_CHOICES]} />}
       />
       <SettingRow
         label="一覧の余白を狭くする"

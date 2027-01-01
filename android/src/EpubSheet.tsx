@@ -1,3 +1,4 @@
+import { ConfirmSheet } from "./ConfirmSheet";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatBytes, formatNumber } from "@shared/format";
@@ -76,12 +77,13 @@ export function EpubRow({ item }: { item: EpubItem }) {
 function EpubActions({ item, onClose }: { item: EpubItem; onClose: () => void }) {
   const client = useQueryClient();
   const act = (work: () => void) => () => { onClose(); work(); };
+  const [deleting, setDeleting] = useState(false);
   const remove = () => {
-    if (!window.confirm(`「${item.title}」のEPUBを端末から削除しますか？`)) return;
     onClose();
     void deleteEpub(client, item.requestId).catch((error: unknown) => showNotice(pcErrorMessage(error)));
   };
-  return <Sheet title={item.title} className="lists-sheet" onClose={onClose} footer={<button type="button" className="danger-button epub-send" onClick={remove}>端末から削除</button>}>
+  if (deleting) return <ConfirmSheet title="端末から削除" action="端末から削除" onClose={onClose} onConfirm={remove}>「{item.title}」のEPUBを端末から削除します。サーバーのライブラリの作品は残ります。</ConfirmSheet>;
+  return <Sheet title={item.title} className="lists-sheet" onClose={onClose} footer={<button type="button" className="danger-button epub-send" onClick={() => setDeleting(true)}>端末から削除</button>}>
     <button type="button" onClick={act(() => openEpub(item.requestId))}><Icons.read aria-hidden="true" /><span>ほかのアプリで開く</span></button>
     <button type="button" onClick={act(() => shareEpub(item.requestId))}><Icons.share aria-hidden="true" /><span>共有</span></button>
     <button type="button" onClick={act(() => saveEpubToFolder(item.requestId))}><Icons.openFolder aria-hidden="true" /><span>端末のフォルダーに保存</span></button>

@@ -5,7 +5,7 @@ import { useDebouncedValue, useElementSize, useLocalStorage } from "@mantine/hoo
 import { RevisionMetadataDiff } from "./RevisionMetadataDiff";
 import { LoadingState } from "./AsyncState";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
-import { compactTextDiff, sideBySideRows, type DisplayDiffPart, type SideBySideCell } from "@shared/textDiff";
+import { changeHunks, compactTextDiff, sideBySideRows, type DisplayDiffPart, type SideBySideCell } from "@shared/textDiff";
 import { useTextDiff } from "@shared/useTextDiff";
 import { overviewMarks, type OverviewKind, type OverviewMark } from "@/lib/diffOverview";
 import { Icons, IconSize } from "@/lib/icons";
@@ -162,18 +162,7 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, exp
     setCurrentState(index);
   }, []);
 
-  // 変更のない文章に挟まれた、削除と追加の連なりを 1 つの変更とする。
-  const { hunkOf, total } = useMemo(() => {
-    let count = 0;
-    let previous = false;
-    const hunkOf = parts.map((part) => {
-      const changed = part.kind === "added" || part.kind === "removed";
-      if (changed && !previous) count += 1;
-      previous = changed;
-      return changed ? count - 1 : -1;
-    });
-    return { hunkOf, total: count };
-  }, [parts]);
+  const { hunks: hunkOf, total } = useMemo(() => changeHunks(parts), [parts]);
 
   const rows = useMemo(() => layout === "side" ? sideBySideRows(parts) : null, [layout, parts]);
 

@@ -1,3 +1,4 @@
+import { foldText } from "@shared/searchText";
 import { useState, type ReactNode } from "react";
 import { ActionIcon, Button, Group, Highlight, Kbd, Loader, Tabs, Text } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -63,9 +64,9 @@ function WorkAction({ work, query, onOpen, onRead }: { work: ShelfEntry; query: 
           <Highlight highlight={query} className="global-search__work-title" title={work.title}>{work.title}</Highlight>
           <div className="global-search__work-meta">
             <span className="global-search__work-who"><span className="global-search__work-author" title={author}>{author}</span><ProviderMark provider={work.source} compact /><MatchNote work={work} /></span>
-            <span className="global-search__work-date"><Icons.publishedDate size={IconSize.inline} /><span>{formatDateNumeric(work.sourceUpdatedAt || work.sourceCreatedAt || work.savedAt)}</span></span>
+            <span className="global-search__work-date"><Icons.publishedDate size={IconSize.inline} /><span>{formatDateNumeric(work.sourceCreatedAt)}</span></span>
             <span className="global-search__work-length"><Icons.textLength size={IconSize.inline} /><span>{formatNumber(work.textLength)}字</span></span>
-            <span className="global-search__work-version">{work.currentVersion > 1 ? `${work.currentVersion}版` : ""}</span>
+            <span className="global-search__work-version">{work.currentVersion > 1 ? `第${work.currentVersion}版` : ""}</span>
           </div>
         </div>
       </Spotlight.Action>
@@ -113,8 +114,7 @@ export function LibrarySpotlight({ actions }: { actions: SpotlightActionData[] }
   const openResults = () => navigate(`/library?q=${encodeURIComponent(typed)}&intent=${searchMode}${includeHistory ? "&versions=all" : ""}`, { scroll: "top" });
   const openWork = (work: ShelfEntry) => navigate(`/works/${work.id}`);
   const readWork = (work: ShelfEntry) => navigate(`/reader/${work.id}${(work.matchedVersion ?? null) === null ? "" : `?version=${work.matchedVersion}`}`);
-  const fold = (text: string) => text.toLocaleLowerCase("ja-JP");
-  const matchingActions = actions.filter((action) => fold(`${action.label} ${action.description ?? ""}`).includes(fold(query.trim())));
+  const matchingActions = actions.filter((action) => foldText(`${action.label} ${action.description ?? ""}`).includes(foldText(query)));
   const works = results.data?.items.slice(0, WORKS_SHOWN) ?? [];
   const total = results.data?.totalEstimate ?? null;
   const people = (suggestions.data ?? []).filter((item) => (item.kind === "author" || item.kind === "series") && searchSuggestionAction(item).kind === "navigate").slice(0, 4);

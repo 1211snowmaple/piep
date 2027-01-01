@@ -12,7 +12,8 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
-import { CodeLine, copyText, Facts, PageHead, showFailure, TimeField, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, Facts, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { TimeField } from "@/components/TimeField";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
   if (!data) return { status: "状態を確認しています" };
@@ -238,6 +239,12 @@ export function LibraryPage() {
       setPending(false);
     }
   };
+  const askRestart = () => modals.openConfirmModal({
+    title: "再起動しますか？",
+    children: <Text size="sm">数秒間、携帯から接続できません。起動すると、同期した内容に切り替わります。</Text>,
+    labels: { confirm: "再起動", cancel: "キャンセル" },
+    onConfirm: () => void perform(() => confirmed(adminApi.restart)),
+  });
   const admin = data?.devices.find((device) => device.role === "admin");
   const used = storage.data && storage.data.contentBytes + storage.data.databaseBytes + storage.data.indexBytes;
   const free = storage.data?.freeBytes;
@@ -247,7 +254,7 @@ export function LibraryPage() {
         title="ライブラリとバックアップ"
         {...headline(data)}
         actions={waitsRestart
-          ? <Button w={148} loading={pending} onClick={() => void perform(() => confirmed(adminApi.restart))}>再起動</Button>
+          ? <Button w={148} loading={pending} onClick={askRestart}>再起動</Button>
           : <Button w={148} variant="default" loading={pending} disabled={!data?.backup || data.backup.running} onClick={() => void perform(adminApi.backUp)}>今すぐバックアップ</Button>}
       />
       <div className="adm-side">
@@ -255,7 +262,7 @@ export function LibraryPage() {
         <div>
           <SettingsGroup title="ライブラリ" bare action={shelf ? <Button size="xs" variant="default" onClick={() => setDetails(true)}>詳しい情報</Button> : undefined}>
             <Facts items={[
-              ["作品", shelf ? `${formatNumber(Number(shelf.works))}作品` : "まだありません"],
+              ["作品", !data ? "—" : shelf ? `${formatNumber(Number(shelf.works))}作品` : "まだありません"],
               ["最終同期", data?.syncedAt ? dayTime(data.syncedAt) : "—"],
               ["同期するPC", admin?.name || "—"],
             ]} />

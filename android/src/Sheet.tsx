@@ -1,8 +1,7 @@
+import { useBackLayer } from "./backLayer";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icons } from "./icons";
-
-type BackWindow = Window & { piepAndroidSortBack?: () => boolean };
 
 /** 開いている面の下になる所。面を閉じるまで押せないようにする。 */
 const BENEATH = ".app-shell, .reader-overlay, .selection-bar";
@@ -16,6 +15,7 @@ export function Sheet({ title, onClose, children, footer, className }: { title: 
   const sheet = useRef<HTMLElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  useBackLayer(true, onClose);
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -23,10 +23,6 @@ export function Sheet({ title, onClose, children, footer, className }: { title: 
     for (const element of beneath) element.setAttribute("inert", "");
     sheet.current?.focus({ preventScroll: true });
 
-    const backWindow = window as BackWindow;
-    const outer = backWindow.piepAndroidSortBack;
-    const back = () => { close.current(); return true; };
-    backWindow.piepAndroidSortBack = back;
     const keys = (event: KeyboardEvent) => {
       // 上に別の面が重なっている間は、そちらに任せる。
       if (sheet.current?.closest("[inert]")) return;
@@ -43,7 +39,6 @@ export function Sheet({ title, onClose, children, footer, className }: { title: 
     };
     window.addEventListener("keydown", keys, true);
     return () => {
-      if (backWindow.piepAndroidSortBack === back) { if (outer) backWindow.piepAndroidSortBack = outer; else delete backWindow.piepAndroidSortBack; }
       window.removeEventListener("keydown", keys, true);
       for (const element of beneath) element.removeAttribute("inert");
       previous?.focus({ preventScroll: true });

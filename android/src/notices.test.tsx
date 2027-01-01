@@ -59,7 +59,7 @@ it("届かない理由を、次にすることと一緒に書く", () => {
   expect(said()).toBe("サーバーに登録すると受け取れます。");
   view.rerender(<NoticeSettings connected />);
   change({ issue: "notices_unavailable" });
-  expect(said()).toContain("新しい版");
+  expect(said()).toContain("新しいバージョン");
   change({ issue: "local_network" });
   expect(said()).toContain("「サーバーとの接続」で許可");
   change({ issue: "offline" });
@@ -68,17 +68,17 @@ it("届かない理由を、次にすることと一緒に書く", () => {
   expect(said()).toContain("通知が切られています");
 });
 
-it("アプリの新しい版の通知は、サーバーの知らせと別に入れる", () => {
+it("アプリの新しいバージョンの通知は、サーバーの知らせと別に入れる", () => {
   render(<AppUpdateNoticeChoice />);
-  expect(isOn("アプリの新しい版")).toBe(false);
-  flip("アプリの新しい版");
+  expect(isOn("アプリの新しいバージョン")).toBe(false);
+  flip("アプリの新しいバージョン");
   expect(bridge.turnOnUpdates).toHaveBeenCalledOnce();
   expect(bridge.turnOn).not.toHaveBeenCalled();
   change({ allowed: false });
   expect(screen.getByText(/通知を許可してください/)).toBeTruthy();
   change({ allowed: true, updates: true });
-  expect(isOn("アプリの新しい版")).toBe(true);
-  flip("アプリの新しい版");
+  expect(isOn("アプリの新しいバージョン")).toBe(true);
+  flip("アプリの新しいバージョン");
   expect(bridge.turnOffUpdates).toHaveBeenCalledOnce();
 });
 

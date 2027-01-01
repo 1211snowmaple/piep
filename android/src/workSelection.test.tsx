@@ -59,9 +59,9 @@ describe("まとめて選ぶ", () => {
 
   it("端末の戻るは、画面を移る前に選択をやめる", () => {
     show({ works: [work(1)] });
-    act(() => { expect((window as unknown as { piepAndroidSortBack: () => boolean }).piepAndroidSortBack()).toBe(true); });
+    act(() => { expect((window as unknown as { piepAndroidLayerBack: () => boolean }).piepAndroidLayerBack()).toBe(true); });
     expect(screen.queryByRole("region", { name: "選択した作品の操作" })).toBeNull();
-    expect((window as unknown as { piepAndroidSortBack?: unknown }).piepAndroidSortBack).toBeUndefined();
+    expect((window as unknown as { piepAndroidLayerBack?: unknown }).piepAndroidLayerBack).toBeUndefined();
   });
 
   it("お気に入りは、まだ付いていない作品にだけ送る", async () => {

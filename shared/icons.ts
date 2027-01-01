@@ -55,6 +55,7 @@ import {
   Files,
   Filter,
   FolderOpen,
+  FolderSync,
   Gauge,
   GalleryHorizontalEnd,
   Globe2,
@@ -195,6 +196,8 @@ export const Icons = {
   /** piep 本体の更新。 */
   appUpdate: CloudDownload,
   server: Server,
+  /** デスクトップ版とサーバーのライブラリをそろえる。回る矢印だけの絵は、取得元の確認に使う。 */
+  sync: FolderSync,
   /** 進行中の処理とその結果を知らせる。 */
   activity: Activity,
   history: ListRestart,

@@ -1,5 +1,5 @@
 import { formatNumber } from "@shared/format";
-import { candidatesAt, CANDIDATES_SHOWN } from "@shared/nextReads";
+import { candidatesAt, CANDIDATES_SHOWN, distinctOrders } from "@shared/nextReads";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { homePage, useAppNavigation } from "./appHistory";
@@ -72,7 +72,7 @@ function ShelfContinuation({ work }: { work: PcWork }) {
   const navigation = useAppNavigation();
   const orders = useReadingOrder(work, true);
   // シリーズとコレクションで前後が同じ作品になったら、先の並びだけに出す。
-  const shown = orders.filter((order, index) => !orders.slice(0, index).some((other) => other.next?.id === order.next?.id && other.previous?.id === order.previous?.id));
+  const shown = distinctOrders(orders);
   const groups = useQuery({ queryKey: ["work-next-reads", work.id, connectedShelfKey()], queryFn: () => getPcNextReads(work.id) }).data ?? [];
   const { seriesId, authorId } = work;
   if (!shown.length && !groups.length) return null;

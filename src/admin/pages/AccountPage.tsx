@@ -1,3 +1,4 @@
+import { THEME_CHOICES } from "@shared/themeChoices";
 import { formatFreshness } from "@shared/format";
 import { useState } from "react";
 import { Alert, Button, SegmentedControl, Skeleton, Text, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
@@ -77,12 +78,6 @@ function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]
   );
 }
 
-const THEMES: Array<{ value: MantineColorScheme; label: string }> = [
-  { value: "light", label: "ライト" },
-  { value: "dark", label: "ダーク" },
-  { value: "auto", label: "システム" },
-];
-
 export function AccountPage({ username, onLogout }: { username: string; onLogout: () => void }) {
   const client = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
@@ -98,7 +93,7 @@ export function AccountPage({ username, onLogout }: { username: string; onLogout
       </SettingsGroup>
       <PasswordForm />
       <SettingsGroup title="表示">
-        <SettingRow label="テーマ" descriptionId="theme" description="このブラウザだけに使います" control={<SegmentedControl aria-label="テーマ" aria-describedby="theme" value={colorScheme} onChange={(value) => setColorScheme(value as MantineColorScheme)} data={THEMES} />} />
+        <SettingRow label="テーマ" descriptionId="theme" description="このブラウザだけに使います" control={<SegmentedControl aria-label="テーマ" aria-describedby="theme" value={colorScheme} onChange={(value) => setColorScheme(value as MantineColorScheme)} data={[...THEME_CHOICES]} />} />
       </SettingsGroup>
     </>
   );

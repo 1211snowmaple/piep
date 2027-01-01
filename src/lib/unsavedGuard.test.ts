@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hasUnsavedWork, installCloseGuard, registerUnsavedGuard, unsavedWorkSaver } from "./unsavedGuard";
+import { hasUnsavedWork, installCloseGuard, registerClosingWrite, registerUnsavedGuard, unsavedWorkSaver } from "./unsavedGuard";
 
 const nativeWindow = vi.hoisted(() => ({
   onCloseRequested: vi.fn(), destroy: vi.fn(), close: vi.fn(),
@@ -42,6 +42,38 @@ describe("native close confirmation", () => {
     answer(true);
     await retry;
     expect(nativeWindow.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("writes what is still pending before the window closes, without asking", async () => {
+    unregister();
+    let finish!: () => void;
+    const write = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const forget = registerClosingWrite(write);
+    const confirm = vi.fn();
+    await installCloseGuard(confirm);
+    const event = { preventDefault: vi.fn() };
+    let closed = false;
+    const closing = requestClose(event).then(() => { closed = true; });
+    await Promise.resolve();
+    expect(write).toHaveBeenCalledOnce();
+    expect(closed).toBe(false);
+    finish();
+    await closing;
+    expect(confirm).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    forget();
+  });
+
+  it("closes even if a pending write never ends", async () => {
+    unregister();
+    vi.useFakeTimers();
+    const forget = registerClosingWrite(() => new Promise(() => undefined));
+    await installCloseGuard(vi.fn());
+    const closing = requestClose({ preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await closing;
+    vi.useRealTimers();
+    forget();
   });
 
   it("keeps protecting edits if both native close methods fail and allows retrying", async () => {

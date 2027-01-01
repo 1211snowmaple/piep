@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.ViewGroup
@@ -171,6 +172,8 @@ class MainActivity : TauriActivity() {
         val (file, _) = checkNotNull(book(id))
         checkNotNull(contentResolver.openOutputStream(place)).use { output -> file.inputStream().use { it.copyTo(output) } }
       }.isSuccess
+      // 途中で止まると、開けない本が選んだ場所に残る。
+      if (!saved) runCatching { DocumentsContract.deleteDocument(contentResolver, place) }
       runOnUiThread { readerWebView?.evaluateJavascript("window.piepAndroidBookSaved?.($saved)", null) }
     }
   }

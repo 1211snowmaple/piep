@@ -865,7 +865,7 @@ export default function EditorPage() {
  */
 function EditStateBadge({ draft, active }: { draft: boolean; active: boolean }) {
   if (draft) return <Tooltip multiline w={280} label={`下書きは編集画面の中だけのものです。「反映」を押すと、読書画面とEPUBがこの内容になります。${active ? "いまは前に反映した編集版が出ています。" : "いまは取り込んだままの本文が出ています。"}`}><Badge size="xs" color="yellow" variant="light">下書き・未反映</Badge></Tooltip>;
-  if (active) return <Tooltip multiline w={280} label="読書画面とEPUBには、反映した編集版が出ています。取り込んだ本文は作品ページの履歴から比べられます。"><Badge size="xs" color="piep" variant="light">反映済みの編集版</Badge></Tooltip>;
+  if (active) return <Tooltip multiline w={280} label="読書画面とEPUBには、反映した編集版が出ています。取り込んだ本文は作品の詳細の履歴から比べられます。"><Badge size="xs" color="piep" variant="light">反映済みの編集版</Badge></Tooltip>;
   return <Tooltip multiline w={280} label="まだ反映していません。読書画面とEPUBには取り込んだままの本文が出ています。"><Badge size="xs" color="gray" variant="light">取り込んだ本文</Badge></Tooltip>;
 }
 

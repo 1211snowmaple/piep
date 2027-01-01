@@ -1,9 +1,10 @@
 import { Button, Skeleton, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
+import { dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, type UpdateHistoryEntry } from "../api";
-import { stamp, type AdminPage } from "../format";
+import { type AdminPage } from "../format";
 import { PageHead } from "../shared";
 
 function downtime(seconds: number | null): string {
@@ -33,7 +34,7 @@ export function UpdateHistoryPage({ go }: { go: (page: AdminPage) => void }) {
                 const versions = `${entry.from ?? "—"} → ${entry.to}`;
                 return (
                   <tr key={`${entry.at}-${entry.to}`}>
-                    <td className="adm-time-cell">{stamp(new Date(entry.at))}</td>
+                    <td className="adm-time-cell">{dayTime(entry.at)}</td>
                     <td className="adm-num" data-only-wide>{versions}</td>
                     <td data-tone={entry.result === "failed" ? "bad" : undefined}>
                       {updateResult(entry)}

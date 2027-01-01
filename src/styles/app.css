@@ -62,6 +62,12 @@ body:has(.editor-page) .mantine-Notifications-root {
 body:has(.reader-page) .mantine-Notifications-root {
   --piep-notification-top: 132px;
 }
+/* 候補の欄が開いている保存画面では、並んだ候補を隠さないよう欄の下端（保存ボタンの上）に出す。
+   ほかの場所は取得元のページ（別の窓）の下になって見えない。 */
+body:has(.candidate-pane:not([data-collapsed])) .mantine-Notifications-root { top: auto !important; bottom: 128px !important; width: min(328px, calc(100vw - 32px)) !important; }
+/* ライブラリの検索と並びの段、作品・作者・シリーズの操作列にも重ねない。 */
+body:has(.library-page) .mantine-Notifications-root { --piep-notification-top: 160px; }
+body:has(.entity-page, .work-page) .mantine-Notifications-root { --piep-notification-top: 124px; }
 .mantine-Notification-root { width: 100%; max-width: 100%; overflow: hidden; pointer-events: auto; }
 .mantine-Notification-description {
   display: -webkit-box;
@@ -129,6 +135,8 @@ select {
   background: var(--piep-rail);
 }
 
+/* 画面を開いたときに受け取る焦点。送るためだけの物なので、枠は出さない。 */
+.app-main:focus { outline: 0; }
 .app-main {
   min-width: 0;
   height: calc(100dvh - var(--app-shell-header-height));
@@ -283,7 +291,6 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 10px 32px rgb(28 53 82 / 9%);
 }
 
-.external-service-mark { display: inline-flex; align-items: center; gap: 6px; color: var(--external-brand); }
 
 .empty-state {
   border-style: dashed;
@@ -621,7 +628,6 @@ textarea { scrollbar-gutter: stable; }
   outline-offset: -2px;
 }
 .filter-spotlight__section-tab[data-active] {
-  border-color: light-dark(var(--mantine-color-piep-3), var(--mantine-color-piep-7));
   color: light-dark(var(--mantine-color-piep-8), var(--mantine-color-piep-2));
   background: light-dark(var(--mantine-color-piep-0), color-mix(in srgb, var(--mantine-color-piep-9) 34%, var(--mantine-color-dark-7)));
 }
@@ -1046,6 +1052,8 @@ textarea { scrollbar-gutter: stable; }
    // 向こうへ回る（`TagRow`）。読めない切れ端を並べる必要は無い。
    // 上限は「行より広くしない」だけにして、最後の1枚の逃げ道に残す。 */
 .work-card__tag { height: 26px; min-height: 26px; flex: 0 0 auto; max-width: 100%; text-decoration: none; cursor: pointer; }
+/* 先頭のタグが行より長いときは、「+N」の分を残して縮める。 */
+.work-card__tags[data-overflow] .work-card__tag:first-child { min-width: 0; max-width: calc(100% - 45px); }
 .work-card__tag .mantine-Badge-label { overflow: hidden; text-overflow: ellipsis; }
 .work-card__tag:hover { background: light-dark(var(--mantine-color-piep-0), var(--mantine-color-dark-5)); color: var(--mantine-color-piep-7); }
 /* 大きさを固定して、TagRow の測定を安定させる。chip が自分のラベルで伸びる ("+3" の次が
@@ -1464,12 +1472,12 @@ textarea { scrollbar-gutter: stable; }
 /* とても広い窓では、右に二列の表を置いて横の余りを使う。 */
 @container (min-width: 1240px) {
   .work-overview__body[data-copy] { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) 640px; }
-  .work-overview__body[data-copy] .work-info { display: block; align-content: start; margin: 16px 0; padding: 0 22px; border-top: 0; border-left: 1px solid light-dark(#e3e7ec, #303945); columns: 2; column-gap: 44px; }
+  .work-overview__body[data-copy] .work-info { display: block; align-content: start; margin: 16px 0; padding: 0 22px; border-top: 0; border-left: 1px solid; border-left-color: light-dark(#e3e7ec, #303945); columns: 2; column-gap: 44px; }
   .work-overview__body[data-copy] .work-info__row { display: flex; justify-content: space-between; padding-block: 2.5px; break-inside: avoid; }
   .work-overview__body[data-copy] .work-info dt { font-size: inherit; }
   .work-overview__body[data-copy] .work-info dd { align-items: flex-end; text-align: right; }
 }
-.work-info { display: grid; align-self: stretch; align-content: center; gap: 5px; margin: 14px 0; padding: 0 22px; border-left: 1px solid light-dark(#e3e7ec, #303945); font-size: var(--mantine-font-size-sm); }
+.work-info { display: grid; align-self: stretch; align-content: center; gap: 5px; margin: 14px 0; padding: 0 22px; border-left: 1px solid; border-left-color: light-dark(#e3e7ec, #303945); font-size: var(--mantine-font-size-sm); }
 .work-info__row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .work-info dt { flex: none; color: var(--mantine-color-dimmed); }
 .work-info dd { display: flex; min-width: 0; flex-direction: column; margin: 0; align-items: flex-end; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
@@ -1490,7 +1498,7 @@ textarea { scrollbar-gutter: stable; }
 .work-related__heading { display: flex; min-height: 34px; align-items: center; gap: 10px; margin-bottom: 8px; }
 .work-related__heading h2 { overflow: hidden; min-width: 0; font-size: 1.0625rem; text-overflow: ellipsis; white-space: nowrap; }
 .work-related__heading > span { flex: none; }
-.work-related__more { flex: none; margin-left: auto; }
+.work-related__heading .work-related__more { margin-left: auto; }
 .work-related__grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .work-related__end { display: grid; min-height: 168px; align-content: center; justify-items: center; gap: 12px; text-align: center; }
 @media (min-width: 100em) {
@@ -1923,6 +1931,8 @@ textarea { scrollbar-gutter: stable; }
 .entity-hero__author { display: inline-flex; max-width: 100%; align-items: center; gap: 7px; font-size: var(--mantine-font-size-sm); text-align: left; overflow-wrap: anywhere; }
 /* 監視の入切。一覧の印と同じ色で、止めているだけの状態も言葉で分ける。 */
 .action-bar__item.watch-switch { min-width: 7.2rem; }
+/* 表紙の横が狭いときは、操作を右寄せのまま二段に折る。表紙には重ねない。 */
+@container heroactions (max-width: 300px) { .action-bar { flex-wrap: wrap; } .action-bar, .action-bar > * { min-width: 0; } }
 .watch-switch .mantine-Button-section[data-position="left"] { margin-inline-end: var(--mantine-spacing-xs) !important; }
 .watch-switch[data-state="watching"] { border-color: color-mix(in srgb, var(--flag-watch) 45%, transparent); color: var(--flag-watch); background: var(--flag-watch-bg); }
 /* 見出しの下段。どこまで読んだかと、続きへの入口。 */
@@ -2266,7 +2276,7 @@ textarea { scrollbar-gutter: stable; }
 /* AIの手伝いの保存の帯。下の方の設定を直したあとも、戻らずに押せる。 */
 /* 読んだ割合と残り時間。題の横に小さく。狭い窓では題を優先して隠す。 */
 .reader-progress-text { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (max-width: 560px) { .reader-progress-text { display: none; } }
+@media (max-width: 560px) { .reader-progress-text, .reader-toolbar__title { display: none; } }
 
 /* 読み終わりに並べる、次に読む作品。前と次の話は同じ大きさの一組にし、ほかの候補はそれより小さい札で並べる。
    本文の紙はアプリの明暗と別に選べるので、色は `light-dark()` でなく紙の色から取る。 */
@@ -2959,6 +2969,7 @@ textarea { scrollbar-gutter: stable; }
 /* 広い窓では窓を送らず、直す欄だけを送る。直しながら見本を見失わない。 */
 @media (min-width: 880px) {
   .template-studio { display: grid; height: 100%; min-height: 520px; grid-template-rows: auto minmax(0, 1fr); }
+  .template-studio > .mantine-Alert-root { align-self: start; }
   .template-layout { height: 100%; align-items: stretch; grid-template-columns: clamp(150px, 17vw, 230px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
   .template-list { max-height: 100%; align-self: start; overflow-y: auto; scrollbar-gutter: stable; }
   .template-main { display: grid; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
@@ -3151,7 +3162,10 @@ textarea { scrollbar-gutter: stable; }
 .library-search__suggestion-label { min-width: 0; flex: 1 1 0; }
 .library-search__suggestion-meta { flex: 0 0 auto; white-space: nowrap; }
 .library-search__suggestion-meta .mantine-Badge-root { flex: 0 0 auto; max-width: none; }
-.library-toolbar__sort { width: clamp(172px, 18vw, 208px); }
+.library-toolbar__sort { width: clamp(180px, 18vw, 208px); }
+/* シリーズの中の順は名前が長く、切れると先頭からか末尾からか分からない。 */
+.library-toolbar__sort--series { width: 203px; }
+@media (max-width: 31em) { .library-view-row__controls { gap: 4px; } }
 
 /* 選んだタグは、引き出しでも適用中の条件の表示でも同じもの。以前の灰色の入力 pill は
    反応しない文字に見え、青い badge は押せそうに見えたが、どちらも同じ条件を外した。 */
@@ -3191,6 +3205,8 @@ textarea { scrollbar-gutter: stable; }
 }
 
 @media (max-width: 61.99em) {
+}
+@media (max-width: 47.99em) {
   .selection-bar { left: 18px; right: 18px; }
   .selection-bar__inner { align-items: stretch; flex-direction: column; }
   .selection-bar__actions { justify-content: flex-end; }
@@ -3649,8 +3665,7 @@ textarea { scrollbar-gutter: stable; }
 
 .assist-note {
   padding: 8px 10px;
-  border-left: 3px solid var(--mantine-color-grape-5);
-  border-radius: 0 6px 6px 0;
+  border-radius: 10px;
   background: light-dark(#f7f4fd, #1e1930);
 }
 
@@ -3976,3 +3991,7 @@ ul.settings-list { padding-left: 20px; }
   color: light-dark(var(--mantine-color-red-outline), var(--mantine-color-red-4));
 }
 .mantine-Button-root.button-danger:not(:disabled, [data-disabled]):hover { background: var(--mantine-color-red-light); }
+
+/* 時刻の欄。時計は左に出し、ブラウザの右端の印は消す。 */
+.time-field input { cursor: pointer; font-variant-numeric: tabular-nums; }
+.time-field input::-webkit-calendar-picker-indicator { display: none; }

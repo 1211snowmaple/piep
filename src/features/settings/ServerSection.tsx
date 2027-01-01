@@ -360,7 +360,7 @@ function ConnectedRemote(props: CardProps) {
 
       <SettingsGroup title="いまの状態">
         <SettingRow
-          icon={<Icons.updates size={IconSize.menu} />}
+          icon={<Icons.sync size={IconSize.menu} />}
           label="ライブラリの同期"
           description={<>
             <span role="status">{shelfProgress}</span>{sendStage && <span>（{sendStage}）</span>}
