@@ -2845,8 +2845,8 @@ textarea { scrollbar-gutter: stable; }
 .epub-layout { display: grid; align-items: start; gap: 24px 32px; }
 .epub-layout__main { display: grid; min-width: 0; gap: 22px; }
 .epub-layout__side { display: grid; min-width: 0; gap: 12px; }
-@container epub-page (min-width: 780px) {
-  .epub-layout { grid-template-columns: minmax(0, 1fr) 336px; }
+@container epub-page (min-width: 48.75rem) {
+  .epub-layout { grid-template-columns: minmax(0, 1fr) 21rem; }
   .epub-layout__side {
     position: sticky;
     top: 12px;
@@ -2857,7 +2857,7 @@ textarea { scrollbar-gutter: stable; }
     scrollbar-gutter: stable;
   }
 }
-@container epub-page (max-width: 779px) { .epub-layout__side { max-width: 480px; } }
+@container epub-page (max-width: 48.74rem) { .epub-layout__side { max-width: 30rem; } }
 .epub-section { min-width: 0; }
 .epub-section__head { display: flex; min-height: 34px; align-items: center; gap: 10px; margin-bottom: 8px; }
 .epub-section__head h2 { flex: none; }
