@@ -1,3 +1,4 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionIcon, Badge, Button, Menu, Modal, Select, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useForm } from "@mantine/form";
@@ -109,6 +110,7 @@ export default function TemplateStudioPage() {
           />
         </div>
       )}
+      {creatingFrom !== null && <ReturnFocus />}
       {creatingFrom !== null && (
         <NewTemplateModal
           base={creatingFrom}
@@ -150,7 +152,7 @@ function NewTemplateModal({ base, onClose, templates, pending, onCreate }: {
     validate: { name: nameProblem(templates.map((template) => template.name)) },
   });
   return (
-    <Modal opened onClose={onClose} title="テンプレートを作成">
+    <Modal opened onClose={onClose} title="テンプレートを作成">
       <form onSubmit={form.onSubmit((values) => onCreate(values.name, values.base))}>
         <Stack>
           <TextInput label="名前" description="テンプレートを入れるフォルダーの名前です。英数字で付けます" placeholder="my-template" data-autofocus {...form.getInputProps("name")} />

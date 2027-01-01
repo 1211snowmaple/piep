@@ -1,3 +1,4 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
 import { memo, useCallback, useState } from "react";
@@ -467,7 +468,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
           <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>ライブラリから外す</Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      {collecting && <AddToCollectionModal opened onClose={() => setCollecting(false)} works={[{ source: work.source, sourceId: work.sourceId }]} />}
+      {collecting && <><ReturnFocus /><AddToCollectionModal opened onClose={() => setCollecting(false)} works={[{ source: work.source, sourceId: work.sourceId }]} /></>}
     </Group>
   );
 }

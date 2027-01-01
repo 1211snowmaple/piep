@@ -1,3 +1,4 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionIcon, Alert, Badge, Box, Button, Group, Menu, ScrollArea, Switch, Text, TextInput, Tooltip } from "@mantine/core";
 import { useForm } from "@mantine/form";
@@ -875,7 +876,7 @@ export default function EditorPage() {
           ? <ProofreadPanel onClose={proofreadPanel.close} items={proofreadItems} progress={proofreadProgress} running={proofreadRunning} error={proofreadError} blockNumber={proofreadBlockNumber} onApply={applyProofread} onDismiss={(item) => markProofread(new Set([item.key]), "dismissed")} onJump={jumpToBlock} onCancel={cancelProofread} onResume={() => { void resumeProofread(); }} />
           : <EditorPreviewPane ref={previewRef} viewportRef={previewScrollRef} blocks={blocks} liveBlocks={() => form.getValues().blocks} assets={assets} activeBlock={activeBlock} seriesTitle={doc.work.seriesTitle} title={title} authorName={doc.work.authorName} onActivate={activateBlock} syncScroll={syncScroll} onSyncScroll={setSyncScroll} />}
       </div>
-      {comparison && <RevisionDiffModal opened onClose={() => setComparison(null)} beforeVersion={comparison.before.version} afterVersion={comparison.after.version} beforeText={comparison.before.text} afterText={comparison.after.text} afterLabel={comparison.afterLabel} />}
+      {comparison && <><ReturnFocus /><RevisionDiffModal opened onClose={() => setComparison(null)} beforeVersion={comparison.before.version} afterVersion={comparison.after.version} beforeText={comparison.before.text} afterText={comparison.after.text} afterLabel={comparison.afterLabel} /></>}
     </div>
   );
 }
