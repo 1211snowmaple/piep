@@ -160,7 +160,7 @@ impl SaveDesk {
 
     /// 自動保存の設定を変えたことを、管理画面の記録に残す。
     pub(super) fn audit_schedule(&self, enabled: bool) {
-        let detail = if enabled { "入" } else { "切" };
+        let detail = if enabled { "オン" } else { "オフ" };
         self.store.audit(
             "updates",
             "自動保存の設定",

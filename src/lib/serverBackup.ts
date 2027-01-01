@@ -45,7 +45,7 @@ export interface ServerBackupList {
 
 /** 「毎日 6:15に作成し、7日分と、その前の4週分を残します」。 */
 export function backupPlan({ enabled, time, keep, weekly }: ServerBackupSettings): string {
-  if (!enabled) return "毎日は作りません。押したときだけ作ります";
+  if (!enabled) return "毎日は作りません。押したときだけ作ります。オンにすると、今日の時刻を過ぎていればすぐ作り始めます";
   const older = weekly > 0 ? `と、その前の${weekly}週分` : "";
   return `毎日 ${time.replace(/^0/, "")}に作成し、${keep}日分${older}を残します`;
 }

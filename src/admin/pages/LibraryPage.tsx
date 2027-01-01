@@ -12,7 +12,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
-import { CodeLine, copyText, Facts, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { CodeLine, copyText, Facts, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
@@ -268,7 +268,7 @@ export function LibraryPage() {
             ]} />
           </SettingsGroup>
           <SettingsGroup title="容量" bare>
-            {storage.isPending ? <Skeleton height={150} /> : !storage.data ? <Text className="adm-none">読み込めませんでした。</Text> : (
+            {storage.isPending ? <Skeleton height={150} /> : !storage.data ? <LoadFailed query={storage} /> : (
               <Facts items={[
                 ["使用容量", bytes(used)],
                 ["本文と画像", bytes(storage.data.contentBytes)],

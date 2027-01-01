@@ -11,7 +11,7 @@ import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
 import { adminApi } from "../api";
-import { PageHead, showFailure, useStatus } from "../shared";
+import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
@@ -53,7 +53,7 @@ function History() {
   const items = checks.data ?? [];
   return (
     <SettingsGroup title="確認の履歴" bare action={items.length > SHOWN && !all ? <MoreLink lead={<Icons.expand size={IconSize.inline} aria-hidden />} onClick={() => setAll(true)}>すべて表示</MoreLink> : undefined}>
-      {checks.isPending ? <Skeleton height={240} radius="lg" /> : checks.isError ? <Text className="adm-none">読み込めませんでした。</Text> : items.length === 0
+      {checks.isPending ? <Skeleton height={240} radius="lg" /> : checks.isError ? <LoadFailed query={checks} /> : items.length === 0
         ? <EmptyState icon={Icons.history} title="まだ確認していません" description="確認が終わるたびに、見つけた作品の数が並びます。" />
         : (
           <table className="adm-table adm-checks" aria-label="確認の履歴">

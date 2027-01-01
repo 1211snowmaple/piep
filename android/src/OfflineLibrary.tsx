@@ -204,10 +204,10 @@ export function OfflineLibrary({ page, onOpenWork, onOpenDetail, onShowPc, onRem
   const visibleWorks = needle ? allVisibleWorks.filter((item) => textHits?.hits.has(item.work.id) || foldText(`${item.work.title} ${item.work.authorName} ${item.work.seriesTitle ?? ""} ${item.work.tags.join(" ")}`).includes(needle)) : allVisibleWorks;
   const pageCount = Math.max(1, Math.ceil(visibleWorks.length / 20));
   const pagedWorks = pagingMode === "pages" ? visibleWorks.slice((currentPage - 1) * 20, currentPage * 20) : visibleWorks;
-  const tabLabel = { works: "作品", people: "作者・クリエイター", series: "シリーズ", collections: "コレクション" };
+  const tabLabel = { works: "作品", people: "作者", series: "シリーズ", collections: "コレクション" };
   const searchTarget = selected ? "このグループの作品・タグ・本文" : {
     works: "保存作品・作者・タグ・本文",
-    people: "保存した作者・クリエイター",
+    people: "保存した作者",
     series: "保存したシリーズ",
     collections: "保存したコレクション",
   }[tab];

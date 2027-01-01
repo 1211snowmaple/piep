@@ -1,3 +1,4 @@
+import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { contentTypeLabel } from "@shared/format";
 import { SEARCH_CONTENT_TYPES, SEARCH_SOURCES } from "@shared/mobileApi";
 import { Icons } from "./icons";
@@ -127,8 +128,8 @@ export function FilterSheet({ criteria, onApply, onSaveCondition, onClose, scope
     <Section title="状態">
       <Chips label="読書" value={draft.reading} options={[{ id: "", label: "すべて" }, { id: "unread", label: "未読" }, { id: "reading", label: "読みかけ" }, { id: "finished", label: "読了" }]} onChange={(reading) => set({ reading })} />
       <Chips label="保存の状態" value={draft.acquisition} options={[{ id: "", label: "すべて" }, { id: "attention", label: "要確認のみ" }]} onChange={(acquisition) => set({ acquisition })} />
-      <Chips label="改稿" value={draft.revision} options={[{ id: "", label: "すべて" }, { id: "revised", label: "改稿あり" }, { id: "first_version", label: "初版のみ" }]} onChange={(revision) => set({ revision })} />
-      <Chips label="編集版" value={draft.edit} options={[{ id: "", label: "すべて" }, { id: "edited", label: "編集あり" }, { id: "unedited", label: "編集なし" }]} onChange={(edit) => set({ edit })} />
+      <Chips label="改稿" value={draft.revision} options={[{ id: "", label: "すべて" }, { id: "revised", label: REVISION_LABEL.revised }, { id: "first_version", label: REVISION_LABEL.first_version }]} onChange={(revision) => set({ revision })} />
+      <Chips label="編集版" value={draft.edit} options={[{ id: "", label: "すべて" }, { id: "edited", label: EDIT_LABEL.edited }, { id: "unedited", label: EDIT_LABEL.unedited }]} onChange={(edit) => set({ edit })} />
       <Chips label="表紙" value={draft.cover} options={[{ id: "", label: "すべて" }, { id: "has_cover", label: "表紙あり" }, { id: "no_cover", label: "表紙なし" }]} onChange={(cover) => set({ cover })} />
     </Section>
     <Section title="分量と日付">

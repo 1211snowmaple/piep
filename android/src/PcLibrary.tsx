@@ -1,3 +1,4 @@
+import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import type { ReaderOpening } from "./OnlineReader";
 import { contentTypeLabel, formatNumber } from "@shared/format";
 import { dateFieldLabel } from "@shared/dateFields";
@@ -20,7 +21,7 @@ import { readingPercent, scrollMainToTop } from "./workText";
 
 const tabs: [LibraryTab, string][] = [
   ["works", "作品"],
-  ["people", "作者・クリエイター"],
+  ["people", "作者"],
   ["series", "シリーズ"],
   ["collections", "コレクション"],
 ];
@@ -114,7 +115,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
   const filterCount = activeFilterCount(criteria);
   // 絞り込みで指定した順。関連度は条件ではなく、その場の表示なので含めない。
   const conditionSortLabel = criteria.sort !== "remembered" && criteria.sort !== "standard" ? sortLabels[criteria.sort] : null;
-  const target = tab === "works" ? "作品" : tab === "people" ? "作者・クリエイター" : tab === "series" ? "シリーズ" : inCollection ? "コレクション内の作品" : "コレクション";
+  const target = tab === "works" ? "作品" : tab === "people" ? "作者" : tab === "series" ? "シリーズ" : inCollection ? "コレクション内の作品" : "コレクション";
 
   if (shelf) return <ReadingShelf finished={shelf === "finished"} savedRevision={savedRevision} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} />;
   if (statusLoading) return <WorkListSkeleton />;
@@ -135,8 +136,8 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     if (criteria.tagExclude.length) filterChips.push({ key: "tagExclude", text: `除外タグ: ${joinSearchTerms(criteria.tagExclude)}`, clear: { tagExclude: [] } });
     if (criteria.minChars || criteria.maxChars) filterChips.push({ key: "chars", text: `文字数: ${criteria.minChars || "0"}〜${criteria.maxChars || "上限なし"}`, clear: { minChars: "", maxChars: "" } });
     if (criteria.minAssets || criteria.maxAssets) filterChips.push({ key: "assets", text: `添付数: ${criteria.minAssets || "0"}〜${criteria.maxAssets || "上限なし"}`, clear: { minAssets: "", maxAssets: "" } });
-    if (criteria.revision) filterChips.push({ key: "revision", text: criteria.revision === "revised" ? "改稿あり" : "初版のみ", clear: { revision: "" } });
-    if (criteria.edit) filterChips.push({ key: "edit", text: criteria.edit === "edited" ? "編集あり" : "編集なし", clear: { edit: "" } });
+    if (criteria.revision) filterChips.push({ key: "revision", text: REVISION_LABEL[criteria.revision], clear: { revision: "" } });
+    if (criteria.edit) filterChips.push({ key: "edit", text: EDIT_LABEL[criteria.edit], clear: { edit: "" } });
     if (criteria.cover) filterChips.push({ key: "cover", text: criteria.cover === "has_cover" ? "表紙あり" : "表紙なし", clear: { cover: "" } });
     if (criteria.reading) filterChips.push({ key: "reading", text: { unread: "未読", reading: "読みかけ", finished: "読了" }[criteria.reading], clear: { reading: "" } });
     if (criteria.acquisition) filterChips.push({ key: "acquisition", text: "要確認", clear: { acquisition: "" } });

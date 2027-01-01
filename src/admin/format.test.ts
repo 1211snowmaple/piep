@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AdminStatus, Connection } from "./api";
-import { adminPlace, bytes, connectionWarnings, draftConnection, findIssues, isNewer, pageFromName, sameConnection, stamp, windowLabel } from "./format";
+import { addressProblem, adminPlace, bytes, connectionWarnings, draftConnection, findIssues, isNewer, pageFromName, sameConnection, stamp, windowLabel } from "./format";
 
 const status = (overrides: Partial<AdminStatus> = {}): AdminStatus => ({
   version: "0.36.0",
@@ -92,4 +92,13 @@ describe("connection", () => {
     expect(sameConnection(saved, { ...saved, localAdmin: "127.0.0.1:38778" })).toBe(true);
     expect(sameConnection(saved, { ...saved, tls: "self-signed" })).toBe(false);
   });
+});
+
+it("形の違うアドレスは、保存する前に知らせる", () => {
+  const connection = { listen: "127.0.0.1:38777", adminListen: null, publicUrl: null, localAdmin: null, tls: "self-signed" as const };
+  for (const listen of ["127.0.0.1:38777", "0.0.0.0:1", "[::]:38777", "[::1]:65535"]) expect(addressProblem({ ...connection, listen })).toBeNull();
+  for (const listen of ["abc", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", ""]) expect(addressProblem({ ...connection, listen })).toContain("携帯用のアドレス");
+  expect(addressProblem({ ...connection, adminListen: "abc" })).toContain("管理画面のアドレス");
+  expect(addressProblem({ ...connection, publicUrl: "http://example.com/" })).toContain("公開URL");
+  expect(addressProblem({ ...connection, publicUrl: "https://example.com/piep/" })).toBeNull();
 });

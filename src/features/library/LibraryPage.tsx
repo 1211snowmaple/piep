@@ -1,3 +1,4 @@
+import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
 import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
@@ -573,7 +574,7 @@ export default function LibraryPage() {
               : null;
   const suggestedName = () => query.trim()
     || [filters.sources.join("・"), filters.authorsInclude.join("・"), filters.tagsInclude.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join(" / ")
-    || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者・クリエイター" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
+    || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
 
   const saveMutation = useMutation({
     mutationFn: (name: string) => upsertSavedSearch({
@@ -2055,9 +2056,9 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
           {activeSection === "status" && (
             <Stack gap="sm">
               <FilterChoiceGroup label="取得状態" value={draft.acquisitionFilter} options={acquisitionFilters} onChange={(acquisitionFilter) => setDraft({ ...draft, acquisitionFilter })} />
-              <FilterChoiceGroup label="改稿状態" value={draft.revisionFilter} options={[{ value: "revised", label: "改稿あり" }, { value: "pending_revision", label: "未保存の改稿あり", startsGroup: true }, { value: "saved_revisions", label: "保存済みの改稿あり" }, { value: "first_version", label: "保存済みの改稿なし" }]} onChange={(revisionFilter) => setDraft({ ...draft, revisionFilter })} />
+              <FilterChoiceGroup label="改稿状態" value={draft.revisionFilter} options={[{ value: "revised", label: REVISION_LABEL.revised }, { value: "pending_revision", label: REVISION_LABEL.pending_revision, startsGroup: true }, { value: "saved_revisions", label: REVISION_LABEL.saved_revisions }, { value: "first_version", label: REVISION_LABEL.first_version }]} onChange={(revisionFilter) => setDraft({ ...draft, revisionFilter })} />
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: "編集あり" }, { value: "unedited", label: "編集なし" }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
+                <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: EDIT_LABEL.edited }, { value: "unedited", label: EDIT_LABEL.unedited }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
                 <FilterChoiceGroup label="表紙" value={draft.coverFilter} options={[{ value: "has_cover", label: "表紙あり" }, { value: "no_cover", label: "表紙なし" }]} onChange={(coverFilter) => setDraft({ ...draft, coverFilter })} />
                 {/* 読みかけと検索する版も、上と同じ枠と押し方にする。枠の外に
                     チェックボックスと横いっぱいの切り替えが浮いていた。 */}

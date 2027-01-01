@@ -288,13 +288,7 @@ pub(super) async fn set_reader(
                 .allow_saves(&device, false)
                 .map_err(|_| ApiError::internal())?;
         }
-        note_grant(
-            &store,
-            actor,
-            "ライブラリを読む許可の変更",
-            &name,
-            request.read,
-        );
+        note_grant(&store, actor, "閲覧の許可の変更", &name, request.read);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -334,7 +328,7 @@ pub(super) async fn set_saves(
             log::error!("保存を頼む許可を保存できません: {error}");
             ApiError::internal()
         })?;
-        note_grant(store, actor, "保存を頼む許可の変更", &name, request.allow);
+        note_grant(store, actor, "保存の許可の変更", &name, request.allow);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -356,9 +350,9 @@ fn require_phone(store: &ServerStore, device: &str) -> Result<String, ApiError> 
 }
 
 fn note_grant(store: &ServerStore, actor: &str, action: &str, name: &str, on: bool) {
-    let state = if on { "入" } else { "切" };
+    let state = if on { "オン" } else { "オフ" };
     let detail = format!("{name}・{state}");
-    store.audit("library", action, actor, None, true, Some(&detail));
+    store.audit("device", action, actor, None, true, Some(&detail));
 }
 
 /// 概要に並べる数。二列でも三列でも端がそろう。

@@ -1,6 +1,6 @@
 import { MoreLink } from "@shared/ui/MoreLink";
 import { formatFreshness, dayTime } from "@shared/format";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ActionIcon, Alert, Anchor, Button, Group, Loader, Menu, Modal, SegmentedControl, Skeleton, Stack, Switch, Text, TextInput } from "@mantine/core";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
@@ -11,8 +11,8 @@ import { SettingRow } from "@/components/SettingRow";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type Connection, type ConnectionChange, type ConnectionState, type TlsMode } from "../api";
-import { adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
-import { CodeLine, copyText, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import { addressProblem, adminPlace, connectionWarnings, draftConnection, sameConnection, windowLabel, type AdminPage, type ConnectionDraft } from "../format";
+import { CodeLine, copyText, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
 import { updateResult } from "./UpdateHistoryPage";
@@ -41,7 +41,7 @@ function NameRow() {
         control={(
           <form className="adm-inline-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
             <TextInput aria-label="サーバーの名前" aria-describedby="server-name" className="adm-field" value={name} maxLength={64} onChange={(event) => setName(event.currentTarget.value)} />
-            <Button type="submit" variant="default" disabled={!status.data || name === status.data.serverName}>保存</Button>
+            <Button type="submit" variant="default" disabled={!status.data || !name.trim() || name === status.data.serverName}>保存</Button>
           </form>
         )}
       />
@@ -217,16 +217,21 @@ function RestartDialog({ restart, onDone }: { restart: { startedAt: string | nul
   );
 }
 
-function ConnectionForm({ state }: { state: ConnectionState }) {
+function ConnectionForm({ state, unsaved }: { state: ConnectionState; unsaved: RefObject<ConnectionDraft | null> }) {
   const client = useQueryClient();
   const status = useStatus();
   const { confirmed } = useReauth();
   const base = state.saved ?? state.running;
-  const [draft, setDraft] = useState<ConnectionDraft>(() => draftConnection(base));
+  const [draft, setDraft] = useState<ConnectionDraft>(() => unsaved.current ?? draftConnection(base));
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [restart, setRestart] = useState<{ startedAt: string | null; expected: Connection; moveTo: string | null } | null>(null);
-  useEffect(() => { setDraft(draftConnection(base)); }, [base]);
+  const shown = useRef(base);
+  useEffect(() => {
+    if (shown.current === base) return;
+    shown.current = base;
+    setDraft(draftConnection(base));
+  }, [base]);
   const set = (patch: Partial<ConnectionDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const adminListen = draft.adminListen ?? state.localAdminAddress;
   const next = useMemo(() => toConnection(draft, state.localAdminAddress), [draft, state.localAdminAddress]);
@@ -239,6 +244,8 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
   };
   const moves = (place?.url ?? null) !== runningPlace;
   const dirty = !sameDraft(draft, draftConnection(base)) || draft.cert.trim() !== "" || draft.key.trim() !== "";
+  // ほかの項目を見に行って戻っても、書きかけが残るようにする。
+  useEffect(() => { unsaved.current = dirty ? draft : null; }, [dirty, draft, unsaved]);
   const waitingRestart = state.saved !== null && !sameConnection(state.saved, state.running);
 
   const change = (): ConnectionChange => ({
@@ -276,6 +283,11 @@ function ConnectionForm({ state }: { state: ConnectionState }) {
   };
 
   const askSave = () => {
+    const wrong = addressProblem(next);
+    if (wrong) {
+      setProblem(wrong);
+      return;
+    }
     if (!state.restartable && !moves) {
       void save(false);
       return;
@@ -385,7 +397,7 @@ function sameDraft(a: ConnectionDraft, b: ConnectionDraft): boolean {
     && a.tls === b.tls;
 }
 
-export function SettingsPage({ go, onDisabled }: { go: (page: AdminPage) => void; onDisabled: () => void }) {
+export function SettingsPage({ go, onDisabled, unsaved }: { go: (page: AdminPage) => void; onDisabled: () => void; unsaved: RefObject<ConnectionDraft | null> }) {
   const status = useStatus();
   const { confirmed } = useReauth();
   const connection = useQuery({ queryKey: ["connection"], queryFn: adminApi.connection });
@@ -423,7 +435,7 @@ export function SettingsPage({ go, onDisabled }: { go: (page: AdminPage) => void
       <SettingsGroup title="接続" bare description="変更は、サーバーを再起動すると使われます。">
         {warnings.map((warning) => <Alert key={warning} color="red" variant="light" mb="sm" icon={<Icons.warning size={IconSize.action} />}>{warning}</Alert>)}
         {connection.data?.problem && <Alert color="red" variant="light" mb="sm">{connection.data.problem}</Alert>}
-        {connection.isPending ? <Skeleton height={320} radius="lg" /> : !connection.data ? <Text className="adm-none">読み込めませんでした。</Text> : <ConnectionForm state={connection.data} />}
+        {connection.isPending ? <Skeleton height={320} radius="lg" /> : !connection.data ? <LoadFailed query={connection} /> : <ConnectionForm state={connection.data} unsaved={unsaved} />}
       </SettingsGroup>
       <SettingsGroup title="管理画面">
         <SettingRow label="管理画面を停止する" description="携帯での閲覧と同期は続きます" control={<DangerButton onClick={disable}>停止</DangerButton>} />

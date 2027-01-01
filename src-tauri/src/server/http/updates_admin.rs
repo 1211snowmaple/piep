@@ -122,7 +122,7 @@ pub(super) async fn put_schedule(
         })?;
     let detail = format!(
         "{}・{}",
-        if request.enabled { "入" } else { "切" },
+        if request.enabled { "オン" } else { "オフ" },
         request.time
     );
     note(&ctx, &headers, &ip, "自動保存の設定", &detail);

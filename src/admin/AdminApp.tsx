@@ -1,5 +1,5 @@
 import { THEME_CHOICES } from "@shared/themeChoices";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Loader, Menu, Modal, NativeSelect, NavLink, UnstyledButton, useMantineColorScheme } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import piepIcon from "@/assets/icon.svg";
@@ -7,7 +7,7 @@ import { PiepLockup } from "@shared/ui/PiepLockup";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { adminApi } from "./api";
 import { EntryCard, LoginForm, TicketEntry, takeTicket } from "./Entry";
-import { pageFromName, type AdminPage } from "./format";
+import { pageFromName, type AdminPage, type ConnectionDraft } from "./format";
 import { AccountPage } from "./pages/AccountPage";
 import { AutoSavePage } from "./pages/AutoSavePage";
 import { DevicesPage } from "./pages/DevicesPage";
@@ -83,9 +83,11 @@ function AccountMenu({ username, compact, onAccount, onLogout }: { username: str
 function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: () => void }) {
   const [page, setPage] = useState<AdminPage>(pageFromHash);
   const status = useStatus();
+  const unsavedConnection = useRef<ConnectionDraft | null>(null);
   const go = (next: AdminPage) => {
+    if (next === page) return;
     setPage(next);
-    window.history.replaceState(null, "", `#${next}`);
+    window.history.pushState(null, "", `#${next}`);
     window.scrollTo({ top: 0 });
   };
   useEffect(() => {
@@ -147,7 +149,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
           {page === "devices" && <DevicesPage />}
           {page === "library" && <LibraryPage />}
           {page === "records" && <RecordsPage />}
-          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} />}
+          {page === "settings" && <SettingsPage go={go} onDisabled={onLoggedOut} unsaved={unsavedConnection} />}
           {page === "update-history" && <UpdateHistoryPage go={go} />}
           {page === "account" && <AccountPage username={username} onLogout={() => void logout()} />}
         </div>

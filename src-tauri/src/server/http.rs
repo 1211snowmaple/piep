@@ -936,12 +936,12 @@ async fn admin_pairing(
             "expiresInSeconds": lifetime.as_secs(),
         })));
     }
-    admin_web::note_device(&ctx, &headers, &ip, "携帯の登録文字列の発行", None);
     let url = pairing_url(&ctx, request.url.as_deref(), Role::Reader)?;
     let secret = ctx
         .store
         .issue_pairing(Role::Reader, READER_PAIRING_LIFETIME)
         .map_err(|_| ApiError::internal())?;
+    admin_web::note_device(&ctx, &headers, &ip, "携帯の登録文字列の発行", None);
     Ok(Json(serde_json::json!({
         "payload": pairing_payload(Role::Reader, &url, ctx.fingerprint.as_deref(), &secret),
         "expiresInSeconds": READER_PAIRING_LIFETIME.as_secs(),
@@ -971,7 +971,7 @@ fn pairing_url(ctx: &ServerContext, page: Option<&str>, role: Role) -> Result<St
     let url = server_url(url, scheme).map_err(ApiError::invalid)?;
     if only_this_machine(&url) {
         return Err(ApiError::invalid(
-            "このアドレスはこの PC でしか使えません。登録する端末から届く URL を使ってください",
+            "このアドレスは、サーバーの PC でしか使えません。管理画面の「設定」の「接続」に、携帯から届く公開URLを入れてください",
         ));
     }
     Ok(url.into())

@@ -1,7 +1,7 @@
 import { THEME_CHOICES } from "@shared/themeChoices";
 import { formatFreshness } from "@shared/format";
 import { useState } from "react";
-import { Alert, Button, SegmentedControl, Skeleton, Text, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
+import { Alert, Button, SegmentedControl, Skeleton, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DangerButton } from "@/components/DangerButton";
@@ -10,7 +10,7 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type AdminSession } from "../api";
 import { NewPasswordFields, newPasswordReady } from "../Entry";
-import { PageHead, showFailure, useReauth } from "../shared";
+import { LoadFailed, PageHead, showFailure, useReauth } from "../shared";
 
 /** ブラウザの名前を読める形にする。正確さより見分けやすさを優先する。 */
 function browserLabel(agent: string | null): string {
@@ -89,7 +89,7 @@ export function AccountPage({ username, onLogout }: { username: string; onLogout
     <>
       <PageHead title="管理者アカウント" status={`${username}でログインしています`} actions={<Button variant="default" leftSection={<Icons.logout size={IconSize.menu} />} onClick={onLogout}>ログアウト</Button>} />
       <SettingsGroup title="ログイン中のブラウザ" bare description="見覚えのないブラウザがあるときは、ログアウトさせてからパスワードを変更してください。">
-        {sessions.isPending ? <Skeleton height={120} radius="lg" /> : sessions.isError ? <Text className="adm-none">読み込めませんでした。</Text> : <SessionTable sessions={sessions.data.sessions} currentId={sessions.data.currentId} onEnd={endSession} />}
+        {sessions.isPending ? <Skeleton height={120} radius="lg" /> : sessions.isError ? <LoadFailed query={sessions} /> : <SessionTable sessions={sessions.data.sessions} currentId={sessions.data.currentId} onEnd={endSession} />}
       </SettingsGroup>
       <PasswordForm />
       <SettingsGroup title="表示">

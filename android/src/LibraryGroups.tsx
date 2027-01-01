@@ -74,7 +74,7 @@ export function EntityBrowser({ kind, query, sort, onOpen }: {
   sort: EntitySort;
   onOpen: (entity: PcEntity) => void;
 }) {
-  const noun = kind === "people" ? "作者・クリエイター" : "シリーズ";
+  const noun = kind === "people" ? "作者" : "シリーズ";
   const [filter, setFilter] = useState<MobileEntityFilter | null>(() => lastFilter[kind]);
   const choose = (next: MobileEntityFilter | null) => { lastFilter[kind] = next; setFilter(next); };
   const list = useInfiniteQuery({

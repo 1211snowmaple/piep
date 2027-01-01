@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Button, Checkbox, NativeSelect, SegmentedControl, Skeleton, Text } from "@mantine/core";
+import { Button, Checkbox, NativeSelect, SegmentedControl, Skeleton } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, type AuditEntry } from "../api";
 import { stamp, stampWithOffset } from "../format";
 import { RECORD_KINDS, recordKind } from "../recordFormat";
-import { copyText, PageHead } from "../shared";
+import { copyText, LoadFailed, PageHead } from "../shared";
 
 const KINDS = [{ value: "all", label: "すべて" }, ...RECORD_KINDS];
 
@@ -43,7 +43,7 @@ export function RecordsPage() {
         <div data-only-narrow><NativeSelect value={kind} onChange={(event) => setKind(event.currentTarget.value)} data={KINDS} aria-label="種類" /></div>
         <Checkbox label="失敗のみ" checked={failures} onChange={(event) => setFailures(event.currentTarget.checked)} />
       </div>
-      {records.isPending ? <Skeleton height={400} radius="lg" /> : records.isError && entries.length === 0 ? <Text className="adm-none">読み込めませんでした。</Text> : entries.length === 0 ? (
+      {records.isPending ? <Skeleton height={400} radius="lg" /> : records.isError && entries.length === 0 ? <LoadFailed query={records} /> : entries.length === 0 ? (
         <EmptyState
           icon={Icons.history}
           title={filtered ? "条件に合う記録がありません" : "記録はまだありません"}

@@ -13,7 +13,7 @@ import { backupProblems, backupState, nextBackup } from "@/lib/serverBackup";
 import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/serverUpdates";
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
 import { bytes, CERTIFICATE_WARNING_MS, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
-import { PageHead, showFailure, useStatus } from "../shared";
+import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 const SHARE_HELP = {
@@ -152,11 +152,11 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
       </dl>
       <SettingsGroup title="最近保存した作品" bare>
         {works.isPending ? <Skeleton height={200} radius="lg" /> : (works.data ?? []).length === 0
-          ? <Text className="adm-none">{works.isError ? "読み込めませんでした。" : "自動保存や同期で入った作品が、ここに並びます。"}</Text>
+          ? works.isError ? <LoadFailed query={works} /> : <Text className="adm-none">自動保存や同期で入った作品が、ここに並びます。</Text>
           : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(work.savedAt)} />)}</ul>}
       </SettingsGroup>
       <SettingsGroup title="最近の記録" bare action={<MoreLink aria-label="最近の記録をすべて表示" onClick={() => go("records")}>すべて表示</MoreLink>}>
-        {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? <Text className="adm-none">{records.isError ? "読み込めませんでした。" : "まだ何もありません。"}</Text> : (
+        {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? records.isError ? <LoadFailed query={records} /> : <Text className="adm-none">まだ何もありません。</Text> : (
           <table className="adm-table" aria-label="最近の記録">
             <tbody>
               {(records.data ?? []).slice(0, 6).map((entry) => (

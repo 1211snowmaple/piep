@@ -67,14 +67,14 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
   const confirmRestore = (revision: ShelfEditorRevision) => modals.openConfirmModal({
     title: "この編集版をもう一度反映しますか？",
     children: <Text size="sm">読書画面とEPUBは、{revisionDate(revision)}の編集版を使うようになります。{editHistory?.active ? "いま反映している編集版は、ここに残ります。" : ""}</Text>,
-    labels: { confirm: "反映する", cancel: "やめる" },
+    labels: { confirm: "反映する", cancel: "キャンセル" },
     onConfirm: () => onChange(`restore-${revision.id}`, { kind: "restore", edit: revision.id }, "編集版を反映しました", "編集版を反映できません"),
   });
   // 一覧から外す。封をした版は棚に残るが、ここからはもう反映できない。
   const confirmForget = (revision: ShelfEditorRevision | null) => modals.openConfirmModal({
     title: revision ? "この編集版を一覧から外しますか？" : `以前の編集版を${formatNumber(archived.length)}件すべて一覧から外しますか？`,
     children: <Text size="sm">{revision ? `${revisionDate(revision)}の編集版を一覧から外します。` : ""}外した編集版は、ここからはもう反映できません。取り込んだ本文と、いま反映している編集版・下書きは残ります。</Text>,
-    labels: { confirm: "外す", cancel: "やめる" },
+    labels: { confirm: "外す", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => revision
       ? onChange(`forget-${revision.id}`, { kind: "forget", edit: revision.id }, "編集版を一覧から外しました", "編集版を外せません")

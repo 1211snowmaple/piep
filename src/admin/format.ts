@@ -48,6 +48,18 @@ export function pageFromName(name: string): AdminPage | null {
 const isOpen = (address: string) => !address.startsWith("127.") && !address.startsWith("[::1]") && !address.startsWith("localhost");
 const isAnyAddress = (address: string) => address.startsWith("0.0.0.0:") || address.startsWith("[::]:");
 
+/** 形の違うアドレスを、確認の窓やパスワードの前に知らせる。 */
+export function addressProblem({ listen, adminListen, publicUrl }: Connection): string | null {
+  const isAddress = (address: string) => {
+    const port = /^(?:\[[0-9a-fA-F:.]+\]|\d{1,3}(?:\.\d{1,3}){3}|localhost):(\d{1,5})$/.exec(address)?.[1];
+    return port !== undefined && Number(port) > 0 && Number(port) < 65536;
+  };
+  if (!isAddress(listen)) return "携帯用のアドレスは、127.0.0.1:38777 のように「IPアドレス:番号」で入力してください";
+  if (adminListen && !isAddress(adminListen)) return "管理画面のアドレスは、127.0.0.1:38778 のように「IPアドレス:番号」で入力してください";
+  if (publicUrl && !/^https:\/\/[^/\s]/i.test(publicUrl)) return "公開URLは https:// から入力してください";
+  return null;
+}
+
 /** 管理画面を開く場所。出さない設定なら null。 */
 export function adminPlace(connection: Connection): { url: string; thisMachineOnly: boolean; /** アドレスの所が言葉で、そのままでは開けない。 */ placeholder?: true } | null {
   const scheme = connection.tls === "none" ? "http" : "https";

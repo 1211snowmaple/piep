@@ -339,7 +339,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
           <NamedWorkList works={missingMembers} />
         </Stack>
       ),
-      labels: { confirm: "除外して書き出す", cancel: "中止する" },
+      labels: { confirm: "除外して書き出す", cancel: "キャンセル" },
       onConfirm: () => epubMutation.mutate(true),
     });
   };

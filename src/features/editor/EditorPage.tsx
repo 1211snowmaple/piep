@@ -757,14 +757,14 @@ export default function EditorPage() {
     title: "下書きを破棄しますか？",
     children: <Text size="sm">保存されている書きかけを消して、{doc.activeRevision ? "反映済みの編集版" : "取り込んだままの本文"}に戻します。</Text>,
     confirmProps: DANGER_CONFIRM,
-    labels: { confirm: "破棄する", cancel: "やめる" },
+    labels: { confirm: "破棄する", cancel: "キャンセル" },
     onConfirm: () => resetMutation.mutate("discard"),
   });
   const confirmRestart = () => modals.openConfirmModal({
     title: `第${doc.work.currentVersion}版の本文から編集し直しますか？`,
     children: <Text size="sm">{hasDraft || dirty ? "いまの下書きは消えます。" : ""}{doc.activeRevision ? "反映済みの編集版は、新しい編集を反映するまでそのまま使われます。" : ""}</Text>,
     confirmProps: hasDraft || dirty ? DANGER_CONFIRM : undefined,
-    labels: { confirm: "編集し直す", cancel: "やめる" },
+    labels: { confirm: "編集し直す", cancel: "キャンセル" },
     onConfirm: () => resetMutation.mutate("restart"),
   });
   return (

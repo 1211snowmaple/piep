@@ -38,7 +38,7 @@ const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, st
   revoked: "端末の登録が解除されました。デスクトップ版の「携帯を追加」で登録文字列を出し直して再登録してください。",
   not_ready: "サーバーはライブラリの準備中です。しばらくしてからもう一度試してください。",
   remote_error: "サーバーは応答していますが、作品を読み込めません。サーバーの状態を確認してください。",
-  no_library: "この端末ではライブラリを開けません。デスクトップ版の「設定 → サーバー」で、未送信なら「今すぐ送る」を押し、送信済みなら「ライブラリを読める携帯」でこの端末をオンにしてください。",
+  no_library: "この端末ではライブラリを開けません。デスクトップ版の「設定 → サーバー」で「今すぐ同期」を押し、「携帯」の欄でこの端末の「閲覧」にチェックを付けてください。",
 };
 
 export function pcConnectionIssue(status: PcConnectionStatus): string | null {

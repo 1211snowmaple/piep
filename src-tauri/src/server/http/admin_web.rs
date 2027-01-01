@@ -1173,7 +1173,7 @@ async fn put_update_settings(
         .map_err(storage_error)?;
     let detail = format!(
         "自動 {}・{}",
-        if request.auto { "入" } else { "切" },
+        if request.auto { "オン" } else { "オフ" },
         request.window
     );
     ctx.store.audit(
@@ -1348,6 +1348,12 @@ impl StorageUsage {
     }
 }
 
+/// 空きはすぐ測れて、刻々と変わる。走査の結果と一緒には憶えない。
+fn with_free_space(mut usage: serde_json::Value, root: &Path) -> serde_json::Value {
+    usage["freeBytes"] = serde_json::json!(crate::analysis::available_space_bytes(root));
+    usage
+}
+
 /// 容量の内訳。同じ棚について、走査の結果を 10 分間共有する。
 async fn storage(
     State(ctx): State<Ctx>,
@@ -1362,7 +1368,7 @@ async fn storage(
         .as_ref()
         .filter(|usage| usage.is_fresh_for(shelf_key.as_ref()))
     {
-        return Ok(Json(usage.value.clone()));
+        return Ok(Json(with_free_space(usage.value.clone(), &site.paths.root)));
     }
     let paths = site.paths.clone();
     // 配っている世代の棚。まだ受け取っていなければ 0 で答える。
@@ -1388,14 +1394,13 @@ async fn storage(
             "contentBytes": content,
             "databaseBytes": database,
             "indexBytes": index,
-            "freeBytes": crate::analysis::available_space_bytes(&paths.root),
         });
         *cached = Some(StorageUsage {
             shelf: shelf_key,
             measured_at: Instant::now(),
             value: value.clone(),
         });
-        Json(value)
+        Json(with_free_space(value, &paths.root))
     })
     .await
     .map_err(|_| ApiError::internal())

@@ -61,7 +61,7 @@ function serverState(status: PcConnectionStatus | null): { text: string; tone?: 
   if (!status?.paired) return { text: "登録すると、サーバーのライブラリを読めます" };
   if (status.reachable) return { text: "接続中", tone: "ok" };
   if (status.issue === "local_network") return { text: "端末が接続を止めています", tone: "warn" };
-  if (status.issue === "no_library") return { text: "登録済み・ライブラリがまだありません", tone: "warn" };
+  if (status.issue === "no_library") return { text: "登録済み・ライブラリを開けません", tone: "warn" };
   return { text: "未接続", tone: "warn" };
 }
 

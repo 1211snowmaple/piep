@@ -44,11 +44,11 @@ function serverRow({ data, failed, retry }: Read<DesktopServerStatus>, open: () 
   if (!data || (!data.remote && !data.connectionIssue)) return null;
   const action = { label: "設定", run: open };
   if (data.connectionIssue) return { ...row, note: "接続の設定を読み込めません", problem: true, action };
-  if (data.send.running) return { ...row, note: "送信しています" };
-  if (data.lastSend.error) return { ...row, note: `送信できませんでした：${data.lastSend.error}`, problem: true, action };
+  if (data.send.running) return { ...row, note: "同期しています" };
+  if (data.lastSend.error) return { ...row, note: `同期できませんでした：${data.lastSend.error}`, problem: true, action };
   if (data.lastReceived.error) return { ...row, note: `受け取れませんでした：${data.lastReceived.error}`, problem: true, action };
-  const sent = data.lastSend.finishedAt ? `前回の送信 ${formatFreshness(data.lastSend.finishedAt)}` : "まだ送信していません";
-  return { ...row, note: data.hasUnsentChanges ? `未送信の変更があります・${sent}` : sent, action: data.hasUnsentChanges ? action : undefined };
+  const sent = data.lastSend.finishedAt ? `前回の同期 ${formatFreshness(data.lastSend.finishedAt)}` : "まだ同期していません";
+  return { ...row, note: data.hasUnsentChanges ? `同期していない変更があります・${sent}` : sent, action: data.hasUnsentChanges ? action : undefined };
 }
 
 function indexRow({ data, failed, retry }: Read<SearchIndexStatus>): StatusRow {

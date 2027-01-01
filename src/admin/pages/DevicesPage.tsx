@@ -43,7 +43,7 @@ function permission({ readsShelf, requestsSaves }: Device): string {
   return requestsSaves ? "閲覧・保存" : "閲覧";
 }
 
-const seen = (device: Device) => device.lastSeenAt ? formatFreshness(device.lastSeenAt) : "接続履歴なし";
+const seen = (device: Device) => device.lastSeenAt ? formatFreshness(device.lastSeenAt) : "まだ接続していません";
 const added = (device: Device) => formatDateNumeric(device.createdAt);
 
 export function DevicesPage() {

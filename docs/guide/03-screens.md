@@ -50,7 +50,7 @@ URL を貼れば、そのまま保存候補へ進めます。
 
 保存した作品を、書いた人ごとにまとめて見る画面です。新作の監視もここから設定します。
 
-![作者・クリエイター一覧](../screenshots/library-people-light.png)
+![作者の一覧](../screenshots/library-people-light.png)
 
 ## 作品ページ
 <!--screen:work-->

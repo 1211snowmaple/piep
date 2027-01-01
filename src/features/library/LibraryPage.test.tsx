@@ -694,7 +694,7 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^保存状態/ }));
     expect(within(within(spotlight).getByRole("group", { name: "検索する版" })).getByRole("button", { name: "過去版も含む" })).toHaveAttribute("aria-pressed", "true");
     expect(within(within(spotlight).getByRole("group",{name:"改稿状態"})).getByRole("button",{name:"改稿あり"})).toHaveAttribute("aria-pressed","true");
-    expect(within(within(spotlight).getByRole("group",{name:"編集版"})).getByRole("button",{name:"編集あり"})).toHaveAttribute("aria-pressed","true");
+    expect(within(within(spotlight).getByRole("group",{name:"編集版"})).getByRole("button",{name:"編集版あり"})).toHaveAttribute("aria-pressed","true");
     expect(within(within(spotlight).getByRole("group",{name:"表紙"})).getByRole("button",{name:"表紙あり"})).toHaveAttribute("aria-pressed","true");
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^タグ/ }));
     expect(within(within(spotlight).getByRole("region", { name: "含める条件" })).getByText("#創作")).toBeInTheDocument();

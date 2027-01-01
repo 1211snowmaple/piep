@@ -3,6 +3,7 @@
  *
  * ライブラリの画面と、どこからでも開く検索の窓が同じ物を読む。
  */
+import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { acquisitionFilterName, parseAcquisitionFilter } from "@/lib/acquisition";
 import { contentTypeLabel, formatNumber } from "@/lib/format";
 import { dateFieldLabel } from "@shared/dateFields";
@@ -425,11 +426,11 @@ function seriesFilterName(value: LibrarySeriesFilter) {
 }
 
 function revisionFilterName(value: LibraryRevisionFilter) {
-  return ({ revised: "改稿あり", first_version: "改稿の保存なし", pending_revision: "未保存の改稿あり", saved_revisions: "保存済みの改稿あり" })[value];
+  return REVISION_LABEL[value];
 }
 
 function editFilterName(value: LibraryEditFilter) {
-  return value === "edited" ? "編集版あり" : "編集版なし";
+  return EDIT_LABEL[value];
 }
 
 function coverFilterName(value: LibraryCoverFilter) {
@@ -490,7 +491,7 @@ export function filterConditions(tab: LibraryTab, filters: Filters, entityScope:
   return list;
 }
 
-export const LIBRARY_TAB_LABEL: Record<LibraryTab, string> = { works: "作品", people: "作者・クリエイター", series: "シリーズ", collections: "コレクション" };
+export const LIBRARY_TAB_LABEL: Record<LibraryTab, string> = { works: "作品", people: "作者", series: "シリーズ", collections: "コレクション" };
 
 /** 条件を一行にまとめる。三つ目からは数だけを言う。 */
 export function summarizeConditions(query: string | null, conditions: { label: string }[]): string {

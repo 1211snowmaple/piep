@@ -21,7 +21,7 @@ pub(super) async fn put_settings(
     let backups = Arc::clone(backups(&ctx)?);
     let detail = format!(
         "{}・{}・日ごと {}・週ごと {}",
-        if request.enabled { "入" } else { "切" },
+        if request.enabled { "オン" } else { "オフ" },
         request.time,
         request.keep,
         request.weekly

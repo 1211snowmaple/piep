@@ -461,7 +461,7 @@ async fn admin_replacement_pairing_refuses_a_loopback_page_without_a_public_url(
         assert_eq!(status, StatusCode::BAD_REQUEST, "{url}");
         assert_eq!(
             body["message"],
-            "このアドレスはこの PC でしか使えません。登録する端末から届く URL を使ってください"
+            "このアドレスは、サーバーの PC でしか使えません。管理画面の「設定」の「接続」に、携帯から届く公開URLを入れてください"
         );
         assert!(body.get("payload").is_none());
     }

@@ -52,7 +52,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
   const queued = isQueuedForEpub(work.id);
   const url = sourceUrl(work.provider, work.external_key, work.content_type, work.authorKey);
   const edited = work.edit_id !== null;
-  const favoriteLabel = work.favorite ? "お気に入りを解除" : "お気に入りに追加";
+  const favoriteLabel = work.favorite ? "お気に入りから外す" : "お気に入りに追加";
   const watchLabel = watching ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";

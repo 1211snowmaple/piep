@@ -85,6 +85,19 @@ export function useReauth(): ReauthContextValue {
   return value;
 }
 
+/** 入力の窓の上に開いても隠れない高さ。 */
+const ABOVE_FORMS = 300;
+
+/** 読み込めなかったときの一行。理由と、やり直す押し所を一緒に出す。 */
+export function LoadFailed({ query }: { query: { error: unknown; isFetching: boolean; refetch: () => unknown } }) {
+  return (
+    <Group className="adm-none" gap={12} justify="space-between">
+      <Text size="sm">{query.error ? failureMessage(query.error) : "読み込めませんでした。"}</Text>
+      <Button size="xs" variant="default" loading={query.isFetching} onClick={() => void query.refetch()}>再試行</Button>
+    </Group>
+  );
+}
+
 export function ReauthProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState(false);
   const [password, setPassword] = useState("");
@@ -148,7 +161,7 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   return (
     <ReauthContext.Provider value={{ confirmed }}>
       {children}
-      <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered>
+      <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered zIndex={ABOVE_FORMS}>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <Stack gap="md">
             <Text size="sm">この操作には、パスワードの入力が必要です。</Text>

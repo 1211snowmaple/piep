@@ -22,7 +22,7 @@ export function FavoriteButton({ favorite, className, onToggle, busy = false }: 
   busy?: boolean;
 }) {
   if (onToggle) {
-    return <button type="button" className={className} data-tone="favorite" data-on={favorite || undefined} aria-pressed={favorite} disabled={busy} aria-label={favorite ? "お気に入りを外す" : "お気に入りに追加"} title={favorite ? "お気に入りを外す" : "お気に入りに追加"} onClick={() => onToggle(!favorite)}><Icons.favorite aria-hidden="true" /></button>;
+    return <button type="button" className={className} data-tone="favorite" data-on={favorite || undefined} aria-pressed={favorite} disabled={busy} aria-label={favorite ? "お気に入りから外す" : "お気に入りに追加"} title={favorite ? "お気に入りから外す" : "お気に入りに追加"} onClick={() => onToggle(!favorite)}><Icons.favorite aria-hidden="true" /></button>;
   }
   if (!favorite) return null;
   return <span className={className} data-tone="favorite" data-on="true" role="img" aria-label="お気に入り" title="お気に入り"><Icons.favorite aria-hidden="true" /></span>;
