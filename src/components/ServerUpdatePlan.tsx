@@ -45,6 +45,8 @@ export function ServerUpdatePlan({ updates, disabled: blocked, onChange }: {
   );
   const change = (key: "pixiv" | "fanbox", patch: Partial<ServerSourcePlan>) => send((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
   const source = (key: string) => updates.sources.find((item) => item.source === key);
+  // 期限が切れている間は、時刻が来ても確かめられない。
+  const nextAt = (key: string, kind: "nextNewWorks" | "nextRevisions") => { const item = source(key); return nextLabel(item && !item.expired ? item[kind] : null); };
   const note = (text: string | null) => text && <Text size="xs" c="dimmed" className="server-plan__note">{text}</Text>;
   return (
     <div className="server-plan">
@@ -58,13 +60,13 @@ export function ServerUpdatePlan({ updates, disabled: blocked, onChange }: {
         </div>
         {row("新作の確認", (key, name) => <>
           <Select aria-label={`${name}の新作の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(HOURS, settings[key].newWorksHours, hoursLabel)} value={String(settings[key].newWorksHours)} onChange={(value) => value !== null && change(key, { newWorksHours: Number(value) })} />
-          {note(nextLabel(source(key)?.nextNewWorks ?? null))}
+          {note(nextAt(key, "nextNewWorks"))}
           {/* 狭い幅では取得元の見出しを出さないので、ここで知らせる。 */}
           {!source(key)?.connected && <Text size="xs" c="dimmed" className="server-plan__note server-plan__note--narrow">接続なし</Text>}
         </>)}
         {row("改稿の確認", (key, name) => <>
           <Select aria-label={`${name}の改稿の確認`} w={150} disabled={disabled} allowDeselect={false} data={choices(REVISION_DAYS, settings[key].revisionDays, daysLabel)} value={String(settings[key].revisionDays)} onChange={(value) => value !== null && change(key, { revisionDays: Number(value) })} />
-          {note(nextLabel(source(key)?.nextRevisions ?? null))}
+          {note(nextAt(key, "nextRevisions"))}
         </>)}
         {row("1日の保存上限", (key, name) => <>
           <CommitNumber label={`${name}の1日の保存上限`} w={150} suffix="作品" min={1} max={10_000} value={settings[key].dailySaves} disabled={disabled} onCommit={(dailySaves) => change(key, { dailySaves })} />

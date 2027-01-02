@@ -103,7 +103,9 @@ export function sourceState(source: ServerUpdateSource | undefined, where: { sha
   return { text: `${dayTime(last.startedAt)} ${checkResult(last)}`, bad: last.status === "failed" };
 }
 
-export function nextCheck({ nextNewWorks, nextRevisions }: ServerUpdateSource): number | null {
+/** 次に確かめるころ。期限が切れている間は、時刻が来ても確かめられないので言わない。 */
+export function nextCheck({ expired, nextNewWorks, nextRevisions }: ServerUpdateSource): number | null {
+  if (expired) return null;
   if (nextNewWorks === null || nextRevisions === null) return nextNewWorks ?? nextRevisions;
   return Math.min(nextNewWorks, nextRevisions);
 }
