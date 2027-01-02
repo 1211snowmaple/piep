@@ -37,11 +37,11 @@ export function bytes(value: number | null | undefined): string {
   return formatBytes(value);
 }
 
-/** `update-history` は設定の中の頁で、左の項目には出さない。 */
-export type AdminPage = "overview" | "autosave" | "library" | "devices" | "records" | "settings" | "update-history" | "account";
+/** `watches` は自動保存の中、`update-history` は設定の中の頁で、左の項目には出さない。 */
+export type AdminPage = "overview" | "autosave" | "watches" | "library" | "devices" | "records" | "settings" | "update-history" | "account";
 
 export function pageFromName(name: string): AdminPage | null {
-  const pages: AdminPage[] = ["overview", "autosave", "library", "devices", "records", "settings", "update-history", "account"];
+  const pages: AdminPage[] = ["overview", "autosave", "watches", "library", "devices", "records", "settings", "update-history", "account"];
   return pages.includes(name as AdminPage) ? (name as AdminPage) : null;
 }
 

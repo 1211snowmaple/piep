@@ -17,6 +17,7 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { RecordsPage } from "./pages/RecordsPage";
 import { RestartDialog, SettingsPage, type Restart } from "./pages/SettingsPage";
 import { UpdateHistoryPage } from "./pages/UpdateHistoryPage";
+import { WatchesPage } from "./pages/WatchesPage";
 import { onSessionExpired } from "./queryClient";
 import { useFocusMemory, useScrollMemory } from "./keepPlace";
 import { ReauthProvider, showFailure, useStatus } from "./shared";
@@ -116,7 +117,7 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
     heading?.setAttribute("tabindex", "-1");
     heading?.focus({ preventScroll: true });
   }, [page]);
-  const section = page === "update-history" ? "settings" : page;
+  const section = page === "update-history" ? "settings" : page === "watches" ? "autosave" : page;
   const logout = async () => {
     try {
       await adminApi.logout();
@@ -166,7 +167,8 @@ function Workspace({ username, onLoggedOut }: { username: string; onLoggedOut: (
       <main className="adm-main">
         <div className="adm-body">
           {page === "overview" && <OverviewPage go={go} />}
-          {page === "autosave" && <AutoSavePage />}
+          {page === "autosave" && <AutoSavePage go={go} />}
+          {page === "watches" && <WatchesPage go={go} />}
           {page === "devices" && <DevicesPage />}
           {page === "library" && <LibraryPage onRestart={setRestart} />}
           {page === "records" && <RecordsPage />}

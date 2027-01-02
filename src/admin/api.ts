@@ -160,6 +160,20 @@ export interface RecentWork {
   savedAt: number;
 }
 
+/** 更新監視の相手一つ。オフにした相手も返る。 */
+export interface AdminWatch {
+  kind: "author" | "series";
+  source: string;
+  sourceKey: string;
+  name: string;
+  watching: boolean;
+  /** UNIX 時刻のミリ秒。 */
+  checkedAt: number | null;
+  foundAt: number | null;
+  /** 続けて失敗した回数。 */
+  errors: number;
+}
+
 export interface Storage {
   contentBytes: number;
   databaseBytes: number;
@@ -229,6 +243,8 @@ export const adminApi = {
   setUpdates: (settings: ServerUpdateSettings) => put<void>("/api/admin/settings/updates", settings),
   runUpdates: (source: ServerUpdateSourceKey | null) => post<void>("/api/admin/updates/run", { source }),
   cancelUpdates: () => post<void>("/api/admin/updates/cancel"),
+  watches: () => get<AdminWatch[]>("/api/admin/watches"),
+  setWatch: (watch: Pick<AdminWatch, "kind" | "source" | "sourceKey" | "watching">) => put<void>("/api/admin/watches", watch),
   checks: () => get<ServerUpdateCheck[]>("/api/admin/updates/checks"),
   checkWorks: (id: string) => get<ServerSavedWork[]>(`/api/admin/updates/checks/${encodeURIComponent(id)}/works`),
   recentWorks: () => get<RecentWork[]>("/api/admin/works/recent"),

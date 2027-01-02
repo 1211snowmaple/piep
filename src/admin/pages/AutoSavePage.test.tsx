@@ -18,7 +18,8 @@ function show(overrides: Partial<ServerUpdates>) {
   client.setQueryData(["checks"], []);
   vi.spyOn(adminApi, "status").mockResolvedValue({ version: "0.50.0", updates } as unknown as AdminStatus);
   vi.spyOn(adminApi, "checks").mockResolvedValue([]);
-  render(<MantineProvider><QueryClientProvider client={client}><AutoSavePage /></QueryClientProvider></MantineProvider>);
+  vi.spyOn(adminApi, "watches").mockResolvedValue([]);
+  render(<MantineProvider><QueryClientProvider client={client}><AutoSavePage go={() => undefined} /></QueryClientProvider></MantineProvider>);
 }
 
 it("確認していない間は今すぐ実行でき、確認中は中止できる", async () => {

@@ -3213,6 +3213,58 @@ async fn a_phone_changes_watching_and_collections_and_the_changes_are_kept_for_t
 }
 
 #[tokio::test]
+async fn the_admin_screen_lists_watches_and_switches_them_for_the_desktop_too() {
+    use crate::library::WatchEdit;
+    let server = Server::start().await;
+    for (key, name) in [("p1", "ひとり目"), ("p2", "ふたり目")] {
+        let edit = WatchEdit::Upsert {
+            target_type: "author".into(),
+            provider: "pixiv".into(),
+            key: key.into(),
+            name: name.into(),
+            enabled: true,
+            options: json!({"tags": ["a"]}),
+        };
+        let generation = server.library.watch_generation().unwrap();
+        server
+            .library
+            .edit_watch(uuid::Uuid::now_v7(), generation, edit)
+            .unwrap();
+    }
+    let shelf = &server.context;
+    let listed = || serde_json::to_value(shelf.admin_watches().unwrap()).unwrap();
+    assert_eq!(
+        listed()[0],
+        json!({"kind": "author", "source": "pixiv", "sourceKey": "p1", "name": "ひとり目",
+            "watching": true, "checkedAt": null, "foundAt": null, "errors": 0})
+    );
+    let switch = |key, watching| shelf.switch_watch("author", "pixiv", key, watching);
+    // 控えを置けないサーバーでは、次の送信で消えるので変えない。
+    assert!(switch("p1", false).is_err());
+    assert_eq!(listed()[0]["watching"], true);
+
+    let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
+    shelf.take_edits(Arc::new(store));
+    assert_eq!(switch("p1", false).unwrap().as_deref(), Some("ひとり目"));
+    // 同じ値をもう一度頼んでも、控えは増やさない。
+    assert!(switch("p1", false).unwrap().is_some());
+    assert!(switch("p9", true).unwrap().is_none());
+    // 止めた相手も並んだままで、監視の細かい設定も残る。
+    assert_eq!(listed().as_array().unwrap().len(), 2);
+    assert_eq!(listed()[0]["watching"], false);
+    assert!(server.library.watch_targets().unwrap()[0]
+        .options
+        .contains('a'));
+    let kept = serde_json::to_value(shelf.owner_edits("", 9).unwrap().unwrap()).unwrap();
+    assert_eq!(kept["items"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        kept["items"][0]["edit"],
+        json!({"kind": "watch_target", "target": "author", "provider": "pixiv", "key": "p1",
+            "name": "ひとり目", "watching": false})
+    );
+}
+
+#[tokio::test]
 async fn a_phone_orders_a_book_and_picks_it_up_until_it_expires() {
     let server = Server::start().await;
     let store = crate::server::store::ServerStore::open(&server.temp.0.join("state.db")).unwrap();
