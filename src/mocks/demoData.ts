@@ -106,6 +106,20 @@ export const demoWorks: ShelfEntry[] = [
   },
 ];
 
+const demoTags = [
+  { name: "創作", count: 326 }, { name: "小説", count: 248 }, { name: "ファンタジー", count: 192 }, { name: "日常", count: 138 }, { name: "SF", count: 96 },
+  { name: "制作記録", count: 84 }, { name: "短編", count: 72 }, { name: "素材", count: 41 },
+  { name: "イラスト", count: 38 }, { name: "連載", count: 31 }, { name: "設定資料", count: 22 },
+  { name: "習作", count: 14 }, { name: "背景", count: 13 }, { name: "キャラクター", count: 12 },
+  { name: "ラフ", count: 11 }, { name: "水彩", count: 10 }, { name: "風景", count: 9 },
+  { name: "季節", count: 8 }, { name: "日記", count: 7 }, { name: "告知", count: 6 },
+  { name: "线画", count: 5 }, { name: "習慣", count: 4 }, { name: "旅", count: 3 },
+  { name: "音楽", count: 2 },
+];
+
+/** ホームの「よく使うタグ」は、広い画面では何十も並ぶ。 */
+const moreTags = ["掌編", "中編", "長編", "完結", "現代", "学園", "魔法", "冒険", "旅行記", "食べ物", "猫", "犬", "海", "山", "星", "夜", "朝", "雨", "雪", "春", "夏", "秋", "冬", "図書館", "喫茶店", "手紙", "家族", "友情", "仕事", "童話", "神話", "歴史", "推理", "怪談", "詩", "随筆", "翻訳", "解説", "下書き", "表紙案", "配色", "構図", "道具", "資料集", "写真", "地図"].map((name) => ({ name, count: 1 }));
+
 export const demoDashboard: DashboardCounts = {
   stats: { totalWorks: 1284, pixivCount: 936, fanboxCount: 348, totalAssets: 8241, totalSizeBytes: 14_680_000_000 },
   favoriteCount: 86,
@@ -113,16 +127,7 @@ export const demoDashboard: DashboardCounts = {
   updateTargetCount: 43,
   indexedCount: 1284,
   pendingIndexCount: 0,
-  topTags: [
-    { name: "創作", count: 326 }, { name: "小説", count: 248 }, { name: "ファンタジー", count: 192 }, { name: "日常", count: 138 }, { name: "SF", count: 96 },
-    { name: "制作記録", count: 84 }, { name: "短編", count: 72 }, { name: "素材", count: 41 },
-    { name: "イラスト", count: 38 }, { name: "連載", count: 31 }, { name: "設定資料", count: 22 },
-    { name: "習作", count: 14 }, { name: "背景", count: 13 }, { name: "キャラクター", count: 12 },
-    { name: "ラフ", count: 11 }, { name: "水彩", count: 10 }, { name: "風景", count: 9 },
-    { name: "季節", count: 8 }, { name: "日記", count: 7 }, { name: "告知", count: 6 },
-    { name: "线画", count: 5 }, { name: "習慣", count: 4 }, { name: "旅", count: 3 },
-    { name: "音楽", count: 2 },
-  ],
+  topTags: [...demoTags, ...moreTags],
   topAuthors: [
     { name: "青葉しおり", count: 48, sources: ["pixiv", "fanbox"] }, { name: "遠野つむぎ", count: 37, sources: ["pixiv"] }, { name: "mizu atelier", count: 31, sources: ["fanbox"] }, { name: "白鳥ケイ", count: 24, sources: ["pixiv"] }, { name: "こはるデザイン室", count: 19, sources: ["fanbox"] },
   ],
@@ -141,7 +146,7 @@ export const demoDashboard: DashboardCounts = {
 };
 
 export const demoFacets: FilterFacets = {
-  tags: demoDashboard.topTags,
+  tags: demoTags,
   authors: [
     ...demoDashboard.topAuthors.slice(0, 3),
     // 絞り込みの検索では、本物の作者名が取得元の印の横で、区別できない省略表示にならず
