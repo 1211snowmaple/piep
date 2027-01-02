@@ -110,7 +110,10 @@ describe("WorkCard", () => {
     expect(screen.getAllByRole("button")).toEqual([card]);
 
     fireEvent.click(screen.getByText("青葉しおり"));
-    expect(onSelect).toHaveBeenCalledWith(demoWorks[0], true);
+    expect(onSelect).toHaveBeenCalledWith(demoWorks[0], true, false);
+    // Shift は、直前に選んだ所からまとめて選ぶ合図。
+    fireEvent.click(card, { shiftKey: true });
+    expect(onSelect).toHaveBeenLastCalledWith(demoWorks[0], true, true);
     expect(window.location.hash).toBe("#/library");
   });
 
@@ -123,7 +126,7 @@ describe("WorkCard", () => {
     const card = screen.getByRole("button", { name: /雨上がりの図書室でを選択解除/ });
     expect(card).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(card);
-    expect(onSelect).toHaveBeenCalledWith(demoWorks[0], false);
+    expect(onSelect).toHaveBeenCalledWith(demoWorks[0], false, false);
   });
 
   it("keeps only the compact selection toggle in the tab order", () => {

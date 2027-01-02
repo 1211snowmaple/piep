@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Icons } from "./icons";
 
 /** 開いている面の下になる所。面を閉じるまで押せないようにする。 */
-const BENEATH = ".app-shell, .reader-overlay, .selection-bar";
+const BENEATH = ".app-shell, .reader-overlay, .selection-bar, .filter-layer";
 
 /**
  * 下から出る面。広い画面では中央の窓になる。
@@ -19,7 +19,7 @@ export function Sheet({ title, onClose, children, footer, className }: { title: 
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const beneath = [...document.querySelectorAll(BENEATH)].filter((element) => !element.hasAttribute("inert"));
+    const beneath = [...document.querySelectorAll(BENEATH)].filter((element) => !element.hasAttribute("inert") && !element.contains(sheet.current));
     for (const element of beneath) element.setAttribute("inert", "");
     sheet.current?.focus({ preventScroll: true });
 

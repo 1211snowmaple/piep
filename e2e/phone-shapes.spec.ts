@@ -27,19 +27,19 @@ const saves: Show = async (page) => {
   if (await menu.isVisible()) await menu.getByRole("button", { name: /保存/ }).click();
   else await page.locator(".side-saves > .nav-item").click();
 };
-/** 作品の先頭（扉）を、カードの「その他」から開く。 */
+/** 一覧の上に重ねる「作品の詳細」を、カードの「その他」から開く。 */
 const front = (index = 0): Show => async (page) => {
   await page.locator(".work-card").nth(index).getByRole("button", { name: /その他/ }).click();
   await press(page, "作品の詳細", true);
   await page.locator(".reader-front").waitFor();
 };
 const work = front();
-const more: Show = async (page) => { await page.locator(".reader-front__more > summary").click(); await page.locator(".reader-front__extra").waitFor(); };
 const reader: Show = async (page) => { await page.locator(".work-card").first().locator(".work-card__read").click(); await page.locator(".online-document").first().waitFor(); };
 const guide: Show = async (page) => { await reader(page); await press(page, "目次・しおり・検索"); };
 const pick: Show = async (page) => { await press(page, "選択", true); for (const index of [0, 1]) await page.locator(".card-select").nth(index).click(); };
 
 const SCREENS: Record<string, Show> = {
+  "未読の作品を開いた所": async (page) => { await page.locator(".work-card").nth(1).locator(".work-card-cover").click(); await page.locator(".reader-overlay .reader-front").waitFor(); },
   "ライブラリ": async () => {},
   "作者の一覧": (page) => press(page, /^作者/),
   "シリーズの一覧": (page) => press(page, /^シリーズ/),
@@ -51,14 +51,16 @@ const SCREENS: Record<string, Show> = {
   "まとめて選ぶ": async (page) => { await pick(page); await page.locator(".selection-pick").click(); },
   "まとめて選ぶ・その他": async (page) => { await pick(page); await press(page, "その他", true); },
   "作品": work,
-  "作品・たたんだ所": async (page) => { await work(page); await more(page); },
-  "作品のコレクション": async (page) => { await work(page); await more(page); await press(page, "追加・変更"); },
-  "変更": async (page) => { await front(1)(page); await more(page); await page.locator(".revision-list button").first().click(); await page.locator(".revision-text").first().waitFor(); },
-  "画像": async (page) => { await front(2)(page); await more(page); await press(page, "画像を見る"); await page.locator(".image-grid").waitFor(); },
+  "あらすじ": async (page) => { await work(page); await page.getByRole("tab", { name: "あらすじ" }).click(); await page.locator(".work-note > summary").first().click(); },
+  "作品が入っているコレクション": async (page) => { await work(page); await press(page, /^コレクション：/); },
+  "作品のコレクション": async (page) => { await work(page); await press(page, /^コレクション：/); await press(page, "追加・変更"); },
+  "変更": async (page) => { await front(1)(page); await press(page, /^第\d+版/); await page.locator(".revision-list button").first().click(); await page.locator(".revision-text").first().waitFor(); },
+  "画像": async (page) => { await front(2)(page); await press(page, /^画像/); await page.locator(".image-grid").waitFor(); },
   "EPUBを作る": async (page) => { await work(page); await page.locator(".reader-front").getByRole("button", { name: "その他の操作" }).click(); await press(page, "EPUBを書き出す"); },
   "読む": reader,
   "目次": guide,
   "本文の検索": async (page) => { await guide(page); await page.getByRole("tab", { name: "検索" }).click(); await page.getByLabel("本文内の検索語").fill("雨"); await page.locator(".reader-hits button").first().waitFor(); },
+  "次に読む": async (page) => { await reader(page); await press(page, "次に読む", true); await page.locator(".reader-next-sheet .reader-neighbor").first().waitFor(); },
   "文字の設定": async (page) => { await reader(page); await press(page, "文字とページ送りの設定"); },
   "端末内": go("端末内"),
   "保存": saves,
@@ -87,7 +89,7 @@ async function count(page: Page, state: PhoneState, name: string, scale = 1): Pr
   await page.waitForTimeout(300);
   const { found } = await page.evaluate(layoutAudit);
   // 読書画面の操作は本文の上に重ねて出す。隠すと、下の本文がそのまま読める。
-  const real = found.filter((line: string) => !/^COVERED .* under (header\.reader-toolbar|span\.reader-toolbar-title|div\.reader-panel)/.test(line));
+  const real = found.filter((line: string) => !/^COVERED .* under (header\.reader-toolbar|span\.reader-toolbar-title|div\.reader-panel|button\.reader-icon-button)/.test(line));
   const hidden = await page.evaluate(() => {
     const list = document.querySelector(".side-scroll"), current = [...list?.querySelectorAll("[aria-current=page]") ?? []].pop();
     if (!list || !current || !list.checkVisibility()) return [];
@@ -126,7 +128,19 @@ test("端末の文字を大きくしても崩れない", async ({ page }) => {
 });
 
 // 表紙の幅とカードの高さは別々の変数なので、片方だけ直すと上下に余りが出る。
-for (const width of [412, 600, 800, 1280]) {
+for (const width of [320, 360, 412]) {
+  test(`幅 ${width} のカードで、表紙が題と上端をそろえ、日付の段まで届く`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await servePhone(page, "fine");
+    const cards = await page.locator(".work-card").evaluateAll((nodes) => nodes.map((card) => {
+      const edge = (part: string) => card.querySelector(part)!.getBoundingClientRect();
+      return { top: Math.abs(edge(".work-card-cover").top - edge(".work-card__heading").top), bottom: edge(".work-card__facts").bottom - edge(".work-card-cover").bottom, share: edge(".work-card-cover").width / card.getBoundingClientRect().width };
+    }));
+    for (const { top, bottom, share } of cards) { expect(top).toBeLessThanOrEqual(3); expect(bottom).toBeGreaterThanOrEqual(-3); expect(share).toBeLessThanOrEqual(0.29); }
+    expect(Math.min(...cards.map(({ bottom }) => bottom))).toBeLessThanOrEqual(3);
+  });
+}
+for (const width of [600, 800, 1280]) {
   test(`幅 ${width} のカードで、表紙が余白だけを残して上から下まで届く`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await servePhone(page, "fine");
@@ -136,8 +150,28 @@ for (const width of [412, 600, 800, 1280]) {
       return box.top - card.top - (box.left - card.left);
     })));
     expect(Math.abs(gap)).toBeLessThanOrEqual(3);
-    // 「続きを読む」の列は、下のカードの中の表紙と左端をそろえる。
-    const [shelf, card] = await Promise.all([".continue-cover", ".work-card .work-card-cover"].map((cover) => page.locator(cover).first().evaluate((node) => node.getBoundingClientRect().left)));
+    // 「読書中」のカードは、下の作品カードと左端をそろえる。
+    const [shelf, card] = await Promise.all([".continue-card", ".work-card"].map((card) => page.locator(card).first().evaluate((node) => node.getBoundingClientRect().left)));
     expect(Math.abs(shelf - card)).toBeLessThanOrEqual(1);
   });
 }
+
+test("長押しは本文を開かず、作品の詳細を一覧の上に重ねる", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await servePhone(page, "fine");
+  const box = (await page.locator(".work-card__title").first().boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 8);
+  await page.mouse.down();
+  const detail = page.getByRole("dialog", { name: "作品の詳細" });
+  await expect(detail).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator(".reader-overlay")).toHaveCount(0);
+  // 上に重ねた面を閉じても、詳細は残る。
+  await detail.getByRole("button", { name: "その他の操作" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "読む", exact: true }).click();
+  await expect(page.locator(".reader-overlay")).toBeVisible();
+  await expect(detail).toHaveCount(0);
+});

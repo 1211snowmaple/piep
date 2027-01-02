@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { externalBrand, getProvider, providers, sourceUrl } from "@/lib/providers";
-import { cleanProfileLink, profileLinkList } from "@shared/profileLinks";
+import { authorLinks, cleanProfileLink, profileLinkList } from "@shared/profileLinks";
 
 describe("service marks", () => {
   it("gives a provider one identity wherever its link appears", () => {
@@ -59,6 +59,10 @@ describe("provider registry", () => {
 });
 
 describe("profile links", () => {
+  it("取得元のページ自身は、見出しの操作と同じ行き先なので並べない", () => {
+    expect(authorLinks(["https://x.com/name", "https://pixiv.net/users/8001/", "https://skeb.jp/@name"], "https://www.pixiv.net/users/8001")).toEqual(["https://x.com/name", "https://skeb.jp/@name"]);
+  });
+
   it("cuts the prose a link was written inside", () => {
     // プロフィールはリンクを文中に書き、抽出は次の空白まで進む。
     // `twitter【https://twitter.com/name】※進捗報告` が 1 つの URL になっていた。

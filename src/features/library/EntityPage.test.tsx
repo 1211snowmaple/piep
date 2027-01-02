@@ -217,6 +217,11 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
+/** めったに使わない操作は「…」の中。 */
+async function openMore() {
+  fireEvent.click(await screen.findByRole("button", { name: "その他" }));
+}
+
 describe("author page", () => {
   it("does not truncate the primary entity title on its own detail page", async () => {
     api.shelfEntity.mockResolvedValue(head({ name: "催眠アプリに翻弄されるLOビアンたち" }));
@@ -225,12 +230,12 @@ describe("author page", () => {
     const heading = await screen.findByRole("heading", {
       name: "催眠アプリに翻弄されるLOビアンたち",
     });
-    expect(heading).toHaveClass("entity-hero__title");
+    expect(heading).toHaveClass("detail-hero__title");
     expect(heading).not.toHaveClass("line-clamp-2");
-    const actions = screen.getByRole("group", { name: "催眠アプリに翻弄されるLOビアンたちの操作" });
-    expect(actions.closest(".entity-hero__primary")).not.toBeNull();
-    expect(actions.closest(".entity-hero__identity-copy")).toBeNull();
-    expect(actions.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // 右上は取得元への操作だけ。題より先に読ませない。
+    const source = screen.getByRole("group", { name: /取得元/ });
+    expect(source.closest(".work-hero__toprow")).not.toBeNull();
+    expect(heading.compareDocumentPosition(source) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   /**
@@ -410,7 +415,8 @@ describe("author page", () => {
     const show = vi.spyOn(notifications, "show");
     try {
       renderAuthor();
-      fireEvent.click(await screen.findByRole("button", { name: "アーカイブ" }));
+      await openMore();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "アーカイブを書き出す" }));
       await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({
         color: "red",
         title: "書き出しに失敗しました",
@@ -559,7 +565,8 @@ describe("author and series data from the library API", () => {
     archive.exportEntityArchive.mockResolvedValue({ path: "D:/archives/作者一", works: 3 });
     renderEntity("person", "#/people/pixiv/77");
     await screen.findByRole("heading", { name: "作者一" });
-    fireEvent.click(screen.getByRole("button", { name: "アーカイブ" }));
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "アーカイブを書き出す" }));
     await waitFor(() => expect(archive.exportEntityArchive).toHaveBeenCalledWith("person", "pixiv", "77", "D:/archives", "作者一"));
     await waitFor(() => expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "3作品を書き出しました", message: "D:/archives/作者一" })));
   });
@@ -572,7 +579,8 @@ describe("author and series data from the library API", () => {
     archive.exportEntityArchive.mockResolvedValue({ path: "D:/archives/書き出し", works: 1 });
     renderEntity("person", "#/people/pixiv/77");
     await screen.findByRole("heading", { name });
-    fireEvent.click(screen.getByRole("button", { name: "アーカイブ" }));
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "アーカイブを書き出す" }));
     await waitFor(() => expect(archive.exportEntityArchive).toHaveBeenCalledWith("person", "pixiv", "77", "D:/archives", name));
   });
 
@@ -626,7 +634,8 @@ describe("author and series data from the library API", () => {
     });
     renderEntity("person", "#/people/pixiv/77");
     await screen.findByRole("heading", { name: "作者一" });
-    const button = screen.getByRole("button", { name: "情報を更新" });
+    await openMore();
+    const button = await screen.findByRole("menuitem", { name: "プロフィールを取り直す" });
     expect(button).toBeEnabled();
     fireEvent.click(button);
     await waitFor(() => expect(refresh).toHaveBeenCalledWith(expect.objectContaining({ entityType: "person", source: "pixiv", sourceKey: "77", force: true })));

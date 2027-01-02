@@ -1,21 +1,21 @@
 import { useClamped } from "./useClamped";
 import { ranksByRelevance } from "@shared/searchText";
 import { LoadProblem } from "./LoadProblem";
-import { externalBrand } from "@shared/brand/links";
-import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
-import { ExternalServiceMark } from "@shared/ui/ExternalServiceMark";
+import { authorLinks } from "@shared/profileLinks";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { ProfileLinks } from "@shared/ui/ProfileLinks";
+import { SourceActions } from "./SourceActions";
 import { formatNumber } from "@shared/format";
 import type { ReaderOpening } from "./OnlineReader";
 import { Icons } from "./icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useAppNavigation, type EntityPageState, type EntityTab } from "./appHistory";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { TargetWatchButton } from "./WatchButton";
 import { ChoiceMenu, relevanceLabel } from "./SortMenu";
 import { CollectionCard, EntityCard, GroupSkeleton } from "./LibraryGroups";
-import { CheckTargetButton, GroupContinue } from "./GroupContinue";
+import { GroupContinue } from "./GroupContinue";
 import { nativeBrowser, setSourcePage, type BrowserSource } from "./sourceBrowser";
 import { sourcePageUrl } from "@shared/sourcePageUrl";
 import { VirtualWorkList } from "./VirtualWorkList";
@@ -64,7 +64,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   useEffect(() => { setCoverFailed(imageRecentlyFailed(cover)); setBannerFailed(imageRecentlyFailed(banner)); }, [cover, banner]);
   const clamped = useClamped(descriptionRef, description, expanded);
   // 棚の値をそのまま OS へ渡さない。文中に書かれたリンクに続く字も、ここで落ちる。
-  const links = isPerson && detail ? profileLinkList(detail.links ?? [], sourcePageUrl(page.source, page.key, "person")) : [];
+  const links = isPerson && detail ? authorLinks(detail.links ?? [], sourcePageUrl(page.source, page.key, "person")) : [];
   const workCount = detail?.workCount;
   const published = detail?.publishedCount;
   // 取得元の話数は、手元と違うときだけ意味がある。同じなら同じ数字を二度見せない。
@@ -72,24 +72,28 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   const sourcePage = nativeBrowser() ? sourcePageUrl(page.source, page.key, "series") : null;
   const differs = !isPerson && published != null && workCount != null && published !== workCount;
 
+  const watch = detail && <TargetWatchButton mark name={detail.displayName} target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />;
+
   return <header className="entity-hero" data-kind={page.kind} data-banner={banner && !bannerFailed ? "true" : undefined}>
     {banner && !bannerFailed && <div className="entity-banner"><SmoothImage src={banner} alt="" onFailed={() => setBannerFailed(true)} /></div>}
     <div className="entity-hero-main">
       <span className="entity-art" aria-hidden="true">{isPerson && detail && hasProfileImages(page.source) && (!cover || coverFailed) ? <NoProfileImage /> : isPerson ? <Icons.person /> : <Icons.series />}{cover && !coverFailed && <SmoothImage src={cover} alt="" onFailed={() => setCoverFailed(true)} />}</span>
       <div className="entity-hero-text">
-        <div className="entity-labels"><ProviderMark provider={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}{detail && <TargetWatchButton target={{ kind: isPerson ? "author" : "series", source: page.source, key: page.key }} watching={detail.watching} readSequence={detail.readSequence} />}</div>
+        <div className="entity-labels"><ProviderMark provider={page.source} />{detail?.isConcluded != null && <span className={detail.isConcluded ? "entity-badge entity-badge--done" : "entity-badge"}>{detail.isConcluded ? <><Icons.confirm aria-hidden="true" />完結</> : "連載中"}</span>}</div>
+        {detail && <SourceActions kind={isPerson ? "author" : "series"} source={page.source} sourceKey={page.key} name={detail.displayName} />}
         <h1>{detail?.displayName ?? page.displayName}</h1>
         {workCount != null && <p className="entity-stats">
           {differs ? <span>手元 <strong>{formatNumber(workCount)}</strong>話 / 取得元 <strong>{formatNumber(published!)}</strong>話</span> : <span><strong>{formatNumber(workCount)}</strong> {isPerson ? "作品" : "話"}</span>}
           {isPerson && (detail?.seriesCount ?? 0) > 0 && <span><strong>{formatNumber(detail!.seriesCount!)}</strong> シリーズ</span>}
+          {isPerson && watch}
         </p>}
       </div>
     </div>
     {description && <div className="entity-description"><p ref={descriptionRef} data-expanded={expanded || undefined}>{description}</p>{(clamped || expanded) && <button type="button" className="entity-more" aria-expanded={expanded} onClick={() => setExpanded((open) => !open)}>{expanded ? "たたむ" : "すべて表示"}</button>}</div>}
-    {links.length > 0 && <div className="entity-links">{links.map((link) => <button key={link} type="button" aria-label={`${externalBrand(link).label} ${profileLinkValue(link)}をブラウザで開く`} onClick={() => void openUrl(link)}><ExternalServiceMark url={link} /><span>{profileLinkValue(link)}</span></button>)}</div>}
-    {detail && <GroupContinue reading={detail.reading} unit="話" onRead={onRead}>
-      {missing > 0 && sourcePage && <button type="button" className="secondary-button" onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, reader: null }); }}><Icons.saveOffline aria-hidden="true" />未保存の話を選ぶ</button>}
-      <CheckTargetButton kind={isPerson ? "author" : "series"} source={page.source} sourceKey={page.key} name={detail.displayName} />
+    <ProfileLinks urls={links} onOpen={(url) => void openUrl(url)} />
+    {detail && !isPerson && <GroupContinue reading={detail.reading} unit="話" onRead={onRead}>
+      {missing > 0 && sourcePage && <button type="button" className="secondary-button" aria-label={`未保存の${formatNumber(missing)}話を選ぶ`} onClick={() => { setSourcePage(page.source as BrowserSource, sourcePage); navigation.push({ page: { name: "browse", source: page.source as BrowserSource }, reader: null }); }}><Icons.collect aria-hidden="true" />未保存 {formatNumber(missing)}話</button>}
+      {watch}
     </GroupContinue>}
   </header>;
 }

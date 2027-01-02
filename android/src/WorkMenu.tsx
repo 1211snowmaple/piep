@@ -9,6 +9,7 @@ import { useReadingMark } from "./readingMarks";
 import { forgetReading } from "./recentReading";
 import { showNotice } from "./editNotice";
 import { Sheet } from "./Sheet";
+import { WorkWatchItem } from "./WatchButton";
 import type { SavedState } from "./WorkCard";
 
 /**
@@ -22,7 +23,7 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
   /** コレクションを変えてよい端末。 */
   editable: boolean;
   saved: SavedState | null;
-  /** 作品の先頭（表紙とあらすじ）を開く。作品の画面から開いたときは渡さない。 */
+  /** 作品の先頭（扉）を開く。作品の画面から開いたときは渡さない。そこでは更新監視とコレクションを扉に直接出している。 */
   onDetail?: () => void;
   onSaved?: () => void;
   onClose: () => void;
@@ -48,7 +49,8 @@ export function WorkMenu({ work, online, editable, saved, onDetail, onSaved, onC
   const then = (run: () => void) => () => { onClose(); run(); };
   return <Sheet title={work.title} className="selection-more work-menu" onClose={onClose}>
     {onDetail && <button type="button" onClick={then(onDetail)}><Icons.workDetail aria-hidden="true" />作品の詳細</button>}
-    {editable && <button type="button" onClick={() => setStep("collect")}><Icons.collection aria-hidden="true" />コレクションに追加</button>}
+    {online && onDetail && <WorkWatchItem work={work} onDone={onClose} />}
+    {editable && onDetail && <button type="button" onClick={() => setStep("collect")}><Icons.collection aria-hidden="true" />コレクションに追加</button>}
     {online && <button type="button" onClick={() => setStep("epub")}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}
     {(isShelvedReading(work) || mark === "reading") && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("読書中から外しました", false)); })}><Icons.hide aria-hidden="true" />読書中から外す</button>}
     {mark === "finished" && <button type="button" onClick={then(() => { void forgetReading([work]).then(() => showNotice("未読に戻しました", false)); })}><Icons.undo aria-hidden="true" />未読に戻す</button>}

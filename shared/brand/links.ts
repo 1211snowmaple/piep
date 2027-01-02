@@ -17,6 +17,7 @@ const LINK_ONLY_BRANDS = [
   { hosts: ["ci-en.net", "ci-en.dlsite.com"], label: "Ci-en", color: "#e8a13a", glyph: "Ci" },
   { hosts: ["youtube.com", "youtu.be"], label: "YouTube", color: "#ff0033", glyph: "Yt" },
   { hosts: ["misskey.io"], label: "Misskey", color: "#86b300", glyph: "Mi" },
+  { hosts: ["pawoo.net"], label: "pawoo", color: "#2b90d9", glyph: "Pw" },
   { hosts: ["bsky.app"], label: "Bluesky", color: "#0a7aff", glyph: "Bs" },
   { hosts: ["note.com"], label: "note", color: "#41c9b4", glyph: "n" },
   { hosts: ["privatter.net"], label: "Privatter", color: "#5c9ee7", glyph: "Pv" },

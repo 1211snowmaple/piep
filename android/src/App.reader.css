@@ -113,10 +113,12 @@
 .reader-author { margin: 0 !important; color: var(--reader-muted); font-size: .75em; text-align: right; }
 .reader-rule { height: 1px; margin: 18px 0 28px; background: var(--reader-line); }
 /* 作品の扉。本文と同じ紙の上に置き、色は読む背景に合わせる。字の大きさは本文の設定に左右されない。 */
-.reader-front { container-type: inline-size; display: flex; flex-direction: column; gap: 16px; margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--reader-line); font-family: system-ui, sans-serif; font-size: var(--fs-body); line-height: 1.5;
+.reader-front { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 28px; padding-bottom: 24px; border-bottom: 1px solid var(--reader-line); font-family: system-ui, sans-serif; font-size: var(--fs-body); line-height: 1.5;
   --piep-text: var(--reader-ink); --piep-muted: var(--reader-muted); --piep-line: var(--reader-line); --piep-control: var(--reader-surface); --piep-surface: var(--reader-surface);
   --piep-tag-bg: var(--reader-control); --piep-tag-text: var(--reader-control-ink); --piep-active-text: var(--reader-accent); --piep-active: var(--reader-accent-soft); }
-.reader-front p { margin: 0; letter-spacing: 0; }
+.reader-front__main, .reader-front__about { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
+.reader-front__about:empty { display: none; }
+.reader-front p { margin: 0; letter-spacing: 0; text-wrap: pretty; }
 .reader-front .detail-heading h1 { margin: 0; font-size: clamp(18px, 5cqi, 24px); text-wrap: balance; }
 .reader-front h2 { margin: 0; font-size: var(--fs-small); line-height: 1.5; }
 .reader-front .work-note p { padding: 2px 14px 13px; }
@@ -124,36 +126,47 @@
 .reader-front .detail-hero { display: grid; grid-template: "cover heading" auto "actions actions" auto / auto minmax(0, 1fr); gap: 16px 14px; }
 .reader-front .detail-cover { grid-area: cover; }
 .reader-front .detail-heading { grid-area: heading; }
-/* 開いて見る物は一つの面にまとめ、本文を遠ざけない。 */
-.reader-front__rows { overflow: hidden; border: 1px solid var(--reader-line); border-radius: 10px; }
-.reader-front__rows:empty { display: none; }
-.reader-front__rows .work-note { border: 0; border-radius: 0; }
-.reader-front__rows .work-note + .work-note { border-top: 1px solid var(--reader-line); }
-.reader-front .detail-more { align-self: flex-end; min-width: 0; margin-bottom: -12px; padding: 10px 0 10px 24px; text-align: right; }
-/* 読むを広く取り、印の操作を右に並べる。並びはカードと同じ。 */
+.reader-front .work-note__date { margin-top: 6px; color: var(--reader-muted); font-size: var(--fs-small); text-align: end; }
+/* 概要とあらすじの切り替え。選んだ方だけ線を引く。 */
+.front-tabs { display: flex; gap: 18px; margin: -6px 0 4px; }
+.front-tabs button { position: relative; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--reader-muted); font: inherit; font-size: var(--fs-small); font-weight: 650; }
+.front-tabs button[aria-selected="true"] { color: var(--reader-ink); }
+.front-tabs button[aria-selected="true"]::after { position: absolute; right: 0; bottom: 8px; left: 0; height: 2px; border-radius: 1px; background: var(--reader-accent); content: ""; }
+/* 中身を開ける事実。字の大きさは変えず、押せる範囲だけ指の幅にする。 */
+.reader-front .work-facts button { display: inline-flex; min-height: 44px; align-items: center; gap: 5px; margin-block: -13px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
+.reader-front .work-facts button svg:last-child { margin-left: -3px; }
+.reader-front .detail-more { display: block; min-width: 0; margin-left: auto; margin-bottom: -12px; padding: 10px 0 10px 24px; text-align: right; }
+/* 印の操作を右に並べる。並びはカードと同じ。 */
 .reader-front__actions { grid-area: actions; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.reader-front__down { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; margin: 0; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 600; white-space: nowrap; }
-.reader-front__down svg { flex: none; width: 17px; height: 17px; }
-.reader-front__down:active { background: var(--piep-tag-bg); }
 .reader-front__actions .card-action { width: 44px; height: 46px; }
 .reader-front__actions .card-action svg { width: 20px; height: 20px; }
-.reader-front__actions .detail-read { min-height: 46px; margin-right: 2px; }
-.reader-front__extra { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 4px 13px 14px; }
-.reader-front__extra .detail-images { justify-self: start; }
+/* 印が表紙の横に収まる幅なら、段を立てずに横の下端へ置く。 */
+@container (min-width: 366px) {
+  .reader-front .detail-hero { grid-template: "cover heading" 1fr "cover actions" auto / auto minmax(0, 1fr); row-gap: 6px; }
+  .reader-front .detail-hero .reader-front__actions { gap: 0; }
+}
 @container (max-width: 330px) {
   .reader-front__actions { gap: 0; }
   .reader-front__actions .card-action { width: 40px; }
-  .reader-front__actions .detail-read { padding-inline: 10px; }
 }
-/* 広い紙では表紙を大きくし、読むを横いっぱいに伸ばさない。 */
+/* 広い紙では表紙を大きくする。 */
 @container (min-width: 520px) {
   .reader-front .detail-hero { grid-template: "cover heading" 1fr "cover actions" auto / auto minmax(0, 1fr); gap: 14px 24px; }
   .reader-front .detail-cover { width: 176px; }
   .reader-front .detail-heading { gap: 7px; }
-  .reader-front__actions { align-self: end; justify-content: flex-start; gap: 8px; }
-  .reader-front__down { margin-left: -12px; }
-  .reader-front__actions .detail-read { flex: 1 1 auto; max-width: 240px; margin-right: 4px; }
+  .reader-front__actions { align-self: end; gap: 8px; }
 }
+/* 横長のタブレット。扉だけ本文の紙より広げ、作品とその説明を左右に置いて本文を近づける。 */
+@media (min-width: 1000px) {
+  .reader-front { --front: min(1000px, 100vw - 96px); width: var(--front); margin-inline: calc((100% - var(--front)) / 2); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 36px; }
+  .reader-front:has(> .reader-front__about:empty) { grid-template-columns: minmax(0, 1fr); }
+}
+/* 一覧の上に重ねる「作品の詳細」。読む背景ではなくアプリの色にし、面の幅のまま一列に置く。 */
+.detail-sheet { --reader-ink: var(--piep-text); --reader-muted: var(--piep-muted); --reader-line: var(--piep-line); --reader-surface: var(--piep-surface); --reader-control: var(--piep-tag-bg); --reader-control-ink: var(--piep-tag-text); --reader-accent: var(--piep-active-text); --reader-accent-soft: var(--piep-active); }
+.detail-sheet .reader-front { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 0; padding: 0; border: 0; }
+.detail-sheet .filter-footer { justify-content: center; }
+.detail-sheet .filter-footer svg { width: 18px; height: 18px; }
+.detail-sheet .filter-footer .primary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: min(100%, 320px); min-height: 46px; }
 .online-paper .reader-work-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; font-size: 1.12em; font-weight: 700; line-height: 1.48; overflow-wrap: anywhere; }
 .online-paper .reader-work-title.expanded { display: block; }
 .reader-title-toggle { display: block; min-height: 40px; margin: 4px 0 0 auto; padding: 5px 0; border: 0; background: transparent; color: var(--reader-accent); font-family: system-ui, sans-serif; font-size: 13px; }
@@ -206,7 +219,7 @@
 .reader-candidate { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 78px; padding: 8px; }
 .reader-next-text { display: grid; gap: 3px; min-width: 0; }
 .reader-next-text > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow-wrap: anywhere; }
-.reader-next-text strong { font-weight: 650; -webkit-line-clamp: 2; }
+.reader-next-text strong { font-weight: 650; text-wrap: pretty; -webkit-line-clamp: 2; }
 .reader-next-text span, .reader-next-text small { opacity: .8; font-size: 12px; }
 .reader-next-text em { font-size: 12px; font-style: normal; font-weight: 650; }
 /* この大きさでは、表紙のない作品の印の下に題が入りきらない。題は横に出ている。 */
@@ -302,45 +315,8 @@
 .reader-toggle[aria-checked="true"] .reader-toggle-track { background: var(--reader-accent); box-shadow: none; }
 .reader-toggle[aria-checked="true"] .reader-toggle-track span { transform: translateX(18px); }
 
-/* 作品情報と目次 */
-.reader-info-hero { display: flex; gap: 16px; min-width: 0; }
-.reader-info-cover { flex: none; }
-.reader-info-cover .work-cover { width: 104px; border-color: var(--reader-line); border-radius: 10px; box-shadow: 0 6px 18px var(--reader-shadow); }
-.reader-info-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; flex: 1; min-width: 0; }
-.reader-info-labels { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-.reader-info-labels > span:not(.provider-mark) { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border-radius: 999px; background: var(--reader-control); color: var(--reader-muted); font-size: 12px; font-weight: 600; }
-.reader-info-labels svg { width: 12px; height: 12px; }
-.reader-info-series { display: inline; max-width: 100%; margin: 0; padding: 2px 0; border: 0; background: transparent; color: var(--reader-muted); font-size: 13px; font-weight: 650; letter-spacing: .02em; line-height: 1.45; text-align: left; overflow-wrap: anywhere; }
-.reader-info-heading h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; font-size: 18px; font-weight: 700; line-height: 1.42; overflow-wrap: anywhere; }
-.reader-info-heading h2.expanded { display: block; }
-.reader-info-author { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; min-height: 34px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--reader-control-ink); font-size: 14px; font-weight: 600; text-align: left; }
-.reader-info-author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reader-info-author .work-author-avatar { width: 24px; height: 24px; }
-.reader-info-heading .work-facts { margin-top: 2px; color: var(--reader-muted); font-size: var(--fs-small); }
+/* 目次 */
 
-.reader-info-progress { display: grid; gap: 6px; margin-top: 16px; }
-.reader-info-progress > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--reader-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.reader-info-progress strong { color: var(--reader-control-ink); font-size: 16px; font-weight: 700; }
-.reader-info-progress .reader-progress-track { height: 3px; background: var(--reader-line); }
-/* 端末の下の操作領域は下メニューと同じく丸ごと空け、その上に上と同じ 10px の余白を取る。 */
-.reader-info-footer { flex: none; padding: 10px 16px calc(10px + var(--piep-safe-bottom)); border-top: 1px solid var(--reader-line); background: var(--reader-surface); }
-.reader-info-save { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; border-radius: 10px; background: var(--reader-accent); color: #fff; font-size: var(--fs-control); font-weight: 700; }
-.reader-info-save:disabled { opacity: .75; }
-.reader-info-save[data-done] { background: var(--reader-accent-soft); color: var(--reader-accent); }
-.reader-info-save svg { flex: none; width: 18px; height: 18px; }
-.reader-info-save[data-busy] svg { animation: icon-spin 900ms linear infinite; }
-/* 字は小さくても、押せる範囲は指の幅ぶん取る。 */
-.reader-more { align-self: flex-end; min-width: 96px; min-height: 44px; margin: 0 0 -6px; border: 0; padding: 10px 0 10px 24px; background: transparent; color: var(--reader-accent); font-size: 14px; font-weight: 650; text-align: right; }
-.reader-info-section { display: flex; flex-direction: column; }
-.reader-info-status { margin: 14px 0 0; color: var(--reader-muted); font-size: 13px; }
-.reader-info-section { margin-top: 18px; }
-.reader-info-section h3 { margin: 0 0 8px; font-size: 14px; font-weight: 700; }
-.reader-info-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; font-size: 14px; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
-.reader-info-description.expanded { display: block; }
-.reader-info-tags, .reader-info-collections { display: flex; flex-wrap: wrap; gap: 6px; }
-.reader-info-tags { margin-top: 16px; }
-.reader-info-tags span, .reader-info-tags button { max-width: 100%; min-height: 30px; padding: 5px 11px; overflow: hidden; border: 0; border-radius: 999px; background: var(--reader-control); color: var(--reader-control-ink); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
-.reader-info-collections span { padding: 6px 10px; border: 1px solid var(--reader-line); border-radius: 9px; font-size: 13px; }
 .reader-toc { display: grid; gap: 1px; margin: -8px -8px 0; padding: 0; list-style: none; }
 .reader-toc button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; border: 0; border-radius: 10px; padding: 8px 10px; background: transparent; color: var(--reader-control-ink); font-size: 15px; text-align: left; }
 .reader-toc button:active { background: var(--reader-control); }
@@ -406,11 +382,8 @@
   .reader-pager > button { flex-basis: 50px; height: 48px; font-size: 16px; }
   .reader-progress-label { font-size: 15px; }
   .reader-actions .reader-icon-button { width: 50px; height: 50px; }
-  .reader-info-cover .work-cover { width: 128px; }
-  .reader-info-heading h2 { font-size: 21px; }
   .reader-control-heading, .reader-toggle, .reader-segmented button, .reader-sheet-tabs button { font-size: 15px; }
   .reader-control-help, .reader-toggle-text small { font-size: 14px; }
-  .reader-info-description, .reader-toc button { font-size: 16px; }
 }
 
 /* 携帯では本文幅が画面幅を超えるので、設定しても変わらない。 */
@@ -428,6 +401,14 @@
   .reader-toolbar, .reader-panel, .reader-toggle-track, .reader-toggle-track span { transition: none; }
 }
 
+/* 読んでいる作品。題は見分けが付けばよいので二行まで。 */
+.reader-now { display: grid; justify-items: start; margin-bottom: 8px; }
+.reader-now strong { display: -webkit-box; text-wrap: balance; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--fs-control); font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+.reader-now button, .reader-now span { max-width: 100%; margin: 0; padding: 4px 0; border: 0; background: transparent; color: var(--reader-muted); font: inherit; font-size: var(--fs-small); text-align: start; }
+.reader-now button { min-height: 44px; margin-block: -8px; }
+.reader-next-empty { margin: 0; padding: 28px 0; color: var(--reader-muted); font-size: var(--fs-control); text-align: center; }
+.reader-next-footer { flex: none; padding: 8px 16px calc(8px + var(--piep-safe-bottom)); border-top: 1px solid var(--reader-line); }
+.reader-next-footer > * { margin: 0; }
 .reader-version-select { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: 16px; color: var(--reader-muted); }
 .reader-version-select select { min-width: 0; max-width: 75%; min-height: 44px; padding: 8px; border: 1px solid var(--reader-line); border-radius: 8px; background: var(--reader-surface); color: var(--reader-ink); font: inherit; }
 

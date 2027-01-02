@@ -1,4 +1,4 @@
-import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
+import { authorLinks } from "@shared/profileLinks";
 import { getIpc } from "@/services/ipc";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MotionTabs as Tabs } from "@/components/MotionTabs";
@@ -22,7 +22,7 @@ import {
   Text,
   TextInput,
   Timeline,
-  Title,
+  Menu,
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
@@ -34,6 +34,10 @@ import { NoImageMark } from "@/components/NoImageMark";
 import { Note } from "@/components/Note";
 import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
 import { ActionBar } from "@/components/ActionBar";
+import { DetailHero, HeroFact, WatchToggle } from "@/components/DetailHero";
+import { ProfileLinks } from "@shared/ui/ProfileLinks";
+import type { EntityWatchState } from "@/components/EntityCard";
+import { GroupReadButton, GroupReadingFacts, useGroupReading } from "@/features/library/groupReading";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { BoundedJsonView } from "@/components/BoundedJsonView";
 import { ExpandableText } from "@/components/ExpandableText";
@@ -41,13 +45,13 @@ import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePa
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { holdRegionInPlace, scrollRegionIntoView } from "@/lib/scroll";
 import { usePendingPageScroll, useSpendPendingPageScroll } from "@/features/library/usePendingPageScroll";
-import { GroupContinue } from "@/features/library/GroupContinue";
+
 import { useWorkSelection, WorkSelectionBar } from "@/features/library/workSelection";
 import { VirtualizedWorkList } from "@/features/library/VirtualizedWorkList";
 import { VirtualizedEntityGrid } from "@/features/library/VirtualizedEntityGrid";
 import { parseViewMode, useViewMode } from "@/lib/viewMode";
 import { boundedInfiniteListOptions, INFINITE_LIST_MAX_PAGES } from "@/lib/queryLimits";
-import { externalBrand, ExternalServiceMark, getProvider, sourceUrl } from "@/lib/providers";
+import { getProvider, sourceUrl } from "@/lib/providers";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { errorMessage, formatDate, formatFreshness, formatNumber, formatDateTime } from "@/lib/format";
 import { runSingleCheck } from "@/features/updates/startSingleCheck";
@@ -58,7 +62,7 @@ import { CollectionCard } from "@/features/collections/CollectionCard";
 import { ranksByRelevance } from "@shared/searchText";
 import { sortCollections } from "@/features/collections/CollectionsPanel";
 import {
-  getUpdateTarget,
+  getUpdateTarget, listUpdateTargets,
   refreshEntityProfile,
   upsertUpdateTarget,
 } from "@/services/dbApi";
@@ -120,9 +124,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const [urlParams, setUrlParams] = useAppSearchParams();
   const tab = parseEntityTab(urlParams.get("tab"), kind);
   const tabsRef = useRef<HTMLDivElement>(null);
-  const entityHeroRef = useRef<HTMLDivElement>(null);
-  const entityMarksRef = useRef<HTMLDivElement>(null);
-  const seriesCoverRef = useRef<HTMLDivElement>(null);
   const pageScroll = usePendingPageScroll();
   const armPendingPageScroll = pageScroll.arm;
   // タブの切り替えでページは動かさない。タブが変えるのは一覧の中身で、利用者のいる場所
@@ -490,6 +491,24 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     onSuccess: () => { invalidateShelf(queryClient); notifications.show({ color: "green", message: "更新監視を変更しました" }); },
     onError: (error) => notifications.show({ color: "red", title: "更新監視を変更できません", message: errorMessage(error) }),
   });
+  const seriesTargets = useQuery({
+    queryKey: ["update-targets", "series-of-person"],
+    queryFn: () => listUpdateTargets<UpdateTarget>("series"),
+    enabled: kind === "person" && tab === "series",
+  });
+  const seriesWatch = useCallback((series: EntityFacet): EntityWatchState => {
+    const found = seriesTargets.data?.find((item) => item.source === series.source && item.sourceKey === series.sourceKey);
+    return found ? found.enabled ? "watching" : "paused" : null;
+  }, [seriesTargets.data]);
+  const seriesWatchMutation = useMutation({
+    mutationFn: async ({ series, next }: { series: EntityFacet; next: boolean }) => {
+      if (!runtime) return;
+      await upsertUpdateTarget({ targetType: "series", source: series.source, sourceKey: series.sourceKey, displayName: series.displayName, enabled: next, metadataJson: null });
+    },
+    onSuccess: () => { void invalidateShelf(queryClient); void queryClient.invalidateQueries({ queryKey: ["update-targets"] }); notifications.show({ color: "green", message: "更新監視を変更しました" }); },
+    onError: (error) => notifications.show({ color: "red", title: "更新監視を変更できません", message: errorMessage(error) }),
+  });
+  const reading = useGroupReading("series", kind === "series" ? shelfId : null);
   const [checkingSource, setCheckingSource] = useState(false);
   const checkSource = async () => {
     if (checkingSource) return;
@@ -535,35 +554,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const listIdentity = `${kind}\0${source}\0${key}\0${urlParams.toString()}`;
   const scrollToTabs = useCallback(() => scrollRegionIntoView(tabsRef.current), []);
   useSpendPendingPageScroll(pageScroll, showingRequestedPage, listIdentity, scrollToTabs);
-  // 作品と同じ視線の始点にする。操作列の高さを決め打ちせず、実際の
-  // 保存元表示（pixiv など）の上辺へ表紙を合わせる。
-  useLayoutEffect(() => {
-    if (kind !== "series") return;
-    const hero = entityHeroRef.current;
-    const marks = entityMarksRef.current;
-    const cover = seriesCoverRef.current;
-    if (!hero || !marks || !cover || !entity.data) return;
-    const align = () => {
-      // 表紙には前回の測定値が margin として入っている。描画位置からその値を引き、
-      // ResizeObserver が繰り返し走っても 0 との間で行き来せず、ずらしていない原点を測り続ける。
-      const appliedMargin = Number.parseFloat(getComputedStyle(cover).marginTop) || 0;
-      const coverOrigin = cover.getBoundingClientRect().top - appliedMargin;
-      const offset = Math.max(0, marks.getBoundingClientRect().top - coverOrigin);
-      const value = `${Math.round(offset)}px`;
-      if (hero.style.getPropertyValue("--series-cover-mark-offset") !== value) {
-        hero.style.setProperty("--series-cover-mark-offset", value);
-      }
-    };
-    align();
-    const observer = new ResizeObserver(align);
-    observer.observe(hero);
-    observer.observe(marks);
-    window.addEventListener("resize", align);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", align);
-    };
-  }, [entity.data, kind]);
 
   if (entity.isLoading) return <div className="page"><LoadingState /></div>;
   if (entity.error || !entity.data) return <div className="page"><ErrorState error={entity.error ?? "情報がありません"} retry={() => entity.refetch()} /></div>;
@@ -583,7 +573,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   // あの一枚がプロフィール画像の代わりであって表紙の代わりではないからである。
   const noImage = kind === "person" && !avatarPath && getProvider(source).hasProfileImages;
   const sourceProfileUrl = sourceUrl(source, key, kind);
-  const profileLinks = kind === "person" ? profileLinkList(parseLinks((entry as PersonEntry).linksJson), sourceProfileUrl) : [];
+  const profileLinks = kind === "person" ? authorLinks(parseLinks((entry as PersonEntry).linksJson), sourceProfileUrl) : [];
   // 「開く」には行き先が2つある。アプリ内なら内蔵ブラウザで開き、そのまま
   // 保存へ進める。外部なら普段のブラウザ（ログイン済みの環境）で開く。
   const openSourceExternally = async () => {
@@ -608,39 +598,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     catch (error) { notifications.show({ color: "red", title: "書き出しに失敗しました", message: errorMessage(error) }); }
   };
   const checkLabel = kind === "person" ? "いま新作・改稿を確認" : "いま新作を確認";
-  const entityActions = [
-    { key: "check", label: "新作を確認", hint: checkLabel, icon: Icons.checkNow, text: true, disabled: !runtime, loading: checkingSource, onClick: () => { void checkSource(); } },
-    { key: "refresh", label: "情報を更新", icon: Icons.retry, disabled: !runtime, loading: refreshMutation.isPending, onClick: () => refreshMutation.mutate() },
-    { key: "in-app", label: "アプリ内で開く", icon: Icons.inAppBrowser, onClick: openSourceInApp },
-    { key: "browser", label: "ブラウザで開く", icon: Icons.externalLink, onClick: openSourceExternally },
-    { key: "archive", label: "アーカイブ", icon: Icons.archive, disabled: !runtime, onClick: exportZip },
-  ];
   const watching = targetMutation.isPending ? targetMutation.variables : target.data?.enabled ?? false;
-  const actions = (
-    <Box className="entity-hero__actions">
-      <ActionBar
-        label={`${displayName}の操作`}
-        items={entityActions}
-        leading={(
-          <Tooltip label={kind === "person" ? "新しい作品と改稿を監視します" : "シリーズの続きを監視します"}>
-            <Button
-              className="action-bar__item watch-switch"
-              variant="default"
-              role="switch"
-              aria-checked={watching}
-              aria-label="新作と改稿の監視"
-              data-state={watching ? "watching" : target.data ? "paused" : "off"}
-              disabled={!runtime || targetMutation.isPending || target.isLoading}
-              leftSection={<Icons.watch size={IconSize.menu} />}
-              onClick={() => targetMutation.mutate(!watching)}
-            >
-              <span>{watching ? "監視中" : target.data ? "停止中" : "更新監視"}</span>
-            </Button>
-          </Tooltip>
-        )}
-      />
-    </Box>
-  );
   const filtered = Boolean(workQuery || activeTags.length);
   const shownWorks = filtered ? works.data?.pages[0]?.totalEstimate ?? null : localCount;
 
@@ -649,55 +607,65 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       {/* 素の一覧を開くのではなく、一覧へ戻る。検索・並び順・来た行はすべて 1 つ前の項目に
           残っていて、まっさらな複製を push すると捨ててしまう。 */}
       <PageTrail parent={kind === "person" ? "作者" : "シリーズ"} to={`/library?tab=${kind === "person" ? "people" : "series"}`} current={displayName} />
-      <Card ref={entityHeroRef} className="entity-hero" data-kind={kind} padding={0}>
-        {kind === "person" && coverPath && <Box className="entity-banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box>}
-        <Box className="entity-hero__body">
-          <Box className="entity-hero__primary">
-            {/* 操作は人物情報とは別の段として扱う。作者名のまとまりをアイコンの
-                中央へ置いても、ヘッダーの有無で操作やアイコンが動かない。 */}
-            {kind === "person" && actions}
-            <Group align="flex-start" wrap="nowrap" miw={0} className="entity-hero__identity">
-              {kind === "person"
-                ? <Avatar className="entity-hero__avatar" src={assetUrl(avatarPath)} size={112} radius="xl" color="piep">{noImage ? <NoImageMark /> : <Icons.person size={IconSize.avatar} />}</Avatar>
-                : <Box ref={seriesCoverRef} className="entity-hero__series-cover">{avatarPath ? <Image src={assetUrl(avatarPath)} alt={`${displayName}の表紙`} fit="contain" /> : <Icons.series size={IconSize.avatar} />}</Box>}
-              <Stack gap={7} miw={0} align="flex-start" className="entity-hero__identity-copy">
-                {/* 作品と同じく、印と操作を同じ段に置く。操作だけの段を立てると左が空く。 */}
-                <div className="entity-hero__toprow">
-                  <Box ref={entityMarksRef}><ProviderMark provider={source} /></Box>
-                  {kind === "series" && actions}
-                </div>
-                <Title order={1} className="entity-hero__title">{displayName}</Title>
-                {seriesEntry?.author && (
-                  <Anchor component="button" type="button" className="entity-hero__author" aria-label={`作者 ${seriesEntry.author.name}を開く`} onClick={() => navigate(`/people/${seriesEntry.author!.source}/${encodeURIComponent(seriesEntry.author!.sourceKey)}`)}>
-                    <Avatar src={seriesEntry.author.iconPath ? assetUrl(seriesEntry.author.iconPath) : null} size={22} radius="xl">{getProvider(source).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>
-                    <span>{seriesEntry.author.name}</span>
-                  </Anchor>
-                )}
-                {/* かつてここには「更新 …」と出ていたが、指していたのは取得元での更新では
-                    なく piep の行が書き換わった日だった。読む側には区別がつかない。
-                    取得元の話をしないなら、手元の言葉で言う。確認していなければ何も出さない。 */}
-                <div className="entity-hero__facts">
-                  <b>{seriesEntry ? missingCount > 0 ? `手元 ${formatNumber(localCount)}話 / 取得元 ${formatNumber(publishedCount ?? 0)}話` : `${formatNumber(localCount)}話` : `${formatNumber(localCount)}作品`}</b>
-                  {missingCount > 0 && <Badge variant="light" color="orange">未保存 {formatNumber(missingCount)}</Badge>}
-                  {seriesEntry && typeof seriesEntry.isConcluded === "boolean" && <Badge variant="light" color={seriesEntry.isConcluded ? "gray" : "piep"}>{seriesEntry.isConcluded ? "完結" : "連載中"}</Badge>}
-                  <span>{formatNumber(entry.totalTextLength)}字</span>
-                  {entry.latestSavedAt && <span>最終保存 {formatDate(entry.latestSavedAt)}</span>}
-                  {entry.lastCheckedAt && <span>{formatFreshness(entry.lastCheckedAt)}に確認</span>}
-                </div>
-                {/* プロフィールは 1 行のものから、更新履歴や販売先のリンクが何画面も続くものまである。
-                    開いたままだと長いものは、このページの目的である作品を画面の下へ追いやっていた。 */}
-                {entry.description && <ExpandableText className="entity-description" maw={860} lines={2} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
-                {profileLinks.length > 0 && <Group gap={6} className="profile-links">{profileLinks.map((url) => { const brand = externalBrand(url); return <Button key={url} className="profile-link" style={{ "--profile-link-color": brand.color }} variant="default" aria-label={`${brand.label}をブラウザで開く`} onClick={() => openExternalUrl(url)}><ExternalServiceMark url={url} /><Text component="span" size="xs" c="dimmed" className="profile-link__value">{profileLinkValue(url)}</Text></Button>; })}</Group>}
-              </Stack>
-            </Group>
-          </Box>
-          {seriesEntry && localCount > 0 && (
-            <GroupContinue kind="series" group={shelfId}>
-              {missingCount > 0 && <Tooltip label="「保存」の画面でこのシリーズを開きます"><Button variant="default" leftSection={<Icons.collect size={IconSize.menu} />} onClick={openSourceInApp}>未保存の{formatNumber(missingCount)}話を保存</Button></Tooltip>}
-            </GroupContinue>
+      <DetailHero
+        banner={kind === "person" && coverPath ? <Box className="entity-banner"><Image src={assetUrl(coverPath)} alt={`${displayName}のヘッダー画像`} /></Box> : undefined}
+        cover={kind === "person"
+          ? <Avatar className="entity-hero__avatar" src={assetUrl(avatarPath)} size={112} radius="xl" color="piep">{noImage ? <NoImageMark /> : <Icons.person size={IconSize.avatar} />}</Avatar>
+          : <Box className="entity-hero__series-cover">{avatarPath ? <Image src={assetUrl(avatarPath)} alt={`${displayName}の表紙`} fit="contain" /> : <Icons.series size={IconSize.avatar} />}</Box>}
+        title={displayName}
+        marks={<>
+          {seriesEntry?.author && (
+            <Anchor component="button" type="button" className="entity-hero__author" aria-label={`作者 ${seriesEntry.author.name}を開く`} onClick={() => navigate(`/people/${seriesEntry.author!.source}/${encodeURIComponent(seriesEntry.author!.sourceKey)}`)}>
+              <Avatar src={seriesEntry.author.iconPath ? assetUrl(seriesEntry.author.iconPath) : null} size={24} radius="xl">{getProvider(source).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>
+              <span>{seriesEntry.author.name}</span>
+            </Anchor>
           )}
-        </Box>
-      </Card>
+          <ProviderMark provider={source} compact={kind === "series"} />
+          {missingCount > 0 && <Badge variant="light" color="orange">未保存 {formatNumber(missingCount)}</Badge>}
+          {seriesEntry && typeof seriesEntry.isConcluded === "boolean" && <Badge variant="light" color={seriesEntry.isConcluded ? "gray" : "piep"}>{seriesEntry.isConcluded ? "完結" : "連載中"}</Badge>}
+        </>}
+        utility={<ActionBar
+          label="取得元"
+          items={[
+            { key: "check", label: "新作を確認", hint: checkLabel, icon: Icons.checkNow, text: true, disabled: !runtime, loading: checkingSource, onClick: () => { void checkSource(); } },
+            { key: "in-app", label: "アプリ内で開く", icon: Icons.inAppBrowser, onClick: openSourceInApp },
+            { key: "browser", label: "ブラウザで開く", icon: Icons.externalLink, onClick: () => { void openSourceExternally(); } },
+          ]}
+        />}
+        facts={<>
+          <HeroFact><b>{seriesEntry && missingCount > 0 ? `手元 ${formatNumber(localCount)}話 / 取得元 ${formatNumber(publishedCount ?? 0)}話` : `${formatNumber(localCount)}${seriesEntry ? "話" : "作品"}`}</b></HeroFact>
+          <HeroFact>{formatNumber(entry.totalTextLength)}字</HeroFact>
+          {entry.latestSavedAt && <HeroFact>最終保存 {formatDate(entry.latestSavedAt)}</HeroFact>}
+          {/* 確認していなければ何も出さない。取得元での更新日とは読ませない。 */}
+          {entry.lastCheckedAt && <HeroFact>{formatFreshness(entry.lastCheckedAt)}に確認</HeroFact>}
+          {seriesEntry && <GroupReadingFacts kind="series" reading={reading} />}
+        </>}
+        actions={<>
+          {seriesEntry && <GroupReadButton reading={reading} />}
+          <WatchToggle
+            hint={kind === "person" ? "新しい作品と改稿を監視します" : "シリーズの続きを監視します"}
+            label="新作と改稿の監視"
+            watching={watching}
+            disabled={!runtime || targetMutation.isPending || target.isLoading}
+            onChange={(next) => targetMutation.mutate(next)}
+          />
+          {missingCount > 0 && <Tooltip label="「保存」の画面でこのシリーズを開きます"><Button className="work-hero__action" variant="default" leftSection={<Icons.collect size={IconSize.menu} />} onClick={openSourceInApp}>未保存の{formatNumber(missingCount)}話を保存</Button></Tooltip>}
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target><Tooltip label="その他"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="その他" loading={refreshMutation.isPending}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item disabled={!runtime} leftSection={<Icons.retry size={IconSize.menu} />} onClick={() => refreshMutation.mutate()}>{kind === "person" ? "プロフィールを取り直す" : "シリーズの情報を取り直す"}</Menu.Item>
+              <Menu.Item disabled={!runtime} leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => { void exportZip(); }}>アーカイブを書き出す</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </>}
+      >
+        {(entry.description || profileLinks.length > 0) && <>
+          {/* プロフィールは 1 行のものから、更新履歴や販売先のリンクが何画面も続くものまである。
+              開いたままだと長いものは、このページの目的である作品を画面の下へ追いやっていた。 */}
+          {entry.description && <ExpandableText className="entity-description" maw={860} lines={2} label={kind === "person" ? "プロフィール" : "概要"}>{entry.description}</ExpandableText>}
+          <ProfileLinks urls={profileLinks} onOpen={(url) => { void openExternalUrl(url); }} />
+        </>}
+      </DetailHero>
 
       {!runtime && <Box mt="md"><Note>プレビューではデモプロフィールを表示しています。</Note></Box>}
       <div ref={tabsRef}>
@@ -855,7 +823,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                           ? `${formatNumber(authorSeriesItems.length)}件を表示中`
                           : `${formatNumber(authorSeriesItems.length)} / ${formatNumber(authorSeriesTotal)}件を表示中`}
                       </Text>
-                      <VirtualizedEntityGrid items={authorSeriesItems} kind="series" view={view} />
+                      <VirtualizedEntityGrid items={authorSeriesItems} kind="series" view={view} watchState={seriesWatch} onToggleWatch={(series, next) => seriesWatchMutation.mutate({ series, next })} />
                       <ListPager
                         scope="entity"
                         hasNext={Boolean(authorSeries.hasNextPage) && !authorSeriesAtCacheLimit}

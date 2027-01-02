@@ -138,8 +138,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .group-card-text { display: grid; flex: 1; min-width: 0; gap: 4px; }
 .group-card-text strong { overflow: hidden; color: var(--piep-text); font-size: var(--fs-control); text-overflow: ellipsis; white-space: nowrap; }
 .group-card-text small, .group-card-text > span { overflow: hidden; color: var(--piep-muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
-.group-card-meta { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.group-card-meta > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-context { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 .group-context strong { font-size: var(--fs-title); }
 .group-context > span { color: var(--piep-muted); font-size: var(--fs-small); }

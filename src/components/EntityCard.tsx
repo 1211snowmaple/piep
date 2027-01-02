@@ -1,14 +1,17 @@
-import { ActionIcon, Avatar, Badge, Box, Card, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Avatar, Badge, Box, Card, Menu, Text, Tooltip } from "@mantine/core";
 import { Icons, IconSize } from "@/lib/icons";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { NoImageMark } from "@/components/NoImageMark";
 import { useAppNavigate } from "@/app/router";
-import { getProvider } from "@/lib/providers";
+import { getProvider, sourceUrl } from "@/lib/providers";
+import { CardReadButton } from "@/components/CardReadButton";
+import { useOpenGroup } from "@/features/library/groupReading";
+import { openExternalUrl } from "@/services/openerApi";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { formatNumber, formatDateNumeric } from "@/lib/format";
 import { getAssetUrl } from "@/services/dbApi";
-import { shelfFileUrl } from "@/services/shelfApi";
-import { EntityCardFrame } from "@shared/ui/EntityCardFrame";
+import { shelfEntity, shelfFileUrl } from "@/services/shelfApi";
+import { EntityCardFrame, EntityRowFrame } from "@shared/ui/EntityCardFrame";
 import { WorkCover } from "@/components/WorkCover";
 import type { ViewMode } from "@/lib/viewMode";
 import type { EntityFacet } from "@/types/library";
@@ -42,7 +45,7 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   selectionMode?: boolean;
   selected?: boolean;
   /** entity を受け取るので、一覧は全カードで 1 つの handler を使い回せる。 */
-  onSelect?: (entity: EntityFacet, selected: boolean) => void;
+  onSelect?: (entity: EntityFacet, selected: boolean, range?: boolean) => void;
   watch?: EntityWatchState;
   /** 追いかけるかどうかを、その場で切り替える。 */
   onToggleWatch?: (entity: EntityFacet, next: boolean) => void;
@@ -72,27 +75,31 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
   // 同じ一枚である。同じ絵を一枚のカードに二度置いても、意味は増えない。
   // 人物の banner はアバターとは別のプロフィール背景なので、そちらは残す。
   const banner = kind === "person" ? asset(entity.bannerPath) : null;
-  const open = () => navigate(`/${route}/${encodeURIComponent(entity.source)}/${encodeURIComponent(entity.sourceKey)}`);
+  const page = `/${route}/${encodeURIComponent(entity.source)}/${encodeURIComponent(entity.sourceKey)}`;
+  const open = () => navigate(page);
+  const openGroup = useOpenGroup();
+  const profileUrl = sourceUrl(entity.source, entity.sourceKey, kind);
   // 作品と同じく選択モードは排他。カード全体がリンクをたどらず選択になるので、
   // 押して意図しないことが起きない。
-  const activate = () => selectionMode ? onSelect?.(entity, !selected) : open();
+  const activate = (range = false) => selectionMode ? onSelect?.(entity, !selected, range) : open();
   const row = view === "compact";
   // 紹介が無ければ作品の題を出す。何の題かを名乗り、紹介文と読み違えないようにする。
   const sample = entity.sampleTitle ? `${kind === "person" ? "最新作" : "最初の作品"}：${entity.sampleTitle}` : null;
-  const description = row ? null : entity.description || sample;
+  const description = entity.description || sample;
   const recent = kind === "person" && !row ? entity.recentWorks ?? [] : [];
+  const Frame = row ? EntityRowFrame : EntityCardFrame;
   return (
     <Card
       p={0}
-      className="entity-card surface--interactive focus-card"
+      className={row ? "work-row entity-card surface--interactive focus-card" : "entity-card surface--interactive focus-card"}
       data-kind={kind}
       data-view={view}
       data-selection-mode={selectionMode || undefined}
       data-selected={selectionMode && selected || undefined}
-      onClick={activate}
+      onClick={(event) => activate(event.shiftKey)}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(e.shiftKey); }
       }}
       tabIndex={0}
       role={selectionMode ? "button" : "link"}
@@ -115,22 +122,22 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
           <Box className="entity-card__wash" />
         </Box>
       )}
-      <EntityCardFrame
-        row={row}
+      <Frame
+        inert={selectionMode}
         face={kind === "person"
-          ? <Avatar src={icon} color="piep" size={row ? 40 : 56} radius="xl" className="entity-avatar" imageProps={{ loading: "lazy", decoding: "async" }}>{noImage ? <NoImageMark /> : <Icons.person size={row ? IconSize.nav : IconSize.feature} />}</Avatar>
+          ? <Avatar src={icon} color="piep" size={row ? 62 : 56} radius="xl" className="entity-avatar" imageProps={{ loading: "lazy", decoding: "async" }}>{noImage ? <NoImageMark /> : <Icons.person size={row ? IconSize.nav : IconSize.feature} />}</Avatar>
           : <Box className="entity-card__series-cover">{icon ? <img src={icon} alt="" loading="lazy" decoding="async" /> : <Icons.series size={row ? IconSize.nav : IconSize.feature} />}</Box>}
         // 長い名前ほど見分けが要る。名前は切らずに折り返す。
         name={(
           <ClippedTooltip label={entity.displayName}>
-            <Text fw={700} className="identity-name">{entity.displayName}</Text>
+            <Text fw={700} className={row ? "identity-name line-clamp-2" : "identity-name"}>{entity.displayName}</Text>
           </ClippedTooltip>
         )}
         provider={<ProviderMark provider={entity.source} compact />}
         author={kind === "series" && entity.authorName && <Text size="xs" c="dimmed" className="identity-name">{entity.authorName}</Text>}
         description={description && (
           <ClippedTooltip label={description}>
-            <Text size="xs" c="dimmed" className="line-clamp-2 entity-card__description">{description}</Text>
+            <Text size="xs" c="dimmed" className={row ? "entity-card__description" : "line-clamp-2 entity-card__description"}>{description}</Text>
           </ClippedTooltip>
         )}
         marks={(Boolean(entity.unsavedCount) || (kind === "series" && entity.isConcluded != null)) && <>
@@ -141,10 +148,11 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
         facts={<>
           <b>{formatNumber(entity.count)}{kind === "series" ? "話" : "作品"}</b>
           {Boolean(entity.totalTextLength) && <span>{formatNumber(entity.totalTextLength!)}字</span>}
-          <span>最終保存 {formatDateNumeric(entity.latestSavedAt)}</span>
+          <span>{formatDateNumeric(entity.latestSavedAt)}</span>
         </>}
         // 追いかけるかどうかはこちらの決めごとなので、作品カードと同じ場所・同じ色のボタンにする。
-        action={!selectionMode && (onToggleWatch || watchHint) && (
+        action={(onToggleWatch || watchHint) && <>
+          {kind === "series" && <CardReadButton onRead={() => openGroup("series", async () => (await shelfEntity("series", entity.source, entity.sourceKey))?.id ?? null, page)} />}
           <Tooltip label={watchHint ? `${watchStateText(watch, kind)}（${watchHint}）` : watchTooltip(watch, kind)}>
             <ActionIcon
               className="entity-card__watch"
@@ -162,7 +170,14 @@ export function EntityCard({ entity, kind, selectionMode = false, selected = fal
               <Icons.watch size={IconSize.action} />
             </ActionIcon>
           </Tooltip>
-        )}
+          {profileUrl && <Menu position="bottom-end" withinPortal>
+            <Menu.Target><Tooltip label="その他"><ActionIcon variant="subtle" color="gray" size={28} className="work-card__more" aria-label={`${entity.displayName}のその他の操作`} onClick={(event) => event.stopPropagation()}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
+            <Menu.Dropdown onClick={(event) => event.stopPropagation()}>
+              <Menu.Item leftSection={<Icons.inAppBrowser size={IconSize.menu} />} onClick={() => navigate(`/save/${entity.source}?url=${encodeURIComponent(profileUrl)}`)}>取得元をアプリ内で開く</Menu.Item>
+              <Menu.Item leftSection={<Icons.externalLink size={IconSize.menu} />} onClick={() => { void openExternalUrl(profileUrl); }}>取得元をブラウザで開く</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>}
+        </>}
       />
     </Card>
   );

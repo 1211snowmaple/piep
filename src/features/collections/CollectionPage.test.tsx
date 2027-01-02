@@ -190,7 +190,7 @@ describe("CollectionPage library collections", () => {
     it("edits the collection on the shelf", async () => {
       renderWith(<CollectionPage />, "#/collections/0195f1c2-0000-7000-8000-0000000000d1");
       expect(await screen.findByRole("heading", { name: "雨のコレクション" })).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole("button", { name: "一冊のEPUB" })).not.toHaveAttribute("data-disabled"));
+      await waitFor(() => expect(screen.getByRole("button", { name: "一冊のEPUBに書き出す" })).not.toHaveAttribute("data-disabled"));
       expect(screen.getByRole("button", { name: "合う作品を探す" })).not.toHaveAttribute("data-disabled");
 
       // 並べ替えは作品の鍵で、画面の ID のまま送る。
@@ -291,8 +291,8 @@ describe("CollectionPage browser preview", () => {
 
     expect(await screen.findByRole("heading", { name: "星を編む人 第十一話・第十二話" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "作品を追加" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "一冊のEPUB" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "名前を付け直す" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "一冊のEPUBに書き出す" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "名前を変更" })).toBeDisabled();
     expect(screen.queryByText("コレクションに作品を追加")).toBeNull();
     expect(document.querySelector(".collection-members--gallery")).toBeInTheDocument();
     expect(document.querySelector('.collection-cover img[src^="data:"]')).toBeInTheDocument();
