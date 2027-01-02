@@ -4,7 +4,7 @@ import { useEpubs, type EpubItem } from "./epubs";
 import { EpubRow } from "./EpubSheet";
 import { showNotice } from "./editNotice";
 import { pcErrorMessage, type PcWork } from "./pcApi";
-import { saveState, targetName } from "./saveRequests";
+import { saveState, targetName } from "@shared/saveState";
 import { BusyRow, FailedRow, JobRow, ReconnectSheet, UnsentRow, useJobGroups, useSaveActions } from "./saveJobs";
 import type { BrowserSource } from "./sourceBrowser";
 import { useSaveRequests } from "./useSaveRequests";

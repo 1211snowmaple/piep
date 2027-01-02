@@ -348,6 +348,12 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/watches",
             get(updates_admin::watches).put(updates_admin::switch_watch),
         )
+        .route("/api/admin/saves", get(updates_admin::saves))
+        .route("/api/admin/saves/retry", post(updates_admin::retry_save))
+        .route(
+            "/api/admin/saves/withdraw",
+            post(updates_admin::withdraw_save),
+        )
         .route("/api/admin/updates/run", post(updates_admin::run))
         .route("/api/admin/updates/checks", get(updates_admin::checks))
         .route(

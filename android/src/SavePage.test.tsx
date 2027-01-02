@@ -6,7 +6,8 @@ import type { PcConnectionStatus } from "./pcApi";
 import { JobsPage } from "./JobsPage";
 import { checkSummary, SavePage } from "./SavePage";
 import { clearNotice, useEditNotice } from "./editNotice";
-import { requestSaves, saveState, saveTargetsFrom } from "./saveRequests";
+import { saveState } from "@shared/saveState";
+import { requestSaves, saveTargetsFrom } from "./saveRequests";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn(), lookupPcWork: vi.fn(), searchPcWorks: vi.fn(), shelf: { libraryId: "shelf" } as object | null }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: api.invoke, isTauri: () => true, convertFileSrc: (path: string) => path }));

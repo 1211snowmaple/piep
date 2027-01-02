@@ -7,7 +7,8 @@ import { Icons } from "./icons";
 import { ProviderMark } from "@shared/ui/ProviderMark";
 import { pcErrorMessage } from "./pcApi";
 import { ListRangeSheet, loadListRange, saveListRange } from "./ListRangeSheet";
-import { requestSaves, savedWorkIds, saveState, type SaveTone } from "./saveRequests";
+import { saveState, type SaveTone } from "@shared/saveState";
+import { requestSaves, savedWorkIds } from "./saveRequests";
 import { isSourcePage, MAX_PAGE_WORKS, nativeBrowser, onBrowserState, readPageWorks, sourceHome, openSource, type BrowserSource, type BrowserState, type PageWork, type PageWorks } from "./sourceBrowser";
 import { saveRequestsKey, useSaveRequests } from "./useSaveRequests";
 

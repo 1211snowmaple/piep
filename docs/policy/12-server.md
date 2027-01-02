@@ -381,6 +381,9 @@ UUID・同期の世代・作品数（十進の文字列）を返す。管理の�
   止まっても、もう片方は続ける。続けて始まった確認は一回にまとめて知らせる。
 - 確かめる相手の作者とシリーズは、オフにした相手も含めて `GET /api/admin/watches` で返し、
   `PUT /api/admin/watches`（`{kind, source, sourceKey, watching}`）で入切する。相手を足す口は無い。足すのは、作品を見て選べるアプリの側にする
+- 携帯から頼まれた保存は、全部の端末の分を `GET /api/admin/saves` で返す。`POST /api/admin/saves/retry` は失敗した分を
+  待ち行列に戻し（許可を外した端末の分は戻さない）、`POST /api/admin/saves/withdraw` は待っている分をやめる。どちらも
+  `{device, requestId}`。様子の言い方は、携帯の「処理状況」と同じ `shared/saveState.ts` を使う。
 - `POST /api/admin/updates/run`（`{"source"}`、無ければ全部）は、予定を待たずに新作を確かめる。予定の代わりにはしない。
 - `POST /api/admin/updates/cancel` は、いま走っている確認と、続けて待っている分をやめる。取得中の作品で区切り、
   それまでに保存した作品は残す。入切と次の予定は変えない。

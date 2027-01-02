@@ -20,6 +20,7 @@ function show(overrides: Partial<ServerUpdates>) {
   vi.spyOn(adminApi, "status").mockResolvedValue({ version: "0.50.0", updates } as unknown as AdminStatus);
   vi.spyOn(adminApi, "checks").mockResolvedValue([]);
   vi.spyOn(adminApi, "watches").mockResolvedValue([]);
+  if (!vi.isMockFunction(adminApi.saves)) vi.spyOn(adminApi, "saves").mockResolvedValue([]);
   render(<MantineProvider><QueryClientProvider client={client}><ModalsProvider><AutoSavePage go={() => undefined} /></ModalsProvider></QueryClientProvider></MantineProvider>);
 }
 
@@ -92,4 +93,25 @@ it("接続が無い取得元と期限の切れた取得元には、渡すボタ�
   expect(screen.getByText(/接続の期限が切れています。デスクトップ版で/)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /渡/ })).toBeNull();
   expect(screen.queryByRole("button", { name: "FANBOX の接続の操作" })).toBeNull();
+});
+
+it("携帯から頼まれた保存は、失敗を再試行でき、待っている分を中止できる", async () => {
+  const save = (requestId: string, overrides: object) => ({ requestId, device: "phone", deviceName: "通勤用の携帯", source: "pixiv", sourceId: "42", status: "saved", reason: null, title: requestId, createdAt: 1, updatedAt: 1, ...overrides });
+  vi.spyOn(adminApi, "saves").mockResolvedValue([
+    save("待つ作品", { status: "accepted" }),
+    save("落ちた作品", { status: "attention", reason: "source_busy" }),
+    save("切れた作品", { source: "fanbox", status: "attention", reason: "auth_required" }),
+    save("済んだ作品", {}),
+  ]);
+  const retry = vi.spyOn(adminApi, "retrySave").mockResolvedValue(undefined);
+  const withdraw = vi.spyOn(adminApi, "withdrawSave").mockResolvedValue(undefined);
+  show({});
+  await userEvent.click(await screen.findByRole("button", { name: "落ちた作品を再試行" }));
+  await waitFor(() => expect(retry).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ device: "phone", requestId: "落ちた作品" })));
+  await waitFor(() => expect(screen.getByRole("button", { name: "待つ作品の保存を中止" })).toBeEnabled());
+  await userEvent.click(screen.getByRole("button", { name: "待つ作品の保存を中止" }));
+  await waitFor(() => expect(withdraw).toHaveBeenCalledOnce());
+  // 接続の無い取得元は、再試行しても同じ結果になる。
+  expect(screen.queryByRole("button", { name: "切れた作品を再試行" })).toBeNull();
+  expect(screen.getAllByText("FANBOXの接続が切れています").length).toBeGreaterThan(0);
 });

@@ -141,6 +141,11 @@ impl Context {
         )
     }
 
+    /// 携帯からの保存の依頼。受け付けていなければ無い。
+    pub(super) fn save_desk(&self) -> Option<Arc<super::save_requests::SaveDesk>> {
+        self.saves.get().cloned()
+    }
+
     /// アプリへの知らせを渡せるようにする。
     pub(super) fn open_inbox(
         &self,

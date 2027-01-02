@@ -1,3 +1,4 @@
+import type { MobileSaveRequest } from "@shared/mobileApi";
 /** 管理画面が話す API。同じ口の `/api/admin/*` だけを読む。 */
 
 import type { ServerBackup, ServerBackupList, ServerBackupSettings } from "@/lib/serverBackup";
@@ -160,6 +161,13 @@ export interface RecentWork {
   savedAt: number;
 }
 
+/** 携帯から頼まれた保存の一つ。 */
+export interface AdminSave extends MobileSaveRequest {
+  device: string;
+  /** 登録を解除した端末なら null。 */
+  deviceName: string | null;
+}
+
 /** 更新監視の相手一つ。オフにした相手も返る。 */
 export interface AdminWatch {
   kind: "author" | "series";
@@ -245,6 +253,9 @@ export const adminApi = {
   runUpdates: (source: ServerUpdateSourceKey | null) => post<void>("/api/admin/updates/run", { source }),
   cancelUpdates: () => post<void>("/api/admin/updates/cancel"),
   removeCredentials: (source: ServerUpdateSourceKey) => request<void>("DELETE", `/api/admin/credentials/${source}`),
+  saves: () => get<AdminSave[]>("/api/admin/saves"),
+  retrySave: ({ device, requestId }: Pick<AdminSave, "device" | "requestId">) => post<void>("/api/admin/saves/retry", { device, requestId }),
+  withdrawSave: ({ device, requestId }: Pick<AdminSave, "device" | "requestId">) => post<void>("/api/admin/saves/withdraw", { device, requestId }),
   watches: () => get<AdminWatch[]>("/api/admin/watches"),
   setWatch: (watch: Pick<AdminWatch, "kind" | "source" | "sourceKey" | "watching">) => put<void>("/api/admin/watches", watch),
   checks: () => get<ServerUpdateCheck[]>("/api/admin/updates/checks"),
