@@ -7,8 +7,8 @@ import { connectedShelf } from "./shelf";
 export type { RecentWork } from "./localReading";
 
 /**
- * 読みかけから外す。端末の位置を頭へ戻し、同期していればほかの端末でも外れる
- * （棚は、頭の位置で読み終えていない記録を、読みかけを消したこととして受け取る）。
+ * 読書中から外す。端末の位置を頭へ戻し、同期していればほかの端末でも外れる
+ * （棚は、頭の位置で読み終えていない記録を、読書中を消したこととして受け取る）。
  */
 export async function forgetReading(works: PcWork[]): Promise<void> {
   for (const work of works) {

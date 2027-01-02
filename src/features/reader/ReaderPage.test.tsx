@@ -187,7 +187,7 @@ describe("ReaderPage position restoration", () => {
     // 読み書きすると長い本で引っかかる）。落ち着いてから書かれる。
     //
     // 行の目印（anchor）も一緒に憶える。px だけで憶えていたころは、文字の
-    // 大きさを変えた瞬間に読みかけの位置がずれた。
+    // 大きさを変えた瞬間に読書中の位置がずれた。
     await waitFor(() => {
       expect(JSON.parse(window.localStorage.getItem("piep.reader-position.101.current") ?? "null")).toMatchObject({ page: 2, top: 360 });
     });
@@ -466,7 +466,7 @@ describe("ReaderPage library works", () => {
     const ending = screen.getByRole("region", { name: "次の話" });
     expect(ending).toHaveTextContent("シリーズ「続き物」・2 / 3");
     expect(ending.querySelector("img")).toHaveAttribute("src", `http://piep-library.localhost/${COVER}`);
-    expect(ending).toHaveTextContent("読みかけ・続きから");
+    expect(ending).toHaveTextContent("読書中・続きから");
     expect(next).toHaveTextContent("次の話を読む");
 
     const similar = within(screen.getByRole("region", { name: "タグが似ている作品" }));
@@ -476,7 +476,7 @@ describe("ReaderPage library works", () => {
     fireEvent.click(similar.getByRole("button", { name: "タグが似ている作品のほかの候補" }));
     expect(similar.getAllByRole("button", { name: /を読む$/ }).map((button) => button.getAttribute("aria-label"))).toEqual(["七", "八", "一", "二", "三", "四"].map((name) => `似た作品${name}を読む`));
     const author = within(screen.getByRole("region", { name: "作者の作品" }));
-    expect(author.getByRole("button", { name: "同じ作者の二作を読む" })).toHaveTextContent("読みかけ");
+    expect(author.getByRole("button", { name: "同じ作者の二作を読む" })).toHaveTextContent("読書中");
     expect(author.getByRole("button", { name: "作者の作品をすべて表示" })).toBeInTheDocument();
     expect(author.queryByRole("button", { name: /ほかの候補/ })).toBeNull();
     expect(similar.queryByRole("button", { name: /すべて表示/ })).toBeNull();
@@ -534,7 +534,7 @@ describe("ReaderPage library works", () => {
     ] satisfies ShelfNeighbors[]);
     writeReadingPosition(NEXT, null, { page: 1, top: 40 });
     renderReader(`#/reader/${WORK}`);
-    expect(await screen.findByRole("region", { name: "次の話" })).not.toHaveTextContent("読みかけ・続きから");
+    expect(await screen.findByRole("region", { name: "次の話" })).not.toHaveTextContent("読書中・続きから");
   });
 
   it("reads a saved version by turning its number into that version's snapshot", async () => {
@@ -544,7 +544,7 @@ describe("ReaderPage library works", () => {
     expect(api.shelfContent).not.toHaveBeenCalledWith(WORK, null, 0);
   });
 
-  /** 読みかけかどうかは、閉じる直前にどこを開いていたかで決める。先頭なら読みかけにしない。 */
+  /** 読書中かどうかは、閉じる直前にどこを開いていたかで決める。先頭なら読書中にしない。 */
   describe("where the reader was when it closed", () => {
     const scrollTo = async (viewport: HTMLElement, top: number) => {
       viewport.scrollTop = top;
@@ -684,11 +684,11 @@ describe("ReaderPage library works", () => {
       api.shelfSetReadingPosition.mockResolvedValueOnce("2");
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
-      // 読み返すと、いったん読みかけとして書く。
+      // 読み返すと、いったん読書中として書く。
       await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false, "1"));
       await scrollTo(viewport, 0);
       view.unmount();
-      // 先頭に戻って閉じたら、読みかけを消すのでなく読了に戻す。
+      // 先頭に戻って閉じたら、読書中を消すのでなく読了に戻す。
       await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true, "2"));
       expect(readReadingPosition(WORK, null)).toBeNull();
     });

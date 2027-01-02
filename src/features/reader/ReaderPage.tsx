@@ -129,14 +129,14 @@ function Reader({ source }: { source: ReaderSource }) {
   // この端末で開き直すための控えとして残す。棚の位置は作品に一つで今の本文のものなので、
   // 過去の版を開いている間は棚を読み書きしない。
   const shelfReading = nativeReading && version === null ? source.shelfReading ?? null : null;
-  // 棚に読みかけの位置があるか・開く前から読了だったかは、ページを移っても引き継ぐ。
+  // 棚に読書中の位置があるか・開く前から読了だったかは、ページを移っても引き継ぐ。
   const shelfWrite = useMemo(() => ({
     workId: id,
     generation: undefined as string | null | undefined,
     inProgress: false,
     openedFinished: false,
     finished: false,
-    /** 一覧のカードに出ている、読みかけ・読了の印。 */
+    /** 一覧のカードに出ている、読書中・読了の印。 */
     listed: null as ReadingMark | null,
   }), [id]);
   const shelfReadingQuery = useQuery({
@@ -483,12 +483,12 @@ function Reader({ source }: { source: ReaderSource }) {
     if (shelfReadingPending) return;
     const stored = readReadingPosition(readingId, version);
     const newer = (at: number | null) => at !== null && stored?.at !== undefined && at > stored.at;
-    // ほかの端末で読み終えた・読みかけから外した作品は、手元に途中の位置が残っていても頭から開く。
+    // ほかの端末で読み終えた・読書中から外した作品は、手元に途中の位置が残っていても頭から開く。
     const closedElsewhere = remoteReading
       ? remoteReading.finished && !remoteReading.mine && newer(remoteReading.updatedAt)
       : newer(shelfClearedAt);
     const local = closedElsewhere ? null : stored;
-    // 端末内に細かな位置がなければ、棚の読みかけから開く。端末内にも位置があれば、
+    // 端末内に細かな位置がなければ、棚の読書中から開く。端末内にも位置があれば、
     // ほかの端末でさらに読み進めたときだけ棚を優先する。
     const shelfPosition = remoteReading && !remoteReading.finished
       && (!local || (!remoteReading.mine && local.at !== undefined && remoteReading.updatedAt > local.at))
@@ -656,7 +656,7 @@ function Reader({ source }: { source: ReaderSource }) {
         if (typeof shelfWrite.generation !== "string") return;
         try {
           shelfWrite.generation = await operation(shelfWrite.generation);
-          // 読みかけ・読了が変わったときだけ、一覧とホームのカードを取り直させる。
+          // 読書中・読了が変わったときだけ、一覧とホームのカードを取り直させる。
           const mark = shelfWrite.inProgress ? "reading" : shelfWrite.finished ? "finished" : null;
           if (mark !== shelfWrite.listed) {
             shelfWrite.listed = mark;
@@ -685,7 +685,7 @@ function Reader({ source }: { source: ReaderSource }) {
       if (pendingTop === null) return;
       // 行の目印は書き込むときにだけ数える。スクロールのたびに数えていては、
       // 行の多い本で指を滑らせている間じゅう本文を走査することになる。
-      // 最後のページを読み切ったら、読みかけの棚から降ろす。降ろす口が
+      // 最後のページを読み切ったら、読書中の棚から降ろす。降ろす口が
       // 「作品を消したとき」しか無かったので、読み終えた本も棚に積まれ続けていた。
       if (ended) {
         clearReadingPosition(readingId, version);
@@ -694,13 +694,13 @@ function Reader({ source }: { source: ReaderSource }) {
         pendingPersist = false;
         return;
       }
-      // 読みかけかどうかは、閉じる直前にどこを開いていたかで決める。本の先頭に戻っていれば
+      // 読書中かどうかは、閉じる直前にどこを開いていたかで決める。本の先頭に戻っていれば
       // 位置を書かず、それまでに書いた位置も消す。開いただけ・少し動かして戻しただけで
-      // 読みかけの棚に載っていた。読み終えた作品は、開き直して先頭で閉じても読了のまま残す。
+      // 読書中の棚に載っていた。読み終えた作品は、開き直して先頭で閉じても読了のまま残す。
       if (sourcePage === 1 && pendingTop <= 1) {
         clearReadingPosition(readingId, version);
-        // 棚に読みかけの位置が無ければ、消しに行かない。読み終えた作品を読み返して先頭に
-        // 戻ったら、読みかけでなく読了に戻す。
+        // 棚に読書中の位置が無ければ、消しに行かない。読み終えた作品を読み返して先頭に
+        // 戻ったら、読書中でなく読了に戻す。
         if (shelfReading && shelfWrite.inProgress) {
           shelfWrite.inProgress = false;
           shelfWrite.finished = shelfWrite.openedFinished;

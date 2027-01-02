@@ -58,7 +58,7 @@ JOIN revision_snapshots s ON s.id=c.snapshot_id
 JOIN source_revisions r ON r.id=s.revision_id
 LEFT JOIN attachment_text_stats a ON a.snapshot_id=c.snapshot_id";
 const COLUMNS: &str = "work_id,snapshot_id,edit_id,provider,external_key,content_type,title,author_name,saved_at,published_at,updated_at,text_length,logical_size,media_count,version_number,favorite,watching,has_cover,in_series,revised,image_count,file_count,attached_length,recipe";
-/// `reading_positions` の行が読みかけか。読み終えた・位置を消した・本文の先頭のままの作品は含めない。
+/// `reading_positions` の行が読書中か。読み終えた・位置を消した・本文の先頭のままの作品は含めない。
 const PART_READ_SQL: &str = "cleared=0 AND finished=0
    AND NOT (json_extract(anchor_json,'$.kind')='page'
             AND json_extract(anchor_json,'$.page')=0
@@ -233,7 +233,7 @@ pub struct WorkFilter {
     pub excluded_authors: Vec<String>,
     pub person: Option<LibraryId>,
     pub series: Option<LibraryId>,
-    /// この作品だけ。空なら一つも返さない（読みかけの棚など、画面だけが知る集まり）。
+    /// この作品だけ。空なら一つも返さない（読書中の棚など、画面だけが知る集まり）。
     pub works: Option<Vec<LibraryId>>,
 }
 
@@ -372,7 +372,7 @@ pub struct WorkCard {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadingMark {
-    /// 読みかけ。読みかけの棚に出る作品と同じ。
+    /// 読書中。読書中の棚に出る作品と同じ。
     Reading,
     /// 読み終えた。
     Finished,
@@ -400,7 +400,7 @@ pub struct GroupNext {
     pub work: LibraryId,
     /// 並びの中の番号（1 から）。
     pub position: usize,
-    /// 読みかけなら、最後に位置を書いた時刻（ミリ秒）。
+    /// 読書中なら、最後に位置を書いた時刻（ミリ秒）。
     pub read_at: Option<i64>,
 }
 
@@ -1370,7 +1370,7 @@ impl Library {
         Ok(found)
     }
 
-    /// `user` が読みかけの作品と、最後に位置を書いた時刻（新しい順）。棚に無い作品は含めない。
+    /// `user` が読書中の作品と、最後に位置を書いた時刻（新しい順）。棚に無い作品は含めない。
     pub fn recent_reading(&self, user: LibraryId, limit: usize) -> Result<Vec<(LibraryId, i64)>> {
         self.read_works(user, PART_READ_SQL, limit)
     }
@@ -1408,8 +1408,8 @@ impl Library {
 
     /// シリーズ・コレクションの中で、`user` がどこまで読んだかと、続きに開く作品。
     ///
-    /// 最後に触れた作品が読みかけならそれ、読み終えていればその後ろのまだ開いていない作品。
-    /// 後ろに無ければ、ほかの読みかけ、まだ開いていない最初の作品の順に選ぶ。まだ何も
+    /// 最後に触れた作品が読書中ならそれ、読み終えていればその後ろのまだ開いていない作品。
+    /// 後ろに無ければ、ほかの読書中、まだ開いていない最初の作品の順に選ぶ。まだ何も
     /// 読んでいなければ先頭。全部読み終えていれば `next` は無い。
     pub fn group_reading(
         &self,

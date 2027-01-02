@@ -75,7 +75,7 @@ it("棚の位置は手元より新しいほかの端末のものだけ使い、�
   // 手元のほうが新しければ使わない。
   expect(sync.shelfStart(remote({}), 3_000, document)).toBeNull();
   expect(sync.shelfStart(remote({ finished: true }), 3_000, document)).toBeNull();
-  // ほかで読み終えた・読みかけから外した作品は、手元の途中の位置より優先して頭から。
+  // ほかで読み終えた・読書中から外した作品は、手元の途中の位置より優先して頭から。
   expect(sync.shelfStart(remote({ finished: true }), 1_000, document)).toEqual({ page: 0, ratio: 0, guide: false, deviceTime: 2_000, restart: "finished" });
   expect(sync.shelfStart(remote({ location: null }), 1_000, document)).toEqual({ page: 0, ratio: 0, guide: false, deviceTime: 2_000, restart: "cleared" });
   expect(sync.shelfStart(null, 0, document)).toBeNull();

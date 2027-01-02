@@ -116,7 +116,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
       <div className="shelf-list">
         <ShelfItem buttonRef={firstControlRef} icon={<SHELF_ICON.all aria-hidden="true" />} label="すべて" count={all} active={active === "all"} onClick={() => onShelf("all")} />
         <ShelfItem icon={<SHELF_ICON.favorite aria-hidden="true" />} label="お気に入り" count={favorite} active={active === "favorite"} onClick={() => onShelf("favorite")} />
-        <ShelfItem icon={<SHELF_ICON.reading aria-hidden="true" />} label="読みかけ" count={reading.length} active={active === "reading"} onClick={() => onShelf("reading")} />
+        <ShelfItem icon={<SHELF_ICON.reading aria-hidden="true" />} label="読書中" count={reading.length} active={active === "reading"} onClick={() => onShelf("reading")} />
         <ShelfItem icon={<SHELF_ICON.finished aria-hidden="true" />} label="読了" count={finished.length} active={active === "finished"} onClick={() => onShelf("finished")} />
         <ShelfItem icon={<SHELF_ICON.revised aria-hidden="true" />} label="改稿あり" count={revised} active={active === "revised"} onClick={() => onShelf("revised")} />
         <ShelfItem icon={<SHELF_ICON.attention aria-hidden="true" />} label="要確認" count={attention} active={active === "attention"} onClick={() => onShelf("attention")} />

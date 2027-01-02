@@ -109,7 +109,7 @@ describe("まとめて選ぶ", () => {
     await waitFor(() => expect(onDeleteSaved).toHaveBeenCalledWith([expect.objectContaining({ id: work(2).id })]));
   });
 
-  it.each([["reading", "読みかけから外す"], ["finished", "未読に戻す"]] as const)("%s の一覧で「%s」を押すと、端末の位置を頭へ戻し、ほかの端末にも伝える", async (reading, label) => {
+  it.each([["reading", "読書中から外す"], ["finished", "未読に戻す"]] as const)("%s の一覧で「%s」を押すと、端末の位置を頭へ戻し、ほかの端末にも伝える", async (reading, label) => {
     show({ works: [work(1)], reading });
     pick("作品1");
     fireEvent.click(screen.getByRole("button", { name: "その他" }));

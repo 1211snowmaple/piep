@@ -31,7 +31,7 @@ function NeighborWork({ side, work, saved, onOpen }: Neighbor & { side: "previou
     <span className="reader-next-text">
       <small>{side === "previous" && <Icons.previous aria-hidden="true" />}{side === "next" ? "次の話" : "前の話"}{side === "next" && <Icons.next aria-hidden="true" />}</small>
       <strong>{work.title}</strong>
-      <span>{hasLocalPosition(work) ? "読みかけ・続きから" : length(work)}</span>
+      <span>{hasLocalPosition(work) ? "読書中・続きから" : length(work)}</span>
     </span>
   </button>;
 }
@@ -48,7 +48,7 @@ function OrderGroup({ title, note, onAll, previous, next }: { title: string; not
 }
 
 function Candidate({ work, saved, showAuthor, sharedTags = [], onOpen }: { work: PcWork; saved?: OfflineWork; showAuthor: boolean; sharedTags?: string[]; onOpen: () => void }) {
-  const facts = [showAuthor ? work.authorName : null, hasLocalPosition(work) ? "読みかけ" : length(work)].filter(Boolean).join("・");
+  const facts = [showAuthor ? work.authorName : null, hasLocalPosition(work) ? "読書中" : length(work)].filter(Boolean).join("・");
   return <button type="button" className="reader-candidate" onClick={onOpen}>
     <WorkThumbnail work={work} offline={Boolean(saved)} snapshotGeneration={saved?.savedAtMs} />
     <span className="reader-next-text"><strong>{work.title}</strong><span>{facts}</span>{sharedTags.length > 0 && <span>共通：{sharedTags.join("、")}</span>}</span>

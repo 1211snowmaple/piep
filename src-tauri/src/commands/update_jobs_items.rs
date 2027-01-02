@@ -56,7 +56,7 @@ fn cards(library: &Library, filter: WorkFilter) -> Result<Vec<WorkCard>, String>
     }
 }
 
-/// お気に入り・読みかけの確認で対象にできる作品の上限。画面は
+/// お気に入り・読書中の確認で対象にできる作品の上限。画面は
 /// `shared/updateJobLimits.ts` の同じ値を最初の描画から使う（下の試験で揃える）。
 const SHELF_SCOPE_LIMIT: usize = 500;
 
@@ -85,7 +85,7 @@ pub(super) fn work_items(
         };
         selected.extend(cards(library, filter)?);
     }
-    // 棚の範囲（お気に入り・読みかけ）は、監視の有無に関わらず今その棚にある作品を見る。
+    // 棚の範囲（お気に入り・読書中）は、監視の有無に関わらず今その棚にある作品を見る。
     let shelf = match request.scope.as_str() {
         "favorite" => Some(WorkFilter {
             favorite: Some(true),

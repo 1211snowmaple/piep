@@ -35,10 +35,10 @@ function ReadingShelf({ finished = false, reachable, savedRevision, onOpenWork, 
   const selection = useWorkSelection();
   const works = useMemo(() => items.map((item) => item.work), [items]);
   return <>
-    <div className="results-bar"><h2>{finished ? "読了" : "読みかけ"}</h2><span>{formatNumber(items.length)}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
+    <div className="results-bar"><h2>{finished ? "読了" : "読書中"}</h2><span>{formatNumber(items.length)}作品</span>{items.length > 0 && <SelectButton selection={selection} />}</div>
     <SelectionBar selection={selection} items={works} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(chosen) => deleteSavedWorks(chosen).then(onSaved)} reading={finished ? "finished" : "reading"} />
     {items.length ? <VirtualWorkList listKey={finished ? "finished-shelf" : "reading-shelf"} items={items} itemKey={(item) => item.work.id} renderItem={(item) => <WorkCard work={item.work} select={selectionOf(selection, item.work)} reading={item.state} savedState={savedState(item.work)} onSaved={onSaved} onRead={(opening) => onOpenWork(item.work, opening)} onDetail={() => onOpenDetail(item.work)} />} />
-      : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読みかけの作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
+      : <section className="empty-card"><h2>{finished ? "読了した作品はありません" : "読書中の作品はありません"}</h2><p>{finished ? "読了した作品がここに並びます。" : "読み始めた作品がここに並びます。読み終えると「読了」へ移ります。"}</p></section>}
   </>;
 }
 
@@ -142,7 +142,7 @@ export function PcLibrary({ page, status, statusLoading, onOpenWork, onOpenDetai
     if (criteria.revision) filterChips.push({ key: "revision", text: REVISION_LABEL[criteria.revision], clear: { revision: "" } });
     if (criteria.edit) filterChips.push({ key: "edit", text: EDIT_LABEL[criteria.edit], clear: { edit: "" } });
     if (criteria.cover) filterChips.push({ key: "cover", text: criteria.cover === "has_cover" ? "表紙あり" : "表紙なし", clear: { cover: "" } });
-    if (criteria.reading) filterChips.push({ key: "reading", text: { unread: "未読", reading: "読みかけ", finished: "読了" }[criteria.reading], clear: { reading: "" } });
+    if (criteria.reading) filterChips.push({ key: "reading", text: { unread: "未読", reading: "読書中", finished: "読了" }[criteria.reading], clear: { reading: "" } });
     if (criteria.acquisition) filterChips.push({ key: "acquisition", text: "要確認", clear: { acquisition: "" } });
     if (criteria.dateFrom || criteria.dateTo) filterChips.push({ key: "date", text: `${dateFieldLabel(criteria.dateField)}: ${criteria.dateFrom || "指定なし"}〜${criteria.dateTo || "指定なし"}`, clear: { dateFrom: "", dateTo: "" } });
     if (conditionSortLabel) filterChips.push({ key: "sort", text: `並び順: ${conditionSortLabel}`, clear: { sort: "remembered" } });

@@ -13,13 +13,13 @@ import { splitSeriesTitle } from "@shared/workTitle";
 /** 一番広い窓で横に並ぶ数。狭い窓では、入る数だけを見せる（`app.css`）。 */
 const SHOWN = 4;
 
-/** ホームの「読みかけ」。どれも一押しで続きへ進める。読みかけが無ければ何も出さない。 */
+/** ホームの「読書中」。どれも一押しで続きへ進める。読書中が無ければ何も出さない。 */
 export function ContinueReading() {
   const navigate = useAppNavigate();
   const rows = useQuery({
     queryKey: ["dashboard", "continue-reading"],
     queryFn: () => shelfContinueReading(SHOWN),
-    // 位置は、読みかけ・読了の印が変わらない間も動く。ホームへ戻るたびに読み直す。
+    // 位置は、読書中・読了の印が変わらない間も動く。ホームへ戻るたびに読み直す。
     staleTime: 0,
   });
   const counts = useQuery({ queryKey: ["library-shelf-counts"], queryFn: shelfCounts, staleTime: 30_000 });
@@ -28,8 +28,8 @@ export function ContinueReading() {
   return (
     <section aria-labelledby="home-reading">
       <Group justify="space-between" mb="xs" wrap="nowrap">
-        <Title order={2} id="home-reading">読みかけ</Title>
-        {total > 0 && <MoreLink aria-label={`読みかけの${formatNumber(total)}作品をすべて表示`} onClick={() => navigate("/library?shelf=reading")}>{formatNumber(total)}作品をすべて表示</MoreLink>}
+        <Title order={2} id="home-reading">読書中</Title>
+        {total > 0 && <MoreLink aria-label={`読書中の${formatNumber(total)}作品をすべて表示`} onClick={() => navigate("/library?shelf=reading")}>{formatNumber(total)}作品をすべて表示</MoreLink>}
       </Group>
       <div className="continue-reading">
         <div className="continue-reading__grid">

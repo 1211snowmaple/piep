@@ -450,7 +450,7 @@ export default function LibraryPage() {
   // ページが unmount されても残るのは URL だけ。
   const filters = useMemo<Filters>(() => readFilters(urlParams), [urlParams]);
 
-  // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
+  // 「読書中」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
 
   // 取り込んでいない改稿の印は、作品列とは別にカードへ表示するため取得する。
@@ -561,7 +561,7 @@ export default function LibraryPage() {
     : workFilterCount === 0 ? { title: "作品はまだありません", description: "pixiv や FANBOX から保存すると、ここに並びます。", save: true }
       : workFilterCount > 1 ? null
         : filters.favorite ? { title: "お気に入りはまだありません", description: "作品のハートを押すと、ここに並びます。", save: false }
-          : filters.readingState === "reading" ? { title: "読みかけの作品はありません", description: "途中まで読んだ作品が、ここに並びます。", save: false }
+          : filters.readingState === "reading" ? { title: "読書中の作品はありません", description: "途中まで読んだ作品が、ここに並びます。", save: false }
             : filters.readingState === "finished" ? { title: "読了した作品はまだありません", description: "最後まで読んだ作品が、ここに並びます。", save: false }
               : null;
   // 条件を全部入れる。一部だけだと、違う検索が同じ名前になり、続けて保存したときに置き換わる。
@@ -2045,7 +2045,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
                 <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: EDIT_LABEL.edited }, { value: "unedited", label: EDIT_LABEL.unedited }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
                 <FilterChoiceGroup label="表紙" value={draft.coverFilter} options={[{ value: "has_cover", label: "表紙あり" }, { value: "no_cover", label: "表紙なし" }]} onChange={(coverFilter) => setDraft({ ...draft, coverFilter })} />
-                {/* 読みかけと検索する版も、上と同じ枠と押し方にする。枠の外に
+                {/* 読書中と検索する版も、上と同じ枠と押し方にする。枠の外に
                     チェックボックスと横いっぱいの切り替えが浮いていた。 */}
                 <FilterChoiceGroup label="読書" value={draft.readingState} options={READING_STATES.map((value) => ({ value, label: READING_STATE_LABEL[value] }))} onChange={(readingState) => setDraft({ ...draft, readingState })} />
                 {!entityTab && (

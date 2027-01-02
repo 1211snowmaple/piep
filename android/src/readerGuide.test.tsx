@@ -113,7 +113,7 @@ it("探せなかったときは、見つからないとは言わずに再試行�
   await waitFor(() => expect(screen.getByText("1件")).toBeTruthy());
 });
 
-it("一致を見に移っただけでは読みかけの位置を変えず、読み進めたら書き、元の所へも戻れる", async () => {
+it("一致を見に移っただけでは読書中の位置を変えず、読み進めたら書き、元の所へも戻れる", async () => {
   adoptLocalPosition(work, { page: 1, ratio: 0 }, 1, 0.5, "cleared");
   open();
   await screen.findByText("アメが止む。");

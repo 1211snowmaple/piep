@@ -127,7 +127,7 @@ export function FilterSheet({ criteria, onApply, onSaveCondition, onClose, scope
       <p className="filter-hint">{scope ? "含めるタグは一覧の上の札で選びます。" : ""}{scope === "person" ? "タグ" : "作者とタグ"}は読点、コンマ、改行で10件まで。検索語には「語句」や -語句 も使えます。</p>
     </Section>
     <Section title="状態">
-      <Chips label="読書" value={draft.reading} options={[{ id: "", label: "すべて" }, { id: "unread", label: "未読" }, { id: "reading", label: "読みかけ" }, { id: "finished", label: "読了" }]} onChange={(reading) => set({ reading })} />
+      <Chips label="読書" value={draft.reading} options={[{ id: "", label: "すべて" }, { id: "unread", label: "未読" }, { id: "reading", label: "読書中" }, { id: "finished", label: "読了" }]} onChange={(reading) => set({ reading })} />
       <Chips label="保存の状態" value={draft.acquisition} options={[{ id: "", label: "すべて" }, { id: "attention", label: "要確認のみ" }]} onChange={(acquisition) => set({ acquisition })} />
       <Chips label="改稿" value={draft.revision} options={[{ id: "", label: "すべて" }, { id: "revised", label: REVISION_LABEL.revised }, { id: "first_version", label: REVISION_LABEL.first_version }]} onChange={(revision) => set({ revision })} />
       <Chips label="編集版" value={draft.edit} options={[{ id: "", label: "すべて" }, { id: "edited", label: EDIT_LABEL.edited }, { id: "unedited", label: EDIT_LABEL.unedited }]} onChange={(edit) => set({ edit })} />

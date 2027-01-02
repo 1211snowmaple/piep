@@ -118,7 +118,7 @@ pub struct MobileGroupNext {
     pub work: MobileWork,
     /// 並びの中の順番。1 から。
     pub position: i64,
-    /// 読みかけなら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。
+    /// 読書中なら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。
     pub read_at: Option<i64>,
 }
 

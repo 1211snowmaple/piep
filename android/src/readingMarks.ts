@@ -5,8 +5,8 @@ import { readingSyncChangedEvent } from "./readingSync";
 import { readingPercent } from "./workText";
 
 /**
- * どのカードも同じ記録から「読みかけ」「読了」の印を出すための置き場。
- * 一覧ごとに渡すと、渡し忘れた一覧で読みかけの作品が「読む」に見える。
+ * どのカードも同じ記録から「読書中」「読了」の印を出すための置き場。
+ * 一覧ごとに渡すと、渡し忘れた一覧で読書中の作品が「読む」に見える。
  */
 let marks = new Map<string, ReadingMark>();
 let marksScope: ReturnType<typeof readingScope> = null;
@@ -47,12 +47,12 @@ function subscribe(listener: () => void): () => void {
 /** いまの棚の印のすべて。作品の識別子で引く。 */
 export const useReadingMarks = (): ReadonlyMap<string, ReadingMark> => useSyncExternalStore(subscribe, () => marks);
 
-/** 読みかけは割合（%）、割合が分からなければ "reading"、読み終えていれば "finished"。 */
+/** 読書中は割合（%）、割合が分からなければ "reading"、読み終えていれば "finished"。 */
 export type ReadingState = number | "reading" | "finished";
 
-export const readingStateLabel = (state: ReadingState): string => state === "finished" ? "読了" : state === "reading" ? "読みかけ" : `${state}%`;
+export const readingStateLabel = (state: ReadingState): string => state === "finished" ? "読了" : state === "reading" ? "読書中" : `${state}%`;
 
-/** 本文が替わった読みかけは、続きの位置が無いので出さない。 */
+/** 本文が替わった読書中は、続きの位置が無いので出さない。 */
 export function useReadingMark(work: WorkIdentity): ReadingState | undefined {
   return useSyncExternalStore(subscribe, () => {
     const mark = marks.get(work.id);

@@ -116,7 +116,7 @@ it.each(Object.entries(jobStatuses))("状態が %s のとき、共通の稼働�
 
 it.each([
   ["favorite", "お気に入りの作品"],
-  ["reading", "読みかけの作品"],
+  ["reading", "読書中の作品"],
 ])("範囲が %s のとき、選択欄と注意書きに共通の上限を表示する", async (scope, label) => {
   window.location.hash = "#/updates";
   window.localStorage.setItem("piep.updates.check-choices", JSON.stringify({ scope }));

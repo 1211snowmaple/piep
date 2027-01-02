@@ -229,7 +229,7 @@ function SaveSheet({ text, shared, blocked, onClose, onSent, onOpenDetail }: { t
   </Sheet>;
 }
 
-/** 読みかけなら「続き」。作品カードと同じ呼び方にする。 */
+/** 読書中なら「続き」。作品カードと同じ呼び方にする。 */
 function ReadButton({ work, onOpen }: { work: PcWork; onOpen: (work: PcWork, opening?: ReaderOpening) => void }) {
   const mark = useReadingMark(work);
   const label = mark === undefined || mark === "finished" ? "読む" : "続き";

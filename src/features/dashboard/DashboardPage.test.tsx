@@ -121,11 +121,11 @@ describe("DashboardPage", () => {
     expect(screen.getByText("27")).toBeTruthy();
     const [, query] = shelfApi.shelfSearch.mock.calls[0];
     expect(query).toMatchObject({ sort: "saved", descending: true });
-    // 読みかけが無ければ、見出しも出さない。
-    expect(screen.queryByRole("heading", { name: "読みかけ" })).toBeNull();
+    // 読書中が無ければ、見出しも出さない。
+    expect(screen.queryByRole("heading", { name: "読書中" })).toBeNull();
   });
 
-  it("読みかけは続きの場所を、読み終えた話の次の話は長さを出す", async () => {
+  it("読書中は続きの場所を、読み終えた話の次の話は長さを出す", async () => {
     const part = { ...card, id: "0195f1c2-0000-7000-8000-000000000002", title: "長い話 第四話", series_title: "長い話" };
     const fresh = { ...card, id: "0195f1c2-0000-7000-8000-000000000003", title: "次に読む話", text_length: 12_033 };
     shelfApi.shelfContinueReading.mockResolvedValue([

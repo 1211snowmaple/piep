@@ -19,7 +19,7 @@ export interface RemoteStart {
   // 版が違う位置はページ数だけの目安。超えていたら最初から読む。
   guide: boolean;
   deviceTime: number;
-  /** ほかの端末で読み終えたか、読みかけから外した。頭から読む。 */
+  /** ほかの端末で読み終えたか、読書中から外した。頭から読む。 */
   restart?: "finished" | "cleared";
 }
 
@@ -133,7 +133,7 @@ export function shelfLocation(view: OpenedShelfWork["view"], page: number, ratio
 /**
  * 棚の位置を、手元の記録より新しいときだけ開始位置にする。この端末が書いた位置は、手元に
  * 細かい位置が残っているのでそちらを使う（入れ直して手元に何も無いときだけ棚の位置）。
- * 別の版や編集で読んでいた位置はページだけの目安にする。ほかで読み終えた・読みかけから
+ * 別の版や編集で読んでいた位置はページだけの目安にする。ほかで読み終えた・読書中から
  * 外した作品は頭から開く。
  */
 export function shelfStart(remote: MobileReading | null, localTime: number, document: OpenedShelfWork): RemoteStart | null {

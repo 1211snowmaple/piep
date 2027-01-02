@@ -75,7 +75,7 @@ export interface MobileGroupNext {
   work: MobileWork;
   /** 並びの中の順番。1 から。 */
   position: number;
-  /** 読みかけなら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。 */
+  /** 読書中なら、最後に読んだ時刻（ミリ秒）。まだ開いていなければ無い。 */
   readAt: number | null;
 }
 

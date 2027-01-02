@@ -170,7 +170,7 @@ describe("WorkCard", () => {
 
   it.each([
     [null, "読む", null],
-    ["reading", "続きを読む", "読みかけ"],
+    ["reading", "続きを読む", "読書中"],
     ["finished", "読む", "読了"],
   ] as const)("says how far the work has been read (%s) and always opens the reader", (reading, label, mark) => {
     window.location.hash = "#/library";

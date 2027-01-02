@@ -154,7 +154,7 @@ describe("library sidebar", () => {
     await waitFor(() => expect(nav().getByText("2,237")).toBeInTheDocument());
     expect(nav().getByText("お気に入り")).toBeInTheDocument();
     expect(nav().getByText("84")).toBeInTheDocument();
-    expect(nav().getByText("読みかけ")).toBeInTheDocument();
+    expect(nav().getByText("読書中")).toBeInTheDocument();
     expect(nav().getByText("改稿あり")).toBeInTheDocument();
   });
 
@@ -453,7 +453,7 @@ describe("collapsed rail", () => {
     // 名前は支援技術とツールチップのために残る。
     expect(nav().getByLabelText("すべて")).toBeInTheDocument();
     expect(nav().getByLabelText("お気に入り")).toBeInTheDocument();
-    expect(nav().getByLabelText("読みかけ")).toBeInTheDocument();
+    expect(nav().getByLabelText("読書中")).toBeInTheDocument();
     expect(nav().getByLabelText("改稿あり")).toBeInTheDocument();
   });
 

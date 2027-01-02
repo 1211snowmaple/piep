@@ -10,7 +10,7 @@ export interface ReadingWork { work: PcWork; at: number; state: ReadingState }
 
 const pageLimit = 50;
 
-/** 探している作品がそろうまで、サーバーの読みかけ・読了の一覧を読む。 */
+/** 探している作品がそろうまで、サーバーの読書中・読了の一覧を読む。 */
 async function fetchWorks(finished: boolean, wanted: Set<string>): Promise<PcWork[]> {
   const found: PcWork[] = [];
   let cursor: string | null = null;
@@ -22,11 +22,11 @@ async function fetchWorks(finished: boolean, wanted: Set<string>): Promise<PcWor
   return found;
 }
 
-/** 読みかけ・読了の一件。作品の情報を読み込んでいる間は `work` が無い。 */
+/** 読書中・読了の一件。作品の情報を読み込んでいる間は `work` が無い。 */
 export interface ReadingEntry { id: string; work: PcWork | null; at: number; state: ReadingState }
 
 /**
- * 読みかけ・読了の並び。どの作品を読んだかは端末にそろっているので、作品の情報が届く前から
+ * 読書中・読了の並び。どの作品を読んだかは端末にそろっているので、作品の情報が届く前から
  * 並ぶ場所と数が決まる。届いたあとに列が増えたり入れ替わったりしない。
  */
 export function useReadingEntries(finished: boolean, online: boolean): ReadingEntry[] {
@@ -42,7 +42,7 @@ export function useReadingEntries(finished: boolean, online: boolean): ReadingEn
 }
 
 /**
- * 読みかけ・読了の作品。端末の記録に、ほかの端末で読んだ作品を足し、新しく読んだ順に並べる。
+ * 読書中・読了の作品。端末の記録に、ほかの端末で読んだ作品を足し、新しく読んだ順に並べる。
  * 端末にある記録だけで足りる間は通信しない。
  */
 export function useReadingWorks(finished: boolean, online: boolean): ReadingWork[] {

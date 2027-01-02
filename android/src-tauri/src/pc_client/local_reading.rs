@@ -355,7 +355,7 @@ fn marks(
     Ok(marks)
 }
 
-/// この端末では読んでいない作品の、ほかの端末で読んだ印。読みかけの判定は棚の一覧の絞り込みと同じ。
+/// この端末では読んでいない作品の、ほかの端末で読んだ印。読書中の判定は棚の一覧の絞り込みと同じ。
 fn remote_marks(
     tx: &rusqlite::Transaction<'_>,
     scope: &ReadingScope,

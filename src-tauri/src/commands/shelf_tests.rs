@@ -234,7 +234,7 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
             (saved[3].entity_id, false, part),
         ]
     );
-    // 二話を読み始めたら読みかけとして一度だけ出る。
+    // 二話を読み始めたら読書中として一度だけ出る。
     write(1, 0, false);
     assert_eq!(
         shown(),
@@ -243,7 +243,7 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
             (saved[3].entity_id, false, part),
         ]
     );
-    // 束の中では、最後に触れた話が読みかけならそこから続ける。
+    // 束の中では、最後に触れた話が読書中ならそこから続ける。
     let group = |expected: Option<usize>, finished: usize| {
         let reading = library
             .group_reading(OrderKind::Collection, collection, library.id)
@@ -252,7 +252,7 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
         assert_eq!(reading.next.map(|next| next.position), expected);
     };
     group(Some(2), 1);
-    // 三話を先に読み終えても、読みかけの二話が残っていればそこへ戻る。
+    // 三話を先に読み終えても、読書中の二話が残っていればそこへ戻る。
     write(2, 0, true);
     group(Some(2), 2);
     // 最後の話まで読み終えたら、次の話は無い。

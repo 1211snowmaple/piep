@@ -57,7 +57,7 @@ export interface ReaderSource {
    */
   shelfReading?: {
     read(version: number | null): Promise<ShelfReadingState>;
-    /** ページが null なら、読みかけの位置を消す。 */
+    /** ページが null なら、読書中の位置を消す。 */
     write(version: number | null, page: number | null, ratio: number, finished: boolean, expected: string): Promise<string>;
   };
 }

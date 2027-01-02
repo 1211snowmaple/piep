@@ -412,7 +412,7 @@ impl Library {
             self.check_reading_location(&*self.reader()?, work, location, reader_pages)?;
         }
         let payload = serde_json::json!({"work":work,"user":user,"device":device,"expected":expected,"location":location,"finished":finished});
-        // ページと割合が両方 0 なら、読みかけの位置を消す。要求の記録には受け取った位置を残す。
+        // ページと割合が両方 0 なら、読書中の位置を消す。要求の記録には受け取った位置を残す。
         let location = location.filter(|location| finished || !is_start(location));
         let mut conn = self.conn.lock().map_err(|_| Error::Busy)?;
         let tx = conn.transaction()?;
@@ -478,7 +478,7 @@ impl Library {
             generation: next,
         };
         tx.execute("INSERT INTO outbox(request_id,entity_id,operation,payload_json,created_at) VALUES(?1,?2,'reading_position',?3,?4)",params![request.as_bytes().as_slice(),work.as_bytes().as_slice(),serde_json::json!({"request":payload,"result":result}).to_string(),now])?;
-        // 作者・シリーズの集計は、棚の持ち主の「読みかけ」に入る作品だけで絞り込める。
+        // 作者・シリーズの集計は、棚の持ち主の「読書中」に入る作品だけで絞り込める。
         // 読書位置そのものの同期は outbox と位置の世代を使う。
         if user == self.id && was_reading != (result.location.is_some() && !result.finished) {
             tx.execute(

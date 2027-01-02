@@ -16,7 +16,7 @@ import type { EntitySortBy, LibraryAcquisitionFilter, LibraryAssetFilter, Librar
 export type LibraryTab = "works" | "people" | "series" | "collections";
 
 export const READING_STATES = ["unread", "reading", "finished"] as const satisfies readonly LibraryReadingState[];
-export const READING_STATE_LABEL: Record<LibraryReadingState, string> = { unread: "未読", reading: "読みかけ", finished: "読了" };
+export const READING_STATE_LABEL: Record<LibraryReadingState, string> = { unread: "未読", reading: "読書中", finished: "読了" };
 export const parseReadingState = (value: unknown): LibraryReadingState | null => READING_STATES.find((state) => state === value) ?? null;
 
 export interface Filters {
@@ -346,7 +346,7 @@ export function writeFilters(params: URLSearchParams, filters: Filters) {
   for (const [key, value] of single) { if (value) params.set(key, value); else params.delete(key); }
 }
 
-/** 保存した検索に入っている条件を読み戻す。`membershipShelf` は、読みかけと改稿の棚を絞り込みと別に持っていた頃の形。 */
+/** 保存した検索に入っている条件を読み戻す。`membershipShelf` は、読書中と改稿の棚を絞り込みと別に持っていた頃の形。 */
 export function parseSavedParams(json: string): {
   tab: LibraryTab;
   filters: Filters;

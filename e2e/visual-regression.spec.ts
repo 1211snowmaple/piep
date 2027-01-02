@@ -36,7 +36,7 @@ test("home keeps its top row, reading row, and statistics inside the window", as
   await page.clock.setFixedTime(new Date("2026-12-02T03:00:00Z"));
   await page.goto("/#/");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "読みかけ" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "読書中" })).toBeVisible();
   await expect(page.getByRole("button", { name: "状態：問題なし" })).toBeVisible();
   const geometry = await page.evaluate(() => {
     const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -645,14 +645,14 @@ test("every cover fits inside its frame instead of spilling out of it", async ({
 test("hidden library shortcuts remain available from the library", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "900x600-light-100dpi", "The complete preference flow runs once");
   await page.goto("/#/settings?section=appearance");
-  await page.getByRole("checkbox", { name: "読みかけ", exact: true }).uncheck();
-  await expect(page.locator("#app-navigation").getByText("読みかけ", { exact: true })).toHaveCount(0);
+  await page.getByRole("checkbox", { name: "読書中", exact: true }).uncheck();
+  await expect(page.locator("#app-navigation").getByText("読書中", { exact: true })).toHaveCount(0);
   await expect(page.locator("#app-navigation").getByText("すべて", { exact: true })).toBeVisible();
   await page.goto("/#/library");
   await page.getByRole("button", { name: "ライブラリの表示対象", exact: true }).click();
-  await page.getByRole("menuitem", { name: "読みかけ", exact: true }).click();
+  await page.getByRole("menuitem", { name: "読書中", exact: true }).click();
   await expect(page).toHaveURL(/#\/library\?shelf=reading/);
-  await expect(page.locator("#app-navigation").getByText("読みかけ", { exact: true })).toHaveCount(0);
+  await expect(page.locator("#app-navigation").getByText("読書中", { exact: true })).toHaveCount(0);
 });
 
 test("update toolbar stays on one row at every window size", async ({ page }) => {

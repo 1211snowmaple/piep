@@ -61,11 +61,11 @@ function markTerms(text: string, terms: string[]): ReactNode[] {
 export function WorkCard({ work, onRead, onDetail, offline = false, offlineAuthorCover = false, snapshotGeneration, savedState = null, onSaved, reading: given, order, prefix, omit, textHit, select }: {
   work: PcWork;
   /**
-   * 作品を開く。カードの面からは、読みかけは続きの位置、まだ読んでいない作品は表紙とあらすじから。
+   * 作品を開く。カードの面からは、読書中は続きの位置、まだ読んでいない作品は表紙とあらすじから。
    * 「読む」は読むと決めた操作なので、`"body"` を渡して本文から始める。
    */
   onRead: (opening?: "body") => void;
-  /** 読みかけでも、作品の先頭（表紙とあらすじ）から開く。 */
+  /** 読書中でも、作品の先頭（表紙とあらすじ）から開く。 */
   onDetail: () => void;
   offline?: boolean;
   offlineAuthorCover?: boolean;

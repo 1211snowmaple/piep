@@ -61,9 +61,9 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
       await shelfClearReadingPositions([work.id], mark);
       forgetReadingPositions(work.id);
       await invalidateShelf(queryClient);
-      notifications.show({ color: "piep", message: mark === "finished" ? "未読に戻しました" : "読みかけから外しました" });
+      notifications.show({ color: "piep", message: mark === "finished" ? "未読に戻しました" : "読書中から外しました" });
     } catch (error) {
-      notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読みかけから外せません", message: errorMessage(error) });
+      notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読書中から外せません", message: errorMessage(error) });
     }
   };
   return (
@@ -99,7 +99,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
                 <Badge component={AppLink} to={`/works/${work.id}?tab=history&compare=pending`} color="yellow" variant="light" className="work-hero__mark-link">未保存の改稿</Badge>
               </Tooltip>
             )}
-            {entry.reading && <span className="work-card__mark" data-tone={entry.reading === "reading" ? "reading" : undefined}>{entry.reading === "reading" ? "読みかけ" : "読了"}</span>}
+            {entry.reading && <span className="work-card__mark" data-tone={entry.reading === "reading" ? "reading" : undefined}>{entry.reading === "reading" ? "読書中" : "読了"}</span>}
             {edited && <Badge color="gray" variant="light">編集版</Badge>}
           </div>
           <div className="work-hero__utility">
@@ -135,7 +135,7 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
               <Menu.Target><Tooltip label={queued ? "その他（EPUBキューに追加済み）" : "その他"}><ActionIcon className="work-hero__action work-card__more" data-queued={queued || undefined} variant="default" size={38} aria-label="その他" disabled={readOnly}><Icons.more size={IconSize.action} /></ActionIcon></Tooltip></Menu.Target>
               <Menu.Dropdown>
                 <Menu.Item leftSection={<EpubQueueGlyph queued={queued} size={IconSize.menu} />} onClick={() => queued ? removeFromEpubQueue(work.id) : addToEpubQueue(work.id)}>{queueLabel}</Menu.Item>
-                {entry.reading && <Menu.Item leftSection={entry.reading === "finished" ? <Icons.undo size={IconSize.menu} /> : <Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(entry.reading!); }}>{entry.reading === "finished" ? "未読に戻す" : "読みかけから外す"}</Menu.Item>}
+                {entry.reading && <Menu.Item leftSection={entry.reading === "finished" ? <Icons.undo size={IconSize.menu} /> : <Icons.hide size={IconSize.menu} />} onClick={() => { void forgetReading(entry.reading!); }}>{entry.reading === "finished" ? "未読に戻す" : "読書中から外す"}</Menu.Item>}
                 <Menu.Divider />
                 <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, { id: work.id, title: work.title }, () => navigate("/library", { replace: true }))}>ライブラリから外す</Menu.Item>
               </Menu.Dropdown>

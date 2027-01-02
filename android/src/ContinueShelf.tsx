@@ -13,7 +13,7 @@ import type { ReadingEntry } from "./readingWorks";
 export function ContinueShelf({ items, onOpen, onAll }: { items: ReadingEntry[]; onOpen: (work: PcWork) => void; onAll: () => void }) {
   if (!items.length) return null;
   return <section className="continue-shelf" aria-label="続きを読む">
-    <div className="continue-heading"><h2>続きを読む</h2><MoreLink aria-label="読みかけの作品をすべて表示" onClick={onAll}>すべて表示</MoreLink></div>
+    <div className="continue-heading"><h2>続きを読む</h2><MoreLink aria-label="読書中の作品をすべて表示" onClick={onAll}>すべて表示</MoreLink></div>
     <div className="continue-row">{items.slice(0, 12).map(({ id, work, state }) => {
       if (!work) return <span className="continue-item" key={id} aria-hidden="true"><span className="continue-cover continue-cover--waiting" /></span>;
       // ほかの端末で読んだ物は、どこまで読んだかが開くまで分からない。割合を作らない。

@@ -98,7 +98,7 @@ describe("端末の読書の記録", () => {
     expect(store.localPosition(work)).toEqual(position);
   });
 
-  it("読了は読みかけから読了棚へ移り、開き直しても残る", async () => {
+  it("読了は読書中から読了棚へ移り、開き直しても残る", async () => {
     let store = await fresh();
     store.setReadingScope(scope);
     await store.loadLocalReading(work);
@@ -129,7 +129,7 @@ describe("端末の読書の記録", () => {
     expect(await store.loadShelf(true)).toEqual([]);
   });
 
-  it("ほかの端末の続きから開いただけの作品も、読みかけの一覧に残る", async () => {
+  it("ほかの端末の続きから開いただけの作品も、読書中の一覧に残る", async () => {
     const store = await fresh();
     store.setReadingScope(scope);
     await store.loadLocalReading(work);

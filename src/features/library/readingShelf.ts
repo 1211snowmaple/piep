@@ -4,7 +4,7 @@ import { SHELF_WORK_ID } from "@/services/shelfApi";
 /**
  * この画面の組み方で同じ行に戻れるよう、行の目印とスクロール位置を端末内に持つ。
  * 棚は端末間で共有するページ・割合・読了を持つ。端末内に位置がないときと、
- * ほかの端末の読みかけの位置が新しいときは、棚の位置から開く。
+ * ほかの端末の読書中の位置が新しいときは、棚の位置から開く。
  */
 const POSITION_PREFIX = "piep.reader-position.";
 const POSITION_CHANGE_EVENT = "piep:reading-position-change";
@@ -131,10 +131,10 @@ export function subscribeReadingPositions(listener: () => void): () => void {
 }
 
 /**
- * 読み終えた1つを、読みかけの棚から降ろす。
+ * 読み終えた1つを、読書中の棚から降ろす。
  *
  * 位置を消す口が「作品を消したとき」しか無かったので、最後まで読んだ本も
- * 棚に残り続けていた。棚は読みかけを並べる場所であって、履歴ではない。
+ * 棚に残り続けていた。棚は読書中を並べる場所であって、履歴ではない。
  */
 export function clearReadingPosition(workId: ReadingWorkKey, version: number | null): void {
   const store = storage();
@@ -149,7 +149,7 @@ export function clearReadingPosition(workId: ReadingWorkKey, version: number | n
   }
 }
 
-/** 「読みかけから外す」ときに、この端末に記録した作品の全版の位置を消す。 */
+/** 「読書中から外す」ときに、この端末に記録した作品の全版の位置を消す。 */
 export function forgetReadingPositions(workId: ReadingWorkKey): void {
   const store = storage();
   if (!store) return;

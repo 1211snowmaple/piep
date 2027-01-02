@@ -46,7 +46,7 @@ describe("携帯の作品カード", () => {
     expect(onRead).toHaveBeenCalledTimes(2);
   });
 
-  it("読みかけは割合と「続き」、読み終えた作品は「読了」を出す", () => {
+  it("読書中は割合と「続き」、読み終えた作品は「読了」を出す", () => {
     const midway = card({ reading: 42 });
     expect(midway.marks()).toEqual(["42%"]);
     expect(screen.getByRole("button", { name: "星を編む人 第十二話の続きを読む" }).textContent).toBe("続き");
