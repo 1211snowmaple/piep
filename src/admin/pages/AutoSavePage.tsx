@@ -17,6 +17,7 @@ import { adminApi, ApiFailure, failureMessage, type AdminStatus } from "../api";
 import type { AdminPage } from "../format";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
+import { RequestedSaves } from "./RequestedSaves";
 import { useWatches, watchCount } from "./WatchesPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
@@ -152,6 +153,7 @@ export function AutoSavePage({ go }: { go: (page: AdminPage) => void }) {
             : <MoreLink aria-label="監視している作者・シリーズをすべて表示" disabled={!watches.data?.length} onClick={() => go("watches")}>すべて表示</MoreLink>}
         />
       </SettingsGroup>
+      {usable && <RequestedSaves usable={updates!.sources.filter((source) => source.connected && !source.expired).map((source) => source.source)} />}
       <History />
     </>
   );

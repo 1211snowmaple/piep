@@ -3,7 +3,8 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { invoke } from "@tauri-apps/api/core";
 import type { MobileUpdateCheck, MobileUpdateRun } from "@shared/mobileApi";
 import { useSeenNotices } from "./notices";
-import { listSaveRequests, saveState } from "./saveRequests";
+import { saveState } from "@shared/saveState";
+import { listSaveRequests } from "./saveRequests";
 import { connectedShelf, connectedShelfKey } from "./shelf";
 import { statusQueryKey } from "./workList";
 

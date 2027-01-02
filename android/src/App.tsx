@@ -19,7 +19,7 @@ import { PiepLockup } from "@shared/ui/PiepLockup";
 import { AppSidebar, drawerLayout, type Section, type Shelf } from "./AppSidebar";
 import { PcLibrary } from "./PcLibrary";
 import { takeOpenedNotice, type NoticeTarget } from "./notices";
-import { saveState } from "./saveRequests";
+import { saveState } from "@shared/saveState";
 import { refreshAfterSave, useSaveRequests } from "./useSaveRequests";
 import { AppUpdateNotice, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";

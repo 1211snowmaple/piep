@@ -6,6 +6,7 @@ use super::admin_web::{actor, ClientIp};
 use super::{require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::auth::saved::{Vault, SOURCES};
 use crate::server::reader::{AdminWatch, Context as Shelf};
+use crate::server::save_requests::{AdminSave, SaveDesk};
 use crate::server::standalone::{
     parse_time, CheckState, SavedWork, Schedule, ScheduledUpdates, SourcePlan, UpdateSettings,
 };
@@ -273,5 +274,78 @@ pub(super) async fn switch_watch(
         "更新監視の変更",
         &format!("{name}・{state}"),
     );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn on_desk<T: Send + 'static>(
+    ctx: &Ctx,
+    work: impl FnOnce(&SaveDesk) -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    let desk = ctx
+        .reader_shelf
+        .get()
+        .and_then(|shelf| shelf.save_desk())
+        .ok_or_else(no_shelf)?;
+    tokio::task::spawn_blocking(move || work(&desk))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .map_err(|error| {
+            log::error!("保存の依頼を扱えません: {error}");
+            ApiError::internal()
+        })
+}
+
+/// 携帯から頼まれた保存。まだ棚を受け取っていなければ空。
+pub(super) async fn saves(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+) -> Result<Json<Vec<AdminSave>>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    if ctx.reader_shelf.get().is_none() {
+        return Ok(Json(Vec::new()));
+    }
+    on_desk(&ctx, SaveDesk::list_all).await.map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct SaveKey {
+    device: String,
+    request_id: String,
+}
+
+/// 失敗した依頼をもう一度試す。
+pub(super) async fn retry_save(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+    ApiJson(key): ApiJson<SaveKey>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let again = on_desk(&ctx, move |desk| desk.retry(&key.device, &key.request_id)).await?;
+    if !again {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "conflict",
+            "もう一度試せません。端末の「保存」の許可がオフか、すでに始まっています",
+        ));
+    }
+    note(&ctx, &headers, &ip, "頼まれた保存の再試行", "1 作品");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// 待っている依頼を取り消す。保存している最中の分は残る。
+pub(super) async fn withdraw_save(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+    ApiJson(key): ApiJson<SaveKey>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    on_desk(&ctx, move |desk| {
+        desk.withdraw(&key.device, &[key.request_id])
+    })
+    .await?;
+    note(&ctx, &headers, &ip, "頼まれた保存の取り消し", "1 作品");
     Ok(StatusCode::NO_CONTENT)
 }

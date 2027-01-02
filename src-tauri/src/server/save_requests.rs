@@ -62,6 +62,17 @@ impl Work {
     }
 }
 
+/// 管理画面に出す依頼。どの端末が頼んだかを添える。
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct AdminSave {
+    device: String,
+    /// 登録を解除した端末なら空。
+    device_name: Option<String>,
+    #[serde(flatten)]
+    request: MobileSaveRequest,
+}
+
 /// 済んだ依頼。
 #[derive(Debug)]
 pub(super) struct Finished {
@@ -289,6 +300,50 @@ impl SaveDesk {
         rows.collect::<rusqlite::Result<_>>().map_err(db_error)
     }
 
+    /// どの端末の依頼も、進行中・失敗・保存済みの順に、それぞれ新しい順で返す。
+    pub(super) fn list_all(&self) -> Result<Vec<AdminSave>, String> {
+        let conn = self.store.connection()?;
+        let mut statement = conn
+            .prepare(&format!(
+                "SELECT {COLUMNS}, device_id, (SELECT name FROM devices WHERE id = device_id)
+                 FROM save_requests WHERE library_id = ?1
+                 ORDER BY CASE status WHEN 'saving' THEN 0 WHEN 'accepted' THEN 1
+                                      WHEN 'attention' THEN 2 ELSE 3 END,
+                          updated_at DESC, rowid DESC
+                 LIMIT {LISTED}"
+            ))
+            .map_err(db_error)?;
+        let rows = statement
+            .query_map([&self.library], |row| {
+                Ok(AdminSave {
+                    request: request(row)?,
+                    device: row.get(8)?,
+                    device_name: row.get(9)?,
+                })
+            })
+            .map_err(db_error)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(db_error)
+    }
+
+    /// 失敗したか、一部が欠けた依頼を待ち行列に戻す。許可を外した端末の分は戻さない。戻したかを返す。
+    pub(super) fn retry(&self, device: &str, request: &str) -> Result<bool, String> {
+        let changed = self
+            .store
+            .connection()?
+            .execute(
+                "UPDATE save_requests SET status = 'accepted', reason = NULL, updated_at = ?4
+                 WHERE device_id = ?1 AND library_id = ?2 AND request_id = ?3
+                   AND (status = 'attention' OR (status = 'saved' AND reason = 'incomplete'))
+                   AND EXISTS (SELECT 1 FROM save_grants WHERE device_id = ?1)",
+                params![device, self.library, request, now_ms()],
+            )
+            .map_err(db_error)?;
+        if changed > 0 {
+            self.arrived.notify_one();
+        }
+        Ok(changed > 0)
+    }
+
     /// この端末がこの棚に出した依頼のうち、保存している最中でないものを取り下げる。
     pub(super) fn withdraw(&self, device: &str, requests: &[String]) -> Result<(), String> {
         let mut conn = self.store.connection()?;
@@ -495,6 +550,44 @@ mod tests {
         assert_eq!(phone[0].reason.as_deref(), Some("missing"));
         assert_eq!(desk.list("tablet").unwrap().len(), 2);
         assert_eq!(desk.next().unwrap(), Some(work("2")));
+    }
+
+    #[test]
+    fn the_admin_sees_every_phone_and_restarts_what_failed() {
+        let (_root, desk) = desk();
+        desk.store.allow_saves("tablet", true).unwrap();
+        let failed = accept(&desk, "phone", uuid::Uuid::now_v7(), "1").request_id;
+        desk.begin(&work("1")).unwrap();
+        desk.finish(&work("1"), "attention", Some("source_busy"), None)
+            .unwrap();
+        let saved = accept(&desk, "phone", uuid::Uuid::now_v7(), "2").request_id;
+        desk.begin(&work("2")).unwrap();
+        desk.finish(&work("2"), "saved", None, None).unwrap();
+        accept(&desk, "tablet", uuid::Uuid::now_v7(), "3");
+        let listed = || {
+            let all = desk.list_all().unwrap().into_iter();
+            all.map(|save| (save.device, save.request.source_id))
+                .collect::<Vec<_>>()
+        };
+        let row = |device: &str, key: &str| (device.to_owned(), key.to_owned());
+        assert_eq!(
+            listed(),
+            [row("tablet", "3"), row("phone", "1"), row("phone", "2")]
+        );
+        // 済んだ依頼と、ほかの端末の依頼はやり直さない。
+        assert!(!desk.retry("phone", &saved).unwrap());
+        assert!(!desk.retry("tablet", &failed).unwrap());
+        assert!(desk.retry("phone", &failed).unwrap());
+        let again = desk.list("phone").unwrap();
+        assert_eq!(
+            (again[0].status.as_str(), &again[0].reason),
+            ("accepted", &None)
+        );
+        desk.begin(&work("1")).unwrap();
+        desk.finish(&work("1"), "attention", Some("failed"), None)
+            .unwrap();
+        desk.store.allow_saves("phone", false).unwrap();
+        assert!(!desk.retry("phone", &failed).unwrap());
     }
 
     #[test]
