@@ -1,3 +1,4 @@
+import { FAILING_STREAK } from "@/lib/watchHealth";
 import { foldText } from "@shared/searchText";
 import { useState } from "react";
 import {
@@ -428,8 +429,6 @@ function GroupNameForm({ current, onSubmit }: { current: string; onSubmit: (name
 
 /** 対象が何日ヒットしなければ「休眠」と見なすか。 */
 const DORMANT_DAYS = 180;
-/** 何回続けて失敗したら知らせるか。 */
-const FAILING_STREAK = 3;
 
 /**
  * 対象の様子を一目で。

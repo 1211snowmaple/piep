@@ -27,6 +27,9 @@ use piep_mobile_api::{
 };
 use std::sync::Arc;
 
+/// 管理画面からの変更を控えるときの、頼んだ端末の名。登録した端末の番号とは重ならない。
+const ADMIN_SCREEN: &str = "admin-screen";
+
 type LibraryPath = Result<Path<Id>, PathRejection>;
 
 #[derive(serde::Deserialize)]
@@ -343,5 +346,77 @@ impl Context {
                     }
                 }),
         )
+    }
+}
+
+/// 管理画面に並べる、監視の相手一つ。止めている相手も返す。
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(in crate::server) struct AdminWatch {
+    kind: String,
+    source: String,
+    source_key: String,
+    name: String,
+    watching: bool,
+    /// 最後に確かめた時刻と、最後に新しい物を見つけた時刻（UNIX 時刻のミリ秒）。
+    checked_at: Option<i64>,
+    found_at: Option<i64>,
+    /// 続けて失敗した回数。
+    errors: i64,
+}
+
+impl Context {
+    pub(in crate::server) fn admin_watches(&self) -> Result<Vec<AdminWatch>, String> {
+        let targets = self.library.watch_targets();
+        Ok(targets
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|target| AdminWatch {
+                kind: target.kind,
+                source: target.provider,
+                source_key: target.key,
+                name: target.name,
+                watching: target.enabled,
+                checked_at: target.checked_at,
+                found_at: target.hit_at,
+                errors: target.errors,
+            })
+            .collect())
+    }
+
+    /// 管理画面から監視を入切し、相手の名前を返す。並んでいない相手なら `None`。
+    ///
+    /// 携帯の変更と同じ控えに残す。写しが入れ替わっても当て直し、デスクトップ版にも取り込まれる。
+    pub(in crate::server) fn switch_watch(
+        &self,
+        kind: &str,
+        source: &str,
+        source_key: &str,
+        watching: bool,
+    ) -> Result<Option<String>, String> {
+        let targets = self.library.watch_targets();
+        let Some(target) = targets
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|target| {
+                target.kind == kind && target.provider == source && target.key == source_key
+            })
+        else {
+            return Ok(None);
+        };
+        // 変わらない分まで控えると、後からデスクトップ版で変えた値を戻しうる。
+        if target.enabled == watching {
+            return Ok(Some(target.name));
+        }
+        let edit = PhoneEdit::WatchTarget {
+            target: target.kind,
+            provider: target.provider,
+            key: target.key,
+            name: target.name.clone(),
+            watching,
+        };
+        self.write_edit(ADMIN_SCREEN, phone_request(LibraryId::now_v7()), &edit)
+            .map_err(|_| "監視の変更を書けません".to_owned())?;
+        Ok(Some(target.name))
     }
 }

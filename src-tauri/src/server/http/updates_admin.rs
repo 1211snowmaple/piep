@@ -5,6 +5,7 @@
 use super::admin_web::{actor, ClientIp};
 use super::{require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
 use crate::auth::saved::{Vault, SOURCES};
+use crate::server::reader::{AdminWatch, Context as Shelf};
 use crate::server::standalone::{
     parse_time, CheckState, SavedWork, Schedule, ScheduledUpdates, SourcePlan, UpdateSettings,
 };
@@ -87,13 +88,15 @@ fn checked(plan: SourcePlan) -> Result<SourcePlan, ApiError> {
 }
 
 fn scheduled(ctx: &Ctx) -> Result<Arc<ScheduledUpdates>, ApiError> {
-    ctx.updates.get().cloned().ok_or_else(|| {
-        ApiError::new(
-            StatusCode::CONFLICT,
-            "no_shelf",
-            "先にライブラリを同期してください",
-        )
-    })
+    ctx.updates.get().cloned().ok_or_else(no_shelf)
+}
+
+fn no_shelf() -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        "no_shelf",
+        "先にライブラリを同期してください",
+    )
 }
 
 pub(super) async fn put_schedule(
@@ -206,4 +209,69 @@ pub(super) async fn check_works(
         .await?
         .map(Json)
         .ok_or_else(ApiError::not_found)
+}
+
+async fn on_shelf<T: Send + 'static>(
+    ctx: &Ctx,
+    work: impl FnOnce(&Shelf) -> Result<T, String> + Send + 'static,
+) -> Result<T, ApiError> {
+    let shelf = ctx.reader_shelf.get().cloned().ok_or_else(no_shelf)?;
+    tokio::task::spawn_blocking(move || work(&shelf))
+        .await
+        .map_err(|_| ApiError::internal())?
+        .map_err(|error| {
+            log::error!("監視の一覧を扱えません: {error}");
+            ApiError::internal()
+        })
+}
+
+/// 監視している作者とシリーズ。まだ棚を受け取っていなければ空。
+pub(super) async fn watches(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+) -> Result<Json<Vec<AdminWatch>>, ApiError> {
+    require_admin(&ctx, &headers)?;
+    if ctx.reader_shelf.get().is_none() {
+        return Ok(Json(Vec::new()));
+    }
+    on_shelf(&ctx, Shelf::admin_watches).await.map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct WatchRequest {
+    kind: String,
+    source: String,
+    source_key: String,
+    watching: bool,
+}
+
+/// 並んでいる相手の監視を入切する。相手を足すのは、作品を見られるアプリの仕事。
+pub(super) async fn switch_watch(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+    ApiJson(request): ApiJson<WatchRequest>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let watching = request.watching;
+    let name = on_shelf(&ctx, move |shelf| {
+        shelf.switch_watch(
+            &request.kind,
+            &request.source,
+            &request.source_key,
+            watching,
+        )
+    })
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    let state = if watching { "オン" } else { "オフ" };
+    note(
+        &ctx,
+        &headers,
+        &ip,
+        "更新監視の変更",
+        &format!("{name}・{state}"),
+    );
+    Ok(StatusCode::NO_CONTENT)
 }

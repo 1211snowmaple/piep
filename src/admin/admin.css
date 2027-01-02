@@ -102,6 +102,14 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-kind-cell { width: 6em; }
 .adm-kind, .adm-kind > span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .adm-toolbar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; margin: 20px 0 10px; }
+.adm-search { width: 260px; min-width: 0; }
+.adm-watch { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.adm-watch > :first-child { display: flex; height: 1lh; flex: none; align-items: center; }
+/* 二段目は印の下でなく、名前の下から始める。 */
+.adm-watch ~ small { padding-left: 26px; }
+.adm-watch > b { min-width: 0; overflow-wrap: anywhere; }
+.adm-table .adm-bad { color: light-dark(var(--mantine-color-red-8), var(--mantine-color-red-4)); }
+.adm-more { display: flex; justify-content: center; margin-top: 12px; }
 .adm-body [data-only-narrow] { display: none; }
 
 /* 設定の入力 */
@@ -148,6 +156,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
   [data-only-wide] { display: none !important; }
   .adm-body [data-only-narrow] { display: block; }
   .adm-toolbar > [data-only-narrow] { max-width: 220px; flex: 1; }
+  .adm-search { flex: 1; }
   .adm-password__fields { grid-template-columns: minmax(0, 1fr); }
   .adm-time-cell { width: 7.5em; }
   .adm-body .adm-table:not([data-inset]) :is(th, td) { padding-inline: 6px; }

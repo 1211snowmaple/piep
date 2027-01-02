@@ -4,6 +4,7 @@ import { ActionIcon, Button, Loader, Modal, Skeleton, Switch, Text } from "@mant
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { DangerButton } from "@/components/DangerButton";
+import { SettingRow } from "@/components/SettingRow";
 import { ServerUpdatePlan } from "@/components/ServerUpdatePlan";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { formatNumber, dayTime } from "@/lib/format";
@@ -11,9 +12,11 @@ import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
 import { checkResult, latestCheck, nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSettings } from "@/lib/serverUpdates";
 import { useEntryState } from "../keepPlace";
-import { adminApi, ApiFailure, type AdminStatus } from "../api";
+import { adminApi, ApiFailure, failureMessage, type AdminStatus } from "../api";
+import type { AdminPage } from "../format";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { MiniWork } from "./OverviewPage";
+import { useWatches, watchCount } from "./WatchesPage";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 /** はじめに並べる数。全部は「すべて表示」で出す。 */
@@ -81,9 +84,10 @@ function History() {
 }
 
 /** サーバーが行う、監視対象の新作と改稿の確認。 */
-export function AutoSavePage() {
+export function AutoSavePage({ go }: { go: (page: AdminPage) => void }) {
   const status = useStatus();
   const client = useQueryClient();
+  const watches = useWatches();
   const [pending, setPending] = useState<"plan" | "run" | null>(null);
   const updates = status.data ? status.data.updates ?? null : undefined;
   const queue = useRef(Promise.resolve());
@@ -126,6 +130,15 @@ export function AutoSavePage() {
       />
       <SettingsGroup title="間隔と上限" description="監視している作品・作者・シリーズの新作と改稿を確認し、見つけた作品をサーバーに保存します。「今すぐ実行」は新作だけを確認します。">
         {updates === undefined ? <Skeleton height={220} /> : updates ? <ServerUpdatePlan updates={updates} disabled={!usable} onChange={(settings) => save(({ enabled }) => ({ ...settings, enabled }))} /> : null}
+      </SettingsGroup>
+      <SettingsGroup title="確認する相手">
+        <SettingRow
+          label="更新監視"
+          description={watches.data ? watchCount(watches.data) : watches.isError ? `一覧を読み込めませんでした。${failureMessage(watches.error)}` : "確認しています"}
+          control={watches.isError && !watches.data
+            ? <Button variant="default" loading={watches.isFetching} onClick={() => void watches.refetch()}>再試行</Button>
+            : <MoreLink aria-label="監視している作者・シリーズをすべて表示" disabled={!watches.data?.length} onClick={() => go("watches")}>すべて表示</MoreLink>}
+        />
       </SettingsGroup>
       <History />
     </>

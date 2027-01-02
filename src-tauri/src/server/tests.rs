@@ -528,6 +528,7 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
         ("PUT", "/api/admin/devices/unused/saves"),
         ("PUT", "/api/admin/settings/server-name"),
         ("PUT", "/api/admin/credentials/pixiv"),
+        ("PUT", "/api/admin/watches"),
     ] {
         for (token, status) in [
             (None, 401),

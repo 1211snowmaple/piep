@@ -11,7 +11,7 @@ const SHAPES = [
   { width: 340, height: 700 }, { width: 412, height: 860 }, { width: 860, height: 412 }, { width: 700, height: 1000 },
   { width: 821, height: 600 }, { width: 1000, height: 700 }, { width: 1200, height: 800 }, { width: 1080, height: 1920 }, { width: 3440, height: 1440 },
 ] as const;
-const PAGES = [["overview", "概要"], ["autosave", "自動保存"], ["library", "ライブラリとバックアップ"], ["devices", "端末"], ["records", "記録"], ["settings", "設定"], ["update-history", "更新の履歴"], ["account", "管理者アカウント"]] as const;
+const PAGES = [["overview", "概要"], ["autosave", "自動保存"], ["watches", "更新監視"], ["library", "ライブラリとバックアップ"], ["devices", "端末"], ["records", "記録"], ["settings", "設定"], ["update-history", "更新の履歴"], ["account", "管理者アカウント"]] as const;
 const STATES: AdminState[] = ["fine", "trouble", "first"];
 
 // 形はここで決めるので、大きさや配色ごとの設定で繰り返さない。
