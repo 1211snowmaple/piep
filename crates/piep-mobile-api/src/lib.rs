@@ -304,6 +304,18 @@ pub struct MobileReadingLocation {
     pub view_id: String,
     pub page: u64,
     pub ratio_ppm: u32,
+    /// 画面の上端にあった行。あれば割合より先に使う（画面の大きさが違っても同じ行になる）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<MobileReadingLine>,
+}
+
+/// ページの中の行。本文の目印（改行や段落や絵）を数えた `mark` 番目の後ろ（0 は最初の目印より前）で、
+/// 次の目印までを `partPpm`（百万分率）だけ進んだ所（前半は目印そのもの、後半はその後の文）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MobileReadingLine {
+    pub mark: u64,
+    pub part_ppm: u32,
 }
 
 /// 棚の作品の読書位置（認証した利用者のもの）。`location` が空なのは、消した位置か、

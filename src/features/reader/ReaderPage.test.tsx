@@ -570,6 +570,24 @@ describe("ReaderPage library works", () => {
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
 
+    it("opens another device's position at the line it was reading, not at the ratio", async () => {
+      api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 0.9, line: { mark: 2, part: 0.75 }, finished: false, mine: false, updatedAt: Date.now() + 60_000 } });
+      writeReadingPosition(WORK, null, { page: 1, top: 350 });
+      const original = Element.prototype.getBoundingClientRect;
+      const scroll = () => document.querySelector<HTMLElement>(".reader-scroll .mantine-ScrollArea-viewport")?.scrollTop ?? 0;
+      const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        if (this.matches(".reader-content")) return new DOMRect(0, 100 - scroll(), 400, 900);
+        if (this.matches(".reader-content *")) return new DOMRect(0, 200 - scroll(), 400, 20);
+        return original.call(this);
+      });
+      try {
+        const { view, viewport } = await openViewport();
+        // 二つめの目印の終わり（220）から本文の終わり（1,000）までの半分。割合なら 1,440。
+        await waitFor(() => expect(viewport.scrollTop).toBe(610));
+        view.unmount();
+      } finally { rects.mockRestore(); }
+    });
+
     it("does not overwrite a finished position when the browser reports restoration", async () => {
       api.shelfReadingPosition.mockResolvedValue({ generation: "1", position: { page: 1, ratio: 1, finished: true, mine: false, updatedAt: 1 } });
       writeReadingPosition(WORK, null, { page: 1, top: 350 });
@@ -585,7 +603,7 @@ describe("ReaderPage library works", () => {
     it("sends one finished update while moving at the end of the same work", async () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 1600);
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledWith(WORK, null, 1, 1, true, "0"));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenCalledWith(WORK, null, 1, 1, null, true, "0"));
       await scrollTo(viewport, 1599);
       await scrollTo(viewport, 1600);
       view.unmount();
@@ -626,7 +644,7 @@ describe("ReaderPage library works", () => {
       await scrollTo(viewport, 1);
       view.unmount();
       expect(readReadingPosition(WORK, null)).toBeNull();
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, false, "1"));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, null, false, "1"));
       // 先頭にいるあいだ動かしても、消しに行くのは一度だけ。
       expect(api.shelfSetReadingPosition).toHaveBeenCalledTimes(2);
     });
@@ -638,7 +656,7 @@ describe("ReaderPage library works", () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
       await waitFor(() => expect(api.shelfSetReadingPosition)
-        .toHaveBeenCalledWith(WORK, null, 1, expect.any(Number), false, openedGeneration));
+        .toHaveBeenCalledWith(WORK, null, 1, expect.any(Number), expect.anything(), false, openedGeneration));
       expect(readReadingPosition(WORK, null)).toMatchObject({ top: 300 });
       await scrollTo(viewport, 0);
       view.unmount();
@@ -654,13 +672,13 @@ describe("ReaderPage library works", () => {
       fireEvent.click(screen.getByRole("button", { name: "次のページを読む" }));
       expect(await screen.findByText("次のページ")).toBeInTheDocument();
       await scrollTo(viewport, 300);
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 2, expect.any(Number), false, expect.any(String)));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 2, expect.any(Number), expect.anything(), false, expect.any(String)));
       fireEvent.click(screen.getByRole("button", { name: "1" }));
       expect(await screen.findByText("今の本文")).toBeInTheDocument();
       await scrollTo(viewport, 200);
       await scrollTo(viewport, 0);
       view.unmount();
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, false, expect.any(String)));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, null, 0, null, false, expect.any(String)));
     });
 
     it("starts from the beginning when another device removed the position", async () => {
@@ -685,11 +703,11 @@ describe("ReaderPage library works", () => {
       const { view, viewport } = await openViewport();
       await scrollTo(viewport, 300);
       // 読み返すと、いったん読書中として書く。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), false, "1"));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, expect.any(Number), expect.anything(), false, "1"));
       await scrollTo(viewport, 0);
       view.unmount();
       // 先頭に戻って閉じたら、読書中を消すのでなく読了に戻す。
-      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, true, "2"));
+      await waitFor(() => expect(api.shelfSetReadingPosition).toHaveBeenLastCalledWith(WORK, null, 1, 1, null, true, "2"));
       expect(readReadingPosition(WORK, null)).toBeNull();
     });
   });

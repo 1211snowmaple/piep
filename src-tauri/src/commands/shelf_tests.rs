@@ -111,6 +111,7 @@ fn a_neighbor_badge_tracks_the_shelf_position_for_the_current_text() {
                     anchor: ReadingAnchor::Page {
                         page: 0,
                         ratio_ppm: 500_000,
+                        line: None,
                     },
                 }),
                 finished,
@@ -201,6 +202,7 @@ fn home_offers_part_read_works_by_recency_and_the_next_unread_episode() {
                     anchor: ReadingAnchor::Page {
                         page: 1,
                         ratio_ppm: 500_000,
+                        line: None,
                     },
                 }),
                 finished,

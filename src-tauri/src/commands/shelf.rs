@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 pub const DIR_ENV: &str = "PIEP_SHELF_DIR";
 /// アプリのフォルダーの中の棚の場所。
@@ -401,12 +401,21 @@ pub(crate) fn adopt_remote_favorite(
         .map_err(|e| e.to_string())
 }
 
+/// ページの中の行（`shared/readerAnchor.ts` の `SharedLine`）。`part` は 0〜1。
+#[derive(Clone, Copy, Serialize, Deserialize)]
+pub struct ShelfLine {
+    mark: u64,
+    part: f64,
+}
+
 /// 棚の読書位置を、読む画面の形（ページは 1 から、ページの中の割合は 0〜1）で。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShelfReading {
     pub page: u64,
     pub ratio: f64,
+    /// 画面の上端にあった行。あれば割合より先に使う。
+    pub line: Option<ShelfLine>,
     pub finished: bool,
     /// このアプリが書いた位置か。そうなら端末に残した細かい位置のほうを使う。
     pub mine: bool,
@@ -421,6 +430,14 @@ fn location_scope(location: &crate::library::ReadingLocation) -> ResourceScope {
         }
         crate::library::ReadingLocation::Edit { edit, .. } => ResourceScope::Edit(*edit),
     }
+}
+
+fn from_ppm(value: u32) -> f64 {
+    f64::from(value) / f64::from(crate::library::PAGE_RATIO_SCALE)
+}
+
+fn to_ppm(value: f64) -> u32 {
+    (value * f64::from(crate::library::PAGE_RATIO_SCALE)).round() as u32
 }
 
 #[derive(Serialize)]
@@ -459,12 +476,21 @@ pub async fn shelf_reading_position(
                     crate::library::ReadingLocation::Source { anchor, .. }
                     | crate::library::ReadingLocation::Edit { anchor, .. } => anchor,
                 };
-                let crate::library::ReadingAnchor::Page { page, ratio_ppm } = anchor else {
+                let crate::library::ReadingAnchor::Page {
+                    page,
+                    ratio_ppm,
+                    line,
+                } = anchor
+                else {
                     return None;
                 };
                 Some(ShelfReading {
                     page: page + 1,
-                    ratio: f64::from(*ratio_ppm) / f64::from(crate::library::PAGE_RATIO_SCALE),
+                    ratio: from_ppm(*ratio_ppm),
+                    line: line.map(|line| ShelfLine {
+                        mark: line.mark,
+                        part: from_ppm(line.part_ppm),
+                    }),
                     finished: position.finished,
                     mine: position.device == Some(desktop_device(&library)),
                     updated_at: position.updated_at.unwrap_or(0),
@@ -488,14 +514,23 @@ pub struct ShelfReadingChange {
     snapshot: Option<LibraryId>,
     page: Option<u64>,
     ratio: f64,
+    line: Option<ShelfLine>,
     finished: bool,
     /// 読む画面が位置を読んだとき、またはその画面が最後に書いたときの世代。
     expected: String,
 }
 
+/// この棚の読書位置を、サーバーから読む携帯へも早めに届ける。
+fn reading_changed(app: &AppHandle) {
+    if let Some(server) = app.try_state::<Arc<crate::server::desktop::DesktopServer>>() {
+        server.reading_changed();
+    }
+}
+
 /// 読書位置を書く。ページを省いた更新は位置を消す。成功した更新の世代を返す。
 #[tauri::command]
 pub async fn shelf_set_reading_position(
+    app: AppHandle,
     state: State<'_, Arc<Shelf>>,
     change: ShelfReadingChange,
 ) -> Result<String, String> {
@@ -507,6 +542,7 @@ pub async fn shelf_set_reading_position(
             snapshot,
             page,
             ratio,
+            line,
             finished,
             expected,
         } = change;
@@ -514,12 +550,17 @@ pub async fn shelf_set_reading_position(
         let library = state.library()?;
         let card = library.work_card(work).map_err(|e| e.to_string())?;
         let (location, reader_pages) = if let Some(page) = page {
-            if page == 0 || !(0.0..=1.0).contains(&ratio) {
+            let inside = |value: f64| (0.0..=1.0).contains(&value);
+            if page == 0 || !inside(ratio) || line.is_some_and(|line| !inside(line.part)) {
                 return Err("読書位置が不正です".to_string());
             }
             let anchor = crate::library::ReadingAnchor::Page {
                 page: page - 1,
-                ratio_ppm: (ratio * f64::from(crate::library::PAGE_RATIO_SCALE)).round() as u32,
+                ratio_ppm: to_ppm(ratio),
+                line: line.map(|line| crate::library::PageLine {
+                    mark: line.mark,
+                    part_ppm: to_ppm(line.part),
+                }),
             };
             let scope = scope_of(&card, snapshot);
             // 開いている本文を使い、読む画面が組んだページ数で確かめる。
@@ -548,6 +589,7 @@ pub async fn shelf_set_reading_position(
                 reader_pages,
             })
             .map_err(|e| e.to_string())?;
+        reading_changed(&app);
         Ok(position.generation.to_string())
     })
     .await
@@ -558,6 +600,7 @@ pub async fn shelf_set_reading_position(
 /// 作品（選んだあとに読み終えた、など）は何もしない。途中でほかの端末が書いた作品は飛ばす。外した作品の数を返す。
 #[tauri::command]
 pub async fn shelf_clear_reading_positions(
+    app: AppHandle,
     state: State<'_, Arc<Shelf>>,
     works: Vec<LibraryId>,
     finished: bool,
@@ -587,6 +630,9 @@ pub async fn shelf_clear_reading_positions(
                 Err(crate::library::Error::GenerationConflict { .. }) => {}
                 Err(error) => return Err(error.to_string()),
             }
+        }
+        if cleared > 0 {
+            reading_changed(&app);
         }
         Ok(cleared)
     })
@@ -982,7 +1028,10 @@ fn reading_progress(
     };
     let (crate::library::ReadingLocation::Source { anchor, .. }
     | crate::library::ReadingLocation::Edit { anchor, .. }) = location;
-    let crate::library::ReadingAnchor::Page { page, ratio_ppm } = anchor else {
+    let crate::library::ReadingAnchor::Page {
+        page, ratio_ppm, ..
+    } = anchor
+    else {
         return Ok(None);
     };
     let pages = match state.document(library, card.id, scope, &card.provider) {
@@ -992,7 +1041,7 @@ fn reading_progress(
             return Ok(None);
         }
     };
-    let within = f64::from(ratio_ppm) / f64::from(crate::library::PAGE_RATIO_SCALE);
+    let within = from_ppm(ratio_ppm);
     Ok(Some(ReadingProgress {
         page: page + 1,
         pages,

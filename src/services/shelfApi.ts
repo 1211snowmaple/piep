@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getIpc } from "./ipc";
+import type { SharedLine } from "@shared/readerAnchor";
 import type { ReaderOutlineEntry, ReadingMark, ReaderSearchHit, ScoreReason, SearchHighlight, SearchSuggestResult, WorkBlock, WorkBlockInput } from "@/types/library";
 import type { PdfPageImage } from "@/services/dbApi";
 import type { RevisionMetadata } from "@/services/workInspectionApi";
@@ -196,6 +197,8 @@ export function shelfSetUserState(work: string, change: { favorite?: boolean; wa
 export interface ShelfReading {
   page: number;
   ratio: number;
+  /** 画面の上端にあった行。あれば割合より先に使う。 */
+  line?: SharedLine | null;
   finished: boolean;
   /** このアプリが書いた位置か。そうなら端末に残した細かい位置を使う。 */
   mine: boolean;
@@ -215,9 +218,9 @@ export function shelfReadingPosition(work: string, snapshot: string | null): Pro
   return invoke<ShelfReadingState>("shelf_reading_position", { work, snapshot });
 }
 
-export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number | null, ratio: number, finished: boolean, expected: string): Promise<string> {
+export function shelfSetReadingPosition(work: string, snapshot: string | null, page: number | null, ratio: number, line: SharedLine | null, finished: boolean, expected: string): Promise<string> {
   return invoke<string>("shelf_set_reading_position", {
-    change: { request: crypto.randomUUID(), work, snapshot, page, ratio, finished, expected },
+    change: { request: crypto.randomUUID(), work, snapshot, page, ratio, line, finished, expected },
   });
 }
 

@@ -145,12 +145,70 @@ export interface LinePlace {
   ratio: number;
   /** 目印を過ぎてからの px。番号 -1 では、本文の上の余白が見えている分だけ負になる。 */
   past: number;
+  /** ほかの端末から来た場所。`SharedLine` の `part` で、あれば `ratio` と `past` は見ない。 */
+  part?: number;
+}
+
+/**
+ * 端末の間で受け渡す場所。`mark` は画面の上端より前にある目印の数、`part` は次の目印までの割合
+ * （前半は目印そのもの、後半はその後の文）。同じ長さでも行の数は画面の幅と文字の大きさで変わるので、px では渡さない。
+ */
+export interface SharedLine {
+  mark: number;
+  part: number;
+}
+
+export const sharedPlace = ({ mark, part }: SharedLine): LinePlace => ({ index: mark - 1, ratio: 0, past: 0, part });
+
+/** 読み進む向きで、画面の端から要素の始まりまで。`covered` は上端に重なる帯の高さ。 */
+function leadOf(viewport: HTMLElement, element: HTMLElement, vertical: boolean, covered: number): number {
+  const edge = viewport.getBoundingClientRect();
+  const box = element.getBoundingClientRect();
+  return vertical ? edge.right - box.right : box.top - edge.top - covered;
+}
+
+/**
+ * `mark` 個めの目印の始まり・終わりと、次の目印（無ければ本文の終わり）の始まりまでの、画面の端からの隔たり。
+ *
+ * 絵と文の高さの比は画面の幅で変わる。一続きの長さとして割ると、絵のすぐ後の文で大きくずれるので、
+ * `part` の前半を目印そのもの（絵や段落）、後半をその後の文に分ける。
+ */
+function leadsOf(viewport: HTMLElement, article: HTMLElement, found: HTMLElement[], mark: number, vertical: boolean, covered: number): [number, number, number] {
+  const span = (element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    return vertical ? box.width : box.height;
+  };
+  const start = leadOf(viewport, article, vertical, covered);
+  const next = found[mark] ? leadOf(viewport, found[mark], vertical, covered) : start + span(article);
+  if (mark === 0) return [start, start, Math.max(start, next)];
+  const from = leadOf(viewport, found[mark - 1], vertical, covered);
+  const end = Math.max(from, next);
+  return [from, Math.min(end, from + span(found[mark - 1])), end];
+}
+
+/** `from` から `to` までのどこに画面の端があるか（0〜1）。長さが無ければ 0。 */
+const shareOf = (from: number, to: number) => to > from ? Math.min(1, Math.max(0, -from / (to - from))) : 0;
+
+/** 今いる場所を、ほかの端末へ渡す形で控える。本文より前（題や扉）を見ている間は null。 */
+export function sharedLine(viewport: HTMLElement, article: HTMLElement, vertical = false, covered = 0): SharedLine | null {
+  const found = marks(article);
+  let low = 0;
+  let high = found.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (leadOf(viewport, found[middle], vertical, covered) <= 1) low = middle + 1;
+    else high = middle;
+  }
+  const [from, end, next] = leadsOf(viewport, article, found, low, vertical, covered);
+  if (low === 0 && from > 1) return null;
+  return { mark: low, part: end > 0 ? shareOf(from, end) / 2 : 0.5 + shareOf(end, next) / 2 };
 }
 
 /** 記録から読んだ値が、場所として使えるか。 */
 export function isLinePlace(value: unknown): value is LinePlace {
   if (!value || typeof value !== "object") return false;
-  const { index, ratio, past } = value as Partial<LinePlace>;
+  const { index, ratio, past, part } = value as Partial<LinePlace>;
+  if (part !== undefined && !(Number.isFinite(part) && part >= 0 && part <= 1)) return false;
   return Number.isSafeInteger(index) && index! >= -1 && Number.isFinite(ratio) && ratio! >= 0 && ratio! <= 1 && Number.isFinite(past);
 }
 
@@ -180,8 +238,14 @@ export function linePlace(viewport: HTMLElement, article: HTMLElement): LinePlac
 /** 控えた場所の目印になった要素。無くなっていれば null。 */
 export const lineMark = (article: HTMLElement, place: LinePlace): HTMLElement | null => place.index < 0 ? article : anchorMark(article, place.index);
 
-/** 控えた場所を画面の上端へ出すのに送る量。目印が無くなっていれば null。 */
-export function lineShift(viewport: HTMLElement, article: HTMLElement, place: LinePlace): number | null {
+/** 控えた場所を画面の上端へ出すのに送る量。目印が無くなっていれば null。縦書きは、ほかの端末から来た場所だけ。 */
+export function lineShift(viewport: HTMLElement, article: HTMLElement, place: LinePlace, vertical = false, covered = 0): number | null {
+  if (place.part !== undefined) {
+    const found = marks(article);
+    if (place.index >= found.length) return null;
+    const [from, end, next] = leadsOf(viewport, article, found, place.index + 1, vertical, covered);
+    return place.part < 0.5 ? from + place.part * 2 * (end - from) : end + (place.part * 2 - 1) * (next - end);
+  }
   const box = lineMark(article, place)?.getBoundingClientRect();
   return box ? box.top + place.ratio * box.height + place.past - viewport.getBoundingClientRect().top : null;
 }

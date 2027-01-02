@@ -86,6 +86,7 @@ fn counts_and_the_dashboard_follow_the_current_versions() {
                 anchor: ReadingAnchor::Page {
                     page: 0,
                     ratio_ppm: 1_000_000,
+                    line: None,
                 },
             }),
             finished: true,

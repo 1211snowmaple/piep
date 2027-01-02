@@ -776,6 +776,7 @@ pub(super) mod tests {
                     anchor: ReadingAnchor::Page {
                         page: 0,
                         ratio_ppm: 500_000,
+                        line: None,
                     },
                 }),
                 finished: false,

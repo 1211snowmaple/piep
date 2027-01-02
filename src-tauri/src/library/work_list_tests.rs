@@ -405,6 +405,7 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
                     anchor: ReadingAnchor::Page {
                         page: 0,
                         ratio_ppm: 500_000,
+                        line: None,
                     },
                 }),
                 finished,
@@ -441,6 +442,7 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
     let start = serde_json::to_string(&ReadingAnchor::Page {
         page: 0,
         ratio_ppm: 0,
+        line: None,
     })
     .unwrap();
     assert_eq!(
@@ -1517,6 +1519,7 @@ fn next_reads_offer_unread_works_once_by_collection_author_and_shared_tags() {
                 anchor: ReadingAnchor::Page {
                     page: 0,
                     ratio_ppm: 1_000_000,
+                    line: None,
                 },
             }),
             finished: true,
@@ -1592,6 +1595,7 @@ fn next_reads_offer_the_first_unread_part_of_each_series() {
                 anchor: ReadingAnchor::Page {
                     page: 0,
                     ratio_ppm: 1_000_000,
+                    line: None,
                 },
             }),
             finished: true,
@@ -1619,6 +1623,7 @@ fn a_removed_work_leaves_the_list_and_counts_but_keeps_its_history_and_comes_bac
         anchor: ReadingAnchor::Page {
             page: 0,
             ratio_ppm: 500_000,
+            line: None,
         },
     };
     library

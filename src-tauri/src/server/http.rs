@@ -385,7 +385,10 @@ fn admin_routes(ctx: Ctx) -> Router {
         )
         .route("/api/admin/backups", get(backup_admin::list))
         .route("/api/admin/backups/{name}", delete(backup_admin::remove))
-        .route("/api/admin/shelf/reading", get(admin_shelf_reading))
+        .route(
+            "/api/admin/shelf/reading",
+            get(admin_shelf_reading).post(admin_accept_shelf_reading),
+        )
         .route("/api/admin/shelf/favorites", get(admin_shelf_favorites))
         .route("/api/admin/shelf/edits", get(admin_shelf_edits))
         .route("/api/admin/notices", get(admin_notices))
@@ -675,6 +678,21 @@ async fn admin_shelf_reading(
         .cloned()
         .ok_or_else(ApiError::not_found)?;
     Ok(shelf.owner_reading(query.cursor, query.limit).await)
+}
+
+/// デスクトップ版で読んだ位置を、配っている棚へ写す。
+async fn admin_accept_shelf_reading(
+    State(ctx): State<Ctx>,
+    headers: AdminHeaders,
+    Json(readings): Json<super::reader::DesktopReadings>,
+) -> Result<Response, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let shelf = ctx
+        .reader_shelf
+        .get()
+        .cloned()
+        .ok_or_else(ApiError::not_found)?;
+    Ok(shelf.accept_owner_reading(readings).await)
 }
 
 /// 棚の持ち主のお気に入り（携帯が付け外ししたものをデスクトップ版が取り込む）。

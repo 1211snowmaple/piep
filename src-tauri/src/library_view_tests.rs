@@ -873,6 +873,7 @@ fn assert_reader_pages_can_be_saved(
         let anchor = ReadingAnchor::Page {
             page: page as u64,
             ratio_ppm: PAGE_RATIO_SCALE,
+            line: None,
         };
         match scope {
             ResourceScope::Snapshot(snapshot) => ReadingLocation::Source { snapshot, anchor },

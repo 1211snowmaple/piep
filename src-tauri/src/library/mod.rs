@@ -69,7 +69,8 @@ pub use reader::{
 };
 pub use reader_references::BodyAssetReference;
 pub use reading::{
-    server_device, ReadingAnchor, ReadingLocation, ReadingPosition, ReadingUpdate, PAGE_RATIO_SCALE,
+    server_device, PageLine, ReadingAnchor, ReadingLocation, ReadingPosition, ReadingUpdate,
+    PAGE_RATIO_SCALE,
 };
 pub use reclaim::{ReclaimOptions, ReclaimReport};
 pub use repository::{

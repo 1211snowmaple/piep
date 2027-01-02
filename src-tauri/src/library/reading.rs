@@ -22,15 +22,30 @@ pub enum ReadingAnchor {
     Page {
         page: u64,
         ratio_ppm: u32,
+        /// 画面の上端にあった行。画面の大きさや文字の大きさが違う端末でも、同じ行から開ける。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<PageLine>,
     },
+}
+
+/// ページの中の行。本文の目印（改行や段落や絵）を数えた `mark` 番目の後ろ（0 は最初の目印より前）で、
+/// 次の目印までを `part_ppm` だけ進んだ所（前半は目印そのもの、後半はその後の文）。高さは端末ごとに違うので、画素では持たない。
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PageLine {
+    pub mark: u64,
+    pub part_ppm: u32,
 }
 
 /// 割合の上限（百万分率で 1.0）。
 pub const PAGE_RATIO_SCALE: u32 = 1_000_000;
 
-fn page_within(pages: usize, page: u64, ratio_ppm: u32) -> Result<()> {
+fn page_within(pages: usize, page: u64, ratio_ppm: u32, line: Option<PageLine>) -> Result<()> {
     let page = usize::try_from(page).map_err(|_| invalid_anchor())?;
-    if page < pages && ratio_ppm <= PAGE_RATIO_SCALE {
+    if page < pages
+        && ratio_ppm <= PAGE_RATIO_SCALE
+        && line.is_none_or(|line| line.part_ppm <= PAGE_RATIO_SCALE)
+    {
         Ok(())
     } else {
         Err(invalid_anchor())
@@ -58,7 +73,8 @@ fn is_start(location: &ReadingLocation) -> bool {
         anchor,
         ReadingAnchor::Page {
             page: 0,
-            ratio_ppm: 0
+            ratio_ppm: 0,
+            ..
         }
     )
 }
@@ -147,7 +163,12 @@ impl Library {
             }
             ReadingLocation::Edit { edit, anchor } => (ResourceScope::Edit(*edit), anchor),
         };
-        if let ReadingAnchor::Page { page, ratio_ppm } = anchor {
+        if let ReadingAnchor::Page {
+            page,
+            ratio_ppm,
+            line,
+        } = anchor
+        {
             // 版・編集がこの作品のものかは棚で確かめる。ページ数は読む画面の組み方で決まる。
             match scope {
                 ResourceScope::Snapshot(snapshot) => {
@@ -158,7 +179,7 @@ impl Library {
                     self.edit(work, edit)?;
                 }
             }
-            return page_within(pages.unwrap_or(usize::MAX), *page, *ratio_ppm);
+            return page_within(pages.unwrap_or(usize::MAX), *page, *ratio_ppm, *line);
         }
         match scope {
             ResourceScope::Snapshot(snapshot) => {
@@ -302,6 +323,15 @@ impl Library {
     }
 }
 
+/// ほかの写しから写す位置の、書いた時刻の決め方。
+#[derive(Clone, Copy)]
+pub(super) enum Copied {
+    /// 写した今。
+    Now,
+    /// 元の写しで書いた時刻（ミリ秒）。
+    At(i64),
+}
+
 const POSITION_COLUMNS: &str =
     "snapshot_id,edit_id,anchor_json,finished,device_id,updated_at,generation";
 
@@ -371,7 +401,7 @@ fn position_from_row(raw: PositionRow) -> Result<ReadingPosition> {
 
 impl Library {
     pub fn set_reading_position(&self, update: ReadingUpdate) -> Result<ReadingPosition> {
-        self.write_reading_position(update, false)
+        self.write_reading_position(update, None)
     }
 
     /// `copied` は、同じ棚の別の写しで書かれた位置を写すとき。ページ番号はその写しが書いたときに
@@ -379,7 +409,7 @@ impl Library {
     pub(super) fn write_reading_position(
         &self,
         update: ReadingUpdate,
-        copied: bool,
+        copied: Option<Copied>,
     ) -> Result<ReadingPosition> {
         let ReadingUpdate {
             request,
@@ -406,7 +436,7 @@ impl Library {
                     ..
                 }
             );
-            if !copied && paged != reader_pages.is_some() {
+            if copied.is_none() && paged != reader_pages.is_some() {
                 return Err(invalid_anchor());
             }
             self.check_reading_location(&*self.reader()?, work, location, reader_pages)?;
@@ -454,6 +484,11 @@ impl Library {
             .checked_add(1)
             .ok_or_else(|| Error::Integrity("更新世代が上限を超えました".into()))?;
         let now = chrono::Utc::now().timestamp_millis();
+        // 時計の進んだ端末の時刻で、あとの位置が古く見えないようにする。
+        let read_at = match copied {
+            Some(Copied::At(at)) => at.min(now),
+            _ => now,
+        };
         let (snapshot, edit, anchor) = match &location {
             Some(ReadingLocation::Source { snapshot, anchor }) => (
                 Some(snapshot.as_bytes().to_vec()),
@@ -469,12 +504,12 @@ impl Library {
         };
         tx.execute("INSERT INTO reading_positions(work_id,user_id,snapshot_id,edit_id,anchor_json,cleared,finished,device_id,updated_at,generation) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
             ON CONFLICT(work_id,user_id) DO UPDATE SET snapshot_id=excluded.snapshot_id,edit_id=excluded.edit_id,anchor_json=excluded.anchor_json,cleared=excluded.cleared,finished=excluded.finished,device_id=excluded.device_id,updated_at=excluded.updated_at,generation=excluded.generation",
-            params![work.as_bytes().as_slice(),user.as_bytes().as_slice(),snapshot,edit,anchor,location.is_none(),finished,device.as_bytes().as_slice(),now,next])?;
+            params![work.as_bytes().as_slice(),user.as_bytes().as_slice(),snapshot,edit,anchor,location.is_none(),finished,device.as_bytes().as_slice(),read_at,next])?;
         let result = ReadingPosition {
             location,
             finished,
             device: Some(device),
-            updated_at: Some(now),
+            updated_at: Some(read_at),
             generation: next,
         };
         tx.execute("INSERT INTO outbox(request_id,entity_id,operation,payload_json,created_at) VALUES(?1,?2,'reading_position',?3,?4)",params![request.as_bytes().as_slice(),work.as_bytes().as_slice(),serde_json::json!({"request":payload,"result":result}).to_string(),now])?;
@@ -805,7 +840,11 @@ mod tests {
                     .generation,
                 location: Some(ReadingLocation::Source {
                     snapshot: saved.snapshot_id,
-                    anchor: ReadingAnchor::Page { page, ratio_ppm },
+                    anchor: ReadingAnchor::Page {
+                        page,
+                        ratio_ppm,
+                        line: None,
+                    },
                 }),
                 finished: false,
                 reader_pages: pages,

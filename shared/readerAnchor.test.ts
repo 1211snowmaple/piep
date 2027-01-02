@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, holdLine, isLinePlace, linePlace, lineShift, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, holdLine, isLinePlace, linePlace, lineShift, readingLength, scrollByScreen, scrollToFlowOffset, sharedLine, sharedPlace } from "./readerAnchor";
 
 /** 縦書き・横書きの箱を、寸法だけ本物らしく作る。jsdom は組版をしない。 */
 function viewportWith(box: { top: number; right: number }, size: { width: number; height: number }) {
@@ -174,4 +174,71 @@ it("開いた行は、上の挿絵があとから伸びても同じ所に保ち�
 it("壊れた記録は、場所として使わない", () => {
   expect(isLinePlace({ index: -1, ratio: 0, past: -68 })).toBe(true);
   for (const broken of [null, {}, { index: 1.5, ratio: 0, past: 0 }, { index: 1, ratio: 2, past: 0 }, { index: 1, ratio: 0, past: null }]) expect(isLinePlace(broken)).toBe(false);
+});
+
+describe("端末の間で渡す場所", () => {
+  /** 目印の上端と本文の終わりを、画面の端から読み進む向きに測った距離で並べる。 */
+  function bodyOf(starts: number[], length: number, vertical: boolean, from: number) {
+    const size = { width: 400, height: 600 };
+    const viewport = viewportWith({ top: 0, right: size.width }, size);
+    const article = document.createElement("article");
+    const box = (start: number, span: number) => vertical ? new DOMRect(size.width - start - span, 0, span, 600) : new DOMRect(0, start, 400, span);
+    article.getBoundingClientRect = () => box(from, length);
+    for (const start of starts) {
+      const mark = document.createElement("br");
+      mark.getBoundingClientRect = () => box(from + start, 0);
+      article.append(mark);
+    }
+    return { viewport, article };
+  }
+
+  it.each([false, true])("幅が違って行の数が変わっても、同じ段落の同じ割合へ戻る（縦書き %s）", (vertical) => {
+    const wide = bodyOf([100, 300, 500], 900, vertical, -350);
+    const line = sharedLine(wide.viewport, wide.article, vertical);
+    expect(line).toEqual({ mark: 2, part: 0.625 });
+    // 狭い画面では同じ段落が倍の長さに折り返す。
+    const narrow = bodyOf([200, 600, 1_000], 1_800, vertical, 0);
+    expect(lineShift(narrow.viewport, narrow.article, sharedPlace(line!), vertical)).toBe(700);
+  });
+
+  it("最初の目印より前と最後の目印より後も指し、題や扉を見ている間は持たない", () => {
+    const head = bodyOf([100, 300], 900, false, -50);
+    expect(sharedLine(head.viewport, head.article)).toEqual({ mark: 0, part: 0.75 });
+    const tail = bodyOf([100, 300], 900, false, -600);
+    expect(sharedLine(tail.viewport, tail.article)).toEqual({ mark: 2, part: 0.75 });
+    expect(lineShift(tail.viewport, tail.article, sharedPlace({ mark: 2, part: 0.75 }))).toBe(0);
+    const front = bodyOf([100, 300], 900, false, 240);
+    expect(sharedLine(front.viewport, front.article)).toBeNull();
+    // 目印の無くなった本文では戻せない（割合へ落とす）。
+    expect(lineShift(head.viewport, head.article, sharedPlace({ mark: 9, part: 0 }))).toBeNull();
+  });
+
+  it("絵の後の文は、絵の高さが変わってもずれない", () => {
+    const withImage = (height: number, text: number, from: number) => {
+      const body = bodyOf([100, 100 + height + text], 2_000, false, from);
+      body.article.querySelector("br")!.getBoundingClientRect = () => new DOMRect(0, from + 100, 400, height);
+      return body;
+    };
+    // 絵は 800、後の文は 200。その真ん中まで読んだ。狭い画面では絵が縮み、文は伸びる。
+    const wide = withImage(800, 200, -1_000);
+    const line = sharedLine(wide.viewport, wide.article)!;
+    expect(line).toEqual({ mark: 1, part: 0.75 });
+    const narrow = withImage(300, 600, 0);
+    expect(lineShift(narrow.viewport, narrow.article, sharedPlace(line))).toBe(700);
+    // 絵の途中は、絵の同じ割合へ。
+    const inside = withImage(800, 200, -500);
+    expect(lineShift(narrow.viewport, narrow.article, sharedPlace(sharedLine(inside.viewport, inside.article)!))).toBe(250);
+  });
+
+  it("上端に重なる帯の下を、読んでいる所として数える", () => {
+    const body = bodyOf([0, 400], 900, false, -50);
+    const line = sharedLine(body.viewport, body.article, false, 50);
+    expect(line).toEqual({ mark: 1, part: 0.625 });
+    expect(lineShift(body.viewport, body.article, sharedPlace(line!), false, 50)).toBe(0);
+  });
+
+  it("壊れた割合は場所として読まない", () => {
+    expect(isLinePlace({ index: 1, ratio: 0, past: 0, part: 0.5 })).toBe(true);
+    expect(isLinePlace({ index: 1, ratio: 0, past: 0, part: 1.5 })).toBe(false);
+  });
 });

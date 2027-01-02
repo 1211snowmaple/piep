@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { MobileReading, MobileReadingLocation } from "@shared/mobileApi";
+import type { SharedLine } from "@shared/readerAnchor";
 import { sameReadingScope, type PcWork, type ReadingScope } from "./pcApi";
 import { connectedShelf, type OpenedShelfWork } from "./shelf";
 
@@ -10,12 +11,16 @@ export interface ReadingWrite {
   view: OpenedShelfWork["view"];
   page: number;
   position: number;
+  /** 画面の上端にあった行。 */
+  line?: SharedLine | null;
   finished: boolean;
 }
 
 export interface RemoteStart {
   page: number;
   ratio: number;
+  /** 画面の上端にあった行。あれば割合より先に使う。 */
+  line?: SharedLine;
   // 版が違う位置はページ数だけの目安。超えていたら最初から読む。
   guide: boolean;
   deviceTime: number;
@@ -97,12 +102,12 @@ export function refreshReadingWithin(limitMs: number): Promise<void> {
  * 読んだ位置を、棚の作品の位置として端末に置く。通信はしない（次の同期で送る）。
  * 圏外でも、端末に保存した作品でも置く。その棚に届いていれば、いまの同期の世代に結ぶ。
  */
-export async function recordReading({ scope: { libraryId, subjectId }, work, view, page, position, finished }: ReadingWrite): Promise<void> {
+export async function recordReading({ scope: { libraryId, subjectId }, work, view, page, position, line, finished }: ReadingWrite): Promise<void> {
   if (!active()) return;
   const scope = { libraryId, subjectId };
   const connected = connectedShelf();
   const shelf = sameReadingScope(scope, connected) ? connected : null;
-  try { await invoke<void>("pc_reading_record", { scope, shelf, work, location: shelfLocation(view, page, position), finished }); } catch { /* 読書を止めない */ }
+  try { await invoke<void>("pc_reading_record", { scope, shelf, work, location: shelfLocation(view, page, position, line), finished }); } catch { /* 読書を止めない */ }
 }
 
 /** 今の版の本文。棚は、編集があればその編集、なければ版の写しに位置を結ぶ。 */
@@ -126,9 +131,11 @@ export function shelfReadingFor(document: OpenedShelfWork | null): OpenedShelfWo
 }
 
 /** 読む画面のページ（0 から）とその中の割合を、開いた本の版に結んだ棚の位置にする。 */
-export function shelfLocation(view: OpenedShelfWork["view"], page: number, ratio: number): MobileReadingLocation {
-  return { viewKind: view.kind, viewId: view.id, page, ratioPpm: Math.round(Math.min(1, Math.max(0, ratio)) * 1_000_000) };
+export function shelfLocation(view: OpenedShelfWork["view"], page: number, ratio: number, line?: SharedLine | null): MobileReadingLocation {
+  return { viewKind: view.kind, viewId: view.id, page, ratioPpm: toPpm(ratio), ...(line ? { line: { mark: line.mark, partPpm: toPpm(line.part) } } : {}) };
 }
+
+const toPpm = (share: number) => Math.round(Math.min(1, Math.max(0, share)) * 1_000_000);
 
 /**
  * 棚の位置を、手元の記録より新しいときだけ開始位置にする。この端末が書いた位置は、手元に
@@ -143,5 +150,12 @@ export function shelfStart(remote: MobileReading | null, localTime: number, docu
     return { page: 0, ratio: 0, guide: false, deviceTime: remote.updatedAt, restart: remote.finished ? "finished" : "cleared" };
   }
   const sameText = remote.location.viewKind === document.view.kind && remote.location.viewId === document.view.id;
-  return { page: remote.location.page, ratio: sameText ? remote.location.ratioPpm / 1_000_000 : 0, guide: !sameText, deviceTime: remote.updatedAt };
+  const line = sameText ? remote.location.line : null;
+  return {
+    page: remote.location.page,
+    ratio: sameText ? remote.location.ratioPpm / 1_000_000 : 0,
+    ...(line ? { line: { mark: line.mark, part: line.partPpm / 1_000_000 } } : {}),
+    guide: !sameText,
+    deviceTime: remote.updatedAt,
+  };
 }

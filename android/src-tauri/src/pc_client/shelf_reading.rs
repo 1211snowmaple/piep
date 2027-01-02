@@ -98,6 +98,9 @@ fn valid_location(location: &MobileReadingLocation) -> bool {
         && uuid::Uuid::parse_str(&location.view_id)
             .is_ok_and(|id| !id.is_nil() && id.to_string() == location.view_id)
         && location.ratio_ppm <= RATIO_SCALE
+        && location
+            .line
+            .is_none_or(|line| line.part_ppm <= RATIO_SCALE)
 }
 
 fn valid_reading(reading: &MobileReading) -> bool {
@@ -674,6 +677,7 @@ pub async fn pc_reading_get(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use piep_mobile_api::MobileReadingLine;
 
     fn id() -> Id {
         Id::new(uuid::Uuid::now_v7()).unwrap()
@@ -685,6 +689,10 @@ mod tests {
             view_id: uuid::Uuid::now_v7().to_string(),
             page,
             ratio_ppm: 500_000,
+            line: Some(MobileReadingLine {
+                mark: 12,
+                part_ppm: 250_000,
+            }),
         }
     }
 
@@ -1047,6 +1055,7 @@ mod tests {
             |l: &mut MobileReadingLocation| l.view_kind = "page".into(),
             |l: &mut MobileReadingLocation| l.view_id = "x".into(),
             |l: &mut MobileReadingLocation| l.ratio_ppm = RATIO_SCALE + 1,
+            |l: &mut MobileReadingLocation| l.line.as_mut().unwrap().part_ppm = RATIO_SCALE + 1,
         ] {
             let mut bad = reading(work, "1", false);
             change(bad.location.as_mut().unwrap());

@@ -303,7 +303,11 @@ fn positions_written_on_the_old_copy_after_shipping_move_to_the_new_copy() {
     let phone = LibraryId::now_v7();
     let at = |page| ReadingLocation::Source {
         snapshot: paged.snapshot_id,
-        anchor: ReadingAnchor::Page { page, ratio_ppm: 0 },
+        anchor: ReadingAnchor::Page {
+            page,
+            ratio_ppm: 0,
+            line: None,
+        },
     };
     old.set_reading_position(ReadingUpdate {
         request: LibraryId::now_v7(),
@@ -385,7 +389,11 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
     let (desktop, phone) = (LibraryId::now_v7(), LibraryId::now_v7());
     let at = |page| ReadingLocation::Source {
         snapshot: paged.snapshot_id,
-        anchor: ReadingAnchor::Page { page, ratio_ppm: 0 },
+        anchor: ReadingAnchor::Page {
+            page,
+            ratio_ppm: 0,
+            line: None,
+        },
     };
     let read = |library: &Library, device, page| {
         let expected = library
