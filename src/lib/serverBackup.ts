@@ -14,6 +14,10 @@ export interface ServerBackupSettings {
 /** 単独サーバーが作る、配信中のライブラリのバックアップの様子。 */
 export interface ServerBackup extends ServerBackupSettings {
   running: boolean;
+  /** 中止を頼んで、止まるのを待っているか。 */
+  stopping?: boolean;
+  /** 最後に作ろうとした分を中止していれば、それを始めた時刻。 */
+  stoppedAt?: string | null;
   lastAt: string | null;
   copies: number;
   failed: boolean;
@@ -51,20 +55,25 @@ export function backupPlan({ enabled, time, keep, weekly }: ServerBackupSettings
 }
 
 /** 次の予定の時刻。切っているか、時刻が決まっていなければ null。 */
-export function nextBackup({ enabled, time, running, lastAt }: ServerBackup, now = new Date()): Date | null {
+export function nextBackup({ enabled, time, running, lastAt, stoppedAt }: ServerBackup, now = new Date()): Date | null {
   const [hours = NaN, minutes = NaN] = time.split(":").map(Number);
   if (!enabled || running || Number.isNaN(hours) || Number.isNaN(minutes)) return null;
   const next = new Date(now);
   next.setHours(hours, minutes, 0, 0);
-  // 今日の分がまだなら、時刻を過ぎていてもまもなく始まる。
-  if (next <= now && lastAt !== null && new Date(lastAt) >= next) next.setDate(next.getDate() + 1);
+  // 今日の分がまだなら、時刻を過ぎていてもまもなく始まる。中止した日は、もう作らない。
+  if (next <= now && [lastAt, stoppedAt].some((at) => at && new Date(at) >= next)) next.setDate(next.getDate() + 1);
   return next;
 }
 
-export function backupState({ running, lastAt, copies, after }: ServerBackup): string {
+/** 最後の分を、できあがる前に中止したか。同じ時刻の物が残っていれば、止めたのは後のコマンドだけ。 */
+export const stoppedCopying = ({ stoppedAt, lastAt }: Pick<ServerBackup, "stoppedAt" | "lastAt">) => Boolean(stoppedAt) && stoppedAt !== lastAt;
+
+export function backupState({ running, stopping, stoppedAt, lastAt, copies, after }: ServerBackup): string {
+  if (running && stopping) return "中止しています";
   if (running) return after?.state === "pending" ? "バックアップ後のコマンドを動かしています" : "作っています";
+  if (stoppedCopying({ stoppedAt, lastAt })) return copies > 0 ? `前回は中止しました・${formatNumber(copies)}回分を保管` : "前回は中止しました";
   if (!lastAt) return "まだ作っていません";
-  return `前回 ${formatFreshness(lastAt)}・${formatNumber(copies)}回分を保管`;
+  return `前回 ${formatFreshness(lastAt)}・${formatNumber(copies)}回分を保管${stoppedAt ? "。後のコマンドは中止しました" : ""}`;
 }
 
 /** 前回うまくいかなかったことと、確かめる所。作っている間と、問題が無いときは空。 */

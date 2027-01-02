@@ -5,8 +5,11 @@ use super::{
     store::regular_directory,
     Error, Library, LibraryId, Result, PART_MARKER,
 };
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::path::Path;
+
+/// 続けて共有する実体の数。
+const SHARED_AT_ONCE: usize = 16_384;
 
 fn is_backup_stage(name: &str) -> bool {
     is_stage_name(name, BACKUP_STAGE_PREFIX)
@@ -36,6 +39,26 @@ impl Library {
         if destination.try_exists()? {
             return Err(Error::UnsafePath(destination.into()));
         }
+        let _alone = Self::clear_unfinished_backups(parent)?;
+        // 写す途中で、写し元の台帳が参照しなくなった実体を回収されないようにする。
+        let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
+        let stage = StagedCopy::new(destination, BACKUP_STAGE_PREFIX)?;
+        match self.write_backup(&stage.path(), base, canceled) {
+            // 数十万の実体の片付けで停止を待たせない。
+            Err(Error::Canceled) => {
+                std::mem::forget(stage);
+                Err(Error::Canceled)
+            }
+            result => {
+                let added = result?;
+                stage.publish(self.id, LIBRARY_MARKER)?;
+                Ok(added)
+            }
+        }
+    }
+
+    /// 打ち切った写しの作業フォルダーを消す。返す錠を持つ間は、同じ親でほかの写しを作れない。
+    pub(crate) fn clear_unfinished_backups(parent: &Path) -> Result<File> {
         // 同じ親に書く別のバックアップが、作業中のフォルダーを消さないようにする。
         let lock = OpenOptions::new()
             .write(true)
@@ -55,21 +78,7 @@ impl Library {
                 fs::remove_dir_all(path)?;
             }
         }
-        // 写す途中で、写し元の台帳が参照しなくなった実体を回収されないようにする。
-        let _turn = self.storage_gate.lock().map_err(|_| Error::Busy)?;
-        let stage = StagedCopy::new(destination, BACKUP_STAGE_PREFIX)?;
-        match self.write_backup(&stage.path(), base, canceled) {
-            // 数十万の実体の片付けで停止を待たせない。
-            Err(Error::Canceled) => {
-                std::mem::forget(stage);
-                Err(Error::Canceled)
-            }
-            result => {
-                let added = result?;
-                stage.publish(self.id, LIBRARY_MARKER)?;
-                Ok(added)
-            }
-        }
+        Ok(lock)
     }
 
     fn write_backup(
@@ -100,7 +109,13 @@ impl Library {
                 };
                 target.push(chunk);
             }
-            backup.objects.adopt_chunks(&base.objects, &shared)?;
+            // 一度に渡すと、数十万の共有が終わるまで中止が効かない。
+            for shared in shared.chunks(SHARED_AT_ONCE) {
+                if canceled() {
+                    return Err(Error::Canceled);
+                }
+                backup.objects.adopt_chunks(&base.objects, shared)?;
+            }
         } else {
             fresh = chunks;
         }

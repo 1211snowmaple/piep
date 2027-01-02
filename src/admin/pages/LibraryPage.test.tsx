@@ -98,6 +98,22 @@ it("前回の失敗を出し、もう一度作るよう頼める", async () => {
   await waitFor(() => expect(run).toHaveBeenCalledOnce());
 });
 
+it("作っている間は中止でき、止まるまで押し直せない", async () => {
+  const cancel = vi.spyOn(adminApi, "cancelBackUp").mockResolvedValue(undefined);
+  const { client } = show({ backup: { ...backup, running: true } });
+  const stop = await screen.findByRole("button", { name: "バックアップを中止" });
+  expect(screen.queryByRole("button", { name: "今すぐバックアップ" })).toBeNull();
+  await userEvent.click(stop);
+  await waitFor(() => expect(cancel).toHaveBeenCalledOnce());
+  const update = (next: Partial<typeof backup> & { stopping?: boolean; stoppedAt?: string }) => act(() => { client.setQueryData<AdminStatus>(["status"], (current) => ({ ...current!, backup: { ...backup, ...next } })); });
+  update({ running: true, stopping: true });
+  expect(await screen.findByText("中止しています")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "バックアップを中止" })).toBeDisabled();
+  update({ stoppedAt: "2027-01-01T06:15:00" });
+  expect(await screen.findByText("前回のバックアップは中止しました")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "今すぐバックアップ" })).toBeEnabled();
+});
+
 it("保存先が開けなくても、別の場所へ変えられる", async () => {
   show();
   vi.spyOn(adminApi, "backups").mockResolvedValue({ folder: "E:\\backup", defaultFolder: false, sameDrive: false, unreachable: true, freeBytes: null, copies: [] });

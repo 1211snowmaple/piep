@@ -47,6 +47,15 @@ describe("format", () => {
     expect(issues.some((issue) => issue.message.includes("0.36.1"))).toBe(false);
   });
 
+  it("別のドライブにある保存先の空きと、開けない保存先も知らせる", () => {
+    const messages = (folder: Parameters<typeof findIssues>[2]) => findIssues(status(), undefined, folder).map((issue) => issue.message);
+    expect(messages({ sameDrive: false, unreachable: false, freeBytes: 1024 ** 3 })[0]).toContain("バックアップの保存先の空きが少なくなっています");
+    expect(messages({ sameDrive: false, unreachable: true, freeBytes: null })[0]).toContain("保存先を開けません");
+    // 同じドライブなら、ライブラリの空きと二重に知らせない。
+    expect(messages({ sameDrive: true, unreachable: false, freeBytes: 1024 ** 3 })).toEqual([]);
+    expect(messages({ sameDrive: false, unreachable: false, freeBytes: 50 * 1024 ** 3 })).toEqual([]);
+  });
+
   it("現行のページ名だけを受け付ける", () => {
     expect(pageFromName("settings")).toBe("settings");
     expect(pageFromName("security")).toBeNull();

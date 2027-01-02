@@ -72,7 +72,8 @@ export function useStatus() {
     queryFn: adminApi.status,
     refetchInterval: (query) => {
       const phase = query.state.data?.update?.phase.state;
-      return query.state.status === "error" || phase === "applying" || phase === "checking" ? 2_000 : 15_000;
+      // 止まるのを待つ間は、止まったことがすぐ分かるようにする。
+      return query.state.status === "error" || query.state.data?.backup?.stopping || phase === "applying" || phase === "checking" ? 2_000 : 15_000;
     },
     refetchIntervalInBackground: false,
   });
