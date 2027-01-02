@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { choices, HOURS } from "@shared/updatePlan";
 import { checkResult, daysLabel, hoursLabel, latestCheck, nextCheck, nextLabel, planOf, type ServerUpdateCheck, type ServerUpdates, type ServerUpdateSource } from "./serverUpdates";
 
 const check = (patch: Partial<ServerUpdateCheck> = {}): ServerUpdateCheck => ({ id: "a", source: "pixiv", newWorksOnly: true, startedAt: 1, status: "completed", processed: 40, totals: 40, saved: 0, errors: 0, held: 0, ...patch });
@@ -7,6 +8,11 @@ const source = (patch: Partial<ServerUpdateSource> = {}): ServerUpdateSource => 
 it("間隔を読める言葉にする", () => {
   expect([0, 6, 24, 72].map(hoursLabel)).toEqual(["確認しない", "6時間ごと", "1日1回", "3日ごと"]);
   expect([0, 1, 7].map(daysLabel)).toEqual(["確認しない", "1日1回", "7日ごと"]);
+});
+
+it("「確認しない」を先頭に置き、設定ファイルで決めた値も間に並べる", () => {
+  expect(choices(HOURS, 6, hoursLabel)[0]).toEqual({ value: "0", label: "確認しない" });
+  expect(choices([0, 1, 7], 5, daysLabel).map(({ value }) => value)).toEqual(["0", "1", "5", "7"]);
 });
 
 it("結果は確かめたことだけを書く", () => {

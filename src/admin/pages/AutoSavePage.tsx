@@ -30,7 +30,7 @@ function headline(updates: ServerUpdates | null | undefined): Pick<Parameters<ty
   const expired = updates.sources.filter((source) => source.connected && source.expired).map((source) => label(source.source));
   if (expired.length > 0) return { status: `${expired.join("・")}の接続の期限が切れています`, sub: "デスクトップ版の「設定 → サーバー」で渡し直してください", tone: "bad" };
   if (!updates.sources.some((source) => source.connected)) return { status: "取得元の接続がありません", sub: "デスクトップ版の「設定 → サーバー」で渡してください", tone: "info" };
-  if (!updates.enabled) return { status: "自動保存はオフです", tone: "info" };
+  if (!updates.enabled) return { status: "自動保存はオフです", sub: "オンにするまで、予定の確認は始まりません", tone: "info" };
   const next = updates.sources.map(nextCheck).filter((at): at is number => at !== null).sort((a, b) => a - b)[0];
   return { status: nextLabel(next ?? null) ?? "確認する予定はありません", tone: "ok" };
 }
