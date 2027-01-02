@@ -1115,6 +1115,7 @@ async fn run_locked(
         parts.context.set_admin_web(web);
     }
 
+    parts.context.set_starting(true);
     let mut tasks = tokio::task::JoinSet::new();
     match config.admin_listen {
         Some(admin_address) => {
@@ -1248,6 +1249,7 @@ async fn run_locked(
                         parts.context.set_update(Arc::clone(controller));
                         tokio::spawn(Arc::clone(controller).run(Some(Arc::clone(&shipments))));
                     }
+                    parts.context.set_starting(false);
                 })
             }
         };
@@ -2020,6 +2022,13 @@ mod tests {
             .json()
             .await
             .unwrap();
+        // 係がそろう前に聞かれたら、そろうまで待って答える。
+        parts.context.set_starting(true);
+        let early = tokio::spawn(status(&administrator.token).send());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(!early.is_finished());
+        parts.context.set_starting(false);
+        assert_eq!(early.await.unwrap().unwrap().status(), StatusCode::OK);
         let shelf = &details["shelf"];
         assert_eq!(shelf["libraryId"], serde_json::json!(id));
         assert_eq!(shelf["syncEpoch"], serde_json::json!(epoch));

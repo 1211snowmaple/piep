@@ -77,6 +77,8 @@ export interface RemoteServerStatus {
   shelfPending?: boolean;
   shipment?: { state: string; restarting?: boolean | null };
   updates?: ServerUpdates;
+  /** 自動保存の様子を、この版では読めない形で返す古いサーバー。 */
+  updatesOutdated?: boolean;
   /** 棚を配っているサーバーにだけある。 */
   backup?: ServerBackup;
   /** 通知の送り先。設定が無ければ届かない。 */
@@ -118,7 +120,14 @@ export const serverSetRemoteUpdates = (settings: ServerUpdateSettings) =>
 export const serverRunRemoteUpdates = (source: string) => invoke<void>("server_run_remote_updates", { source });
 /** 配信中のライブラリのバックアップを、サーバーに今すぐ作ってもらう。 */
 export const serverBackUpRemote = () => invoke<void>("server_back_up_remote");
-export const serverRemoteStatus = () => invoke<RemoteServerStatus>("server_remote_status");
+/**
+ * サーバーの版はデスクトップ版と別々に上がるので、いつも少しの間ずれる。
+ * 取得元ごとの様子（`sources`）が無い 0.49 までの返事を、読める物として画面へ渡さない。
+ */
+export const serverRemoteStatus = async (): Promise<RemoteServerStatus> => {
+  const status = await invoke<RemoteServerStatus>("server_remote_status");
+  return status.updates && !Array.isArray(status.updates.sources) ? { ...status, updates: undefined, updatesOutdated: true } : status;
+};
 export const serverUpdateRemote = () => invoke<void>("server_update_remote");
 export const serverCheckRemoteUpdate = () => invoke<unknown>("server_check_remote_update");
 /** 管理画面へ入る、一度きりのリンクを作る。 */

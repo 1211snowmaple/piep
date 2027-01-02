@@ -75,7 +75,12 @@ pub struct ServerContext {
     /// 配信中の棚のバックアップ。棚を配っている単独サーバーにだけある。
     backups: OnceLock<Arc<super::standalone::Backups>>,
     notifier: OnceLock<Arc<super::standalone::Notifier>>,
+    /// 待ち受けを始めてから、更新やバックアップの係がそろうまで `true`。
+    starting: tokio::sync::watch::Sender<bool>,
 }
+
+/// 起動の途中に来た問い合わせを待たせる上限。
+const STARTING_LIMIT: Duration = Duration::from_secs(10);
 
 impl ServerContext {
     pub fn new(
@@ -102,7 +107,19 @@ impl ServerContext {
             updates: OnceLock::new(),
             backups: OnceLock::new(),
             notifier: OnceLock::new(),
+            starting: tokio::sync::watch::Sender::new(false),
         })
+    }
+
+    /// 係がそろうまでは、様子を答えるのを待たせる。
+    pub(super) fn set_starting(&self, starting: bool) {
+        self.starting.send_replace(starting);
+    }
+
+    /// 係がそろうのを待つ。そろう前に答えると、更新もバックアップもできないサーバーに見える。
+    async fn started(&self) {
+        let mut starting = self.starting.subscribe();
+        let _ = tokio::time::timeout(STARTING_LIMIT, starting.wait_for(|starting| !starting)).await;
     }
 
     pub(super) fn set_notifier(&self, notifier: Arc<super::standalone::Notifier>) {
@@ -757,6 +774,7 @@ async fn admin_status(
     })
     .await
     .map_err(|_| ApiError::internal())??;
+    ctx.started().await;
     let shelf = if let Some(shelf) = ctx.reader_shelf.get().cloned() {
         Some(
             tokio::task::spawn_blocking(move || shelf.shelf_status())
