@@ -23,6 +23,7 @@ it("既定の管理画面アドレスが変わったら、ほかの入力を保�
   }));
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   client.setQueryData(["connection"], connection);
+  client.setQueryData(["notify"], []);
   render(
     <MantineProvider>
       <QueryClientProvider client={client}>

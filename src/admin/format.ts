@@ -162,6 +162,10 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, fo
       }
     }
   }
+  const unreached = (status.notify ?? []).filter((target) => target.failed).map((target) => target.host);
+  if (unreached.length > 0) {
+    issues.push({ message: `通知を送れませんでした（${unreached.join("、")}）`, page: "settings" });
+  }
   return issues;
 }
 

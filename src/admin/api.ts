@@ -100,6 +100,8 @@ export interface AdminStatus {
   shipment?: ShipmentStatus;
   /** まだ棚を配っていなければ null。 */
   backup?: ServerBackup | null;
+  /** 通知の送り先ごとの様子。送り先が無ければ無い。 */
+  notify?: { host: string; failed: boolean }[];
   updates?: ServerUpdates | null;
   publicUrl: string | null;
   /** 起動時に読み込んだ TLS 証明書。TLS が無効なら null。 */
@@ -160,6 +162,24 @@ export interface RecentWork {
   /** UNIX 時刻のミリ秒。 */
   savedAt: number;
 }
+
+export type NotifyKind = "ntfy" | "uptime-kuma" | "json";
+export type NotifyEvent = "sync_applied" | "sync_failed" | "backup_finished" | "backup_failed" | "check_finished" | "check_failed" | "auth_expired" | "works_saved" | "save_finished" | "save_failed" | "disk_low" | "self_updated" | "self_update_failed" | "server_started" | "server_down";
+
+/** 外への通知の送り先。URL は返らない。 */
+export interface NotifyTarget {
+  id: string;
+  kind: NotifyKind;
+  host: string;
+  /** null なら問題だけ。 */
+  events: NotifyEvent[] | null;
+  heartbeatMinutes: number | null;
+  /** 最後の通知が届かなかった。 */
+  failed: boolean;
+}
+
+/** 送り先の追加と変更。変えないURLは null。 */
+export type NotifyChange = Pick<NotifyTarget, "kind" | "events" | "heartbeatMinutes"> & { url: string | null };
 
 /** 携帯から頼まれた保存の一つ。 */
 export interface AdminSave extends MobileSaveRequest {
@@ -253,6 +273,11 @@ export const adminApi = {
   runUpdates: (source: ServerUpdateSourceKey | null) => post<void>("/api/admin/updates/run", { source }),
   cancelUpdates: () => post<void>("/api/admin/updates/cancel"),
   removeCredentials: (source: ServerUpdateSourceKey) => request<void>("DELETE", `/api/admin/credentials/${source}`),
+  notify: () => get<NotifyTarget[]>("/api/admin/notify"),
+  addNotify: (change: NotifyChange) => post<void>("/api/admin/notify", change),
+  changeNotify: (id: string, change: NotifyChange) => put<void>(`/api/admin/notify/${id}`, change),
+  removeNotify: (id: string) => request<void>("DELETE", `/api/admin/notify/${id}`),
+  testNotify: (id: string) => post<void>(`/api/admin/notify/${id}/test`),
   saves: () => get<AdminSave[]>("/api/admin/saves"),
   retrySave: ({ device, requestId }: Pick<AdminSave, "device" | "requestId">) => post<void>("/api/admin/saves/retry", { device, requestId }),
   withdrawSave: ({ device, requestId }: Pick<AdminSave, "device" | "requestId">) => post<void>("/api/admin/saves/withdraw", { device, requestId }),

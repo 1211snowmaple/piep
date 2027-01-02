@@ -154,9 +154,12 @@ async fn a_push_monitor_hears_the_beat_and_stays_down_until_the_trouble_ends() {
     ));
     let notifier = Notifier {
         apps: None,
-        targets: vec![(target, sender)],
+        targets: RwLock::new(vec![(target, sender)]),
+        client: client().unwrap(),
+        waits: NO_WAIT,
         troubles,
         server: Box::new(String::new),
+        editing: Mutex::new(()),
     };
     let first = monitor.next().await;
     assert_eq!(
@@ -310,4 +313,79 @@ async fn phones_see_reading_events_while_server_care_stays_with_the_admin() {
     let body: serde_json::Value = serde_json::from_str(&hook.next().await.body).unwrap();
     assert_eq!(body["message"], "1 作品");
     assert!(!body.to_string().contains("『題』"));
+}
+
+#[tokio::test]
+async fn targets_change_from_the_screen_without_a_restart_or_losing_the_rest_of_the_file() {
+    let (mut first, mut second) = (Receiver::start(0).await, Receiver::start(0).await);
+    let root = tempfile::tempdir().unwrap();
+    let paths = ServerPaths::new(root.path()).unwrap();
+    let text = format!(
+        "listen = \"127.0.0.1:38777\" # 読み手\ndisk_low_gb = 20\n\n# 一つ目\n[[notify]]\nkind = \"json\"\nurl = \"{}/secret\"\n",
+        first.address
+    );
+    std::fs::write(paths.config(), &text).unwrap();
+    let notifier = notifier(&text.replace(
+        "listen = \"127.0.0.1:38777\" # 読み手\ndisk_low_gb = 20\n",
+        "",
+    ));
+    let change = |value: serde_json::Value| serde_json::from_value::<NotifyChange>(value).unwrap();
+    let url = format!("{}/topic", second.address);
+    let added =
+        change(serde_json::json!({ "kind": "ntfy", "url": url, "events": ["backup_finished"] }));
+    assert_eq!(
+        notifier
+            .edit(&paths, None, Some(&added))
+            .unwrap()
+            .as_deref(),
+        Some("127.0.0.1")
+    );
+    assert!(notifier.edit(&paths, None, Some(&added)).is_err());
+    let listed = notifier.list();
+    assert!(!serde_json::to_string(&listed).unwrap().contains("secret"));
+    assert_eq!((listed.len(), listed[1].kind), (2, "ntfy"));
+    notifier.tell(Event::BackupFinished, "終わりました");
+    assert_eq!(second.next().await.body, "終わりました");
+    notifier.test(listed[1].id).await.unwrap().unwrap();
+    assert!(second.next().await.body.contains("試し"));
+
+    // URL を送らずに、知らせる出来事だけを変える。変えなかった送り先の番号は変わらない。
+    let only = change(serde_json::json!({ "kind": "ntfy", "events": null }));
+    notifier
+        .edit(&paths, Some(listed[1].id), Some(&only))
+        .unwrap();
+    let now = notifier.list();
+    assert_eq!((now[0].id, &now[1].events), (listed[0].id, &None));
+    let written = std::fs::read_to_string(paths.config()).unwrap();
+    assert!(written.contains("# 読み手") && written.contains("# 一つ目"));
+    assert!(written.contains(&url) && written.contains("disk_low_gb = 20"));
+
+    notifier.edit(&paths, Some(now[1].id), None).unwrap();
+    assert_eq!(notifier.edit(&paths, Some(now[1].id), None).unwrap(), None);
+    notifier.tell(Event::BackupFailed, "失敗しました");
+    assert!(first.next().await.body.contains("失敗しました"));
+    assert_eq!(second.attempts.load(Ordering::SeqCst), 2);
+    assert!(!std::fs::read_to_string(paths.config())
+        .unwrap()
+        .contains("ntfy"));
+}
+
+#[test]
+fn a_bad_target_from_the_screen_is_refused_without_repeating_the_url() {
+    for value in [
+        serde_json::json!({ "kind": "mail", "url": "https://a.example/secret" }),
+        serde_json::json!({ "kind": "json", "url": "ftp://a.example/secret" }),
+        serde_json::json!({ "kind": "json", "url": "https://a.example/secret", "events": [] }),
+        serde_json::json!({ "kind": "uptime-kuma", "url": "https://a.example/secret", "heartbeatMinutes": 0 }),
+    ] {
+        let change: NotifyChange = serde_json::from_value(value).unwrap();
+        assert!(!change.check().unwrap_err().contains("secret"));
+        assert!(!format!("{change:?}").contains("secret"));
+    }
+    // 表の並びの代わりに、一行で書いた送り先も書き換えられる。
+    let change = serde_json::json!({ "kind": "json", "url": "https://b.example/" });
+    let change = serde_json::from_value(change).unwrap();
+    let inline = "notify = [{ kind = \"ntfy\", url = \"https://a.example/x\" }]\n";
+    let written = notify_text(inline, None, Some(&change)).unwrap().unwrap();
+    assert_eq!(config(&written).len(), 2);
 }

@@ -15,6 +15,7 @@ import { addressProblem, adminPlace, connectionWarnings, draftConnection, sameCo
 import { CodeLine, copyText, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 import { freshVersion } from "./OverviewPage";
+import { NotifyRows } from "./NotifyRows";
 import { updateResult } from "./UpdateHistoryPage";
 
 function NameRow({ unsaved }: { unsaved: RefObject<string | null> }) {
@@ -447,6 +448,7 @@ export function SettingsPage({ go, onDisabled, unsaved, unsavedName, onRestart }
       />
       <SettingsGroup title="サーバーの更新"><UpdateRows go={go} /></SettingsGroup>
       <NameRow unsaved={unsavedName} />
+      <NotifyRows />
       <SettingsGroup title="接続" bare description="変更は、サーバーを再起動すると使われます。">
         {warnings.map((warning) => <Alert key={warning} color="red" variant="light" mb="sm" icon={<Icons.warning size={IconSize.action} />}>{warning}</Alert>)}
         {connection.data?.problem && <Alert color="red" variant="light" mb="sm">{connection.data.problem}</Alert>}

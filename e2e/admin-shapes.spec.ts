@@ -49,6 +49,8 @@ const WINDOWS: [string, string, (page: Page) => Promise<void>][] = [
   ["復元の方法", "library", async (page) => { await press("のバックアップの操作")(page); await page.getByRole("menuitem", { name: "復元の方法" }).click(); }],
   ["携帯を追加", "devices", press("携帯を追加")],
   ["名前を変更", "devices", async (page) => { await press("通勤用の携帯の操作")(page); await page.getByRole("menuitem", { name: "名前を変更" }).click(); }],
+  ["送り先の追加", "settings", async (page) => { await press("送り先を追加")(page); await page.getByText("出来事を選ぶ").click(); }],
+  ["送り先の変更", "settings", async (page) => { await press("notify.example.netの操作")(page); await page.getByRole("menuitem", { name: "変更" }).click(); }],
   ["停止の確認", "settings", press("停止")],
 ];
 for (const { width, height } of [{ width: 340, height: 700 }, { width: 860, height: 412 }, { width: 1200, height: 800 }]) {

@@ -1,23 +1,26 @@
-//! 出来事を、利用者が `server.toml` の `[[notify]]` に書いた先へ知らせる。
+//! 出来事を、`server.toml` の `[[notify]]` にある先へ知らせる。管理画面からも足し引きできる。
 //!
-//! 送り先の URL には鍵が入りうる。記録・状態・誤りの文にはホスト名だけを残す。
+//! 送り先の URL には鍵が入りうる。応答・記録・状態・誤りの文にはホスト名だけを残す。
 //! 知らせられなくても本来の仕事は止めない。
 //!
 //! 携帯とデスクトップ版のアプリにも、`Event::app_route` で見せると決めた出来事だけを同じ所から知らせる。
 
 use super::super::app_notices::{AppNotice, Audience, NoticeInbox};
+use super::super::durable::write_atomic;
 use super::super::save_requests::Work;
 use super::super::store::now_ms;
-use super::ServerPaths;
+use super::super::update::set_value_kept;
+use super::{edit_config, ServerConfig, ServerPaths, CONFIG_FILE};
 use crate::analysis::available_space_bytes;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use url::Url;
+use uuid::Uuid;
 
 /// 送り直すまでの間。
 const RETRY_WAITS: &[Duration] = &[Duration::from_secs(10), Duration::from_secs(60)];
@@ -26,6 +29,8 @@ const SEND_LIMIT: Duration = Duration::from_secs(15);
 const WAITING: usize = 64;
 /// 直らない問題を、もう一度知らせるまでの間。失敗のたびに送ると、やり直しのたびに鳴る。
 const REMIND_AFTER: Duration = Duration::from_secs(20 * 60 * 60);
+/// 画面から足せる送り先の数。
+const MAX_TARGETS: usize = 16;
 const DISK_CHECK: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -179,6 +184,144 @@ impl Event {
     }
 }
 
+/// 管理画面に出す送り先。URL は返さない。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotifyTarget {
+    id: Uuid,
+    kind: &'static str,
+    host: String,
+    /// 知らせる出来事。無ければ問題だけ。
+    events: Option<Vec<Event>>,
+    heartbeat_minutes: Option<u64>,
+    failed: bool,
+}
+
+/// 管理画面からの送り先の追加と変更。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct NotifyChange {
+    kind: String,
+    /// 変えないときは無い。
+    url: Option<SecretUrl>,
+    events: Option<Vec<Event>>,
+    heartbeat_minutes: Option<u64>,
+}
+
+impl NotifyChange {
+    fn check(&self) -> Result<(), String> {
+        if !matches!(self.kind.as_str(), "json" | "ntfy" | "uptime-kuma") {
+            return Err("送り先の種類を選んでください".into());
+        }
+        if let Some(url) = &self.url {
+            url.parse()
+                .map_err(|_| "URL は http:// か https:// から始めてください")?;
+        }
+        if self.events.as_ref().is_some_and(Vec::is_empty) {
+            return Err("知らせる出来事を一つ以上選んでください".into());
+        }
+        if self
+            .heartbeat_minutes
+            .is_some_and(|every| !HEARTBEATS.contains(&every))
+        {
+            return Err("間隔は 1〜1440 分にしてください".into());
+        }
+        Ok(())
+    }
+
+    fn write(&self, table: &mut toml_edit::Table) {
+        set_value_kept(table, "kind", self.kind.as_str().into());
+        if let Some(url) = &self.url {
+            set_value_kept(table, "url", url.0.trim().into());
+        }
+        let pushes = self.kind == "uptime-kuma";
+        match &self.events {
+            Some(events) if !pushes => {
+                let names = events.iter().filter_map(|event| {
+                    let name = serde_json::to_value(event).ok()?;
+                    name.as_str().map(str::to_owned)
+                });
+                let names = toml_edit::Array::from_iter(names);
+                set_value_kept(table, "events", names.into());
+            }
+            _ => drop(table.remove("events")),
+        }
+        match self.heartbeat_minutes {
+            Some(every) if pushes => {
+                set_value_kept(table, "heartbeat_minutes", (every as i64).into());
+            }
+            _ if pushes => {}
+            _ => drop(table.remove("heartbeat_minutes")),
+        }
+    }
+}
+
+/// `[[notify]]` の一つだけを足し・変え・消す。ほかの節と注釈は残す。`old` の送り先が無ければ `None`。
+fn notify_text(
+    text: &str,
+    old: Option<&Target>,
+    next: Option<&NotifyChange>,
+) -> Result<Option<String>, String> {
+    let mut document: toml_edit::DocumentMut = text
+        .parse()
+        .map_err(|error: toml_edit::TomlError| error.to_string())?;
+    let item = document
+        .entry("notify")
+        .or_insert(toml_edit::Item::ArrayOfTables(Default::default()));
+    if !item.is_array_of_tables() {
+        // `notify = [{ … }]` の書き方も受け付ける。
+        *item = std::mem::take(item)
+            .into_array_of_tables()
+            .map(toml_edit::Item::ArrayOfTables)
+            .unwrap_or_else(|_| toml_edit::Item::ArrayOfTables(Default::default()));
+    }
+    let tables = item
+        .as_array_of_tables_mut()
+        .ok_or("通知の設定が不正です")?;
+    let place = |tables: &toml_edit::ArrayOfTables, kind: &str, url: &Url| {
+        tables.iter().position(|table| {
+            let text = |key| table.get(key).and_then(toml_edit::Item::as_str);
+            text("kind") == Some(kind)
+                && text("url").and_then(|url| Url::parse(url).ok()).as_ref() == Some(url)
+        })
+    };
+    let at = match old {
+        Some(old) => match place(tables, old.kind.name(), &old.url) {
+            Some(at) => Some(at),
+            None => return Ok(None),
+        },
+        None => None,
+    };
+    match (at, next) {
+        (Some(at), None) => {
+            tables.remove(at);
+        }
+        (_, Some(next)) => {
+            if let Some(url) = &next.url {
+                let same = place(tables, &next.kind, &url.parse()?);
+                if same.is_some() && same != at {
+                    return Err("同じ送り先がすでにあります".into());
+                }
+            }
+            if let Some(at) = at {
+                if let Some(table) = tables.get_mut(at) {
+                    next.write(table);
+                }
+            } else if next.url.is_none() {
+                return Err("URL を入力してください".into());
+            } else if tables.len() >= MAX_TARGETS {
+                return Err(format!("送り先は {MAX_TARGETS} 件までです"));
+            } else {
+                let mut table = toml_edit::Table::new();
+                next.write(&mut table);
+                tables.push(table);
+            }
+        }
+        (None, None) => {}
+    }
+    Ok(Some(document.to_string()))
+}
+
 /// 送り先の URL。`Debug` でも鍵を出さない。
 #[derive(Clone, Deserialize)]
 #[serde(transparent)]
@@ -192,7 +335,7 @@ impl std::fmt::Debug for SecretUrl {
 
 impl SecretUrl {
     fn parse(&self) -> Result<Url, String> {
-        Url::parse(&self.0)
+        Url::parse(self.0.trim())
             .ok()
             .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
             .ok_or_else(|| {
@@ -222,6 +365,9 @@ pub(super) enum NotifyConfig {
         heartbeat_minutes: u64,
     },
 }
+
+/// 動いていることを伝える間隔の範囲（分）。
+const HEARTBEATS: std::ops::RangeInclusive<u64> = 1..=1440;
 
 fn default_heartbeat() -> u64 {
     5
@@ -253,15 +399,40 @@ impl Message {
             server,
         }
     }
+
+    /// 届くかを確かめるための知らせ。
+    fn trial(server: String) -> Self {
+        Self {
+            title: "通知の試し",
+            ..Self::new(
+                Event::ServerStarted,
+                "piep-server からの試しの通知です".into(),
+                server,
+            )
+        }
+    }
 }
 
+#[derive(Debug, Clone, PartialEq)]
 enum Kind {
     Json(Option<Vec<Event>>),
     Ntfy(Option<Vec<Event>>),
     UptimeKuma(Duration),
 }
 
+impl Kind {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Json(_) => "json",
+            Self::Ntfy(_) => "ntfy",
+            Self::UptimeKuma(_) => "uptime-kuma",
+        }
+    }
+}
+
 struct Target {
+    /// 動いている間だけの番号。画面が URL の代わりに使う。
+    id: Uuid,
     url: Url,
     host: String,
     kind: Kind,
@@ -278,7 +449,7 @@ impl Target {
                 url,
                 heartbeat_minutes,
             } => {
-                if !(1..=1440).contains(heartbeat_minutes) {
+                if !HEARTBEATS.contains(heartbeat_minutes) {
                     return Err(
                         "server.toml の notify.heartbeat_minutes は 1〜1440 にしてください".into(),
                     );
@@ -289,6 +460,7 @@ impl Target {
         };
         let url = url.parse()?;
         Ok(Self {
+            id: Uuid::now_v7(),
             host: url.host_str().unwrap_or_default().to_owned(),
             url,
             kind,
@@ -408,12 +580,18 @@ pub(crate) struct NotifyStatus {
     failed: bool,
 }
 
+type Worker = (Arc<Target>, mpsc::Sender<Message>);
+
 pub(crate) struct Notifier {
-    targets: Vec<(Arc<Target>, mpsc::Sender<Message>)>,
+    targets: RwLock<Vec<Worker>>,
+    client: reqwest::Client,
+    waits: &'static [Duration],
     troubles: Arc<Mutex<Troubles>>,
     /// アプリへの知らせ。棚を配っているときだけある。
     apps: Option<Arc<NoticeInbox>>,
     server: Box<dyn Fn() -> String + Send + Sync>,
+    /// 設定の変更を一つずつにする。
+    editing: Mutex<()>,
 }
 
 impl Notifier {
@@ -432,27 +610,142 @@ impl Notifier {
         server: Box<dyn Fn() -> String + Send + Sync>,
         waits: &'static [Duration],
     ) -> Result<Arc<Self>, String> {
-        let client = client()?;
-        let troubles = Arc::new(Mutex::new(Troubles::new()));
-        let mut targets = Vec::new();
-        for config in config {
-            let target = Arc::new(Target::new(config)?);
-            let (sender, messages) = mpsc::channel(WAITING);
-            tokio::spawn(work(
-                Arc::clone(&target),
-                client.clone(),
-                messages,
-                Arc::clone(&troubles),
-                waits,
-            ));
-            targets.push((target, sender));
-        }
-        Ok(Arc::new(Self {
-            targets,
-            troubles,
+        let notifier = Self {
+            targets: RwLock::new(Vec::new()),
+            client: client()?,
+            waits,
+            troubles: Arc::new(Mutex::new(Troubles::new())),
             apps,
             server,
-        }))
+            editing: Mutex::new(()),
+        };
+        notifier.replace(config)?;
+        Ok(Arc::new(notifier))
+    }
+
+    /// 送り先を入れ替える。変わらない送り先の係はそのまま続け、外した係は残りを届けてから終わる。
+    fn replace(&self, config: &[NotifyConfig]) -> Result<(), String> {
+        let next = config
+            .iter()
+            .map(Target::new)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut targets = self
+            .targets
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        let mut before = std::mem::take(&mut *targets);
+        for target in next {
+            let kept = before
+                .iter()
+                .position(|(old, _)| old.url == target.url && old.kind == target.kind);
+            targets.push(match kept {
+                Some(at) => before.remove(at),
+                None => {
+                    let target = Arc::new(target);
+                    let (sender, messages) = mpsc::channel(WAITING);
+                    tokio::spawn(work(
+                        Arc::clone(&target),
+                        self.client.clone(),
+                        messages,
+                        Arc::clone(&self.troubles),
+                        self.waits,
+                    ));
+                    (target, sender)
+                }
+            });
+        }
+        Ok(())
+    }
+
+    fn workers(&self) -> std::sync::RwLockReadGuard<'_, Vec<Worker>> {
+        self.targets
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn target(&self, id: Uuid) -> Option<Arc<Target>> {
+        let workers = self.workers();
+        let (target, _) = workers.iter().find(|(target, _)| target.id == id)?;
+        Some(Arc::clone(target))
+    }
+
+    /// 管理画面に並べる送り先。
+    pub(crate) fn list(&self) -> Vec<NotifyTarget> {
+        let workers = self.workers();
+        workers
+            .iter()
+            .map(|(target, _)| {
+                let (events, every) = match &target.kind {
+                    Kind::Json(events) | Kind::Ntfy(events) => (events.clone(), None),
+                    Kind::UptimeKuma(every) => (None, Some(every.as_secs() / 60)),
+                };
+                NotifyTarget {
+                    id: target.id,
+                    kind: target.kind.name(),
+                    host: target.host.clone(),
+                    events,
+                    heartbeat_minutes: every,
+                    failed: target.failed.load(Ordering::Relaxed),
+                }
+            })
+            .collect()
+    }
+
+    /// 送り先を足す（`id` が無い）・変える・消す（`next` が無い）。再起動せずに効く。
+    ///
+    /// 返すのは記録に残すホスト名。その送り先がもう無ければ `None`。
+    pub(crate) fn edit(
+        &self,
+        paths: &ServerPaths,
+        id: Option<Uuid>,
+        next: Option<&NotifyChange>,
+    ) -> Result<Option<String>, String> {
+        let _editing = self
+            .editing
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(next) = next {
+            next.check()?;
+        }
+        let old = match id {
+            Some(id) => match self.target(id) {
+                Some(old) => Some(old),
+                None => return Ok(None),
+            },
+            None => None,
+        };
+        let changed = edit_config(paths, |path| {
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| format!("{CONFIG_FILE} を読めません: {error}"))?;
+            let Some(written) = notify_text(&text, old.as_deref(), next)? else {
+                return Ok(None);
+            };
+            // 読めない中身の一部が返らないよう、詳しい理由は出さない。
+            let config: ServerConfig = toml::from_str(&written)
+                .map_err(|_| format!("{CONFIG_FILE} を書けません。中身を確かめてください"))?;
+            config.validate()?;
+            write_atomic(path, written.as_bytes())?;
+            Ok(Some(config.notify))
+        })?;
+        let Some(config) = changed else {
+            return Ok(None);
+        };
+        self.replace(&config)?;
+        let added = next
+            .and_then(|next| next.url.as_ref()?.parse().ok())
+            .and_then(|url| url.host_str().map(str::to_owned));
+        Ok(Some(
+            added
+                .or(old.map(|old| old.host.clone()))
+                .unwrap_or_default(),
+        ))
+    }
+
+    /// 試しの知らせを一度だけ送る。その送り先がもう無ければ `None`。
+    pub(crate) async fn test(&self, id: Uuid) -> Option<Result<(), String>> {
+        let target = self.target(id)?;
+        let message = Message::trial((self.server)());
+        Some(target.deliver(target.request(&self.client, &message)).await)
     }
 
     /// 知らせを送り先ごとの係に渡す。待たない。
@@ -473,7 +766,7 @@ impl Notifier {
             }
         }
         let message = Message::new(event, message, (self.server)());
-        for (target, sender) in &self.targets {
+        for (target, sender) in self.workers().iter() {
             if target.wants(event) && sender.try_send(message.clone()).is_err() {
                 target.failed.store(true, Ordering::Relaxed);
                 log::warn!("{} への通知が溜まっているため、捨てました", target.host);
@@ -501,7 +794,7 @@ impl Notifier {
     }
 
     pub(crate) fn status(&self) -> Vec<NotifyStatus> {
-        self.targets
+        self.workers()
             .iter()
             .map(|(target, _)| NotifyStatus {
                 host: target.host.clone(),
@@ -526,7 +819,7 @@ impl Notifier {
 
     /// 置き場の空きを見張る。`low_gb` が 0 なら見ない。
     pub(super) fn watch_space(self: &Arc<Self>, paths: &ServerPaths, low_gb: u64) {
-        if low_gb == 0 || (self.targets.is_empty() && self.apps.is_none()) {
+        if low_gb == 0 {
             return;
         }
         let (notifier, root) = (Arc::clone(self), paths.root.clone());
@@ -628,14 +921,7 @@ pub(super) async fn command_test(paths: &ServerPaths) -> Result<(String, bool), 
         return Err("server.toml に [[notify]] がありません".into());
     }
     let client = client()?;
-    let message = Message {
-        title: "通知の試し",
-        ..Message::new(
-            Event::ServerStarted,
-            "piep-server からの試しの通知です".into(),
-            server_name(paths),
-        )
-    };
+    let message = Message::trial(server_name(paths));
     let (mut lines, mut ok) = (Vec::new(), true);
     for config in &config.notify {
         let target = Target::new(config)?;

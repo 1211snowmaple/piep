@@ -103,6 +103,7 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-kind, .adm-kind > span { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .adm-toolbar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 16px; margin: 20px 0 10px; }
 .adm-search { width: 260px; min-width: 0; }
+.adm-events { display: grid; gap: 10px 16px; grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr)); }
 .adm-watch { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
 .adm-watch > :first-child { display: flex; height: 1lh; flex: none; align-items: center; }
 /* 二段目は印の下でなく、名前の下から始める。 */

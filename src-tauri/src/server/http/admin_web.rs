@@ -1445,7 +1445,7 @@ async fn connection(
 }
 
 /// 文の決まっていない断り。設定の誤りは、どこが悪いかを書いて返す。
-fn refused(message: String) -> Response {
+pub(super) fn refused(message: String) -> Response {
     (
         StatusCode::BAD_REQUEST,
         Json(serde_json::json!({ "code": "invalid_request", "message": message })),
