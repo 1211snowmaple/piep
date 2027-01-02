@@ -327,6 +327,17 @@ impl ServerStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(db_error)
     }
 
+    /// 名前だけを変える。鍵も許可もそのまま。
+    pub(super) fn rename_device(&self, device_id: &str, name: &str) -> Result<bool, String> {
+        self.connection()?
+            .execute(
+                "UPDATE devices SET name = ?2 WHERE id = ?1",
+                [device_id, name],
+            )
+            .map(|changed| changed > 0)
+            .map_err(db_error)
+    }
+
     pub fn revoke_device(&self, device_id: &str) -> Result<bool, String> {
         let mut conn = self.connection()?;
         let tx = conn.transaction().map_err(db_error)?;

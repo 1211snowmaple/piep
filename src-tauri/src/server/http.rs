@@ -315,7 +315,10 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/update/scheduled", post(admin_update_scheduled))
         .route("/api/admin/pairings", post(admin_pairing))
         .route("/api/admin/devices", get(admin_devices))
-        .route("/api/admin/devices/{id}", delete(admin_revoke))
+        .route(
+            "/api/admin/devices/{id}",
+            delete(admin_revoke).put(admin_rename),
+        )
         .route(
             "/api/admin/credentials/{source}",
             put(updates_admin::put_credentials).delete(updates_admin::delete_credentials),
@@ -541,7 +544,7 @@ async fn pair(
     headers: HeaderMap,
     ApiJson(request): ApiJson<PairRequest>,
 ) -> Result<Json<piep_library_protocol::PairReply>, ApiError> {
-    if request.secret.len() > 128 || request.device_name.chars().count() > 64 {
+    if request.secret.len() > 128 || request.device_name.chars().count() > MAX_DEVICE_NAME_CHARS {
         return Err(ApiError::invalid("登録情報が長すぎます"));
     }
     let recoverable_admin_token = headers
@@ -1026,6 +1029,39 @@ fn device_rows(ctx: &ServerContext) -> Result<Vec<serde_json::Value>, ApiError> 
         rows.push(row);
     }
     Ok(rows)
+}
+
+/// 登録のときに受け取る名前と同じ長さまで。
+const MAX_DEVICE_NAME_CHARS: usize = 64;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RenameRequest {
+    name: String,
+}
+
+/// 端末の名前を変える。同じ機種を何台も登録すると、届いた名前では見分けられない。
+async fn admin_rename(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<admin_web::ClientIp>,
+    headers: AdminHeaders,
+    UrlPath(id): UrlPath<String>,
+    ApiJson(request): ApiJson<RenameRequest>,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    let name = request.name.trim();
+    if name.is_empty() || name.chars().count() > MAX_DEVICE_NAME_CHARS {
+        return Err(ApiError::invalid("名前は 1〜64 文字にしてください"));
+    }
+    if !ctx
+        .store
+        .rename_device(&id, name)
+        .map_err(|_| ApiError::internal())?
+    {
+        return Err(ApiError::not_found());
+    }
+    admin_web::note_device(&ctx, &headers, &ip, "端末の名前の変更", Some(name));
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn admin_revoke(

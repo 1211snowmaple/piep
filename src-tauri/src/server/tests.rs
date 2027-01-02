@@ -523,6 +523,7 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
         ("POST", "/api/admin/shelf/shipments/unused/needed"),
         ("PUT", "/api/admin/shelf/shipments/unused/chunks/unused"),
         ("POST", "/api/admin/shelf/shipments/unused/commit"),
+        ("PUT", "/api/admin/devices/unused"),
         ("PUT", "/api/admin/devices/unused/shelf"),
         ("PUT", "/api/admin/devices/unused/saves"),
         ("PUT", "/api/admin/settings/server-name"),
@@ -553,6 +554,39 @@ async fn protected_admin_routes_reject_before_receiving_the_body() {
             );
         }
     }
+}
+
+#[tokio::test]
+async fn a_signed_in_administrator_renames_a_device_without_touching_its_token() {
+    let site = AdminSite::new("device-rename");
+    let cookie = site.set_up().await;
+    let store = &site.parts.context.store;
+    let secret = store
+        .issue_pairing(Role::Reader, Duration::from_secs(60))
+        .unwrap();
+    let reader = store.consume_pairing(&secret, "同じ機種").unwrap();
+    let id = store.list_devices().unwrap()[0].id.clone();
+    let rename = |id: &str, name: &str| {
+        site.client
+            .put(format!("{}/api/admin/devices/{id}", site.url))
+            .header("sec-fetch-site", "same-origin")
+            .header(header::COOKIE, &cookie)
+            .json(&serde_json::json!({ "name": name }))
+            .send()
+    };
+    for (name, status) in [
+        (" 寝室の携帯 ", StatusCode::NO_CONTENT),
+        ("  ", StatusCode::BAD_REQUEST),
+        (&"長".repeat(65), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(rename(&id, name).await.unwrap().status(), status);
+    }
+    assert_eq!(
+        rename("unused", "別の名前").await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(store.list_devices().unwrap()[0].name, "寝室の携帯");
+    assert!(store.authorize(&reader.token).is_some());
 }
 
 #[tokio::test]

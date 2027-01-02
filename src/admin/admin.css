@@ -95,6 +95,8 @@ html { overflow-y: scroll; scrollbar-gutter: stable; }
 .adm-table[data-inset] tbody tr:last-child td { border-bottom: 0; }
 .adm-num, .adm-time-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .adm-time-cell { width: 8.5em; color: var(--adm-dim); }
+.adm-table .adm-switch { width: 64px; text-align: center; }
+.adm-table td.adm-switch > * { display: inline-flex; vertical-align: middle; }
 .adm-table .adm-act { width: 40px; padding-block: 2px; text-align: right; }
 .adm-table .adm-act--text { width: 1%; white-space: nowrap; }
 .adm-kind-cell { width: 6em; }
