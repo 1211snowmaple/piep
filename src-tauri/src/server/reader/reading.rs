@@ -9,7 +9,8 @@
 //! 次の差分で届く。番号は棚の写しごとなので、続きの印には同期の世代を入れ、違えば断る。
 //!
 //! 単独サーバーの棚は配る写しなので、携帯が書いた位置はデスクトップ版が管理の口から同じ一覧で
-//! 読み、自分の棚へ取り込む（`owner_reading`）。
+//! 読み、自分の棚へ取り込む（`owner_reading`）。デスクトップ版で読んだだけでは棚を送り直さない
+//! ので、その位置は同じ口へ届けてもらい、携帯は次の差分で受け取る（`accept_owner_reading`）。
 
 use super::{
     check_write_scope, internal, invalid, not_found, read_permit, ApiError, Context, ErrorCode,
@@ -17,7 +18,7 @@ use super::{
 };
 use crate::library::protocol::Id;
 use crate::library::{
-    server_device, Library, LibraryId, ReadingAnchor, ReadingLocation, ReadingPosition,
+    server_device, Library, LibraryId, PageLine, ReadingAnchor, ReadingLocation, ReadingPosition,
     ReadingUpdate, ResourceScope, PAGE_RATIO_SCALE,
 };
 use axum::{
@@ -26,7 +27,9 @@ use axum::{
     response::{IntoResponse, Response},
     Extension, Json,
 };
-use piep_mobile_api::{MobileReading, MobileReadingLocation, MobileReadingPage, MutationConflict};
+use piep_mobile_api::{
+    MobileReading, MobileReadingLine, MobileReadingLocation, MobileReadingPage, MutationConflict,
+};
 use std::sync::Arc;
 
 /// 一ページの既定と上限。
@@ -40,11 +43,19 @@ fn reading_item(work: LibraryId, position: &ReadingPosition, device: LibraryId) 
             ReadingLocation::Edit { edit, anchor } => ("edit", edit, anchor),
         };
         match anchor {
-            ReadingAnchor::Page { page, ratio_ppm } => Some(MobileReadingLocation {
+            ReadingAnchor::Page {
+                page,
+                ratio_ppm,
+                line,
+            } => Some(MobileReadingLocation {
                 view_kind: view_kind.into(),
                 view_id: view.to_string(),
                 page: *page,
                 ratio_ppm: *ratio_ppm,
+                line: line.map(|line| MobileReadingLine {
+                    mark: line.mark,
+                    part_ppm: line.part_ppm,
+                }),
             }),
             // 文字の位置はまだどの画面も書かない。携帯はページの位置だけを使う。
             _ => None,
@@ -164,6 +175,21 @@ fn reading_page(
             Ok((rows, format!("{}.s.{next}", epoch.get()), more))
         }
     }
+}
+
+/// デスクトップ版が届ける読書位置。
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct DesktopReadings {
+    library_id: Id,
+    items: Vec<DesktopReading>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DesktopReading {
+    work: LibraryId,
+    position: ReadingPosition,
 }
 
 /// 管理の口で返す一件。位置は棚の形のまま（書いた端末と時刻つき）。
@@ -294,6 +320,44 @@ impl Context {
             Err(error) => error.into_response(),
         }
     }
+
+    /// デスクトップ版で読んだ位置を、配っている棚へ写す。書いた時刻の新しいほうを残すので、
+    /// 携帯でさらに読み進めた位置は変えない。棚に無い作品と、まだ届いていない版の位置は飛ばす。
+    pub(crate) async fn accept_owner_reading(
+        self: Arc<Self>,
+        readings: DesktopReadings,
+    ) -> Response {
+        if readings.library_id != self.library_id {
+            return not_found().into_response();
+        }
+        if readings.items.len() > usize::try_from(MAX_PAGE).unwrap_or(0) {
+            return invalid().into_response();
+        }
+        let ctx = self;
+        let accepted = tokio::task::spawn_blocking(move || {
+            let library = &ctx.library;
+            let mut accepted = 0;
+            for item in &readings.items {
+                let pages = |scope| ctx.page_counts.count(library, item.work, scope);
+                if library.accept_reading(item.work, &item.position, &pages)? {
+                    accepted += 1;
+                }
+            }
+            Ok::<_, crate::library::Error>(accepted)
+        })
+        .await;
+        match accepted {
+            Ok(Ok(accepted)) => Json(serde_json::json!({ "accepted": accepted })).into_response(),
+            Ok(Err(crate::library::Error::Busy)) => {
+                ApiError(StatusCode::SERVICE_UNAVAILABLE, ErrorCode::Busy).into_response()
+            }
+            Ok(Err(error)) => {
+                log::error!("デスクトップ版の読書位置を書けません: {error}");
+                internal().into_response()
+            }
+            Err(_) => internal().into_response(),
+        }
+    }
 }
 
 /// 認証した利用者の読書位置。
@@ -353,6 +417,8 @@ struct LocationBody {
     view_id: String,
     page: u64,
     ratio_ppm: u32,
+    #[serde(default)]
+    line: Option<MobileReadingLine>,
 }
 
 #[derive(serde::Deserialize)]
@@ -397,12 +463,19 @@ pub(super) async fn put(
         .ok_or_else(invalid)?;
     let expected = decimal(&update.expected).ok_or_else(invalid)?;
     let view = uuid::Uuid::parse_str(&update.location.view_id).map_err(|_| invalid())?;
-    if update.location.ratio_ppm > PAGE_RATIO_SCALE {
+    let line = update.location.line.map(|line| PageLine {
+        mark: line.mark,
+        part_ppm: line.part_ppm,
+    });
+    if update.location.ratio_ppm > PAGE_RATIO_SCALE
+        || line.is_some_and(|line| line.part_ppm > PAGE_RATIO_SCALE)
+    {
         return Err(invalid());
     }
     let anchor = ReadingAnchor::Page {
         page: update.location.page,
         ratio_ppm: update.location.ratio_ppm,
+        line,
     };
     let reading = match update.location.view_kind.as_str() {
         "snapshot" => ReadingLocation::Source {

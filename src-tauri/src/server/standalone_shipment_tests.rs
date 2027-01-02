@@ -527,6 +527,7 @@ fn a_shipped_shelf_is_served_after_restart_and_keeps_what_the_phone_wrote_on_the
         anchor: ReadingAnchor::Page {
             page: 1,
             ratio_ppm: 0,
+            line: None,
         },
     };
     served
@@ -613,6 +614,7 @@ fn an_interrupted_swap_keeps_phone_changes_after_restart() {
             anchor: ReadingAnchor::Page {
                 page: 1,
                 ratio_ppm: 0,
+                line: None,
             },
         };
         old.set_reading_position(ReadingUpdate {
@@ -1342,6 +1344,7 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
         anchor: ReadingAnchor::Page {
             page: 1,
             ratio_ppm: 0,
+            line: None,
         },
     };
     let phone_device = LibraryId::now_v7();
@@ -1367,6 +1370,92 @@ async fn the_desktop_sends_its_shelf_over_http_and_only_changed_parts_go_the_sec
     .await
     .unwrap();
     assert_eq!(reading["items"].as_array().unwrap().len(), 1);
+    // デスクトップ版で読んだだけの位置は、棚を送り直さずに同じ口へ届く。新しいほうが残る。
+    let phone_read = shelf
+        .library()
+        .reading_position(paged.entity_id, desktop.id)
+        .unwrap();
+    let line = crate::library::PageLine {
+        mark: 7,
+        part_ppm: 500_000,
+    };
+    let mut further = crate::library::ReadingPosition {
+        location: Some(ReadingLocation::Source {
+            snapshot: paged.snapshot_id,
+            anchor: ReadingAnchor::Page {
+                page: 1,
+                ratio_ppm: 250_000,
+                line: Some(line),
+            },
+        }),
+        finished: false,
+        device: Some(crate::commands::shelf::desktop_device(&desktop)),
+        updated_at: phone_read.updated_at.map(|at| at - 1),
+        generation: 3,
+    };
+    for (later, accepted) in [(0, 0), (2, 1), (0, 0)] {
+        further.updated_at = further.updated_at.map(|at| at + later);
+        let answer = admin_post(
+            &clients,
+            &remote,
+            &admin.token,
+            "shelf/reading",
+            &serde_json::json!({
+                "libraryId": desktop.id,
+                "items": [
+                    {"work": LibraryId::now_v7(), "position": further},
+                    {"work": paged.entity_id, "position": further},
+                ],
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer["accepted"], accepted);
+    }
+    let kept = shelf
+        .library()
+        .reading_position(paged.entity_id, desktop.id)
+        .unwrap();
+    assert_eq!(kept.location, further.location);
+    assert_eq!(kept.device, further.device);
+    assert_eq!(kept.updated_at, further.updated_at);
+    // 携帯がそのあとに書いた位置は、デスクトップ版の位置を届け直しても残る。
+    shelf
+        .library()
+        .set_reading_position(ReadingUpdate {
+            request: LibraryId::now_v7(),
+            work: paged.entity_id,
+            user: desktop.id,
+            device: phone_device,
+            expected: kept.generation,
+            location: Some(at.clone()),
+            finished: false,
+            reader_pages: Some(2),
+        })
+        .unwrap();
+    let answer = admin_post(
+        &clients,
+        &remote,
+        &admin.token,
+        "shelf/reading",
+        &serde_json::json!({
+            "libraryId": desktop.id,
+            "items": [{"work": paged.entity_id, "position": further}],
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer["accepted"], 0);
+    // ほかのライブラリの位置は受けない。
+    assert!(admin_post(
+        &clients,
+        &remote,
+        &admin.token,
+        "shelf/reading",
+        &serde_json::json!({"libraryId": LibraryId::now_v7(), "items": []}),
+    )
+    .await
+    .is_err());
     // お気に入りも同じように読める。初めは全部、印のあとは変わった分だけ。
     let liked = shelf
         .library()

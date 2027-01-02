@@ -10,6 +10,7 @@
 
 use super::{
     publish::{StagedCopy, SHIPMENT_STAGE_PREFIX},
+    reading::Copied,
     repository::{VerifyScope, LIBRARY_MARKER},
     CaptureAdoption, Error, FileChunk, Fingerprint, Library, LibraryId, ObjectStore, ReadingAnchor,
     ReadingLocation, ReadingPosition, ReadingUpdate, ResourceScope, Result,
@@ -209,6 +210,58 @@ impl Library {
         if here != Some(false) && other.updated_at.unwrap_or(0) <= local.updated_at.unwrap_or(0) {
             return Ok(false);
         }
+        self.copy_reading(
+            work,
+            user,
+            other,
+            local.generation,
+            Copied::Now,
+            count_pages,
+        )
+    }
+
+    /// デスクトップ版で読み進めた位置を、配っている写しへ写す。書いた時刻は読んだ時のままにし、
+    /// 携帯があとから読み進めた位置を、届いた順で上書きしない。写したら真。
+    pub fn accept_reading(
+        &self,
+        work: LibraryId,
+        other: &ReadingPosition,
+        count_pages: &dyn Fn(ResourceScope) -> Result<usize>,
+    ) -> Result<bool> {
+        let (Some(_), Some(at)) = (other.device, other.updated_at) else {
+            return Ok(false);
+        };
+        if other.generation == 0 || self.library_item_generation(work)?.is_none() {
+            return Ok(false);
+        }
+        let local = self.reading_position(work, self.id)?;
+        if (local.location == other.location && local.finished == other.finished)
+            || local.updated_at.is_some_and(|known| at <= known)
+        {
+            return Ok(false);
+        }
+        self.copy_reading(
+            work,
+            self.id,
+            other,
+            local.generation,
+            Copied::At(at),
+            Some(count_pages),
+        )
+    }
+
+    fn copy_reading(
+        &self,
+        work: LibraryId,
+        user: LibraryId,
+        other: &ReadingPosition,
+        expected: i64,
+        copied: Copied,
+        count_pages: Option<&dyn Fn(ResourceScope) -> Result<usize>>,
+    ) -> Result<bool> {
+        let Some(device) = other.device else {
+            return Ok(false);
+        };
         let paged = match &other.location {
             Some(ReadingLocation::Source {
                 snapshot,
@@ -231,12 +284,12 @@ impl Library {
                     work,
                     user,
                     device,
-                    expected: local.generation,
+                    expected,
                     location: other.location.clone(),
                     finished: other.finished,
                     reader_pages,
                 },
-                true,
+                Some(copied),
             )
         })();
         match written {

@@ -72,6 +72,11 @@ it("棚に届かないときは端末に置いて送らず、同期を切った�
 it("棚の位置は手元より新しいほかの端末のものだけ使い、別の版の位置はページの目安にする", async () => {
   const sync = await import("./readingSync");
   expect(sync.shelfStart(remote({}), 1_000, document)).toEqual({ page: 2, ratio: 0.4, guide: false, deviceTime: 2_000 });
+  // 画面の上端にあった行があれば、割合と一緒に渡す。
+  const line = { mark: 12, partPpm: 250_000 };
+  expect(sync.shelfStart(remote({ location: { viewKind: "snapshot", viewId: snapshot, page: 2, ratioPpm: 400_000, line } }), 1_000, document)?.line).toEqual({ mark: 12, part: 0.25 });
+  expect(sync.shelfStart(remote({ location: { viewKind: "snapshot", viewId: older, page: 2, ratioPpm: 400_000, line } }), 1_000, document)).not.toHaveProperty("line");
+  expect(sync.shelfLocation(document.view, 2, 0.4, { mark: 12, part: 0.25 }).line).toEqual(line);
   // 手元のほうが新しければ使わない。
   expect(sync.shelfStart(remote({}), 3_000, document)).toBeNull();
   expect(sync.shelfStart(remote({ finished: true }), 3_000, document)).toBeNull();

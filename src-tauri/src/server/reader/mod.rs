@@ -9,6 +9,7 @@ mod notices;
 mod reading;
 mod saves;
 pub use auth::{Authority, DeviceAuthority, Grant};
+pub(crate) use reading::DesktopReadings;
 
 use crate::library::{
     protocol::{self, Decimal, Hash, Id},

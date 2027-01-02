@@ -13,7 +13,7 @@ import { ReaderGuideSheet, type GuideTab } from "./ReaderGuideSheet";
 import { ReaderNextSheet } from "./ReaderNextSheet";
 import { stepHit, useHitMarks, useReaderFind, type ReaderHit } from "./readerFind";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { anchorMark, currentAnchor, excerptAt, lineMark, linePlace, lineShift } from "@shared/readerAnchor";
+import { anchorMark, currentAnchor, excerptAt, lineMark, linePlace, lineShift, sharedLine, sharedPlace, type SharedLine } from "@shared/readerAnchor";
 import { matchRanges } from "@shared/readerSearch";
 import { ReaderPager } from "./ReaderPager";
 import { ReaderContinuation, readerContentEnd } from "./ReaderContinuation";
@@ -55,8 +55,8 @@ async function remoteStartFor(work: PcWork, document: OpenedShelfWork | null): P
   return shelf ? shelfStart(await readShelfPosition(shelf.entityId), localReadingTime(work), shelf) : null;
 }
 
-/** 別の端末とは文字の大きさも画面の幅も違うので、割合で戻す。 */
-const positionFromRemote = (start: RemoteStart): SavedPosition => ({ page: start.page, ratio: start.ratio });
+/** 別の端末とは文字の大きさも画面の幅も違うので、本文の行で戻す。行が無い位置は割合で戻す。 */
+const positionFromRemote = (start: RemoteStart): SavedPosition => ({ page: start.page, ratio: start.ratio, ...(start.line ? { line: sharedPlace(start.line) } : {}) });
 
 /** 本文の始まり。扉のある画面では、その下端（上に重なる帯の分は除く）。 */
 function bodyStart(viewport: HTMLElement): number {
@@ -74,7 +74,7 @@ function readSpan(viewport: HTMLElement): { start: number; length: number } {
 function savedTop(viewport: HTMLElement, saved: SavedPosition): number {
   const { start, length } = readSpan(viewport);
   const body = viewport.querySelector<HTMLElement>(".online-document");
-  const shift = body && saved.line ? lineShift(viewport, body, saved.line) : null;
+  const shift = body && saved.line ? lineShift(viewport, body, saved.line, false, coveredTop(viewport)) : null;
   return shift === null ? start + saved.ratio * length : Math.min(start + length, viewport.scrollTop + shift);
 }
 
@@ -336,7 +336,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if (write) void recordReading(write).then(() => sendReading());
   };
 
-  const queueReadingWrite = (pageNumber: number, ratio: number, pageCount: number, atPageEnd: boolean) => {
+  const queueReadingWrite = (pageNumber: number, ratio: number, pageCount: number, atPageEnd: boolean, line?: SharedLine | null) => {
     if (selectedVersion !== null || !positionKey || peeking(pageNumber, ratio, readingFinished(pageNumber, pageCount, atPageEnd))) return;
     // 読む本文の無い作品を、開いただけで読了にしない。
     if (page && isBlankDocument(page)) return;
@@ -355,6 +355,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       view: openedWork.current?.document.view ?? currentView(readingWork),
       page: place,
       position,
+      line: finished ? null : line,
       finished,
     };
     if (writeTimer.current === null) writeTimer.current = window.setTimeout(sendQueuedWrite, WRITE_DELAY_MS);
@@ -367,7 +368,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     syncedPage.current = remoteOffer.page;
     guidedPage.current = remoteOffer.guide;
     if (continuous) {
-      continuousJump({ page: remoteOffer.page, ratio: remoteOffer.guide ? 0 : remoteOffer.ratio, restored: true });
+      continuousJump({ ...positionFromRemote(remoteOffer), restored: true });
       guidedPage.current = false;
       setRemoteOffer(null);
       return;
@@ -509,6 +510,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     let size = { width: viewport.clientWidth, height: viewport.clientHeight };
     let fraction = 0;
     let latest: SavedPosition | null = null;
+    let shared: SharedLine | null = null;
     let ended = false;
     // スクロール位置と高さの丸めがずれても、2px 以内なら末尾とする。
     const atPageEnd = (top: number) => top >= readerContentEnd(viewport) - 2;
@@ -531,6 +533,8 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         ...lineHere(viewport),
       };
       latest = position;
+      const body = viewport.querySelector<HTMLElement>(".online-document");
+      shared = body ? sharedLine(viewport, body, false, coveredTop(viewport)) : null;
       reportPosition({ ...position, pageCount, atPageEnd: ended });
       return top;
     };
@@ -540,7 +544,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       if (peeking(latest.page, latest.ratio, readingFinished(pageIndex, pageCount, ended))) return;
       if (selectedVersion === null) saveLocalPosition(readingWork, latest);
       // 位置を戻しただけのスクロールは、読み進めた印ではない。
-      if (moved) queueReadingWrite(pageIndex, latest.ratio, pageCount, ended);
+      if (moved) queueReadingWrite(pageIndex, latest.ratio, pageCount, ended, shared);
     };
     /** 組み直された本文で、読んでいた行へ戻す。扉を見ていたなら、見ていた割合へ戻す。 */
     const keepReading = (place: SavedPosition | null, share: number) => {
@@ -1027,7 +1031,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const continuousCommit = (position: LivePosition) => {
     if (selectedVersion !== null || !positionKey || peeking(position.page, position.ratio, readingFinished(position.page, position.pageCount, position.atPageEnd))) return;
     saveLocalPosition(readingWork, { page: position.page, ratio: position.ratio, line: position.line });
-    queueReadingWrite(position.page, position.ratio, position.pageCount, position.atPageEnd);
+    queueReadingWrite(position.page, position.ratio, position.pageCount, position.atPageEnd, position.shared);
   };
 
   const rejectContinuousStart = (loaded: PcPage | null): boolean => {

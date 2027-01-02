@@ -2604,6 +2604,7 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
                 view_id: north.snapshot_id.to_string(),
                 page: 1,
                 ratio_ppm: 500_000,
+                line: None,
             })
         );
     }
@@ -2770,6 +2771,7 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
                 anchor: crate::library::ReadingAnchor::Page {
                     page: 0,
                     ratio_ppm: 250_000,
+                    line: None,
                 },
             }),
             finished: true,
@@ -2908,6 +2910,7 @@ async fn phone_positions_and_favorites_on_the_served_copy_come_back_to_the_deskt
         anchor: ReadingAnchor::Page {
             page,
             ratio_ppm: 250_000,
+            line: None,
         },
     };
     let write =

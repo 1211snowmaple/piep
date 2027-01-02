@@ -31,6 +31,12 @@ const AUTO_SEND_STARTUP_DELAY: Duration = Duration::from_secs(2 * 60);
 const FAVORITES_POLL: Duration = Duration::from_secs(60);
 /// サーバーの棚の読書位置とお気に入りを一度に受け取る件数（サーバーの上限）。
 const SHELF_READING_PAGE: usize = 500;
+/// 読む画面が位置を書いてから、サーバーへ届けるまで。読み進めている間の書き込みをまとめる。
+const READING_SEND_DELAY: Duration = Duration::from_secs(3);
+/// 続けて届けるときの間隔。
+const READING_SEND_INTERVAL: Duration = Duration::from_secs(20);
+/// 起動してから最初に受け渡すまで。前に閉じる直前の位置を届け、携帯で進めた位置を受け取る。
+const READING_STARTUP_DELAY: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -74,6 +80,10 @@ struct DesktopServerSettings {
     pub shelf_shipped_sequence: i64,
     /// 公開結果で受け取った同期の世代。この世代の印にだけ記録の番号を使う。
     pub shelf_shipped_epoch: Option<Id>,
+    /// この棚で読んだ位置を、サーバーの棚へどこまで届けたか（この棚の変更の記録の番号）。
+    /// 番号は、届けた写しの同期の世代にだけ使う。
+    pub shelf_reading_sent: i64,
+    pub shelf_reading_sent_epoch: Option<Id>,
     /// サーバーの知らせを受け取るか。
     pub notices: bool,
     /// 知らせをどこまで受け取ったか。`None` なら、次に聞いた時の位置から始める。
@@ -114,7 +124,7 @@ struct ShelfReadingPage {
     more: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct ShelfReadingItem {
     work: crate::library::LibraryId,
     position: crate::library::ReadingPosition,
@@ -182,6 +192,8 @@ pub struct DesktopServer {
     clients: ClientCache,
     send: SendHandle,
     send_lock: AsyncMutex<()>,
+    /// 読む画面が位置を書いたことの合図。
+    reading_written: tokio::sync::Notify,
     auto_send_wait: Mutex<Option<(Instant, bool)>>,
     /// 携帯がお気に入りを変えたと画面へ知らせる係。起動の途中で付ける。
     /// Tauri の型を持たせると、試験の実行ファイルにまで画面の部品がつながるので、関数で受け取る。
@@ -386,6 +398,7 @@ impl DesktopServer {
             clients: ClientCache::default(),
             send: SendHandle::new(),
             send_lock: AsyncMutex::new(()),
+            reading_written: tokio::sync::Notify::new(),
             auto_send_wait: Mutex::new(None),
             favorites_listener: OnceLock::new(),
             notice_listener: OnceLock::new(),
@@ -759,6 +772,8 @@ impl DesktopServer {
             settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
+            settings.shelf_reading_sent = 0;
+            settings.shelf_reading_sent_epoch = None;
             settings.notices_cursor = None;
         });
         if result.is_err() {
@@ -799,6 +814,8 @@ impl DesktopServer {
             settings.last_received = LastReceived::default();
             settings.shelf_shipped_sequence = 0;
             settings.shelf_shipped_epoch = None;
+            settings.shelf_reading_sent = 0;
+            settings.shelf_reading_sent_epoch = None;
         })
     }
 
@@ -854,6 +871,10 @@ impl DesktopServer {
                 0
             }
         };
+        // 取り込んだ後に届ける。携帯が先に読み進めた位置は、この時点でこの棚にある。
+        if let Err(error) = self.push_shelf_reading_locked(state).await {
+            log::warn!("読書位置をサーバーへ届けられません: {error}");
+        }
         let edited = match self.pull_shelf_edits_locked(state).await {
             Ok(edited) => edited,
             Err(error) => {
@@ -945,9 +966,7 @@ impl DesktopServer {
 
     /// 公開を確認した写しの同期の世代と一致する印にだけ、送った写しの番号を使う。
     fn shipped_for(&self, cursor: &str) -> i64 {
-        let epoch = cursor
-            .split_once('.')
-            .and_then(|(epoch, _)| uuid::Uuid::parse_str(epoch).ok());
+        let epoch = cursor_epoch(cursor);
         let settings = self.settings();
         if epoch.is_some() && epoch == settings.shelf_shipped_epoch.map(Id::get) {
             settings.shelf_shipped_sequence
@@ -1019,6 +1038,78 @@ impl DesktopServer {
             cursor = next;
         }
         Ok(applied)
+    }
+
+    /// この棚で読んだ位置を、サーバーの棚へ届ける。読んだだけでは棚を送り直さないので、これが無いと
+    /// 携帯は前に送った時の位置から開く。前に送った写しと前に届けた分より後に、この棚が書いた
+    /// 位置だけを送る。届けた件数を返す。
+    async fn push_shelf_reading_locked(&self, state: &Arc<AppState>) -> Result<usize, String> {
+        let Ok(library) = state.shelf.library() else {
+            return Ok(0);
+        };
+        let settings = self.settings();
+        // 配っている写しの世代は、位置を取り込んだときの印で分かる。
+        let Some(epoch) =
+            cursor_epoch(&settings.shelf_reading_cursor).and_then(|epoch| Id::new(epoch).ok())
+        else {
+            return Ok(0);
+        };
+        let Some(remote) = settings.remote.clone() else {
+            return Ok(0);
+        };
+        let Some(token) = credential::load(&remote.url)? else {
+            return Ok(0);
+        };
+        let sent = if settings.shelf_reading_sent_epoch == Some(epoch) {
+            settings.shelf_reading_sent
+        } else {
+            0
+        };
+        let mut since = sent.max(self.shipped_for(&settings.shelf_reading_cursor));
+        let mut delivered = 0;
+        loop {
+            let shelf = Arc::clone(&library);
+            let (items, last, more) =
+                tokio::task::spawn_blocking(move || own_readings(&shelf, since))
+                    .await
+                    .map_err(|error| format!("読書位置を読めません: {error}"))??;
+            let Some(last) = last else {
+                return Ok(delivered);
+            };
+            if !items.is_empty() {
+                let body = serde_json::json!({ "libraryId": library.id, "items": items });
+                admin_post(&self.clients, &remote, &token, "shelf/reading", &body).await?;
+                delivered += items.len();
+            }
+            self.change_settings(|settings| {
+                settings.shelf_reading_sent = last;
+                settings.shelf_reading_sent_epoch = Some(epoch);
+            })?;
+            if !more {
+                return Ok(delivered);
+            }
+            since = last;
+        }
+    }
+
+    /// 読む画面が位置を書いた。少し待ってから、サーバーへ届ける。
+    pub fn reading_changed(&self) {
+        self.reading_written.notify_one();
+    }
+
+    /// 読書位置だけを、サーバーと受け渡す。送信の途中なら何もしない（次の取り込みで届ける）。
+    async fn share_reading(&self, state: &Arc<AppState>) -> Result<(), String> {
+        if self.settings().remote.is_none() {
+            return Ok(());
+        }
+        let Ok(_running) = self.send_lock.try_lock() else {
+            return Ok(());
+        };
+        if self.pull_shelf_reading_locked(state).await? > 0 {
+            state.shelf.forget_derived();
+            self.notify_favorites();
+        }
+        self.push_shelf_reading_locked(state).await.map(drop)
     }
 
     /// 携帯が変えた監視とコレクションを棚へ取り込む。要求 ID ごとに一度だけ効く。
@@ -1259,6 +1350,7 @@ impl DesktopServer {
 
     pub fn start_background(self: &Arc<Self>, state: Arc<AppState>) {
         self.start_notices();
+        tauri::async_runtime::spawn(share_reading_soon(Arc::clone(self), Arc::clone(&state)));
         let server = Arc::clone(self);
         server.set_auto_send_wait(Some((Instant::now() + AUTO_SEND_STARTUP_DELAY, false)));
         tauri::async_runtime::spawn(async move {
@@ -1332,6 +1424,52 @@ impl DesktopServer {
     }
 }
 
+/// 読む画面を離れてすぐ携帯で開いても続きから読めるよう、位置だけは次の取り込みを待たずに届ける。
+async fn share_reading_soon(server: Arc<DesktopServer>, state: Arc<AppState>) {
+    tokio::time::sleep(READING_STARTUP_DELAY).await;
+    server.reading_changed();
+    loop {
+        server.reading_written.notified().await;
+        tokio::time::sleep(READING_SEND_DELAY).await;
+        if let Err(error) = server.share_reading(&state).await {
+            log::debug!("読書位置をサーバーへ届けられません: {error}");
+        }
+        tokio::time::sleep(READING_SEND_INTERVAL).await;
+    }
+}
+
+/// サーバーの印の頭にある、配っている写しの同期の世代。
+fn cursor_epoch(cursor: &str) -> Option<uuid::Uuid> {
+    let (epoch, _) = cursor.split_once('.')?;
+    uuid::Uuid::parse_str(epoch).ok()
+}
+
+/// `since` より後に変わった位置のうち、このデスクトップ版が書いたもの。見た最後の番号と、続きが
+/// あるかも返す（何も変わっていなければ番号は `None`）。
+#[allow(clippy::type_complexity)]
+fn own_readings(
+    library: &crate::library::Library,
+    since: i64,
+) -> Result<(Vec<ShelfReadingItem>, Option<i64>, bool), String> {
+    let changes = library
+        .reading_changes(since, SHELF_READING_PAGE)
+        .map_err(|error| error.to_string())?;
+    let own = crate::commands::shelf::desktop_device(library);
+    let last = changes.last().map(|(_, sequence)| *sequence);
+    let more = changes.len() == SHELF_READING_PAGE;
+    let mut items = Vec::new();
+    for (work, _) in changes {
+        let position = library
+            .reading_position(work, library.id)
+            .map_err(|error| error.to_string())?;
+        // 携帯から取り込んだ位置は、サーバーの棚に元がある。
+        if position.device == Some(own) {
+            items.push(ShelfReadingItem { work, position });
+        }
+    }
+    Ok((items, last, more))
+}
+
 /// 前回の送信以降に棚が変わったかを、自動送信の判断に使う印。
 fn change_generation(state: &AppState) -> Option<i64> {
     state.shelf.library().ok()?.change_marker().ok()
@@ -1368,6 +1506,65 @@ mod tests {
         assert_eq!(archived, [b"{invalid".to_vec()]);
         assert!(status["remote"].is_null());
         assert_eq!(status["connectionIssue"], "settingsUnreadable");
+    }
+
+    #[test]
+    fn only_positions_written_by_this_desktop_are_sent() {
+        use crate::library::{
+            Library, LibraryId, ReadingAnchor, ReadingLocation, ReadingUpdate, WorkSave,
+        };
+        let root = crate::server::tests::TestRoot::created("piep-own-readings");
+        let library = Library::create(&root.0.join("shelf")).unwrap();
+        let own = crate::commands::shelf::desktop_device(&library);
+        let save = |key: &str| {
+            library
+                .save_readable_work(
+                    WorkSave {
+                        request: LibraryId::now_v7(),
+                        provider: "pixiv",
+                        key,
+                        route: "test",
+                        data: &serde_json::json!({"detail": {"title": key}, "text": "本文"}),
+                        assets: vec![],
+                    },
+                    None,
+                )
+                .unwrap()
+        };
+        let read = |saved: &crate::library::CaptureResult, device| {
+            library
+                .set_reading_position(ReadingUpdate {
+                    request: LibraryId::now_v7(),
+                    work: saved.entity_id,
+                    user: library.id,
+                    device,
+                    expected: 0,
+                    location: Some(ReadingLocation::Source {
+                        snapshot: saved.snapshot_id,
+                        anchor: ReadingAnchor::Page {
+                            page: 0,
+                            ratio_ppm: 500_000,
+                            line: None,
+                        },
+                    }),
+                    finished: false,
+                    reader_pages: Some(1),
+                })
+                .unwrap();
+        };
+        let (mine, phone) = (save("1"), save("2"));
+        read(&mine, own);
+        read(&phone, LibraryId::now_v7());
+        let (items, last, more) = own_readings(&library, 0).unwrap();
+        assert_eq!(
+            items.iter().map(|item| item.work).collect::<Vec<_>>(),
+            [mine.entity_id]
+        );
+        assert!(!more);
+        // 見た番号の後には何も無い。携帯の位置の分も進める。
+        assert_eq!(last, Some(library.reading_sequence().unwrap()));
+        let (items, last, _) = own_readings(&library, last.unwrap()).unwrap();
+        assert!(items.is_empty() && last.is_none());
     }
 
     #[tokio::test]

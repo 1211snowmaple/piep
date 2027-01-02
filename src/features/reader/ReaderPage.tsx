@@ -9,7 +9,7 @@ import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { isTyping } from "@/lib/isTyping";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
-import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, holdLine, keepPlace, linePlace, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, steadyVerticalImages, type LinePlace } from "@shared/readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, excerptAt, flowOffset, holdInView, holdLine, keepPlace, linePlace, lineShift, readingLength, scrollByScreen, scrollElementIntoView, scrollToAnchor, scrollToFlowOffset, scrollToStart, sharedLine, sharedPlace, steadyVerticalImages, type LinePlace, type SharedLine } from "@shared/readerAnchor";
 import { HIT_ATTRIBUTE, highlightMatches } from "@shared/readerSearch";
 import type { ReadingMark } from "@/types/library";
 import { invalidateWorkFlagViews } from "@/features/library/workSetInvalidation";
@@ -519,9 +519,28 @@ function Reader({ source }: { source: ReaderSource }) {
     };
     const attempt = () => {
       if (cancelled) return;
-      // ほかの端末の位置はページの中の割合。組み上がって長さが落ち着くまで寄せ直す。
+      // ほかの端末の位置は、画面の上端にあった行。画面の大きさが違っても同じ行から続けられる。
+      // 行が無い位置だけ、ページの中の割合で戻す。
       if (savedRatio !== null) {
+        const article = articleRef.current;
+        const place = shelfPosition?.line ? sharedPlace(shelfPosition.line) : null;
+        if (article?.querySelector(".reader-hit--current")) {
+          markRestored();
+          return;
+        }
+        if (place && !vertical && placeLineRef.current.holdLineHere(place, markRestored)) return;
         const length = readingLength(viewport, vertical);
+        const shift = place && vertical && article ? lineShift(viewport, article, place, true) : null;
+        if (shift !== null) {
+          scrollToFlowOffset(viewport, true, flowOffset(viewport, true) + shift);
+          if ((length === lastLength && Math.abs(shift) < 2) || performance.now() >= deadline) {
+            markRestored();
+            return;
+          }
+          lastLength = length;
+          frame = requestAnimationFrame(attempt);
+          return;
+        }
         scrollToFlowOffset(viewport, vertical, savedRatio * length);
         const settled = length === lastLength && Math.abs(flowOffset(viewport, vertical) - savedRatio * Math.max(0, length)) < 2;
         if (settled || performance.now() >= deadline) {
@@ -616,6 +635,7 @@ function Reader({ source }: { source: ReaderSource }) {
     let shelfPage = 0;
     let shelfDirty = false;
     let lastRatio = 0;
+    let lastLine: SharedLine | null = null;
     let shelfWriteSequence = 0;
     const finished = () => readingFinished(sourcePage - 1, pageCount, atReadingEnd(viewport, vertical));
     // 読み切ったかは、この本文が画面にある間に測る。片付けのときは次のページに替わったか画面から
@@ -640,9 +660,10 @@ function Reader({ source }: { source: ReaderSource }) {
       shelfWrite.finished = finished;
       const sequence = ++shelfWriteSequence;
       const ratio = finished ? 1 : lastRatio;
+      const line = finished ? null : lastLine;
       queueShelf(async (expected) => {
         try {
-          return await shelfReading.write(version, sourcePage, ratio, finished, expected);
+          return await shelfReading.write(version, sourcePage, ratio, line, finished, expected);
         } catch (error) {
           // 最後の読了の書き込みが失敗したら、次に動いたときへ再試行を残す。
           if (finished && sequence === shelfWriteSequence) shelfWrite.finished = false;
@@ -705,8 +726,8 @@ function Reader({ source }: { source: ReaderSource }) {
           shelfWrite.inProgress = false;
           shelfWrite.finished = shelfWrite.openedFinished;
           queueShelf(shelfWrite.openedFinished
-            ? (expected) => shelfReading.write(version, pageCount, 1, true, expected)
-            : (expected) => shelfReading.write(version, null, 0, false, expected));
+            ? (expected) => shelfReading.write(version, pageCount, 1, null, true, expected)
+            : (expected) => shelfReading.write(version, null, 0, null, false, expected));
         }
         shelfDirty = false;
         pendingTop = null;
@@ -756,6 +777,7 @@ function Reader({ source }: { source: ReaderSource }) {
       // 記録されない。読み始めからの距離で憶える。
       pendingTop = offset;
       lastRatio = total <= 0 ? 0 : Math.max(0, Math.min(1, offset / total));
+      if (article?.isConnected) lastLine = sharedLine(viewport, article, vertical);
       pendingPersist = false;
     };
     const update = (event?: Event) => {
