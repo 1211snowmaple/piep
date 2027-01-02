@@ -171,9 +171,9 @@ function DiffText({ before, after }: { before: string; after: string }) {
 }
 
 const STATUS_LABEL: Record<Exclude<ProofreadStatus, "open">, string> = {
-  applied: "直しました",
-  dismissed: "見送りました",
-  stale: "本文が変わったため当てられません",
+  applied: "修正しました",
+  dismissed: "修正しません",
+  stale: "本文が変わったため修正できません",
 };
 
 /** 右の列に出す校正の結果。プレビューと入れ替わり、本文は左に見えたままになる。 */
@@ -219,7 +219,7 @@ export function ProofreadPanel({
         <Text size="xs" c="dimmed" className="editor-pane__stats" role="status">{state}</Text>
         <Group gap={4} wrap="nowrap" className="editor-pane__end">
           {running && <DangerButton size="compact-sm" onClick={onCancel}>中止</DangerButton>}
-          {!running && open.length > 1 && <Button size="compact-sm" variant="default" onClick={() => onApply(open)}>残り{open.length}件をすべて直す</Button>}
+          {!running && open.length > 1 && <Button size="compact-sm" variant="default" onClick={() => onApply(open)}>残り{open.length}件をすべて修正</Button>}
           <Tooltip label="閉じてプレビューに戻る"><ActionIcon variant="subtle" color="gray" size={30} aria-label="校正を閉じる" onClick={onClose}><Icons.cancel size={IconSize.action} /></ActionIcon></Tooltip>
         </Group>
       </div>
@@ -232,7 +232,7 @@ export function ProofreadPanel({
             message={error}
             actions={<Button size="xs" variant="default" onClick={onResume}>続きから校正</Button>}
           />}
-          {finished && !items.length && <Text size="sm" c="dimmed" ta="center" py="xl">直す候補は見つかりませんでした。</Text>}
+          {finished && !items.length && <Text size="sm" c="dimmed" ta="center" py="xl">修正の候補は見つかりませんでした。</Text>}
           {items.length > 0 && <Paper withBorder className="proofread-list">
             {items.map((item) => {
               const number = blockNumber(item.segmentId);
@@ -247,7 +247,7 @@ export function ProofreadPanel({
                     </Group>
                   </div>
                   {item.status === "open"
-                    ? <Group gap={6} wrap="nowrap" className="proofread-item__actions"><Button size="compact-sm" variant="default" onClick={() => onDismiss(item)}>見送る</Button><Button size="compact-sm" variant="default" onClick={() => onApply([item])}>直す</Button></Group>
+                    ? <Group gap={6} wrap="nowrap" className="proofread-item__actions"><Button size="compact-sm" variant="default" onClick={() => onDismiss(item)}>修正しない</Button><Button size="compact-sm" variant="default" onClick={() => onApply([item])}>修正する</Button></Group>
                     : <Text size="xs" className="proofread-item__state" c={item.status === "stale" ? "yellow.8" : "dimmed"}>{STATUS_LABEL[item.status]}</Text>}
                 </div>
               );

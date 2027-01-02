@@ -287,7 +287,7 @@ describe("ServerSection", () => {
     expect(screen.queryByRole("switch", { name: /自動保存する/ })).toBeNull();
   });
 
-  it("サーバーの自動保存を入れ、取得元の接続を渡して消せる", async () => {
+  it("サーバーの自動保存を入れ、取得元の接続を送って消せる", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
       updates: {
@@ -303,7 +303,7 @@ describe("ServerSection", () => {
     await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenCalledWith({ enabled: true, time: "03:00", pixiv: plan, fanbox: plan }));
     expect(screen.getByText(/3作品を保存・保留 2件・失敗 1件/)).toBeTruthy();
 
-    const share = screen.getByRole("button", { name: "pixiv の接続を渡す" });
+    const share = screen.getByRole("button", { name: "pixiv の接続を送る" });
     await waitFor(() => expect(share).toBeEnabled());
     fireEvent.click(share);
     await waitFor(() => expect(api.serverSetRemoteCredentials).toHaveBeenCalledWith("pixiv", true));
@@ -340,13 +340,13 @@ describe("ServerSection", () => {
     await waitFor(() => expect(api.serverSetRemoteUpdates).toHaveBeenLastCalledWith({ enabled: true, time: "00:30", pixiv: plan, fanbox: plan }));
   });
 
-  it("期限の切れた接続は、その行で渡し直せる", async () => {
+  it("期限の切れた接続は、その行で送り直せる", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
       updates: { available: true, enabled: true, time: "03:00", checking: false, sources: [source("pixiv", { connected: true, expired: true }), source("fanbox")] },
     }));
     renderSection();
-    expect(await screen.findByRole("button", { name: "pixiv の接続を渡し直す" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "pixiv の接続を送り直す" })).toBeTruthy();
     expect(screen.getByText(/1件の問題があります/)).toBeTruthy();
   });
 

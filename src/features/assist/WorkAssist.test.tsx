@@ -99,7 +99,7 @@ describe("WorkAssist workId switch", () => {
 
     await openTagModal(user);
     expect(screen.queryByText(proposal.tag, { exact: true })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /選んだ\d+件を付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /選んだ\d+件のタグを追加/ })).not.toBeInTheDocument();
     expect(mocks.acceptTags).not.toHaveBeenCalled();
   });
 
@@ -113,13 +113,13 @@ describe("WorkAssist workId switch", () => {
     await user.click(screen.getByRole("button", { name: "タグを提案してもらう" }));
     const oldProposal = await screen.findByRole("checkbox", { name: /園芸/ });
     await user.click(oldProposal);
-    expect(screen.getByRole("button", { name: "選んだ1件を付ける" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "選んだ1件のタグを追加" })).toBeEnabled();
 
     rendered.rerender(view("w-2", client).element);
     await openTagModal(user);
 
     expect(screen.queryByRole("checkbox", { name: /園芸/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /選んだ\d+件を付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /選んだ\d+件のタグを追加/ })).not.toBeInTheDocument();
     expect(mocks.acceptTags).not.toHaveBeenCalled();
   });
 
@@ -141,7 +141,7 @@ describe("WorkAssist workId switch", () => {
     expect(mocks.acceptRelatedTags).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("checkbox", { name: /料理/ }));
-    await user.click(screen.getByRole("button", { name: "選んだ1件を手動で付ける" }));
+    await user.click(screen.getByRole("button", { name: "選んだ1件のタグを追加" }));
     expect(mocks.acceptRelatedTags).toHaveBeenCalledWith("w-11", ["料理"]);
   });
 
@@ -156,7 +156,7 @@ describe("WorkAssist workId switch", () => {
     await user.click(screen.getByRole("button", { name: "一緒に付くタグ" }));
     await user.click(await screen.findByRole("button", { name: "候補を読み込む" }));
     await user.click(await screen.findByRole("checkbox", { name: /料理/ }));
-    await user.click(screen.getByRole("button", { name: "選んだ1件を手動で付ける" }));
+    await user.click(screen.getByRole("button", { name: "選んだ1件のタグを追加" }));
 
     expect(await screen.findByText("手動で追加したタグ")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "手動タグ「料理」を外す" })).toBeInTheDocument();
@@ -191,12 +191,12 @@ describe("WorkAssist workId switch", () => {
     await user.click(screen.getByRole("button", { name: "一緒に付くタグ" }));
     await user.click(await screen.findByRole("button", { name: "候補を読み込む" }));
     await user.click(await screen.findByRole("checkbox", { name: /料理/ }));
-    expect(screen.getByRole("button", { name: "選んだ1件を手動で付ける" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "選んだ1件のタグを追加" })).toBeEnabled();
 
     rendered.rerender(view("w-26", client).element);
     await user.click(screen.getByRole("button", { name: "一緒に付くタグ" }));
     expect(screen.queryByRole("checkbox", { name: /料理/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /選んだ\d+件を手動で付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /選んだ\d+件のタグを追加/ })).not.toBeInTheDocument();
     expect(mocks.acceptRelatedTags).not.toHaveBeenCalled();
   });
 
@@ -212,16 +212,16 @@ describe("WorkAssist workId switch", () => {
     await user.click(screen.getByRole("button", { name: "一緒に付くタグ" }));
     await user.click(await screen.findByRole("button", { name: "候補を読み込む" }));
     await user.click(await screen.findByRole("checkbox", { name: /料理/ }));
-    expect(screen.getByRole("button", { name: "選んだ1件を手動で付ける" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "選んだ1件のタグを追加" })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: "候補を再読み込み" }));
     expect(screen.queryByRole("checkbox", { name: /料理/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /選んだ\d+件を手動で付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /選んだ\d+件のタグを追加/ })).not.toBeInTheDocument();
     await act(async () => { failReload(); });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("試験エラー");
     expect(screen.queryByRole("checkbox", { name: /料理/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /選んだ\d+件を手動で付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /選んだ\d+件のタグを追加/ })).not.toBeInTheDocument();
     expect(mocks.acceptRelatedTags).not.toHaveBeenCalled();
   });
 
@@ -234,11 +234,11 @@ describe("WorkAssist workId switch", () => {
     await user.click(screen.getByRole("button", { name: "一緒に付くタグ" }));
     await user.click(await screen.findByRole("button", { name: "候補を読み込む" }));
     await user.click(await screen.findByRole("checkbox", { name: /料理/ }));
-    expect(screen.getByRole("button", { name: "選んだ1件を手動で付ける" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "選んだ1件のタグを追加" })).toBeEnabled();
 
     act(() => client.setQueryData(["assist-tags", "w-28"], [{ name: "料理", source: "manual" }]));
     expect(await screen.findByText("新しく追加できる候補はありません。再読み込みできます。")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /手動で付ける/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /件のタグを追加/ })).not.toBeInTheDocument();
     expect(mocks.acceptRelatedTags).not.toHaveBeenCalled();
   });
 
@@ -277,7 +277,7 @@ describe("WorkAssist workId switch", () => {
     await user.click(await screen.findByRole("button", { name: "候補を読み込む" }));
     expect(mocks.relatedTagCandidates).toHaveBeenCalledWith(shelfWork);
     await user.click(await screen.findByRole("checkbox", { name: /料理/ }));
-    await user.click(screen.getByRole("button", { name: "選んだ1件を手動で付ける" }));
+    await user.click(screen.getByRole("button", { name: "選んだ1件のタグを追加" }));
     expect(mocks.acceptRelatedTags).toHaveBeenCalledWith(shelfWork, ["料理"]);
   });
 });

@@ -170,14 +170,14 @@ describe("編集画面の校正", () => {
     fireEvent.click(screen.getByRole("button", { name: "編集で使えるAI機能" }));
     fireEvent.click(await screen.findByText("本文全体を校正"));
 
-    const apply = await screen.findByRole("button", { name: "直す" });
+    const apply = await screen.findByRole("button", { name: "修正する" });
     // 押す前は本文は変わらない。
     expect(first).toHaveValue("彼は静かに扉を開けた。部屋は暗らかった。");
     expect(assist.proofreadSegments).toHaveBeenCalledTimes(1);
     fireEvent.click(apply);
 
     await waitFor(() => expect(screen.getByLabelText("文章 1")).toHaveValue("彼は静かに扉を開けた。部屋は暗かった。"));
-    expect(screen.getByText("直しました")).toBeInTheDocument();
+    expect(screen.getByText("修正しました")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "元に戻す" }));
     await waitFor(() => expect(screen.getByLabelText("文章 1")).toHaveValue("彼は静かに扉を開けた。部屋は暗らかった。"));
   });
@@ -191,10 +191,10 @@ describe("編集画面の校正", () => {
     const first = await screen.findByLabelText("文章 1");
     fireEvent.click(screen.getByRole("button", { name: "編集で使えるAI機能" }));
     fireEvent.click(await screen.findByText("本文全体を校正"));
-    const apply = await screen.findByRole("button", { name: "直す" });
+    const apply = await screen.findByRole("button", { name: "修正する" });
     fireEvent.change(first, { target: { value: "書き直した段落。" } });
     fireEvent.click(apply);
-    expect(await screen.findByText("本文が変わったため当てられません")).toBeInTheDocument();
+    expect(await screen.findByText("本文が変わったため修正できません")).toBeInTheDocument();
     expect(screen.getByLabelText("文章 1")).toHaveValue("書き直した段落。");
   });
 

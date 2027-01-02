@@ -142,11 +142,11 @@ describe("SuggestionInbox", () => {
     api.listCollectionSuggestions.mockResolvedValue([{ ...discoverySuggestion(), overlaps: [{ collection: "col-9", name: "雨のライブラリ", shared: ["w-1", "w-2"] }] }]);
     renderInbox();
     await userEvent.click(await screen.findByRole("checkbox", { name: "作品3を含める" }));
-    expect(screen.getByRole("button", { name: "「雨のライブラリ」に足す作品はありません" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "「雨のライブラリ」に追加する作品はありません" })).toBeDisabled();
     await userEvent.click(screen.getByRole("checkbox", { name: "作品3を含める" }));
-    await userEvent.click(screen.getByRole("button", { name: "「雨のライブラリ」に1作品を足す" }));
+    await userEvent.click(screen.getByRole("button", { name: "「雨のライブラリ」に1作品を追加" }));
     await waitFor(() => expect(api.acceptCollectionSuggestion).toHaveBeenCalledWith({ suggestionId: "sug-1", collection: "col-9", memberKeys: [{ source: "pixiv", sourceId: "1" }, { source: "pixiv", sourceId: "2" }, { source: "fanbox", sourceId: "3" }] }));
-    expect(await screen.findByText("「雨のライブラリ」に1作品を足しました。")).toBeInTheDocument();
+    expect(await screen.findByText("「雨のライブラリ」に1作品を追加しました。")).toBeInTheDocument();
   });
 
   it("もとの案に戻したら、残していた分を消す", async () => {

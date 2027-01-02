@@ -120,7 +120,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     if (!now.touched || !now.at) { now.at = { page: target, ratio, ended }; return true; }
     const length = viewport ? (continuous ? viewport.querySelector<HTMLElement>(`section[data-page="${target}"]`)?.offsetHeight ?? 0 : readSpan(viewport).length) : 0;
     // 残りが一画面より短い所へ移ると、一画面ぶんは動けない。終わりに着いたら読んだものとする。
-    // 移った所でもう終わりが見えているなら、元の位置が無いときだけ。あれば「元の所へ」で戻れるように残す。
+    // 移った所でもう終わりが見えているなら、元の位置が無いときだけ。あれば「元の位置に戻る」で戻れるように残す。
     const arrived = ended && (!now.at.ended || !now.from);
     if (!arrived && now.at.page === target && Math.abs(ratio - now.at.ratio) * length < (viewport?.clientHeight ?? 0)) return true;
     peek.current = null;
@@ -1127,7 +1127,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         <span>{find.hits.indexOf(hit) + 1} / {formatNumber(find.hits.length)}件</span>
         <button type="button" className="reader-icon-button" aria-label="前の一致へ" disabled={find.hits.indexOf(hit) <= 0} onClick={() => goToHit(stepHit(find.hits, hit, -1))}><Icons.up aria-hidden="true" /></button>
         <button type="button" className="reader-icon-button" aria-label="次の一致へ" disabled={find.hits.indexOf(hit) >= find.hits.length - 1} onClick={() => goToHit(stepHit(find.hits, hit, 1))}><Icons.down aria-hidden="true" /></button>
-        {peek.current?.from && <button type="button" className="reader-hit-return" onClick={returnFromHits}>元の所へ</button>}
+        {peek.current?.from && <button type="button" className="reader-hit-return" onClick={returnFromHits}>元の位置に戻る</button>}
         <button type="button" className="reader-icon-button" aria-label="検索を終える" onClick={() => setHit(null)}><Icons.cancel aria-hidden="true" /></button>
       </div>}
       <div className="reader-panel" aria-hidden={!barsVisible} inert={!barsVisible}>

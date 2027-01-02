@@ -85,15 +85,15 @@ describe("SettingsPage connection flow", () => {
     authApi.getConnectionStatus.mockImplementationOnce(() => new Promise((resolve) => { finishStatus = resolve; }));
     const staleRead = client.refetchQueries({ queryKey: ["settings-auth"] });
     await waitFor(() => expect(finishStatus).toBeTypeOf("function"));
-    fireEvent.click(screen.getByRole("button", { name: "裏を使う" }));
+    fireEvent.click(screen.getByRole("button", { name: "裏に切り替える" }));
 
     await waitFor(() => expect(authApi.activateAccount).toHaveBeenCalledWith("pixiv", "p2"));
-    expect(await screen.findByRole("button", { name: "表を使う" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "表に切り替える" })).toBeInTheDocument();
     await act(async () => {
       finishStatus(before);
       await staleRead;
     });
-    expect(screen.getByRole("button", { name: "表を使う" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "表に切り替える" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -138,7 +138,7 @@ describe("SettingsPage connection flow", () => {
     let finish!: (value: typeof status) => void;
     authApi.activateAccount.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     renderConnectionSettings();
-    const switchButton = await screen.findByRole("button", { name: "裏を使う" });
+    const switchButton = await screen.findByRole("button", { name: "裏に切り替える" });
     fireEvent.click(screen.getByRole("button", { name: "リフレッシュトークンで接続の欄を開く" }));
     fireEvent.click(switchButton);
     await waitFor(() => expect(switchButton).toBeDisabled());

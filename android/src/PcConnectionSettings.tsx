@@ -146,7 +146,7 @@ export function PcConnectionSettings({ status, onStatusChange }: { status: PcCon
     {scanning && createPortal(<div className="qr-scanner" role="dialog" aria-label="QR を読む">
       <p>デスクトップ版に出ている QR を写してください</p>
       <div className="qr-scanner-frame" aria-hidden="true" />
-      <button type="button" className="primary-button" onClick={() => scannerControls.stop?.()}>やめる</button>
+      <button type="button" className="primary-button" onClick={() => scannerControls.stop?.()}>キャンセル</button>
     </div>, document.body)}
     <div className="connection-setting"><h2>状態</h2><span className={status?.reachable ? "connection-badge connected" : "connection-badge"}><span className="status-dot" />{status?.reachable ? "接続中" : status?.issue === "no_library" ? "登録済み" : "未接続"}</span></div>
     {blocked ? <div className="connection-blocked" role="alert">

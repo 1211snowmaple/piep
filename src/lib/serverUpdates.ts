@@ -43,7 +43,7 @@ export interface ServerUpdateSource extends ServerSourcePlan {
   source: ServerUpdateSourceKey;
   /** 接続を預かっているか。 */
   connected: boolean;
-  /** 預かっている接続の期限が切れている。渡し直すまで確かめられない。 */
+  /** 預かっている接続の期限が切れている。送り直すまで確かめられない。 */
   expired: boolean;
   savedToday: number;
   /** 次に始めるころ（UNIX 時刻のミリ秒）。始めないときは null。 */
@@ -93,13 +93,13 @@ export function latestCheck({ lastNewWorks, lastRevisions }: ServerUpdateSource)
   return checks.find((check) => working(check.status)) ?? checks.sort((a, b) => b.startedAt - a.startedAt)[0] ?? null;
 }
 
-/** 取得元ひとつの自動保存の様子。`where` は、接続を渡せる画面にいるかどうかで変える案内。 */
+/** 取得元ひとつの自動保存の様子。`where` は、接続を送れる画面にいるかどうかで変える案内。 */
 export function sourceState(source: ServerUpdateSource | undefined, where: { share: string; renew: string }): { text: string; bad: boolean } {
   const last = source && latestCheck(source);
   if (!source?.connected) return { text: where.share, bad: false };
   if (source.expired) return { text: `接続の期限が切れています。${where.renew}`, bad: true };
   if (!last) return { text: "まだ確認していません", bad: false };
-  if (last.status === "auth_required") return { text: "接続を渡し直しました。次の予定で確認します", bad: false };
+  if (last.status === "auth_required") return { text: "接続を送り直しました。次の予定で確認します", bad: false };
   return { text: `${dayTime(last.startedAt)} ${checkResult(last)}`, bad: last.status === "failed" };
 }
 

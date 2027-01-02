@@ -139,7 +139,7 @@ export function CollectionRenameModal({
               モデルの説明の案：{modelSubtitle}
             </Text>
             <Button size="compact-xs" variant="light" onClick={() => setDescription(modelSubtitle)}>
-              これにする
+              この説明にする
             </Button>
           </Group>
         )}

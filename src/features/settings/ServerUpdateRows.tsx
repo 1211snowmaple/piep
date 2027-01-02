@@ -18,7 +18,7 @@ export function ServerUpdateRows({ updates, disabled, active, perform }: Props) 
     updates={updates}
     disabled={disabled}
     active={active}
-    where={{ share: "この PC で使っている接続を渡すと、サーバーが確認できます", renew: "この PC で接続し直してから、もう一度渡してください" }}
+    where={{ share: "この PC で使っている接続を送ると、サーバーが確認できます", renew: "この PC で接続し直してから、もう一度送ってください" }}
     removeNote="この PC の接続はそのまま残ります。"
     onShare={(source) => void perform(() => serverSetRemoteCredentials(source, true), `credentials-${source}`)}
     onRun={(source) => void perform(() => serverRunRemoteUpdates(source), `run-${source}`)}

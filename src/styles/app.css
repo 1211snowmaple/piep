@@ -3564,7 +3564,7 @@ textarea { scrollbar-gutter: stable; }
 .settings-content .setting-row__control > .mantine-Button-root[data-size="xs"]:only-child { min-width: 0; }
 .settings-value { color: var(--mantine-color-text); font-size: 0.84375rem; font-variant-numeric: tabular-nums; text-align: right; }
 .settings-path { overflow-wrap: anywhere; }
-.settings-account-use { display: inline-flex; width: 72px; justify-content: center; }
+.settings-account-use { display: inline-flex; width: 96px; justify-content: center; }
 .settings-manual { padding: 10px 0 4px 34px; }
 .settings-manual__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 .settings-footnotes { margin-top: 18px; color: var(--mantine-color-dimmed); font-size: 0.78125rem; line-height: 1.7; }

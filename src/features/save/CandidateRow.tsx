@@ -65,7 +65,7 @@ export const CandidateRow = memo(function CandidateRow({
 const STATUS: Partial<Record<NonNullable<SidebarItem["status"]>, { label: string; color: string }>> = {
   held: { label: "保留", color: "yellow" },
   downloading: { label: "保存中", color: "blue" },
-  success: { label: "保存した", color: "green" },
+  success: { label: "保存完了", color: "green" },
   skipped: { label: "保存済み", color: "gray" },
   failed: { label: "失敗", color: "red" },
 };

@@ -246,7 +246,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
                 label={<span><Text component="span" size="sm" fw={650}>{proposal.tag}</Text><Text size="xs" c="dimmed">{proposal.reason}</Text></span>}
               />
             ))}
-            {proposals && proposals.length > 0 && <ActionRow><Button disabled={!picked.size} loading={accept.isPending} onClick={() => accept.mutate()}>選んだ{picked.size}件を付ける</Button></ActionRow>}
+            {proposals && proposals.length > 0 && <ActionRow><Button disabled={!picked.size} loading={accept.isPending} onClick={() => accept.mutate()}>選んだ{picked.size}件のタグを追加</Button></ActionRow>}
           </Stack>
         ) : active === "related-tags" ? (
           <Stack>
@@ -270,7 +270,7 @@ function WorkAssistForWork({ workId }: { workId: AssistWork }) {
                 label={<span><Text component="span" size="sm" fw={650}>{candidate.tag}</Text><Text size="xs" c="dimmed">{candidate.reason}</Text></span>}
               />
             ))}
-            {newRelatedCandidates && newRelatedCandidates.length > 0 && <ActionRow><Button disabled={!validRelatedPicked.length || related.isPending || related.isError} loading={acceptRelated.isPending} onClick={() => acceptRelated.mutate()}>選んだ{validRelatedPicked.length}件を手動で付ける</Button></ActionRow>}
+            {newRelatedCandidates && newRelatedCandidates.length > 0 && <ActionRow><Button disabled={!validRelatedPicked.length || related.isPending || related.isError} loading={acceptRelated.isPending} onClick={() => acceptRelated.mutate()}>選んだ{validRelatedPicked.length}件のタグを追加</Button></ActionRow>}
           </Stack>
         ) : null}
       </Modal>

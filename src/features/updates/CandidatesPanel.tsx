@@ -58,7 +58,7 @@ export function CandidatesPanel({ candidates, selectedIds, selectableIds, runnin
         icon={Icons.confirm}
         title="候補はすべて処理しました"
         description={`見つかった${formatNumber(settled.length)}作品は、保存かスキップが済んでいます。`}
-        action={<Button variant="default" onClick={() => setShowSettled(true)}>処理した作品を表示</Button>}
+        action={<Button variant="default" onClick={() => setShowSettled(true)}>対応済みの作品を表示</Button>}
       />
     );
   }
@@ -139,7 +139,7 @@ export function CandidatesPanel({ candidates, selectedIds, selectableIds, runnin
         <div className="updates-panel-foot">
           {shown.length > visible.length && <Button variant="default" onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>さらに表示（残り{formatNumber(shown.length - visible.length)}作品）</Button>}
           {hasMore && <Button variant="default" onClick={onLoadMore}>続きの候補を読み込む</Button>}
-          {settled.length > 0 && <Button variant="default" onClick={() => { setShowSettled((current) => !current); setVisibleCount(PAGE_SIZE); }}>処理した{formatNumber(settled.length)}作品を{showSettled ? "隠す" : "表示"}</Button>}
+          {settled.length > 0 && <Button variant="default" onClick={() => { setShowSettled((current) => !current); setVisibleCount(PAGE_SIZE); }}>対応済みの{formatNumber(settled.length)}作品を{showSettled ? "隠す" : "表示"}</Button>}
         </div>
       )}
     </>
