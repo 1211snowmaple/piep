@@ -1,6 +1,6 @@
 [package]
 name = "piep-android"
-version = "0.50.0"
+version = "0.51.0"
 description = "piep の携帯版"
 edition = "2024"
 
