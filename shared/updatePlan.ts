@@ -4,13 +4,13 @@ import { formatNumber, dayTime } from "./format";
 /** 一回の確認の結果。 */
 export type CheckOutcome = { newWorksOnly: boolean; status: string | null; processed: number; totals: number; saved: number; errors: number; held: number };
 
-/** 選べる間隔。0 は確認しない。 */
-export const HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168, 0];
-export const REVISION_DAYS = [1, 3, 7, 14, 30, 0];
+/** 選べる間隔。0 は確認しない。長い一覧の終わりでは見つからないので、先頭に置く。 */
+export const HOURS = [0, 1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 168];
+export const REVISION_DAYS = [0, 1, 3, 7, 14, 30];
 
 /** 選べる値。設定ファイルで決めた値も、選び直すまで失わない。 */
 export function choices(values: number[], current: number, label: (value: number) => string) {
-  const all = values.includes(current) ? values : [...values, current].sort((a, b) => (a || Infinity) - (b || Infinity));
+  const all = values.includes(current) ? values : [...values, current].sort((a, b) => a - b);
   return all.map((value) => ({ value: String(value), label: label(value) }));
 }
 
