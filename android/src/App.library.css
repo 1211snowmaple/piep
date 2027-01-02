@@ -452,6 +452,19 @@ button.watch-state:active { background: var(--piep-active); }
 .source-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--piep-line); }
 .source-notice { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.55; }
 .source-notice.problem { color: light-dark(#a42e2a, #ffa8a8); }
+.source-range { font-variant-numeric: tabular-nums; }
+.list-range .filter-body { display: grid; align-content: start; gap: 8px; }
+.list-range .setting-choice { align-items: stretch; flex-direction: column; gap: 7px; }
+.list-range .setting-choice [role="group"] { display: flex; }
+.list-range .setting-choice button { flex: 1 1 0; min-height: 38px; }
+.list-range .filter-footer > * { flex: 1 1 0; min-height: 46px; }
+/* いちばん狭い幅では、保存の画面からも開ける処理状況を引っ込めて、範囲と読み取りを一段に収める。 */
+@media (max-width: 379px) { .source-foot-actions:has(.source-range) > .source-jobs { display: none; } }
+.list-range-row { display: flex; min-height: 46px; align-items: center; justify-content: space-between; gap: 12px; }
+.list-range-row > span:last-child { display: inline-flex; align-items: center; gap: 8px; }
+.list-range-row i { color: var(--piep-muted); font-size: var(--fs-small); font-style: normal; }
+.list-range-row input[type="number"] { box-sizing: border-box; width: 76px; min-height: 42px; padding: 6px 10px; border: 1px solid var(--piep-line); border-radius: 8px; background: var(--piep-control); color: var(--piep-text); font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.list-range-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--piep-blue); }
 .source-foot-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .source-foot-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 7px 14px; font-size: var(--fs-body); white-space: nowrap; }
 .source-foot-actions svg { width: 17px; height: 17px; }

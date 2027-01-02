@@ -472,6 +472,17 @@ describe("SavePage の Rust 保存ジョブ", () => {
     expect(screen.getByText(/5ページ・5秒ごと/)).toBeInTheDocument();
     expect(screen.getByText(/その分の通信が増えます/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("ページ数"), { target: { value: "1" } });
+
+    fireEvent.click(screen.getByRole("radio", { name: "ページを指定" }));
+    fireEvent.change(await screen.findByLabelText("最初のページ"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("最後のページ"), { target: { value: "7" } });
+    expect(await screen.findByRole("button", { name: "3〜7ページの候補を取得" })).toBeInTheDocument();
+    expect(screen.getByText("3〜7ページ・5秒ごと")).toBeInTheDocument();
+    expect(screen.queryByLabelText("保存済みだけのページで止める")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("最後のページ"), { target: { value: "2" } });
+    fireEvent.blur(screen.getByLabelText("最後のページ"));
+    await waitFor(() => expect(screen.getByLabelText("最後のページ")).toHaveValue("3"));
+    fireEvent.click(screen.getByRole("radio", { name: "表示中のページから" }));
   });
 
   it("フォロー一覧から作者を読み、選んだ人だけ監視に足す", async () => {

@@ -29,7 +29,7 @@ function browser(pages: Record<string, ListPage>, overrides: Partial<ListReadDep
   return { deps, navigate, onPage, waited, goTo: (next: string) => { url = next; } };
 }
 
-const options = { pages: 3, intervalSeconds: 3, stopAtSaved: true };
+const options = { pages: 3, range: false, from: 1, to: 5, intervalSeconds: 3, stopAtSaved: true };
 
 describe("一覧を順に読む", () => {
   it.each([false, true])("読み取りの応答待ちに止めたら、候補を追加しない（開いた直後: %s）", async (opened) => {
@@ -220,10 +220,55 @@ describe("開いたばかりの一覧を読む", () => {
 });
 
 describe("読み方の指定", () => {
+  describe("区間を指定したとき", () => {
+    const at = (page: number) => `${base}?p=${page}`;
+    const range = { ...options, range: true, from: 3, to: 5 };
+    const shelf = Object.fromEntries([2, 3, 4, 5, 6].map((page) => [at(page), listPage(at(page), [String(page)], [String(page)])]));
+
+    it("始まりのページを開いてから、終わりのページまで読む", async () => {
+      const { deps, navigate, onPage } = browser({ ...shelf, [base]: listPage(base, ["1"]) });
+      // どのページも保存済みだけでも、指定した区間は最後まで読む。表示中だったページは足さない。
+      expect(await readListPages(range, deps)).toMatchObject({ stop: "complete", pagesRead: 3, total: 3 });
+      expect(navigate.mock.calls.map(([url]) => url)).toEqual([at(3), at(4), at(5)]);
+      expect(onPage.mock.calls.map(([page]) => page.url)).toEqual([at(3), at(4), at(5)]);
+    });
+
+    it("始まりのページを見ていれば、開き直さない", async () => {
+      const { deps, navigate, goTo } = browser(shelf);
+      goTo(at(3));
+      expect(await readListPages({ ...range, to: 3 }, deps)).toMatchObject({ stop: "complete", pagesRead: 1 });
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("後ろのページを見ていても、前の区間へ戻って読む", async () => {
+      const { deps, navigate, goTo } = browser(shelf);
+      goTo(at(6));
+      expect(await readListPages({ ...range, to: 4 }, deps)).toMatchObject({ stop: "complete", pagesRead: 2 });
+      expect(navigate.mock.calls.map(([url]) => url)).toEqual([at(3), at(4)]);
+    });
+
+    it("一覧の終わりを越えた区間は何も読まない", async () => {
+      const { deps } = browser({ [base]: listPage(base, ["1"]) });
+      expect(await readListPages({ ...range, from: 50, to: 52 }, deps)).toMatchObject({ stop: "end", pagesRead: 0 });
+    });
+
+    it("一度に扱える数に届いたら、続きを開かない", async () => {
+      const { deps, navigate } = browser(shelf, { limit: 2 });
+      expect(await readListPages(range, { ...deps, read: async () => listPage(at(3), ["1", "2"]), currentUrl: async () => at(3) })).toMatchObject({ stop: "full", pagesRead: 1 });
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it("逆さの区間と、上限を超えた区間を収める", () => {
+      expect(normalizeListReadOptions({ range: true, from: 7, to: 3 })).toMatchObject({ from: 7, to: 7 });
+      expect(normalizeListReadOptions({ range: true, from: 10, to: 9999 })).toMatchObject({ from: 10, to: 109 });
+    });
+  });
+
   it("範囲の外や壊れた値を収める", () => {
-    expect(normalizeListReadOptions({ pages: 0, intervalSeconds: 1, stopAtSaved: false })).toEqual({ pages: 1, intervalSeconds: 3, stopAtSaved: false });
-    expect(normalizeListReadOptions({ pages: 1000, intervalSeconds: 999 })).toEqual({ pages: 100, intervalSeconds: 60, stopAtSaved: true });
-    expect(normalizeListReadOptions(null)).toEqual({ pages: 1, intervalSeconds: 5, stopAtSaved: true });
+    const span = { range: false, from: 1, to: 5 };
+    expect(normalizeListReadOptions({ pages: 0, intervalSeconds: 1, stopAtSaved: false })).toEqual({ ...span, pages: 1, intervalSeconds: 3, stopAtSaved: false });
+    expect(normalizeListReadOptions({ pages: 1000, intervalSeconds: 999 })).toEqual({ ...span, pages: 100, intervalSeconds: 60, stopAtSaved: true });
+    expect(normalizeListReadOptions(null)).toEqual({ ...span, pages: 1, intervalSeconds: 5, stopAtSaved: true });
     expect(normalizeListReadOptions({ pages: Number.NaN })).toMatchObject({ pages: 1 });
   });
 });
