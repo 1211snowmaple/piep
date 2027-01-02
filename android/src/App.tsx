@@ -24,6 +24,7 @@ import { refreshAfterSave, useSaveRequests } from "./useSaveRequests";
 import { AppUpdateNotice, useAppUpdate } from "./appUpdate";
 import { refreshReading, sendReading } from "./readingSync";
 import { OnlineReader } from "./OnlineReader";
+import { WorkDetailSheet } from "./WorkDetailSheet";
 import { OfflineLibrary } from "./OfflineLibrary";
 import { SettingsPage } from "./SettingsPage";
 import { EntityPage } from "./EntityPage";
@@ -587,9 +588,14 @@ function App() {
     push({ reader: { kind: "online", work, opening } });
   };
 
-  const openOnlineDetail = (work: PcWork) => {
-    readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ reader: { kind: "online", work, opening: "front" } });
+  // 一覧の上に重ねる「作品の詳細」。作者などへ移っている間は隠れ、戻ると元のまま出る。
+  const [detail, setDetail] = useState<{ at: number; work: PcWork; snapshot?: OfflineWork } | null>(null);
+  const openOnlineDetail = (work: PcWork) => setDetail({ at: entry.id, work });
+  const readFromDetail = () => {
+    if (!detail) return;
+    setDetail(null);
+    if (detail.snapshot) openOfflineWork(detail.snapshot, undefined, "body");
+    else openOnlineWork(detail.work, "body");
   };
 
   const openOfflineWork = (work: OfflineWork, page?: number, opening?: ReaderOpening) => {
@@ -597,10 +603,7 @@ function App() {
     push({ reader: { kind: "offline", work, page, opening } });
   };
 
-  const openOfflineDetail = (work: OfflineWork) => {
-    readerReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    push({ reader: { kind: "offline", work, opening: "front" } });
-  };
+  const openOfflineDetail = (snapshot: OfflineWork) => setDetail({ at: entry.id, work: snapshot.work, snapshot });
 
   const savedWorkChanged = () => setSavedRevision((revision) => revision + 1);
   // 一覧の一番上で下へ引くと読み込み直す。サーバーの一覧は接続の確認ごと取り直し、端末内は保存の一覧を読み直す。
@@ -702,6 +705,7 @@ function App() {
         <nav className="bottom-nav" aria-label="下部ナビゲーション">{sections.map((item) => <button key={item.id} className={section === item.id ? "bottom-item active" : "bottom-item"} onClick={() => showSection(item.id)} aria-current={section === item.id ? "page" : undefined}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "saves" && failedJobs > 0 && <small className="count-badge" aria-label={`失敗 ${failedJobs}件`}>{failedJobs}</small>}</button>)}</nav>
       </div>
     </div>
+    {detail?.at === entry.id && !readerOpen && <WorkDetailSheet work={detail.work} snapshot={detail.snapshot} onRead={readFromDetail} onSaved={savedWorkChanged} onClose={() => setDetail(null)} />}
     {activeReader && <div className="reader-overlay" ref={readerOverlayRef}>{activeReader}</div>}
     {bulkSave && !readerOpen && <div className="app-toast app-toast--progress" role="group" aria-label="端末への保存"><span>{bulkSave.stopping ? "保存を中止しています" : "端末に保存中"} {formatNumber(bulkSave.done)} / {formatNumber(bulkSave.total)}作品</span><progress max={bulkSave.total} value={bulkSave.done} aria-label="端末への保存の進み具合" /><button type="button" disabled={bulkSave.stopping} onClick={stopBulkSave}>中止</button></div>}
     {exitHint && <div className="app-toast" role="status">もう一度押すと閉じます</div>}

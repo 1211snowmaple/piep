@@ -15,6 +15,8 @@ test("updates includes the reversible hold shelf in its layout", async ({ page }
     localStorage.setItem("piep.nav-railed", "false");
     localStorage.setItem("piep.library-view", "gallery");
   });
+  // 見本の確認は 8月2日。時計を止めないと、撮った日で「今日」と年月日が入れ替わる。
+  await page.clock.setFixedTime(new Date("2026-08-02T03:05:00Z"));
   await page.goto("/#/library");
   await expect(page.getByRole("combobox", { name: "ライブラリを検索" })).toBeVisible();
   await page.goto("/#/updates");

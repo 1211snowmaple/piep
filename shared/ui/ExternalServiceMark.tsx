@@ -10,11 +10,11 @@ import { BrandGlyph, ProviderGlyph } from "./ProviderMark";
  * サービスが画面によって違う大きさ・違う字の詰まり方で出ていた。取得元
  * （pixiv・FANBOX）は `ProviderGlyph`、それ以外は同じ `BrandGlyph` を通す。
  */
-export function ExternalServiceMark({ url }: { url: string }) {
+export function ExternalServiceMark({ url, arrow = true }: { url: string; /** 外へ出ることを示す矢印。 */ arrow?: boolean }) {
   const brand = externalBrand(url);
   return <span className="external-service-mark" style={{ "--external-brand": brand.color } as CSSProperties}>
     {brand.provider ? <ProviderGlyph provider={brand.provider} /> : <BrandGlyph glyph={brand.brandGlyph} />}
     <span className="external-service-mark__label">{brand.label}</span>
-    <Icons.externalLink size={13} aria-hidden="true" />
+    {arrow && <Icons.externalLink size={13} aria-hidden="true" />}
   </span>;
 }

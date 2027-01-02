@@ -48,6 +48,12 @@ export function profileLinkList(rawLinks: string[], extra: string | null): strin
   return [...seen.values()];
 }
 
+/** 作者の画面に並べるリンク。取得元のページ自身は、見出しの「ブラウザで開く」と同じ行き先なので除く。 */
+export function authorLinks(rawLinks: string[], sourcePage: string | null): string[] {
+  const own = sourcePage && cleanProfileLink(sourcePage);
+  return profileLinkList(rawLinks, null).filter((url) => !own || profileLinkIdentity(url) !== profileLinkIdentity(own));
+}
+
 /** リンクの行き先を短く見せる言葉。X は利用者名、ほかは道の部分。 */
 export function profileLinkValue(url: string): string {
   try {

@@ -24,6 +24,13 @@
   --wc-text: 0.75rem;
   --wc-text-line: 1.125rem;
   --wc-actions: 11.125rem;
+  /* 狭いカードで、表紙の横の列に残す幅と、表紙の下限。 */
+  --wc-side: 14.25rem;
+  --wc-cover-min: 5.5rem;
+  /* 表紙と文字の列の縦の置き方。 */
+  --wc-align: center;
+  /* 日付と字数だけの段の高さ。 */
+  --wc-facts: 1.5rem;
   min-width: 0;
   container-type: inline-size;
 }
@@ -38,9 +45,9 @@
   grid-template-rows: minmax(var(--wc-body), 1fr) auto;
 }
 /* 表紙はカードの上から下まで。枠の比を守り、題が長くてカードが伸びても形は変わらない。 */
-.work-card__cover-rail { position: relative; grid-row: 1 / -1; display: flex; min-width: 0; flex-direction: column; justify-content: center; padding: var(--wc-pad) 0 var(--wc-pad) var(--wc-pad); }
+.work-card__cover-rail { position: relative; grid-row: 1 / -1; display: flex; min-width: 0; flex-direction: column; justify-content: var(--wc-align); padding: var(--wc-pad) 0 var(--wc-pad) var(--wc-pad); }
 /* 中身は縦の中央にまとめる。短い題のカードで、題とタグの間に穴を作らない。 */
-.work-card__body { display: flex; min-width: 0; flex-direction: column; justify-content: center; grid-column: 2; padding: var(--wc-body-pad) 12px 4px var(--wc-gap); }
+.work-card__body { display: flex; min-width: 0; flex-direction: column; justify-content: var(--wc-align); grid-column: 2; padding: var(--wc-body-pad) 12px 4px var(--wc-gap); }
 .work-card__heading { min-width: 0; }
 .work-card__series { color: var(--piep-muted); font-size: var(--wc-text); font-weight: 650; line-height: var(--wc-text-line); letter-spacing: 0.02em; }
 .work-card__title { font-size: var(--wc-title); font-weight: 720; line-height: var(--wc-title-line); overflow-wrap: anywhere; }
@@ -58,8 +65,6 @@
 :root[data-piep-large-text] .work-card__identity { flex-wrap: wrap; row-gap: 2px; }
 :root[data-piep-large-text] .work-card__identity > .work-card__status { height: auto; flex-shrink: 0; gap: 4px; max-width: 100%; }
 :root[data-piep-large-text] .work-card__identity > .work-card__status::before { display: none; }
-.work-card__order { flex: none; height: calc(1.25rem * var(--piep-text-scale, 1)); margin-left: auto; }
-.work-card__order + .work-card__status { margin-left: 0; }
 .work-card__mark[data-tone="reading"] { background: var(--piep-active); color: var(--piep-active-text); }
 .work-card__summary { flex: none; min-width: 0; margin-top: 7px; color: var(--piep-muted); font-size: var(--wc-text); line-height: var(--wc-text-line); }
 .work-card__summary[data-lines="0"] { display: none; }
@@ -88,7 +93,7 @@
 /* 日付と文字数が操作と一段に並びきらない幅では、文字の列の一番下へ一段上げる。どの幅でも、
    表紙の横に全部を収め、表紙の下へは何も回さない。表紙は、横の列に要る幅を残した分だけ取る。 */
 @container (max-width: 30.4rem) {
-  .work-card__inner { grid-template-columns: clamp(5.5rem, calc(100cqw - 14.25rem), var(--wc-cover)) minmax(0, 1fr); grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) minmax(1.5rem, auto) auto; }
+  .work-card__inner { grid-template-columns: clamp(var(--wc-cover-min), calc(100cqw - var(--wc-side)), var(--wc-cover)) minmax(0, 1fr); grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) minmax(var(--wc-facts), auto) auto; }
   .work-card__footer { display: contents; }
   .work-card__facts { grid-row: 2; grid-column: 2; padding: 0 12px 0 var(--wc-gap); }
   .work-card__actions { grid-row: 3; grid-column: 2; min-height: var(--wc-foot); padding: 0 6px var(--wc-foot-pad) 0; }

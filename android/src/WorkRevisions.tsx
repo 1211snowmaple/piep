@@ -12,16 +12,15 @@ import { useAppNavigation } from "./appHistory";
 
 type Version = PcMetadata["versions"][number];
 
-/** 作品の詳細の「履歴」。改稿が無い作品には出さない。 */
-export function WorkRevisions({ work, versions }: { work: PcWork; versions: Version[] }) {
+/** 作品の変更の履歴。変更を見ている間は一覧を下げ、閉じると一覧へ戻る。 */
+export function WorkRevisions({ work, versions, onClose }: { work: PcWork; versions: Version[]; onClose: () => void }) {
   const navigation = useAppNavigation();
   const [compared, setCompared] = useState<Version | null>(null);
   const ordered = [...versions].sort((a, b) => b.version - a.version);
   const before = (version: Version) => ordered.find((other) => other.version < version.version);
-  if (ordered.length < 2) return null;
-  const read = (version: Version) => navigation.push({ reader: { kind: "online", work, version: version.version } });
-  return <section className="detail-section">
-    <h2>履歴</h2>
+  if (compared) return <RevisionSheet work={work} before={before(compared)!} after={compared} onClose={() => setCompared(null)} />;
+  const read = (version: Version) => { onClose(); navigation.push({ reader: { kind: "online", work, version: version.version } }); };
+  return <Sheet title="変更の履歴" onClose={onClose}>
     <ul className="revision-list">
       {ordered.map((version, index) => <li key={version.snapshotId}>
         <span><b>第{version.version}版{index === 0 && <em>{work.edited ? "取得元の最新" : "最新"}</em>}</b><small><span>{formatDateTime(version.savedAt)}保存</span>{version.textLength !== null && <>・<wbr /><span>{formatNumber(version.textLength)}字</span></>}</small></span>
@@ -29,8 +28,7 @@ export function WorkRevisions({ work, versions }: { work: PcWork; versions: Vers
         {(index > 0 || work.edited) && <button type="button" className="quiet-button" aria-label={`第${version.version}版を読む`} onClick={() => read(version)}>読む</button>}
       </li>)}
     </ul>
-    {compared && <RevisionSheet work={work} before={before(compared)!} after={compared} onClose={() => setCompared(null)} />}
-  </section>;
+  </Sheet>;
 }
 
 function useRevision(work: PcWork, version: Version) {

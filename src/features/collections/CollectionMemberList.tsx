@@ -21,7 +21,7 @@ interface MemberListProps {
   selectionMode: boolean;
   /** 選んだ回。鍵は `取得元:作品の番号`。 */
   selected: ReadonlySet<string>;
-  onSelect: (memberKey: string, selected: boolean) => void;
+  onSelect: (member: WorkCollectionMember, selected: boolean, range?: boolean) => void;
   onMove: (index: number, delta: number) => void | boolean | Promise<boolean>;
   onDropAt: (from: number, to: number) => void | boolean | Promise<boolean>;
   onRemove: (member: WorkCollectionMember) => void;
@@ -69,7 +69,6 @@ export function CollectionMemberList({
   const pointerRef = useRef({ x: 0, y: 0 });
   const [announcement, setAnnouncement] = useState("");
   const [visibleCount, setVisibleCount] = useState(INITIAL_MEMBER_RENDER);
-  const draggable = ordered && !selectionMode && !busy;
   useEffect(() => {
     setVisibleCount((current) => Math.min(members.length, Math.max(INITIAL_MEMBER_RENDER, current)));
   }, [members.length]);
@@ -181,7 +180,7 @@ export function CollectionMemberList({
   return (
     <>
       <span className="visually-hidden" aria-live="polite" aria-atomic="true">{announcement}</span>
-      <div className={`collection-members collection-members--${view}`} data-ordered={ordered || undefined} role={ordered ? "list" : undefined} aria-label={ordered ? "コレクションの作品順" : undefined}>
+      <div className={`collection-members collection-members--${view}`} data-selecting={selectionMode || undefined} data-ordered={ordered || undefined} role={ordered ? "list" : undefined} aria-label={ordered ? "コレクションの作品順" : undefined}>
       {visibleEntries.map(({ member, index }) => (
         <div
           key={`${member.source}:${member.sourceId}`}
@@ -196,7 +195,7 @@ export function CollectionMemberList({
         >
           {ordered && (
             <div className="collection-member__rail">
-              {draggable && (
+              {ordered && !busy && (
                 <Tooltip label="ドラッグで並べ替え">
                   <ActionIcon
                     className="collection-member__grip"
@@ -270,7 +269,7 @@ export function CollectionMemberList({
                 compact={view === "compact"}
                 selectionMode={selectionMode}
                 selected={selected.has(collectionMemberKey(member))}
-                onToggleSelect={(next) => onSelect(collectionMemberKey(member), next)}
+                onToggleSelect={(next, range) => onSelect(member, next, range)}
               />
             ) : (
               <MissingMemberCard member={member} />
@@ -286,20 +285,18 @@ export function CollectionMemberList({
             {member.editions.length > 0 && <EditionFold member={member} />}
           </div>
 
-          {!selectionMode && (
-            <Tooltip label="コレクションから外す">
-              <ActionIcon
-                className="collection-member__remove"
-                color="red"
-                variant="subtle"
-                aria-label={`${member.title}をコレクションから外す`}
-                disabled={busy}
-                onClick={() => onRemove(member)}
-              >
-                <Icons.delete size={IconSize.menu} />
-              </ActionIcon>
-            </Tooltip>
-          )}
+          <Tooltip label="コレクションから外す">
+            <ActionIcon
+              className="collection-member__remove"
+              color="red"
+              variant="subtle"
+              aria-label={`${member.title}をコレクションから外す`}
+              disabled={busy}
+              onClick={() => onRemove(member)}
+            >
+              <Icons.delete size={IconSize.menu} />
+            </ActionIcon>
+          </Tooltip>
         </div>
       ))}
       {!page && visibleEntries.length < members.length && (

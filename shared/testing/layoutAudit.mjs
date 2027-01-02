@@ -134,7 +134,7 @@ export function layoutAudit() {
     const hit = document.elementFromPoint(x, y);
     if (!hit || el.contains(hit) || hit.contains(el)) continue;
     if (seeThrough(hit) || blankAt(hit, x, y) || (hit.closest(floating) && !el.closest(floating)) || (pinned(hit) && !pinned(el))) continue;
-    found.push(`COVERED ${name(el)} under ${name(hit)}`);
+    found.push(`COVERED ${name(el)} under ${name(hit.closest("svg")?.parentElement ?? hit)}`);
   }
   const nav = document.querySelector(".bottom-nav");
   if (nav && shown(nav) && !nav.closest("[inert]")) {

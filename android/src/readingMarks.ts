@@ -50,7 +50,7 @@ export const useReadingMarks = (): ReadonlyMap<string, ReadingMark> => useSyncEx
 /** 読書中は割合（%）、割合が分からなければ "reading"、読み終えていれば "finished"。 */
 export type ReadingState = number | "reading" | "finished";
 
-export const readingStateLabel = (state: ReadingState): string => state === "finished" ? "読了" : state === "reading" ? "読書中" : `${state}%`;
+export const readingStateLabel = (state: ReadingState): string => state === "finished" ? "読了" : state === "reading" ? "読書中" : `読書中 ${state}%`;
 
 /** 本文が替わった読書中は、続きの位置が無いので出さない。 */
 export function useReadingMark(work: WorkIdentity): ReadingState | undefined {

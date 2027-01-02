@@ -960,8 +960,14 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 0 0 2px light-dark(rgb(13 134 244 / 18%), rgb(73 169 238 / 24%)), 0 10px 26px rgb(18 74 116 / 12%);
 }
 .work-card[data-selected] .work-card__cover-rail { background: transparent; }
+/* 選ぶ間は押せないが、場所は残す。消すと段の高さが変わり、選択に入った瞬間に一覧が動く。 */
 .work-card[data-selection-mode] .work-card__actions,
-.work-row[data-selection-mode] .work-row__actions { display: none; }
+.work-row[data-selection-mode] .work-row__actions,
+.entity-card[data-selection-mode] :is(.entity-card__actions, .work-row__actions),
+.collection-members[data-selecting] :is(.collection-member__grip, .collection-member__remove) { visibility: hidden; }
+/* Shift を押しながら選ぶと、間の文字まで青く選ばれてしまう。 */
+.work-card[data-selection-mode], .work-row[data-selection-mode], .entity-card[data-selection-mode], .collection-members[data-selecting], .selection-bar { user-select: none; }
+.library-view-row__select[aria-pressed="true"] { border-color: light-dark(var(--mantine-color-piep-5), var(--mantine-color-piep-6)); color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-3)); background: light-dark(var(--mantine-color-piep-0), rgb(13 134 244 / 16%)); }
 
 .work-card__cover {
   position: relative;
@@ -1313,7 +1319,6 @@ textarea { scrollbar-gutter: stable; }
 .entity-card__wash { position: absolute; inset: 0; background: light-dark(rgb(255 255 255 / 92%), rgb(17 22 30 / 92%)); }
 .entity-card__recent > .work-cover--compact { height: auto; aspect-ratio: var(--work-cover-shape); border-radius: 5px; }
 .entity-card__series-cover { display: grid; width: 72px; aspect-ratio: var(--work-cover-shape); flex: 0 0 72px; place-items: center; overflow: hidden; border: 1px solid light-dark(rgb(255 255 255 / 72%), rgb(255 255 255 / 14%)); border-radius: 7px; color: var(--mantine-color-dimmed); background: light-dark(#f5f1ec, #202832); box-shadow: 0 8px 20px rgb(28 34 43 / 16%); }
-.entity-card[data-view="compact"] .entity-card__series-cover { width: 32px; flex-basis: 32px; }
 .entity-card__series-cover img { width: 100%; height: 100%; object-fit: contain; }
 
 /* 保存元が出す「画像なし」の一枚そのもの。枠いっぱいに敷くので、丸くするのも
@@ -1445,11 +1450,13 @@ textarea { scrollbar-gutter: stable; }
 }
 .work-hero__tag:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: 2px; }
 
-/* 印と、取得元への操作の段。印は左から流れ、増えたら印の中で折り返す。操作は右上から動かない。 */
-.work-hero__toprow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-block: 6px 8px; }
-.work-hero__marks { display: flex; min-width: 0; min-height: 34px; flex: 1 1 0; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+/* 頭の段。左に題と印、右上の角に取得元への操作とリンク。長い題は左の列の中で折り返し、操作は角から動かない。 */
+.work-hero__toprow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 8px; }
+.work-hero__lead { display: grid; min-width: 0; flex: 1 1 0; gap: 6px; }
+.work-hero__marks { display: flex; min-width: 0; min-height: 28px; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .work-hero__mark-link { cursor: pointer; text-decoration: none; }
-.work-hero__utility { flex: none; }
+.work-hero__utility { flex: 0 1 auto; max-width: 60%; }
+.work-hero__utility .action-bar { flex-wrap: wrap; justify-content: flex-end; }
 .work-hero__utility .action-bar__item { height: 34px; min-height: 34px; }
 
 /* 題の行数によらず、操作の列は表紙の下端にそろえる。 */
@@ -1457,7 +1464,7 @@ textarea { scrollbar-gutter: stable; }
 .work-hero__facts { display: flex; min-width: 0; flex: 1 1 0; flex-wrap: wrap; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); line-height: 1.45; }
 .work-hero__fact { white-space: nowrap; }
 /* 区切りは前の項目に付ける。折り返した行が「・」から始まらない。 */
-.work-hero__fact:has(+ .work-hero__fact)::after { content: "・"; }
+.work-hero__fact:has(+ .work-hero__fact:not(.detail-hero__next))::after { content: "・"; }
 .work-hero__facts-break { flex-basis: 100%; }
 .work-hero__actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .work-hero__gap { width: 6px; }
@@ -1530,6 +1537,9 @@ textarea { scrollbar-gutter: stable; }
 @container work-hero (max-width: 860px) {
   .work-hero__read { min-width: 118px; }
   .work-hero__actionbar { gap: 10px; }
+  .work-hero__utility .action-bar__label { display: none; }
+  .work-hero__utility .action-bar__item { min-width: 34px; padding-inline: 9px; }
+  .work-hero__utility .action-bar__item .mantine-Button-section[data-position="left"] { margin-inline-end: 0; }
   .work-hero__actions { gap: 4px; }
 }
 
@@ -1753,13 +1763,6 @@ textarea { scrollbar-gutter: stable; }
 .json-view { max-width: 100%; max-height: 68vh; overflow: auto; background: light-dark(#fafbfc, #0d1218); }
 .json-view pre { margin: 0; padding: 18px; padding-inline-end: calc(18px - var(--piep-scrollbar-size)); max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.78rem; line-height: 1.65; }
 
-.entity-hero {
-  position: relative;
-  overflow: hidden;
-  min-height: 208px;
-  background: light-dark(#fff, #141a22);
-}
-
 .entity-description {
   color: var(--mantine-color-dimmed);
   font-size: var(--mantine-font-size-sm);
@@ -1768,9 +1771,6 @@ textarea { scrollbar-gutter: stable; }
   overflow-wrap: anywhere;
 }
 
-/* 操作列が名前を畳む境目は、この箱の幅で測る。 */
-.entity-hero__body { position: relative; padding: clamp(18px, 1.8vw, 24px); container-type: inline-size; container-name: hero; }
-.entity-hero__primary { position: relative; }
 .entity-hero__avatar {
   flex: 0 0 auto;
   border: 4px solid light-dark(#fff, #141a22);
@@ -1791,12 +1791,6 @@ textarea { scrollbar-gutter: stable; }
   box-shadow: 0 14px 34px rgb(25 34 44 / 18%);
 }
 .entity-hero__series-cover img { width: 100%; height: 100%; object-fit: contain; }
-
-@media (min-width: 48em) {
-  .entity-hero[data-kind="series"] .entity-hero__series-cover {
-    margin-top: var(--series-cover-mark-offset, 0px);
-  }
-}
 
 /* 一覧の監視ボタン。作品カードと同じ決まり - 消えていれば灰、点いていれば
    その色。登録があって止めているだけの状態だけ、灰に薄い下地を敷いて分ける。 */
@@ -1824,35 +1818,10 @@ textarea { scrollbar-gutter: stable; }
   .action-bar__item { min-width: 0; padding-inline: 10px; }
   .action-bar__item .mantine-Button-section[data-position="left"] { margin-inline-end: 0; }
 }
-@container heroactions (max-width: 590px) {
-  .action-bar__label { display: none; }
-  .action-bar__item { padding-inline: 10px; }
-  .action-bar__item .mantine-Button-section[data-position="left"] { margin-inline-end: 0; }
-}
-/* 正式名称と操作列は別段。長いシリーズ名が四つのボタンに押されて不自然な
-   位置で改行されないよう、表紙以外の幅を名前へ丸ごと渡す。 */
-.entity-hero__identity { width: 100%; }
-.entity-hero__identity-copy { flex: 1 1 auto; width: 0; }
-/* シリーズは印と操作を同じ段に置く。文字の畳みは .entity-hero__actions の幅で測る。 */
-.entity-hero__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; color: var(--mantine-color-dimmed); font-size: var(--mantine-font-size-sm); }
-.entity-hero__facts b { color: var(--mantine-color-text); font-weight: 700; }
 .entity-hero__author { display: inline-flex; color: inherit; max-width: 100%; align-items: center; gap: 7px; font-size: var(--mantine-font-size-sm); text-align: left; overflow-wrap: anywhere; }
-/* 監視の入切。一覧の印と同じ色で、止めているだけの状態も言葉で分ける。 */
-.action-bar__item.watch-switch { min-width: 7.2rem; }
-/* 表紙の横が狭いときは、操作を右寄せのまま二段に折る。表紙には重ねない。 */
-@container heroactions (max-width: 300px) { .action-bar { flex-wrap: wrap; } .action-bar, .action-bar > * { min-width: 0; } }
-.watch-switch .mantine-Button-section[data-position="left"] { margin-inline-end: var(--mantine-spacing-xs) !important; }
-.watch-switch[data-state="watching"] { border-color: light-dark(transparent, color-mix(in srgb, var(--flag-watch) 40%, transparent)); color: var(--flag-watch); background: var(--flag-watch-bg); }
-/* 見出しの下段。どこまで読んだかと、続きへの入口。 */
-.group-continue { display: flex; min-height: 53px; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; padding-top: 14px; border-top: 1px solid light-dark(#e6eaef, #29313b); }
-.group-continue__text { display: flex; min-width: 0; align-items: baseline; gap: 14px; }
-.group-continue__count, .group-continue__place { flex: none; }
-.group-continue__title { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
-.group-continue__actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .entity-view-row { margin-top: 14px; }
 @media (max-width: 90em) {
   .entity-view-row .paging-mode__label { display: none; }
-  .entity-view-row .mantine-Tabs-tab { padding-inline: 6px; }
 }
 .entity-filter-row { display: flex; align-items: center; gap: 12px; }
 .entity-filter-row__search { flex: 1 1 300px; min-width: 240px; }
@@ -1860,63 +1829,7 @@ textarea { scrollbar-gutter: stable; }
 .entity-data { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 16px; }
 .entity-data__json { min-width: 0; }
 @media (max-width: 62em) { .entity-data { grid-template-columns: minmax(0, 1fr); } .entity-data__facts { order: -1; } }
-.entity-hero__toprow {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  min-height: 38px;
-  gap: 12px;
-}
-.entity-hero[data-kind="series"] .entity-hero__actions {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-  margin-bottom: 0;
-}
-.entity-hero__actions {
-  width: 100%;
-  margin-bottom: 9px;
-  container-type: inline-size;
-  container-name: heroactions;
-}
-.entity-hero[data-kind="person"] .entity-hero__actions {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  right: 0;
-  width: min(620px, calc(100% - 136px));
-  margin: 0;
-}
-.entity-hero__actions .action-bar { justify-content: flex-end; }
-.entity-hero__primary .provider-mark { width: fit-content; align-self: flex-start; }
-.profile-links { align-items: stretch; }
-.profile-link {
-  height: auto;
-  min-height: 30px;
-  padding: 3px 9px;
-}
-.profile-link .mantine-Button-label { display: flex; gap: 9px; min-width: 0; }
-.profile-link__value { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.entity-hero h1 { font-size: clamp(23px, 2vw, 30px); line-height: 1.3; letter-spacing: -0.025em; }
-.entity-hero__title { overflow-wrap: anywhere; }
 .entity-page .mantine-Tabs-panel { min-height: 420px; }
-
-/* 狭い幅では操作列の下に人物情報を置き、アイコンと文字のための幅を確保する。 */
-@container hero (max-width: 36rem) {
-  .entity-hero[data-kind="person"] .entity-hero__actions {
-    position: static;
-    width: 100%;
-    margin-bottom: 16px;
-  }
-  /* シリーズは表紙の横に列を置くので、同じ段には入らない。操作を上の段へ戻す。 */
-  .entity-hero[data-kind="series"] .entity-hero__toprow {
-    flex-direction: column-reverse;
-    align-items: flex-start;
-    gap: 9px;
-  }
-  .entity-hero[data-kind="series"] .entity-hero__actions { flex: none; width: 100%; }
-  .entity-hero__toprow { min-height: 0; }
-}
 
 .reader-page {
   position: relative;
@@ -3053,11 +2966,10 @@ textarea { scrollbar-gutter: stable; }
 .library-view-row .mantine-Tabs-list::before { display: none; }
 .library-view-row > .mantine-Tabs-root { min-width: 0; flex: none; }
 .library-view-row .mantine-Tabs-list { flex-wrap: nowrap; }
-.library-view-row .mantine-Tabs-tab { height: 44px; padding-inline: 10px; }
+.library-view-row .mantine-Tabs-tab { height: 44px; }
 .library-tab { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.library-tab__count { min-width: 2.6em; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: left; }
-.library-tab__count[data-known] { min-width: 0; }
-.library-tab__count:empty::before { content: "\00a0"; }
+.library-tab__count { color: var(--mantine-color-dimmed); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: left; }
+.library-tab__count:empty { min-width: 1.4em; }
 .library-view-row__controls { display: flex; flex: none; align-items: center; gap: 8px; }
 .library-view-row__swap { position: relative; }
 .library-view-row__last { display: flex; align-items: center; gap: 8px; }
@@ -3071,7 +2983,6 @@ textarea { scrollbar-gutter: stable; }
   .library-view-row__extra .mantine-Button-section { margin: 0; }
 }
 @media (max-width: 75em) {
-  .library-view-row .mantine-Tabs-tab { padding-inline: 6px; }
   /* コレクションの操作が一つ増えても、右の列が動かない余りを残す。 */
   .library-view-row__controls, .library-view-row__last { gap: 6px; }
 }
@@ -3299,8 +3210,6 @@ textarea { scrollbar-gutter: stable; }
 
 /* コレクションのカード。作者・シリーズのカードと同じ高さ・同じ間合いにする。 */
 .collection-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 370px), 1fr)); }
-.collection-grid[data-view="compact"] { gap: 8px; }
-.collection-card[data-view="compact"] .collection-cover { width: 40px; min-width: 40px; height: 40px; aspect-ratio: 1; }
 
 /* 束を選ぶ行。押せる範囲を行全体にする。丸だけを狙わせない。 */
 /* 文章から作った検索条件。名前を左、値を右に縦でそろえる。 */
@@ -3345,29 +3254,12 @@ textarea { scrollbar-gutter: stable; }
 /* ---- コレクション詳細 -----------------------------------------------------
    束の中身は棚と同じカードで描く。束にしかない情報 — 何番目か、順を動かす、
    外す — だけを、カードの外側のレールに置く。カードの中には手を入れない。 */
-
-.collection-hero { overflow: hidden; padding: clamp(18px, 1.8vw, 24px); container-type: inline-size; container-name: collectionhero; }
-.collection-hero__copy { display: flex; min-width: 0; flex: 1 1 0; flex-direction: column; gap: 7px; }
-.collection-hero__toprow { display: flex; min-height: 38px; align-items: center; justify-content: space-between; gap: 12px; }
-.collection-hero__toprow > .mantine-Badge-root { flex: none; }
-.collection-hero__title { font-size: clamp(23px, 2vw, 30px); font-weight: 800; line-height: 1.3; letter-spacing: -0.025em; overflow-wrap: anywhere; }
-@container collectionhero (max-width: 560px) {
-  .collection-hero__toprow, .collection-hero__actions, .group-continue { flex-wrap: wrap; }
-  .collection-hero__actions, .group-continue__actions { margin-left: auto; justify-content: flex-end; }
-  .group-continue__text { flex-wrap: wrap; gap: 2px 12px; }
-}
-@container collectionhero (max-width: 860px) {
-  .collection-hero__label { display: none; }
-  .collection-hero__actions .mantine-Button-root:has(.collection-hero__label) { padding-inline: 10px; }
-  .collection-hero__actions .mantine-Button-root:has(.collection-hero__label) .mantine-Button-section { margin: 0; }
-}
-.collection-hero__cover { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .collection-member-toolbar { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid light-dark(#e2e7ed, #29313b); }
 .collection-member-toolbar__title { font-size: var(--mantine-font-size-sm); font-weight: 700; }
 .collection-member-toolbar__title span { margin-left: 4px; color: var(--mantine-color-dimmed); font-size: 0.75rem; font-weight: 400; }
 .collection-member-toolbar__title { flex: none; }
 .collection-member-toolbar__tools { display: flex; flex: none; align-items: center; gap: 8px; }
-@media (max-width: 40em) { .collection-member-toolbar .paging-mode__label, .collection-member-toolbar .library-view-row__select .mantine-Button-label { display: none; } .collection-member-toolbar .library-view-row__select .mantine-Button-section { margin: 0; } }
+@media (max-width: 40em) { .collection-member-toolbar .library-view-row__select .mantine-Button-label { display: none; } .collection-member-toolbar .library-view-row__select .mantine-Button-section { margin: 0; } }
 
 .collection-members { display: flex; flex-direction: column; gap: 10px; }
 .collection-members--gallery {
@@ -3434,7 +3326,6 @@ textarea { scrollbar-gutter: stable; }
 
 @media (max-width: 620px) {
   .collections-panel__header { align-items: stretch; flex-direction: column; }
-  .collection-hero > .mantine-Group-root { align-items: flex-start; flex-wrap: wrap; }
   .collection-cover--detail { width: 88px; }
   .collection-members--gallery { grid-template-columns: minmax(0, 1fr); }
   .collection-members[data-ordered] .collection-member,
@@ -3951,3 +3842,43 @@ ul.settings-list { padding-left: 20px; }
 /* 時刻の欄。時計は左に出し、ブラウザの右端の印は消す。 */
 .time-field input { cursor: pointer; font-variant-numeric: tabular-nums; }
 .time-field input::-webkit-calendar-picker-indicator { display: none; }
+
+/* 作者・シリーズ・コレクションの画面の頭。並びは作品の画面（`.work-hero`）と同じで、違う所だけを書く。 */
+.work-hero--group { grid-template-columns: 120px minmax(0, 1fr); }
+.work-hero--group .entity-hero__series-cover, .work-hero--group .collection-cover--detail { width: 120px; flex: none; margin: 0 !important; box-shadow: none; }
+.work-hero--group .entity-hero__avatar { margin: 0 4px; border: 0; box-shadow: none; }
+.detail-hero { overflow: hidden; }
+.detail-hero__about { display: grid; gap: 10px; margin-bottom: 12px; }
+.detail-hero__next { min-width: 0; flex: 0 1 100%; white-space: normal; }
+.work-hero--group .work-hero__facts b { color: var(--mantine-color-text); }
+
+/* 作者・シリーズ・コレクションの行。骨組みは作品の行と同じ。 */
+.work-row.entity-card[data-view="compact"] .entity-card__series-cover, .work-row.collection-card[data-view="compact"] .collection-cover { width: 100%; min-width: 0; height: auto; flex: 1; aspect-ratio: var(--work-cover-shape); box-shadow: none; border-radius: 6px; }
+.collection-grid[data-view="compact"] { gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
+.work-row:is(.entity-card, .collection-card) { height: 100%; }
+.work-row .work-row__facts > b { color: var(--mantine-color-text); font-weight: 650; }
+.work-row:is(.entity-card, .collection-card) .work-row__grid { height: 100%; }
+.work-row:is(.entity-card, .collection-card) .work-row__facts { column-gap: 9px; }
+.work-row:is(.entity-card, .collection-card) .work-row__actions { min-width: 0; margin-left: auto; }
+.work-row:is(.entity-card, .collection-card) .work-row__tags { display: none; }
+
+/* どの画面のタブも、名前の左右の余白・高さ・字の大きさを同じにする。 */
+.mantine-Tabs-root[data-orientation="horizontal"] > .mantine-Tabs-list > .mantine-Tabs-tab, .motion-tabs > .mantine-Tabs-list > .mantine-Tabs-tab, .library-view-row .mantine-Tabs-tab { height: 44px; padding: 0 12px; font-size: var(--mantine-font-size-sm); font-weight: 600; }
+.motion-tabs .mantine-Tabs-tab[data-active] { color: light-dark(var(--mantine-color-piep-7), var(--mantine-color-piep-3)); }
+:is(.library-view-row__controls, .collection-member-toolbar) .paging-mode__label { display: none; }
+:is(.library-view-row__controls, .collection-member-toolbar) .mantine-SegmentedControl-root { height: 36px; align-items: center; }
+:is(.library-view-row__controls, .collection-member-toolbar) .mantine-SegmentedControl-label { display: flex; width: 38px; height: 30px; align-items: center; justify-content: center; padding: 0; }
+:is(.library-view-row__controls, .collection-member-toolbar) .mantine-SegmentedControl-label svg { width: 17px; height: 17px; }
+
+/* 自動で付く説明は二行に少し届く長さが多く、末尾の「です」だけが次の行へ落ちる。`pretty` では防げない。 */
+.collection-card__description { text-wrap: balance; }
+.entity-card__actions { gap: 2px; }
+.entity-card__actions .work-card__read { margin-right: 2px; }
+.work-row.entity-card .work-row__heading .identity-name, .work-row.collection-card .collection-card__name { font-size: 0.9375rem; line-height: 1.25rem; }
+/* 二段目は「作者・取得元 → 紹介の一行 → 札」。題が二行でも一行でも、行の高さは表紙で決まる同じ高さにする。 */
+.work-row:is(.entity-card, .collection-card) .work-row__summary { display: block; flex: 1 1 0; }
+.work-row:is(.entity-card, .collection-card) .work-row__series-slot { order: 1; flex: none; margin-left: auto; }
+.work-row:is(.entity-card, .collection-card) .work-row__identity { flex-wrap: nowrap; margin-top: 0; gap: 10px; }
+.work-row:is(.entity-card, .collection-card) .work-row__footer { min-height: 28px; margin-top: 0; }
+.work-row:is(.entity-card, .collection-card) .work-card__actions { min-height: 0; padding-block: 0; }
+.work-row.collection-card .work-row__byline:empty { display: none; }

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { ActionIcon, Button, Group, Tooltip } from "@mantine/core";
 import { IconSize, type LucideIcon } from "@/lib/icons";
 
@@ -29,10 +28,9 @@ interface ActionBarItem {
  * 畳む境目は画面幅ではなく、この列が実際に置かれている場所の幅で決める。
  * サイドバーが開いているかどうかで、同じ画面幅でも余りが 130px 変わるため。
  */
-export function ActionBar({ items, label, leading }: { items: ActionBarItem[]; label: string; /** 先頭に置く、状態を持つ操作。 */ leading?: ReactNode }) {
+export function ActionBar({ items, label }: { items: ActionBarItem[]; label: string }) {
   return (
     <Group gap={6} wrap="nowrap" className="action-bar" role="group" aria-label={label}>
-      {leading}
       {items.map((item) => (
         <Tooltip key={item.key} label={item.hint ?? item.label}>
           {item.primary || item.text ? (

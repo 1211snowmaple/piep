@@ -39,5 +39,6 @@ export function CheckTargetButton({ kind, source, sourceKey, name }: { kind: "au
     try { await ask("pc_start_update_check", { newWorksOnly: true, target: { kind, source, sourceKey } }); asked.current = true; }
     catch (error) { showNotice(pcErrorMessage(error)); }
   };
-  return <button type="button" className="secondary-button" disabled={data.checking} onClick={() => void start()}><Icons.checkNow aria-hidden="true" />{data.checking ? "確認中" : "新作を確認"}</button>;
+  const label = data.checking ? "確認中" : "新作を確認";
+  return <button type="button" className="corner-action" disabled={data.checking} aria-label={label} title={label} onClick={() => void start()}><Icons.checkNow aria-hidden="true" /></button>;
 }

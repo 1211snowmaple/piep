@@ -9,11 +9,17 @@ import { useSaveRequests } from "./useSaveRequests";
 
 const NOTE_TITLE: Record<string, string> = { synopsis: "あらすじ", recap: "前回のあらすじ" };
 
+/** AI が作ったことと、いつ作ったか。 */
+export function NoteSource({ note }: { note: MobileWorkNote }) {
+  return <p className="work-note__date">AIが{formatDate(note.createdAt)}に作成</p>;
+}
+
 /** デスクトップ版で作った覚え書き。結末に触れることがあるので、開くまで中身を見せない。携帯では作らず、読むだけ。 */
 export function WorkNote({ note }: { note: MobileWorkNote }) {
   return <details className="work-note">
-    <summary><Icons.next aria-hidden="true" /><span>{NOTE_TITLE[note.kind] ?? "覚え書き"}</span><small>AIが作成・{formatDate(note.createdAt)}</small></summary>
+    <summary><span>{NOTE_TITLE[note.kind] ?? "覚え書き"}</span><small>AIが作成</small><Icons.expand aria-hidden="true" /></summary>
     <p>{note.text}</p>
+    <NoteSource note={note} />
   </details>;
 }
 

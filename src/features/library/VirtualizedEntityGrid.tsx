@@ -10,7 +10,7 @@ interface VirtualizedEntityGridProps {
   selectionMode?: boolean;
   /** 選んだ entity のキー。`source:sourceKey` の形。 */
   selected?: Set<string>;
-  onSelect?: (entity: EntityFacet, selected: boolean) => void;
+  onSelect?: (entity: EntityFacet, selected: boolean, range?: boolean) => void;
   /** 追いかけているかどうか。一覧を開くとき1回読んだ結果を渡す。 */
   watchState?: (entity: EntityFacet) => EntityWatchState;
   onToggleWatch?: (entity: EntityFacet, next: boolean) => void;
@@ -25,7 +25,7 @@ export function entityKey(entity: { source: string; sourceKey: string }): string
 }
 
 /** 作者のカードは右に表紙を三枚並べるので、シリーズや行より広く取る。 */
-const MIN_COLUMN_WIDTH = { person: 410, series: 320 } as const;
+const MIN_COLUMN_WIDTH = { person: 410, series: 368 } as const;
 const GRID_GAP = 14;
 const ROW_GAP = 8;
 const INITIAL_RENDER_LIMIT = 90;
@@ -38,13 +38,13 @@ export function entityGridColumnCount(width: number, minimum: number = MIN_COLUM
 export function VirtualizedEntityGrid({ items, kind, selectionMode = false, selected, onSelect, watchState, onToggleWatch, watchHint, view = "gallery" }: VirtualizedEntityGridProps) {
   const compact = view === "compact";
   const gap = compact ? ROW_GAP : GRID_GAP;
-  const minimum = compact ? MIN_COLUMN_WIDTH.series : MIN_COLUMN_WIDTH[kind];
+  const minimum = compact ? 440 : MIN_COLUMN_WIDTH[kind];
   const columnCount = useCallback((width: number) => entityGridColumnCount(width, minimum, gap), [gap, minimum]);
   const { listRef: gridRef, scrollElement, width, columns, scrollMargin, virtualizer } = useVirtualRows({
     widthKey: `entity-${kind}-${view}`,
     items,
     columnCount,
-    estimateSize: compact ? 62 : 126,
+    estimateSize: compact ? 106 : 126,
     rowKey: (entity, index) => `${entity?.source ?? "row"}:${entity?.sourceKey ?? index}`,
     gap,
     overscan: 4,

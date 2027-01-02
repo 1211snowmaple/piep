@@ -1,10 +1,10 @@
-import type { ReactNode } from "react";
 import { ActionIcon, Avatar, Badge, Button, Card, Indicator, Menu, Text, Title, Tooltip, UnstyledButton } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppLink, useAppNavigate } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { ActionBar } from "@/components/ActionBar";
+import { HeroFact, WatchToggle } from "@/components/DetailHero";
 import { ClippedTooltip } from "@/components/ClippedTooltip";
 import { EpubQueueGlyph } from "@/components/EpubQueueGlyph";
 import { NoImageMark } from "@/components/NoImageMark";
@@ -53,7 +53,6 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
   const url = sourceUrl(work.provider, work.external_key, work.content_type, work.authorKey);
   const edited = work.edit_id !== null;
   const favoriteLabel = work.favorite ? "お気に入りから外す" : "お気に入りに追加";
-  const watchLabel = watching ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   const collectionLabel = collectionCount ? `コレクション（${collectionCount}件に追加済み）` : "コレクションに追加";
   const forgetReading = async (mark: "reading" | "finished") => {
@@ -70,37 +69,39 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
     <Card className="work-hero" padding={0}>
       <WorkCover work={entry} variant="detail" className="work-hero__cover" />
       <div className="work-hero__copy">
-        <div className="work-hero__heading">
-          {work.series_title && (
-            <div className="work-hero__series">
-              {work.seriesKey
-                ? <AppLink className="work-hero__series-link" to={`/series/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.seriesKey)}`}>{work.series_title}</AppLink>
-                : <span>{work.series_title}</span>}
-              {order && <Text component="span" size="xs" c="dimmed" className="work-hero__position">{formatNumber(order.position)} / {formatNumber(order.total)}話</Text>}
-            </div>
-          )}
-          <Title order={1} className="work-hero__title" title={work.title}>{splitSeriesTitle(work.title, work.series_title).rest}</Title>
-        </div>
         <div className="work-hero__toprow">
-          <div className="work-hero__marks">
-            <ClippedTooltip label={work.author_name}>
-              <UnstyledButton
-                className="work-hero__author-link"
-                disabled={!work.authorKey}
-                onClick={() => work.authorKey && navigate(`/people/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.authorKey)}`)}
-              >
-                <Avatar src={shelfFileUrl(work.authorIconFile)} size={24} radius="xl" color="gray">{!work.authorIconFile && work.authorKey && getProvider(work.provider).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>
-                <span>{work.author_name}</span>
-              </UnstyledButton>
-            </ClippedTooltip>
-            <ProviderMark provider={work.provider} compact />
-            {pendingRevision && (
-              <Tooltip label="取得元に未保存の改稿があります。保存せずに差分を確認">
-                <Badge component={AppLink} to={`/works/${work.id}?tab=history&compare=pending`} color="yellow" variant="light" className="work-hero__mark-link">未保存の改稿</Badge>
-              </Tooltip>
-            )}
-            {entry.reading && <span className="work-card__mark" data-tone={entry.reading === "reading" ? "reading" : undefined}>{entry.reading === "reading" ? "読書中" : "読了"}</span>}
-            {edited && <Badge color="gray" variant="light">編集版</Badge>}
+          <div className="work-hero__lead">
+            <div className="work-hero__heading">
+              {work.series_title && (
+                <div className="work-hero__series">
+                  {work.seriesKey
+                    ? <AppLink className="work-hero__series-link" to={`/series/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.seriesKey)}`}>{work.series_title}</AppLink>
+                    : <span>{work.series_title}</span>}
+                  {order && <Text component="span" size="xs" c="dimmed" className="work-hero__position">{formatNumber(order.position)} / {formatNumber(order.total)}話</Text>}
+                </div>
+              )}
+              <Title order={1} className="work-hero__title" title={work.title}>{splitSeriesTitle(work.title, work.series_title).rest}</Title>
+            </div>
+            <div className="work-hero__marks">
+              <ClippedTooltip label={work.author_name}>
+                <UnstyledButton
+                  className="work-hero__author-link"
+                  disabled={!work.authorKey}
+                  onClick={() => work.authorKey && navigate(`/people/${encodeURIComponent(work.provider)}/${encodeURIComponent(work.authorKey)}`)}
+                >
+                  <Avatar src={shelfFileUrl(work.authorIconFile)} size={24} radius="xl" color="gray">{!work.authorIconFile && work.authorKey && getProvider(work.provider).hasProfileImages ? <NoImageMark /> : <Icons.person size={IconSize.inline} />}</Avatar>
+                  <span>{work.author_name}</span>
+                </UnstyledButton>
+              </ClippedTooltip>
+              <ProviderMark provider={work.provider} compact />
+              {pendingRevision && (
+                <Tooltip label="取得元に未保存の改稿があります。保存せずに差分を確認">
+                  <Badge component={AppLink} to={`/works/${work.id}?tab=history&compare=pending`} color="yellow" variant="light" className="work-hero__mark-link">未保存の改稿</Badge>
+                </Tooltip>
+              )}
+              {entry.reading && <span className="work-card__mark" data-tone={entry.reading === "reading" ? "reading" : undefined}>{entry.reading === "reading" ? "読書中" : "読了"}</span>}
+              {edited && <Badge color="gray" variant="light">編集版</Badge>}
+            </div>
           </div>
           <div className="work-hero__utility">
             <ActionBar
@@ -117,17 +118,17 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
         </div>
         <div className="work-hero__actionbar">
           <div className="work-hero__facts">
-            <Fact>{contentTypeLabel(work.content_type)}</Fact>
-            <Fact>公開 {formatDate(entry.sourceCreatedAt)}</Fact>
+            <HeroFact>{contentTypeLabel(work.content_type)}</HeroFact>
+            <HeroFact>公開 {formatDate(entry.sourceCreatedAt)}</HeroFact>
             <span className="work-hero__facts-break" />
-            <Fact>{edited && "取得元 "}{formatNumber(work.text_length)}字</Fact>
-            {work.text_length > 0 && <Fact>{formatReadingTime(work.text_length)}</Fact>}
-            {work.media_count > 0 && <Fact>画像・添付 {formatNumber(work.media_count)}件</Fact>}
+            <HeroFact>{edited && "取得元 "}{formatNumber(work.text_length)}字</HeroFact>
+            {work.text_length > 0 && <HeroFact>{formatReadingTime(work.text_length)}</HeroFact>}
+            {work.media_count > 0 && <HeroFact>画像・添付 {formatNumber(work.media_count)}件</HeroFact>}
           </div>
           <div className="work-hero__actions">
             <Button className="work-hero__action work-hero__read" leftSection={<Icons.read size={IconSize.action} />} onClick={() => navigate(`/reader/${work.id}`)}>{entry.reading === "reading" ? "続きを読む" : "読む"}</Button>
             <Tooltip label={favoriteLabel}><ActionIcon className="work-hero__action" size={38} variant="default" style={work.favorite ? { "--ai-color": "var(--flag-favorite)", "--ai-bg": "var(--flag-favorite-bg)" } : undefined} aria-label={favoriteLabel} aria-pressed={work.favorite} disabled={readOnly} onClick={onFavorite}><Icons.favorite size={IconSize.action} fill={work.favorite ? "currentColor" : "none"} /></ActionIcon></Tooltip>
-            <Tooltip label={watchLabel}><ActionIcon className="work-hero__action" size={38} variant="default" role="switch" aria-checked={watching} aria-label="更新監視" style={watching ? { "--ai-color": "var(--flag-watch)", "--ai-bg": "var(--flag-watch-bg)" } : undefined} disabled={readOnly || watchingBusy} onClick={() => onWatching(!watching)}><Icons.watch size={IconSize.action} /></ActionIcon></Tooltip>
+            <WatchToggle hint="取得元の改稿を監視します" label="更新監視" watching={watching} disabled={readOnly || watchingBusy} onChange={onWatching} />
             <span className="work-hero__gap" aria-hidden />
             <Tooltip label="編集"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="編集" onClick={() => navigate(`/editor/${work.id}`)}><Icons.edit size={IconSize.action} /></ActionIcon></Tooltip>
             <Tooltip label={collectionLabel}><Indicator disabled={!collectionCount} label={collectionCount} size={16} offset={3} color="gray"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label={collectionLabel} aria-haspopup="dialog" disabled={readOnly} onClick={onCollection}><Icons.collection size={IconSize.action} /></ActionIcon></Indicator></Tooltip>
@@ -145,8 +146,4 @@ export function WorkHero({ work, order, pendingRevision, readOnly, checking, onC
       </div>
     </Card>
   );
-}
-
-function Fact({ children }: { children: ReactNode }) {
-  return <span className="work-hero__fact">{children}</span>;
 }

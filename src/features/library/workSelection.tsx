@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, type ReactNode } from "react";
 import { ActionIcon, Button, Divider, Group, Menu, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -13,38 +13,20 @@ import { invalidateShelf } from "@/features/library/shelf";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { isTyping } from "@/lib/isTyping";
+import { useSelection } from "@/lib/useSelection";
 import { getIpc } from "@/services/ipc";
 import { shelfClearReadingPositions, shelfRemoveWork, shelfSetUserState } from "@/services/shelfApi";
 import type { ShelfEntry } from "@/types/library";
 
 /**
  * 作品の複数選択。ライブラリと、作者・シリーズの画面が同じ物を使う。
- *
- * 選んだ作品は ID ではなく作品ごと憶える。ページを移って一覧から外れても、選んだまま操作できる。
  */
 export function useWorkSelection(items: ShelfEntry[]) {
-  const [active, setActive] = useState(false);
-  const [works, setWorks] = useState<ShelfEntry[]>([]);
-  const ids = useMemo(() => new Set(works.map((work) => work.id)), [works]);
-  const allVisible = items.length > 0 && items.every((work) => ids.has(work.id));
-  // 描画をまたいで安定させ、一覧の描き直しのたびに新しい closure で memo 化した
-  // カードが全部無効にならないようにする。
-  const toggle = useCallback((work: ShelfEntry, next: boolean) => setWorks((current) => next
-    ? (current.some((item) => item.id === work.id) ? current : [...current, work])
-    : current.filter((item) => item.id !== work.id)), []);
-  const clear = useCallback(() => setWorks([]), []);
-  const leave = useCallback(() => { setActive(false); setWorks([]); }, []);
-  const toggleVisible = () => setWorks((current) => {
-    if (allVisible) {
-      const loaded = new Set(items.map((work) => work.id));
-      return current.filter((work) => !loaded.has(work.id));
-    }
-    const merged = new Map(current.map((work) => [work.id, work]));
-    for (const work of items) if (!merged.has(work.id)) merged.set(work.id, work);
-    return [...merged.values()];
-  });
-  return { active, setActive, works, ids, allVisible, toggle, toggleVisible, clear, leave };
+  const { chosen, keys, ...rest } = useSelection(items, workId);
+  return { ...rest, works: chosen, ids: keys };
 }
+
+const workId = (work: ShelfEntry) => work.id;
 
 export type WorkSelection = ReturnType<typeof useWorkSelection>;
 

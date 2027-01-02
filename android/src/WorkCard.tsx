@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Icons } from "./icons";
 import { WorkFavoriteButton } from "./FavoriteButton";
-import { WorkWatchButton } from "./WatchButton";
 import type { PcWork } from "./pcApi";
 import { useSaveToDevice } from "./saveToDevice";
 import { WorkThumbnail } from "./WorkThumbnail";
@@ -111,7 +110,6 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         ? <button className="work-card-author" type="button" aria-label={`作者 ${work.authorName} を開く`} onClick={() => navigation.openEntity("person", work.source, work.authorId, work.authorName)}>{authorInner}</button>
         : <span className="work-card-author">{authorInner}</span>)}
       provider={<ProviderMark provider={work.source} compact />}
-      order={order}
       status={(prefix || reading !== undefined || work.currentVersion > 1) && <>
         {reading !== undefined && <span className="work-card__mark" data-tone={midway ? "reading" : undefined}>{readingStateLabel(reading)}</span>}
         {prefix && <span className="work-card__mark">{prefix}</span>}
@@ -122,7 +120,10 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
         <span className="work-card-hit-page">{textHit.page + 1}ページ目{textHit.pages > 1 ? `・ほか${textHit.pages - 1}ページ` : ""}</span>
         <span className="work-card-hit-text">{markTerms(textHit.snippet, textHit.terms)}</span>
       </button>}
-      count={work.assetCount > 0 && <span className="work-card__count" title="画像と添付"><Icons.assets aria-hidden="true" />{formatNumber(work.assetCount)}</span>}
+      count={(order || work.assetCount > 0) && <>
+        {order && <span className="work-card__lead">{order}</span>}
+        {work.assetCount > 0 && <span className="work-card__count" title="画像と添付"><Icons.assets aria-hidden="true" />{formatNumber(work.assetCount)}</span>}
+      </>}
       tags={(work.tags?.length ?? 0) > 0 && <MobileTagRow tags={work.tags ?? []} onTag={browsable ? navigation.openTag : undefined} onMore={onDetail} />}
       facts={problem ? <p className="work-card-problem" role="alert">{problem}</p> : <>
         {date && <span className="work-card__fact" title="公開日"><Icons.publishedDate aria-hidden="true" />{date}</span>}
@@ -131,7 +132,6 @@ export function WorkCard({ work, onRead, onDetail, offline = false, offlineAutho
       actions={<div className="work-card__actions">
         <button className="work-card__read" type="button" aria-label={`${work.title}${midway ? "の続きを" : "を"}読む`} onClick={() => onRead("body")}><Icons.read aria-hidden="true" />{midway ? "続き" : "読む"}</button>
         <WorkFavoriteButton work={work} className="card-action" readOnly={offline} />
-        <WorkWatchButton work={work} className="card-action" readOnly={offline} />
         {!offline && <CardSave work={work} state={savedState} saving={saving} onSave={onSaved && (() => void save())} />}
         <button className="card-action" type="button" onClick={() => setMenu(true)} aria-label={`${work.title}のその他の操作`} aria-haspopup="dialog" title="その他"><Icons.more aria-hidden="true" /></button>
       </div>}

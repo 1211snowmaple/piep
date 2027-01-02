@@ -34,9 +34,9 @@ interface WorkCardProps {
   selected?: boolean;
   selectionMode?: boolean;
   /** 作品の選択。一覧が全カードに同じ受け口を渡せるよう、作品ごと返す。 */
-  onSelect?: (work: ShelfEntry, selected: boolean) => void;
+  onSelect?: (work: ShelfEntry, selected: boolean, range?: boolean) => void;
   /** 一枚ごとの選択の受け口。あれば `onSelect` より先。 */
-  onToggleSelect?: (selected: boolean) => void;
+  onToggleSelect?: (selected: boolean, range?: boolean) => void;
   compact?: boolean;
   /** 並びの中での立場（「前の話」など）。タグの行の先頭に出す。 */
   lead?: string;
@@ -232,7 +232,7 @@ function SelectionToggle({ work, selected, compact, onSelect }: {
   work: ShelfEntry;
   selected: boolean;
   compact?: boolean;
-  onSelect: (selected: boolean) => void;
+  onSelect: (selected: boolean, range: boolean) => void;
 }) {
   // 一覧（リスト表示）の行は、行そのものが細いので隅の印のまま。
   // 表紙が主役のカードだけ、中央の大きな丸に変える。
@@ -243,7 +243,7 @@ function SelectionToggle({ work, selected, compact, onSelect }: {
         data-checked={selected || undefined}
         aria-label={`${work.title}を${selected ? "選択解除" : "選択"}`}
         aria-pressed={selected}
-        onClick={(event) => { event.stopPropagation(); onSelect(!selected); }}
+        onClick={(event) => { event.stopPropagation(); onSelect(!selected, event.shiftKey); }}
       >
         <span className="work-selection-toggle__indicator" aria-hidden>{selected && <Icons.confirm size={IconSize.menu} strokeWidth={3} />}</span>
       </UnstyledButton>
@@ -284,9 +284,10 @@ export const WorkCard = memo(function WorkCard({
   const revised = revisedFromList
     ?? (pendingRevisions.data ?? []).some((entry) => entry.work === String(work.id));
   const excerpt = work.excerpt ? summaryText(work.excerpt) : "";
-  const select = useCallback((next: boolean) => {
-    if (onToggleSelect) onToggleSelect(next);
-    else onSelect?.(work, next);
+  // Shift を押しながらなら、直前に選んだ所からまとめて選ぶ。
+  const select = useCallback((next: boolean, range = false) => {
+    if (onToggleSelect) onToggleSelect(next, range);
+    else onSelect?.(work, next, range);
   }, [onSelect, onToggleSelect, work]);
   const open = useCallback(() => {
     if (selectionMode) select(!selected);
@@ -307,17 +308,18 @@ export const WorkCard = memo(function WorkCard({
     if (!selectionMode || (event.target instanceof Element && event.target.closest(".work-row__select"))) return;
     event.preventDefault();
     event.stopPropagation();
-    select(!selected);
+    select(!selected, event.shiftKey);
   };
   const selectFromKeyboardCapture = (event: React.KeyboardEvent<HTMLElement>) => {
     if (!selectionMode || (event.key !== "Enter" && event.key !== " ") || (event.target instanceof Element && event.target.closest(".work-row__select"))) return;
     event.preventDefault();
     event.stopPropagation();
-    select(!selected);
+    select(!selected, event.shiftKey);
   };
   const actions = (
     <WorkActions
       work={work}
+      inert={selectionMode}
       queued={queued}
       onQueue={() => {
         if (queued) removeFromEpubQueue(work.id);
@@ -366,7 +368,7 @@ export const WorkCard = memo(function WorkCard({
         <span className="work-card__fact"><Icons.textLength size={IconSize.inline} />{formatNumber(work.textLength)}字</span>
       </>
     ),
-    actions: selectionMode ? null : actions,
+    actions,
     inert: selectionMode,
   } satisfies Omit<WorkCardParts, "cover">;
 
@@ -413,7 +415,7 @@ export const WorkCard = memo(function WorkCard({
 });
 
 /** 棚の作品の操作（読む・お気に入り・更新監視・その他。EPUB のキューとコレクションは「その他」に置く）。 */
-function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: boolean; onQueue: () => void }) {
+function WorkActions({ work, queued, onQueue, inert }: { work: ShelfEntry; queued: boolean; onQueue: () => void; /** 選んでいる間。場所だけ残して押せなくする。 */ inert: boolean }) {
   const navigate = useAppNavigate();
   const queryClient = useQueryClient();
   const [collecting, setCollecting] = useState(false);
@@ -445,7 +447,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
   const watchLabel = work.watchUpdates ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   return (
-    <Group gap={2} wrap="nowrap" justify="flex-end" className="work-card__actions" onClick={(event) => event.stopPropagation()}>
+    <Group gap={2} wrap="nowrap" justify="flex-end" className="work-card__actions" inert={inert || undefined} aria-hidden={inert || undefined} onClick={(event) => event.stopPropagation()}>
       <UnstyledButton className="work-card__read" aria-label={`${work.title}：${readLabel}`} onClick={() => navigate(`/reader/${work.id}`)}>
         <Icons.read size={IconSize.action} aria-hidden />{work.reading === "reading" ? "続き" : "読む"}
       </UnstyledButton>

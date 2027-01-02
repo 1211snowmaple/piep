@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { WorkRowFrame } from "./WorkCardFrame";
 
 /** 作者・シリーズ・コレクションの一枚の中身。置き場所は骨組みと `shared/design/entity-card.css` が決める。 */
 export interface EntityCardParts {
@@ -19,9 +20,14 @@ export interface EntityCardParts {
   action?: ReactNode;
   /** 低い一段にする。紹介と最近の表紙は出さない。 */
   row?: boolean;
+  /** 選んでいる間。操作は場所だけ残して、押すことも読み上げることもできなくする。 */
+  inert?: boolean;
 }
 
-export function EntityCardFrame({ face, name, provider, author, description, facts, marks, recent, action, row }: EntityCardParts) {
+const held = (inert?: boolean) => ({ inert: inert || undefined, "aria-hidden": inert || undefined });
+
+export function EntityCardFrame({ face, name, provider, author, description, facts, marks, recent, action, row, inert }: EntityCardParts) {
+  const locked = held(inert);
   return (
     <div className="entity-card__content" data-row={row || undefined}>
       {face}
@@ -34,8 +40,13 @@ export function EntityCardFrame({ face, name, provider, author, description, fac
       {!row && recent && <div className="entity-card__recent" aria-hidden="true">{recent}</div>}
       <div className="entity-card__foot">
         <div className="entity-card__facts">{facts}</div>
-        {action && <div className="entity-card__actions">{action}</div>}
+        {action && <div className="entity-card__actions" {...locked}>{action}</div>}
       </div>
     </div>
   );
+}
+
+/** 幅のある一覧の行。作品の行と同じ骨組みで、高さも列もそろう。 */
+export function EntityRowFrame({ face, name, provider, author, description, facts, marks, action, inert }: EntityCardParts) {
+  return <WorkRowFrame cover={face} title={name} author={author} provider={provider} series={marks && <span className="work-card__status">{marks}</span>} summary={description} facts={facts} actions={action && <div className="work-card__actions" {...held(inert)}>{action}</div>} />;
 }

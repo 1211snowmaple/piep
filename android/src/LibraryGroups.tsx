@@ -139,7 +139,7 @@ export function CollectionMembers({ collectionId, query, savedRevision, onOpenWo
   return <section className="group-browser">
     {detail.error ? <LoadProblem error={detail.error} busy={detail.isFetching} onRetry={() => void detail.refetch()} /> : null}
     {detail.isPending ? <GroupSkeleton /> : selected && <>
-      <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{formatNumber(selected.memberCount)}作品</span>{selected.availableCount > 0 && <button type="button" className="quiet-button group-export" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" />EPUBを書き出す</button>}</div>
+      <div className="section-heading group-heading"><h2>{selected.name}</h2><span>{formatNumber(selected.memberCount)}作品</span>{selected.availableCount > 0 && <button type="button" className="corner-action group-export" aria-label="EPUBを書き出す" title="EPUBを書き出す" onClick={() => setExporting(true)}><Icons.epub aria-hidden="true" /></button>}</div>
       {exporting && <EpubSheet target={{ kind: "collection", targetId: selected.id, title: selected.name }} onClose={() => setExporting(false)} />}
       {selected.description && <p className="group-description">{selected.description}</p>}
       {selected.reading && <GroupContinue reading={selected.reading} unit="作品" onRead={onOpenWork} />}

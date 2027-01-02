@@ -30,5 +30,5 @@ export function useSaveToDevice(work: Pick<PcWork, "id" | "title">, onSaved: (()
   };
   // 同じ画面のまま別の作品へ移ったら、前の作品の結果は見せない。
   const current = result?.workId === work.id ? result : null;
-  return { saving, saved: current !== null && current.problem === null, problem: current?.problem ?? null, save, dismiss: () => setResult(null) };
+  return { saving, saved: current !== null && current.problem === null, problem: current?.problem ?? null, save };
 }

@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { ModalsProvider } from "@mantine/modals";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppRouter } from "@/app/router";
 import { WorkspaceProvider } from "@/app/WorkspaceContext";
@@ -112,6 +112,18 @@ describe("デスクトップ版ライブラリの作品操作と絞り込み", (
     fireEvent.click(await screen.findByRole("menuitem", { name: "お気に入りに追加" }));
     await waitFor(() => expect(shelfApi.shelfSetUserState).toHaveBeenCalledTimes(2));
     expect(shelfApi.shelfSetUserState).toHaveBeenCalledWith(card(1).id, { favorite: true });
+  });
+
+  it.each(["#/library?tab=people", "#/library?shelf=favorite", "#/library?shelf=reading"])("%s へ移って戻ると、選んだ件数は残らない", async (place) => {
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
+    fireEvent.click(await screen.findByRole("button", { name: /ライブラリの作品1を選択/ }));
+    expect(screen.getByRole("region", { name: "複数選択の操作" })).toHaveTextContent("1件");
+    act(() => { window.location.hash = place; });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "複数選択の操作" })).toBeNull());
+    act(() => { window.location.hash = "#/library"; });
+    fireEvent.click(await screen.findByRole("button", { name: "複数選択" }));
+    expect(screen.getByRole("region", { name: "複数選択の操作" })).toHaveTextContent("0件");
   });
 
   it("選んだ作品を確かめてから棚から外す", async () => {

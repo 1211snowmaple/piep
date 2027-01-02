@@ -27,9 +27,9 @@ function entity(index: number): EntityFacet {
 describe("VirtualizedEntityGrid", () => {
   it("uses responsive columns without ever returning zero", () => {
     expect(entityGridColumnCount(0)).toBe(1);
-    expect(entityGridColumnCount(653)).toBe(1);
-    expect(entityGridColumnCount(654)).toBe(2);
-    expect(entityGridColumnCount(1000)).toBe(3);
+    expect(entityGridColumnCount(749)).toBe(1);
+    expect(entityGridColumnCount(750)).toBe(2);
+    expect(entityGridColumnCount(1132)).toBe(3);
     // 作者のカードは表紙を並べるので広く取り、900px の窓でも二列に収める。
     expect(entityGridColumnCount(864, 410)).toBe(2);
   });

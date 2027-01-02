@@ -11,7 +11,7 @@ interface VirtualizedWorkListProps {
   selectionMode?: boolean;
   /** 選んだ作品の ID。 */
   selected?: ReadonlySet<string>;
-  onSelect?: (work: ShelfEntry, selected: boolean) => void;
+  onSelect?: (work: ShelfEntry, selected: boolean, range?: boolean) => void;
   /** 未保存の改稿がある作品の ID（作品の画面と同じ文字列）。 */
   revisedIds?: ReadonlySet<string>;
 }

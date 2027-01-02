@@ -367,10 +367,11 @@ test("people, series and collections fold into rows without clipping their facts
   for (const tab of ["people", "series", "collections"]) {
     await page.goto(`/#/library?tab=${tab}`);
     await page.reload();
-    const rows = page.locator(".entity-card__content");
+    const rows = page.locator(".work-row:is(.entity-card, .collection-card)");
     await expect(rows.first()).toBeVisible();
-    expect(await rows.evaluateAll((items) => items.every((item) => item.hasAttribute("data-row")))).toBe(true);
-    const clipped = await page.locator(".entity-card__facts > *, .entity-card__marks .mantine-Badge-label, .entity-card__actions .mantine-Badge-label")
+    const heights = await rows.evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().height)));
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1);
+    const clipped = await rows.locator(".work-row__facts > *, .mantine-Badge-label")
       .evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth + 1 && getComputedStyle(item).display !== "inline").length);
     expect(clipped).toBe(0);
   }
@@ -722,7 +723,8 @@ test("detail headers keep long names and many marks clear of their actions", asy
     return {
       marksRight: box(".work-hero__marks").right,
       utilityLeft: box(".work-hero__utility").left,
-      utilityOffset: Math.abs(box(".work-hero__utility").top - box(".work-hero__marks").top),
+      utilityOffset: Math.abs(box(".work-hero__utility").top - box(".work-hero__lead").top),
+      utilityGap: box(".work-hero__copy").right - box(".work-hero__utility").right,
       titleBottom: box(".work-hero__title").bottom,
       marksTop: box(".work-hero__marks").top,
       marksBottom: box(".work-hero__marks").bottom,
@@ -732,7 +734,9 @@ test("detail headers keep long names and many marks clear of their actions", asy
     };
   }, [longJapanese, longLatin]);
   expect(work.marksRight).toBeLessThanOrEqual(work.utilityLeft);
+  // 取得元への操作は、題がどれだけ長くても右上の角から動かない。
   expect(work.utilityOffset).toBeLessThanOrEqual(1);
+  expect(Math.abs(work.utilityGap)).toBeLessThanOrEqual(1);
   expect(work.marksTop).toBeGreaterThanOrEqual(work.titleBottom);
   expect(work.actionsTop).toBeGreaterThanOrEqual(work.marksBottom);
   expect(work.seriesOverflow).toBeLessThanOrEqual(0);
@@ -740,22 +744,26 @@ test("detail headers keep long names and many marks clear of their actions", asy
 
   for (const route of ["/#/series/pixiv/220041", "/#/people/pixiv/8001234"]) {
     await page.goto(route);
-    await expect(page.locator(".entity-hero__title")).toBeVisible();
+    await expect(page.locator(".detail-hero__title")).toBeVisible();
     await expect(page.getByRole("link", { name: "雨上がりの図書室でを開く" })).toBeVisible();
     await expect(page.getByRole("link", { name: "灯台守の休日を開く" })).toHaveCount(0);
     const entity = await page.evaluate((title) => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      document.querySelector(".entity-hero__title")!.textContent = title;
+      document.querySelector(".detail-hero__title")!.textContent = title;
       return {
-        markRight: box(".entity-hero .provider-mark").right,
-        barLeft: [...document.querySelectorAll(".entity-hero .action-bar__item")].reduce((left, item) => Math.min(left, item.getBoundingClientRect().left), Infinity),
-        barBottom: box(".entity-hero .action-bar").bottom,
-        titleTop: box(".entity-hero__title").top,
+        leadRight: box(".detail-hero .work-hero__lead").right,
+        utilityLeft: box(".detail-hero .work-hero__utility").left,
+        utilityOffset: Math.abs(box(".detail-hero .work-hero__utility").top - box(".detail-hero .work-hero__lead").top),
+        utilityGap: box(".detail-hero .work-hero__copy").right - box(".detail-hero .work-hero__utility").right,
+        leadBottom: box(".detail-hero .work-hero__lead").bottom,
+        actionsTop: box(".detail-hero .work-hero__actionbar").top,
         pageOverflow: document.documentElement.scrollWidth - innerWidth,
       };
     }, longJapanese);
-    expect(entity.markRight).toBeLessThanOrEqual(entity.barLeft);
-    expect(entity.titleTop).toBeGreaterThanOrEqual(entity.barBottom);
+    expect(entity.leadRight).toBeLessThanOrEqual(entity.utilityLeft);
+    expect(entity.utilityOffset).toBeLessThanOrEqual(1);
+    expect(Math.abs(entity.utilityGap)).toBeLessThanOrEqual(1);
+    expect(entity.actionsTop).toBeGreaterThanOrEqual(entity.leadBottom);
     expect(entity.pageOverflow).toBeLessThanOrEqual(0);
   }
 });

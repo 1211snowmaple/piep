@@ -1,0 +1,9 @@
+/* 枠も地も付けず、紹介文の続きとして読めるようにする。幅に入るだけ横に並び、余れば折り返す。 */
+.profile-links { display: flex; min-width: 0; flex-wrap: wrap; gap: 0 18px; }
+.profile-link { display: inline-flex; min-width: 0; max-width: 100%; min-height: 32px; align-items: center; gap: 7px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
+.profile-link .external-service-mark { flex: 0 1 auto; min-width: 0; }
+.profile-link .external-service-mark__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-link__value { min-width: 0; flex: 0 1 auto; overflow: hidden; max-width: 22em; color: var(--piep-muted); font-size: var(--mantine-font-size-xs, var(--fs-small, 12px)); text-overflow: ellipsis; white-space: nowrap; }
+.profile-link:hover .external-service-mark__label, .profile-link:hover .profile-link__value { text-decoration: underline; text-underline-offset: 3px; }
+.profile-link:focus-visible { border-radius: 6px; outline: 2px solid var(--mantine-color-piep-5, var(--piep-blue)); outline-offset: 2px; }
+@media (pointer: coarse) { .profile-link { min-height: 38px; } }

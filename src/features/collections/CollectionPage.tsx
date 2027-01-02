@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActionIcon,
   Alert,
@@ -23,7 +23,8 @@ import { CollectionCover } from "@/components/CollectionCover";
 import { NamedWorkList } from "@/components/NamedWorkList";
 import { errorMessage, formatDate, formatNumber } from "@/lib/format";
 import { ExpandableText } from "@/components/ExpandableText";
-import { GroupContinue } from "@/features/library/GroupContinue";
+
+import { useSelection } from "@/lib/useSelection";
 import { SelectionBar } from "@/features/library/workSelection";
 import { PageTrail } from "@/app/PageTrail";
 import { Icons, IconSize } from "@/lib/icons";
@@ -43,6 +44,8 @@ import { CollectionAdditionsModal } from "./CollectionAdditionsModal";
 import { CollectionCoverModal } from "./CollectionCoverModal";
 import { CollectionRenameModal } from "./CollectionRenameModal";
 import { collectionMemberKey, CollectionMemberList } from "./CollectionMemberList";
+import { DetailHero, HeroFact } from "@/components/DetailHero";
+import { GroupReadButton, GroupReadingFacts, useGroupReading } from "@/features/library/groupReading";
 import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { shelfImportEditImage, type ShelfCollectionChange } from "@/services/shelfApi";
 import {
@@ -113,6 +116,8 @@ export default function CollectionPage() {
   return (
     <>
       <CollectionDetail
+        // 別のコレクションへ直に移ったとき、選択や開いた窓を持ち越さない。
+        key={collectionQuery.data.id}
         collection={collectionQuery.data}
         readOnly={!runtime}
         onEdit={(assist = false) => { setRenameAssist(assist); form.open(); }}
@@ -156,6 +161,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   // プレビューは見るだけ。書き換える操作は押せない。
   const readOnly = previewOnly;
   const editOff = readOnly;
+  const reading = useGroupReading("collection", collection.members.length > 0 ? collection.id : null);
   const editOnShelf = async (change: ShelfCollectionChange): Promise<WorkCollection> => {
     const value = await editShelfCollection(collection.id, change);
     if (!value) throw new Error("コレクションが見つかりません");
@@ -172,9 +178,8 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
   // この束へ入るべきものが出てくる。
   const [additionsOpened, additionsModal] = useDisclosure(false);
   const [view, setView] = useViewMode("collection-members");
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selected, setSelected] = useState<string[]>([]);
-  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selection = useSelection(collection.members, collectionMemberKey);
+  const { active: selectionMode, clear: clearSelection } = selection;
   const ordered = collection.collectionKind === "ordered";
 
   // ページ番号は棚と同じ仕組みを使う。束の中身はすでに全件が手元にあるので、
@@ -222,9 +227,9 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
     },
     onSuccess: (value, action, { before }) => {
       onChanged(value);
-      setSelected([]);
+      clearSelection();
       if (action.type === "add") addModal.close();
-      if (action.type === "remove") setSelectionMode(false);
+      if (action.type === "remove") selection.leave();
       if (action.type === "sort") {
         notifications.show({
           id: SORT_NOTICE,
@@ -443,7 +448,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       onConfirm: () => mutation.mutate({ type: "remove", keys: chosen.map(workKey) }),
     });
   };
-  const removeSelected = () => askRemove(collection.members.filter((member) => selectedSet.has(collectionMemberKey(member))));
+  const removeSelected = () => askRemove(collection.members.filter((member) => selection.keys.has(collectionMemberKey(member))));
 
   const assistItems = [
     {
@@ -478,30 +483,31 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
             プレビューは閲覧専用です。コレクションの変更と書き出しはデスクトップアプリで利用できます。
           </Alert>
         )}
-        <Paper withBorder className="collection-hero">
-          <Group wrap="nowrap" align="flex-start" gap="md">
-            <div className="collection-hero__cover">
-              <CollectionCover collection={collection} variant="detail" />
-            </div>
-            <div className="collection-hero__copy">
-              <div className="collection-hero__toprow">
-                <Badge variant="light" color={ordered ? "piep" : "gray"}>{ordered ? "順序付き" : "順序なし"}</Badge>
-                {/* どちらも束へ作品を入れる操作で、違うのは**誰が探すか**だけである。 */}
-                <Group gap={6} wrap="nowrap" className="collection-hero__actions">
-                  {!headerHosted && <AssistLauncher items={assistItems} />}
-                  <Tooltip label="名前を付け直す"><Button variant="default" leftSection={<Icons.edit size={IconSize.menu} />} disabled={readOnly} onClick={() => onEdit(false)} aria-label="名前を付け直す"><span className="collection-hero__label">名前を付け直す</span></Button></Tooltip>
-                  <Button
-                    variant="default"
-                    leftSection={<Icons.collectionSuggest size={IconSize.menu} />}
-                    disabled={readOnly || collection.availableCount === 0}
-                    onClick={additionsModal.open}
-                  >
-                    合う作品を探す
-                  </Button>
-                  <Button variant="default" leftSection={<Icons.add size={IconSize.menu} />} disabled={readOnly} onClick={addModal.open}>作品を追加</Button>
+        <DetailHero
+          cover={<CollectionCover collection={collection} variant="detail" />}
+          title={collection.name}
+          marks={<>
+            <Badge variant="light" color={ordered ? "piep" : "gray"}>{ordered ? "順序付き" : "順序なし"}</Badge>
+            {missingCount > 0 && <Badge color="orange" variant="light">収録できない {formatNumber(missingCount)}</Badge>}
+          </>}
+          utility={<Group gap={6} wrap="nowrap">
+            {!headerHosted && <AssistLauncher items={assistItems} />}
+            <Button variant="default" className="action-bar__item" leftSection={<Icons.collectionSuggest size={IconSize.menu} />} disabled={readOnly || collection.availableCount === 0} onClick={additionsModal.open} aria-label="合う作品を探す"><span className="action-bar__label">合う作品を探す</span></Button>
+          </Group>}
+          facts={<>
+            <HeroFact><b>{formatNumber(collection.memberCount)}作品</b></HeroFact>
+            <HeroFact>{formatNumber(collection.totalTextLength)}字</HeroFact>
+            {collection.updatedAt && <HeroFact>変更 {formatDate(collection.updatedAt)}</HeroFact>}
+            <GroupReadingFacts kind="collection" reading={reading} />
+          </>}
+          actions={<>
+            <GroupReadButton reading={reading} />
+            <Tooltip label="作品を追加"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="作品を追加" disabled={readOnly} onClick={addModal.open}><Icons.add size={IconSize.action} /></ActionIcon></Tooltip>
+            <Tooltip label="名前を変更"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="名前を変更" disabled={readOnly} onClick={() => onEdit(false)}><Icons.edit size={IconSize.action} /></ActionIcon></Tooltip>
+            {collection.members.length > 0 && <Tooltip label="一冊のEPUBに書き出す"><ActionIcon className="work-hero__action" variant="default" size={38} aria-label="一冊のEPUBに書き出す" loading={epubMutation.isPending} disabled={previewOnly || exportableCount <= 0} onClick={startEpubExport}><Icons.epub size={IconSize.action} /></ActionIcon></Tooltip>}
                 <Menu position="bottom-end">
                   <Menu.Target>
-                    <ActionIcon variant="default" size={36} aria-label="このコレクションのその他の操作"><Icons.more size={IconSize.nav} /></ActionIcon>
+                    <ActionIcon className="work-hero__action" variant="default" size={38} aria-label="このコレクションのその他の操作"><Icons.more size={IconSize.nav} /></ActionIcon>
                   </Menu.Target>
                   <Menu.Dropdown>
                     <Menu.Label>並べ替え</Menu.Label>
@@ -530,24 +536,10 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                     <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} disabled={readOnly} onClick={deleteCollection}>コレクションを削除</Menu.Item>
                   </Menu.Dropdown>
                 </Menu>
-                </Group>
-              </div>
-              <Text component="h1" className="collection-hero__title">{collection.name}</Text>
-              <div className="entity-hero__facts">
-                <b>{formatNumber(collection.memberCount)}作品</b>
-                {missingCount > 0 && <Badge color="orange" variant="light">収録できない {formatNumber(missingCount)}</Badge>}
-                <span>{formatNumber(collection.totalTextLength)}字</span>
-                {collection.updatedAt && <span>変更 {formatDate(collection.updatedAt)}</span>}
-              </div>
-              {collection.description && <ExpandableText className="entity-description" maw={860} lines={2} label="説明">{collection.description}</ExpandableText>}
-            </div>
-          </Group>
-          {collection.members.length > 0 && (
-            <GroupContinue kind="collection" group={collection.id}>
-              <Button variant="default" leftSection={<Icons.epub size={IconSize.menu} />} loading={epubMutation.isPending} disabled={previewOnly || exportableCount <= 0} onClick={startEpubExport}>一冊のEPUB</Button>
-            </GroupContinue>
-          )}
-        </Paper>
+          </>}
+        >
+          {collection.description && <ExpandableText className="entity-description" maw={860} lines={2} label="説明">{collection.description}</ExpandableText>}
+        </DetailHero>
 
         {collection.members.length === 0 ? (
           <Paper withBorder p="xl">
@@ -574,21 +566,21 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
                     { value: "compact", label: <Tooltip label="リスト"><Icons.viewList size={IconSize.menu} aria-label="リスト表示" /></Tooltip> },
                   ]}
                 />
-                <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} disabled={editOff} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { setSelectionMode(!selectionMode); setSelected([]); }}>選択</Button>
+                <Button variant="default" className="library-view-row__select" aria-label={selectionMode ? "複数選択を終了" : "複数選択"} aria-pressed={selectionMode} disabled={editOff} leftSection={<Icons.select size={IconSize.menu} />} onClick={() => { if (selectionMode) selection.leave(); else selection.setActive(true); }}>選択</Button>
               </div>
             </div>
 
       {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
       {selectionMode && (
         <SelectionBar
-          count={selected.length}
-          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
+          count={selection.chosen.length}
+          allVisible={selection.allVisible}
           visibleLabel="すべて選択"
-          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
-          onClear={() => setSelected([])}
-          onLeave={() => { setSelectionMode(false); setSelected([]); }}
+          onToggleVisible={selection.toggleVisible}
+          onClear={clearSelection}
+          onLeave={selection.leave}
         >
-          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
+          <DangerButton disabled={selection.chosen.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
         </SelectionBar>
       )}
             <CollectionMemberList
@@ -597,8 +589,8 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
               view={view}
               busy={readOnly || mutation.isPending}
               selectionMode={selectionMode}
-              selected={selectedSet}
-              onSelect={(id, next) => setSelected((current) => (next ? [...new Set([...current, id])] : current.filter((value) => value !== id)))}
+              selected={selection.keys}
+              onSelect={selection.toggle}
               onMove={move}
               onDropAt={dropAt}
               onRemove={(member) => askRemove([member])}

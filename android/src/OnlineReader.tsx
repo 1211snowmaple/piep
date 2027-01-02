@@ -10,7 +10,7 @@ import { WorkFavoriteButton } from "./FavoriteButton";
 import { WorkFront } from "./WorkFront";
 import { ContinuousDocument, readerMove, type ContinuousTarget, type LivePosition, type LoadedSection } from "./ContinuousDocument";
 import { ReaderGuideSheet, type GuideTab } from "./ReaderGuideSheet";
-import { ReaderInfoSheet, type InfoTab } from "./ReaderInfoSheet";
+import { ReaderNextSheet } from "./ReaderNextSheet";
 import { stepHit, useHitMarks, useReaderFind, type ReaderHit } from "./readerFind";
 import { useBookmarks, type Bookmark } from "@shared/bookmarks";
 import { anchorMark, currentAnchor, excerptAt, lineMark, linePlace, lineShift } from "@shared/readerAnchor";
@@ -24,11 +24,10 @@ import { coveredTop, fillDocumentImages, isBlankDocument, readerPageHtml } from 
 import { readerKeyDirection } from "./readerKeyboard";
 import { currentView, readShelfPosition, recordReading, refreshReading, refreshReadingWithin, sendReading, shelfReadingFor, shelfStart, type ReadingWrite, type RemoteStart } from "./readingSync";
 import { connectedShelf, isCurrentShelf, NO_SHELF, onShelfConnected, SHELF_UNREACHABLE, shelfWhenConnected, shelfImageUrl, shelfPage, openShelfWork, type OpenedShelfWork, type ShelfScope } from "./shelf";
-import { getOfflineAsset, getOfflineOutline, getOfflinePage, getPcMetadata, getPcWorkCollections, pcErrorMessage, sameReadingScope, sameWork, type OfflineWork, type PcCollection, type PcMetadata, type PcOutlineEntry, type PcPage, type PcWork } from "./pcApi";
+import { getOfflineAsset, getOfflineOutline, getOfflinePage, getPcMetadata, pcErrorMessage, sameReadingScope, sameWork, type OfflineWork, type PcMetadata, type PcOutlineEntry, type PcPage, type PcWork } from "./pcApi";
 import { formatNumber } from "@shared/format";
 import { READER_FONTS } from "@shared/readerType";
 import type { ReaderBehavior, ReaderType } from "./readerPrefs";
-import { useSaveToDevice } from "./saveToDevice";
 
 function offlineSnapshotChanged(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "offline_snapshot_changed";
@@ -93,21 +92,18 @@ function stepHeight(viewport: HTMLElement): number {
 }
 
 /** 開くところ。`auto` は読書中なら続き、まだなら扉。`front` はいつも扉。`body` は扉を飛ばして本文から。 */
-export type ReaderOpening = "auto" | "front" | "body";
+export type ReaderOpening = "auto" | "body";
 
 export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBehaviorChange, backLabel = "作品一覧に戻る", onSaved, snapshot, startPage, opening = "auto", selectedVersion = null }: { work: PcWork; type: ReaderType; behavior: ReaderBehavior; onBack: () => void; onTypeChange: (patch: Partial<ReaderType>) => void; onBehaviorChange: (patch: Partial<ReaderBehavior>) => void; backLabel?: string; onSaved?: () => void; snapshot?: OfflineWork; opening?: ReaderOpening; /** 本文検索から開くときのページ。保存した作品だけ。 */ startPage?: number; selectedVersion?: number | null }) {
   // 端末に保存した作品として開いた。
   const offline = snapshot !== undefined;
-  const offlineCollections = snapshot?.collections ?? undefined;
-  const offlineAuthorCover = Boolean(snapshot?.hasAuthorCover);
-  const snapshotGeneration = snapshot?.savedAtMs;
   const navigation = useAppNavigation();
   const textSelection = useReaderSelection();
   const [sourceMetadata, setSourceMetadata] = useState<PcMetadata | null>(null);
   const { fontSize, lineHeight, readerWidth, fontFamily, readerTheme } = type;
   const continuous = behavior.layout === "continuous";
   const [openRetry, setOpenRetry] = useState(0);
-  const [pageIndex, setPageIndex] = useState(() => offline ? startPage ?? (localFinished(work) || opening === "front" ? 0 : localPage(work)) : 0);
+  const [pageIndex, setPageIndex] = useState(() => offline ? startPage ?? (localFinished(work) ? 0 : localPage(work)) : 0);
   const [page, setPage] = useState<PcPage | null>(null);
   const [html, setHtml] = useState("");
   const [loading, setLoading] = useState(true);
@@ -115,13 +111,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [assetsReady, setAssetsReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  // 作品の先頭から開いた読書中。元の位置を越えて読むまで、記録を書き換えない。
-  const [held, setHeldState] = useState<SavedPosition | null>(null);
-  const heldRef = useRef<SavedPosition | null>(null);
-  const setHeld = (position: SavedPosition | null) => { heldRef.current = position; setHeldState(position); };
   /** 一致を見に移っている間。元の位置と、着いた所。そこから一画面ぶん読み進めるか、作品の終わりに着くまで、記録を書き換えない。 */
   const peek = useRef<{ from: SavedPosition | null; at: { page: number; ratio: number; ended: boolean } | null; touched: boolean } | null>(null);
-  const peeking = (target: number, ratio: number, ended: boolean) => {
+  const peeking = (target: number, ratio: number, ended = false) => {
     const now = peek.current;
     if (!now) return false;
     const viewport = scrollRef.current;
@@ -134,28 +126,16 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     peek.current = null;
     return false;
   };
-  const behindHeld = (target: number, ratio: number, ended = false) => {
-    if (peeking(target, ratio, ended)) return true;
-    const kept = heldRef.current;
-    if (!kept) return false;
-    if (target < kept.page || (target === kept.page && ratio < kept.ratio)) return true;
-    setHeld(null);
-    return false;
-  };
   const skipFront = useRef(opening === "body");
-  const { saving, saved, problem: saveProblem, save, dismiss: dismissSave } = useSaveToDevice(work, onSaved);
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
-  const saveMessage = saveProblem ?? (saved ? "端末に保存しました" : null);
-  const message = linkProblem ?? saveMessage;
   const [outline, setOutline] = useState<PcOutlineEntry[]>([]);
   const [offlineGeneration, setOfflineGeneration] = useState<string | null>(null);
   // 本文の上に開いている面。一つずつしか開かない。
-  const [sheet, setSheet] = useState<"guide" | "info" | "type" | null>(null);
+  const [sheet, setSheet] = useState<"guide" | "next" | "type" | null>(null);
   const sheetOpen = sheet !== null;
   // 本文内検索で見ている一致。
   const [chosenHit, setHit] = useState<ReaderHit | null>(null);
   const [guideTab, setGuideTab] = useState<GuideTab>("outline");
-  const [infoTab, setInfoTab] = useState<InfoTab>("info");
   const [typeTab, setTypeTab] = useState<"type" | "turn">("type");
   const [readerTitleExpanded, setReaderTitleExpanded] = useState(false);
   const [readerTitleOverflow, setReaderTitleOverflow] = useState(false);
@@ -166,7 +146,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [continuousTarget, setContinuousTarget] = useState<ContinuousTarget | null>(null);
   const [detailWork, setDetailWork] = useState<PcWork | null>(null);
   const [reopenLatest, setReopenLatest] = useState(false);
-  const [collections, setCollections] = useState<PcCollection[] | null>(offlineCollections ?? null);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const scrollRef = useRef<HTMLElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -194,7 +173,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const flushContinuous = useRef<(() => void) | null>(null);
   const targetNonce = useRef(0);
   // 検索から開いたときは、そのページの頭から。前に読んだ位置へは戻さない。
-  const pendingRestore = useRef<SavedPosition | null>(offline && startPage === undefined && opening !== "front" && hasLocalPosition(work) ? localPosition(work) : null);
+  const pendingRestore = useRef<SavedPosition | null>(offline && startPage === undefined && hasLocalPosition(work) ? localPosition(work) : null);
   const pendingSpot = useRef<{ page: number; spot: NonNullable<ContinuousTarget["spot"]> } | null>(null);
   const [spotRequest, setSpotRequest] = useState(0);
   const [remoteOffer, setRemoteOffer] = useState<RemoteStart | null>(null);
@@ -267,9 +246,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   // 作品の ID・版・再試行が変わったときだけ開き直す。作品の他の値と文字の設定は、開く時点のものを使う。
-  const openContext = useEffectEvent(() => ({ work, opening, setHeld }));
+  const openContext = useEffectEvent(() => ({ work }));
   useEffect(() => {
-    const { work, opening, setHeld } = openContext();
+    const { work } = openContext();
     if (offline) return;
     let alive = true;
     void (async () => {
@@ -305,18 +284,12 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
         // 時刻だけ新しくなると、次に開いたとき古い位置を「最新」と扱ってしまう。位置も同時に書く。
         const adopted = positionFromRemote(start);
         adoptLocalPosition(metadata.work, adopted, start.deviceTime, (start.page + start.ratio) / Math.max(1, document.pageCount), start.restart);
-        if (opening === "front" && !start.restart) {
-          setHeld({ ...adopted, ratio: start.guide ? 0 : start.ratio });
-          setPageIndex(0);
-          return;
-        }
         guidedPage.current = start.guide;
         pendingRestore.current = start.guide || start.restart ? null : adopted;
         setPageIndex(start.page);
       } else {
         const kept = hasLocalPosition(metadata.work) ? localPosition(metadata.work) : null;
-        if (opening === "front") setHeld(kept);
-        const resume = selectedVersion === null && !fromStart && opening !== "front";
+        const resume = selectedVersion === null && !fromStart;
         pendingRestore.current = resume ? kept : null;
         setPageIndex(resume ? localPage(metadata.work) : 0);
       }
@@ -364,7 +337,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   const queueReadingWrite = (pageNumber: number, ratio: number, pageCount: number, atPageEnd: boolean) => {
-    if (selectedVersion !== null || !positionKey || behindHeld(pageNumber, ratio, readingFinished(pageNumber, pageCount, atPageEnd))) return;
+    if (selectedVersion !== null || !positionKey || peeking(pageNumber, ratio, readingFinished(pageNumber, pageCount, atPageEnd))) return;
     // 読む本文の無い作品を、開いただけで読了にしない。
     if (page && isBlankDocument(page)) return;
     const time = Date.now();
@@ -390,7 +363,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
 
   const acceptRemote = () => {
     if (!remoteOffer || !positionKey) return;
-    setHeld(null);
     markLocalReading(readingWork, remoteOffer.deviceTime);
     syncedPage.current = remoteOffer.page;
     guidedPage.current = remoteOffer.guide;
@@ -508,7 +480,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
 
 
   // ページが変わったときだけ書く。版と読む作品は書く時点のものを使う。
-  const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork, behind: behindHeld(pageIndex, 0) }));
+  const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork, behind: peeking(pageIndex, 0) }));
   const openedPage = useRef(startPage);
   useEffect(() => {
     // 検索の結果から開いただけでは、読書中の位置を動かさない。読み進めるかページを送ったら書く。
@@ -521,9 +493,9 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   }, [positionKey, pageIndex]);
 
   // 位置の記録は表示が変わったときに組み直す。版・読む作品・送り先は組んだ時点のものを使う。
-  const positionContext = useEffectEvent(() => ({ selectedVersion, readingWork, queueReadingWrite, behindHeld }));
+  const positionContext = useEffectEvent(() => ({ selectedVersion, readingWork, queueReadingWrite, peeking }));
   useEffect(() => {
-    const { selectedVersion, readingWork, queueReadingWrite, behindHeld } = positionContext();
+    const { selectedVersion, readingWork, queueReadingWrite, peeking } = positionContext();
     const viewport = scrollRef.current;
     if (continuous || !viewport || !positionKey || loading || problem || !page || page.page !== pageIndex) return;
     let restored = false;
@@ -565,7 +537,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const flush = () => {
       if (!changed || !restored || !latest) return;
       changed = false;
-      if (behindHeld(latest.page, latest.ratio, readingFinished(pageIndex, pageCount, ended))) return;
+      if (peeking(latest.page, latest.ratio, readingFinished(pageIndex, pageCount, ended))) return;
       if (selectedVersion === null) saveLocalPosition(readingWork, latest);
       // 位置を戻しただけのスクロールは、読み進めた印ではない。
       if (moved) queueReadingWrite(pageIndex, latest.ratio, pageCount, ended);
@@ -720,13 +692,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     })();
     return () => { alive = false; };
   }, [offline, work.id, textReady, positionKey, sheetOpen, offlineGeneration]);
-
-  useEffect(() => {
-    if (sheet !== "info" || offline) return;
-    let alive = true;
-    void getPcWorkCollections(work.id).then((memberships) => { if (alive) setCollections(memberships); }).catch(() => {});
-    return () => { alive = false; };
-  }, [sheet, offline, work.id]);
 
   // ページの読み込みは、ページ・再試行・作品が変わったときだけ。読み方は読み込む時点のものを使う。
   const pageContext = useEffectEvent(() => ({ work, readPage }));
@@ -901,7 +866,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     const { term } = find;
     if (!peek.current) {
       flushContinuous.current?.();
-      peek.current = { from: selectedVersion !== null ? null : heldRef.current ?? (hasLocalPosition(readingWork) ? localPosition(readingWork) : null), at: null, touched: false };
+      peek.current = { from: selectedVersion !== null ? null : hasLocalPosition(readingWork) ? localPosition(readingWork) : null, at: null, touched: false };
     } else Object.assign(peek.current, { at: null, touched: false });
     setHit(next);
     goToSpot(next.page, (body) => matchRanges(body, term)[next.index] ?? null);
@@ -1060,7 +1025,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   };
 
   const continuousCommit = (position: LivePosition) => {
-    if (selectedVersion !== null || !positionKey || behindHeld(position.page, position.ratio, readingFinished(position.page, position.pageCount, position.atPageEnd))) return;
+    if (selectedVersion !== null || !positionKey || peeking(position.page, position.ratio, readingFinished(position.page, position.pageCount, position.atPageEnd))) return;
     saveLocalPosition(readingWork, { page: position.page, ratio: position.ratio, line: position.line });
     queueReadingWrite(position.page, position.ratio, position.pageCount, position.atPageEnd);
   };
@@ -1090,29 +1055,11 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const dragPage = Math.min(pageCount - 1, Math.floor(Math.min(0.9999, shownProgress) * pageCount));
   const statusLabel = !continuous && multiPage && !(showPager && behavior.pageButtons === "always") ? `${(dragPosition === null ? shownPage : dragPage) + 1} / ${pageCount}` : null;
   const titleBlock = <><h1 ref={readerTitleRef} className={readerTitleExpanded ? "reader-work-title expanded" : "reader-work-title"}>{readingWork.title}</h1>{readerTitleOverflow && <button className="reader-title-toggle" onClick={() => setReaderTitleExpanded((expanded) => !expanded)} aria-expanded={readerTitleExpanded}>{readerTitleExpanded ? "タイトルを短く表示" : "タイトルをすべて表示"}</button>}<div className="reader-rule" /></>;
-  /** 扉の「読む」。途中まで読んだ作品は続きの位置へ、ほかは本文の始まりへ送る。 */
-  const startReading = () => {
-    const kept = heldRef.current;
-    setHeld(null);
-    const viewport = scrollRef.current;
-    if (kept && (kept.page > 0 || kept.ratio > 0)) {
-      if (continuous) { continuousJump({ ...kept, page: Math.min(kept.page, pageCount - 1), restored: true }); return; }
-      if (kept.page === pageIndex) {
-        if (viewport) viewport.scrollTop = savedTop(viewport, kept);
-        return;
-      }
-      pendingRestore.current = kept;
-      syncedPage.current = kept.page;
-      setPageIndex(Math.min(kept.page, pageCount - 1));
-      return;
-    }
-    viewport?.scrollTo({ top: bodyStart(viewport), behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  };
   const front = selectedVersion === null
-    ? <><WorkFront work={readingWork} metadata={sourceMetadata} snapshot={snapshot} resuming={held !== null} onRead={startReading} onSaved={onSaved} onRemoved={() => { onSaved?.(); onBack(); }} /></>
+    ? <><WorkFront work={readingWork} metadata={sourceMetadata} snapshot={snapshot} onSaved={onSaved} onRemoved={() => { onSaved?.(); onBack(); }} /></>
     : titleBlock;
   // 本文が届く前から扉を見せる。続きの位置から開く作品では、扉が一瞬だけ見えて消えないよう待つ。
-  const frontFirst = front && pageIndex === 0 && opening !== "body" && (opening === "front" || (!hasLocalPosition(work) && startPage === undefined));
+  const frontFirst = front && pageIndex === 0 && opening !== "body" && !hasLocalPosition(work) && startPage === undefined;
   const readerError = problem && <div className="reader-error" role="alert"><p>{problem}</p><button onClick={retryReader}>もう一度読み込む</button><small>下へ引いても読み込み直せます</small></div>;
   const dragLabel = multiPage && !continuous ? `${percentLabel}・${dragPage + 1} / ${pageCount}` : percentLabel;
   const continuation = <ReaderContinuation work={readingWork} />;
@@ -1131,7 +1078,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
     </header>
     <div className="reader-toasts" aria-hidden={sheetOpen} inert={sheetOpen}>
       {sheet !== "guide" && markedNotice}
-      {message && sheet !== "info" && <div className="reader-notice" role="status"><span>{message}</span><button type="button" onClick={() => { setLinkProblem(null); dismissSave(); }} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>}
+      {linkProblem && <div className="reader-notice" role="status"><span>{linkProblem}</span><button type="button" onClick={() => setLinkProblem(null)} aria-label="閉じる"><Icons.cancel aria-hidden="true" /></button></div>}
       {remoteOffer && <div className="reader-notice reader-sync-offer" role="status"><span>{remoteOffer.guide ? "別の版を" : "別の端末で"} {remoteOffer.page + 1}ページまで読んでいます</span><button onClick={acceptRemote}>そこへ移動</button><button onClick={dismissRemote}>閉じる</button></div>}
       {reopenLatest && <div className="reader-notice" role="status"><button type="button" onClick={() => {
         setReopenLatest(false);
@@ -1187,7 +1134,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
             <button type="button" className="reader-icon-button" onClick={(event) => openSheet("guide", event)} aria-label="目次・しおり・検索" title="目次・しおり・検索"><Icons.tableOfContents aria-hidden="true" /></button>
             <button type="button" className="reader-icon-button" disabled={!canMark} onClick={markHere} aria-label="しおりを挟む" title="しおりを挟む"><Icons.saveSearch aria-hidden="true" /></button>
             <button type="button" className="reader-icon-button" onClick={(event) => openSheet("type", event)} aria-label="文字とページ送りの設定" title="表示"><Icons.textSettings aria-hidden="true" /></button>
-            <button type="button" className="reader-icon-button" onClick={(event) => { setInfoTab("info"); openSheet("info", event); }} aria-label="作品情報" title="作品情報"><Icons.workDetail aria-hidden="true" /></button>
+            <button type="button" className="reader-icon-button" onClick={(event) => openSheet("next", event)} aria-label="次に読む" title="次に読む"><Icons.nextReads aria-hidden="true" /></button>
             <WorkFavoriteButton work={readingWork} className="reader-icon-button" readOnly={offline} />
           </div>
         </div>
@@ -1211,6 +1158,6 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
       </aside>
     </div>}
     {sheet === "guide" && <ReaderGuideSheet tab={guideTab} onTabChange={setGuideTab} onClose={() => setSheet(null)} outline={outline} currentPage={pageIndex} pageCount={pageCount} onOutline={jumpToOutline} bookmarks={bookmarks} canMark={canMark} onMark={markHere} onBookmark={openBookmark} onRemoveBookmark={deleteBookmark} notice={markedNotice} find={find} current={hit} onHit={goToHit} />}
-    {sheet === "info" && <ReaderInfoSheet versions={sourceMetadata?.versions ?? []} selectedVersion={selectedVersion} latestEdited={sourceMetadata?.work.edited ?? false} onVersion={(version) => navigation.replace({ reader: { kind: "online", work, ...(version === null ? {} : { version }) } })} tab={infoTab} onTabChange={setInfoTab} onClose={() => setSheet(null)} work={readingWork} isEdited={detailWork?.edited ?? false} offline={offline} offlineAuthorCover={offlineAuthorCover} snapshotGeneration={snapshotGeneration} currentPage={pageIndex} pageCount={pageCount} progress={progress} collections={collections} saving={saving} saveMessage={saveMessage} saved={saved} onSave={() => void save()} />}
+    {sheet === "next" && <ReaderNextSheet work={readingWork} versions={sourceMetadata?.versions ?? []} selectedVersion={selectedVersion} latestEdited={sourceMetadata?.work.edited ?? false} offline={offline} onVersion={(version) => navigation.replace({ reader: { kind: "online", work, ...(version === null ? {} : { version }) } })} onClose={() => setSheet(null)} />}
   </div>;
 }

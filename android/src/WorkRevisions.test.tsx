@@ -12,7 +12,8 @@ vi.mock("./shelf", async (original) => ({ ...await original<typeof import("./she
 const versions: PcMetadata["versions"] = [1, 2, 3].map((version) => ({ snapshotId: `s${version}`, version, textLength: 5, savedAt: "2026-01-01T00:00:00Z" }));
 const metadata = (title: string) => ({ title, caption: null, author: null, series: null, bodyStructure: null, tags: ["海"], publishedAt: null, updatedAt: null, assetsKnown: true, assets: [] });
 const texts: Record<string, string | null> = { s1: null, s2: "朝の海を見た。", s3: "夜の海を見た。" };
-const show = (edited = false, shown = versions) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WorkRevisions work={{ id: "w", edited } as PcWork} versions={shown} /></QueryClientProvider>);
+const close = vi.fn();
+const show = (edited = false) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><WorkRevisions work={{ id: "w", edited } as PcWork} versions={versions} onClose={close} /></QueryClientProvider>);
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 
 beforeEach(() => {
@@ -22,16 +23,14 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("改稿の無い作品には履歴を出さず、編集版を読んでいる作品では最新の原文も開ける", async () => {
-  show(false, versions.slice(0, 1));
-  expect(screen.queryByText("履歴")).toBeNull();
-  cleanup();
+it("最新の版には読むを出さず、編集版を読んでいる作品では最新の原文も開ける", async () => {
   show();
   expect(screen.queryByRole("button", { name: "第3版を読む" })).toBeNull();
   expect(screen.queryByRole("button", { name: "第1版の変更" })).toBeNull();
   cleanup();
   show(true);
   await press("第3版を読む");
+  expect(close).toHaveBeenCalled();
   expect(api.push).toHaveBeenCalledWith({ reader: { kind: "online", work: { id: "w", edited: true }, version: 3 } });
 });
 
@@ -54,6 +53,7 @@ it("本文の無い版は、変更が無いとは言わない。読めなけれ�
   await press("第2版の変更");
   expect(await screen.findByText(/一方の版に本文が保存されていない/)).toBeTruthy();
   await press("閉じる");
+  expect(screen.getByRole("dialog", { name: "変更の履歴" })).toBeTruthy();
   api.invoke.mockRejectedValue({ message: "接続できません" });
   await press("第3版の変更");
   await screen.findByRole("button", { name: "再試行" });

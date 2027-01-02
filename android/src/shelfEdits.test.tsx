@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CollectSheet } from "./CollectSheet";
-import { WorkWatchButton } from "./WatchButton";
+import { WorkWatchItem } from "./WatchButton";
 import { NavigationProvider } from "./appHistory";
 import type { PcWork } from "./pcApi";
 import { adoptShelf } from "./shelf";
@@ -38,23 +38,25 @@ const show = (node: React.ReactNode) => render(<QueryClientProvider client={new 
 const sent = (command: string) => invoke.mock.calls.filter(([name]) => name === command).map(([, args]) => args as Record<string, unknown>);
 
 it("監視は返事を待たずに切り替わり、断られたら戻る", async () => {
-  show(<WorkWatchButton work={work} className="card-action" />);
+  const done = vi.fn();
+  show(<WorkWatchItem work={work} onDone={done} />);
   fireEvent.click(await screen.findByRole("button", { name: "更新監視をオンにする" }));
-  expect(screen.getByRole("button", { name: "更新監視をオフにする" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("button", { name: "更新監視をオフにする" })).toBeTruthy();
+  expect(done).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(sent("pc_watch_work")).toEqual([expect.objectContaining({ work: "w1", watching: true })]));
 
   invoke.mockImplementationOnce(async () => { throw { code: "save_not_allowed", message: "許可がありません" }; });
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(false));
   fireEvent.click(screen.getByRole("button", { name: "更新監視をオフにする" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "更新監視をオフにする" }).getAttribute("aria-pressed")).toBe("true"));
+  await waitFor(() => expect(sent("pc_watch_work")).toHaveLength(2));
+  await waitFor(() => expect(screen.getByRole("button", { name: "更新監視をオフにする" })).toBeTruthy());
 });
 
-it("保存の許可が無い端末では、監視は押せる形にしない", async () => {
+it("保存の許可が無い端末では、監視の項目を出さない", async () => {
   allowed = false;
-  show(<WorkWatchButton work={{ ...work, watching: true }} className="card-action" />);
+  show(<WorkWatchItem work={{ ...work, watching: true }} onDone={vi.fn()} />);
   await waitFor(() => expect(sent("pc_save_requests")).toHaveLength(1));
   expect(screen.queryByRole("button")).toBeNull();
-  expect(screen.getByRole("img", { name: "更新監視中" })).toBeTruthy();
 });
 
 it("一作品なら、入っている印を見ながら付け外しできる", async () => {

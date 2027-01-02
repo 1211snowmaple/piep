@@ -40,6 +40,7 @@ import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons, IconSize } from "@/lib/icons";
 import { useAppNavigate, useAppSearchParams } from "@/app/router";
+import { useSelection } from "@/lib/useSelection";
 import { useWorkspace } from "@/app/WorkspaceContext";
 import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode, type PagingScope } from "@/components/ListPager";
@@ -434,15 +435,6 @@ export default function LibraryPage() {
   const semanticMissing = semanticStatus?.semanticIndexedWorks === 0;
   const semanticPartial = semanticStatus && !semanticMissing && semanticStatus.semanticPendingWorks > 0 ? semanticStatus : null;
   // 作者・シリーズは行 ID を持たないので `source:sourceKey` で数える。
-  const [selectedEntities, setSelectedEntities] = useState<EntityFacet[]>([]);
-  // 「表示中をすべて選択」が読む、いま画面に出ている一覧。
-  const entityItemsRef = useRef<EntityFacet[]>([]);
-  const selectedEntityKeys = useMemo(() => new Set(selectedEntities.map(entityKey)), [selectedEntities]);
-  const toggleEntity = useCallback((entity: EntityFacet, next: boolean) => {
-    setSelectedEntities((current) => next
-      ? (current.some((item) => entityKey(item) === entityKey(entity)) ? current : [...current, entity])
-      : current.filter((item) => entityKey(item) !== entityKey(entity)));
-  }, []);
   const { addToEpubQueue } = useWorkspace();
 
   // 持ち主は URL だけ。引数が消えたときに state の写しへ逃げると、戻る操作で絞り込みが
@@ -542,9 +534,7 @@ export default function LibraryPage() {
   const listedItems = useMemo(() => uniqueWorks(listing.data?.pages), [listing.data?.pages]);
   const workSelection = useWorkSelection(listedItems);
   const { active: selectionMode } = workSelection;
-  // 選んだ物は、検索語・条件・並び順を変えても残す。探しては選ぶ、を繰り返してまとめられる。
-  // 作者とシリーズは別の物なので、タブを移ったら選び直す。
-  useEffect(() => setSelectedEntities([]), [tab]);
+  // 選んだ物は、同じタブの中で検索語・条件・並び順を変えても残す。探しては選ぶ、を繰り返してまとめられる。
   const listingPages = listing.data?.pages;
   const worksAtCacheLimit = !numberedPages
     && (listingPages?.length ?? 0) >= INFINITE_LIST_MAX_PAGES
@@ -653,16 +643,6 @@ export default function LibraryPage() {
     }
   }, [applySavedSearch, entityScope, filters, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, searchText, tab, urlParams, versionScope, writeUrl]);
 
-  const toggleVisibleEntitySelection = () => setSelectedEntities((current) => {
-    const visible = entityItemsRef.current;
-    const visibleKeys = new Set(visible.map(entityKey));
-    const allSelected = visible.length > 0 && visible.every((entity) => current.some((item) => entityKey(item) === entityKey(entity)));
-    if (allSelected) return current.filter((item) => !visibleKeys.has(entityKey(item)));
-    const merged = new Map(current.map((item) => [entityKey(item), item]));
-    visible.forEach((entity) => merged.set(entityKey(entity), entity));
-    return [...merged.values()];
-  });
-  const leaveSelection = () => { workSelection.leave(); setSelectedEntities([]); };
   /**
    * 作者やシリーズの選択に対してできること。
    *
@@ -814,6 +794,23 @@ export default function LibraryPage() {
     enabled: tab === "people" || tab === "series",
     retry: (failures, error) => !(error instanceof ShelfUnsupportedError) && failures < 2,
   });
+  const entityItems = useMemo(() => {
+    const seen = new Set<string>();
+    return entities.data?.pages.flatMap((page) => page.filter((entity) => {
+      const identity = `${entity.source}\0${entity.sourceKey}`;
+      if (seen.has(identity)) return false;
+      seen.add(identity);
+      return true;
+    })) ?? [];
+  }, [entities.data?.pages]);
+  const { chosen: selectedEntities, keys: selectedEntityKeys, toggle: toggleEntity, clear: clearEntities, ...entitySelection } = useSelection<EntityFacet>(entityItems, entityKey);
+  const { leave: leaveWorks } = workSelection;
+  const leaveSelection = useCallback(() => { leaveWorks(); clearEntities(); }, [clearEntities, leaveWorks]);
+  // タブや棚を移ったら選択を終える。前の場所で選んだ件数が残ると、見えていない作品まで
+  // まとめて変えてしまう。
+  useEffect(() => leaveSelection(), [leaveSelection, shelfParam, tab]);
+  // 保存した検索を開いたときも同じ。語を打ち直して印が外れただけなら、選んだ物は残す。
+  useEffect(() => { if (savedIdParam) leaveSelection(); }, [leaveSelection, savedIdParam]);
   // ページをめくるたびではなく条件の組ごとに、同じまとまりを 1 回数える。開いていないタブの
   // 数は、見ている一覧が出てから聞く。先に聞くと、一覧の問い合わせがその後ろに並ぶ。
   const listSettled = tab === "collections"
@@ -886,22 +883,6 @@ export default function LibraryPage() {
   const entitiesToUnwatch = useMemo(() => selectedEntities.filter((entity) => entityWatchState(entity) === "watching"), [entityWatchState, selectedEntities]);
   const selectedEntityWorkCount = useMemo(() => selectedEntities.reduce((total, entity) => total + entity.count, 0), [selectedEntities]);
 
-  const entityItems = useMemo(() => {
-    const seen = new Set<string>();
-    return entities.data?.pages.flatMap((page) => page.filter((entity) => {
-      const identity = `${entity.source}\0${entity.sourceKey}`;
-      if (seen.has(identity)) return false;
-      seen.add(identity);
-      return true;
-    })) ?? [];
-  }, [entities.data?.pages]);
-  entityItemsRef.current = entityItems;
-  // `entityItems` を直接見る。ref はレンダー中に代入してもレンダーを起こさない
-  // ので、この判定を ref の代入より前に書いていたときは常に前回の一覧を指して
-  // いた。「さらに読み込む」で行が増えても、ボタンは「表示中を解除」のまま
-  // 残っていた（押したときの動作だけは、ハンドラが読み直すので正しかった）。
-  const allVisibleEntitiesSelected = entityItems.length > 0
-    && entityItems.every((entity) => selectedEntityKeys.has(entityKey(entity)));
   const entitiesAtCacheLimit = pagingMode !== "pages"
     && (entities.data?.pages.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(entities.hasNextPage);
@@ -1058,9 +1039,9 @@ export default function LibraryPage() {
           count={selectedEntities.length}
           unit={tab === "people" ? "人" : "件"}
           note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
-          allVisible={allVisibleEntitiesSelected}
-          onToggleVisible={toggleVisibleEntitySelection}
-          onClear={() => setSelectedEntities([])}
+          allVisible={entitySelection.allVisible}
+          onToggleVisible={entitySelection.toggleVisible}
+          onClear={clearEntities}
           onLeave={leaveSelection}
         >
           {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
