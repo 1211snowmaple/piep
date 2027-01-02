@@ -1,19 +1,25 @@
-import { downloadTargetKey, listPageNumber, nextPagedListUrl, type PageWorkCandidate } from "@/features/browser/downloadCandidates";
+import { downloadTargetKey, listPageNumber, nextPagedListUrl, pagedListUrl, type PageWorkCandidate } from "@/features/browser/downloadCandidates";
 
 export const MAX_LIST_PAGES = 100;
+/** 取得元の一覧で開けるページ番号の上限。 */
+export const MAX_LIST_PAGE_NUMBER = 99_999;
 export const MIN_LIST_INTERVAL_SECONDS = 3;
 export const MAX_LIST_INTERVAL_SECONDS = 60;
 
 export interface ListReadOptions {
   /** 表示中のページを含めて読むページ数。1 なら次のページを開かない。 */
   pages: number;
+  /** 表示中のページからでなく、`from` から `to` までの区間を読む。 */
+  range: boolean;
+  from: number;
+  to: number;
   /** 次のページを開くまでに待つ秒数。 */
   intervalSeconds: number;
-  /** 棚にある作品だけのページに着いたら止める。 */
+  /** 棚にある作品だけのページに着いたら止める。区間を指定したときは最後まで読むので使わない。 */
   stopAtSaved: boolean;
 }
 
-export const DEFAULT_LIST_READ_OPTIONS: ListReadOptions = { pages: 1, intervalSeconds: 5, stopAtSaved: true };
+export const DEFAULT_LIST_READ_OPTIONS: ListReadOptions = { pages: 1, range: false, from: 1, to: 5, intervalSeconds: 5, stopAtSaved: true };
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
@@ -21,11 +27,25 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
 
 /** 保存された値や入力途中の値を、使ってよい範囲へ収める。 */
 export function normalizeListReadOptions(options: Partial<ListReadOptions> | null | undefined): ListReadOptions {
+  const from = clamp(options?.from, 1, MAX_LIST_PAGE_NUMBER, DEFAULT_LIST_READ_OPTIONS.from);
   return {
+    range: options?.range === true,
+    from,
+    // 終わりが始まりより前なら始まりのページだけを読む。一度に読む量の上限は区間でも同じ。
+    to: clamp(options?.to, from, Math.min(MAX_LIST_PAGE_NUMBER, from + MAX_LIST_PAGES - 1), Math.max(from, DEFAULT_LIST_READ_OPTIONS.to)),
     pages: clamp(options?.pages, 1, MAX_LIST_PAGES, DEFAULT_LIST_READ_OPTIONS.pages),
     intervalSeconds: clamp(options?.intervalSeconds, MIN_LIST_INTERVAL_SECONDS, MAX_LIST_INTERVAL_SECONDS, DEFAULT_LIST_READ_OPTIONS.intervalSeconds),
     stopAtSaved: typeof options?.stopAtSaved === "boolean" ? options.stopAtSaved : DEFAULT_LIST_READ_OPTIONS.stopAtSaved,
   };
+}
+
+/** 読むページの数。 */
+export const listReadCount = (options: ListReadOptions): number => options.range ? options.to - options.from + 1 : options.pages;
+
+/** 読む範囲の呼び方。表示中のページだけなら null。 */
+export function listReadLabel(options: ListReadOptions): string | null {
+  if (options.range) return options.to > options.from ? `${options.from}〜${options.to}ページ` : `${options.from}ページ目`;
+  return options.pages > 1 ? `${options.pages}ページ` : null;
 }
 
 export interface ListPage {
@@ -103,7 +123,7 @@ async function settle(arrival: (url: string) => "arrived" | "waiting" | "moved",
 }
 
 /**
- * 表示中のページから順に読む。
+ * 表示中のページから順に読む。区間の指定があれば、先にその始まりのページを開く。
  *
  * 次のページを開くのは取得元への通信なので、指定のページ数、間隔、止める条件に
  * 収める。ページ数が 1 なら通信は増えない。開く前に、見ているページが変わって
@@ -133,6 +153,33 @@ export async function readListPages(options: ListReadOptions, deps: ListReadDeps
     page = await deps.read();
   }
   const base = page.url;
+  const count = listReadCount(options);
+  /** 一覧の別のページを開き、描き終わるのを待つ。読めなければ止まった理由を返す。 */
+  const open = async (url: string): Promise<ListPage | ListReadStop> => {
+    const here = await deps.currentUrl().catch(() => "");
+    if (deps.cancelled()) return "cancelled";
+    if (downloadTargetKey(here) !== downloadTargetKey(base) || listPageNumber(here) !== listPageNumber(page.url)) return "moved";
+    await deps.navigate(url);
+    const target = listPageNumber(url);
+    const settled = await settle(
+      (at) => downloadTargetKey(at) !== downloadTargetKey(base) ? "moved" : listPageNumber(at) === target ? "arrived" : "waiting",
+      SETTLE_POLLS,
+      deps,
+    );
+    if (settled.kind === "page") return settled.page;
+    if (settled.kind !== "empty") return settled.kind;
+    truncated ||= settled.truncated;
+    return "end";
+  };
+  if (options.range && listPageNumber(base) !== options.from) {
+    const start = pagedListUrl(base, options.from);
+    if (!start) return finish("moved");
+    // 一覧を開いた直後なら、続けて開かずに間をあける。
+    if (opened && !(await waitOrCancel(options.intervalSeconds * 1000, deps))) return finish("cancelled");
+    const first = await open(start);
+    if (typeof first === "string") return finish(first);
+    page = first;
+  }
   for (;;) {
     if (deps.cancelled()) return finish("cancelled");
     truncated ||= page.truncated;
@@ -146,27 +193,13 @@ export async function readListPages(options: ListReadOptions, deps: ListReadDeps
     pagesRead += 1;
     deps.onPage(page, pagesRead, seen.size);
     if (allSeen) return finish("end");
-    if (pagesRead >= options.pages) return finish("complete");
-    if (options.stopAtSaved && page.works.every((work) => work.saved)) return finish("saved");
+    if (pagesRead >= count) return finish("complete");
+    if (!options.range && options.stopAtSaved && page.works.every((work) => work.saved)) return finish("saved");
     const nextUrl = nextPagedListUrl(page.url);
     if (!nextUrl) return finish("complete");
     if (!(await waitOrCancel(options.intervalSeconds * 1000, deps))) return finish("cancelled");
-    const here = await deps.currentUrl().catch(() => "");
-    if (deps.cancelled()) return finish("cancelled");
-    if (downloadTargetKey(here) !== downloadTargetKey(base) || listPageNumber(here) !== listPageNumber(page.url)) return finish("moved");
-    await deps.navigate(nextUrl);
-    const nextPage = listPageNumber(nextUrl);
-    const settled = await settle(
-      (url) => downloadTargetKey(url) !== downloadTargetKey(base) ? "moved" : listPageNumber(url) === nextPage ? "arrived" : "waiting",
-      SETTLE_POLLS,
-      deps,
-    );
-    if (settled.kind === "cancelled") return finish("cancelled");
-    if (settled.kind === "moved") return finish("moved");
-    if (settled.kind === "empty") {
-      truncated ||= settled.truncated;
-      return finish("end");
-    }
-    page = settled.page;
+    const next = await open(nextUrl);
+    if (typeof next === "string") return finish(next);
+    page = next;
   }
 }

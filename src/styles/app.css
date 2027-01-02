@@ -2665,6 +2665,7 @@ textarea { scrollbar-gutter: stable; }
 .candidate-panel__options { display: grid; gap: 8px; margin-top: 10px; }
 .candidate-panel__option { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.8125rem; }
 .candidate-panel__option input { text-align: right; }
+.candidate-panel__range { display: flex; align-items: center; gap: 6px; }
 .candidate-panel__bar { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 16px; border-bottom: 1px solid var(--piep-line); font-size: 0.75rem; }
 .candidate-panel__bar > span { color: var(--mantine-color-dimmed); font-variant-numeric: tabular-nums; text-align: right; }
 .candidate-panel__foot { padding: 10px 16px 14px; border-top: 1px solid var(--piep-line); }

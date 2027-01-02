@@ -34,7 +34,7 @@ import { SaveToolbar } from "./SaveToolbar";
 import { SAVE_SOURCES, saveHistoryDetail, saveJobWork, targetLabel } from "./saveSources";
 import { applyJobItemState, isPendingSave, isSelectableItem, jobItemStatesById, summarizeSaveJob } from "./saveJobRows";
 import { mergeFollowedUsers, type FollowedUserRow } from "./FollowedUsersList";
-import { DEFAULT_LIST_READ_OPTIONS, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
+import { DEFAULT_LIST_READ_OPTIONS, listReadCount, listReadLabel, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
 import { beginSaveDraftAnalysis, consumeListRead, isLatestSaveDraftAnalysis, readSaveDraft, subscribeSaveDraft, updateSaveDraft, type SaveJobRun, type SaveSource } from "./saveDraft";
 import { errorMessage, formatNumber, dayTime } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
@@ -572,8 +572,9 @@ export default function SavePage() {
   const readsFollowing = followingListSource(currentUrl) === source;
   const followedRows = readsFollowing && followedUsers.key === downloadTargetKey(currentUrl) ? followedUsers.items : [];
   const listRead = normalizeListReadOptions(listReadSettings);
+  const readRange = canReadNextPages ? listReadLabel(listRead) : null;
   // 古いのは一覧のほう。一覧が無いうちは、古くなりようがない。
-  const analyzeLabel = `${canReadNextPages && listRead.pages > 1 ? `${listRead.pages}ページの` : canReadPage || (lastAnalysisKey && lastAnalysisKey !== downloadTargetKey(currentUrl)) ? "このページの" : ""}${readsFollowing ? profile.person : "候補"}を取得`;
+  const analyzeLabel = `${readRange ? `${readRange}の` : canReadPage || (lastAnalysisKey && lastAnalysisKey !== downloadTargetKey(currentUrl)) ? "このページの" : ""}${readsFollowing ? profile.person : "候補"}を取得`;
   const analysisStale =
     items.length > 0 &&
     Boolean(lastAnalysisKey) &&
@@ -780,7 +781,8 @@ export default function SavePage() {
       if (readsPage) {
         const { pageType, person } = profile;
         const browser = detachedRef.current ? "standalone" : "embedded";
-        const options = nextPagedListUrl(analysisUrl) ? listRead : { ...listRead, pages: 1 };
+        const options = nextPagedListUrl(analysisUrl) ? listRead : { ...listRead, range: false, pages: 1 };
+        const pageCount = listReadCount(options);
         const readsUsers = followingListSource(analysisUrl) === source;
         const result = await readListPages(options, {
           read: readsUsers
@@ -797,7 +799,7 @@ export default function SavePage() {
             if (!isCurrent()) return;
             const key = downloadTargetKey(page.url);
             const pageNumber = listPageNumber(page.url);
-            if (options.pages > 1) setListProgress({ page: pagesRead, pages: options.pages, works: total });
+            if (pageCount > 1) setListProgress({ page: pagesRead, pages: pageCount, works: total });
             if (readsUsers) {
               const incoming = page.works.map((work) => ({ userId: work.sourceId, name: work.title, watched: work.saved, selected: !work.saved }));
               setFollowedUsers((current) => ({
@@ -830,16 +832,16 @@ export default function SavePage() {
             color: "yellow",
             title: `${readsUsers ? person : "作品"}が見つかりません`,
             message: result.truncated
-              ? listReadStopMessage(result.stop, options.pages, true, readsUsers ? person : null)
-              : "一覧が表示されてから、もう一度読み取ってください",
+              ? listReadStopMessage(result.stop, pageCount, true, readsUsers ? person : null)
+              : options.range ? "指定したページに何もありません。ページの番号を確かめてください" : "一覧が表示されてから、もう一度読み取ってください",
           });
           return;
         }
         const unit = readsUsers ? "人" : "作品";
         notifications.show({
           color: "green",
-          title: `${result.pagesRead > 1 ? `${result.pagesRead}ページ` : "このページ"}から${result.total}${unit}を読み取りました`,
-          message: `${result.saved ? `${result.saved}${unit}は${readsUsers ? "監視中" : "保存済み"}です。` : ""}${listReadStopMessage(result.stop, options.pages, result.truncated, readsUsers ? person : null)}`,
+          title: `${result.pagesRead > 1 ? `${result.pagesRead}ページ` : options.range ? `${options.from}ページ目` : "このページ"}から${result.total}${unit}を読み取りました`,
+          message: `${result.saved ? `${result.saved}${unit}は${readsUsers ? "監視中" : "保存済み"}です。` : ""}${listReadStopMessage(result.stop, pageCount, result.truncated, readsUsers ? person : null)}`,
         });
         return;
       }
@@ -1327,8 +1329,8 @@ export default function SavePage() {
                 onOpened: setListOptionsOpen,
                 onChange: (patch) => setListReadSettings((current) => ({ ...current, ...patch })),
               } : null}
-              summary={canReadNextPages && listRead.pages > 1
-                ? `${listRead.pages}ページ・${listRead.intervalSeconds}秒ごと${listRead.stopAtSaved ? `・${known}で止める` : ""}`
+              summary={readRange
+                ? `${readRange}${listReadCount(listRead) > 1 ? `・${listRead.intervalSeconds}秒ごと` : ""}${!listRead.range && listRead.stopAtSaved ? `・${known}で止める` : ""}`
                 : readsFollowing ? `一覧から${profile.person}を読み取れます` : canReadPage ? "表示中の一覧から作品を読み取れます" : targetLabel(source, targetKind)}
               onCollapse={() => setCandidateCollapsed(true)}
               saving={saveProgress}

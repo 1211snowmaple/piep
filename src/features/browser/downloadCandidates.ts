@@ -205,15 +205,18 @@ export function listPageNumber(url: string): number {
   return page >= 1 ? page : 1;
 }
 
-/** 一覧の次のページの URL。続きの開き方が分かっている一覧でなければ null。 */
-export function nextPagedListUrl(url: string): string | null {
+/** 一覧の指定のページの URL。続きの開き方が分かっている一覧でなければ null。 */
+export function pagedListUrl(url: string, page: number): string | null {
   if (pageListSource(url) !== "pixiv") return null;
   const parsed = new URL(normalizeContentLinkUrl(url));
   const path = sourcePath(parsed.pathname);
   if (!PAGED_PIXIV_LISTS.some((pattern) => pattern.test(path))) return null;
-  parsed.searchParams.set("p", String(listPageNumber(url) + 1));
+  parsed.searchParams.set("p", String(page));
   return parsed.href;
 }
+
+/** 一覧の次のページの URL。 */
+export const nextPagedListUrl = (url: string): string | null => pagedListUrl(url, listPageNumber(url) + 1);
 
 /** 一覧から読み取った作品ひとつ。 */
 export interface PageWorkCandidate {

@@ -1,13 +1,13 @@
 import { MoreLink } from "@shared/ui/MoreLink";
 import type { ReactNode } from "react";
-import { ActionIcon, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, Switch, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Checkbox, NumberInput, Progress, ScrollArea, SegmentedControl, Switch, Text, Tooltip } from "@mantine/core";
 import { DangerButton } from "@/components/DangerButton";
 import type { SidebarItem } from "@/features/browser/downloadCandidates";
 import { formatNumber } from "@/lib/format";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { CandidateRow } from "./CandidateRow";
 import { FollowedUsersList, type FollowedUserRow } from "./FollowedUsersList";
-import { MAX_LIST_INTERVAL_SECONDS, MAX_LIST_PAGES, MIN_LIST_INTERVAL_SECONDS, type ListReadOptions } from "./pageListReader";
+import { listReadLabel, MAX_LIST_INTERVAL_SECONDS, MAX_LIST_PAGE_NUMBER, MAX_LIST_PAGES, MIN_LIST_INTERVAL_SECONDS, type ListReadOptions } from "./pageListReader";
 import { isPendingSave, isSelectableItem } from "./saveJobRows";
 
 /** 候補が一つも無いときに、列の真ん中へ出す案内。 */
@@ -196,20 +196,29 @@ function SaveProgress({ text, current, total, canceling }: { text: string; curre
 }
 
 function ListOptions({ value, raw, known, onChange }: { value: ListReadOptions; raw: ListReadOptions; known: string; onChange: (patch: Partial<ListReadOptions>) => void }) {
+  // 打ち終えたら、実際に読む区間に書き直す。始まりより前の終わりや、上限を超えた区間を残さない。
+  const settleRange = () => onChange({ from: value.from, to: value.to });
   return (
     <div className="candidate-panel__options">
-      <OptionRow label="ページ数">
+      <SegmentedControl fullWidth size="xs" aria-label="読み取る範囲" value={value.range ? "range" : "here"} onChange={(next) => onChange({ range: next === "range" })} data={[{ value: "here", label: "表示中のページから" }, { value: "range", label: "ページを指定" }]} />
+      {value.range ? <OptionRow label="ページ">
+        <span className="candidate-panel__range">
+          <NumberInput size="xs" w={62} aria-label="最初のページ" hideControls min={1} max={MAX_LIST_PAGE_NUMBER} allowDecimal={false} clampBehavior="blur" value={raw.from ?? value.from} onChange={(from) => onChange({ from: Number(from) })} onBlur={settleRange} />
+          <span aria-hidden>〜</span>
+          <NumberInput size="xs" w={62} aria-label="最後のページ" hideControls min={1} max={MAX_LIST_PAGE_NUMBER} allowDecimal={false} clampBehavior="blur" value={raw.to ?? value.to} onChange={(to) => onChange({ to: Number(to) })} onBlur={settleRange} />
+        </span>
+      </OptionRow> : <OptionRow label="ページ数">
         <NumberInput size="xs" w={92} aria-label="ページ数" suffix="ページ" hideControls min={1} max={MAX_LIST_PAGES} allowDecimal={false} clampBehavior="blur" value={raw.pages} onChange={(pages) => onChange({ pages: Number(pages) })} />
-      </OptionRow>
+      </OptionRow>}
       <OptionRow label="ページごとの間隔">
         <NumberInput size="xs" w={92} aria-label="間隔（秒）" suffix="秒" hideControls min={MIN_LIST_INTERVAL_SECONDS} max={MAX_LIST_INTERVAL_SECONDS} allowDecimal={false} clampBehavior="blur" value={raw.intervalSeconds} onChange={(intervalSeconds) => onChange({ intervalSeconds: Number(intervalSeconds) })} />
       </OptionRow>
-      <OptionRow label={`${known}だけのページで止める`}>
+      {!value.range && <OptionRow label={`${known}だけのページで止める`}>
         <Switch size="sm" aria-label={`${known}だけのページで止める`} checked={value.stopAtSaved} onChange={(event) => onChange({ stopAtSaved: event.currentTarget.checked })} />
-      </OptionRow>
+      </OptionRow>}
       <Text size="xs" c="dimmed">
-        {value.pages > 1
-          ? "ブラウザでログイン中のアカウントで次のページを開くので、その分の通信が増えます。保存は取得用の接続で行います。"
+        {listReadLabel(value)
+          ? "ブラウザでログイン中のアカウントで別のページを開くので、その分の通信が増えます。保存は取得用の接続で行います。"
           : "手で次のページへ進んで読み取っても、候補に足していきます。"}
       </Text>
     </div>
