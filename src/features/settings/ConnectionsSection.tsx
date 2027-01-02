@@ -64,7 +64,7 @@ export function ConnectionsSection({ auth, disabled, opening, pixivForm, fanboxF
     />)}
     <div className="settings-footnotes">
       <p>「保存」の画面で開くページのログインは、ここの接続とは別です。ログアウトしても、ここの接続は残ります。</p>
-      <p>接続の情報は、この端末に保存します。渡す相手は、それぞれの取得元と、自動保存に使うと決めたときの自分のサーバーだけです。</p>
+      <p>接続の情報は、この端末に保存します。送る相手は、それぞれの取得元と、自動保存に使うと決めたときの自分のサーバーだけです。</p>
     </div>
   </>;
 }
@@ -111,10 +111,10 @@ function ConnectionGroup({ source, auth, disabled, loading, onWeb, onActivate, o
       icon={<Icons.person size={IconSize.menu} />}
       label={account.name || "名前の無いアカウント"}
       control={<>
-        {/* 印と「使う」の幅を揃える。違うと、切り替えるたびに解除のボタンが左右に動く。 */}
+        {/* 印と「切り替える」の幅を揃える。違うと、切り替えるたびに解除のボタンが左右に動く。 */}
         <span className="settings-account-use">{account.active
           ? <Badge color="green" variant="light">使用中</Badge>
-          : <Button variant="default" size="xs" disabled={disabled} aria-label={`${account.name}を使う`} onClick={() => onActivate(account)}>使う</Button>}</span>
+          : <Button variant="default" size="xs" disabled={disabled} aria-label={`${account.name}に切り替える`} onClick={() => onActivate(account)}>切り替える</Button>}</span>
         <DangerButton size="xs" disabled={disabled} aria-label={`${account.name}の接続を解除`} onClick={() => onDisconnect(account, accounts.length - 1)}>解除</DangerButton>
       </>}
     />)}

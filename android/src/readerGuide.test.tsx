@@ -124,9 +124,9 @@ it("一致を見に移っただけでは読書中の位置を変えず、読み�
   await press(/傘/);
   await screen.findByText("雨が降る。");
   expect(localPage(work)).toBe(1);
-  await press("元の所へ");
+  await press("元の位置に戻る");
   await screen.findByText("アメが止む。");
-  expect(screen.queryByRole("button", { name: "元の所へ" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "元の位置に戻る" })).toBeNull();
   await press("前のページ");
   await screen.findByText("雨が降る。");
   expect(localPage(work)).toBe(0);

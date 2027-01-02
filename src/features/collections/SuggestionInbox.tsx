@@ -272,7 +272,7 @@ export function SuggestionInbox({ sweeping, savedSearchIdeas, note, onBusyChange
       </div>
       {sweeping && <div className="discovery-notice" role="status"><Loader size="xs" /><Text size="sm">ライブラリを調べています。確認中の候補はそのまま残ります。</Text></div>}
       {!sweeping && note && <Alert color="yellow" title="一部しか探せていません" icon={<Icons.info size={IconSize.action} />}>{note}</Alert>}
-      {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">{created.added ? `「${created.name}」に${formatNumber(created.added)}作品を足しました。` : `「${created.name}」を作りました。`}</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
+      {created && <div className="discovery-created" role="status"><Icons.confirm size={IconSize.action} /><Text size="sm">{created.added ? `「${created.name}」に${formatNumber(created.added)}作品を追加しました。` : `「${created.name}」を作りました。`}</Text><Button variant="subtle" size="compact-xs" onClick={() => navigate(`/collections/${created.id}`)}>開く</Button></div>}
       {rejected && <div className="discovery-notice" role="status"><Icons.info size={IconSize.action} /><Text size="sm">「{rejected.name}」の組合せを候補から外しました。</Text><Button variant="subtle" color="gray" size="compact-xs" disabled={busy} onClick={() => restore.mutate(rejected.id)}>元に戻す</Button></div>}
       {suggestionsQuery.isPending ? (
         <div className="discovery-empty" role="status"><Loader size="sm" /><Text c="dimmed">候補を読み込んでいます</Text></div>
@@ -359,7 +359,7 @@ function SuggestionReview({ suggestion, draft, busy, accepting, runtime, deferre
           const fresh = newTo(overlap, chosen).length;
           return <li key={overlap.collection}>
             <div><Text size="sm" fw={600}>{overlap.name}</Text><Text size="xs" c="dimmed">{formatNumber(overlap.shared.length)}作品が入っています</Text></div>
-            <Button variant="default" size="compact-sm" aria-label={fresh > 0 ? `「${overlap.name}」に${fresh}作品を足す` : `「${overlap.name}」に足す作品はありません`} disabled={!runtime || busy || fresh === 0} onClick={() => onAccept(overlap)}>{fresh > 0 ? `${formatNumber(fresh)}作品を足す` : "足す作品なし"}</Button>
+            <Button variant="default" size="compact-sm" aria-label={fresh > 0 ? `「${overlap.name}」に${fresh}作品を追加` : `「${overlap.name}」に追加する作品はありません`} disabled={!runtime || busy || fresh === 0} onClick={() => onAccept(overlap)}>{fresh > 0 ? `${formatNumber(fresh)}作品を追加` : "追加する作品なし"}</Button>
           </li>;
         })}</ul>
         {suggestion.overlaps.length > SHOWN_OVERLAPS && <Text size="xs" c="dimmed">ほか{formatNumber(suggestion.overlaps.length - SHOWN_OVERLAPS)}件のコレクションにも入っています。</Text>}

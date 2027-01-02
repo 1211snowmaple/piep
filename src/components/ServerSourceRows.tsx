@@ -45,12 +45,12 @@ export function ServerSourceRows({ updates, disabled, active, where, removeNote,
       description={<span className={state.bad ? "settings-error" : undefined}>{state.text}</span>}
       aside={source && connected ? nextLabel(nextCheck(source)) ?? undefined : undefined}
       control={(connected || onShare) && <>
-        {(!connected || expired) && onShare && <Button variant="default" aria-label={`${label} の接続を${connected ? "渡し直す" : "渡す"}`} disabled={disabled} loading={active === `credentials-${key}`} onClick={() => onShare(key)}>{connected ? "渡し直す" : "接続を渡す"}</Button>}
+        {(!connected || expired) && onShare && <Button variant="default" aria-label={`${label} の接続を${connected ? "送り直す" : "送る"}`} disabled={disabled} loading={active === `credentials-${key}`} onClick={() => onShare(key)}>{connected ? "送り直す" : "接続を送る"}</Button>}
         {connected && !expired && <Button variant="default" aria-label={`${label} の新作を今すぐ確認して保存`} disabled={disabled || updates.checking || !updates.available} loading={active === `run-${key}`} onClick={() => onRun(key)}>今すぐ実行</Button>}
         {connected && <Menu position="bottom-end" width={220}>
           <Menu.Target><ActionIcon size={36} variant="default" aria-label={`${label} の接続の操作`} disabled={disabled}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
           <Menu.Dropdown>
-            {!expired && onShare && <Menu.Item onClick={() => onShare(key)}>接続を渡し直す</Menu.Item>}
+            {!expired && onShare && <Menu.Item onClick={() => onShare(key)}>接続を送り直す</Menu.Item>}
             <Menu.Item color="red" onClick={() => confirmRemove(key, label)}>接続を削除</Menu.Item>
           </Menu.Dropdown>
         </Menu>}

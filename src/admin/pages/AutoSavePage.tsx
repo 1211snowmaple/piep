@@ -33,8 +33,8 @@ function headline(updates: ServerUpdates | null | undefined): Pick<Parameters<ty
   if (running?.check) return { status: `${label(running.source)}・${checkResult(running.check)}`, icon: <Loader size={14} /> };
   if (updates.checking) return { status: "確認を始めています", icon: <Loader size={14} /> };
   const expired = updates.sources.filter((source) => source.connected && source.expired).map((source) => label(source.source));
-  if (expired.length > 0) return { status: `${expired.join("・")}の接続の期限が切れています`, sub: "デスクトップ版の「設定 → サーバー」で渡し直してください", tone: "bad" };
-  if (!updates.sources.some((source) => source.connected)) return { status: "取得元の接続がありません", sub: "デスクトップ版の「設定 → サーバー」で渡してください", tone: "info" };
+  if (expired.length > 0) return { status: `${expired.join("・")}の接続の期限が切れています`, sub: "デスクトップ版の「設定 → サーバー」で送り直してください", tone: "bad" };
+  if (!updates.sources.some((source) => source.connected)) return { status: "取得元の接続がありません", sub: "デスクトップ版の「設定 → サーバー」で送ってください", tone: "info" };
   if (!updates.enabled) return { status: "自動保存はオフです", sub: "オンにするまで、予定の確認は始まりません", tone: "info" };
   const next = updates.sources.map(nextCheck).filter((at): at is number => at !== null).sort((a, b) => a - b)[0];
   return { status: nextLabel(next ?? null) ?? "確認する予定はありません", tone: "ok" };
@@ -138,8 +138,8 @@ export function AutoSavePage({ go }: { go: (page: AdminPage) => void }) {
           updates={updates}
           disabled={pending !== null && pending !== "plan"}
           active={pending}
-          where={{ share: "接続がありません。デスクトップ版の「設定 → サーバー」で渡してください", renew: "デスクトップ版で接続し直してから、「設定 → サーバー」で渡し直してください" }}
-          removeNote="もう一度使うには、デスクトップ版から渡し直してください。デスクトップ版の接続はそのまま残ります。"
+          where={{ share: "接続がありません。デスクトップ版の「設定 → サーバー」で送ってください", renew: "デスクトップ版で接続し直してから、「設定 → サーバー」で送り直してください" }}
+          removeNote="もう一度使うには、デスクトップ版から送り直してください。デスクトップ版の接続はそのまま残ります。"
           onRun={(source) => void perform(`run-${source}`, () => adminApi.runUpdates(source))}
           onRemove={(source) => void perform(`credentials-${source}`, () => adminApi.removeCredentials(source))}
         />

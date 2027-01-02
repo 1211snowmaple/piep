@@ -18,8 +18,8 @@ import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 const SHARE_HELP = {
-  share: "接続を渡していません。デスクトップ版の「設定 → サーバー」で渡せます",
-  renew: "デスクトップ版の「設定 → サーバー」で渡し直してください",
+  share: "接続がサーバーにありません。デスクトップ版の「設定 → サーバー」で送れます",
+  renew: "デスクトップ版の「設定 → サーバー」で送り直してください",
 };
 
 function headline(data: AdminStatus | undefined, issues: number): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {

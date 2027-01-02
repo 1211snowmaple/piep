@@ -124,7 +124,7 @@ function Steps({ title, steps, note, onClose, footer }: { title: string; steps: 
 export function ReconnectSheet({ source, onClose, onRetry }: { source: string; onClose: () => void; onRetry?: () => void }) {
   const name = providerLabel(source);
   return <Steps title={`${name}に接続し直すには`} onClose={onClose}
-    steps={["デスクトップ版で「設定」の「アカウント」を開く", `${name}にログインし直す`, "「設定」の「サーバー」で、「自動保存」の接続を渡し直す"]}
+    steps={["デスクトップ版で「設定」の「アカウント」を開く", `${name}にログインし直す`, "「設定」の「サーバー」で、「自動保存」の接続を送り直す"]}
     note="接続し直したら、失敗した作品を再試行できます。"
     footer={onRetry && <><button type="button" className="secondary-button" onClick={onClose}>閉じる</button><button type="button" className="primary-button" onClick={() => { onRetry(); onClose(); }}>再試行</button></>} />;
 }

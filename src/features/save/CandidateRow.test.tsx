@@ -21,7 +21,7 @@ describe("保存候補の行の状態", () => {
   it.each([
     ["held", "保留"],
     ["downloading", "保存中"],
-    ["success", "保存した"],
+    ["success", "保存完了"],
     ["skipped", "保存済み"],
     ["failed", "失敗"],
   ] as const)("%s は、文字で読める札を状態の欄に出す", (status, label) => {

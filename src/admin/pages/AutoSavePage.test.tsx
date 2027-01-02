@@ -47,7 +47,7 @@ it("オフにしても、間隔と上限は変えずに送る", async () => {
   expect(set).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ enabled: false, time: "00:00", pixiv: { newWorksHours: 24, revisionDays: 7, dailySaves: 300 } }));
 });
 
-it("使える接続が無ければ、実行できず渡し方を言う", () => {
+it("使える接続が無ければ、実行できず送り方を言う", () => {
   show({ sources: [source("pixiv", false), source("fanbox", false)] });
   expect(screen.getByRole("button", { name: "今すぐ実行" })).toBeDisabled();
   expect(screen.getByText("取得元の接続がありません")).toBeInTheDocument();
@@ -85,7 +85,7 @@ it("取得元ごとに実行でき、接続は確かめてから削除する", a
   await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith("pixiv"));
 });
 
-it("接続が無い取得元と期限の切れた取得元には、渡すボタンを出さず、渡せる場所を言う", () => {
+it("接続が無い取得元と期限の切れた取得元には、送るボタンを出さず、送れる場所を言う", () => {
   const soon = Date.now() + 3_600_000;
   show({ sources: [{ ...source("pixiv", true), expired: true, nextNewWorks: soon, nextRevisions: soon }, source("fanbox", false)] });
   expect(screen.queryByText(/次回/)).toBeNull();
