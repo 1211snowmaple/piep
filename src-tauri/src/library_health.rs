@@ -155,7 +155,8 @@ impl Library {
             "SELECT t.name,count(*) AS n FROM work_current_projection p
              JOIN snapshot_tags st ON st.snapshot_id=p.snapshot_id JOIN tags t ON t.id=st.tag_id
              GROUP BY t.name ORDER BY n DESC,t.name ASC LIMIT ?1",
-            24,
+            // 広い画面で、並ぶだけ出せる数。いくつ見せるかは画面が決める。
+            80,
         )?;
         let top_authors = facets(
             "SELECT author_name,count(*) AS n FROM work_current_projection

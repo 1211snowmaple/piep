@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Box, Button, Card, Group, Stack, Text, ThemeIcon, Title } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useQuery } from "@tanstack/react-query";
@@ -11,16 +11,19 @@ import { formatBytes, formatNumber } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
 import { shelfDashboard } from "@/services/shelfHealthApi";
 import { searchShelf } from "@/features/library/shelf";
-import type { DashboardCounts } from "@/types/library";
+import type { DashboardCounts, FacetCount } from "@/types/library";
 import { PROVIDER_BRANDS } from "@shared/brand/providers";
 import { ContinueReading } from "./ContinueReading";
 import { HomeStatus } from "./HomeStatus";
 import { quickSaveSource } from "./quickSaveSource";
 import { RecentWorks } from "./RecentWorks";
 
-/** カードの幅で列数が何になっても 4 行を埋められる数。最も広いときで 6 列×4。カードは
- * 最初の 4 行だけを見せて残りを切るので、数は余裕があればよく、正確でなくてよい。 */
-const TOP_TAG_COUNT = 24;
+/** 測れないうちに出す数。 */
+const UNMEASURED_TAGS = 24;
+const TAG_MIN_WIDTH = 115;
+const TAG_ROW_HEIGHT = 30;
+const TAG_GAP = 6;
+const TAG_MIN_COLUMNS = 3;
 
 /** 最近の保存を引く数。日ごとに分け、同じ作者をまとめてから、入るだけ出す。 */
 const RECENT_LIMIT = 60;
@@ -141,11 +144,55 @@ function Statistics({ data, months }: { data: DashboardCounts; months: TrendMont
         </Card>
         <Card p="lg" className="dashboard-tags-card">
           <Text fw={700} mb="sm">よく使うタグ</Text>
-          {data.topTags.length === 0 && <Text size="sm" c="dimmed">作品を保存すると、付いているタグが多い順に並びます。</Text>}
-          <div className="dashboard-tags">{data.topTags.slice(0, TOP_TAG_COUNT).map((tag) => <Badge className="dashboard-tag" key={tag.name} variant="light" color="gray" component="button" title={`${tag.name}（${formatNumber(tag.count)}件）`} onClick={() => navigate(`/library?q=${encodeURIComponent(tag.name)}`)}><span className="dashboard-tag__name">{tag.name}</span><span className="dashboard-tag__count">{formatNumber(tag.count)}</span></Badge>)}</div>
+          {data.topTags.length === 0
+            ? <Text size="sm" c="dimmed">作品を保存すると、付いているタグが多い順に並びます。</Text>
+            : <TopTags tags={data.topTags} />}
         </Card>
       </div>
     </section>
+  );
+}
+
+/**
+ * よく使うタグ。隣の「保存の推移」と同じ高さまで、入る分だけ並べる。入らないタグは切らずに出さない
+ * （見えない釦に Tab で止まらないよう、置いてから隠すこともしない）。
+ */
+function TopTags({ tags }: { tags: FacetCount[] }) {
+  const navigate = useAppNavigate();
+  const box = useRef<HTMLDivElement>(null);
+  const [grid, setGrid] = useState({ columns: TAG_MIN_COLUMNS, count: UNMEASURED_TAGS });
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () => {
+      if (!element.clientWidth) return;
+      const fit = (length: number, size: number) => Math.floor((length + TAG_GAP) / (size + TAG_GAP));
+      const columns = Math.max(TAG_MIN_COLUMNS, fit(element.clientWidth, TAG_MIN_WIDTH));
+      const count = columns * Math.max(1, fit(element.clientHeight, TAG_ROW_HEIGHT));
+      setGrid((old) => old.columns === columns && old.count === count ? old : { columns, count });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={box} className="dashboard-tags" style={{ gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`, gridAutoRows: TAG_ROW_HEIGHT, gap: TAG_GAP }}>
+      {tags.slice(0, grid.count).map((tag) => (
+        <Badge
+          className="dashboard-tag"
+          key={tag.name}
+          variant="light"
+          color="gray"
+          component="button"
+          title={`${tag.name}（${formatNumber(tag.count)}件）`}
+          onClick={() => navigate(`/library?q=${encodeURIComponent(tag.name)}`)}
+        >
+          <span className="dashboard-tag__name">{tag.name}</span>
+          <span className="dashboard-tag__count">{formatNumber(tag.count)}</span>
+        </Badge>
+      ))}
+    </div>
   );
 }
 

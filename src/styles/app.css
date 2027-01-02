@@ -1244,29 +1244,13 @@ textarea { scrollbar-gutter: stable; }
    3 列は最小の列幅の結果ではなく下限。カードは狭く、見た目のよい最小幅にすると
    数が 2 に落ちる。列はウィンドウではなくカード自身の幅で増やす。このカードは格子の列の
    中にあり、両者は連動しない。container query がなくても、基本の規則で 3 列になる。 */
-.dashboard-tags-card { container-type: inline-size; container-name: dashboard-tags; --dashboard-tag-height: 30px; }
-.dashboard-tags {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  /* 列数にかかわらず 4 行。行の高さは固定で、箱はちょうど 4 行分なので、収まらないタグは
-     外に出て丸ごと切れる。広いカードでは行が減るのではなくタグが増える。 */
-  grid-auto-rows: var(--dashboard-tag-height);
-  height: calc(4 * var(--dashboard-tag-height) + 3 * 6px);
-  overflow: hidden;
-  gap: 6px;
-}
-@container dashboard-tags (min-width: 460px) {
-  .dashboard-tags { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
-@container dashboard-tags (min-width: 600px) {
-  .dashboard-tags { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-@container dashboard-tags (min-width: 740px) {
-  .dashboard-tags { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-}
+.dashboard-tags-card { display: flex; flex-direction: column; }
+/* 横に並ぶ「保存の推移」の高さまで伸び、列と行の数は画面側（`TopTags`）が決める。自分では高さを
+   広げないので、タグが多くてもカードは伸びない。縦に積む幅では 6 行分。 */
+.dashboard-tags { display: grid; flex: 1 1 0; min-height: 210px; align-content: start; }
 
 .dashboard-tag {
-  height: var(--dashboard-tag-height);
+  height: 30px;
   width: 100%;
   min-width: 0;
   padding-inline: 10px;

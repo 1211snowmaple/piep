@@ -125,6 +125,20 @@ describe("DashboardPage", () => {
     expect(screen.queryByRole("heading", { name: "読書中" })).toBeNull();
   });
 
+  it("よく使うタグは、置き場の幅と高さに入る数だけ出す", async () => {
+    health.shelfDashboard.mockResolvedValue({ ...summary, topTags: Array.from({ length: 60 }, (_, index) => ({ name: `タグ${index}`, count: 60 - index, sources: [] })) });
+    const size = (name: "clientWidth" | "clientHeight", value: number) => vi.spyOn(HTMLElement.prototype, name, "get")
+      .mockImplementation(function (this: HTMLElement) { return this.classList.contains("dashboard-tags") ? value : 0; });
+    const width = size("clientWidth", 545);
+    const height = size("clientHeight", 300);
+    try {
+      renderHome();
+      await screen.findByText("タグ0");
+      // 4 列 × 8 行。
+      expect(document.querySelectorAll(".dashboard-tag")).toHaveLength(32);
+    } finally { width.mockRestore(); height.mockRestore(); }
+  });
+
   it("読書中は続きの場所を、読み終えた話の次の話は長さを出す", async () => {
     const part = { ...card, id: "0195f1c2-0000-7000-8000-000000000002", title: "長い話 第四話", series_title: "長い話" };
     const fresh = { ...card, id: "0195f1c2-0000-7000-8000-000000000003", title: "次に読む話", text_length: 12_033 };
