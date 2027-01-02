@@ -1,13 +1,9 @@
-import { ActionIcon, Button, Menu, Switch, Text } from "@mantine/core";
-import { modals } from "@mantine/modals";
-import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { Switch } from "@mantine/core";
+import { ServerSourceRows } from "@/components/ServerSourceRows";
 import { ServerUpdatePlan } from "@/components/ServerUpdatePlan";
 import { SettingRow } from "@/components/SettingRow";
-import { Icons, IconSize } from "@/lib/icons";
-import { getProvider } from "@/lib/providers";
-import { nextCheck, nextLabel, planOf, SERVER_UPDATE_SOURCES, sourceState, type ServerUpdates } from "@/lib/serverUpdates";
+import { planOf, type ServerUpdates } from "@/lib/serverUpdates";
 import { serverRunRemoteUpdates, serverSetRemoteCredentials, serverSetRemoteUpdates } from "@/services/serverApi";
-import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 interface Props {
   updates: ServerUpdates;
@@ -16,45 +12,18 @@ interface Props {
   perform: (action: () => Promise<void>, name?: string) => Promise<void>;
 }
 
-/** 取得元ごとの自動保存。前回の結果と、サーバーに渡している接続を一行で扱う。 */
+/** 取得元ごとの自動保存。接続はこの PC の物を渡す。 */
 export function ServerUpdateRows({ updates, disabled, active, perform }: Props) {
-  const confirmRemove = (source: string, label: string) => modals.openConfirmModal({
-    title: `サーバーから ${label} の接続を削除しますか？`,
-    children: <Text size="sm">サーバーは {label} の作品を確認できなくなります。この PC の接続はそのまま残ります。</Text>,
-    labels: { confirm: "接続を削除", cancel: "キャンセル" },
-    confirmProps: DANGER_CONFIRM,
-    onConfirm: () => void perform(() => serverSetRemoteCredentials(source, false)),
-  });
-  return SERVER_UPDATE_SOURCES.map(({ key, label }) => {
-    const provider = getProvider(key);
-    const source = updates.sources.find((item) => item.source === key);
-    const connected = source?.connected ?? false;
-    const expired = source?.expired ?? false;
-    const state = sourceState(source, {
-      share: "この PC で使っている接続を渡すと、サーバーが確認できます",
-      renew: "この PC で接続し直してから、もう一度渡してください",
-    });
-    const share = () => void perform(() => serverSetRemoteCredentials(key, true), `credentials-${key}`);
-    return <SettingRow
-      key={key}
-      icon={<ProviderGlyph provider={provider.id} />}
-      label={`${label}の自動保存`}
-      description={<span className={state.bad ? "settings-error" : undefined}>{state.text}</span>}
-      aside={source && connected ? nextLabel(nextCheck(source)) ?? undefined : undefined}
-      control={<>
-        {!connected || expired
-          ? <Button variant="default" aria-label={`${label} の接続を${connected ? "渡し直す" : "渡す"}`} disabled={disabled} loading={active === `credentials-${key}`} onClick={share}>{connected ? "渡し直す" : "接続を渡す"}</Button>
-          : <Button variant="default" aria-label={`${label} の新作を今すぐ確認して保存`} disabled={disabled || updates.checking || !updates.available} loading={active === `run-${key}`} onClick={() => void perform(() => serverRunRemoteUpdates(key), `run-${key}`)}>今すぐ実行</Button>}
-        {connected && <Menu position="bottom-end" width={220}>
-          <Menu.Target><ActionIcon size={36} variant="default" aria-label={`${label} の接続の操作`} disabled={disabled}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
-          <Menu.Dropdown>
-            {!expired && <Menu.Item onClick={share}>接続を渡し直す</Menu.Item>}
-            <Menu.Item color="red" onClick={() => confirmRemove(key, label)}>接続を削除</Menu.Item>
-          </Menu.Dropdown>
-        </Menu>}
-      </>}
-    />;
-  });
+  return <ServerSourceRows
+    updates={updates}
+    disabled={disabled}
+    active={active}
+    where={{ share: "この PC で使っている接続を渡すと、サーバーが確認できます", renew: "この PC で接続し直してから、もう一度渡してください" }}
+    removeNote="この PC の接続はそのまま残ります。"
+    onShare={(source) => void perform(() => serverSetRemoteCredentials(source, true), `credentials-${source}`)}
+    onRun={(source) => void perform(() => serverRunRemoteUpdates(source), `run-${source}`)}
+    onRemove={(source) => void perform(() => serverSetRemoteCredentials(source, false))}
+  />;
 }
 
 export function ServerUpdatesSwitch({ updates, disabled, perform }: Omit<Props, "active">) {

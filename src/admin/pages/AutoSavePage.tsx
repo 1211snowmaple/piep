@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { DangerButton } from "@/components/DangerButton";
 import { SettingRow } from "@/components/SettingRow";
+import { ServerSourceRows } from "@/components/ServerSourceRows";
 import { ServerUpdatePlan } from "@/components/ServerUpdatePlan";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { formatNumber, dayTime } from "@/lib/format";
@@ -88,11 +89,11 @@ export function AutoSavePage({ go }: { go: (page: AdminPage) => void }) {
   const status = useStatus();
   const client = useQueryClient();
   const watches = useWatches();
-  const [pending, setPending] = useState<"plan" | "run" | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
   const updates = status.data ? status.data.updates ?? null : undefined;
   const queue = useRef(Promise.resolve());
-  const perform = (name: "plan" | "run", action: () => Promise<unknown>) => (queue.current = queue.current.then(() => run(name, action)));
-  const run = async (name: "plan" | "run", action: () => Promise<unknown>) => {
+  const perform = (name: string, action: () => Promise<unknown>) => (queue.current = queue.current.then(() => run(name, action)));
+  const run = async (name: string, action: () => Promise<unknown>) => {
     setPending(name);
     try {
       await action();
@@ -131,6 +132,17 @@ export function AutoSavePage({ go }: { go: (page: AdminPage) => void }) {
       <SettingsGroup title="間隔と上限" description="監視している作品・作者・シリーズの新作と改稿を確認し、見つけた作品をサーバーに保存します。「今すぐ実行」は新作だけを確認します。">
         {updates === undefined ? <Skeleton height={220} /> : updates ? <ServerUpdatePlan updates={updates} disabled={!usable} onChange={(settings) => save(({ enabled }) => ({ ...settings, enabled }))} /> : null}
       </SettingsGroup>
+      {updates && <SettingsGroup title="取得元">
+        <ServerSourceRows
+          updates={updates}
+          disabled={pending !== null && pending !== "plan"}
+          active={pending}
+          where={{ share: "接続がありません。デスクトップ版の「設定 → サーバー」で渡してください", renew: "デスクトップ版で接続し直してから、「設定 → サーバー」で渡し直してください" }}
+          removeNote="もう一度使うには、デスクトップ版から渡し直してください。デスクトップ版の接続はそのまま残ります。"
+          onRun={(source) => void perform(`run-${source}`, () => adminApi.runUpdates(source))}
+          onRemove={(source) => void perform(`credentials-${source}`, () => adminApi.removeCredentials(source))}
+        />
+      </SettingsGroup>}
       <SettingsGroup title="確認する相手">
         <SettingRow
           label="更新監視"

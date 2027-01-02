@@ -43,6 +43,7 @@ for (const { width, height } of SHAPES) {
 const press = (name: string) => (page: Page) => page.getByRole("button", { name }).first().click();
 const WINDOWS: [string, string, (page: Page) => Promise<void>][] = [
   ["保存した作品", "autosave", press("に保存した作品を見る")],
+  ["接続の削除", "autosave", async (page) => { await press("pixiv の接続の操作")(page); await page.getByRole("menuitem", { name: "接続を削除" }).click(); }],
   ["時刻と残す数", "library", press("時刻と残す数")],
   ["保存先", "library", press("変更")],
   ["復元の方法", "library", async (page) => { await press("のバックアップの操作")(page); await page.getByRole("menuitem", { name: "復元の方法" }).click(); }],

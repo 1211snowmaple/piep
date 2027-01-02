@@ -243,6 +243,7 @@ export const adminApi = {
   setUpdates: (settings: ServerUpdateSettings) => put<void>("/api/admin/settings/updates", settings),
   runUpdates: (source: ServerUpdateSourceKey | null) => post<void>("/api/admin/updates/run", { source }),
   cancelUpdates: () => post<void>("/api/admin/updates/cancel"),
+  removeCredentials: (source: ServerUpdateSourceKey) => request<void>("DELETE", `/api/admin/credentials/${source}`),
   watches: () => get<AdminWatch[]>("/api/admin/watches"),
   setWatch: (watch: Pick<AdminWatch, "kind" | "source" | "sourceKey" | "watching">) => put<void>("/api/admin/watches", watch),
   checks: () => get<ServerUpdateCheck[]>("/api/admin/updates/checks"),
