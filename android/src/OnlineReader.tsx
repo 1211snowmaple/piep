@@ -92,7 +92,7 @@ function stepHeight(viewport: HTMLElement): number {
   return Math.max(1, viewport.clientHeight - keep);
 }
 
-/** 開くところ。`auto` は読みかけなら続き、まだなら扉。`front` はいつも扉。`body` は扉を飛ばして本文から。 */
+/** 開くところ。`auto` は読書中なら続き、まだなら扉。`front` はいつも扉。`body` は扉を飛ばして本文から。 */
 export type ReaderOpening = "auto" | "front" | "body";
 
 export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBehaviorChange, backLabel = "作品一覧に戻る", onSaved, snapshot, startPage, opening = "auto", selectedVersion = null }: { work: PcWork; type: ReaderType; behavior: ReaderBehavior; onBack: () => void; onTypeChange: (patch: Partial<ReaderType>) => void; onBehaviorChange: (patch: Partial<ReaderBehavior>) => void; backLabel?: string; onSaved?: () => void; snapshot?: OfflineWork; opening?: ReaderOpening; /** 本文検索から開くときのページ。保存した作品だけ。 */ startPage?: number; selectedVersion?: number | null }) {
@@ -115,7 +115,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const [assetsReady, setAssetsReady] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  // 作品の先頭から開いた読みかけ。元の位置を越えて読むまで、記録を書き換えない。
+  // 作品の先頭から開いた読書中。元の位置を越えて読むまで、記録を書き換えない。
   const [held, setHeldState] = useState<SavedPosition | null>(null);
   const heldRef = useRef<SavedPosition | null>(null);
   const setHeld = (position: SavedPosition | null) => { heldRef.current = position; setHeldState(position); };
@@ -211,7 +211,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const readingWork = detailWork ?? work;
   const textReady = offline || detailWork !== null;
   const positionKey = offline || detailWork ? readingKey(readingWork) : null;
-  // 開く前から読了だった作品。読み返して頭へ戻ったら、読みかけでなく読了に戻す。棚から開く本は届いてから決まる。
+  // 開く前から読了だった作品。読み返して頭へ戻ったら、読書中でなく読了に戻す。棚から開く本は届いてから決まる。
   const openedFinished = useRef<boolean | null>(offline ? localFinished(work) : null);
 
   useLayoutEffect(() => {
@@ -511,7 +511,7 @@ export function OnlineReader({ work, type, behavior, onBack, onTypeChange, onBeh
   const pageSaveContext = useEffectEvent(() => ({ selectedVersion, readingWork, behind: behindHeld(pageIndex, 0) }));
   const openedPage = useRef(startPage);
   useEffect(() => {
-    // 検索の結果から開いただけでは、読みかけの位置を動かさない。読み進めるかページを送ったら書く。
+    // 検索の結果から開いただけでは、読書中の位置を動かさない。読み進めるかページを送ったら書く。
     if (openedPage.current === pageIndex) return;
     openedPage.current = undefined;
     const { selectedVersion, readingWork, behind } = pageSaveContext();

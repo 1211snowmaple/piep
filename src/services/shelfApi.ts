@@ -60,7 +60,7 @@ export interface ShelfFilter {
   content_type?: string | null;
   favorite?: boolean | null;
   watching?: boolean | null;
-  /** 読みかけ（棚の読書位置があり、読み終えていない）。 */
+  /** 読書中（棚の読書位置があり、読み終えていない）。 */
   reading?: "reading" | "finished" | "unread" | null;
   edited?: boolean | null;
   has_cover?: boolean | null;
@@ -134,7 +134,7 @@ export interface ShelfCard {
   coverFile: string | null;
   /** 作者のアイコンのファイルの識別子（16 進）。 */
   authorIconFile?: string | null;
-  /** 読みかけか読了。まだ読んでいない作品は無し。 */
+  /** 読書中か読了。まだ読んでいない作品は無し。 */
   reading?: ReadingMark | null;
 }
 
@@ -221,7 +221,7 @@ export function shelfSetReadingPosition(work: string, snapshot: string | null, p
   });
 }
 
-/** 読みかけから外す（読書位置を消す）。外した数を返す。 */
+/** 読書中から外す（読書位置を消す）。外した数を返す。 */
 export function shelfClearReadingPositions(works: string[], mark: "reading" | "finished" = "reading"): Promise<number> {
   return invoke<number>("shelf_clear_reading_positions", { works, finished: mark === "finished" });
 }
@@ -347,7 +347,7 @@ export function shelfNeighbors(work: string): Promise<ShelfNeighbors[]> {
   return getIpc().invoke<ShelfNeighbors[]>("shelf_neighbors", { work });
 }
 
-/** ホームの「読みかけ」の一件。 */
+/** ホームの「読書中」の一件。 */
 export interface ShelfContinueReading extends ShelfCard {
   /** 続き物の次の話と、位置を書いた後に本文が変わった作品には無い。`ratio` は作品全体での割合。 */
   progress: { page: number; pages: number; ratio: number } | null;
@@ -357,7 +357,7 @@ export interface ShelfContinueReading extends ShelfCard {
   nextEpisode: boolean;
 }
 
-/** 読みかけの作品を、最後に読んだ順に。 */
+/** 読書中の作品を、最後に読んだ順に。 */
 export function shelfContinueReading(limit: number): Promise<ShelfContinueReading[]> {
   return getIpc().invoke<ShelfContinueReading[]>("shelf_continue_reading", { limit });
 }
@@ -366,7 +366,7 @@ export function shelfContinueReading(limit: number): Promise<ShelfContinueReadin
 export interface ShelfGroupReading {
   total: number;
   finished: number;
-  /** 続きに開く作品。全部読み終えていれば無い。`readAt` は読みかけの作品だけ。 */
+  /** 続きに開く作品。全部読み終えていれば無い。`readAt` は読書中の作品だけ。 */
   next: (ShelfCard & { progress: ShelfContinueReading["progress"]; position: number; readAt: number | null }) | null;
 }
 

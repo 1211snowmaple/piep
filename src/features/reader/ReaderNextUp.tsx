@@ -53,7 +53,7 @@ function NeighborTile({ side, card, onOpen }: { side: "previous" | "next"; card:
           {side === "next" && <Icons.next size={IconSize.inline} aria-hidden />}
         </Box>
         <Text fw={700} className="line-clamp-2">{card.title}</Text>
-        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
+        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読書中・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
       </Box>
     </UnstyledButton>
   );
@@ -92,7 +92,7 @@ function CandidateTile({ card, kind, onOpen }: { card: ShelfNextRead; kind: Shel
       <Box className="reader-candidate__body">
         <Text size="sm" fw={600} className="line-clamp-2">{card.title}</Text>
         {kind !== "author" && <Text size="xs" c="dimmed" className="line-clamp-1">{work.authorName}</Text>}
-        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読みかけ" : formatReadingTime(work.textLength)}</Text>
+        <Text size="xs" c={card.resumable ? "piep" : "dimmed"} className="line-clamp-1">{card.resumable ? "読書中" : formatReadingTime(work.textLength)}</Text>
         {kind === "similar" && card.sharedTags.length > 0 && <Text size="xs" c="dimmed" className="line-clamp-1">共通：{card.sharedTags.join("、")}</Text>}
       </Box>
     </UnstyledButton>
@@ -188,7 +188,7 @@ export function ReaderFinish({ workId, title, seriesTitle, series, authorPath, s
               <WorkCover work={work} variant="compact" />
               <Box className="reader-finish__copy">
                 <Text fw={700}>{splitSeriesTitle(next.title, order!.kind === "series" ? order!.title || seriesTitle : null).rest}</Text>
-                <Text size="xs" c={next.resumable ? "piep" : "dimmed"}>{next.resumable ? "読みかけ・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
+                <Text size="xs" c={next.resumable ? "piep" : "dimmed"}>{next.resumable ? "読書中・続きから" : `${formatNumber(work.textLength)}字・${formatReadingTime(work.textLength)}`}</Text>
               </Box>
             </Box>
             <Button size="md" leftSection={<Icons.read size={IconSize.action} />} aria-label={`次の話：${next.title}`} onClick={() => onOpen(`/reader/${next.id}`)}>次の話を読む</Button>

@@ -37,7 +37,7 @@ it("題・概要・操作を本文の前に並べ、空行の連なりは一つ�
   expect(push).toHaveBeenCalledWith({ page: expect.objectContaining({ criteria: expect.objectContaining({ tag: ["連載"] }) }), reader: null });
 });
 
-it("読みかけは続きを読むにし、概要やタグの無い作品では空の欄を残さない", () => {
+it("読書中は続きを読むにし、概要やタグの無い作品では空の欄を残さない", () => {
   const { container } = front({ resuming: true, work: { ...work, excerpt: null, tags: [] }, metadata: null });
   expect(screen.getByRole("button", { name: "続きを読む" })).toBeTruthy();
   expect(container.querySelector(".detail-description, .detail-tags, .reader-front__more")).toBeNull();

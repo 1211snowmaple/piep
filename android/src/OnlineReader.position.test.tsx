@@ -40,7 +40,7 @@ const reader = (of: PcWork, saved?: { snapshot: OfflineWork; startPage?: number 
 );
 const settle = () => act(async () => {});
 
-it("端末内の検索から別のページを開いて閉じても、読みかけの位置は変わらない", async () => {
+it("端末内の検索から別のページを開いて閉じても、読書中の位置は変わらない", async () => {
   const mine = work("found");
   const pages: number[] = [];
   api.invoke.mockImplementation(async (command: string, args: { page: number }) => {

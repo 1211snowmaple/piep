@@ -94,7 +94,7 @@ export function SelectionBar({ count, unit = "件", note, allVisible, visibleLab
   );
 }
 
-/** 選んだ作品にできること。`reading` は読みかけの一覧で、そこから外す操作を足す。 */
+/** 選んだ作品にできること。`reading` は読書中の一覧で、そこから外す操作を足す。 */
 export function WorkSelectionBar({ selection, reading = false }: { selection: WorkSelection; reading?: boolean }) {
   const queryClient = useQueryClient();
   const runtime = !getIpc().isPreview;
@@ -154,7 +154,7 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
     confirmProps: DANGER_CONFIRM, labels: { confirm: "外す", cancel: "キャンセル" },
     onConfirm: () => remove.mutate(works),
   });
-  // 読みかけから外す。端末の記録と棚の読書位置を消す。
+  // 読書中から外す。端末の記録と棚の読書位置を消す。
   const finishedWorks = works.filter((work) => work.reading === "finished");
   const forgetReading = async (mark: "reading" | "finished") => {
     const targets = mark === "finished" ? finishedWorks : works;
@@ -163,14 +163,14 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
       try {
         cleared = await shelfClearReadingPositions(targets.map((work) => work.id), mark);
       } catch (error) {
-        notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読みかけから外せません", message: errorMessage(error) });
+        notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読書中から外せません", message: errorMessage(error) });
         return;
       } finally {
         void invalidateShelf(queryClient);
       }
     }
     targets.forEach((work) => forgetReadingPositions(work.id));
-    notifications.show({ color: "piep", message: mark === "finished" ? `${formatNumber(cleared)}件を未読に戻しました` : `${formatNumber(cleared)}件を読みかけから外しました` });
+    notifications.show({ color: "piep", message: mark === "finished" ? `${formatNumber(cleared)}件を未読に戻しました` : `${formatNumber(cleared)}件を読書中から外しました` });
     leave();
   };
   return (
@@ -188,9 +188,9 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
             <Menu.Item leftSection={<Icons.watch size={IconSize.menu} />} onClick={() => change.mutate("watch")}>更新監視をオンにする</Menu.Item>
             {/* 追加できて解除できないのは片手落ちだった。 */}
             <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => change.mutate("unwatch")}>更新監視をオフにする</Menu.Item>
-            {/* 読みかけの棚から降ろす口が、作品を消すことしか無かった。途中でやめた作品が、いつまでも
+            {/* 読書中の棚から降ろす口が、作品を消すことしか無かった。途中でやめた作品が、いつまでも
                 棚に積まれ続けていた。 */}
-            {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading("reading"); }}>読みかけから外す</Menu.Item>}
+            {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading("reading"); }}>読書中から外す</Menu.Item>}
             {finishedWorks.length > 0 && <Menu.Item leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => { void forgetReading("finished"); }}>未読に戻す</Menu.Item>}
             <Menu.Divider />
             <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>ライブラリから外す</Menu.Item>

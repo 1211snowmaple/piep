@@ -106,7 +106,7 @@ function PendingRevisionChip({ work, visible, interactive = true }: { work: Shel
 /** どこまで読んだか。まだ読んでいない作品には出さない。 */
 function ReadingChip({ work }: { work: ShelfEntry }) {
   if (!work.reading) return null;
-  return <span className="work-card__mark" data-tone={work.reading === "reading" ? "reading" : undefined}>{work.reading === "reading" ? "読みかけ" : "読了"}</span>;
+  return <span className="work-card__mark" data-tone={work.reading === "reading" ? "reading" : undefined}>{work.reading === "reading" ? "読書中" : "読了"}</span>;
 }
 
 /** タイトルの上のシリーズ名は、シリーズへのリンクを兼ねる。 */

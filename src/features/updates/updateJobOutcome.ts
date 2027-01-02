@@ -33,7 +33,7 @@ export function summarizeUpdateJobItems(items: UpdateJobItemState[]) {
 
 /** 確認する範囲の、画面での呼び方。 */
 export function updateJobScopeLabel(scope: string): string {
-  return ({ all: "すべての監視対象", work: "作品", author: "作者", series: "シリーズ", targets: "監視グループ", save: "候補", favorite: "お気に入り", reading: "読みかけ" } as Record<string, string>)[scope] ?? scope;
+  return ({ all: "すべての監視対象", work: "作品", author: "作者", series: "シリーズ", targets: "監視グループ", save: "候補", favorite: "お気に入り", reading: "読書中" } as Record<string, string>)[scope] ?? scope;
 }
 
 export function updateJobSubject(job: UpdateJobSummary): string {

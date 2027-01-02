@@ -21,7 +21,7 @@ export function demoNeighbors(id: string): ShelfNeighbors[] {
   }];
 }
 
-/** 見本のホームの「読みかけ」。 */
+/** 見本のホームの「読書中」。 */
 export function demoContinueReading(): ShelfContinueReading[] {
   const row = (id: string, daysAgo: number, progress: ShelfContinueReading["progress"]): ShelfContinueReading =>
     ({ ...demoShelfCard(getDemoWork(id)), progress, readAt: Date.now() - daysAgo * 86_400_000, nextEpisode: progress === null });
@@ -32,7 +32,7 @@ export function demoContinueReading(): ShelfContinueReading[] {
   ];
 }
 
-/** 見本のシリーズ・コレクションの「続きを読む」。一作目を読み終え、次が読みかけ。 */
+/** 見本のシリーズ・コレクションの「続きを読む」。一作目を読み終え、次が読書中。 */
 export function demoGroupReading({ kind, group }: { kind: "series" | "collection"; group: string }): ShelfGroupReading {
   const [, source, seriesId] = group.split(":");
   const works = kind === "collection"

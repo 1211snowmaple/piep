@@ -554,7 +554,7 @@ pub async fn shelf_set_reading_position(
     .map_err(|e| e.to_string())?
 }
 
-/// 読みかけから外す、または読了を取り消す（読書位置を消す）。頼まれたほうの状態でなくなった
+/// 読書中から外す、または読了を取り消す（読書位置を消す）。頼まれたほうの状態でなくなった
 /// 作品（選んだあとに読み終えた、など）は何もしない。途中でほかの端末が書いた作品は飛ばす。外した作品の数を返す。
 #[tauri::command]
 pub async fn shelf_clear_reading_positions(
@@ -943,7 +943,7 @@ pub async fn shelf_neighbors(
     .map_err(|e| e.to_string())?
 }
 
-/// ホームの「読みかけ」の一件。
+/// ホームの「読書中」の一件。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinueReadingView {
@@ -988,7 +988,7 @@ fn reading_progress(
     let pages = match state.document(library, card.id, scope, &card.provider) {
         Ok(document) => document.page_count().max(1),
         Err(error) => {
-            log::warn!("読みかけの作品のページ数を数えられません: {error}");
+            log::warn!("読書中の作品のページ数を数えられません: {error}");
             return Ok(None);
         }
     };
@@ -1000,7 +1000,7 @@ fn reading_progress(
     }))
 }
 
-/// 読みかけの作品を、最後に読んだ順に。最後に読み終えた作品に、まだ開いていない次の話が
+/// 読書中の作品を、最後に読んだ順に。最後に読み終えた作品に、まだ開いていない次の話が
 /// あれば、読み終えた時刻の順のところへ入れる。
 fn continue_reading(
     state: &Shelf,
@@ -1045,7 +1045,7 @@ fn continue_reading(
     Ok(found)
 }
 
-/// ホームの「読みかけ」。
+/// ホームの「読書中」。
 #[tauri::command]
 pub async fn shelf_continue_reading(
     state: State<'_, Arc<Shelf>>,
@@ -1076,7 +1076,7 @@ pub struct GroupNextView {
     pub progress: Option<ReadingProgress>,
     /// 並びの中の番号（1 から）。
     pub position: usize,
-    /// 読みかけなら、最後に読んだ時刻（ミリ秒）。
+    /// 読書中なら、最後に読んだ時刻（ミリ秒）。
     pub read_at: Option<i64>,
 }
 

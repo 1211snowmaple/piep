@@ -11,7 +11,7 @@ interface LibraryShelfDefinition {
 export const LIBRARY_SHELVES: LibraryShelfDefinition[] = [
   { value: "all", label: "すべて", search: "" },
   { value: "favorite", label: "お気に入り", search: "favorite=1" },
-  { value: "reading", label: "読みかけ", search: "shelf=reading" },
+  { value: "reading", label: "読書中", search: "shelf=reading" },
   { value: "finished", label: "読了", search: "shelf=finished" },
   // かつてここは「更新監視」だった。作品ごとの監視フラグを集める棚だったが、
   // 監視の単位は作者・シリーズであって作品ではないので、実際には誰も作品を

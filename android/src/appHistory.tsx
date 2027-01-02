@@ -15,7 +15,7 @@ export type LibraryPage = {
   queries: { people: string; series: string; collections: string; members: string };
   listPage: number;
   collectionId: string | null;
-  /** 読みかけは検索条件ではなく、この端末の読書記録から並べる。 */
+  /** 読書中は検索条件ではなく、この端末の読書記録から並べる。 */
   shelf: "reading" | "finished" | null;
 };
 

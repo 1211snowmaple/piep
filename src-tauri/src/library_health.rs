@@ -77,7 +77,7 @@ impl Library {
         Ok(page.total.unwrap_or(0))
     }
 
-    /// 横の欄の件数（すべて・お気に入り・読みかけ・読了・更新監視・改稿あり）。
+    /// 横の欄の件数（すべて・お気に入り・読書中・読了・更新監視・改稿あり）。
     pub fn shelf_counts(&self) -> Result<LibraryShelfCounts> {
         let (total, favorite, watched): (i64, i64, i64) = self.reader()?.query_row(
             "SELECT count(*),coalesce(sum(favorite),0),coalesce(sum(watching),0) FROM work_current_projection",

@@ -412,7 +412,7 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
             })
             .unwrap();
     };
-    // 別の利用者の読みかけは、この棚の一覧に混ざらない。
+    // 別の利用者の読書中は、この棚の一覧に混ざらない。
     place(LibraryId::now_v7(), 0, false);
     assert_eq!(
         library
@@ -437,7 +437,7 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
             .total,
         Some(everything - 1)
     );
-    // 先頭を通常の位置として保存した既存の台帳でも、読みかけから外れる。
+    // 先頭を通常の位置として保存した既存の台帳でも、読書中から外れる。
     let start = serde_json::to_string(&ReadingAnchor::Page {
         page: 0,
         ratio_ppm: 0,
@@ -477,7 +477,7 @@ fn the_reading_filter_lists_works_part_read_by_this_user_until_they_are_finished
     assert!(existing.location.is_none());
     assert_eq!(existing.generation, 1);
     assert_eq!(mark(), None);
-    // 読み終えたら読みかけから降り、カードには読了と出る。
+    // 読み終えたら読書中から降り、カードには読了と出る。
     place(library.id, 1, true);
     assert_eq!(
         library

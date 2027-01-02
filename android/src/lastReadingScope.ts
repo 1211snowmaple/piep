@@ -4,7 +4,7 @@ const storageKey = "piep.android.last-reading-scope";
 
 /**
  * 「続きを読む」に出す棚と利用者。圏外では、同じ接続先で最後に読んでいた棚を使う。
- * 端末にある記録を出すだけなので、つながっていなくても読みかけは消えない。
+ * 端末にある記録を出すだけなので、つながっていなくても読書中は消えない。
  * 接続を解除したとき、許可が無くなったとき、棚が無いときは出さない。
  */
 export function readingScopeFor(status: PcConnectionStatus | null, connected: ReadingScope | null): ReadingScope | null {

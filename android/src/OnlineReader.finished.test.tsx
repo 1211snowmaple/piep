@@ -16,7 +16,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("最後のページも末尾に届くまでは読みかけとして記録する", async () => {
+it("最後のページも末尾に届くまでは読書中として記録する", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
   const work = {
     readingScope: { libraryId: "l1", subjectId: "u1" }, id: "w1", source: "pixiv", sourceId: "1", title: "作品", authorName: "作者", authorId: "1", contentType: "novel",

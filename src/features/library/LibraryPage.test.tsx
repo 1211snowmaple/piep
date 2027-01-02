@@ -366,7 +366,7 @@ describe("LibraryPage search", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(["saved-searches"], [{
       id: "43",
-      name: "読みかけの長編",
+      name: "読書中の長編",
       query: null,
       paramsJson: JSON.stringify({
         tab: "works",

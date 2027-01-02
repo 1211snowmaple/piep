@@ -11,7 +11,7 @@ describe("読書の進み具合", () => {
     expect(readingPercent(1, 201)).toBe(100);
   });
 
-  it("読みかけに数える量に届いたら 1% から、届かなければ 0%", () => {
+  it("読書中に数える量に届いたら 1% から、届かなければ 0%", () => {
     expect(readingPercent(minimumReadProgress - 0.0001)).toBe(0);
     expect(readingPercent(minimumReadProgress)).toBe(1);
   });

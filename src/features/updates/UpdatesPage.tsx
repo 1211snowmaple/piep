@@ -174,7 +174,7 @@ export default function UpdatesPage() {
       if (values.scope.startsWith("group:") && !group) throw new Error("選んだ監視グループが見つかりません");
       const targetIds = values.targetIds ?? (group ? enabledMembers(group) : null);
       if (targetIds && !targetIds.length) throw new Error(group ? `「${group.name}」に確認できる監視対象がありません（停止中の対象は確認しません）` : "確認できる監視対象がありません");
-      // お気に入り・読みかけの棚は、棚が自分の範囲で作品を選ぶ。
+      // お気に入り・読書中の棚は、棚が自分の範囲で作品を選ぶ。
       const shelfScope = values.scope === "favorite" || values.scope === "reading";
       const schedule = await loadSchedule();
       await updateJobs.start({
@@ -438,7 +438,7 @@ export default function UpdatesPage() {
             aria-label="確認する対象"
             data={[
               { value: "all", label: "すべての監視対象" }, { value: "work", label: "監視中の作品" }, { value: "author", label: "作者" }, { value: "series", label: "シリーズ" },
-              { value: "favorite", label: `お気に入りの作品（最大${SHELF_SCOPE_LIMIT}作品）` }, { value: "reading", label: `読みかけの作品（最大${SHELF_SCOPE_LIMIT}作品）` },
+              { value: "favorite", label: `お気に入りの作品（最大${SHELF_SCOPE_LIMIT}作品）` }, { value: "reading", label: `読書中の作品（最大${SHELF_SCOPE_LIMIT}作品）` },
               ...(groupList.length ? [{ group: "監視グループ", items: groupList.map((group) => ({ value: `group:${group.id}`, label: `${group.name}（${formatNumber(enabledMembers(group).length)}件）` })) }] : []),
             ]}
             allowDeselect={false}

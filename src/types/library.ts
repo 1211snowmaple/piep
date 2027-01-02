@@ -533,7 +533,7 @@ export interface SearchParams {
   personKey?: string | null;
   seriesSource?: string | null;
   seriesKey?: string | null;
-  /** 読みかけの作品だけ（棚が読書位置から選ぶ）。 */
+  /** 読書中の作品だけ（棚が読書位置から選ぶ）。 */
   readingState?: LibraryReadingState | null;
   /** 番号のページへ飛ぶ。関連度順は点数の cursor でたどり n ページ目がないので、無視される。 */
   offset?: number | null;

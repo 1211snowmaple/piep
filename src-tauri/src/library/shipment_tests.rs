@@ -320,7 +320,7 @@ fn positions_written_on_the_old_copy_after_shipping_move_to_the_new_copy() {
     let moved = new.reading_position(paged.entity_id, source.id).unwrap();
     assert_eq!(moved.location, Some(at(1)));
     assert_eq!(moved.device, Some(phone));
-    // 二度目は何もしない。新しい写しで先頭に戻したら古い読みかけを復活させない。
+    // 二度目は何もしない。新しい写しで先頭に戻したら古い読書中を復活させない。
     assert_eq!(new.adopt_from_previous(&old).unwrap().positions, 0);
     std::thread::sleep(std::time::Duration::from_millis(5));
     new.set_reading_position(ReadingUpdate {
@@ -437,7 +437,7 @@ fn the_phone_wins_unless_the_desktop_changed_it_too_whatever_the_clocks_say() {
         .changed_here_since(paged.entity_id, "reading_position", 0)
         .unwrap());
 
-    // 両方で変えたら新しい時刻の読みかけの消去を残す。お気に入りはデスクトップの値を残す。
+    // 両方で変えたら新しい時刻の読書中の消去を残す。お気に入りはデスクトップの値を残す。
     read(&source, desktop, 0);
     like(&source, third.entity_id, true);
     let newer = ship(&temp, &source, "newer", Some(&new));

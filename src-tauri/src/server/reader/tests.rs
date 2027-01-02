@@ -2822,7 +2822,7 @@ async fn reading_positions_are_written_once_refuse_stale_generations_and_come_ba
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{cursor}");
     }
 
-    // 先頭に戻すと読みかけが消え、応答を失って再送しても消去は一度だけ。
+    // 先頭に戻すと読書中が消え、応答を失って再送しても消去は一度だけ。
     let reset = json!({"requestId": fresh(), "expected": "1",
         "location": at(north.snapshot_id, 0, 0), "finished": false});
     for _ in 0..2 {

@@ -2,7 +2,7 @@ import { useLocalStorage } from "@mantine/hooks";
 
 export const optionalLibraryShelves = [
   { value: "favorite", label: "お気に入り" },
-  { value: "reading", label: "読みかけ" },
+  { value: "reading", label: "読書中" },
   { value: "finished", label: "読了" },
   { value: "revised", label: "改稿あり" },
   { value: "attention", label: "要確認" },

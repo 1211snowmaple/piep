@@ -73,7 +73,7 @@ fn counts_and_the_dashboard_follow_the_current_versions() {
         (3, 1, 0, 0, 0)
     );
 
-    // 読み終えた作品は「読了」に数え、読みかけには数えない。
+    // 読み終えた作品は「読了」に数え、読書中には数えない。
     library
         .set_reading_position(ReadingUpdate {
             request: LibraryId::now_v7(),

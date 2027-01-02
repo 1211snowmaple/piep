@@ -104,7 +104,7 @@ export function WorkspaceNav({ railed, onNavigate }: { railed: boolean; onNaviga
     defaultValue: DEFAULT_OPEN,
   });
 
-  // 読みかけは棚の読書位置で数える。読む画面が位置を書いたら数え直す。
+  // 読書中は棚の読書位置で数える。読む画面が位置を書いたら数え直す。
   const queryClient = useQueryClient();
   useEffect(() => subscribeReadingPositions(() => {
     void queryClient.invalidateQueries({ queryKey: ["library-shelf-counts"] });

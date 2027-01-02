@@ -1025,7 +1025,7 @@ textarea { scrollbar-gutter: stable; }
 .work-card__avatar { flex: 0 0 auto; }
 .work-card__search-reason { min-width: 0; overflow: hidden; color: var(--mantine-color-teal-7); }
 .work-card__search-reason .mantine-Badge-root { flex: 0 0 auto; }
-/* 押せる札も、押せない札（読みかけ・読了）と同じ大きさと字にそろえる。 */
+/* 押せる札も、押せない札（読書中・読了）と同じ大きさと字にそろえる。 */
 .work-card__status .mantine-Badge-root { flex: none; width: max-content; max-width: none; height: 1.25rem; padding: 0 6px; border-radius: 6px; font-size: 0.6875rem; font-weight: 650; cursor: pointer; font-variant-numeric: tabular-nums; }
 .work-card__status .mantine-Badge-root:focus-visible { outline: 2px solid var(--mantine-color-piep-5); outline-offset: -2px; }
 
@@ -1170,7 +1170,7 @@ textarea { scrollbar-gutter: stable; }
 .home-status__rows > li > svg { color: var(--mantine-color-dimmed); }
 .home-status__rows > li > div > :last-child { color: var(--mantine-color-dimmed); overflow-wrap: anywhere; }
 
-/* 読みかけは一段だけ。入る数だけを見せ、少ないときは幅を分け合う。 */
+/* 読書中は一段だけ。入る数だけを見せ、少ないときは幅を分け合う。 */
 .continue-reading { container-type: inline-size; }
 .continue-reading__grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); }
 @container (max-width: 1201px) { .continue-reading__grid > :nth-child(n + 4) { display: none; } }
@@ -3449,7 +3449,7 @@ textarea { scrollbar-gutter: stable; }
 .collection-add__slot { position: relative; }
 .collection-add__slot[data-member] { pointer-events: none; }
 .collection-add__slot[data-member] > :not(.collection-add__badge) { opacity: 0.55; }
-/* 表紙の下端に重ねる。右上は「読みかけ」「履歴」の札の場所。 */
+/* 表紙の下端に重ねる。右上は「読書中」「履歴」の札の場所。 */
 .collection-add__badge { position: absolute; bottom: 12px; left: 10px; }
 
 /* 表紙にする1作を選ぶ。 */
