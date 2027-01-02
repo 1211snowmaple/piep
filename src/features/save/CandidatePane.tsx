@@ -7,7 +7,7 @@ import { formatNumber } from "@/lib/format";
 import { Icons, IconSize, type LucideIcon } from "@/lib/icons";
 import { CandidateRow } from "./CandidateRow";
 import { FollowedUsersList, type FollowedUserRow } from "./FollowedUsersList";
-import { listReadLabel, MAX_LIST_INTERVAL_SECONDS, MAX_LIST_PAGE_NUMBER, MAX_LIST_PAGES, MIN_LIST_INTERVAL_SECONDS, type ListReadOptions } from "./pageListReader";
+import { listReadLabel, MAX_LIST_INTERVAL_SECONDS, MAX_LIST_PAGE_NUMBER, MAX_LIST_PAGES, MIN_LIST_INTERVAL_SECONDS, type ListReadOptions } from "@shared/pageListReader";
 import { isPendingSave, isSelectableItem } from "./saveJobRows";
 
 /** 候補が一つも無いときに、列の真ん中へ出す案内。 */

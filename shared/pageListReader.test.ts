@@ -252,6 +252,12 @@ describe("読み方の指定", () => {
       expect(await readListPages({ ...range, from: 50, to: 52 }, deps)).toMatchObject({ stop: "end", pagesRead: 0 });
     });
 
+    it("一度に扱える数に届いたら、続きを開かない", async () => {
+      const { deps, navigate } = browser(shelf, { limit: 2 });
+      expect(await readListPages(range, { ...deps, read: async () => listPage(at(3), ["1", "2"]), currentUrl: async () => at(3) })).toMatchObject({ stop: "full", pagesRead: 1 });
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
     it("逆さの区間と、上限を超えた区間を収める", () => {
       expect(normalizeListReadOptions({ range: true, from: 7, to: 3 })).toMatchObject({ from: 7, to: 7 });
       expect(normalizeListReadOptions({ range: true, from: 10, to: 9999 })).toMatchObject({ from: 10, to: 109 });

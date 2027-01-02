@@ -1,4 +1,12 @@
-import { downloadTargetKey, listPageNumber, nextPagedListUrl, pagedListUrl, type PageWorkCandidate } from "@/features/browser/downloadCandidates";
+import { listPageNumber, nextPagedListUrl, pagedListUrl, sameList } from "./pagedList";
+
+/** 一覧から読み取った一件。作者の一覧では、人の ID と名前が入る。 */
+export interface ListWork {
+  sourceId: string;
+  title: string;
+  author: string;
+  saved: boolean;
+}
 
 export const MAX_LIST_PAGES = 100;
 /** 取得元の一覧で開けるページ番号の上限。 */
@@ -50,16 +58,16 @@ export function listReadLabel(options: ListReadOptions): string | null {
 
 export interface ListPage {
   url: string;
-  works: PageWorkCandidate[];
+  works: ListWork[];
   truncated: boolean;
 }
 
 /**
  * 止まった理由。complete は指定のページ数を読み終えた、saved は棚にある作品だけの
  * ページに着いた、end は新しい作品が無くなった、moved は別のページへ移った、
- * cancelled は止められた。
+ * cancelled は止められた、full は一度に扱える数に届いた。
  */
-export type ListReadStop = "complete" | "saved" | "end" | "moved" | "cancelled";
+export type ListReadStop = "complete" | "saved" | "end" | "moved" | "cancelled" | "full";
 
 export interface ListReadDeps {
   read(): Promise<ListPage>;
@@ -68,6 +76,8 @@ export interface ListReadDeps {
   wait(milliseconds: number): Promise<void>;
   cancelled(): boolean;
   onPage(page: ListPage, pagesRead: number, total: number): void;
+  /** 一度に扱える件数。届いたら続きを読まない。 */
+  limit?: number;
 }
 
 interface ListReadResult {
@@ -158,11 +168,11 @@ export async function readListPages(options: ListReadOptions, deps: ListReadDeps
   const open = async (url: string): Promise<ListPage | ListReadStop> => {
     const here = await deps.currentUrl().catch(() => "");
     if (deps.cancelled()) return "cancelled";
-    if (downloadTargetKey(here) !== downloadTargetKey(base) || listPageNumber(here) !== listPageNumber(page.url)) return "moved";
+    if (!sameList(here, base) || listPageNumber(here) !== listPageNumber(page.url)) return "moved";
     await deps.navigate(url);
     const target = listPageNumber(url);
     const settled = await settle(
-      (at) => downloadTargetKey(at) !== downloadTargetKey(base) ? "moved" : listPageNumber(at) === target ? "arrived" : "waiting",
+      (at) => !sameList(at, base) ? "moved" : listPageNumber(at) === target ? "arrived" : "waiting",
       SETTLE_POLLS,
       deps,
     );
@@ -193,6 +203,7 @@ export async function readListPages(options: ListReadOptions, deps: ListReadDeps
     pagesRead += 1;
     deps.onPage(page, pagesRead, seen.size);
     if (allSeen) return finish("end");
+    if (deps.limit !== undefined && seen.size >= deps.limit) return finish("full");
     if (pagesRead >= count) return finish("complete");
     if (!options.range && options.stopAtSaved && page.works.every((work) => work.saved)) return finish("saved");
     const nextUrl = nextPagedListUrl(page.url);

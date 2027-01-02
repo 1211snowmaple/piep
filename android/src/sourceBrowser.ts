@@ -64,6 +64,8 @@ export interface PageWork {
   author: string;
 }
 export interface PageWorks {
+  /** 読み取ったページ。 */
+  url: string;
   works: PageWork[];
   /** 開いているページそのものの作品。一覧のページでは無い。 */
   current: string | null;
@@ -104,7 +106,7 @@ export function parsePageWorks(source: BrowserSource, value: unknown): PageWorks
     if (found.size === MAX_PAGE_WORKS) { truncated = true; break; }
     found.set(id, { source, sourceId: id, title: label(rowTitle), author: label(author) });
   }
-  return { works: [...found.values()], current, truncated };
+  return { url, works: [...found.values()], current, truncated };
 }
 
 const READ_LIMIT_MS = 10_000;

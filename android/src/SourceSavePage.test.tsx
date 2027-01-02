@@ -64,7 +64,7 @@ it("ページから戻った値は、開いている取得元の作品だけを�
     { href: "https://name.fanbox.cc/posts/8" }, null, "x", {},
   ];
   expect(parsePageWorks("pixiv", { url: listUrl, title: "", rows })).toEqual({
-    works: [{ source: "pixiv", sourceId: "1", title: "一行目 二行目", author: "" }], current: null, truncated: false,
+    url: listUrl, works: [{ source: "pixiv", sourceId: "1", title: "一行目 二行目", author: "" }], current: null, truncated: false,
   });
   for (const value of [null, "x", {}, { url: listUrl, rows: "x" }, { url: "https://example.com/", rows }, { url: "https://pixiv.net.example.org/", rows }]) expect(parsePageWorks("pixiv", value)).toBeNull();
   expect(parsePageWorks("pixiv", { url: novel(5), title: "開いている作品", rows })?.current).toBe("5");
@@ -162,4 +162,32 @@ it("許可の無い端末と、つながっていないときは、取得元の�
   await show();
   expect(screen.getByText(/サーバーに接続すると使えます/)).toBeTruthy();
   expect(browser.open).not.toHaveBeenCalled();
+});
+
+it("指定した区間のページを順に開いて読み、一つの候補にまとめる", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    localStorage.clear();
+    await show();
+    arrive();
+    fireEvent.click(button("1ページ"));
+    // 範囲の面は、重ねた取得元のページより上に出す。
+    expect(browser.show).toHaveBeenLastCalledWith(false);
+    fireEvent.click(button("ページを指定"));
+    fireEvent.change(screen.getByLabelText("最初のページ"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("最後のページ"), { target: { value: "4" } });
+    fireEvent.click(button("この範囲にする"));
+    expect(button("3〜4ページ")).toBeTruthy();
+
+    let at = listUrl;
+    browser.open.mockClear();
+    browser.open.mockImplementation((next: string) => { at = next; arrive({ url: next }); });
+    browser.read.mockImplementation(() => nativeWindow.piepAndroidBrowserRead?.({ url: at, title: "", rows: at === listUrl ? [row(1)] : [row(Number(at.slice(-1)) * 10)] }));
+    await readPage();
+    expect(button("中止")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(browser.open.mock.calls.map(([url]) => url)).toEqual([`${listUrl}?p=3`, `${listUrl}?p=4`]);
+    expect(screen.getByText("2作品のうち2作品を選択")).toBeTruthy();
+    expect(screen.queryByText("題1")).toBeNull();
+  } finally { vi.useRealTimers(); localStorage.clear(); }
 });

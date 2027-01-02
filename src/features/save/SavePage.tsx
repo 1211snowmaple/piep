@@ -34,7 +34,7 @@ import { SaveToolbar } from "./SaveToolbar";
 import { SAVE_SOURCES, saveHistoryDetail, saveJobWork, targetLabel } from "./saveSources";
 import { applyJobItemState, isPendingSave, isSelectableItem, jobItemStatesById, summarizeSaveJob } from "./saveJobRows";
 import { mergeFollowedUsers, type FollowedUserRow } from "./FollowedUsersList";
-import { DEFAULT_LIST_READ_OPTIONS, listReadCount, listReadLabel, normalizeListReadOptions, readListPages, type ListReadStop } from "./pageListReader";
+import { DEFAULT_LIST_READ_OPTIONS, listReadCount, listReadLabel, normalizeListReadOptions, readListPages, type ListReadStop } from "@shared/pageListReader";
 import { beginSaveDraftAnalysis, consumeListRead, isLatestSaveDraftAnalysis, readSaveDraft, subscribeSaveDraft, updateSaveDraft, type SaveJobRun, type SaveSource } from "./saveDraft";
 import { errorMessage, formatNumber, dayTime } from "@/lib/format";
 import { getProvider } from "@/lib/providers";
@@ -89,6 +89,7 @@ function listReadStopMessage(stop: ListReadStop, pages: number, truncated: boole
   if (stop === "end") return `新しい${person ?? "作品"}が無くなったので止めました。`;
   if (stop === "moved") return "別のページへ移ったので止めました。";
   if (stop === "cancelled") return "途中で止めました。";
+  if (stop === "full") return "一度に読める数に届いたので止めました。";
   return pages > 1 ? "指定のページ数を読みました。" : "表示されている分だけです。";
 }
 
