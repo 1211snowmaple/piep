@@ -4,12 +4,12 @@ import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
-import { DANGER_CONFIRM } from "@/components/DangerButton";
+import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { SettingRow } from "@/components/SettingRow";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { formatNumber, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
-import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
+import { backupPlan, backupProblems, backupState, stoppedCopying, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
 import type { Restart } from "./SettingsPage";
@@ -29,6 +29,7 @@ function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHea
   if (backup.running) return { status: backupState(backup), icon: <Loader size={14} /> };
   const problem = backupProblems(backup)[0];
   if (problem) return { status: problem, tone: "bad" };
+  if (stoppedCopying(backup)) return { status: "前回のバックアップは中止しました", tone: "info" };
   return backup.lastAt ? { status: "同期もバックアップも済んでいます", tone: "ok" } : { status: "まだバックアップしていません", tone: "info" };
 }
 
@@ -269,7 +270,9 @@ export function LibraryPage({ onRestart }: { onRestart: (restart: Restart) => vo
         {...headline(data)}
         actions={waitsRestart
           ? <Button w={148} loading={pending} onClick={askRestart}>再起動</Button>
-          : <Button w={148} variant="default" loading={pending} disabled={!data?.backup || data.backup.running} onClick={() => void perform(adminApi.backUp)}>今すぐバックアップ</Button>}
+          : data?.backup?.running
+          ? <DangerButton w={148} aria-label="バックアップを中止" loading={pending || data.backup.stopping} onClick={() => void perform(adminApi.cancelBackUp)}>中止</DangerButton>
+          : <Button w={148} variant="default" loading={pending} disabled={!data?.backup} onClick={() => void perform(adminApi.backUp)}>今すぐバックアップ</Button>}
       />
       <div className="adm-side">
         <div>{data ? <Backups data={data} /> : <Skeleton height={320} radius="lg" mt={24} />}</div>

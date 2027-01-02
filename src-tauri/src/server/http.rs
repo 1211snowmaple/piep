@@ -358,6 +358,7 @@ fn admin_routes(ctx: Ctx) -> Router {
         .route("/api/admin/works/recent", get(shelf_admin::recent_works))
         .route("/api/admin/works/{id}/cover", get(shelf_admin::work_cover))
         .route("/api/admin/backup", post(admin_backup))
+        .route("/api/admin/backup/cancel", post(backup_admin::cancel))
         .route(
             "/api/admin/settings/backup",
             put(backup_admin::put_settings),

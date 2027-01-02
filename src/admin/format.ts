@@ -1,5 +1,5 @@
 import { formatBytes, formatFreshness } from "@shared/format";
-import { backupProblems } from "@/lib/serverBackup";
+import { backupProblems, type ServerBackupList } from "@/lib/serverBackup";
 import { SERVER_UPDATE_SOURCES } from "@/lib/serverUpdates";
 import type { AdminStatus, Connection, ShipmentStatus, Storage } from "./api";
 
@@ -119,8 +119,15 @@ export const CERTIFICATE_WARNING_MS = 30 * 24 * 60 * 60 * 1000;
 /** サーバーが自分で作る証明書の期限は二千年ほど先で、日付を見せても意味が無い。 */
 export const endless = (expiresAt: string) => new Date(expiresAt).getFullYear() >= 3000;
 
+/** バックアップの保存先のうち、空きを見るのに要る分。 */
+type BackupFolder = Pick<ServerBackupList, "sameDrive" | "unreachable" | "freeBytes">;
+
+/** ライブラリと別のドライブにある保存先の空きが少なければ、その量。同じドライブなら、ライブラリの側で知らせる。 */
+export const lowBackupSpace = (folder: BackupFolder | undefined): number | null =>
+  folder && !folder.sameDrive && !folder.unreachable && folder.freeBytes !== null && folder.freeBytes < LOW_FREE_BYTES ? folder.freeBytes : null;
+
 /** 今ある問題を、重い順に返す。無ければ空。 */
-export function findIssues(status: AdminStatus, storage: Storage | undefined, now = Date.now()): Issue[] {
+export function findIssues(status: AdminStatus, storage: Storage | undefined, folder?: BackupFolder, now = Date.now()): Issue[] {
   const issues: Issue[] = [];
   const certificate = status.certificate;
   if (certificate && Date.parse(certificate.expiresAt) - now < CERTIFICATE_WARNING_MS) {
@@ -132,6 +139,12 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
   }
   if (storage?.freeBytes !== null && storage?.freeBytes !== undefined && storage.freeBytes < LOW_FREE_BYTES) {
     issues.push({ message: `ドライブの空きが少なくなっています（${bytes(storage.freeBytes)}）`, page: "library" });
+  }
+  const backupFree = lowBackupSpace(folder);
+  if (folder?.unreachable) {
+    issues.push({ message: "バックアップの保存先を開けません。ドライブがつながっているか確かめるか、別の場所に変えてください", page: "library" });
+  } else if (backupFree !== null) {
+    issues.push({ message: `バックアップの保存先の空きが少なくなっています（${bytes(backupFree)}）`, page: "library" });
   }
   if (status.update?.lastError) {
     issues.push({ message: `サーバーの更新に問題があります（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });

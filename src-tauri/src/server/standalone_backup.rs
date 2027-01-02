@@ -6,7 +6,7 @@ use super::super::watchdog::JobGuard;
 use super::notify::{Event, Notifier};
 use super::{edit_config, ReaderShelfConfig, ServerPaths};
 use crate::library::{Library, LibraryId};
-use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
@@ -180,6 +180,9 @@ pub(super) struct Attempt {
     error: Option<String>,
     /// 頼んだ `piep-server backup` の番号。全部終わったときに書く。
     request: Option<Uuid>,
+    /// 利用者が途中で中止したか。写しができた後の中止なら、`database_bytes` がある。
+    #[serde(default)]
+    stopped: bool,
 }
 
 impl Attempt {
@@ -195,11 +198,19 @@ impl Attempt {
         write_atomic(&record_path(paths), &bytes)
     }
 
+    /// 写しができる前に中止したか。
+    fn stopped_copying(&self) -> bool {
+        self.stopped && self.database_bytes.is_none()
+    }
+
     /// 端末に出す文と、全部うまくいったか。
     pub(super) fn describe(&self) -> (String, bool) {
         let at = self.at.format("%Y-%m-%d %H:%M:%S");
         if let Some(error) = &self.error {
             return (format!("{at} のバックアップを作れません: {error}"), false);
+        }
+        if self.stopped_copying() {
+            return (format!("{at} のバックアップを中止しました"), false);
         }
         let made = format!(
             "{at} のバックアップを {} 秒で作りました（台帳 {:.1} MB）",
@@ -207,6 +218,7 @@ impl Attempt {
             self.database_bytes.unwrap_or_default() as f64 / 1_000_000.0
         );
         match self.after {
+            _ if self.stopped => (format!("{made}。後のコマンドは中止しました"), false),
             None | Some(AfterResult::Exited { code: 0 }) => (made, true),
             Some(AfterResult::Pending) => (format!("{made}。後のコマンドを動かしています"), true),
             Some(AfterResult::Exited { code }) => (
@@ -324,6 +336,10 @@ pub(crate) struct BackupStatus {
     #[serde(flatten)]
     settings: BackupSettings,
     running: bool,
+    /// 中止を頼まれて、止まるのを待っているか。
+    stopping: bool,
+    /// 最後の試みを中止していれば、それを始めた時刻。
+    stopped_at: Option<DateTime<Local>>,
     /// いちばん新しい写しを作り始めた時刻。
     last_at: Option<DateTime<Local>>,
     copies: usize,
@@ -338,6 +354,8 @@ pub(crate) struct BackupStatus {
 #[derive(Default)]
 struct Progress {
     running: bool,
+    /// 動いている分を中止するよう頼まれたか。
+    stopping: bool,
     last: Option<NaiveDateTime>,
     copies: usize,
     attempt: Option<Attempt>,
@@ -513,6 +531,43 @@ impl Backups {
         Ok(None)
     }
 
+    /// 動いている分を中止するよう頼む。動いていなければ何もせず `false`。予定は変えない。
+    pub(crate) fn cancel(&self) -> bool {
+        let mut progress = self.progress();
+        progress.stopping |= progress.running;
+        progress.stopping
+    }
+
+    fn stopping(&self) -> bool {
+        self.progress().stopping
+    }
+
+    /// 終えたことにする。終わり際に頼まれた中止を、次の分へ持ち越さない。
+    fn finish(&self) {
+        let mut progress = self.progress();
+        progress.running = false;
+        progress.stopping = false;
+    }
+
+    /// 中止した写しの作りかけを裏で消す。数十万のファイルになるので待たない。
+    fn clear_unfinished(&self) {
+        let stopped = self
+            .progress()
+            .attempt
+            .as_ref()
+            .is_some_and(Attempt::stopped_copying);
+        if !stopped {
+            return;
+        }
+        if let Ok(parent) = shelf_directory(&backup_folder(&self.paths), self.library.id) {
+            std::thread::spawn(move || {
+                if let Err(error) = Library::clear_unfinished_backups(&parent) {
+                    log::warn!("作りかけのバックアップを片付けられません: {error}");
+                }
+            });
+        }
+    }
+
     /// 今すぐ一つ作るよう頼む。作っている最中なら、それで足りるので重ねない。
     pub(crate) fn ask(&self) {
         let mut progress = self.progress();
@@ -529,6 +584,10 @@ impl Backups {
         BackupStatus {
             settings: plan.settings(),
             running: progress.running,
+            stopping: progress.stopping,
+            stopped_at: attempt
+                .filter(|attempt| attempt.stopped)
+                .and_then(|attempt| Local.from_local_datetime(&attempt.at).earliest()),
             last_at: progress
                 .last
                 .and_then(|last| Local.from_local_datetime(&last).earliest()),
@@ -551,7 +610,14 @@ impl Backups {
         Ok(last)
     }
 
-    /// 写しを一つ作って後のコマンドまで済ませ、いちばん新しい写しの時刻を返す。打ち切ったら `None`。
+    /// 中止した分も、その時刻の予定は済んだものとして扱う。すぐに作り直すと、止めた意味が無い。
+    fn settled(&self, last: Option<NaiveDateTime>) -> Option<NaiveDateTime> {
+        let progress = self.progress();
+        let stopped = progress.attempt.as_ref().filter(|attempt| attempt.stopped);
+        last.max(stopped.map(|attempt| attempt.at))
+    }
+
+    /// 写しを一つ作って後のコマンドまで済ませ、予定を済ませた時刻を返す。サーバーの停止で打ち切ったら `None`。
     fn work(
         &self,
         at: NaiveDateTime,
@@ -566,7 +632,10 @@ impl Backups {
             &self.library,
             &self.plan(),
             at,
-            canceled,
+            &Halt {
+                shutdown: canceled,
+                stop: &|| self.stopping(),
+            },
             |attempt| {
                 // 後のコマンドが長くても、できた写しは先に見えるようにする。
                 if let Err(error) = self.refresh() {
@@ -578,15 +647,20 @@ impl Backups {
         let failed = attempt.error.is_some();
         self.tell(&attempt);
         self.progress().attempt = Some(attempt);
+        self.clear_unfinished();
         let last = self
             .refresh()
             .inspect_err(|error| log::error!("バックアップの一覧を読めません: {error}"))
             .ok()
             .flatten();
-        Some((failed, last))
+        Some((failed, self.settled(last)))
     }
 
     fn tell(&self, attempt: &Attempt) {
+        // 自分で止めたことは知らせない。
+        if attempt.stopped {
+            return;
+        }
         let (event, text) = report(attempt);
         self.notifier.tell(event, text);
     }
@@ -610,8 +684,17 @@ impl Backups {
         attempt.after = match (self.plan().after, snapshot) {
             (Some(command), Some(snapshot)) => {
                 self.progress().running = true;
-                match run_after(&command, &snapshot, attempt.library, AFTER_LIMIT, canceled) {
+                let halt = Halt {
+                    shutdown: canceled,
+                    stop: &|| self.stopping(),
+                };
+                let canceled = || halt.canceled();
+                match run_after(&command, &snapshot, attempt.library, AFTER_LIMIT, &canceled) {
                     Some(result) => Some(result),
+                    None if (halt.stop)() => {
+                        attempt.stopped = true;
+                        None
+                    }
                     None => return,
                 }
             }
@@ -622,9 +705,8 @@ impl Backups {
         if let Err(error) = attempt.save(&self.paths) {
             log::error!("バックアップの結果を控えられません: {error}");
         }
-        let mut progress = self.progress();
-        progress.attempt = Some(attempt);
-        progress.running = false;
+        self.progress().attempt = Some(attempt);
+        self.finish();
     }
 }
 
@@ -653,25 +735,40 @@ fn settings_text(text: &str, plan: &Plan) -> Result<String, String> {
 
 fn log_attempt(attempt: &Attempt) {
     match attempt.describe() {
+        (text, _) if attempt.stopped => log::info!("配信中のライブラリ: {text}"),
         (text, true) => log::info!("配信中のライブラリ: {text}"),
         (text, false) => log::error!("配信中のライブラリ: {text}"),
     }
 }
 
-/// 写しを作り、後のコマンドを動かし、結果を控える。打ち切ったら `None` で、頼まれた印は残す。
+/// 途中で止める二つのわけ。サーバーの停止は次の起動でやり直し、利用者の中止はそこで終える。
+struct Halt<'a> {
+    shutdown: &'a (dyn Fn() -> bool + Sync),
+    stop: &'a (dyn Fn() -> bool + Sync),
+}
+
+impl Halt<'_> {
+    fn canceled(&self) -> bool {
+        (self.shutdown)() || (self.stop)()
+    }
+}
+
+/// 写しを作り、後のコマンドを動かし、結果を控える。サーバーの停止で打ち切ったら `None` で、頼まれた印は残す。
 fn make(
     paths: &ServerPaths,
     library: &Library,
     plan: &Plan,
     at: NaiveDateTime,
-    canceled: &(dyn Fn() -> bool + Sync),
+    halt: &Halt<'_>,
     copied: impl FnOnce(&Attempt),
 ) -> Option<Attempt> {
     let request = requested(paths);
     let started = Instant::now();
     let folder = backup_folder(paths);
-    let result = back_up(library, &folder, at, Some(plan.keep), canceled);
-    if result.is_err() && canceled() {
+    let canceled = || halt.canceled();
+    let result = back_up(library, &folder, at, Some(plan.keep), &canceled);
+    let stopped = result.is_err() && (halt.stop)();
+    if result.is_err() && !stopped && canceled() {
         return None;
     }
     let mut attempt = Attempt {
@@ -682,6 +779,7 @@ fn make(
         after: None,
         error: None,
         request: None,
+        stopped,
     };
     match result {
         Ok(Copied { snapshot, added }) => {
@@ -705,15 +803,16 @@ fn make(
                     log::error!("バックアップの結果を控えられません: {error}");
                 }
                 copied(&attempt);
-                attempt.after = Some(run_after(
-                    command,
-                    &snapshot,
-                    library.id,
-                    AFTER_LIMIT,
-                    canceled,
-                )?);
+                attempt.after = run_after(command, &snapshot, library.id, AFTER_LIMIT, &canceled);
+                if attempt.after.is_none() {
+                    if !(halt.stop)() {
+                        return None;
+                    }
+                    attempt.stopped = true;
+                }
             }
         }
+        Err(_) if stopped => {}
         Err(error) => attempt.error = Some(error),
     }
     attempt.request = request;
@@ -807,7 +906,10 @@ pub(super) fn command(
             &library,
             plan,
             Local::now().naive_local(),
-            &|| false,
+            &Halt {
+                shutdown: &|| false,
+                stop: &|| false,
+            },
             |_| {},
         )
         .ok_or_else(|| "バックアップを打ち切りました".into());
@@ -1081,8 +1183,9 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
         if let Ok(parent) = shelf_directory(&backup_folder(&task.paths), task.library.id) {
             clear_removed(&parent);
         }
+        task.clear_unfinished();
         task.resume_after(&|| cancel.load(Ordering::Relaxed));
-        last
+        last.map(|last| task.settled(last))
     });
     let started = tokio::select! {
         started = &mut starting => started,
@@ -1110,7 +1213,9 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
             _ = backups.asked.notified() => true,
             _ = tick.tick() => requested(&backups.paths).is_some(),
         };
+        // 写しの名前と同じ秒までにして、どの写しの試みかを照らせるようにする。
         let now = Local::now().naive_local();
+        let now = now.with_nanosecond(0).unwrap_or(now);
         let waiting = retry_at.is_some_and(|retry| tokio::time::Instant::now() < retry);
         if !asked && (waiting || !due(now, backups.plan().daily(), last)) {
             continue;
@@ -1139,7 +1244,7 @@ pub(super) async fn run(backups: Arc<Backups>, mut stop: tokio::sync::oneshot::R
             }
         };
         retry_at = failed.then(|| tokio::time::Instant::now() + Duration::from_secs(15 * 60));
-        backups.progress().running = false;
+        backups.finish();
     }
 }
 
@@ -1314,6 +1419,129 @@ mod tests {
         assert!(!backups.status().settings.enabled);
         stop.send(()).unwrap();
         task.await.unwrap();
+    }
+
+    #[test]
+    fn a_stopped_copy_is_cleared_and_not_made_again_that_day() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
+        library
+            .store_original(&"写す途中の実体".as_bytes().to_vec().into())
+            .unwrap();
+        let four = NaiveTime::from_hms_opt(4, 0, 0);
+        let new = || {
+            Backups::new(
+                Arc::clone(&library),
+                paths.clone(),
+                plan(four, None),
+                silent(),
+            )
+        };
+        let backups = new();
+        // 動いていない間の中止は、次の写しを止めない。
+        assert!(!backups.cancel());
+        let (_, last) = backups.work(at(20, 4), &|| false).unwrap();
+        assert_eq!(last, Some(at(20, 4)));
+        backups.progress().running = true;
+        assert!(backups.cancel());
+        assert!(backups.status().stopping);
+        // 動いているサーバーに頼んだコマンドも、待たせたままにしない。
+        let request = Uuid::now_v7();
+        fs::write(request_path(&paths), request.to_string()).unwrap();
+        let (failed, last) = backups.work(at(21, 4), &|| false).unwrap();
+        backups.finish();
+        assert!(!failed);
+        assert_eq!(last, Some(at(21, 4)));
+        assert!(!due(at(21, 5), four, last));
+        assert!(due(at(22, 5), four, last));
+        let saved = Attempt::load(&paths).unwrap();
+        assert_eq!((saved.request, saved.describe().1), (Some(request), false));
+        assert_eq!(requested(&paths), None);
+        let status = backups.status();
+        assert!(!status.stopping && !status.failed);
+        assert_eq!(status.stopped_at.unwrap().naive_local(), at(21, 4));
+        assert_eq!(status.last_at.unwrap().naive_local(), at(20, 4));
+        assert_eq!(names(&paths, library.id).unwrap(), ["2026-12-20-040000"]);
+        // 作りかけは裏で消える。
+        let unfinished = || {
+            fs::read_dir(directory(root.path(), &library))
+                .unwrap()
+                .filter(|entry| {
+                    let name = entry.as_ref().unwrap().file_name();
+                    name.to_string_lossy().ends_with(".part")
+                })
+                .count()
+        };
+        let started = Instant::now();
+        while unfinished() > 0 {
+            assert!(started.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // 再起動しても、その日の分は作り直さない。次に作れれば、中止した印は消える。
+        let next = new();
+        let newest = next.refresh().unwrap();
+        assert_eq!(next.settled(newest), Some(at(21, 4)));
+        next.work(at(22, 4), &|| false).unwrap();
+        assert_eq!(next.status().stopped_at, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn stopping_the_command_keeps_the_copy_and_does_not_run_it_again() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let library = Arc::new(Library::create(&root.path().join("shelf")).unwrap());
+        let command = plan(None, Some(&["cmd", "/c", "ping -n 60 127.0.0.1"]));
+        let new = || {
+            Arc::new(Backups::new(
+                Arc::clone(&library),
+                paths.clone(),
+                command.clone(),
+                silent(),
+            ))
+        };
+        let stop_when_waiting = |backups: &Arc<Backups>| {
+            let backups = Arc::clone(backups);
+            std::thread::spawn(move || {
+                let waiting = || {
+                    let progress = backups.progress();
+                    progress.running
+                        && progress.attempt.as_ref().and_then(|one| one.after)
+                            == Some(AfterResult::Pending)
+                };
+                while !waiting() {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                assert!(backups.cancel());
+            })
+        };
+        let started = Instant::now();
+        let backups = new();
+        backups.progress().running = true;
+        let stopper = stop_when_waiting(&backups);
+        backups.work(at(20, 4), &|| false).unwrap();
+        stopper.join().unwrap();
+        backups.finish();
+        let check = |backups: &Backups| {
+            let status = backups.status();
+            assert_eq!((status.copies, status.after), (1, None));
+            assert!(!status.failed && !status.stopping);
+            assert!(status.stopped_at.is_some());
+        };
+        check(&backups);
+        // 前の起動から持ち越したコマンドも中止できる。
+        let mut saved = Attempt::load(&paths).unwrap();
+        (saved.after, saved.stopped) = (Some(AfterResult::Pending), false);
+        saved.save(&paths).unwrap();
+        let next = new();
+        next.refresh().unwrap();
+        let stopper = stop_when_waiting(&next);
+        next.resume_after(&|| false);
+        stopper.join().unwrap();
+        check(&next);
+        new().resume_after(&|| panic!("もう動かさない"));
+        assert!(started.elapsed() < Duration::from_secs(40));
     }
 
     #[test]
@@ -1540,8 +1768,16 @@ mod tests {
         library.verify().unwrap();
     }
 
+    /// サーバーの停止だけで止まる。
+    fn halt(shutdown: &(dyn Fn() -> bool + Sync)) -> Halt<'_> {
+        Halt {
+            shutdown,
+            stop: &|| false,
+        }
+    }
+
     fn attempt(paths: &ServerPaths, library: &Library, plan: &Plan) -> Attempt {
-        make(paths, library, plan, at(20, 4), &|| false, |_| {}).unwrap()
+        make(paths, library, plan, at(20, 4), &halt(&|| false), |_| {}).unwrap()
     }
 
     #[cfg(windows)]
@@ -1601,7 +1837,7 @@ mod tests {
             &library,
             &plan(None, Some(&sleeper)),
             at(20, 4),
-            &|| copied.load(Ordering::Relaxed),
+            &halt(&|| copied.load(Ordering::Relaxed)),
             |_| copied.store(true, Ordering::Relaxed),
         );
         assert_eq!(stopped, None);

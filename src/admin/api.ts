@@ -237,6 +237,7 @@ export const adminApi = {
   setUpdateSettings: (auto: boolean, window: string) => put<unknown>("/api/admin/settings/update", { auto, window }),
   setBackupSettings: (settings: ServerBackupSettings) => put<void>("/api/admin/settings/backup", settings),
   backUp: () => post<unknown>("/api/admin/backup"),
+  cancelBackUp: () => post<void>("/api/admin/backup/cancel"),
   backups: () => get<ServerBackupList>("/api/admin/backups"),
   removeBackup: (name: string) => request<void>("DELETE", `/api/admin/backups/${encodeURIComponent(name)}`),
   setBackupFolder: (folder: string | null) => put<void>("/api/admin/settings/backup-folder", { folder }),

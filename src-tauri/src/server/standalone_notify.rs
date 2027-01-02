@@ -526,7 +526,7 @@ impl Notifier {
 
     /// 置き場の空きを見張る。`low_gb` が 0 なら見ない。
     pub(super) fn watch_space(self: &Arc<Self>, paths: &ServerPaths, low_gb: u64) {
-        if low_gb == 0 || self.targets.is_empty() {
+        if low_gb == 0 || (self.targets.is_empty() && self.apps.is_none()) {
             return;
         }
         let (notifier, root) = (Arc::clone(self), paths.root.clone());

@@ -2,6 +2,7 @@ import { MoreLink } from "@shared/ui/MoreLink";
 import { useState, type ReactNode } from "react";
 import { Button, Skeleton, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { DangerButton } from "@/components/DangerButton";
 import { ScreenNotice } from "@/components/ScreenNotice";
 import { SettingRow } from "@/components/SettingRow";
 import { WorkCover } from "@/components/WorkCover";
@@ -9,10 +10,10 @@ import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { formatNumber, formatDateNumeric, dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { getProvider } from "@/lib/providers";
-import { backupProblems, backupState, nextBackup } from "@/lib/serverBackup";
+import { backupProblems, backupState, nextBackup, type ServerBackupList } from "@/lib/serverBackup";
 import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/serverUpdates";
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
-import { bytes, CERTIFICATE_WARNING_MS, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
+import { bytes, CERTIFICATE_WARNING_MS, endless, findIssues, isNewer, LOW_FREE_BYTES, lowBackupSpace, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
 import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
@@ -26,7 +27,7 @@ function headline(data: AdminStatus | undefined, issues: number): Pick<Parameter
   if (issues > 0) return { status: `問題が${issues}件あります`, tone: "bad" };
   if (!data.shelf) return { status: "ライブラリを同期してください", sub: "デスクトップ版の「設定 → サーバー」で同期すると始まります", tone: "info" };
   // 直す所は無くても、まだ一度も作っていなければ「何もしなくてよい」とは言わない。
-  if (data.backup && !data.backup.lastAt && !data.backup.running) return { status: "まだバックアップしていません", tone: "info" };
+  if (data.backup && !data.backup.lastAt && !data.backup.stoppedAt && !data.backup.running) return { status: "まだバックアップしていません", tone: "info" };
   return { status: "問題はありません", tone: "ok" };
 }
 
@@ -35,7 +36,7 @@ export function freshVersion({ update, version }: AdminStatus): string | null {
   return update?.latest && isNewer(update.latest, version) && !update.skipped.includes(update.latest) ? update.latest : null;
 }
 
-function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage | undefined; go: (page: AdminPage) => void }) {
+function StateRows({ data, storage, folder, go }: { data: AdminStatus; storage: Storage | undefined; folder: ServerBackupList | undefined; go: (page: AdminPage) => void }) {
   const client = useQueryClient();
   const [active, setActive] = useState<string | null>(null);
   const { shelf, shipment, updates, backup, update } = data;
@@ -58,7 +59,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
     ? shipment.state === "failed" ? bad(shipment.error ?? shipmentLabel(shipment)) : shipmentLabel(shipment)
     : data.syncedAt ? `${dayTime(data.syncedAt)}に同期しました` : shelf ? "同期済みです" : "まだ同期していません";
   const problems = backup ? backupProblems(backup) : [];
-  const lowSpace = typeof storage?.freeBytes === "number" && storage.freeBytes < LOW_FREE_BYTES;
+  const lowSpace = (typeof storage?.freeBytes === "number" && storage.freeBytes < LOW_FREE_BYTES) || folder?.unreachable || lowBackupSpace(folder) !== null;
   const next = backup ? nextBackup(backup) : null;
   const fresh = freshVersion(data);
   return (
@@ -87,7 +88,9 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
         aside={next ? next <= new Date() ? "まもなく始めます" : `次回 ${dayTime(next)}` : backup && !backup.enabled ? "自動のバックアップはオフ" : undefined}
         control={!backup ? undefined : backup.failed && lowSpace
           ? <Button onClick={() => go("library")}>保存先を変更</Button>
-          : act("backup", "バックアップを今すぐ作成", "今すぐ作成", adminApi.backUp, backup.running)}
+          : backup.running
+          ? <DangerButton aria-label="バックアップを中止" loading={active === "backup" || backup.stopping} disabled={active !== null} onClick={() => void perform("backup", adminApi.cancelBackUp)}>中止</DangerButton>
+          : act("backup", "バックアップを今すぐ作成", "今すぐ作成", adminApi.backUp)}
       />
       <SettingRow
         icon={<Icons.appUpdate size={IconSize.nav} />}
@@ -129,7 +132,8 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
   const records = useQuery({ queryKey: ["audit", "recent"], queryFn: () => adminApi.audit(null, false, null), refetchInterval: 30_000 });
   const works = useQuery({ queryKey: ["recent-works"], queryFn: adminApi.recentWorks, refetchInterval: 60_000 });
   const data = status.data;
-  const issues = data ? findIssues(data, storage.data) : [];
+  const folder = useQuery({ queryKey: ["backups"], queryFn: adminApi.backups, staleTime: 60_000, enabled: Boolean(data?.backup) });
+  const issues = data ? findIssues(data, storage.data, folder.data) : [];
   const certificate = data?.certificate;
   const free = storage.data?.freeBytes;
   const unknown = storage.isError ? "不明" : undefined;
@@ -140,7 +144,7 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
       {issues.filter((issue) => !issue.shown).map((issue) => (
         <ScreenNotice key={issue.message} tone="warning" title={issue.message} actions={issue.page !== "overview" && <Button size="xs" variant="default" aria-label={`開く：${issue.message}`} onClick={() => go(issue.page)}>開く</Button>} />
       ))}
-      {data ? <StateRows data={data} storage={storage.data} go={go} /> : <Skeleton height={300} radius="lg" className="adm-state" />}
+      {data ? <StateRows data={data} storage={storage.data} folder={folder.data} go={go} /> : <Skeleton height={300} radius="lg" className="adm-state" />}
       <dl className="adm-stats" aria-label="サーバーの数字">
         <Stat label="ライブラリ" value={data && (data.shelf ? `${formatNumber(Number(data.shelf.works))}作品` : "未同期")} />
         <Stat label="使用容量" value={used === undefined ? unknown : bytes(used)} />

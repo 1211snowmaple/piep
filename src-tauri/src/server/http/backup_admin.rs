@@ -1,4 +1,4 @@
-//! 管理の口：配信中のライブラリのバックアップの設定、一覧、削除、保存先。
+//! 管理の口：配信中のライブラリのバックアップの設定、中止、一覧、削除、保存先。
 
 use super::admin_web::{actor, require_recent, ClientIp};
 use super::{backups, require_admin, AdminHeaders, ApiError, ApiJson, Ctx};
@@ -80,6 +80,19 @@ fn note(ctx: &Ctx, headers: &AdminHeaders, ip: &ClientIp, action: &str, detail: 
         true,
         Some(detail),
     );
+}
+
+/// 作っている分を中止する。予定は変えない。終わった後に届いたら、何も止めない。
+pub(super) async fn cancel(
+    State(ctx): State<Ctx>,
+    Extension(ip): Extension<ClientIp>,
+    headers: AdminHeaders,
+) -> Result<StatusCode, ApiError> {
+    require_admin(&ctx, &headers)?;
+    if backups(&ctx)?.cancel() {
+        note(&ctx, &headers, &ip, "バックアップの中止", "動いていた分");
+    }
+    Ok(StatusCode::ACCEPTED)
 }
 
 pub(super) async fn remove(
