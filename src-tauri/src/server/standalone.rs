@@ -11,7 +11,9 @@ pub mod shipment;
 #[path = "standalone_updates.rs"]
 mod updates;
 pub(crate) use backup::{BackupList, BackupSettings, BackupStatus, Backups, Removal};
-pub(crate) use notify::{tell_from_watchdog, Event, Notifier, NotifyStatus};
+pub(crate) use notify::{
+    tell_from_watchdog, Event, Notifier, NotifyChange, NotifyStatus, NotifyTarget,
+};
 pub use updates::UpdateSettings;
 pub(crate) use updates::{
     parse_time, updates_status, CheckState, SavedWork, Schedule, ScheduledUpdates, SourcePlan,

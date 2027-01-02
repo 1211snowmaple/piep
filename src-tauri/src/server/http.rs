@@ -6,6 +6,7 @@
 
 pub mod admin_web;
 mod backup_admin;
+mod notify_admin;
 mod shelf_admin;
 mod updates_admin;
 
@@ -340,6 +341,15 @@ fn admin_routes(ctx: Ctx) -> Router {
             "/api/admin/credentials/{source}",
             put(updates_admin::put_credentials).delete(updates_admin::delete_credentials),
         )
+        .route(
+            "/api/admin/notify",
+            get(notify_admin::list).post(notify_admin::add),
+        )
+        .route(
+            "/api/admin/notify/{id}",
+            put(notify_admin::change).delete(notify_admin::remove),
+        )
+        .route("/api/admin/notify/{id}/test", post(notify_admin::test))
         .route(
             "/api/admin/settings/updates",
             put(updates_admin::put_schedule),
