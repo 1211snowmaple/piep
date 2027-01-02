@@ -433,6 +433,7 @@ function ConnectedRemote(props: CardProps) {
           control={<Switch aria-label="自動で同期" aria-describedby="server-auto-send" checked={status.autoSend} disabled={pending} onChange={(event) => { const enabled = event.currentTarget.checked; void perform(() => serverSetAutoSend(enabled)); }} />}
         />
         {data?.updates && <ServerUpdatesSwitch updates={data.updates} disabled={pending || offline} perform={perform} />}
+        {data?.updatesOutdated && <SettingRow label="サーバーで作品を自動保存する" description="サーバーを新しいバージョンに更新すると、ここで設定できます。今の設定のまま動いています" />}
         <SettingRow
           label="サーバーの知らせを受け取る"
           descriptionId="server-notices"

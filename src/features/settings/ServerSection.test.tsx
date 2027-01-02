@@ -279,6 +279,14 @@ describe("ServerSection", () => {
     source: key, connected: false, expired: false, ...plan, savedToday: 0, nextNewWorks: null, nextRevisions: null, lastNewWorks: null, lastRevisions: null, ...patch,
   });
 
+  it("自動保存の様子を別の形で返す古いサーバーでも、画面を出す", async () => {
+    api.serverStatus.mockResolvedValue(connected());
+    api.serverRemoteStatus.mockResolvedValue(remote({ version: "0.49.0", updatesOutdated: true }));
+    renderSection();
+    expect(await screen.findByText(/サーバーを新しいバージョンに更新すると/)).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: /自動保存する/ })).toBeNull();
+  });
+
   it("サーバーの自動保存を入れ、取得元の接続を渡して消せる", async () => {
     api.serverStatus.mockResolvedValue(connected());
     api.serverRemoteStatus.mockResolvedValue(remote({
