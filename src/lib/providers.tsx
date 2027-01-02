@@ -1,5 +1,4 @@
 import { BRAND_GLYPHS, PROVIDER_BRANDS, providerLabel } from "@shared/brand/providers";
-import type { BrandGlyph as Glyph } from "@shared/brand/providers";
 
 export { BRAND_GLYPHS };
 
@@ -22,29 +21,6 @@ interface ProviderDefinition {
    * 見せても嘘になるので、人型やシリーズの記号のままにする。
    */
   hasProfileImages: boolean;
-}
-
-/** 図の markup。React ではなく DOM を組む場所で使う。 */
-export function brandGlyphElement(document: Document, glyph: Glyph): HTMLElement {
-  const host = document.createElement("span");
-  host.className = "brand-word-glyph";
-  if (glyph.kind === "word") {
-    if (glyph.wide) host.dataset.wide = "true";
-    // 字数を持たせる。CSS は文字を数えられないので、2文字の印を正方形へ
-    // 収めるための手がかりをここで渡す。
-    host.dataset.chars = String([...glyph.text].length);
-    host.textContent = glyph.text;
-    return host;
-  }
-  host.classList.add("brand-word-glyph--pixiv");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 18 18");
-  svg.setAttribute("role", "presentation");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", glyph.d);
-  svg.append(path);
-  host.append(svg);
-  return host;
 }
 
 export const providers: Record<string, ProviderDefinition> = {

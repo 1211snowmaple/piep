@@ -1,4 +1,5 @@
 import DOMPurify from "dompurify";
+import { decorateContentLink, linkifyBareUrls } from "@shared/contentCards";
 import { normalizeContentLinkUrl } from "./contentLinks";
 
 function safeHtml(source: string): string {
@@ -13,6 +14,7 @@ function safeHtml(source: string): string {
 export function safePageHtml(source: string): string {
   const holder = document.createElement("div");
   holder.innerHTML = safeHtml(source);
+  linkifyBareUrls(holder);
   for (const anchor of holder.querySelectorAll<HTMLAnchorElement>("a")) {
     const page = anchor.dataset.page;
     if (anchor.classList.contains("jump-link") && page && /^\d+$/.test(page)) {
@@ -20,19 +22,34 @@ export function safePageHtml(source: string): string {
       continue;
     }
     const href = normalizeContentLinkUrl(anchor.getAttribute("href") ?? "");
-    if (/^https?:\/\//i.test(href)) anchor.setAttribute("href", href);
-    if (!href || !/^https?:\/\//i.test(href)) anchor.removeAttribute("href");
     anchor.removeAttribute("data-page");
+    if (/^https?:\/\//i.test(href) && URL.canParse(href)) {
+      anchor.setAttribute("href", href);
+      decorateContentLink(anchor, new URL(href));
+    } else anchor.removeAttribute("href");
   }
   return holder.innerHTML;
 }
 
-function missingImage(image: HTMLImageElement): void {
+/** 取得元から本文を受け取れなかった作品か。画像だけの作品は本文がある。 */
+export function isBlankDocument(page: { html: string; pageCount: number }): boolean {
+  return page.pageCount <= 1 && !page.html.trim();
+}
+
+/** 紙に出す本文。無いときは、白い紙の代わりに理由を出す。 */
+export function readerPageHtml(page: { html: string; pageCount: number }): string {
+  return isBlankDocument(page)
+    ? '<p class="reader-blank"><b>本文はありません</b>取得元の公開範囲などにより、保存したときに本文を受け取れませんでした。</p>'
+    : safePageHtml(page.html);
+}
+
+function missingImage(image: HTMLImageElement): HTMLElement {
   const message = document.createElement("span");
   message.className = "reader-missing-image";
   message.setAttribute("role", "alert");
   message.textContent = `画像を読み込めません（${image.alt || "本文画像"}）`;
   image.replaceWith(message);
+  return message;
 }
 
 // サーバーが変換結果を使い回す幅と同じ段。
@@ -63,6 +80,40 @@ function reserveSpace(image: HTMLImageElement): boolean {
 }
 
 /**
+ * 枠を取ったり、縦横の分からない絵が届いたりして背が変わっても、読んでいる行を動かさない。
+ *
+ * 画面より上の絵が伸びた分だけ、描く前に同じコマで送る。ブラウザーの位置合わせは、続けて届く絵で
+ * 外れるので使わない。戻り値は、絵の代わりに置いた物へ見る相手を替える。
+ */
+function holdPlace(images: HTMLImageElement[], scroller: HTMLElement | null, isCancelled: () => boolean, onChange?: () => void): (image: HTMLImageElement, standIn: HTMLElement) => void {
+  if (!scroller || !images.length || typeof ResizeObserver === "undefined") return () => {};
+  const slots = images.map((image) => ({ node: image as HTMLElement, height: image.getBoundingClientRect().height }));
+  scroller.style.setProperty("overflow-anchor", "none");
+  const observer = new ResizeObserver(() => {
+    if (isCancelled()) { observer.disconnect(); return; }
+    const edge = scroller.getBoundingClientRect().top;
+    let grown = 0;
+    let above = 0;
+    for (const slot of slots) {
+      const box = slot.node.getBoundingClientRect();
+      const change = box.height - slot.height;
+      if (change && box.top - grown + slot.height <= edge) above += change;
+      grown += change;
+      slot.height = box.height;
+    }
+    if (above) scroller.scrollTop += above;
+    if (grown) onChange?.();
+  });
+  for (const slot of slots) observer.observe(slot.node);
+  return (image, standIn) => {
+    const slot = slots.find((item) => item.node === image);
+    if (!slot) return;
+    slot.node = standIn;
+    observer.observe(standIn);
+  };
+}
+
+/**
  * 本文の挿絵を埋める。本文の表示は待たせない。
  *
  * 縦横の分かる絵は枠だけ先に取り、画面に近づいてから取りに行く。ページの全部を
@@ -81,6 +132,10 @@ export async function fillDocumentImages({ root, scroller, source, isCancelled, 
   const images = [...root.querySelectorAll<HTMLImageElement>(".online-document img")];
   if (!images.length) return;
   const width = illustrationWidth(root);
+  const unsized: HTMLImageElement[] = [];
+  // 枠を取る前の高さから見るので、枠を取った分のずれも補う。
+  const replaced = holdPlace(images, scroller, isCancelled, onChange);
+  const fail = (image: HTMLImageElement) => replaced(image, missingImage(image));
   const load = async (image: HTMLImageElement) => {
     let src: string;
     try {
@@ -88,19 +143,18 @@ export async function fillDocumentImages({ root, scroller, source, isCancelled, 
     } catch (error) {
       if (isCancelled()) return;
       if (isSnapshotChange(error)) { onSnapshotChanged(); return; }
-      missingImage(image);
+      fail(image);
       onChange?.();
       return;
     }
     if (isCancelled() || !image.isConnected) return;
     image.addEventListener("load", () => { image.classList.remove("reader-image-waiting"); onChange?.(); }, { once: true });
-    image.addEventListener("error", () => { missingImage(image); onChange?.(); }, { once: true });
+    image.addEventListener("error", () => { fail(image); onChange?.(); }, { once: true });
     image.decoding = "async";
     image.src = src;
     image.removeAttribute("data-asset-id");
     onChange?.();
   };
-  const unsized: HTMLImageElement[] = [];
   const observer = scroller ? new IntersectionObserver((entries) => {
     if (isCancelled()) { observer?.disconnect(); return; }
     for (const entry of entries) {
@@ -113,7 +167,7 @@ export async function fillDocumentImages({ root, scroller, source, isCancelled, 
     // 棚の本文は画像を 0 から数える。空や数でない番号は断る。
     const raw = image.dataset.assetId ?? "";
     const id = Number(raw);
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(id)) { missingImage(image); continue; }
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(id)) { fail(image); continue; }
     image.classList.add("reader-image-waiting");
     if (reserveSpace(image) && observer) observer.observe(image);
     else unsized.push(image);

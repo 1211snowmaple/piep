@@ -1,3 +1,4 @@
+import { useEffect, useRef, type ReactNode } from "react";
 import { formatNumber, dayTime } from "@shared/format";
 import type { Bookmark } from "@shared/bookmarks";
 import { Icons } from "./icons";
@@ -10,7 +11,7 @@ export type GuideTab = "outline" | "marks" | "find";
 const LISTED_HITS = 300;
 
 /** 本文の中の行き先を選ぶ面。目次・しおり・検索。 */
-export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPage, pageCount, onOutline, bookmarks, canMark, onMark, onBookmark, onRemoveBookmark, find, current, onHit }: {
+export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPage, pageCount, onOutline, bookmarks, canMark, onMark, onBookmark, onRemoveBookmark, find, current, onHit, notice }: {
   tab: GuideTab;
   onTabChange: (tab: GuideTab) => void;
   onClose: () => void;
@@ -26,10 +27,15 @@ export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPa
   find: ReaderFind;
   current: ReaderHit | null;
   onHit: (hit: ReaderHit) => void;
+  /** この面を開いたまましたことの知らせ。面の外に出すと、幕の後ろで押せない。 */
+  notice?: ReactNode;
 }) {
   const active = tab === "outline" && !outline.length ? "marks" : tab;
   // 同じページに見出しがいくつあっても、読んでいるページの最後のものを今の章として示す。
   const currentEntry = outline.reduce<PcOutlineEntry | null>((found, entry) => entry.page - 1 <= currentPage ? entry : found, null);
+  // 長い目次や一致でも、今いる所から選び始められるようにする。
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => { body.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: "center" }); }, [active]);
   const tabButton = (value: GuideTab, label: string) => <button type="button" role="tab" aria-selected={active === value} onClick={() => onTabChange(value)}>{label}</button>;
 
   return <div className="reader-sheet-layer">
@@ -50,7 +56,7 @@ export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPa
         <input autoFocus={!find.value} type="text" enterKeyHint="search" aria-label="本文内の検索語" placeholder="本文を検索" value={find.value} onChange={(event) => find.setValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} />
         {find.value && <button type="button" className="reader-icon-button" aria-label="検索語を消す" onClick={() => find.setValue("")}><Icons.cancel aria-hidden="true" /></button>}
       </div>}
-      <div className="reader-sheet-body">
+      <div className="reader-sheet-body" ref={body}>
         {active === "outline" ? <ol className="reader-toc">
           {outline.map((entry) => <li key={`${entry.page}:${entry.index}`}><button type="button" aria-current={entry === currentEntry ? "true" : undefined} onClick={() => onOutline(entry)}><span className="reader-toc-title">{entry.title}</span>{pageCount > 1 && <span className="reader-toc-page">{entry.page}</span>}</button></li>)}
         </ol> : active === "marks" ? <>
@@ -72,6 +78,7 @@ export function ReaderGuideSheet({ tab, onTabChange, onClose, outline, currentPa
                   </ol>
                 </>}
       </div>
+      {notice && <div className="reader-sheet-notice">{notice}</div>}
     </aside>
   </div>;
 }

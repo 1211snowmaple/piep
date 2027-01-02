@@ -36,6 +36,13 @@ export function useReaderSelection() {
       if (active.current && selected()) window.getSelection()?.removeAllRanges();
       change(!active.current);
     },
+    /** 「戻る」で、本を閉じる前に選ぶのを終える。選んでいなければ false。 */
+    stop: () => {
+      if (!active.current && !selected()) return false;
+      if (selected()) window.getSelection()?.removeAllRanges();
+      change(false);
+      return true;
+    },
     selecting: () => active.current || selected(),
     /** 本文を軽く押した。選ぶのを終えたときは true を返し、その一押しでページや帯を動かさない。 */
     finish: () => {

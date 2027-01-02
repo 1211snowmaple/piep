@@ -9,6 +9,7 @@ import "@mantine/notifications/styles.css";
 import "@mantine/spotlight/styles.css";
 import App from "@/App";
 import { applyStoredDensity } from "@/lib/density";
+import { keepFocusWhileBusy, keepMenuFocus } from "@/lib/menuFocus";
 import { queryClient } from "@/lib/queryClient";
 import { isTauriRuntime } from "@/services/dbApi";
 import { initializeIpc } from "@/services/ipc";
@@ -17,6 +18,7 @@ import { cssVariablesResolver, theme } from "@/theme";
 import { applyProviderBrandColors } from "@shared/brand/providers";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
+import "@shared/design/content-blocks.css";
 import "@shared/design/work-card.css";
 import "@shared/design/entity-card.css";
 import "@shared/design/message.css";
@@ -29,6 +31,8 @@ const container = document.getElementById("root");
 if (!container) throw new Error("#root element was not found");
 
 applyStoredDensity();
+keepMenuFocus();
+keepFocusWhileBusy();
 applyProviderBrandColors(document.documentElement);
 initializeIpc(isTauriRuntime());
 

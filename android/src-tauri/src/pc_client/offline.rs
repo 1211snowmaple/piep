@@ -791,9 +791,6 @@ async fn save_shelf_into(
     let mut assets = Vec::with_capacity(document.image_count());
     for index in 0..document.image_count() {
         let target = document.image(index).ok_or_else(ClientError::protocol)?;
-        if target.file.length > MAX_ASSET_BYTES as u64 {
-            return Err(ClientError::remote());
-        }
         let bytes = shelf_reader::fetch_image(pc, &target).await?;
         let mime_type = piep_storage::sniff_image(&bytes).ok_or_else(ClientError::protocol)?;
         validate_saved_image(&bytes, mime_type)?;

@@ -1,5 +1,5 @@
 import { MantineProvider } from "@mantine/core";
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_NUMBERED_OFFSET } from "@shared/mobileApi";
 import {
@@ -10,6 +10,7 @@ import {
   normalizeNumberedPage,
   pageWindow,
   usePagingMode,
+  PagingModeToggle,
 } from "@/components/ListPager";
 
 beforeEach(() => window.localStorage.clear());
@@ -152,7 +153,7 @@ describe("paging mode", () => {
 });
 
 describe("the pager itself", () => {
-  function renderPager(mode: "auto" | "pages") {
+  function renderPager(mode: "auto" | "pages", current = 3) {
     window.localStorage.setItem("piep.paging-mode", JSON.stringify(mode));
     return render(
       <MantineProvider>
@@ -163,7 +164,7 @@ describe("the pager itself", () => {
           loaded={20}
           total={2237}
           onLoad={vi.fn()}
-          pages={{ current: 3, size: 20, onGoTo: vi.fn() }}
+          pages={{ current, size: 20, onGoTo: vi.fn() }}
         />
       </MantineProvider>,
     );
@@ -178,7 +179,7 @@ describe("the pager itself", () => {
   });
 
   it("keeps the mode switch out of the scrolling pager too", () => {
-    const { container } = renderPager("auto");
+    const { container } = renderPager("auto", 1);
     expect(screen.queryByRole("radiogroup", { name: "一覧の読み込み方" })).toBeNull();
     expect(screen.getByRole("button", { name: /さらに読み込む/ })).toBeInTheDocument();
     // 次の分を読むかを決める要素には面積が必要。大きさ 0 の要素は交差していると
@@ -195,14 +196,45 @@ describe("the pager itself", () => {
   });
 
   it("explains a safety stop without claiming the whole result was displayed", () => {
+    const onGoTo = vi.fn();
     window.localStorage.setItem("piep.paging-mode", JSON.stringify("auto"));
     render(
       <MantineProvider>
-        <ListPager scope="library-works" hasNext={false} loading={false} loaded={500} total={10_000} onLoad={vi.fn()} endMessage="ページ番号に切り替えると続きへ移動できます。" />
+        <ListPager scope="library-works" hasNext={false} loading={false} loaded={500} total={10_000} onLoad={vi.fn()} stopped pages={{ current: 1, size: 20, onGoTo, maxDirectPage: 251 }} />
       </MantineProvider>,
     );
-    expect(screen.getByText("ページ番号に切り替えると続きへ移動できます。")).toBeInTheDocument();
     expect(screen.queryByText(/すべて表示しました/)).toBeNull();
+    // 並べた分の次のページから開く。1ページ目からやり直させない。
+    fireEvent.click(screen.getByRole("button", { name: "続きをページ番号で開く" }));
+    expect(onGoTo).toHaveBeenCalledWith(26);
+    // 一度の移動で、ふだんの読み進め方まで変えない。
+    expect(window.localStorage.getItem("piep.paging-mode.library-works")).toBe(JSON.stringify("inherit"));
+  });
+
+  it("続けて読む設定でも、ページ番号の住所を開いている間は番号で出し、切り替えると頭へ戻す", () => {
+    const onGoTo = vi.fn();
+    window.localStorage.setItem("piep.paging-mode", JSON.stringify("auto"));
+    render(
+      <MantineProvider>
+        <PagingModeToggle scope="library-works" page={{ current: 26, onGoTo }} />
+        <ListPager scope="library-works" hasNext loading={false} loaded={20} total={10_000} onLoad={vi.fn()} pages={{ current: 26, size: 20, onGoTo }} />
+      </MantineProvider>,
+    );
+    expect(screen.getByRole("button", { name: "26ページ目" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("radio", { name: /ページ番号/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /続けて/ }));
+    expect(onGoTo).toHaveBeenCalledWith(1);
+  });
+
+  it("番号で移れない並びでは、止まった理由だけを言い、押しても進まないボタンを出さない", () => {
+    window.localStorage.setItem("piep.paging-mode", JSON.stringify("auto"));
+    render(
+      <MantineProvider>
+        <ListPager scope="library-works" hasNext={false} loading={false} loaded={500} total={10_000} onLoad={vi.fn()} stopped pages={{ current: 1, size: 20, onGoTo: vi.fn(), unavailableReason: "関連度順では使えません" }} />
+      </MantineProvider>,
+    );
+    expect(screen.getByText("関連度順では使えません")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "続きをページ番号で開く" })).toBeNull();
   });
 
   it("does not offer a last-page button that would exceed the OFFSET budget", () => {
@@ -223,7 +255,7 @@ describe("the pager itself", () => {
 
     expect(screen.getByRole("button", { name: "251ページ目" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "50000ページ目" })).toBeNull();
-    expect(screen.getByText(/ページ番号で直接移動できるのは251ページ目まで/)).toBeInTheDocument();
+    expect(screen.getByText(/ページ番号で開けるのは251ページ目まで/)).toBeInTheDocument();
   });
 });
 

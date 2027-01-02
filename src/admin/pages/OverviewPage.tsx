@@ -13,7 +13,7 @@ import { backupProblems, backupState, nextBackup } from "@/lib/serverBackup";
 import { nextCheck, nextLabel, SERVER_UPDATE_SOURCES, sourceState } from "@/lib/serverUpdates";
 import { adminApi, type AdminStatus, type RecentWork, type Storage } from "../api";
 import { bytes, CERTIFICATE_WARNING_MS, endless, findIssues, isNewer, LOW_FREE_BYTES, shipmentLabel, stampWithOffset, windowLabel, type AdminPage } from "../format";
-import { PageHead, showFailure, useStatus } from "../shared";
+import { LoadFailed, PageHead, showFailure, useStatus } from "../shared";
 import { ProviderGlyph } from "@shared/ui/ProviderMark";
 
 const SHARE_HELP = {
@@ -25,6 +25,8 @@ function headline(data: AdminStatus | undefined, issues: number): Pick<Parameter
   if (!data) return { status: "状態を確認しています" };
   if (issues > 0) return { status: `問題が${issues}件あります`, tone: "bad" };
   if (!data.shelf) return { status: "ライブラリを同期してください", sub: "デスクトップ版の「設定 → サーバー」で同期すると始まります", tone: "info" };
+  // 直す所は無くても、まだ一度も作っていなければ「何もしなくてよい」とは言わない。
+  if (data.backup && !data.backup.lastAt && !data.backup.running) return { status: "まだバックアップしていません", tone: "info" };
   return { status: "問題はありません", tone: "ok" };
 }
 
@@ -82,7 +84,7 @@ function StateRows({ data, storage, go }: { data: AdminStatus; storage: Storage 
         icon={<Icons.database size={IconSize.nav} />}
         label="バックアップ"
         description={!backup ? "ライブラリを同期すると作成できます" : problems.length > 0 ? bad(problems.join("。")) : backupState(backup)}
-        aside={next ? next <= new Date() ? "まもなく始めます" : `次回 ${dayTime(next)}` : backup && !backup.enabled ? "オフ" : undefined}
+        aside={next ? next <= new Date() ? "まもなく始めます" : `次回 ${dayTime(next)}` : backup && !backup.enabled ? "自動のバックアップはオフ" : undefined}
         control={!backup ? undefined : backup.failed && lowSpace
           ? <Button onClick={() => go("library")}>保存先を変更</Button>
           : act("backup", "バックアップを今すぐ作成", "今すぐ作成", adminApi.backUp, backup.running)}
@@ -152,11 +154,11 @@ export function OverviewPage({ go }: { go: (page: AdminPage) => void }) {
       </dl>
       <SettingsGroup title="最近保存した作品" bare>
         {works.isPending ? <Skeleton height={200} radius="lg" /> : (works.data ?? []).length === 0
-          ? <Text className="adm-none">{works.isError ? "読み込めませんでした。" : "自動保存や同期で入った作品が、ここに並びます。"}</Text>
+          ? works.isError ? <LoadFailed query={works} /> : <Text className="adm-none">自動保存や同期で入った作品が、ここに並びます。</Text>
           : <ul className="adm-works">{(works.data ?? []).map((work) => <MiniWork key={work.id} work={work} end={dayTime(work.savedAt)} />)}</ul>}
       </SettingsGroup>
       <SettingsGroup title="最近の記録" bare action={<MoreLink aria-label="最近の記録をすべて表示" onClick={() => go("records")}>すべて表示</MoreLink>}>
-        {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? <Text className="adm-none">{records.isError ? "読み込めませんでした。" : "まだ何もありません。"}</Text> : (
+        {records.isPending ? <Skeleton height={160} radius="lg" /> : (records.data ?? []).length === 0 ? records.isError ? <LoadFailed query={records} /> : <Text className="adm-none">まだ何もありません。</Text> : (
           <table className="adm-table" aria-label="最近の記録">
             <tbody>
               {(records.data ?? []).slice(0, 6).map((entry) => (

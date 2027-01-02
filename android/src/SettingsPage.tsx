@@ -42,7 +42,7 @@ type Props = {
   updateOpened: number;
 };
 
-const VIEW_TITLE: Record<SettingsView, string> = { server: "サーバーとの接続", type: "文字と背景", behavior: "読み方とページ送り" };
+const VIEW_TITLE: Record<SettingsView, string> = { server: "サーバーとの接続", type: "文字と色", behavior: "読み方とページ送り" };
 
 /** 設定。よく変えるものはその場で、項目の多いものは一つ奥の画面で変える。 */
 export function SettingsPage(props: Props) {
@@ -61,7 +61,7 @@ function serverState(status: PcConnectionStatus | null): { text: string; tone?: 
   if (!status?.paired) return { text: "登録すると、サーバーのライブラリを読めます" };
   if (status.reachable) return { text: "接続中", tone: "ok" };
   if (status.issue === "local_network") return { text: "端末が接続を止めています", tone: "warn" };
-  if (status.issue === "no_library") return { text: "登録済み・ライブラリがまだありません", tone: "warn" };
+  if (status.issue === "no_library") return { text: "登録済み・ライブラリを開けません", tone: "warn" };
   return { text: "未接続", tone: "warn" };
 }
 
@@ -91,7 +91,7 @@ function SettingsHome({ status, savedRevision, onShowUpdates, onShowOffline, rea
       </div>
       <div>
         <SettingGroup title="読書">
-          <SettingLink title="文字と背景" value={`${READER_FONTS[readerType.fontFamily].label}・${readerType.fontSize}px・${readerThemeLabel(readerType.readerTheme)}`} onClick={() => open("type")} />
+          <SettingLink title="文字と色" value={`${READER_FONTS[readerType.fontFamily].label}・${readerType.fontSize}px・${readerThemeLabel(readerType.readerTheme)}`} onClick={() => open("type")} />
           <SettingLink title="読み方とページ送り" value={readerBehavior.layout === "continuous" ? "つなげて読む" : "ページごと"} onClick={() => open("behavior")} />
         </SettingGroup>
         <SettingGroup title="表示">

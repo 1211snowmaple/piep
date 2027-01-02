@@ -1,6 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { sameReadingScope, type PcWork, type ReadingScope } from "./pcApi";
-import type { ReaderFont, ReaderLayout } from "./readerPrefs";
+import type { LinePlace } from "@shared/readerAnchor";
 import { minimumReadProgress } from "./workText";
 import { readingSyncEnabled } from "./readingSync";
 import { connectedShelf } from "./shelf";
@@ -13,8 +13,11 @@ import { connectedShelf } from "./shelf";
  * SQLite に確定する。書けなかった記録は次回の書き込みか画面を離れるときに再試行する。
  */
 
-// layout が違う位置は、割合だけを使って戻す。ページごとと一続きでは top の基準が違う。
-export type SavedPosition = { page: number; top: number; ratio: number; fontSize: number; lineHeight: number; readerWidth: number; fontFamily: ReaderFont; layout?: ReaderLayout };
+/**
+ * 端末で読んでいた場所。`line` は本文の何行目かで、字の大きさ・画面の幅・挿絵の届き具合が
+ * 変わっても同じ行を指す。ほかの端末から来た位置は割合しか無い。
+ */
+export type SavedPosition = { page: number; ratio: number; line?: LinePlace };
 
 type ReadingKey = { scope: ReadingScope; workId: string };
 
@@ -199,21 +202,22 @@ export function markLocalReading(work: WorkIdentity, time: number): void {
 }
 
 /** サーバーの位置で開いたとき。位置と時刻を一緒に書かないと、次に開いたとき古い位置を最新と扱う。 */
-export function adoptLocalPosition(work: WorkIdentity, position: SavedPosition, time: number, progress: number, restart?: "finished" | "cleared"): void {
+export function adoptLocalPosition(work: PcWork, position: SavedPosition, time: number, progress: number, restart?: "finished" | "cleared"): void {
   const row = editable(work);
   // 端末の印もほかの端末にそろえる。読了の印を残すと、読み直している作品が次から先頭で開く。
+  // 一覧には、ほかの端末で少しでも読んだ作品が並ぶ。開いただけで消えないよう、1% に足りない位置も 1% と数える。
+  const shown = position.page > 0 || position.ratio > 0 ? Math.max(progress, minimumReadProgress) : progress;
   const status = restart
     ? { finished: restart === "finished", shelved: restart === "finished", progress: restart === "finished" ? 1 : 0 }
-    : { finished: false, shelved: partRead(progress) || (row.shelved && !row.finished), progress };
-  store({ ...row, page: position.page, position, readAt: time, ...status }, true);
+    : { finished: false, shelved: partRead(shown) || (row.shelved && !row.finished), progress: shown };
+  store({ ...row, page: position.page, position, readAt: time, work, ...status }, true);
 }
 
 /** 読書画面で 1% 以上と出る作品だけを棚に載せる（`readingPercent` と同じ境目）。 */
 const partRead = (progress: number) => progress >= minimumReadProgress;
 
 /**
- * 「続きを読む」の材料。サーバーの検索は「読みかけ」で絞れず、読書位置からは作品を引けないので、
- * この端末で読んだ作品を表示に要る情報ごと覚える。開いただけでは棚に並べない。
+ * 「続きを読む」の材料。つながらない間も出せるよう、この端末で読んだ作品を表示に要る情報ごと覚える。開いただけでは棚に並べない。
  */
 export function rememberReading(work: PcWork, progress: number, finished: boolean): void {
   const row = editable(work);
@@ -262,8 +266,10 @@ export interface ReadingMark {
   workId: string;
   snapshotId: string;
   editId: string | null;
-  progress: number;
+  /** ほかの端末だけで読んだ作品は、割合が分からないので null。 */
+  progress: number | null;
   finished: boolean;
+  readAt: number;
 }
 
 /** 一覧のカードに出す印。棚の一覧と同じ記録から、件数で切らずに全部を返す。読めなければ null。 */
@@ -273,7 +279,7 @@ export async function loadReadingMarks(): Promise<ReadingMark[] | null> {
   await flushLocalReading();
   try {
     const rows = await invoke<ReadingMark[] | null>("reading_local_marks", { scope, syncedScope: syncedShelf(scope) });
-    return scope === currentScope ? (rows ?? []).filter((row) => row.finished || partRead(row.progress)) : null;
+    return scope === currentScope ? (rows ?? []).filter((row) => row.finished || row.progress === null || partRead(row.progress)) : null;
   } catch { return null; }
 }
 

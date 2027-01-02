@@ -54,6 +54,22 @@ fn check_frames(frames: image::Frames<'_>) -> Result<(), ClientError> {
     Ok(())
 }
 
+/// 縦横だけを見て、端末で開ける大きさを超えているか。読めなければ、後の検査に任せる。
+/// 動く GIF はサーバーでも縮められないので含めない。
+pub(super) fn exceeds_device(bytes: &[u8]) -> bool {
+    let Ok(reader) = ImageReader::new(Cursor::new(bytes)).with_guessed_format() else {
+        return false;
+    };
+    if matches!(reader.format(), None | Some(ImageFormat::Gif)) {
+        return false;
+    }
+    reader.into_dimensions().is_ok_and(|(width, height)| {
+        width > MAX_DIMENSION
+            || height > MAX_DIMENSION
+            || u64::from(width) * u64::from(height) > MAX_PIXELS
+    })
+}
+
 /// 画面へ出す前の検査。保存と同じ上限を見るが、画像は WebView がどのみち展開するので
 /// 一枚ごとに全画素を展開はしない。枚数の多い動く画像だけは中身を数える。
 pub(super) fn validate_display_image(bytes: &[u8], mime: &str) -> Result<(), ClientError> {
@@ -207,6 +223,15 @@ mod tests {
             validate_saved_image(&png, "image/avif").unwrap_err().code,
             "unsupported_offline_image"
         );
+    }
+
+    #[test]
+    fn the_size_is_known_from_the_first_bytes() {
+        let wide = encoded(ImageFormat::Png, MAX_DIMENSION + 1, 1);
+        assert!(exceeds_device(&wide));
+        assert!(exceeds_device(&wide[..64]));
+        assert!(!exceeds_device(&encoded(ImageFormat::Jpeg, 30, 40)));
+        assert!(!exceeds_device(b"broken"));
     }
 
     #[test]

@@ -17,7 +17,7 @@ import { notifications } from "@mantine/notifications";
 import { modals } from "@mantine/modals";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAppNavigate, useAppSearchParams, useRouteParams } from "@/app/router";
-import { ErrorState, LoadingState } from "@/components/AsyncState";
+import { EmptyState, ErrorState, LoadingState } from "@/components/AsyncState";
 import { ListPager, PagingModeToggle, useBoundedNumberedPage, usePageSize, usePagingMode } from "@/components/ListPager";
 import { CollectionCover } from "@/components/CollectionCover";
 import { NamedWorkList } from "@/components/NamedWorkList";
@@ -72,7 +72,7 @@ export function optimisticCollectionOrder(
   };
 }
 
-/** コレクション一つの詳細画面。一覧はライブラリの「作者・クリエイター」「シリーズ」と並べて置くので、
+/** コレクション一つの詳細画面。一覧はライブラリの「作者」「シリーズ」と並べて置くので、
  *  番号の無い `/collections` はそこへ送り、二つ目の一覧は出さない。 */
 export default function CollectionPage() {
   const { collectionId } = useRouteParams("/collections/:collectionId?");
@@ -106,7 +106,10 @@ export default function CollectionPage() {
 
   if (!collectionId) return null;
   if (collectionQuery.isLoading) return <div className="page"><LoadingState label="コレクションを開いています" /></div>;
-  if (collectionQuery.error || !collectionQuery.data) return <div className="page"><ErrorState error={collectionQuery.error ?? "コレクションが見つかりません"} retry={() => collectionQuery.refetch()} /></div>;
+  if (!collectionQuery.data && MISSING.test(errorMessage(collectionQuery.error))) return (
+    <div className="page"><EmptyState icon={Icons.collection} title="コレクションが見つかりません" description="削除したか、別のライブラリに切り替えています。" action={<Button variant="default" onClick={() => navigate("/library?tab=collections", { replace: true })}>コレクションの一覧を開く</Button>} /></div>
+  );
+  if (collectionQuery.error || !collectionQuery.data) return <div className="page"><ErrorState error={collectionQuery.error} retry={() => collectionQuery.refetch()} /></div>;
   return (
     <>
       <CollectionDetail
@@ -131,6 +134,9 @@ export default function CollectionPage() {
     </>
   );
 }
+
+const MISSING = /コレクションが見つかりません/;
+const SORT_NOTICE = "collection-sorted";
 
 type MemberAction =
   | { type: "remove"; keys: WorkKey[] }
@@ -209,12 +215,27 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
     mutationFn: async (action: MemberAction) => {
       return editOnShelf(shelfChange(action));
     },
-    onSuccess: (value, action) => {
+    // 整列は手で決めた順を丸ごと書き換える。押す前の順を覚えておき、知らせから戻せるようにする。
+    onMutate: () => {
+      notifications.hide(SORT_NOTICE);
+      return { before: collection.members.map(workKey) };
+    },
+    onSuccess: (value, action, { before }) => {
       onChanged(value);
       setSelected([]);
       if (action.type === "add") addModal.close();
       if (action.type === "remove") setSelectionMode(false);
-      notifications.show({ color: "green", message: "コレクションを変更しました" });
+      if (action.type === "sort") {
+        notifications.show({
+          id: SORT_NOTICE,
+          color: "green",
+          autoClose: 12_000,
+          message: <Group justify="space-between" wrap="nowrap" gap="sm"><Text size="sm">並べ替えました</Text><Button size="compact-sm" variant="default" onClick={() => mutation.mutate({ type: "reorder", keys: before })}>元に戻す</Button></Group>,
+        });
+        return;
+      }
+      // 一つずつの並べ替えは、動いた行で分かる。押すたびに知らせを積まない。
+      if (action.type !== "reorder") notifications.show({ color: "green", message: action.type === "add" ? `${formatNumber(action.works.length)}作品を追加しました` : action.type === "remove" ? `${formatNumber(action.keys.length)}作品をコレクションから外しました` : "" });
     },
     onError: (error) => notifications.show({ color: "red", title: "コレクションを変更できません", message: errorMessage(error) }),
   });
@@ -339,7 +360,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
           <NamedWorkList works={missingMembers} />
         </Stack>
       ),
-      labels: { confirm: "除外して書き出す", cancel: "中止する" },
+      labels: { confirm: "除外して書き出す", cancel: "キャンセル" },
       onConfirm: () => epubMutation.mutate(true),
     });
   };
@@ -399,19 +420,15 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
         await editShelfCollection(collection.id, { kind: "delete" });
         queryClient.removeQueries({ queryKey: ["shelf-collection", collection.id] });
         void invalidateShelf(queryClient);
-        navigate("/library?tab=collections");
+        navigate("/library?tab=collections", { replace: true });
       } catch (error) { notifications.show({ color: "red", title: "削除できません", message: errorMessage(error) }); } },
   });
 
-  // 選んで外すのは、この画面で唯一**確認を出さない**まとめ操作だった。
-  // 1件ずつ外すときも、束ごと消すときも窓が出るのに、選んだぶんをまとめて
-  // 外すときだけ、押した瞬間に消えていた。並びも一緒に失われる。
-  const removeSelected = () => {
-    const chosen = collection.members
-      .filter((member) => selectedSet.has(collectionMemberKey(member)));
+  // 外すと、手で決めた順番の位置も失う。一つでもまとめてでも、同じ確認を出す。
+  const askRemove = (chosen: WorkCollectionMember[]) => {
     if (chosen.length === 0) return;
     modals.openConfirmModal({
-      title: "選んだ作品をこのコレクションから外しますか？",
+      title: "コレクションから外しますか？",
       children: (
         <Stack gap="xs">
           <Text size="sm">
@@ -426,6 +443,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
       onConfirm: () => mutation.mutate({ type: "remove", keys: chosen.map(workKey) }),
     });
   };
+  const removeSelected = () => askRemove(collection.members.filter((member) => selectedSet.has(collectionMemberKey(member))));
 
   const assistItems = [
     {
@@ -560,6 +578,19 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
               </div>
             </div>
 
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {selectionMode && (
+        <SelectionBar
+          count={selected.length}
+          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
+          visibleLabel="すべて選択"
+          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
+          onClear={() => setSelected([])}
+          onLeave={() => { setSelectionMode(false); setSelected([]); }}
+        >
+          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
+        </SelectionBar>
+      )}
             <CollectionMemberList
               members={collection.members}
               ordered={ordered}
@@ -570,7 +601,7 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
               onSelect={(id, next) => setSelected((current) => (next ? [...new Set([...current, id])] : current.filter((value) => value !== id)))}
               onMove={move}
               onDropAt={dropAt}
-              onRemove={(member) => mutation.mutate({ type: "remove", keys: [workKey(member)] })}
+              onRemove={(member) => askRemove([member])}
               page={memberWindow}
             />
 
@@ -597,18 +628,6 @@ function CollectionDetail({ collection, readOnly: previewOnly, onEdit, onChanged
         )}
       </Stack>
 
-      {selectionMode && (
-        <SelectionBar
-          count={selected.length}
-          allVisible={collection.members.every((member) => selectedSet.has(collectionMemberKey(member)))}
-          visibleLabel="すべて選択"
-          onToggleVisible={() => setSelected(collection.members.every((member) => selectedSet.has(collectionMemberKey(member))) ? [] : collection.members.map(collectionMemberKey))}
-          onClear={() => setSelected([])}
-          onLeave={() => { setSelectionMode(false); setSelected([]); }}
-        >
-          <DangerButton disabled={selected.length === 0 || mutation.isPending} onClick={removeSelected}>選んだ作品を外す</DangerButton>
-        </SelectionBar>
-      )}
 
       {!readOnly && <CollectionAddWorksModal
         opened={addOpened}

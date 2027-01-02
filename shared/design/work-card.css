@@ -49,11 +49,17 @@
 .work-card__identity-divider { flex: none; width: 1px; height: 1rem; background: light-dark(#d5dae0, #38414c); }
 /* 状態の札は行の右端。入りきらない札は、切らずに後ろから隠れた段へ送る。作者名が最後に譲る
    （桁違いの比にするのは、名前が端数だけ縮んで折り返すのを防ぐため）。 */
-.work-card__status { display: flex; min-width: 0; height: 1.25rem; flex: 0 100000 auto; flex-wrap: wrap; justify-content: flex-end; gap: 1.5rem 4px; margin-left: auto; overflow: hidden; }
+.work-card__status { --wc-mark: calc(1.25rem * var(--piep-text-scale, 1)); display: flex; min-width: 0; height: var(--wc-mark); flex: 0 100000 auto; flex-wrap: wrap; justify-content: flex-end; gap: 1.5rem 4px; margin-left: auto; overflow: hidden; }
 .work-card__status > * { flex: none; max-width: none; }
 /* 一つ目の札も入りきらなければ隠れた段へ送る。見える段は、幅の無いこの印が占める。 */
-.work-card__status::before { width: 0; height: 1.25rem; margin-right: -4px; content: ""; }
-.work-card__mark { display: inline-flex; height: 1.25rem; align-items: center; padding: 0 6px; border-radius: 6px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: 0.6875rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.work-card__status::before { width: 0; height: var(--wc-mark); margin-right: -4px; content: ""; }
+.work-card__mark { display: inline-flex; height: var(--wc-mark, 1.25rem); align-items: center; padding: 0 6px; border-radius: 6px; background: var(--piep-tag-bg); color: var(--piep-tag-text); font-size: 0.6875rem; font-weight: 650; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 文字を大きくした画面では、札を隠さず次の段の右端へ送る。 */
+:root[data-piep-large-text] .work-card__identity { flex-wrap: wrap; row-gap: 2px; }
+:root[data-piep-large-text] .work-card__identity > .work-card__status { height: auto; flex-shrink: 0; gap: 4px; max-width: 100%; }
+:root[data-piep-large-text] .work-card__identity > .work-card__status::before { display: none; }
+.work-card__order { flex: none; height: calc(1.25rem * var(--piep-text-scale, 1)); margin-left: auto; }
+.work-card__order + .work-card__status { margin-left: 0; }
 .work-card__mark[data-tone="reading"] { background: var(--piep-active); color: var(--piep-active-text); }
 .work-card__summary { flex: none; min-width: 0; margin-top: 7px; color: var(--piep-muted); font-size: var(--wc-text); line-height: var(--wc-text-line); }
 .work-card__summary[data-lines="0"] { display: none; }
@@ -69,8 +75,9 @@
 .work-card__facts,
 .work-row__facts { display: flex; min-width: 0; align-items: center; color: var(--piep-muted); font-size: var(--wc-text); line-height: 1.25rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .work-card__fact { display: inline-flex; flex: none; align-items: center; gap: 4px; }
-/* 入りきらない事実は、字の途中で切らずに隠れた段へ折り返す。 */
-.work-card__facts { height: 1.25rem; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
+/* 入りきらない事実は、字の途中で切らずに隠れた段へ折り返す。高さは字の一行で決め、
+   端末の文字を大きくしても下を切らない。 */
+.work-card__facts { height: 1lh; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
 /* 日付と「字」は見れば分かるので、カードでは印を付けず、場所を数字に使う。 */
 .work-card__facts .work-card__fact svg { display: none; }
 .work-card__actions { display: flex; flex: none; align-items: center; justify-content: flex-end; }
@@ -81,7 +88,7 @@
 /* 日付と文字数が操作と一段に並びきらない幅では、文字の列の一番下へ一段上げる。どの幅でも、
    表紙の横に全部を収め、表紙の下へは何も回さない。表紙は、横の列に要る幅を残した分だけ取る。 */
 @container (max-width: 30.4rem) {
-  .work-card__inner { grid-template-columns: clamp(5.5rem, calc(100cqw - 14.25rem), var(--wc-cover)) minmax(0, 1fr); grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) 1.5rem auto; }
+  .work-card__inner { grid-template-columns: clamp(5.5rem, calc(100cqw - 14.25rem), var(--wc-cover)) minmax(0, 1fr); grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) minmax(1.5rem, auto) auto; }
   .work-card__footer { display: contents; }
   .work-card__facts { grid-row: 2; grid-column: 2; padding: 0 12px 0 var(--wc-gap); }
   .work-card__actions { grid-row: 3; grid-column: 2; min-height: var(--wc-foot); padding: 0 6px var(--wc-foot-pad) 0; }
@@ -115,7 +122,7 @@
   .work-row__summary { display: none; }
   .work-row__footer { flex-wrap: wrap; gap: 0 6px; margin-top: 4px; }
   .work-row__tags { flex: 1 0 100%; }
-  .work-row__facts { min-width: 0; height: 1.25rem; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
+  .work-row__facts { min-width: 0; height: 1lh; flex: 1 1 0; flex-wrap: wrap; gap: 2rem 9px; overflow: hidden; }
   .work-row__facts .work-card__fact,
   .work-row__facts .work-card__fact:first-child { min-width: 0; }
 }

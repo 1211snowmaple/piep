@@ -32,25 +32,42 @@ interface RevisionDiffProps {
 /** 版どうしの違い。狭ければ、同じ中身を窓いっぱいに広げて読み比べられる。 */
 export function RevisionDiff(props: RevisionDiffProps) {
   const [wide, setWide] = useState(false);
+  const shared = useDiffPlace(props);
   return <>
-    <RevisionDiffView {...props} onToggleWide={() => setWide(true)} />
+    <RevisionDiffView {...props} {...shared} active={!wide} onToggleWide={() => setWide(true)} />
     <Modal fullScreen opened={wide} onClose={() => setWide(false)} withCloseButton={false} aria-label="変更を広げて表示" classNames={{ body: "revision-diff-wide" }}>
-      <RevisionDiffView {...props} wide onToggleWide={() => setWide(false)} />
+      <RevisionDiffView {...props} {...shared} wide onToggleWide={() => setWide(false)} />
     </Modal>
   </>;
 }
 
+/** 読んでいる場所と見せ方。広げても戻しても、同じ変更から続けられるよう二つの枠で分け合う。 */
+interface DiffPlace { hunk: number; fraction: number; /** 選んだ変更が見えているか。送って離れたら、その変更ではなく今の位置へ戻す。 */ seen: boolean }
+interface SharedPlace {
+  place: RefObject<DiffPlace>;
+  view: "changes" | "text";
+  setView: (view: "changes" | "text") => void;
+}
+
+function useDiffPlace({ beforeText, afterText, beforeVersion, afterVersion, beforeLabel, afterLabel }: RevisionDiffProps): SharedPlace {
+  const [view, setView] = useState<"changes" | "text">("changes");
+  const place = useRef<DiffPlace>({ hunk: -1, fraction: 0, seen: false });
+  useLayoutEffect(() => { place.current = { hunk: -1, fraction: 0, seen: false }; }, [beforeText, afterText]);
+  useEffect(() => setView("changes"), [afterVersion, beforeVersion, beforeLabel, afterLabel]);
+  return { place, view, setView };
+}
+
 /** 最初から窓いっぱいで見せる比べ方。ほかの画面の途中で、離れずに確かめるために使う。 */
 export function RevisionDiffModal({ opened, onClose, ...props }: RevisionDiffProps & { opened: boolean; onClose: () => void }) {
+  const shared = useDiffPlace(props);
   return (
     <Modal fullScreen opened={opened} onClose={onClose} withCloseButton={false} aria-label="変更の比較" classNames={{ body: "revision-diff-wide" }}>
-      <RevisionDiffView {...props} wide onToggleWide={onClose} closes />
+      <RevisionDiffView {...props} {...shared} wide onToggleWide={onClose} closes />
     </Modal>
   );
 }
 
-function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, note, actions, wide = false, closes = false, onToggleWide }: RevisionDiffProps & { wide?: boolean; closes?: boolean; onToggleWide: () => void }) {
-  const [view, setView] = useState<"changes" | "text">("changes");
+function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterVersion, beforeText, afterText, beforeLabel, afterLabel, note, actions, place, view, setView, active = true, wide = false, closes = false, onToggleWide }: RevisionDiffProps & SharedPlace & { active?: boolean; wide?: boolean; closes?: boolean; onToggleWide: () => void }) {
   // 読み比べ方は版ごとに変わるものではないので、次に開いたときも同じにする。
   const [layout, setLayout] = useLocalStorage<DiffLayout>({ key: "piep.revision-diff-layout", defaultValue: "side", getInitialValueInEffect: false });
   const { ref: sizeRef, width } = useElementSize();
@@ -64,8 +81,6 @@ function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterV
   const displayParts = useMemo(() => diff ? compactTextDiff(diff.parts) : [], [diff]);
   const resolvedBeforeLabel = beforeLabel ?? (beforeVersion === null ? null : `第${beforeVersion}版`);
   const resolvedAfterLabel = afterLabel ?? `第${afterVersion}版`;
-
-  useEffect(() => setView("changes"), [afterVersion, beforeVersion, resolvedAfterLabel, resolvedBeforeLabel]);
 
   const views = beforeVersion !== null && <SegmentedControl
     size="sm"
@@ -102,7 +117,7 @@ function RevisionDiffView({ beforeMetadata, afterMetadata, beforeVersion, afterV
     {beforeMetadata && afterMetadata && <RevisionMetadataDiff before={beforeMetadata} after={afterMetadata} />}
 
     {showsDiff
-      ? <DiffContent parts={displayParts} layout={effectiveLayout} beforeLabel={resolvedBeforeLabel ?? ""} afterLabel={resolvedAfterLabel} label={`${resolvedBeforeLabel}から${resolvedAfterLabel}への本文差分`} views={views} expand={expand} />
+      ? <DiffContent place={place} active={active} focus={wide} parts={displayParts} layout={effectiveLayout} beforeLabel={resolvedBeforeLabel ?? ""} afterLabel={resolvedAfterLabel} label={`${resolvedBeforeLabel}から${resolvedAfterLabel}への本文差分`} views={views} expand={expand} />
       : <>
         <div className="revision-diff__toolbar">{views}<div className="revision-diff__tools">{expand}</div></div>
         {view === "text" || beforeVersion === null
@@ -144,12 +159,17 @@ function useFillHeight(ref: RefObject<HTMLElement | null>) {
   });
 }
 
+/** 端に着いたボタン。`disabled` にすると焦点が外れて、続くキーが効かなくなる。 */
+const edge = (reached: boolean) => ({ "aria-disabled": reached || undefined, "data-disabled": reached || undefined });
+
 /**
  * 差分の本文。横に、どこが変わったかを示す帯（エディタの概観ルーラーにあたる）と、
  * 変更を一つずつ前後へ辿る操作を添える。
  */
-function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, expand }: { parts: DisplayDiffPart[]; layout: DiffLayout; beforeLabel: string; afterLabel: string; label: string; views: ReactNode; expand: ReactNode }) {
+function DiffContent({ place, active, focus, parts, layout, beforeLabel, afterLabel, label, views, expand }: { place: RefObject<DiffPlace>; active: boolean; focus: boolean; parts: DisplayDiffPart[]; layout: DiffLayout; beforeLabel: string; afterLabel: string; label: string; views: ReactNode; expand: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   useFillHeight(contentRef);
   const hunkTops = useRef<number[]>([]);
   const [marks, setMarks] = useState<OverviewMark[]>([]);
@@ -159,14 +179,14 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, exp
   const currentRef = useRef(-1);
   const setCurrent = useCallback((index: number) => {
     currentRef.current = index;
+    place.current.hunk = index;
+    place.current.seen = true;
     setCurrentState(index);
-  }, []);
+  }, [place]);
 
   const { hunks: hunkOf, total } = useMemo(() => changeHunks(parts), [parts]);
 
   const rows = useMemo(() => layout === "side" ? sideBySideRows(parts) : null, [layout, parts]);
-
-  useEffect(() => setCurrent(-1), [parts, setCurrent]);
 
   const renderCell = (cell: SideBySideCell) => {
     const hunk = hunkOf[cell.index];
@@ -212,13 +232,29 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, exp
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(updateViewport);
+      if (!activeRef.current) return;
+      const top = hunkTops.current[place.current.hunk];
+      place.current.fraction = element.scrollTop / element.scrollHeight;
+      place.current.seen = top !== undefined && top >= element.scrollTop - 1 && top < element.scrollTop + element.clientHeight;
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       element.removeEventListener("scroll", onScroll);
     };
-  }, [updateViewport]);
+  }, [place, updateViewport]);
+
+  // 広げた枠と元の枠、並べ方の違いで行の高さが変わる。見ていた変更か、送った割合で同じ所へ戻す。
+  useEffect(() => {
+    const element = contentRef.current;
+    if (!element || !active) return;
+    const { hunk, fraction, seen } = place.current;
+    setCurrent(hunk < total ? hunk : -1);
+    const top = seen ? hunkTops.current[hunk] : undefined;
+    element.scrollTop = top === undefined ? fraction * element.scrollHeight : Math.max(0, top - element.clientHeight / 3);
+  }, [active, layout, parts, place, setCurrent, total]);
+  // 広げた枠は、開いてすぐ N・P キーと矢印キーで読み進められるようにする。
+  useEffect(() => { if (focus) contentRef.current?.focus({ preventScroll: true }); }, [focus]);
 
   /** いま選んでいる変更が画面に見えていればそこから、見えていなければ読者がスクロールした位置から辿る。 */
   const go = (direction: 1 | -1) => {
@@ -260,17 +296,17 @@ function DiffContent({ parts, layout, beforeLabel, afterLabel, label, views, exp
           見えた。言葉の付いたボタンを一つにつないで、押す場所を広くする。 */}
       <div className="revision-diff__tools">
       <Button.Group className="revision-diff__stepper">
-        <Tooltip label="P キー"><Button variant="default" size="sm" leftSection={<Icons.up size={IconSize.action} />} aria-label="前の変更" disabled={current === 0} onClick={() => go(-1)}>前の変更</Button></Tooltip>
+        <Tooltip label="P キー"><Button variant="default" size="sm" leftSection={<Icons.up size={IconSize.action} />} aria-label="前の変更" {...edge(current === 0)} onClick={() => go(-1)}>前の変更</Button></Tooltip>
         <Button.GroupSection variant="default" size="sm" className="revision-diff__position" aria-live="polite" aria-label={current < 0 ? `変更${total}か所` : `${total}か所中${current + 1}か所目の変更`}>
           {current < 0 ? "–" : formatNumber(current + 1)} / {formatNumber(total)}
         </Button.GroupSection>
-        <Tooltip label="N キー"><Button variant="default" size="sm" rightSection={<Icons.down size={IconSize.action} />} aria-label="次の変更" disabled={current === total - 1} onClick={() => go(1)}>次の変更</Button></Tooltip>
+        <Tooltip label="N キー"><Button variant="default" size="sm" rightSection={<Icons.down size={IconSize.action} />} aria-label="次の変更" {...edge(current === total - 1)} onClick={() => go(1)}>次の変更</Button></Tooltip>
       </Button.Group>
       {expand}
       </div>
     </div>
     <div className="revision-diff__frame" data-overview={viewport ? "" : undefined}>
-      <div ref={contentRef} className="revision-diff__content" data-layout={layout} role="region" tabIndex={0} aria-label={label}>
+      <div ref={contentRef} data-autofocus={focus || undefined} className="revision-diff__content" data-layout={layout} role="region" tabIndex={0} aria-label={label}>
         {rows ? <>
           <div className="revision-diff__side-head" aria-hidden="true"><span>{beforeLabel}</span><span>{afterLabel}</span></div>
           {rows.map((row, index) => row.kind === "omitted"

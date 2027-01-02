@@ -193,9 +193,12 @@ export function assistTarget(settings: Pick<AssistSettings, "baseUrl" | "model">
   return base && model ? `${base}\n${model}` : null;
 }
 
+export const ASSIST_URL_PROBLEM = "接続先は http:// か https:// から始まるURLで入力してください";
+
 export function validateAssistSettings(settings: AssistSettings): string | null {
-  if (!settings.enabled) return null;
   const base = normalizeAssistBaseUrl(settings.baseUrl);
+  if (!base && settings.baseUrl.trim()) return ASSIST_URL_PROBLEM;
+  if (!settings.enabled) return null;
   if (!base || !settings.model.trim()) return "接続先とモデルを指定してください";
   if (!isLocalAssistUrl(base)) {
     if (!base.startsWith("https://")) return "この端末の外の接続先には、HTTPSが必要です";

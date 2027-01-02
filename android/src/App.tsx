@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTauri } from "@tauri-apps/api/core";
 import "@shared/design/tokens.css";
 import "@shared/design/reader.css";
+import "@shared/design/content-blocks.css";
 import "@shared/design/work-card.css";
 import "@shared/design/entity-card.css";
 import "@shared/design/message.css";
@@ -47,7 +48,7 @@ import { defaultPcSearch, getPcStatus, lookupPcWork, sameReadingScope, type Offl
 import { handleReaderKeyboard } from "./readerKeyboard";
 import { PullIndicator, usePullToRefresh } from "./pullToRefresh";
 import { READER_FONTS, readerTypeFont, readerTypeNumber } from "@shared/readerType";
-import { defaultReaderBehavior, defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
+import { defaultReaderType, loadReaderBehavior, readerFonts, saveReaderBehavior, typeLimits, type ReaderBehavior, type ReaderTheme, type ReaderType } from "./readerPrefs";
 import { loadRememberedSort, loadSavedConditions, saveRememberedSort, saveSavedConditions, type FixedSort, type SavedCondition } from "./librarySort";
 
 type IconName = "computer" | "book" | "collect" | "settings" | "menu";
@@ -452,7 +453,9 @@ function App() {
     const inside = currentPage.name === "settings" && currentPage.view !== undefined;
     if (next === section && next !== "pc" && !inside) { mainRef.current?.scrollTo({ top: 0, behavior: "smooth" }); return; }
     if (next === "pc") {
-      if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      // 読みかけ・読了からは、元の一覧へ戻る。
+      if (currentPage.name === "library" && currentPage.shelf) showLibrary(homePage);
+      else if (currentPage.name === "library") mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
       else showLibrary(lastLibrary.current);
       return;
     }
@@ -552,8 +555,6 @@ function App() {
       try { window.localStorage.removeItem(key); } catch { /* ストレージが使えなくても続ける。 */ }
     }
     setReaderType(defaults);
-    setReaderBehavior(defaultReaderBehavior);
-    saveReaderBehavior(defaultReaderBehavior);
   };
 
   const changeSavedConditions = (next: SavedCondition[]) => {

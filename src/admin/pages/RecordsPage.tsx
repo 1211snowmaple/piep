@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { Button, Checkbox, NativeSelect, SegmentedControl, Skeleton, Text } from "@mantine/core";
+import { Button, Checkbox, NativeSelect, SegmentedControl, Skeleton } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, type AuditEntry } from "../api";
+import { useEntryState } from "../keepPlace";
 import { stamp, stampWithOffset } from "../format";
 import { RECORD_KINDS, recordKind } from "../recordFormat";
-import { copyText, PageHead } from "../shared";
+import { copyText, LoadFailed, PageHead } from "../shared";
 
 const KINDS = [{ value: "all", label: "すべて" }, ...RECORD_KINDS];
 
@@ -17,8 +17,8 @@ function line(entry: AuditEntry): string {
 }
 
 export function RecordsPage() {
-  const [kind, setKind] = useState("all");
-  const [failures, setFailures] = useState(false);
+  const [kind, setKind] = useEntryState<string>("kind", "all");
+  const [failures, setFailures] = useEntryState<boolean>("failures", false);
   const records = useInfiniteQuery({
     queryKey: ["audit", kind, failures],
     initialPageParam: null as number | null,
@@ -26,6 +26,8 @@ export function RecordsPage() {
     getNextPageParam: (last) => (last.length === PAGE ? last[last.length - 1]?.id ?? null : null),
   });
   const entries = records.data?.pages.flat() ?? [];
+  const thisYear = new Date().getFullYear();
+  const withYear = entries.some((entry) => new Date(entry.at).getFullYear() !== thisYear);
   const filtered = kind !== "all" || failures;
   const copy = () => {
     const head = ["日時", "種類", "出来事", "結果", "操作した人", "接続元", "詳しく"].join("\t");
@@ -43,7 +45,7 @@ export function RecordsPage() {
         <div data-only-narrow><NativeSelect value={kind} onChange={(event) => setKind(event.currentTarget.value)} data={KINDS} aria-label="種類" /></div>
         <Checkbox label="失敗のみ" checked={failures} onChange={(event) => setFailures(event.currentTarget.checked)} />
       </div>
-      {records.isPending ? <Skeleton height={400} radius="lg" /> : records.isError && entries.length === 0 ? <Text className="adm-none">読み込めませんでした。</Text> : entries.length === 0 ? (
+      {records.isPending ? <Skeleton height={400} radius="lg" /> : records.isError && entries.length === 0 ? <LoadFailed query={records} /> : entries.length === 0 ? (
         <EmptyState
           icon={Icons.history}
           title={filtered ? "条件に合う記録がありません" : "記録はまだありません"}
@@ -56,7 +58,7 @@ export function RecordsPage() {
           <tbody>
             {entries.map((entry) => (
               <tr key={entry.id}>
-                <td className="adm-time-cell">{stamp(new Date(entry.at))}</td>
+                <td className="adm-time-cell">{stamp(new Date(entry.at), withYear)}</td>
                 <td data-tone={entry.ok ? undefined : "bad"}>
                   {entry.action}{!entry.ok && "（失敗）"}
                   {entry.detail && <small>{entry.detail}</small>}

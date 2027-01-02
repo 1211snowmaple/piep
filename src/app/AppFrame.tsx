@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActionIcon,
   AppShell,
@@ -21,6 +21,7 @@ import { useDisclosure, useHotkeys, useLocalStorage, useMediaQuery } from "@mant
 import { spotlight, type SpotlightActionData } from "@mantine/spotlight";
 import { Icons, IconSize } from "@/lib/icons";
 import piepIcon from "@/assets/icon.svg";
+import { findListPlace, readListPlace, type ListPlace } from "@shared/ui/keptRow";
 import { PiepLockup } from "@shared/ui/PiepLockup";
 import { useAppNavigate, useAppRouter, type NavigationScrollPolicy, type NavigationType } from "@/app/router";
 import { useWorkspace } from "@/app/WorkspaceContext";
@@ -75,6 +76,14 @@ function useScrollRestoration(
   navigationId: number,
 ) {
   const positions = useRef(new Map<number, number>());
+  // 一覧で見ていた作品。離れている間に窓の幅が変わって列の数が変わったら、px でなくこちらで戻す。
+  const places = useRef(new Map<number, ListPlace>());
+  const mark = useCallback((index: number, element: HTMLElement) => {
+    positions.current.set(index, element.scrollTop);
+    const place = readListPlace(element);
+    if (place) places.current.set(index, place);
+    else places.current.delete(index);
+  }, []);
   const currentIndex = useRef(historyIndex);
   const previousPathname = useRef(pathname);
   const restoring = useRef(false);
@@ -83,13 +92,13 @@ function useScrollRestoration(
     const element = ref.current;
     if (!element) return;
     // 復元途中のスクロールを記録すると、復元先として覚えていた位置を上書きしてしまう。
-    const remember = () => { if (!restoring.current) positions.current.set(currentIndex.current, element.scrollTop); };
+    const remember = () => { if (!restoring.current) mark(currentIndex.current, element); };
     element.addEventListener("scroll", remember, { passive: true });
     return () => {
       remember();
       element.removeEventListener("scroll", remember);
     };
-  }, [ref]);
+  }, [mark, ref]);
 
   // 画面が縮んでブラウザーがスクロール位置を補正する前に、記録先を新しい履歴に切り替える。
   // 後から切り替えると、補正で生じたイベントが移動元で覚えた位置を上書きする。
@@ -102,7 +111,7 @@ function useScrollRestoration(
     // 同じパスで履歴を足す場合でも、別の棚を開く操作は新しい一覧へ進む。
     // ページ番号で移る操作では文脈を保ち、行の位置は一覧に任せる。
     if (navigationType !== "pop" && navigationScroll === "preserve") {
-      if (navigationType === "push") positions.current.set(historyIndex, element.scrollTop);
+      if (navigationType === "push") mark(historyIndex, element);
       return;
     }
     // クエリだけの置き換えは同じ画面の操作。別の画面への置き換えは先頭から始める。
@@ -111,15 +120,17 @@ function useScrollRestoration(
     // ここで先頭へ戻すと、作者ページで一覧をめくるたびにプロフィールまで戻る。
     if (navigationScroll !== "top" && navigationType === "push" && samePathname) {
       // ここで位置を記録しておくと、スクロールせず戻ってから進んでも同じ位置に戻れる。
-      positions.current.set(historyIndex, element.scrollTop);
+      mark(historyIndex, element);
       return;
     }
     if (navigationType === "push" || navigationType === "replace") {
       // 戻ってから別の画面へ進むと、捨てた履歴の番号が再利用される。
       // パスを変える置き換えでも、前にその番号だった画面の位置を引き継がない。
       positions.current.set(historyIndex, 0);
+      places.current.delete(historyIndex);
     }
-    const target = navigationType === "pop" ? positions.current.get(historyIndex) ?? 0 : 0;
+    const saved = navigationType === "pop" ? positions.current.get(historyIndex) ?? 0 : 0;
+    const place = navigationType === "pop" ? places.current.get(historyIndex) : undefined;
     // 行を取得・測定している間は、最初に位置が合った後も高さに応じた補正が起きる。
     // 高さが安定するまで位置の復元を繰り返し、補正のイベントは記録しない。
     // 先頭へ移動する場合も同じ。仮想一覧の測定で、前の作者ページの末尾位置が
@@ -137,6 +148,7 @@ function useScrollRestoration(
       stopListening();
     };
     const apply = () => {
+      const target = (place && findListPlace(element, place)) ?? saved;
       element.scrollTo({ top: target, left: 0 });
       const now = performance.now();
       if (element.scrollHeight !== height) { height = element.scrollHeight; quietSince = now; }
@@ -155,7 +167,7 @@ function useScrollRestoration(
     // 最小化などで次の描画が止まっても、今の高さで動かせる位置まではすぐに復元する。
     apply();
     return stop;
-  }, [historyIndex, navigationId, navigationScroll, navigationType, pathname, ref]);
+  }, [historyIndex, navigationId, navigationScroll, navigationType, pathname, ref, mark]);
 }
 
 function Navigation({ railed, onNavigate }: { railed: boolean; onNavigate?: () => void }) {
@@ -270,7 +282,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
     ["mod+K", () => spotlight.open()],
     ["mod+P", () => spotlight.open()],
     ["mod+L", () => navigate("/library", { scroll: "top" })],
-    ["mod+comma", () => navigate("/settings")],
+    ["mod+,", () => navigate("/settings")],
     ["mod+shift+S", () => navigate("/save/pixiv")],
   ]);
 

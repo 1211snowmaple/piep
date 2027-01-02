@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { ActionIcon, Button, Divider, Group, Menu, Paper, Stack, Text, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
@@ -12,6 +12,7 @@ import { forgetReadingPositions } from "@/features/library/readingShelf";
 import { invalidateShelf } from "@/features/library/shelf";
 import { errorMessage, formatNumber } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
+import { isTyping } from "@/lib/isTyping";
 import { getIpc } from "@/services/ipc";
 import { shelfClearReadingPositions, shelfRemoveWork, shelfSetUserState } from "@/services/shelfApi";
 import type { ShelfEntry } from "@/types/library";
@@ -60,6 +61,17 @@ export function SelectionBar({ count, unit = "件", note, allVisible, visibleLab
   onLeave: () => void;
   children: ReactNode;
 }) {
+  const leaveOnEscape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || isTyping(event.target)) return;
+    // 窓やメニューが開いている間の Esc は、そちらを閉じるためのもの。
+    if (document.querySelector("[role='dialog'], [role='menu']") || document.activeElement?.getAttribute("aria-expanded") === "true") return;
+    onLeave();
+  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => leaveOnEscape(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
   return (
     <Paper className="selection-bar" shadow="xl" withBorder p="sm" role="region" aria-label="複数選択の操作">
       <div className="selection-bar__inner">
@@ -143,20 +155,22 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
     onConfirm: () => remove.mutate(works),
   });
   // 読みかけから外す。端末の記録と棚の読書位置を消す。
-  const forgetReading = async () => {
-    let cleared = count;
+  const finishedWorks = works.filter((work) => work.reading === "finished");
+  const forgetReading = async (mark: "reading" | "finished") => {
+    const targets = mark === "finished" ? finishedWorks : works;
+    let cleared = targets.length;
     if (runtime) {
       try {
-        cleared = await shelfClearReadingPositions(works.map((work) => work.id));
+        cleared = await shelfClearReadingPositions(targets.map((work) => work.id), mark);
       } catch (error) {
-        notifications.show({ color: "red", title: "読みかけから外せません", message: errorMessage(error) });
+        notifications.show({ color: "red", title: mark === "finished" ? "未読に戻せません" : "読みかけから外せません", message: errorMessage(error) });
         return;
       } finally {
         void invalidateShelf(queryClient);
       }
     }
-    works.forEach((work) => forgetReadingPositions(work.id));
-    notifications.show({ color: "piep", message: `${formatNumber(cleared)}件を読みかけから外しました` });
+    targets.forEach((work) => forgetReadingPositions(work.id));
+    notifications.show({ color: "piep", message: mark === "finished" ? `${formatNumber(cleared)}件を未読に戻しました` : `${formatNumber(cleared)}件を読みかけから外しました` });
     leave();
   };
   return (
@@ -176,7 +190,8 @@ export function WorkSelectionBar({ selection, reading = false }: { selection: Wo
             <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} onClick={() => change.mutate("unwatch")}>更新監視をオフにする</Menu.Item>
             {/* 読みかけの棚から降ろす口が、作品を消すことしか無かった。途中でやめた作品が、いつまでも
                 棚に積まれ続けていた。 */}
-            {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading(); }}>読みかけから外す</Menu.Item>}
+            {reading && <Menu.Item leftSection={<Icons.read size={IconSize.menu} />} onClick={() => { void forgetReading("reading"); }}>読みかけから外す</Menu.Item>}
+            {finishedWorks.length > 0 && <Menu.Item leftSection={<Icons.undo size={IconSize.menu} />} onClick={() => { void forgetReading("finished"); }}>未読に戻す</Menu.Item>}
             <Menu.Divider />
             <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={confirmRemove}>ライブラリから外す</Menu.Item>
           </Menu.Dropdown>

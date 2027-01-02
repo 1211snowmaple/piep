@@ -53,7 +53,8 @@
 .work-card-author { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; min-width: 0; min-height: 26px; padding: 0; border: 0; background: transparent; color: var(--piep-muted); font-size: var(--fs-small); text-align: left; }
 /* 見た目は小さくても、指で押せる幅を上下へ広げる。 */
 button.work-card-author::after { position: absolute; inset: -5px -3px; content: ""; }
-.work-card-author > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms ease; }
+/* 名前は略さず、長ければ折り返す。 */
+.work-card-author > span:last-child { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; transition: color 120ms ease; }
 .work-card-author .work-author-avatar { width: 20px; height: 20px; }
 .work-card__identity .provider-mark { flex: none; }
 .work-card__count svg, .work-card__fact svg { flex: none; width: 13px; height: 13px; }
@@ -63,8 +64,9 @@ button.work-card-author::after { position: absolute; inset: -5px -3px; content: 
 .work-card-hit-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; height: 2.9em; overflow: hidden; overflow-wrap: anywhere; }
 .work-card-hit mark { padding: 0 1px; border-radius: 3px; background: light-dark(#ffe58f, #6b5a17); color: inherit; }
 button.work-card-hit:active { color: var(--piep-active-text); }
-.work-card .work-tags { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; height: 26px; flex-wrap: nowrap; overflow: hidden; }
-.work-card .work-tag, .work-card .work-tag-overflow { height: 26px; line-height: 22px; }
+/* 高さは字の高さから決める。端末の文字を大きくしても、札の字の下が切れない。 */
+.work-card .work-tags { display: flex; align-items: center; gap: 4px; width: 100%; min-width: 0; min-height: 26px; flex-wrap: nowrap; overflow: hidden; }
+.work-card .work-tag, .work-card .work-tag-overflow { height: auto; min-height: 26px; line-height: 22px; }
 .work-card button.work-tag { border: 0; font-family: inherit; color: var(--piep-tag-text); transition: background-color 120ms ease, color 120ms ease; }
 /* 押したところだけが色を変える。デスクトップ版で指を乗せたときと同じ色。 */
 button.work-card__series:active, button.work-card__title:active, button.work-card-author:active > span:last-child { color: var(--piep-active-text); }
@@ -76,6 +78,14 @@ button.work-card__series:active, button.work-card__title:active, button.work-car
 .work-card__read svg { width: 18px; height: 18px; color: var(--piep-active-text); }
 .work-card__read:active { background: var(--piep-tag-bg); }
 .work-card__actions .card-action { width: 36px; height: 40px; }
+/* 携帯の操作はデスクトップ版より一つ多く、印も大きい。日付と字数が並びきらない幅も、その分だけ広い。
+   段の分け方は shared/design/work-card.css の狭い幅と同じ。 */
+@container (min-width: 30.4rem) and (max-width: 34rem) {
+  .work-card__inner { grid-template-rows: minmax(calc(var(--wc-body) - 1.25rem), 1fr) minmax(1.5rem, auto) auto; }
+  .work-card__footer { display: contents; }
+  .work-card__facts { grid-row: 2; grid-column: 2; padding: 0 12px 0 var(--wc-gap); }
+  .work-card__actions { grid-row: 3; grid-column: 2; min-height: var(--wc-foot); padding: 0 6px var(--wc-foot-pad) 0; }
+}
 /* いちばん狭い端末でも、操作を表紙の横に収める。 */
 @container (max-width: 20rem) {
   .work-card__actions { padding-right: 2px; }
@@ -157,6 +167,7 @@ button.watch-state:active { background: var(--piep-active); }
 .continue-row::-webkit-scrollbar { display: none; }
 .continue-item { flex: 0 0 calc((100% - (var(--continue-columns) - 1) * var(--continue-gap)) / var(--continue-columns)); display: block; min-width: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); text-align: left; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .continue-cover { position: relative; display: block; overflow: hidden; border-radius: 8px; box-shadow: 0 2px 8px rgb(28 53 82 / 8%); transition: box-shadow 140ms ease; }
+.continue-cover--waiting { aspect-ratio: 112 / 158; background: var(--piep-active); }
 .continue-item:active .continue-cover { box-shadow: 0 1px 4px rgb(28 53 82 / 10%); }
 /* 表紙の画像は z-index を持つので、表紙を一つの重なりに閉じ込めて、数字と棒が必ず上に出るようにする。 */
 .continue-cover .work-cover { width: 100%; height: auto; isolation: isolate; }
@@ -296,7 +307,8 @@ button.watch-state:active { background: var(--piep-active); }
 .danger-button:active { background: color-mix(in srgb, var(--piep-danger) 9%, var(--piep-control)); }
 .danger-button:disabled { opacity: .5; }
 .count-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #d6303c; color: #fff !important; font-size: var(--fs-tiny); font-weight: 700; font-variant-numeric: tabular-nums; }
-.bottom-item { position: relative; }
+/* 端末の文字を大きくしても、行き先の名前を途中で折らない。 */
+.bottom-item { position: relative; padding-inline: 0; white-space: nowrap; }
 .bottom-item .count-badge { position: absolute; top: 2px; left: calc(50% + 7px); min-width: 17px; height: 17px; padding: 0 4px; }
 /* 印と名前が横に並ぶ幅では、名前の右に置く。 */
 @media (min-width: 721px) and (max-width: 900px) and (orientation: portrait) { .bottom-item .count-badge { top: calc(50% - 8px); left: calc(50% + 34px); } }
@@ -490,6 +502,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 /* 事実は升目にしない。印と文字を文の続きのように流す。 */
 .work-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--piep-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
 .work-facts li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+/* 大きな字では、長い日付が枠を越えて本文ごと横に動く。入らない分は折り返す。 */
+:root[data-piep-large-text] .work-facts li { min-width: 0; white-space: normal; }
 .work-facts svg { flex: none; width: 14px; height: 14px; opacity: .85; }
 .detail-section { display: flex; flex-direction: column; }
 .detail-section h2 { margin: 0 0 8px; color: var(--piep-muted); font-size: var(--fs-small); font-weight: 650; }
@@ -498,7 +512,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .detail-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; margin: 0; color: var(--piep-muted); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-description[data-expanded] { display: block; }
 /* 開け閉めは読んだ文の終わり、右下に置く。 */
-.detail-more, .entity-more { align-self: flex-start; min-width: 96px; min-height: 44px; margin-bottom: -6px; padding: 10px 24px 10px 0; text-align: left; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 650; }
+.detail-more, .entity-more { align-self: flex-end; min-width: 96px; min-height: 44px; margin-bottom: -6px; padding: 10px 0 10px 24px; text-align: right; border: 0; background: transparent; color: var(--piep-active-text); font-size: var(--fs-body); font-weight: 650; }
 .detail-more:active, .entity-more:active { opacity: .6; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 /* 高さは行の高さで決める。決まった高さにすると、端末の文字を大きくした時に字が下へずれる。 */
@@ -532,7 +546,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-hero h1 { margin: 0; color: var(--piep-text); font-size: clamp(18px, 4.6vw, 24px); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .entity-stats { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0; color: var(--piep-muted); font-size: var(--fs-small); }
 .entity-stats strong { color: var(--piep-text); font-size: var(--fs-control); font-variant-numeric: tabular-nums; }
-.entity-description { margin-top: 12px; }
+.entity-description { display: flex; flex-direction: column; margin-top: 12px; }
 .entity-description p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; margin: 0; color: var(--piep-text); font-size: var(--fs-body); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .entity-description p[data-expanded] { display: block; }
 .entity-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -593,6 +607,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .revision-list b { font-weight: 600; }
 .revision-list em { margin-left: 8px; color: var(--piep-muted); font-size: var(--fs-small); font-style: normal; font-weight: 500; }
 .revision-list small { color: var(--piep-muted); font-size: var(--fs-small); }
+.revision-list small > span { white-space: nowrap; }
 .revision-list .quiet-button { flex: none; min-height: 44px; min-width: 56px; }
 .revision-sheet { height: 92dvh; }
 .revision-state { margin: auto; color: var(--piep-muted); text-align: center; }
@@ -681,7 +696,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .select-start { margin-left: auto; }
 .results-clear { margin-left: auto; }
 .results-clear + .select-start { margin-left: 4px; }
-.select-start:active, .results-clear:active { background: var(--piep-active); }
+.select-start[aria-pressed="true"], .select-start:active, .results-clear:active { background: var(--piep-active); }
 /* 選んだ作品への操作は下メニューの席に重ねる。一覧の位置は動かさない。 */
 .selection-bar { position: fixed; z-index: 40; right: 0; bottom: 0; left: 0; display: grid; gap: 2px; padding: 4px 8px max(6px, var(--piep-safe-bottom)); border-top: 1px solid var(--piep-line); background: var(--piep-surface); box-shadow: 0 -8px 24px rgb(16 28 45 / 12%); }
 .selection-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -736,10 +751,10 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .entity-card { --entity-name-size: var(--fs-control); position: relative; container-type: inline-size; min-width: 0; border: 1px solid var(--piep-line); border-radius: 12px; background: var(--piep-surface); color: var(--piep-text); cursor: pointer; --ec-text: var(--piep-text); --ec-muted: var(--piep-muted); --ec-facts-size: var(--fs-small); }
 .entity-card:active { background: color-mix(in srgb, var(--piep-active) 45%, var(--piep-surface)); }
 .virtual-work-cell > .entity-card { height: 100%; }
-.entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.entity-card__open { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--fs-control); font-weight: 700; line-height: 1.35; text-align: left; overflow-wrap: anywhere; }
 .entity-card__byline { display: flex; min-width: 0; flex: 1 0 100%; align-items: center; gap: 6px; }
 .entity-card__byline .work-card__mark { flex: none; }
-.entity-card__author { min-width: 0; overflow: hidden; color: var(--piep-muted); font-size: var(--fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.entity-card__author { min-width: 0; color: var(--piep-muted); font-size: var(--fs-small); overflow-wrap: anywhere; }
 .entity-card__description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--piep-muted); font-size: var(--fs-small); line-height: 1.5; }
 .entity-card[data-view="compact"] .group-card-art { width: 44px; height: 62px; }
 .entity-card[data-view="compact"] .group-card-art--people { width: 46px; height: 46px; }
@@ -792,7 +807,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .setting-list .settings-help { margin: 0; padding-top: 0; }
 .setting-list > .inline-alert { margin: 0 16px 12px; padding: 10px 12px; }
 .setting-list .setting-choice { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; min-height: 56px; }
-.setting-list .setting-choice > [role="group"] { flex-wrap: nowrap; margin-left: auto; }
+/* 名前の横に入らなければ次の段へ、それでも入らない大きな文字では選択肢を折り返す。 */
+.setting-list .setting-choice > [role="group"] { justify-content: flex-end; margin-left: auto; }
 .setting-list .setting-choice button { min-height: 36px; white-space: nowrap; }
 .setting-list .reader-toggle { min-height: 56px; border-radius: 0; font-size: var(--fs-control); }
 .setting-list > .reader-toggle + .settings-help, .setting-list > .setting-choice + .settings-help { margin-top: -6px; }
@@ -812,7 +828,7 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .connection-setting h2 { margin: 0; }
 /* 横向きの携帯。高さがないので、行き先は左端に立て、検索と種類の切り替えを一段にまとめる。 */
 @media (max-height: 480px) and (orientation: landscape) {
-  :root { --phone-sidebar: 64px; --piep-bottom-nav: 0px; --piep-nav-inset: 0px; }
+  :root { --phone-sidebar: max(64px, min(64px * var(--piep-text-scale, 1), 18vw)); --piep-bottom-nav: 0px; --piep-nav-inset: 0px; }
   .main-column { display: grid; grid-template: auto minmax(0, 1fr) / var(--phone-sidebar) minmax(0, 1fr); padding-top: var(--piep-safe-top); padding-bottom: 0; }
   .main-column > .scroll-top-anchor, .main-column > .main-content { grid-column: 2; }
   .main-column > .scroll-top-anchor { grid-row: 1; }
@@ -822,12 +838,12 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
   .mobile-header .piep-lockup__mark { width: 36px; }
   .sidebar-toggle { display: grid; place-items: center; width: 48px; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--piep-text); }
   .bottom-nav { grid-area: 2 / 1; display: grid; grid-template-columns: 1fr; grid-auto-rows: minmax(44px, 56px); align-content: center; gap: 2px; min-height: 0; padding: 4px 4px calc(6px + var(--piep-safe-bottom)) 4px; overflow-y: auto; border: 0; border-right: 1px solid var(--piep-line); background: var(--piep-surface); }
-  .bottom-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--piep-muted); font-size: 0.6875rem; font-weight: 650; white-space: nowrap; }
+  .bottom-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--piep-muted); font-size: min(0.6875rem, (var(--phone-sidebar) - 8px) / 5 / var(--piep-text-scale, 1)); font-weight: 650; white-space: nowrap; }
   .bottom-item .icon { width: 19px; height: 19px; }
   .bottom-item.active { background: var(--piep-active); color: var(--piep-active-text); }
   .bottom-item.active .icon { background: none; box-shadow: none; }
   :root[data-selecting] .bottom-nav { visibility: visible; }
-  .sidebar { display: flex; position: fixed; z-index: 31; top: 0; bottom: var(--piep-visual-viewport-bottom-inset, 0px); left: var(--phone-sidebar); width: 280px; height: auto; padding: calc(8px + var(--piep-safe-top)) 12px calc(8px + var(--piep-safe-bottom)); box-shadow: 8px 0 28px #101c2d24; transform: translateX(-130%); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility .2s ease; }
+  .sidebar { display: flex; position: fixed; z-index: 31; top: 0; bottom: var(--piep-visual-viewport-bottom-inset, 0px); left: var(--phone-sidebar); width: max(280px, min(280px * var(--piep-text-scale, 1), 60vw)); height: auto; padding: calc(8px + var(--piep-safe-top)) 12px calc(8px + var(--piep-safe-bottom)); box-shadow: 8px 0 28px #101c2d24; transform: translateX(-130%); visibility: hidden; pointer-events: none; transition: transform .2s ease, visibility .2s ease; }
   .sidebar.mobile-open { transform: none; visibility: visible; pointer-events: auto; }
   .sidebar .brand { display: none; }
   .side-nav { margin-top: 0; }
@@ -844,8 +860,8 @@ button.detail-series:active, button.detail-person:active { color: var(--piep-act
 .tool-label { display: none; white-space: nowrap; }
 /* 横に広い画面は、デスクトップ版と同じ密度にする。1280 幅でカードが三列になり、道具には字が付く。 */
 @media (min-width: 1000px) and (orientation: landscape) {
-  :root { --phone-sidebar: 212px; }
-  .sidebar { width: 212px; flex-basis: 212px; }
+  :root { --phone-sidebar: max(212px, min(212px * var(--piep-text-scale, 1), 32vw)); }
+  .sidebar { width: var(--phone-sidebar); flex-basis: var(--phone-sidebar); }
   .main-content { padding-inline: 24px; }
   .tool-label { display: inline; font-size: var(--fs-body); font-weight: 600; }
   .filter-button, .sort-menu > .sort-button { width: auto; gap: 7px; padding: 0 14px; }

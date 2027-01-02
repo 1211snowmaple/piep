@@ -1,0 +1,112 @@
+/* 保存した本文の中の部品（リンクカード・添付・知らせ）。デスクトップ版と携帯で共通。
+   紙面の色はアプリの明暗と別に選べるので、線や地の色は置かれた場所の文字色から作る。 */
+
+/* 本文のリンクの色と下線は、それぞれの画面が `a[href]` で決めている。カードはそれに従わない。 */
+.novel-link-card {
+  display: flex;
+  width: min(100%, 680px);
+  min-width: 0;
+  align-items: center;
+  gap: 13px;
+  box-sizing: border-box;
+  margin: 1.25em 0;
+  padding: 13px 14px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  color: inherit !important;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  box-shadow: 0 5px 18px rgb(25 37 51 / 6%);
+  text-decoration: none !important;
+  font-family: var(--piep-font);
+  line-height: 1.45;
+  transition: border-color 130ms ease, box-shadow 130ms ease;
+}
+.novel-link-card:hover { border-color: color-mix(in srgb, currentColor 32%, transparent); box-shadow: 0 9px 26px rgb(25 37 51 / 11%); }
+.novel-link-card--fanbox { border-color: color-mix(in srgb, #c9a400 45%, transparent); }
+/* 色は作者や保存の画面と同じ 1 つのサービス定義から取り、リンクカードとプロフィールの
+   リンクの印を揃える。 */
+.link-card-brand {
+  display: inline-grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--link-card-brand, #68707a) 75%, currentColor);
+  background: color-mix(in srgb, var(--link-card-brand, #68707a) 16%, transparent);
+  font-size: 0.875rem;
+  font-weight: 850;
+}
+
+/* 寸法は印そのものの決め（`.brand-word-glyph`）に任せる。ここで別の寸法を
+   重ねていたので、同じ印がカードの中だけ違う形になっていた。 */
+.link-card-info { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.link-card-kicker { color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.625rem; font-weight: 800; letter-spacing: 0.04em; }
+.link-card-title { overflow: hidden; color: currentColor; font-size: 0.88rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.link-card-host { overflow: hidden; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.7rem; text-overflow: ellipsis; white-space: nowrap; }
+.link-card-arrow { flex: 0 0 auto; color: color-mix(in srgb, currentColor 62%, transparent); font-family: inherit; font-size: 0.875rem; }
+
+/* 宛先を確かめられなかった埋め込み。何が貼られていたかは残すが、押せる
+   ようには見せない ―― 押しても何も起きないカードは、壊れたリンクと同じ。 */
+.novel-link-card--plain {
+  border-style: dashed;
+  box-shadow: none;
+  cursor: default;
+}
+.novel-link-card--plain:hover { border-color: color-mix(in srgb, currentColor 16%, transparent); box-shadow: none; }
+
+/* 取得元が新しい種類のブロックを増やしたとき。文字を持つものは本文として
+   出すので、ここへ落ちるのは中身の無いブロックだけ。 */
+.fallback-block {
+  margin: 1.25em 0;
+  padding: 0.9em 1em;
+  border: 1px dashed color-mix(in srgb, currentColor 26%, transparent);
+  border-radius: 10px;
+  color: color-mix(in srgb, currentColor 62%, transparent);
+  font-size: 0.82rem;
+}
+
+/* 添付ファイル。押して開く手段はまだ無いが、**在ることは見えていなければ
+   ならない。** 何も書かないでいたころは、名前と 📎 が地の文に紛れていた。 */
+.novel-file-attachment {
+  display: flex;
+  gap: 0.7em;
+  align-items: center;
+  margin: 1.25em 0;
+  padding: 0.8em 1em;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+}
+/* 本文の 📎 は端末の書体で形も大きさも変わるので、画面のほかの印と同じ線の絵で描く。 */
+.novel-file-attachment .file-icon {
+  flex: 0 0 20px;
+  height: 20px;
+  background: color-mix(in srgb, currentColor 62%, transparent);
+  font-size: 0;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 7l-6.5 6.5a1.5 1.5 0 0 0 3 3l6.5 -6.5a3 3 0 0 0 -6 -6l-6.5 6.5a4.5 4.5 0 0 0 9 9l6.5 -6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.novel-file-attachment .file-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.novel-file-attachment .file-name { overflow-wrap: anywhere; }
+.novel-file-attachment .file-size,
+.missing-file-placeholder {
+  color: color-mix(in srgb, currentColor 62%, transparent);
+  font-size: 0.82rem;
+}
+
+/* 添付から取り込んだ本文の前に置く一行。
+   piep がやったことであって作者が書いたことではないので、本文と同じ顔にしない。
+   色は状態を示すために使うので、ここでは使わない（設計原則 6）。 */
+.attachment-notice {
+  margin: 1.25em 0;
+  padding-inline-start: 0.9em;
+  border-inline-start: 2px solid color-mix(in srgb, currentColor 26%, transparent);
+  color: color-mix(in srgb, currentColor 62%, transparent);
+  font-size: 0.82rem;
+}
+/* 取り込めなかった添付。色は状態を示すために使う（設計原則 6）ので、ここは
+   使ってよい ―― 「取り込めなかった」は種類ではなく状態である。 */
+.attachment-notice--failed {
+  border-inline-start-color: color-mix(in srgb, #c9873f 55%, transparent);
+}

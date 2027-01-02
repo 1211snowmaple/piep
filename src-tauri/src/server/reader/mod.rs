@@ -518,6 +518,7 @@ pub fn router(ctx: Arc<Context>) -> Router {
         .route("/api/libraries/{library}/collections/{collection}/cover/{slot}",get(groups::collection_cover))
         .route("/api/libraries/{library}/entities/{entity}/views/{view_kind}/{view_id}/bundle",get(bundle))
         .route("/api/libraries/{library}/entities/{entity}/views/{view_kind}/{view_id}/resources/{resource_kind}/files/{file}/chunks/{ordinal}",get(chunk))
+        .route("/api/libraries/{library}/entities/{entity}/views/{view_kind}/{view_id}/resources/{resource_kind}/files/{file}/page-image",get(page_image))
         .route_layer(middleware::from_fn_with_state(ctx.clone(),authorize))
         .with_state(ctx)
 }
@@ -588,7 +589,8 @@ struct ChunkLocation {
     view_id: Id,
     resource_kind: String,
     file: Hash,
-    ordinal: Decimal,
+    /// 部分実体を取るときだけ付く。
+    ordinal: Option<Decimal>,
 }
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -689,6 +691,54 @@ async fn bundle(
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct EmptyQuery {}
+/// 要求した保存状態を読んでよく、その資産が要求した file であることを確かめる。
+fn check_owned(
+    ctx: &Context,
+    subject: Id,
+    entity: uuid::Uuid,
+    scope: ResourceScope,
+    reference: &ResourceReference,
+    file: Hash,
+) -> Result<(), ApiError> {
+    authorize_reader_view(ctx, subject, entity, scope)?;
+    reader_resource(ctx, entity, scope, reference)?;
+    let owned = ctx
+        .library
+        .resource_transfer_manifest(entity, scope, reference)
+        .map_err(library_error)?;
+    if owned.file.id != file {
+        return Err(not_found());
+    }
+    Ok(())
+}
+
+/// 携帯が原寸では開けない本文の画像を、画面で読む大きさに縮めて返す。
+async fn page_image(
+    State(ctx): State<Arc<Context>>,
+    Extension(principal): Extension<Principal>,
+    path: Result<Path<ChunkLocation>, axum::extract::rejection::PathRejection>,
+    query: Result<Query<ResourceQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Response, ApiError> {
+    let Path(location) = path.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let (entity, scope, reference) = target(&ctx, &location, query)?;
+    let permit = read_permit(&ctx, &principal.device).await?;
+    let (bytes, mime) = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        check_owned(
+            &ctx,
+            principal.subject,
+            entity,
+            scope,
+            &reference,
+            location.file,
+        )?;
+        list::shrunk_image(&ctx, location.file.get(), list::CoverSize::Page)
+    })
+    .await
+    .map_err(|_| internal())??;
+    Ok(list::image_response(bytes, mime))
+}
 async fn chunk(
     State(ctx): State<Arc<Context>>,
     Extension(principal): Extension<Principal>,
@@ -701,17 +751,16 @@ async fn chunk(
     let permit = read_permit(&ctx, &principal.device).await?;
     let bytes = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        authorize_reader_view(&ctx, principal.subject, entity, scope)?;
-        reader_resource(&ctx, entity, scope, &reference)?;
         // 順番より前に、要求した保存状態・資産・file の所属を確認する。
-        let owned = ctx
-            .library
-            .resource_transfer_manifest(entity, scope, &reference)
-            .map_err(library_error)?;
-        if owned.file.id != location.file {
-            return Err(not_found());
-        }
-        let ordinal = usize::try_from(location.ordinal.get())
+        check_owned(
+            &ctx,
+            principal.subject,
+            entity,
+            scope,
+            &reference,
+            location.file,
+        )?;
+        let ordinal = usize::try_from(location.ordinal.ok_or_else(invalid)?.get())
             .map_err(|_| ApiError(StatusCode::RANGE_NOT_SATISFIABLE, ErrorCode::InvalidRange))?;
         let mut bytes = Vec::new();
         ctx.library

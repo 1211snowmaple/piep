@@ -58,15 +58,16 @@ export const selectionOf = (selection: WorkSelection | undefined, work: PcWork) 
   ? { on: selection.ids.has(work.id), onToggle: () => selection.toggle(work) }
   : undefined;
 
+/** 押しても字を変えない。長い字に替えると、見出しの行が折れて一覧が下がる。やめる操作は下の帯にもある。 */
 export function SelectButton({ selection }: { selection: WorkSelection }) {
-  return <button type="button" className="select-start" aria-pressed={selection.active} onClick={selection.active ? selection.leave : selection.start}>{selection.active ? "選択をやめる" : "選択"}</button>;
+  return <button type="button" className="select-start" aria-pressed={selection.active} onClick={selection.active ? selection.leave : selection.start}>選択</button>;
 }
 
 /**
  * 選択中の操作の帯。画面の下に重ね、一覧は動かさない。
  * `items` は表示中の作品、`more` は続きを読んで先頭から選ぶ口（続きがあるときだけ渡す）。
  */
-export function SelectionBar({ selection, items, more, total = null, onSaved, savedIds, onDeleteSaved, reading = false }: {
+export function SelectionBar({ selection, items, more, total = null, onSaved, savedIds, onDeleteSaved, reading }: {
   selection: WorkSelection;
   items: PcWork[];
   more?: (limit: number) => Promise<PcWork[]>;
@@ -76,8 +77,8 @@ export function SelectionBar({ selection, items, more, total = null, onSaved, sa
   savedIds?: ReadonlySet<string>;
   /** 端末の保存を消す口。端末内の一覧ではこれだけを出す。 */
   onDeleteSaved?: (works: PcWork[]) => Promise<void>;
-  /** 読みかけの一覧。「読みかけから外す」を出す。 */
-  reading?: boolean;
+  /** 読みかけ・読了の一覧。そこから外す操作を出す。 */
+  reading?: "reading" | "finished";
 }) {
   const { active, works, ids, leave } = selection;
   const navigation = useAppNavigation();
@@ -150,7 +151,7 @@ export function SelectionBar({ selection, items, more, total = null, onSaved, sa
     {sheet === "more" && <Sheet title={`${count(chosen)}作品の操作`} className="selection-more" onClose={() => setSheet(null)}>
       {canWatch && <button type="button" disabled={busy} onClick={() => edit(watchWorks, true)}><Icons.watch aria-hidden="true" />更新監視をオンにする</button>}
       {canWatch && <button type="button" disabled={busy} onClick={() => edit(watchWorks, false)}><Icons.pause aria-hidden="true" />更新監視をオフにする</button>}
-      {reading && <button type="button" disabled={busy} onClick={() => void run(async () => { await forgetReading(works); return `${count(chosen)}作品を読みかけから外しました`; })}><Icons.hide aria-hidden="true" />読みかけから外す</button>}
+      {reading && <button type="button" disabled={busy} onClick={() => void run(async () => { await forgetReading(works); return reading === "finished" ? `${count(chosen)}作品を未読に戻しました` : `${count(chosen)}作品を読みかけから外しました`; })}>{reading === "finished" ? <><Icons.undo aria-hidden="true" />未読に戻す</> : <><Icons.hide aria-hidden="true" />読みかけから外す</>}</button>}
       {onDeleteSaved && stored.length > 0 && <button type="button" data-tone="danger" disabled={busy} onClick={() => setSheet("delete")}><Icons.delete aria-hidden="true" />端末から削除（{count(stored.length)}作品）</button>}
     </Sheet>}
     {sheet === "delete" && onDeleteSaved && <ConfirmSheet title="端末から削除" action={busy ? "削除中…" : deleteLabel} busy={busy} onClose={() => setSheet(null)}

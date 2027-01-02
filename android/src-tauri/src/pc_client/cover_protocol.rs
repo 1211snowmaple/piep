@@ -565,9 +565,6 @@ async fn serve_shelf_page<R: Runtime>(
     let Some(target) = image_target(&app.state::<ShelfReaderState>(), key, asset) else {
         return failure(StatusCode::NOT_FOUND);
     };
-    if target.file.length > MAX_ASSET_BYTES as u64 {
-        return failure(StatusCode::BAD_GATEWAY);
-    }
     let cache = app.state::<CoverCacheState>();
     let state = app.state::<PcClientState>();
     let Ok((generation, Some(saved))) = state.connection_snapshot() else {

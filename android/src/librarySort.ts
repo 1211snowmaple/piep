@@ -1,3 +1,4 @@
+import { ranksByRelevance } from "@shared/searchText";
 import { contentTypeLabel } from "@shared/format";
 import { ENTITY_SORT_OPTIONS, RELEVANCE_SORT_OPTION, SERIES_ORDER_SORT_OPTIONS, WORK_SORT_OPTIONS, sortLabel, type SortChoice } from "@shared/sortOptions";
 import { compareShelfWorkKeys, shelfWorkSortKeys } from "@shared/workSort";
@@ -46,7 +47,7 @@ export function saveRememberedSort(sort: FixedSort): void {
  */
 export function effectiveSort(criteria: PcSearchCriteria, remembered: FixedSort): PcSort {
   if (criteria.sort === "remembered") return remembered;
-  if (criteria.sort === "standard" && !criteria.text.trim()) return remembered;
+  if (criteria.sort === "standard" && !ranksByRelevance(criteria.text)) return remembered;
   return criteria.sort;
 }
 

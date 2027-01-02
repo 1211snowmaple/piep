@@ -1,3 +1,4 @@
+import { keepFocusWhileBusy, keepMenuFocus } from "@/lib/menuFocus";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { MantineProvider } from "@mantine/core";
@@ -20,6 +21,8 @@ const container = document.getElementById("root");
 if (!container) throw new Error("#root element was not found");
 
 applyProviderBrandColors(document.documentElement);
+keepMenuFocus();
+keepFocusWhileBusy();
 createRoot(container).render(
   <React.StrictMode>
     <MantineProvider cssVariablesResolver={cssVariablesResolver} theme={theme} defaultColorScheme="auto">

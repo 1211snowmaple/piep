@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OnlineReader } from "./OnlineReader";
 import type { PcConnectionStatus, PcWork } from "./pcApi";
 import { defaultReaderBehavior, type ReaderBehavior } from "./readerPrefs";
+import { adoptLocalPosition, localPage } from "./localReading";
 import { adoptShelf } from "./shelf";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -110,4 +111,36 @@ it("探せなかったときは、見つからないとは言わずに再試行�
   failing = false;
   await press("再試行");
   await waitFor(() => expect(screen.getByText("1件")).toBeTruthy());
+});
+
+it("一致を見に移っただけでは読みかけの位置を変えず、読み進めたら書き、元の所へも戻れる", async () => {
+  adoptLocalPosition(work, { page: 1, ratio: 0 }, 1, 0.5, "cleared");
+  open();
+  await screen.findByText("アメが止む。");
+  await press("目次・しおり・検索");
+  await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "検索" })); });
+  fireEvent.change(screen.getByLabelText("本文内の検索語"), { target: { value: "傘" } });
+  await screen.findByText("1件");
+  await press(/傘/);
+  await screen.findByText("雨が降る。");
+  expect(localPage(work)).toBe(1);
+  await press("元の所へ");
+  await screen.findByText("アメが止む。");
+  expect(screen.queryByRole("button", { name: "元の所へ" })).toBeNull();
+  await press("前のページ");
+  await screen.findByText("雨が降る。");
+  expect(localPage(work)).toBe(0);
+});
+
+it("しおりを消したら、面の中の知らせから戻せる", async () => {
+  open();
+  await screen.findByText("雨が降る。");
+  await press("目次・しおり・検索");
+  await act(async () => { fireEvent.click(screen.getByRole("tab", { name: "しおり" })); });
+  const sheet = within(screen.getByRole("dialog", { name: "目次・しおり・検索" }));
+  await act(async () => { fireEvent.click(sheet.getByRole("button", { name: "しおりを挟む" })); });
+  await act(async () => { fireEvent.click(sheet.getByRole("button", { name: /のしおりを削除$/ })); });
+  expect(sheet.queryByRole("listitem")).toBeNull();
+  await act(async () => { fireEvent.click(sheet.getByRole("button", { name: "取り消す" })); });
+  expect(sheet.getAllByRole("listitem")).toHaveLength(1);
 });

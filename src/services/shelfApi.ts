@@ -154,7 +154,7 @@ export interface ShelfMatch {
 
 type ShelfIntent =
   | { kind: "author"; label: string }
-  | { kind: "series"; label: string; series: string | null };
+  | { kind: "series"; label: string };
 
 interface ShelfSearchView {
   page: { items: unknown[]; next: ShelfCursor | null; total: number | null };
@@ -222,8 +222,8 @@ export function shelfSetReadingPosition(work: string, snapshot: string | null, p
 }
 
 /** 読みかけから外す（読書位置を消す）。外した数を返す。 */
-export function shelfClearReadingPositions(works: string[]): Promise<number> {
-  return invoke<number>("shelf_clear_reading_positions", { works });
+export function shelfClearReadingPositions(works: string[], mark: "reading" | "finished" = "reading"): Promise<number> {
+  return invoke<number>("shelf_clear_reading_positions", { works, finished: mark === "finished" });
 }
 
 /** 作品を棚から外す。 */
@@ -580,7 +580,7 @@ interface ShelfEntityListScope {
 }
 
 /**
- * ライブラリの「作者・クリエイター」「シリーズ」タブの一ページ。`filter` は作品の
+ * ライブラリの「作者」「シリーズ」タブの一ページ。`filter` は作品の
  * 一覧と同じ絞り込みで、当てはまる作品を持つものだけを、その作品の数で出す。
  */
 export function shelfEntities(

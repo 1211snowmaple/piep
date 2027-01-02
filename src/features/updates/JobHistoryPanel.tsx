@@ -2,7 +2,7 @@ import { ActionIcon, Button, Tooltip } from "@mantine/core";
 import { DangerButton } from "@/components/DangerButton";
 import { ActivityRow } from "@/features/jobs/ActivityRow";
 import { groupByDay, updateActivity } from "@/features/jobs/activityRows";
-import { formatNumber, dayTime } from "@/lib/format";
+import { dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { isUpdateJobTerminal, type UpdateJobSummary } from "./updateJobs";
 
@@ -20,7 +20,7 @@ export function JobHistoryPanel({ jobs, clearingAll, clearingJobId, onSelect, on
   onClear: (jobId: string) => void;
   onClearFinished: () => void;
 }) {
-  const finished = jobs.filter((job) => isUpdateJobTerminal(job.status)).length;
+  const finished = jobs.some((job) => isUpdateJobTerminal(job.status));
   const row = ({ job }: { job: UpdateJobSummary }) => {
     const view = updateActivity(job);
     const at = dayTime(job.startedAt);
@@ -32,7 +32,7 @@ export function JobHistoryPanel({ jobs, clearingAll, clearingJobId, onSelect, on
         trailing={isUpdateJobTerminal(job.status) && (
           <Tooltip label="この履歴を削除">
             <ActionIcon variant="subtle" color="gray" size={32} aria-label={`${at}の履歴を削除`} loading={clearingJobId === job.jobId} onClick={() => onClear(job.jobId)}>
-              <Icons.cancel size={IconSize.menu} />
+              <Icons.delete size={IconSize.menu} />
             </ActionIcon>
           </Tooltip>
         )}
@@ -45,7 +45,7 @@ export function JobHistoryPanel({ jobs, clearingAll, clearingJobId, onSelect, on
         <section key={group.label}>
           <div className="activity-head">
             <h2>{group.label}</h2>
-            {index === 0 && finished > 0 && <DangerButton size="xs" loading={clearingAll} onClick={onClearFinished}>終わった{formatNumber(finished)}件を削除</DangerButton>}
+            {index === 0 && finished && <DangerButton size="xs" loading={clearingAll} onClick={onClearFinished}>終わった履歴をすべて削除</DangerButton>}
           </div>
           <ul className="activity-list">{group.rows.map(row)}</ul>
         </section>

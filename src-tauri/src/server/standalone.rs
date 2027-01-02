@@ -408,7 +408,7 @@ pub(crate) async fn next_connection(
         }
         TcpListener::bind(address).map_err(|_| {
             format!(
-                "{address} では待ち受けられません。ほかのプログラムが使っているか、サーバーの PC のアドレスではありません"
+                "{address} では待ち受けられません。ほかのプログラムが使っているか、サーバーのPC のアドレスではありません"
             )
         })?;
     }

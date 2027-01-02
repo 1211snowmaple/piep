@@ -1,3 +1,5 @@
+import { useClamped } from "./useClamped";
+import { ranksByRelevance } from "@shared/searchText";
 import { LoadProblem } from "./LoadProblem";
 import { externalBrand } from "@shared/brand/links";
 import { profileLinkList, profileLinkValue } from "@shared/profileLinks";
@@ -53,7 +55,6 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   const isPerson = page.kind === "person";
   const kindPath = isPerson ? "people" : "series";
   const [expanded, setExpanded] = useState(false);
-  const [clamped, setClamped] = useState(false);
   const descriptionRef = useRef<HTMLParagraphElement>(null);
   const description = useMemo(() => plainText(detail?.description), [detail?.description]);
   const cover = detail?.hasCover ? entityCoverUrl(kindPath, page.source, page.key) : null;
@@ -61,10 +62,7 @@ function Hero({ page, detail, onRead }: { page: EntityPageState; detail: PcEntit
   const [coverFailed, setCoverFailed] = useState(false);
   const [bannerFailed, setBannerFailed] = useState(false);
   useEffect(() => { setCoverFailed(imageRecentlyFailed(cover)); setBannerFailed(imageRecentlyFailed(banner)); }, [cover, banner]);
-  useEffect(() => {
-    const node = descriptionRef.current;
-    if (node && !expanded) setClamped(node.scrollHeight > node.clientHeight + 2);
-  }, [description, expanded]);
+  const clamped = useClamped(descriptionRef, description, expanded);
   // 棚の値をそのまま OS へ渡さない。文中に書かれたリンクに続く字も、ここで落ちる。
   const links = isPerson && detail ? profileLinkList(detail.links ?? [], sourcePageUrl(page.source, page.key, "person")) : [];
   const workCount = detail?.workCount;
@@ -136,9 +134,9 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   const [seriesSort, setSeriesSort] = useState<EntitySort>(() => loadEntitySort(entitySeriesKey));
   const [collectionSort, setCollectionSort] = useState<CollectionSort>("name");
   useEffect(() => { setWorkSort(loadEntityWorkSort(page.kind)); setRelevance(false); }, [page.kind, page.source, page.key]);
-  useEffect(() => { if (!page.query) setRelevance(false); }, [page.query]);
+  useEffect(() => { if (!ranksByRelevance(page.query)) setRelevance(false); }, [page.query]);
 
-  const sentSort: PcWorkSort = relevance && page.query ? "standard" : workSort;
+  const sentSort: PcWorkSort = relevance && ranksByRelevance(page.query) ? "standard" : workSort;
   // 本棚と同じ絞り込みを、この作者・シリーズの中で使う。含めるタグは札、並び順は並び替えで決める。
   const filters = page.filters ?? defaultPcSearch;
   const filterCount = activeFilterCount({ ...filters, tag: [], sort: "remembered" });
@@ -195,7 +193,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
   const openCollection = (collection: PcCollection) => navigation.push({ page: { name: "library", tab: "collections", collectionId: collection.id, criteria: defaultPcSearch, queries: { people: "", series: "", collections: "", members: "" }, listPage: 1, shelf: null } });
 
   const workLabel = sentSort === "standard" ? relevanceLabel : entityWorkSortLabel(sentSort);
-  const workGroups = entityWorkSortGroups(page.kind, Boolean(page.query));
+  const workGroups = entityWorkSortGroups(page.kind, ranksByRelevance(page.query));
 
   return <div className="entity-page">
     <Hero page={page} detail={detail} onRead={onOpenWork} />
@@ -216,7 +214,7 @@ export function EntityPage({ page, status, savedRevision, pagingMode, onOpenWork
         </LiveSearch>
         <TagFilter detail={detail} selected={page.tags} onToggle={(tag) => update({ tags: page.tags.includes(tag) ? page.tags.filter((item) => item !== tag) : [...page.tags, tag], listPage: 1 })} />
         {filterOpen && <FilterSheet scope={page.kind} criteria={{ ...filters, text: page.query, sort: "remembered" }} onClose={() => setFilterOpen(false)} onApply={(next) => { setFilterOpen(false); update({ filters: { ...next, text: "", tag: [], tagMode: "and", sort: "remembered" }, listPage: 1 }); }} />}
-        <div className="results-bar"><span>{list.total != null ? `約${formatNumber(list.total)}件` : ""}<span className="results-sort">{list.total != null && "・"}{workLabel}</span></span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
+        <div className="results-bar"><span>{list.total != null ? `${formatNumber(list.total)}件` : ""}<span className="results-sort">{list.total != null && "・"}{workLabel}</span></span>{(page.query || page.tags.length > 0 || filterCount > 0) && <button type="button" className="results-clear" onClick={() => update({ query: "", tags: [], filters: undefined, listPage: 1 })}>絞り込みを解除</button>}{list.items.length > 0 && <SelectButton selection={selection} />}</div>
         <SelectionBar selection={selection} items={list.items} more={list.hasMore ? list.first : undefined} total={list.total} onSaved={onSaved} savedIds={savedIds} onDeleteSaved={(works) => deleteSavedWorks(works).then(onSaved)} />
         <WorkResults selection={selection} omit={isPerson ? "author" : "series"} list={list} savedRevision={savedRevision} reachable={reachable} onOpenWork={onOpenWork} onOpenDetail={onOpenDetail} onSaved={onSaved} onPage={(next) => navigation.push({ page: { ...page, listPage: next } })} emptyTitle="作品が見つかりません" emptyHint={page.query || page.tags.length || filterCount ? "検索語やタグ、絞り込みを変えて試してください。" : "この一覧に表示できる作品はありません。"} />
       </section>}

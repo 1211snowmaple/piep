@@ -99,7 +99,7 @@ function GroupCard({ works, section }: { works: ShelfEntry[]; section: RecentSec
           </ul>
         )}
         facts={complete && <Text component="span" size="xs">合計 {formatNumber(works.reduce((sum, work) => sum + work.textLength, 0))}字</Text>}
-        actions={<MoreLink onClick={openAll}>{complete ? `${formatNumber(works.length)}作品を表示` : "すべて表示"}</MoreLink>}
+        actions={<div className="work-card__actions"><MoreLink onClick={openAll}>{complete ? `${formatNumber(works.length)}作品を表示` : "すべて表示"}</MoreLink></div>}
       />
     </Card>
   );

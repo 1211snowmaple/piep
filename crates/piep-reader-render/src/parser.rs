@@ -485,22 +485,43 @@ pub(crate) fn missing_image_html(reference: &str, reason: Option<&str>) -> Strin
     )
 }
 
+/// ファイルの大きさ。画面のほかの所（`shared/format.ts` の `formatBytes`）と同じ書き方にする。
+fn file_size_label(size: i64) -> String {
+    if size < 1 {
+        return "0 B".into();
+    }
+    if size < 1024 {
+        return format!("{size} B");
+    }
+    let mut value = size as f64 / 1024.0;
+    let mut unit = "KB";
+    for next in ["MB", "GB"] {
+        if value < 1024.0 {
+            break;
+        }
+        value /= 1024.0;
+        unit = next;
+    }
+    let text = format!("{value:.1}");
+    format!("{} {unit}", text.strip_suffix(".0").unwrap_or(&text))
+}
+
 /// FANBOX の添付ファイルの枠。手元に無ければ「見つかりません」の札にする。
 ///
 /// 本文ブロックの添付と、添付だけの投稿の `files` が同じ枠を使う。
 fn file_attachment_html(assets: &[AssetEntry], id: &str, full_name: &str, size: i64) -> String {
     match find_file_asset(assets, id, full_name) {
         Some(asset) => format!(
-            r##"<div class="novel-file-attachment clickable-file" data-local-path="{}">
+            r##"<div class="novel-file-attachment" data-local-path="{}">
                             <span class="file-icon">📎</span>
                             <div class="file-info">
                                 <span class="file-name">{}</span>
-                                <span class="file-size">{:.1} KB</span>
+                                <span class="file-size">{}</span>
                             </div>
                         </div>"##,
             escape_html(&asset.local_path),
             escape_html(full_name),
-            (size as f64) / 1024.0
+            file_size_label(size)
         ),
         None => format!(
             r#"<div class="missing-file-placeholder">ファイル {}(見つかりません)</div>"#,
@@ -1194,11 +1215,11 @@ mod tests {
         }];
         assert_eq!(
             file_attachment_html(&assets, "", "a.zip", 2048),
-            r##"<div class="novel-file-attachment clickable-file" data-local-path="files/a.zip">
+            r##"<div class="novel-file-attachment" data-local-path="files/a.zip">
                             <span class="file-icon">📎</span>
                             <div class="file-info">
                                 <span class="file-name">a.zip</span>
-                                <span class="file-size">2.0 KB</span>
+                                <span class="file-size">2 KB</span>
                             </div>
                         </div>"##
         );

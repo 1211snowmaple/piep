@@ -107,7 +107,7 @@ describe("AppUpdateCard", () => {
     checkForAppUpdate.mockResolvedValueOnce(null);
     renderCard();
 
-    expect(await screen.findByText("更新できませんでした")).toBeInTheDocument();
+    expect(await screen.findByText("更新を確認できませんでした")).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "更新を確認" }));
     expect(await screen.findByText("最新です")).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("AppUpdateCard", () => {
     checkForAppUpdate.mockRejectedValue(new Error("404 Not Found"));
     renderCard();
 
-    expect(await screen.findByText(/配信された更新がまだありません/)).toBeInTheDocument();
+    expect(await screen.findByText(/配布されている更新は、まだありません/)).toBeInTheDocument();
     expect(screen.queryByText("最新です")).toBeNull();
     expect(screen.queryByText("更新できませんでした")).toBeNull();
   });

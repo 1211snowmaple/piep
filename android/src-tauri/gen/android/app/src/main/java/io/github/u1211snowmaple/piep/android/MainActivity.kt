@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -27,6 +28,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 private const val MAX_SHARED_CHARS = 4000
 private const val EPUB_TYPE = "application/epub+zip"
@@ -39,6 +41,7 @@ class MainActivity : TauriActivity() {
   @Volatile private var systemBottomInsetPx = 0
   @Volatile private var volumeKeysTurnPages = false
   private var readerWebView: WebView? = null
+  private var shownDensity = 0
   private var sourceBrowser: SourceBrowser? = null
   // OS が裏で終わらせたあとに作り直されたときだけ、保存状態が渡される。利用者が閉じたあとの起動では null。
   @Volatile private var restoredBySystem = false
@@ -86,6 +89,32 @@ class MainActivity : TauriActivity() {
     // 作り直しでは、新しい画面が先に入れ替えている。
     if (Notices.onChange === onNotices) Notices.onChange = null
     super.onDestroy()
+  }
+
+  /**
+   * 文字や表示の大きさが変わっても、画面を作り直さない。作り直すと、読んでいる途中の画面が閉じ、古い
+   * WebView が裏で動き続ける。WebView は作ったときの文字の倍率しか見ないので、変わったらここで渡す。
+   */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val webView = readerWebView ?: return
+    if (newConfig.densityDpi != shownDensity) {
+      shownDensity = newConfig.densityDpi
+      fitToDensity(webView)
+    }
+    val zoom = (newConfig.fontScale * 100).roundToInt()
+    if (webView.settings.textZoom == zoom) return
+    webView.settings.textZoom = zoom
+    webView.evaluateJavascript("window.dispatchEvent(new Event('piep-text-scale'))", null)
+  }
+
+  /** WebView は大きさが変わるまで、前の密度で数えた幅のまま並べる。一度だけ大きさを変えて数え直させる。 */
+  private fun fitToDensity(webView: WebView) {
+    webView.post {
+      val height = webView.layoutParams.height
+      webView.layoutParams = webView.layoutParams.apply { this.height = webView.height - 1 }
+      webView.post { webView.layoutParams = webView.layoutParams.apply { this.height = height } }
+    }
   }
 
   override fun onStart() {
@@ -313,6 +342,7 @@ class MainActivity : TauriActivity() {
     }, "piepAndroidUpdate")
     // 読書画面だけが使う。音量キーのページ送り。
     readerWebView = webView
+    shownDensity = resources.configuration.densityDpi
     webView.addJavascriptInterface(object {
       @JavascriptInterface
       fun setVolumeKeys(enabled: Boolean) {

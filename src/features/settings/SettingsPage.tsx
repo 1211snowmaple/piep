@@ -269,7 +269,7 @@ export default function SettingsPage() {
     { id: "connections", label: "アカウント", description: "pixiv・FANBOXの接続", icon: Icons.credentials, group: "接続とデータ", keywords: "サービス接続 認証 ログイン 再接続 トークン", problem: auth.data?.unreadable?.length ? "接続を読み取れません" : undefined },
     { id: "library", label: "保存とバックアップ", description: "保存先・バックアップ・復元", icon: Icons.database, group: "接続とデータ", keywords: "ローカルライブラリ フォルダー 再取り込み アーカイブ 書き出し 容量", problem: !restore.data?.pending && restore.data?.last?.error ? "前回の復元はできませんでした" : undefined },
     { id: "server", label: "サーバー", beta: true, description: "携帯・自動保存・同期", icon: Icons.server, group: "接続とデータ", keywords: "Android モバイル スマホ 外出先 送る piep-server" },
-    { id: "appearance", label: "表示と操作", description: "テーマ・サイドバー・一覧", icon: Icons.appearance, group: "表示と検索", keywords: "外観 文字 色 ページ 件数 高密度 余白 ショートカット キーボード" },
+    { id: "appearance", label: "表示と操作", description: "テーマ・サイドバー・一覧", icon: Icons.appearance, group: "表示と検索", keywords: "外観 ダーク ライト 暗い 明るい 明るさ 文字 色 ページ 件数 高密度 余白 ショートカット キーボード" },
     { id: "search", label: "検索", description: "検索方法・検索データ", icon: Icons.search, group: "表示と検索", keywords: "インデックス 索引 意味検索 GPU" },
     { id: "assist", label: "AI機能", beta: true, description: "使うモデル・機能ごとの設定", icon: Icons.optimize, group: "表示と検索", keywords: "推論 サーバー あらすじ タグ 校正" },
     { id: "diagnostics", label: "診断とメンテナンス", description: "ファイルの確認・修復・容量", icon: Icons.diagnostics, group: "管理", keywords: "性能 最適化 エラー 画像 重複" },

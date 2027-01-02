@@ -49,3 +49,22 @@ it("使える接続が無ければ、実行できず渡し方を言う", () => {
   expect(screen.getByRole("button", { name: "今すぐ実行" })).toBeDisabled();
   expect(screen.getByText("取得元の接続がありません")).toBeInTheDocument();
 });
+
+it("保存している間も次の欄へ移れ、続けて変えた分は前の変更に重ねて順に送る", async () => {
+  let finish = () => {};
+  const set = vi.spyOn(adminApi, "setUpdates").mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; })).mockResolvedValue(undefined);
+  show({});
+  const first = screen.getByLabelText("pixivの1日の保存上限");
+  await userEvent.clear(first);
+  await userEvent.type(first, "500{Enter}");
+  await userEvent.tab();
+  const second = screen.getByLabelText("FANBOXの1日の保存上限");
+  expect(second).toHaveFocus();
+  expect(set).toHaveBeenCalledOnce();
+  await userEvent.clear(second);
+  await userEvent.type(second, "40{Enter}");
+  expect(set).toHaveBeenCalledOnce();
+  finish();
+  await waitFor(() => expect(set).toHaveBeenCalledTimes(2));
+  expect(set.mock.lastCall?.[0]).toMatchObject({ enabled: true, pixiv: { dailySaves: 500 }, fanbox: { dailySaves: 40 } });
+});

@@ -38,6 +38,8 @@ pub struct IndexedText {
     pub surface: String,
     pub reading_kana: String,
     pub reading_romaji: String,
+    /// 読みの分からない語（辞書に無い「アプリ」など）を、ローマ字から落としていないか。
+    romaji_complete: bool,
 }
 
 /// 重複を定数時間で弾きながら、挿入の順で文字列を集める。置き換える前の
@@ -136,6 +138,7 @@ pub fn index_text(input: &str) -> IndexedText {
     surface.push(normalized.as_str());
     let mut reading_kana = Vec::with_capacity(tokens.len());
     let mut reading_romaji = Vec::with_capacity(tokens.len());
+    let mut romaji_complete = true;
 
     for token in &tokens {
         if !token.base.is_empty() && token.base != token.normalized {
@@ -150,6 +153,8 @@ pub fn index_text(input: &str) -> IndexedText {
             reading_romaji.push(token.reading_romaji.as_str());
         } else if token.normalized.is_ascii() && !token.normalized.is_empty() {
             reading_romaji.push(token.normalized.as_str());
+        } else if !token.normalized.is_empty() {
+            romaji_complete = false;
         }
     }
 
@@ -158,7 +163,18 @@ pub fn index_text(input: &str) -> IndexedText {
         normalized,
         reading_kana: reading_kana.join(" "),
         reading_romaji: reading_romaji.join(" "),
+        romaji_complete,
     }
+}
+
+/// 検索する語の形。読みの分からない語が混じるときは、ローマ字を使わない。残った語だけの
+/// ローマ字は別の短い語になり、「料理アプリ」が「料理」を含む作品すべてに当たる。
+fn query_text(input: &str) -> IndexedText {
+    let mut indexed = index_text(input);
+    if !indexed.romaji_complete {
+        indexed.reading_romaji.clear();
+    }
+    indexed
 }
 
 pub fn normalize_for_search(input: &str) -> String {
@@ -260,8 +276,7 @@ pub fn query_variants(input: &str) -> Vec<String> {
     if trimmed.is_empty() {
         return Vec::new();
     }
-    let indexed = index_text(trimmed);
-    variants_from(trimmed, &indexed)
+    variants_from(trimmed, &query_text(trimmed))
 }
 
 fn variants_from(input: &str, indexed: &IndexedText) -> Vec<String> {
@@ -296,7 +311,7 @@ fn variants_from(input: &str, indexed: &IndexedText) -> Vec<String> {
 }
 
 pub fn synonym_variants(input: &str) -> Vec<String> {
-    let indexed = index_text(input);
+    let indexed = query_text(input);
     matching_synonyms(&indexed)
         .into_iter()
         .map(|entry| entry.term.to_string())
@@ -555,6 +570,14 @@ mod tests {
         let variants = query_variants("tesuto");
         assert!(variants.contains(&"tesuto".to_string()));
         assert!(variants.contains(&"てすと".to_string()));
+    }
+
+    /// 「料理アプリ」が、「料理」だけの作品すべてに当たっていた。
+    #[test]
+    fn a_word_without_a_reading_is_not_dropped_from_the_query() {
+        let whole = query_variants("料理アプリ");
+        assert!(!whole.contains(&"ryouri".to_string()), "{whole:?}");
+        assert!(query_variants("料理").contains(&"ryouri".to_string()));
     }
 
     #[test]

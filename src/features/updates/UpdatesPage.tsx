@@ -260,9 +260,16 @@ export default function UpdatesPage() {
     onSuccess: (removed) => notifications.show({ color: "gray", title: "履歴を削除しました", message: `${formatNumber(removed ?? 0)}件を削除しました` }),
     onError: (error) => notifications.show({ color: "red", title: "履歴を削除できません", message: errorMessage(error) }),
   });
+  const confirmClearJob = (jobId: string) => modals.openConfirmModal({
+    title: "この履歴を削除しますか？",
+    children: <Text size="sm">この回の記録と候補の一覧を削除します。元に戻せません。保存した作品は削除されません。</Text>,
+    labels: { confirm: "履歴を削除", cancel: "キャンセル" },
+    confirmProps: DANGER_CONFIRM,
+    onConfirm: () => clearJobMutation.mutate(jobId),
+  });
   const confirmClearFinishedJobs = () => modals.openConfirmModal({
-    title: "終わった履歴を削除しますか？",
-    children: <Text size="sm">終わった確認と保存の記録・候補の一覧を削除します。保存した作品は削除されません。進行中の物は残ります。</Text>,
+    title: "終わった履歴をすべて削除しますか？",
+    children: <Text size="sm">終わった確認と保存の記録・候補の一覧を、ここに並んでいない古い物も含めて削除します。元に戻せません。保存した作品は削除されません。進行中の物は残ります。</Text>,
     labels: { confirm: "履歴を削除", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => clearFinishedJobsMutation.mutate(),
@@ -560,7 +567,7 @@ export default function UpdatesPage() {
               clearingAll={clearFinishedJobsMutation.isPending}
               clearingJobId={clearJobMutation.isPending ? (clearJobMutation.variables ?? null) : null}
               onSelect={showRun}
-              onClear={(jobId) => clearJobMutation.mutate(jobId)}
+              onClear={confirmClearJob}
               onClearFinished={confirmClearFinishedJobs}
             />
           ) : noJob(<EmptyState icon={Icons.versionHistory} title="履歴はまだありません" description="確認や保存を始めると、結果がここに残ります。" />)}

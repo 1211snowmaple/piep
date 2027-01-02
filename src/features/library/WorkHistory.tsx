@@ -58,8 +58,11 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
   ];
   const current = versions.find((version) => version.snapshot === work.snapshot_id) ?? versions[0] ?? null;
   // 選んだ物が一覧から消えたら（外した編集版など）、最初の並びへ戻る。
-  const edit = choice?.kind === "edit" ? edits.find((item) => item.revision.id === choice.edit) ?? null : null;
-  const showPending = pendingRevision !== null && (choice === null || choice.kind === "pending" || (choice.kind === "edit" && !edit));
+  const chosenEdit = choice?.kind === "edit" ? edits.find((item) => item.revision.id === choice.edit) ?? null : null;
+  const unchosen = choice === null || (choice.kind === "edit" && !chosenEdit);
+  const showPending = pendingRevision !== null && (unchosen || choice.kind === "pending");
+  // 何も選んでいなければ、いま読んでいる物を見せる。編集を反映していれば、その編集版。
+  const edit = chosenEdit ?? (unchosen && !showPending ? edits.find((item) => item.role === "active") ?? null : null);
   // 未保存の改稿を比べるときは、保存済みの現在の版を手前に置く。
   const selected = edit ? null : showPending ? current : versions.find((version) => choice?.kind === "version" && version.snapshot === choice.snapshot) ?? versions[0] ?? null;
   const edited = work.edit_id !== null;
@@ -67,14 +70,14 @@ export function WorkHistory({ work, versions, pendingRevision, editHistory, chan
   const confirmRestore = (revision: ShelfEditorRevision) => modals.openConfirmModal({
     title: "この編集版をもう一度反映しますか？",
     children: <Text size="sm">読書画面とEPUBは、{revisionDate(revision)}の編集版を使うようになります。{editHistory?.active ? "いま反映している編集版は、ここに残ります。" : ""}</Text>,
-    labels: { confirm: "反映する", cancel: "やめる" },
+    labels: { confirm: "反映する", cancel: "キャンセル" },
     onConfirm: () => onChange(`restore-${revision.id}`, { kind: "restore", edit: revision.id }, "編集版を反映しました", "編集版を反映できません"),
   });
   // 一覧から外す。封をした版は棚に残るが、ここからはもう反映できない。
   const confirmForget = (revision: ShelfEditorRevision | null) => modals.openConfirmModal({
     title: revision ? "この編集版を一覧から外しますか？" : `以前の編集版を${formatNumber(archived.length)}件すべて一覧から外しますか？`,
     children: <Text size="sm">{revision ? `${revisionDate(revision)}の編集版を一覧から外します。` : ""}外した編集版は、ここからはもう反映できません。取り込んだ本文と、いま反映している編集版・下書きは残ります。</Text>,
-    labels: { confirm: "外す", cancel: "やめる" },
+    labels: { confirm: "外す", cancel: "キャンセル" },
     confirmProps: DANGER_CONFIRM,
     onConfirm: () => revision
       ? onChange(`forget-${revision.id}`, { kind: "forget", edit: revision.id }, "編集版を一覧から外しました", "編集版を外せません")

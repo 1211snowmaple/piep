@@ -120,11 +120,7 @@ pub(super) async fn put_schedule(
             log::error!("定期の更新確認の設定を書けません: {error}");
             ApiError::internal()
         })?;
-    let detail = format!(
-        "{}・{}",
-        if request.enabled { "入" } else { "切" },
-        request.time
-    );
+    let detail = next.summary();
     note(&ctx, &headers, &ip, "自動保存の設定", &detail);
     Ok(StatusCode::NO_CONTENT)
 }

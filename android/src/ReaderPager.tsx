@@ -1,5 +1,6 @@
 import { Icons } from "./icons";
 import { useEffect, useState } from "react";
+import { useBackLayer } from "./backLayer";
 
 /**
  * 番号の並びを作る。先頭と末尾は常に出し、離れたところは省略する。
@@ -33,6 +34,7 @@ export function ReaderPager({ page, pageCount, disabled, onChange }: { page: num
   const wide = useWideScreen();
   const [jumpOpen, setJumpOpen] = useState(false);
   const [jumpValue, setJumpValue] = useState(String(page + 1));
+  useBackLayer(jumpOpen, () => setJumpOpen(false));
   useEffect(() => { setJumpValue(String(page + 1)); }, [page]);
   const current = page + 1;
   const go = (next: number) => { if (next >= 1 && next <= pageCount && next !== current) onChange(next - 1); };

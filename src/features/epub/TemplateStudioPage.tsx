@@ -1,7 +1,8 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActionIcon, Badge, Button, Menu, Modal, Select, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useForm } from "@mantine/form";
-import { useDebouncedValue } from "@mantine/hooks";
+import { useDebouncedValue, useHotkeys } from "@mantine/hooks";
 import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -109,6 +110,7 @@ export default function TemplateStudioPage() {
           />
         </div>
       )}
+      {creatingFrom !== null && <ReturnFocus />}
       {creatingFrom !== null && (
         <NewTemplateModal
           base={creatingFrom}
@@ -150,7 +152,7 @@ function NewTemplateModal({ base, onClose, templates, pending, onCreate }: {
     validate: { name: nameProblem(templates.map((template) => template.name)) },
   });
   return (
-    <Modal opened onClose={onClose} title="テンプレートを作成">
+    <Modal opened onClose={onClose} title="テンプレートを作成">
       <form onSubmit={form.onSubmit((values) => onCreate(values.name, values.base))}>
         <Stack>
           <TextInput label="名前" description="テンプレートを入れるフォルダーの名前です。英数字で付けます" placeholder="my-template" data-autofocus {...form.getInputProps("name")} />
@@ -200,6 +202,15 @@ function TemplateWorkspace({ template, names, nativeActions, sampleId, onSampleC
   };
 
   const label = templateLabel(template);
+  // 欄の中でも効かせる（編集画面と同じ）。
+  useHotkeys([["mod+S", (event) => { event.preventDefault(); if (dirty && !saving) void save(); }]], []);
+  const askDiscard = () => modals.openConfirmModal({
+    title: "変更を破棄しますか？",
+    children: <Text size="sm">「{label}」を、最後に保存した状態に戻します。書いた変更は元に戻せません。</Text>,
+    labels: { confirm: "変更を破棄", cancel: "編集を続ける" },
+    confirmProps: DANGER_CONFIRM,
+    onConfirm: discard,
+  });
   const rename = () => modals.open({
     title: "名前を変更",
     children: <RenameForm current={template.name} names={names} onSubmit={async (next) => {
@@ -241,7 +252,7 @@ function TemplateWorkspace({ template, names, nativeActions, sampleId, onSampleC
             <Button leftSection={<Icons.epubDuplicate size={IconSize.menu} />} disabled={!nativeActions} onClick={onDuplicate}>複製して編集</Button>
           ) : (
             <>
-              <Button variant="default" disabled={!dirty || saving} onClick={discard}>変更を破棄</Button>
+              <Button variant="default" disabled={!dirty || saving} onClick={askDiscard}>変更を破棄</Button>
               <Button disabled={!dirty} loading={saving} onClick={() => { void save(); }}>保存</Button>
               <Menu position="bottom-end">
                 <Menu.Target><ActionIcon variant="default" size={36} aria-label="その他" disabled={!nativeActions}><Icons.more size={IconSize.action} /></ActionIcon></Menu.Target>

@@ -49,6 +49,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
   const [message, setMessage] = useState<string | null>(null);
   // まだ配っていないだけの状態を、壊れている状態と同じ赤さで出さない。
   const [benign, setBenign] = useState(false);
+  const [failed, setFailed] = useState<"check" | "apply">("check");
   const [progress, setProgress] = useState<{ downloaded: number; total: number | null } | null>(null);
   const [launchCheck, setLaunchCheck] = useState(() => launchCheckEnabled(readLaunchCheck()));
   // 画面を離れたあとに状態を書き戻さない。確認は数秒かかることがある。
@@ -75,6 +76,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
       const raw = errorMessage(error);
       setMessage(describeCheckFailure(raw));
       setBenign(noReleasePublishedYet(raw));
+      setFailed("check");
       setPhase("error");
     }
   }, []);
@@ -88,6 +90,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
       if (!mounted.current) return;
       setMessage(`更新をダウンロードできませんでした（${errorMessage(error)}）`);
       setBenign(false);
+      setFailed("apply");
       setPhase("error");
     }
   }, []);
@@ -117,6 +120,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
       if (!mounted.current) return;
       setMessage(`更新を始められませんでした（${errorMessage(error)}）`);
       setBenign(false);
+      setFailed("apply");
       setPhase("error");
     }
   };
@@ -136,7 +140,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
   return <>
     <SettingsHead
       title="piepについて"
-      {...describePhase({ phase, runtime, version: update?.version, percent, message, benign })}
+      {...describePhase({ phase, runtime, version: update?.version, percent, message, benign, failed })}
       actions={<>
         {check}
         {ready
@@ -174,7 +178,7 @@ export function AppUpdateCard({ runtime }: { runtime: boolean }) {
 }
 
 /** 題の下の一行。まだ配っていないだけの状態は、失敗の赤で出さない。 */
-function describePhase({ phase, runtime, version, percent, message, benign }: { phase: Phase; runtime: boolean; version?: string; percent: number | null; message: string | null; benign: boolean }) {
+function describePhase({ phase, runtime, version, percent, message, benign, failed }: { phase: Phase; runtime: boolean; version?: string; percent: number | null; message: string | null; benign: boolean; failed: "check" | "apply" }) {
   if (!runtime) return { status: "ブラウザプレビューでは、アプリの更新を確認できません" };
   switch (phase) {
     case "checking": return { icon: <Loader size={16} />, status: "更新を確認しています" };
@@ -185,7 +189,7 @@ function describePhase({ phase, runtime, version, percent, message, benign }: { 
     case "installing": return { tone: "info" as const, status: "ダウンロードしました", sub: `再起動すると${version}になります` };
     case "error": return benign
       ? { status: message }
-      : { tone: "bad" as const, status: "更新できませんでした", sub: message };
+      : { tone: "bad" as const, status: failed === "check" ? "更新を確認できませんでした" : "更新できませんでした", sub: message };
     default: return { status: "" };
   }
 }

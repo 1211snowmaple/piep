@@ -173,7 +173,7 @@ const tags: FacetCount[] = [
 
 const emptyWorks: Awaited<ReturnType<typeof searchShelf>> = {
   items: [], nextCursor: null, totalEstimate: 0,
-  searchMeta: { engine: "shelf", query: null, totalEstimate: 0, indexComplete: true, explanations: [] },
+  searchMeta: { engine: "shelf", query: null, totalEstimate: 0, indexComplete: true },
   facetsVersion: 0,
 };
 

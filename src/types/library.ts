@@ -552,14 +552,8 @@ export interface SearchResult {
     query: string | null;
     totalEstimate: number | null;
     indexComplete: boolean;
-    explanations?: string[];
-    exactEntity?: {
-      kind: "author" | "series" | string;
-      label: string;
-      source?: string | null;
-      sourceKey?: string | null;
-      strict: boolean;
-    } | null;
+    /** 検索語とそのまま同じ名前の作者・シリーズ。勧めるだけで、結果は絞っていない。 */
+    exactEntity?: { kind: "author" | "series"; label: string } | null;
     semanticModelReady?: boolean | null;
   };
   facetsVersion: number;

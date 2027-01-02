@@ -1,3 +1,4 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionIcon, Alert, Badge, Box, Button, Group, Menu, ScrollArea, Switch, Text, TextInput, Tooltip } from "@mantine/core";
 import { useForm } from "@mantine/form";
@@ -486,7 +487,13 @@ export default function EditorPage() {
    * 身元が切れ、やり直したときにそのあいだに書いた文字が消えていた。
    */
   const applyBlocks = useCallback((nextBlocks: EditorBlockValue[], remount = false) => {
+    const before = form.getValues().blocks;
+    const wrong = new Set(Object.keys(form.errors).map((path) => before[Number(path.split(".")[1])]?.clientId));
     form.setFieldValue("blocks", nextBlocks);
+    // 誤りは何番目かで覚えている。ブロックが動くと別の段落の誤りとして出るので、消してから
+    // 同じ段落を新しい番号で見直す。直っていない印まで消さない。
+    form.clearErrors();
+    nextBlocks.forEach((block, index) => { if (wrong.has(block.clientId)) form.validateField(`blocks.${index}.text`); });
     setBlocks(nextBlocks);
     if (remount) setGeneration((value) => value + 1);
     setDirty(JSON.stringify({ blocks: nextBlocks }) !== savedFingerprintRef.current || titleRef.current !== savedTitleRef.current);
@@ -681,9 +688,26 @@ export default function EditorPage() {
 
   const insertBlock = useCallback((blockType: EditorBlockType, index = blocks.length) => {
     const nextBlocks = [...form.getValues().blocks];
-    nextBlocks.splice(index, 0, makeBlock(blockType));
+    const added = makeBlock(blockType);
+    nextBlocks.splice(index, 0, added);
     replaceBlocks(nextBlocks);
-  }, [blocks.length, form, replaceBlocks]);
+    // 足したらそのまま書ける。行が描かれるまで数コマ待つ。先にほかの所を触ったら、そこから奪わない。
+    const touched = new AbortController();
+    for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, () => touched.abort(), { capture: true, signal: touched.signal });
+    setActiveBlock(added.clientId);
+    syncLeaderRef.current = "editor";
+    let tries = 20;
+    const focus = () => {
+      if (touched.signal.aborted) return;
+      const block = editorScrollRef.current?.querySelector(`[data-editor-block-id="${CSS.escape(added.clientId)}"]`);
+      if (!block && tries === 14) editorVirtualizer.scrollToIndex(index, { align: "center" });
+      const field = block?.querySelector<HTMLElement>("textarea, input:not([type='hidden'])");
+      if (field && document.activeElement !== field) field.focus();
+      if (tries-- > 0) window.requestAnimationFrame(focus);
+      else touched.abort();
+    };
+    window.requestAnimationFrame(focus);
+  }, [blocks.length, editorVirtualizer, form, replaceBlocks]);
   const moveBlock = useCallback((index: number, direction: -1 | 1) => {
     const nextBlocks = [...form.getValues().blocks];
     const target = index + direction;
@@ -721,7 +745,7 @@ export default function EditorPage() {
       // 画像は作品に属する。エディタの手元だけ増やすと、作品詳細のアセット欄と
       // タブの件数が古いままになる。
       queryClient.invalidateQueries({ queryKey: ["work-assets", id] });
-      queryClient.invalidateQueries({ queryKey: ["reader-metadata", id] });
+      queryClient.invalidateQueries({ queryKey: ["shelf-work", id] });
       return asset.id;
     } catch (error) { notifications.show({ color: "red", title: "画像を追加できません", message: errorMessage(error) }); return null; }
   }, [id, query.data, queryClient, nativeActions, source]);
@@ -757,14 +781,14 @@ export default function EditorPage() {
     title: "下書きを破棄しますか？",
     children: <Text size="sm">保存されている書きかけを消して、{doc.activeRevision ? "反映済みの編集版" : "取り込んだままの本文"}に戻します。</Text>,
     confirmProps: DANGER_CONFIRM,
-    labels: { confirm: "破棄する", cancel: "やめる" },
+    labels: { confirm: "破棄する", cancel: "キャンセル" },
     onConfirm: () => resetMutation.mutate("discard"),
   });
   const confirmRestart = () => modals.openConfirmModal({
     title: `第${doc.work.currentVersion}版の本文から編集し直しますか？`,
     children: <Text size="sm">{hasDraft || dirty ? "いまの下書きは消えます。" : ""}{doc.activeRevision ? "反映済みの編集版は、新しい編集を反映するまでそのまま使われます。" : ""}</Text>,
     confirmProps: hasDraft || dirty ? DANGER_CONFIRM : undefined,
-    labels: { confirm: "編集し直す", cancel: "やめる" },
+    labels: { confirm: "編集し直す", cancel: "キャンセル" },
     onConfirm: () => resetMutation.mutate("restart"),
   });
   return (
@@ -852,7 +876,7 @@ export default function EditorPage() {
           ? <ProofreadPanel onClose={proofreadPanel.close} items={proofreadItems} progress={proofreadProgress} running={proofreadRunning} error={proofreadError} blockNumber={proofreadBlockNumber} onApply={applyProofread} onDismiss={(item) => markProofread(new Set([item.key]), "dismissed")} onJump={jumpToBlock} onCancel={cancelProofread} onResume={() => { void resumeProofread(); }} />
           : <EditorPreviewPane ref={previewRef} viewportRef={previewScrollRef} blocks={blocks} liveBlocks={() => form.getValues().blocks} assets={assets} activeBlock={activeBlock} seriesTitle={doc.work.seriesTitle} title={title} authorName={doc.work.authorName} onActivate={activateBlock} syncScroll={syncScroll} onSyncScroll={setSyncScroll} />}
       </div>
-      {comparison && <RevisionDiffModal opened onClose={() => setComparison(null)} beforeVersion={comparison.before.version} afterVersion={comparison.after.version} beforeText={comparison.before.text} afterText={comparison.after.text} afterLabel={comparison.afterLabel} />}
+      {comparison && <><ReturnFocus /><RevisionDiffModal opened onClose={() => setComparison(null)} beforeVersion={comparison.before.version} afterVersion={comparison.after.version} beforeText={comparison.before.text} afterText={comparison.after.text} afterLabel={comparison.afterLabel} /></>}
     </div>
   );
 }

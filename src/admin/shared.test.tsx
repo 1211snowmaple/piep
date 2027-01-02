@@ -1,5 +1,5 @@
-import { MantineProvider } from "@mantine/core";
-import { act, renderHook, screen, waitFor } from "@testing-library/react";
+import { MantineProvider, Modal } from "@mantine/core";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -38,4 +38,22 @@ it.each([
   expect(reauth).toHaveBeenCalledTimes(passed ? 1 : 0);
   expect(first).toHaveBeenCalledTimes(passed ? 2 : 1);
   expect(second).toHaveBeenCalledTimes(passed ? 2 : 1);
+});
+
+function Form({ onClose }: { onClose: () => void }) {
+  const { confirmed, asking } = useReauth();
+  const change = () => confirmed(() => Promise.reject(new ApiFailure(403, "reauth_required", "再認証が必要です")));
+  return <Modal opened onClose={onClose} closeOnEscape={!asking} title="入力"><button type="button" onClick={() => void change()}>変更</button></Modal>;
+}
+
+it("パスワードの確認で Esc を押しても、下の入力の窓は閉じない", async () => {
+  const onClose = vi.fn();
+  render(<MantineProvider><ReauthProvider><Form onClose={onClose} /></ReauthProvider></MantineProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "変更" }));
+  await screen.findByLabelText("パスワード");
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByLabelText("パスワード")).toBeNull());
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledOnce();
 });

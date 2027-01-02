@@ -95,7 +95,7 @@ describe("shelfRequest", () => {
 
   it("names a series by the provider's key through the query syntax", () => {
     expect(shelfRequest({ text: "雨", seriesSource: "pixiv", seriesKey: "77" }).search.text).toBe("雨 series:pixiv:77");
-    expect(shelfRequest({ seriesKey: "77" }).search.text).toBe("series:77");
+    expect(shelfRequest({ seriesKey: "77" }).search.text).toBe('series:"77"');
   });
 
   it("continues from the cursor of the previous page without recounting", () => {

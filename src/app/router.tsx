@@ -101,6 +101,8 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
     toIndex: number;
     rollbackComplete: boolean;
     decision: boolean | null;
+    /** アプリ内の移動の確認中に届いた移動。取り消すだけで、判断はもう一方に任せる。 */
+    passive?: boolean;
   } | null>(null);
   const indexRef = useRef(location.index);
   const navigationIdRef = useRef(location.navigationId);
@@ -134,6 +136,7 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
     };
     const finishPendingPop = () => {
       const pending = pendingPopRef.current;
+      if (pending?.rollbackComplete && pending.passive) { pendingPopRef.current = null; return; }
       if (!pending?.rollbackComplete || pending.decision === null) return;
       pendingPopRef.current = null;
       confirmationPending.current = false;
@@ -143,6 +146,7 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       authorizedPopIndexRef.current = pending.toIndex;
       window.history.go(pending.toIndex - pending.fromIndex);
     };
+    let settling = 0;
     const update = () => {
       const href = window.location.href;
       let index = readHistoryIndex();
@@ -153,7 +157,14 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
       }
 
       const pending = pendingPopRef.current;
-      if (pending && !pending.rollbackComplete) {
+      if (pending) {
+        if (pending.rollbackComplete && index !== pending.fromIndex) {
+          // 確認の窓が出ている間に、もう一度戻った。通すと、答える前に書きかけの画面が消える。
+          pending.rollbackComplete = false;
+          window.history.go(pending.fromIndex - index);
+          return;
+        }
+        if (pending.rollbackComplete) return;
         if (index === pending.fromIndex) {
           // ブラウザーは、アプリがまだ描いている項目に実際に戻った。ここでは `href` が
           // lastHandledHref と同じことがあるので、下の hashchange/popstate の重複の確認より
@@ -166,6 +177,13 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
         // 1 回の移動で hashchange と popstate の両方が出ることがある。巻き戻している間は、
         // 断った行き先からの通知をすべて無視する。
         if (index === pending.toIndex) return;
+        // 巻き戻しの途中に別の移動が割り込むと、着く先がずれる。落ち着いてから測り直す。
+        window.clearTimeout(settling);
+        settling = window.setTimeout(() => {
+          const at = readHistoryIndex();
+          if (pendingPopRef.current === pending && !pending.rollbackComplete && at !== null && at !== pending.fromIndex) window.history.go(pending.fromIndex - at);
+        }, 60);
+        return;
       }
 
       if (lastHandledEntry.current?.href === href && lastHandledEntry.current.index === index) return;
@@ -182,7 +200,12 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
         const fromIndex = indexRef.current;
         const fromEntry = lastHandledEntry.current;
         const rollback = fromIndex - index;
-        if (fromEntry && rollback !== 0 && !confirmationPending.current) {
+        if (fromEntry && rollback !== 0 && confirmationPending.current) {
+          pendingPopRef.current = { fromIndex, toIndex: index, rollbackComplete: false, decision: null, passive: true };
+          window.history.go(rollback);
+          return;
+        }
+        if (fromEntry && rollback !== 0) {
           confirmationPending.current = true;
           const toIndex = index;
           // ブラウザーはもう移動している。出発点も行き先も上書きしないよう、実際の移動で
@@ -217,7 +240,7 @@ export function AppRouter({ children, confirmNavigation }: AppRouterProps) {
     };
     window.addEventListener("hashchange", update);
     window.addEventListener("popstate", update);
-    return () => { window.removeEventListener("hashchange", update); window.removeEventListener("popstate", update); };
+    return () => { window.clearTimeout(settling); window.removeEventListener("hashchange", update); window.removeEventListener("popstate", update); };
   }, [setNextLocation]);
   const commitNavigation = useCallback((target: string | number, options?: NavigationOptions) => {
     if (typeof target === "number") {

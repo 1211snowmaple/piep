@@ -29,8 +29,8 @@ pub struct MobileAsset {
 ///
 /// 属性を値ごとに読む。本文の単語や、alt/title の値に書かれた `data-local-path` は画像の参照
 /// として扱わない。`resolve` は属性の値（HTML の属性としてエスケープされたまま）を受け取る。
-/// 解決できない参照があれば誤り（知らない置き場を携帯へ渡さない）。添付の「原本を見る」は
-/// 携帯では開けないので外す。
+/// 解決できない参照があれば誤り（知らない置き場を携帯へ渡さない）。添付の中身と「原本を見る」は
+/// 携帯では開けないので、置き場ごと外す。
 pub fn mobile_html(
     html: &str,
     mut resolve: impl FnMut(&str) -> Option<MobileAsset>,
@@ -43,10 +43,18 @@ pub fn mobile_html(
             if tag.starts_with("<!--") {
                 return tag.to_string();
             }
+            let image = tag
+                .get(1..4)
+                .is_some_and(|name| name.eq_ignore_ascii_case("img"));
             HTML_ATTRIBUTE
                 .replace_all(tag, |attribute: &regex::Captures<'_>| {
                     if !attribute[2].eq_ignore_ascii_case("data-local-path") {
                         return attribute[0].to_string();
+                    }
+                    // 添付ファイルの枠は、名前と大きさだけを見せる。画像の番号を付けると、
+                    // 携帯が中身を挿絵として取りに行く。
+                    if !image {
+                        return String::new();
                     }
                     let path = attribute
                         .get(3)
@@ -93,5 +101,17 @@ mod tests {
             r#"<p title="data-local-path=x">a</p><img class="novel-image" data-asset-id="3" width="10" height="20" alt="x" />"#
         );
         assert!(mobile_html(html, |_| None).is_err());
+    }
+
+    /// 添付を画像として数えると、携帯が大きなファイルを挿絵として取りに行き、端末への保存が
+    /// 丸ごと失敗する。
+    #[test]
+    fn attachments_are_shown_but_never_counted_as_images() {
+        let html = r#"<div class="novel-file-attachment" data-local-path="ab12"><span>素材.zip</span></div>"#;
+        let out = mobile_html(html, |_| panic!("添付は解決しない")).unwrap();
+        assert_eq!(
+            out,
+            r#"<div class="novel-file-attachment"><span>素材.zip</span></div>"#
+        );
     }
 }

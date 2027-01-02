@@ -532,7 +532,7 @@ code { display: block; margin-top: 4px; padding: 8px 10px; border-radius: 8px; b
 <div class="note">
 <p>一度開くと、このアドレスを覚えます。そのあとは、ほかの PC や携帯のブラウザからもこのアドレスで開けます。</p>
 <p>開こうとしたアドレス: <span class="host">{host}</span></p>
-<p>デスクトップ版を使っていない場合は、サーバーの PC で次を実行し、表示されたリンクを開いてください。<code>piep-server admin-setup --data &lt;置き場所&gt; --url &lt;このアドレス&gt;</code></p>
+<p>デスクトップ版を使っていない場合は、サーバーのPC で次を実行し、表示されたリンクを開いてください。<code>piep-server admin-setup --data &lt;置き場所&gt; --url &lt;このアドレス&gt;</code></p>
 </div>
 </main>
 </body>
@@ -1033,7 +1033,7 @@ async fn issue_ticket(
             StatusCode::CONFLICT,
             "admin_web_local",
             concat!(
-                "このサーバーの管理画面は、サーバーの PC のブラウザでだけ開けます。サーバーの PC で http://",
+                "このサーバーの管理画面は、サーバーのPC のブラウザでだけ開けます。サーバーのPC で http://",
                 standalone::local_admin_address!(),
                 "/admin/ を開いてください"
             ),
@@ -1173,7 +1173,7 @@ async fn put_update_settings(
         .map_err(storage_error)?;
     let detail = format!(
         "自動 {}・{}",
-        if request.auto { "入" } else { "切" },
+        if request.auto { "オン" } else { "オフ" },
         request.window
     );
     ctx.store.audit(
@@ -1214,7 +1214,11 @@ async fn put_server_name(
         actor(&headers),
         ip.get(),
         true,
-        None,
+        Some(if name.is_empty() {
+            "名前なし"
+        } else {
+            name
+        }),
     );
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1348,6 +1352,12 @@ impl StorageUsage {
     }
 }
 
+/// 空きはすぐ測れて、刻々と変わる。走査の結果と一緒には憶えない。
+fn with_free_space(mut usage: serde_json::Value, root: &Path) -> serde_json::Value {
+    usage["freeBytes"] = serde_json::json!(crate::analysis::available_space_bytes(root));
+    usage
+}
+
 /// 容量の内訳。同じ棚について、走査の結果を 10 分間共有する。
 async fn storage(
     State(ctx): State<Ctx>,
@@ -1362,7 +1372,7 @@ async fn storage(
         .as_ref()
         .filter(|usage| usage.is_fresh_for(shelf_key.as_ref()))
     {
-        return Ok(Json(usage.value.clone()));
+        return Ok(Json(with_free_space(usage.value.clone(), &site.paths.root)));
     }
     let paths = site.paths.clone();
     // 配っている世代の棚。まだ受け取っていなければ 0 で答える。
@@ -1388,14 +1398,13 @@ async fn storage(
             "contentBytes": content,
             "databaseBytes": database,
             "indexBytes": index,
-            "freeBytes": crate::analysis::available_space_bytes(&paths.root),
         });
         *cached = Some(StorageUsage {
             shelf: shelf_key,
             measured_at: Instant::now(),
             value: value.clone(),
         });
-        Json(value)
+        Json(with_free_space(value, &paths.root))
     })
     .await
     .map_err(|_| ApiError::internal())
@@ -1472,7 +1481,7 @@ async fn put_connection(
     let info = standalone::connection_info(&next);
     let admin = match (&info.admin_listen, &info.local_admin) {
         (Some(address), _) => address.clone(),
-        (None, Some(local)) => format!("{local}（サーバーの PC だけ）"),
+        (None, Some(local)) => format!("{local}（サーバーのPC だけ）"),
         (None, None) => "携帯用と同じ".into(),
     };
     let tls = match info.tls {
@@ -1508,7 +1517,7 @@ async fn restart(
         return Err(ApiError::new(
             StatusCode::CONFLICT,
             "restart_unavailable",
-            "このサーバーは自分では立ち上がれません。サーバーの PCで動かし直してください",
+            "このサーバーは自分では立ち上がれません。サーバーのPCで動かし直してください",
         ));
     }
     ctx.store
@@ -1800,10 +1809,14 @@ mod tests {
             storage(State(Arc::clone(&ctx)), headers),
             async { release.send(()).unwrap() },
         );
-        let first = first.unwrap().0;
+        let (mut first, mut second) = (first.unwrap().0, second.unwrap().0);
         assert_eq!(first["contentBytes"], bytes);
         assert_eq!(walks.load(Ordering::Relaxed), 1);
-        assert_eq!(second.unwrap().0, first);
+        // 空きは要求ごとに読む。ほかのプログラムが書いていれば、その間にも変わる。
+        for usage in [&mut first, &mut second] {
+            usage["freeBytes"].take();
+        }
+        assert_eq!(second, first);
     }
 
     async fn login_for_test(ctx: &Ctx, password: &str) -> Response {

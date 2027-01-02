@@ -168,7 +168,8 @@ export function shelfRequest(params: SearchParams, scope: ShelfEntityScope = {})
 
   const terms = [params.text?.trim() ?? ""];
   if (params.seriesKey) {
-    terms.push(params.seriesSource ? `series:${params.seriesSource}:${params.seriesKey}` : `series:${params.seriesKey}`);
+    // 取得元が無ければ題で指している。空白を含むので引用符で囲む。
+    terms.push(params.seriesSource ? `series:${params.seriesSource}:${params.seriesKey}` : `series:"${params.seriesKey}"`);
   }
   const text = terms.filter(Boolean).join(" ");
 
@@ -268,11 +269,6 @@ export async function searchShelf(params: SearchParams, scope: ShelfEntityScope 
   const decorationByWork = new Map(decorations.map((decoration) => [decoration.work, decoration]));
   const items = view.cards.map((card) => shelfEntry(card, matchByWork.get(card.id), decorationByWork.get(card.id)));
   const total = view.page.total;
-  // 文言は `search_explanations` と同じにする。
-  const intent = view.intent;
-  const explanations = intent
-    ? [`${intent.kind === "series" ? "シリーズ" : "作者"}「${intent.label}」への完全一致として解釈し、関係する作品だけに限定しました`]
-    : [];
   return {
     items,
     // ページ番号で開いたページに続きの位置はない（次のページも番号で開く）。
@@ -283,8 +279,7 @@ export async function searchShelf(params: SearchParams, scope: ShelfEntityScope 
       query: search.text || null,
       totalEstimate: total,
       indexComplete: true,
-      explanations,
-      exactEntity: intent ? { kind: intent.kind, label: intent.label, strict: true } : null,
+      exactEntity: view.intent,
     },
     facetsVersion: 0,
   };
@@ -373,7 +368,7 @@ export function shelfSeriesFacet(item: ShelfSeriesFacet): EntityFacet {
 }
 
 /**
- * ライブラリの「作者・クリエイター」「シリーズ」タブの一ページを棚から引く。
+ * ライブラリの「作者」「シリーズ」タブの一ページを棚から引く。
  *
  * 作品の絞り込みは作品の一覧と同じ関数で直す（二つのタブで同じ条件が別の意味にならない）。
  * シリーズの指名は取得元がなくても使える（検索語の `series:キー` と同じ）。行は `EntityFacet` の形にし、監視の

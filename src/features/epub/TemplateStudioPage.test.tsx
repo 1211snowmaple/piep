@@ -155,6 +155,7 @@ describe("TemplateStudioPage unsaved guard", () => {
     expect(await screen.findByText("このままでは、開けないEPUBになります")).toBeInTheDocument();
     expect(screen.getAllByText("4行目が読めません")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "変更を破棄" }));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "変更を破棄" }));
     await waitFor(() => expect(screen.queryByText("4行目が読めません")).not.toBeInTheDocument());
   });
 

@@ -27,11 +27,13 @@ fn compact(text: &str) -> String {
 }
 
 impl Candidate {
-    pub fn new(item: SearchSuggestion) -> Self {
-        let normalized_label = normalize_search_text(&item.label);
+    /// `names` は今の名前と以前の名前。どれでも引けるようにする。
+    pub fn new(item: SearchSuggestion, names: Option<&str>) -> Self {
+        let names = names.unwrap_or(&item.label);
+        let normalized_label = normalize_search_text(names);
         let compact_label = compact(&normalized_label);
         let indexed = if item.kind == "author" {
-            index_text(&item.label)
+            index_text(names)
         } else {
             Default::default()
         };

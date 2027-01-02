@@ -30,8 +30,9 @@ export function CollectionFormModal({ opened, onClose, onSave }: {
   }, [opened]);
   return (
     <Modal opened={opened} onClose={onClose} title="コレクションを作成" centered>
+      <form onSubmit={(event) => { event.preventDefault(); if (name.trim()) onSave({ name: name.trim(), description: description.trim() || null, collectionKind: kind }); }}>
       <Stack>
-        <TextInput label="名前" value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={200} required autoFocus />
+        <TextInput label="名前" value={name} onChange={(event) => setName(event.currentTarget.value)} maxLength={200} required data-autofocus />
         <Textarea label="説明" value={description} onChange={(event) => setDescription(event.currentTarget.value)} autosize minRows={3} maxRows={8} maxLength={10_000} />
         <Radio.Group label="並び方" description="あとから変えられます" value={kind} onChange={(value) => setKind(value as CollectionKind)}>
           <Stack gap="xs" mt="xs">
@@ -41,14 +42,10 @@ export function CollectionFormModal({ opened, onClose, onSave }: {
         </Radio.Group>
         <ActionRow>
           <Button variant="default" onClick={onClose}>キャンセル</Button>
-          <Button
-            disabled={!name.trim()}
-            onClick={() => onSave({ name: name.trim(), description: description.trim() || null, collectionKind: kind })}
-          >
-            保存
-          </Button>
+          <Button type="submit" disabled={!name.trim()}>作成</Button>
         </ActionRow>
       </Stack>
+      </form>
     </Modal>
   );
 }

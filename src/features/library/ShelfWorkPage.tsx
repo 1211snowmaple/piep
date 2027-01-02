@@ -212,7 +212,7 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
   const pendingRevision = pendingRevisions.data?.find((entry) => entry.work === workId);
   const contentReady = !contentQuery.isPlaceholderData && contentQuery.data?.page === contentPage - 1;
   const preparedHtml = useMemo(
-    () => tab === "content" && contentReady ? prepareDocumentHtml(contentQuery.data?.html ?? "", shelfBodyUrl) : "",
+    () => tab === "content" && contentReady ? prepareDocumentHtml(contentQuery.data?.html ?? "", shelfBodyUrl, { pageJumps: true }) : "",
     [contentQuery.data?.html, contentReady, tab],
   );
   const preparedMarkup = useMemo(() => ({ __html: preparedHtml }), [preparedHtml]);
@@ -260,6 +260,13 @@ export function ShelfWorkPage({ workId }: { workId: string }) {
       event.preventDefault();
       const file = original.dataset.localPath;
       if (file) setPdfOriginal({ workId, localPath: file, fileName: original.dataset.fileName || "添付ファイル" });
+      return;
+    }
+    const jump = (event.target as HTMLElement).closest<HTMLAnchorElement>("a.jump-link[data-page]");
+    if (jump) {
+      event.preventDefault();
+      const page = Number(jump.dataset.page);
+      goToContentPage((contentQuery.data?.sourcePageStarts[page - 1] ?? page - 1) + 1);
       return;
     }
     void openContentLink(event);

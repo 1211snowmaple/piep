@@ -21,6 +21,13 @@ const opened = new Map<string, Promise<OpenedShelfWork>>();
 
 /** 棚に届かない接続で、棚を使う操作をしたとき。 */
 export const NO_SHELF = { code: "library_changed", message: "接続先のライブラリが変わりました。一覧を開き直してください" };
+/** まだつながっていないとき。 */
+export const SHELF_UNREACHABLE = { code: "offline", message: "サーバーにつながりません。つながると自動で読み込みます" };
+/** 起動の直後に、接続の確認を待つ長さ。 */
+const CONNECT_WAIT_MS = 8_000;
+const connectListeners = new Set<() => void>();
+const statusListeners = new Set<() => void>();
+let statusKnown = false;
 const READER_VIEW_CHANGED = { code: "reader_view_changed", message: "本文が変わりました。もう一度読み込んでください" };
 
 function shelfKey(shelf: ShelfScope): string {
@@ -32,9 +39,33 @@ function shelfKey(shelf: ShelfScope): string {
  */
 export function adoptShelf(status: PcConnectionStatus | null): void {
   const next = status?.reachable && status.shelf?.readerBundle ? status.shelf.scope : null;
+  statusKnown = status !== null;
   if (next && scope && shelfKey(next) === shelfKey(scope)) return;
   scope = next;
   opened.clear();
+  // 画面を描く途中で呼ばれるので、知らせるのは描き終えてから。
+  const told = [...(statusKnown ? statusListeners : []), ...(next ? connectListeners : [])];
+  if (told.length) queueMicrotask(() => { for (const listener of told) listener(); });
+}
+
+/** 棚につながるたびに呼ぶ。戻り値で外す。 */
+export function onShelfConnected(listener: () => void): () => void {
+  connectListeners.add(listener);
+  return () => { connectListeners.delete(listener); };
+}
+
+/** 今の棚。接続をまだ確かめていなければ、結果が出るまで待つ。つながらなければ null。 */
+export function shelfWhenConnected(): Promise<ShelfScope | null> {
+  if (connectedShelf() || statusKnown) return Promise.resolve(connectedShelf());
+  return new Promise((resolve) => {
+    const settle = () => {
+      window.clearTimeout(timer);
+      statusListeners.delete(settle);
+      resolve(connectedShelf());
+    };
+    const timer = window.setTimeout(settle, CONNECT_WAIT_MS);
+    statusListeners.add(settle);
+  });
 }
 
 /** 今つながっている棚。棚に届かない接続では null。 */

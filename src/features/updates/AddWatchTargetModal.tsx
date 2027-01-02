@@ -47,8 +47,10 @@ function AddWatchTargetForm({ group, onClose, onAdd }: { group: WatchGroup | nul
   const form = useForm<TargetValues>({
     initialValues: { targetType: "author", source: "pixiv", sourceKey: "", displayName: "" },
     validate: {
-      sourceKey: (value) => !value.trim() ? "URLかIDを入力してください"
-        : watchTargetFromUrl(value) ? "作者かシリーズのURLを入力してください" : null,
+      sourceKey: (value, { source }) => !value.trim() ? "URLかIDを入力してください"
+        : watchTargetFromUrl(value) ? "作者かシリーズのURLを入力してください"
+          : source === "pixiv" && !/^\d+$/.test(value.trim()) ? "pixivのIDは数字で入力してください"
+            : !/^[\w-]+$/.test(value.trim()) ? "IDは半角の英数字で入力してください" : null,
     },
   });
   const changeKey = (value: string) => {

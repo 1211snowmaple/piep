@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useKeptRow } from "@shared/ui/keptRow";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 
 /**
@@ -19,6 +20,14 @@ import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
  * 変わる。足すときは幅も一緒に決めること。
  */
 const lastKnownWidth = new Map<string, number>();
+
+/**
+ * 測った行の高さ。一覧ごとに、最後の幅の分だけ持つ。
+ *
+ * 遠くまで送って作品を開き、戻ると、上の行は測り直すまで見積もりの高さになる。行ごとの
+ * ずれが積もって、覚えた位置に別の行が来ていた。
+ */
+const measuredRows = new Map<string, { width: number; sizes: Map<string | number | bigint, number> }>();
 
 /**
  * 画面全体のスクロールに乗る、列のある仮想一覧の土台。作品と作者・シリーズの
@@ -69,10 +78,14 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     updateGeometry();
     const observer = new ResizeObserver(updateGeometry);
     observer.observe(node);
-    if (scroller) observer.observe(scroller);
+    // 一覧より上の棚や見出しの高さが後から変わったときも、行の位置を測り直す。
+    for (let box = node.parentElement; box && scroller?.contains(box); box = box.parentElement) observer.observe(box);
     return () => observer.disconnect();
   }, [widthKey]);
 
+  const keyOf = (index: number) => `${columns}:${rowKey(items[index * columns], index)}`;
+  const remembered = measuredRows.get(widthKey);
+  const known = remembered?.width === width ? remembered.sizes : null;
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollElement,
@@ -83,12 +96,20 @@ export function useVirtualRows<T>({ widthKey, items, columnCount, estimateSize, 
     initialOffset: () => scrollElement?.scrollTop ?? 0,
     // 実測値を渡す。見積もりが小さいと、実寸を測るまで全体の高さを短く言い、
     // 遷移の途中でつまみが跳ねる。
-    estimateSize: () => estimateSize,
-    getItemKey: (index) => `${columns}:${rowKey(items[index * columns], index)}`,
+    estimateSize: (index) => known?.get(keyOf(index)) ?? estimateSize,
+    getItemKey: keyOf,
     gap,
     overscan,
     scrollMargin,
   });
+
+  useKeptRow(scrollElement, listRef, virtualizer, columns, width);
+
+  useEffect(() => () => {
+    const sizes = new Map(measuredRows.get(widthKey)?.width === width ? measuredRows.get(widthKey)?.sizes : undefined);
+    virtualizer.itemSizeCache.forEach((size, key) => sizes.set(key, size));
+    measuredRows.set(widthKey, { width, sizes });
+  }, [virtualizer, width, widthKey]);
 
   return { listRef, scrollElement, width, columns, scrollMargin, virtualizer };
 }

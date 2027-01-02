@@ -1,3 +1,4 @@
+import { isLinePlace, type LinePlace } from "@shared/readerAnchor";
 import { SHELF_WORK_ID } from "@/services/shelfApi";
 
 /**
@@ -29,6 +30,8 @@ export interface ReadingPosition {
    * 一つも無い本文のため）。
    */
   anchor?: number;
+  /** 横書きで、`anchor` の行や挿絵のどこまで読んでいたか。大きな挿絵の途中で閉じても、同じ所から続けられる。 */
+  line?: LinePlace;
   /**
    * `top` をどちらの組み方で測ったか。縦書きと横書きでは距離の意味が違うので、
    * 組み方を変えたあとの `top` は当てにしない。
@@ -54,7 +57,7 @@ function keyFor(workId: ReadingWorkKey, version: number | null): string {
   return `${POSITION_PREFIX}${workId}.${version ?? "current"}`;
 }
 
-function normalizePosition(page: unknown, top: unknown, anchor?: unknown, mode?: unknown, at?: unknown): ReadingPosition | null {
+function normalizePosition(page: unknown, top: unknown, anchor?: unknown, mode?: unknown, at?: unknown, line?: unknown): ReadingPosition | null {
   const normalizedPage = Number(page);
   const normalizedTop = Number(top);
   if (!Number.isSafeInteger(normalizedPage) || normalizedPage < 1) return null;
@@ -64,6 +67,7 @@ function normalizePosition(page: unknown, top: unknown, anchor?: unknown, mode?:
   if (anchor !== undefined && Number.isSafeInteger(normalizedAnchor) && normalizedAnchor >= 0) {
     position.anchor = normalizedAnchor;
   }
+  if (isLinePlace(line)) position.line = { index: line.index, ratio: line.ratio, past: line.past };
   if (mode === "horizontal" || mode === "vertical") position.mode = mode;
   if (typeof at === "number" && Number.isSafeInteger(at) && at > 0) position.at = at;
   return position;
@@ -76,8 +80,8 @@ function parsePosition(raw: string | null): ReadingPosition | null {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed === "number" || typeof parsed === "string") return normalizePosition(1, parsed);
     if (parsed && typeof parsed === "object") {
-      const value = parsed as { page?: unknown; top?: unknown; anchor?: unknown; mode?: unknown; at?: unknown };
-      return normalizePosition(value.page, value.top, value.anchor, value.mode, value.at);
+      const value = parsed as { page?: unknown; top?: unknown; anchor?: unknown; mode?: unknown; at?: unknown; line?: unknown };
+      return normalizePosition(value.page, value.top, value.anchor, value.mode, value.at, value.line);
     }
   } catch {
     return normalizePosition(1, raw);
@@ -106,7 +110,7 @@ export function readReadingPosition(workId: ReadingWorkKey, version: number | nu
 /** 読書画面と棚の両方が読む、唯一の形式を書く。 */
 export function writeReadingPosition(workId: ReadingWorkKey, version: number | null, position: ReadingPosition): void {
   if (!validKey(workId)) return;
-  const normalized = normalizePosition(position.page, position.top, position.anchor, position.mode, Date.now());
+  const normalized = normalizePosition(position.page, position.top, position.anchor, position.mode, Date.now(), position.line);
   const store = storage();
   if (!normalized || !store) return;
   const key = keyFor(workId, version);

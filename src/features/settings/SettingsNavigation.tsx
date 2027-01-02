@@ -19,6 +19,9 @@ export function SettingsNavigation({ items, active, onSelect }: { items: Setting
         {visible.filter((item) => item.group === group).map((item) => { const Icon = item.icon; return <NavLink component="button" type="button" key={item.id} active={active === item.id} aria-current={active === item.id ? "page" : undefined} label={<Group gap={6} wrap="nowrap" component="span">{item.label}{item.beta && <BetaBadge />}{item.problem && <span className="settings-nav__problem" role="img" aria-label={item.problem} title={item.problem} />}</Group>} description={item.description} leftSection={<Icon size={18} />} onClick={() => { onSelect(item.id); setQuery(""); }} />; })}
       </div>)}
     </div>
-    {!visible.length && <Text size="sm" c="dimmed" p="xs">該当する設定はありません。</Text>}
+    {!visible.length && <div className="settings-nav__empty">
+      <Text size="sm" c="dimmed">該当する設定はありません。</Text>
+      <Text size="sm" c="dimmed" mt={6}>文字の大きさと縦書きは読む画面、自動確認は「新作・改稿」、本の体裁は「書き出し」で変えられます。</Text>
+    </div>}
   </nav>;
 }

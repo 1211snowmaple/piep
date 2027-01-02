@@ -1,4 +1,5 @@
 import { formatNumber } from "@shared/format";
+import { ConfirmSheet } from "./ConfirmSheet";
 import { Icons, SHELF_ICON } from "./icons";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { getVersion } from "@tauri-apps/api/app";
@@ -11,7 +12,7 @@ import type { BrowserSource } from "./sourceBrowser";
 import type { AppPage } from "./appHistory";
 import { defaultPcSearch, searchPcWorks, type PcConnectionStatus, type PcSearchCriteria } from "./pcApi";
 import type { SavedCondition } from "./librarySort";
-import { useReadingShelf } from "./recentReading";
+import { useReadingWorks } from "./readingWorks";
 
 export type Section = "pc" | "offline" | "saves" | "settings";
 export type Shelf = "all" | "favorite" | "reading" | "finished" | "revised" | "attention";
@@ -95,10 +96,11 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
   useEffect(() => { [...destinations.current?.querySelectorAll('[aria-current="page"]') ?? []].pop()?.scrollIntoView?.({ block: "nearest" }); }, [page, section, open]);
   const version = useAppVersion();
   const active = currentShelf(page);
-  const reading = useReadingShelf();
-  const finished = useReadingShelf(true);
   // 閉じている引き出しの数字のために、起動時の通信を増やさない。
   const visible = open || !window.matchMedia(drawerLayout).matches;
+  const [removing, setRemoving] = useState<SavedCondition | null>(null);
+  const reading = useReadingWorks(false, reachable && visible);
+  const finished = useReadingWorks(true, reachable && visible);
   const all = useShelfCount("all", reachable && visible);
   const favorite = useShelfCount("favorite", reachable && visible);
   const revised = useShelfCount("revised", reachable && visible);
@@ -130,7 +132,7 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
       <div className="saved-search">
         <span className="sidebar-group-label">保存した検索</span>
         {savedConditions.length > 0
-          ? <ul>{savedConditions.map((condition) => <li key={condition.id}><button type="button" className="shelf-item" onClick={() => onCondition(condition)}><Icons.search aria-hidden="true" /><span>{condition.name}</span></button><button type="button" className="saved-search-remove" aria-label={`${condition.name}を削除`} onClick={() => onRemoveCondition(condition)}><Icons.cancel aria-hidden="true" /></button></li>)}</ul>
+          ? <ul>{savedConditions.map((condition) => <li key={condition.id}><button type="button" className="shelf-item" onClick={() => onCondition(condition)}><Icons.search aria-hidden="true" /><span>{condition.name}</span></button><button type="button" className="saved-search-remove" aria-label={`${condition.name}を削除`} onClick={() => setRemoving(condition)}><Icons.cancel aria-hidden="true" /></button></li>)}</ul>
           : <p>絞り込みの条件を保存すると、ここから開けます。</p>}
       </div>
       </div>
@@ -140,5 +142,6 @@ export function AppSidebar({ open, section, page, status, savedConditions, faile
       </div>
     </nav>
     <div className={reachable ? "sidebar-bottom connected" : "sidebar-bottom"} role="status"><span className="status-dot" aria-hidden="true" /><span className="sidebar-connection">{connectionLabel(status)}</span>{version && <span className="sidebar-version">v{version}</span>}</div>
+    {removing && <ConfirmSheet title="保存した検索を削除しますか？" action="削除" onClose={() => setRemoving(null)} onConfirm={() => { onRemoveCondition(removing); setRemoving(null); }}>「{removing.name}」を削除します。作品は消えません。</ConfirmSheet>}
   </aside>;
 }

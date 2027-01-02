@@ -42,8 +42,8 @@ describe("LibraryPage search", () => {
 
   it.each([
     { tab: "works", label: "作品", command: "shelf_search", loading: "ライブラリを検索しています", empty: "一致する作品がありません" },
-    { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
-    { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する項目がありません" },
+    { tab: "people", label: "作者", command: "shelf_entities", loading: "読み込んでいます", empty: "一致する作者がいません" },
+    { tab: "series", label: "シリーズ", command: "shelf_entities", loading: "読み込んでいます", empty: "一致するシリーズがありません" },
   ])("$label の件数は一覧の読み込みに成功してから出す", async ({ tab, label, command, loading, empty }) => {
     window.location.hash = `#/library?tab=${tab}&q=件数確認だけに使う検索語`;
     let rejectList!: (error: Error) => void;
@@ -157,8 +157,8 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(within(dialog).getByRole("group", { name: "改稿状態" })).getByRole("button", { name: "未保存の改稿あり" }));
     expect(window.location.hash).not.toContain("acquisition=");
     const summary = within(dialog).getByLabelText("適用する条件");
-    expect(within(summary).getByRole("button", { name: "一部保存の作品を解除" })).toBeVisible();
-    fireEvent.click(within(summary).getByRole("button", { name: "一部保存の作品を解除" }));
+    expect(within(summary).getByRole("button", { name: "一部保存を解除" })).toBeVisible();
+    fireEvent.click(within(summary).getByRole("button", { name: "一部保存を解除" }));
     expect(within(within(dialog).getByRole("group", { name: "取得状態" })).getByRole("button",{name:"すべて"})).toHaveAttribute("aria-pressed","true");
     fireEvent.click(within(dialog).getByRole("tab", { name: /^基本/ }));
     fireEvent.click(within(within(dialog).getByRole("group", { name: "お気に入り" })).getByRole("button", { name: "お気に入り以外" }));
@@ -385,6 +385,19 @@ describe("LibraryPage search", () => {
       expect(query.get("minchars")).toBe("10000");
       expect(query.get("saved")).toBe("43");
     });
+  });
+
+  it("keeps the page when coming back to an applied saved search", async () => {
+    window.location.hash = "#/library?source=fanbox&saved=44&page=3";
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(["saved-searches"], [{
+      id: "44", name: "FANBOX", query: null,
+      paramsJson: JSON.stringify({ tab: "works", filters: { sources: ["fanbox"] }, sortBy: "saved" }),
+      createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z",
+    }]);
+    render(<MantineProvider env="test"><QueryClientProvider client={client}><ModalsProvider><AppRouter><WorkspaceProvider><LibraryPage /></WorkspaceProvider></AppRouter></ModalsProvider></QueryClientProvider></MantineProvider>);
+    await screen.findByRole("group", { name: "適用中の条件" });
+    expect(window.location.hash).toContain("page=3");
   });
 
   it("does not advertise retained work or series-only filters on collections and people", async () => {
@@ -694,7 +707,7 @@ describe("LibraryPage search", () => {
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^保存状態/ }));
     expect(within(within(spotlight).getByRole("group", { name: "検索する版" })).getByRole("button", { name: "過去版も含む" })).toHaveAttribute("aria-pressed", "true");
     expect(within(within(spotlight).getByRole("group",{name:"改稿状態"})).getByRole("button",{name:"改稿あり"})).toHaveAttribute("aria-pressed","true");
-    expect(within(within(spotlight).getByRole("group",{name:"編集版"})).getByRole("button",{name:"編集あり"})).toHaveAttribute("aria-pressed","true");
+    expect(within(within(spotlight).getByRole("group",{name:"編集版"})).getByRole("button",{name:"編集版あり"})).toHaveAttribute("aria-pressed","true");
     expect(within(within(spotlight).getByRole("group",{name:"表紙"})).getByRole("button",{name:"表紙あり"})).toHaveAttribute("aria-pressed","true");
     fireEvent.click(within(spotlight).getByRole("tab", { name: /^タグ/ }));
     expect(within(within(spotlight).getByRole("region", { name: "含める条件" })).getByText("#創作")).toBeInTheDocument();
@@ -757,7 +770,7 @@ describe("library optimistic flag rollback", () => {
     await waitFor(() => expect(window.location.hash).toContain("page=251"));
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent("251ページ目までを直接開けます");
-    expect(notice).toHaveTextContent("続けて表示");
+    expect(notice).toHaveTextContent("並び順を逆にする");
   });
 });
 

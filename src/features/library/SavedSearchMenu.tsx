@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActionIcon, Button, Menu, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
@@ -57,6 +57,7 @@ export function SavedSearchMenu({ saved, currentSummary, onSaveCurrent, onOpen }
 }
 
 function SavedSearchRow({ item }: { item: SavedSearchRecord }) {
+  const row = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
   const [name, setName] = useState(item.name);
@@ -66,7 +67,13 @@ function SavedSearchRow({ item }: { item: SavedSearchRecord }) {
   });
   const remove = useMutation({
     mutationFn: () => deleteSavedSearch(item.id),
-    onSuccess: () => { void refresh(); notifications.show({ color: "gray", message: `「${item.name}」を削除しました` }); },
+    onSuccess: async () => {
+      // 行と一緒に焦点も消える。次の行の名前か、最後の一件なら「閉じる」へ移す。
+      const next = row.current?.nextElementSibling;
+      await refresh();
+      next?.querySelector<HTMLElement>("input, button")?.focus();
+      notifications.show({ color: "gray", message: `「${item.name}」を削除しました` });
+    },
     onError: (error) => notifications.show({ color: "red", title: "削除できません", message: errorMessage(error) }),
   });
   const trimmed = name.trim();
@@ -77,7 +84,7 @@ function SavedSearchRow({ item }: { item: SavedSearchRecord }) {
   };
   const summary = savedSearchSummary(item);
   return (
-    <div className="saved-search-row">
+    <div ref={row} className="saved-search-row">
       <TextInput
         aria-label={`「${item.name}」の名前`}
         value={name}

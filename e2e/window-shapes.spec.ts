@@ -13,6 +13,7 @@ const SHAPES = [
   { name: "細い縦長", width: 640, height: 1100 },
   { name: "幅の中ほど", width: 800, height: 700 },
   { name: "縦長", width: 900, height: 1600 },
+  { name: "少し狭い窓", width: 1024, height: 768 },
   { name: "既定", width: 1200, height: 800 },
   { name: "低く広い", width: 1600, height: 600 },
   { name: "超横長", width: 3440, height: 1440 },

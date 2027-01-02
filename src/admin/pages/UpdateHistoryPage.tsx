@@ -1,16 +1,12 @@
-import { Button, Skeleton, Text } from "@mantine/core";
+import { formatDuration } from "@shared/format";
+import { Button, Skeleton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "@/components/AsyncState";
 import { dayTime } from "@/lib/format";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, type UpdateHistoryEntry } from "../api";
 import { type AdminPage } from "../format";
-import { PageHead } from "../shared";
-
-function downtime(seconds: number | null): string {
-  if (seconds === null) return "—";
-  return seconds < 60 ? `${seconds}秒` : `${Math.round(seconds / 60)}分`;
-}
+import { LoadFailed, PageHead } from "../shared";
 
 export function updateResult({ result, from, to }: UpdateHistoryEntry): string {
   if (result === "applied") return "更新しました";
@@ -24,7 +20,7 @@ export function UpdateHistoryPage({ go }: { go: (page: AdminPage) => void }) {
   return (
     <>
       <PageHead title="更新の履歴" status="サーバーのバージョンが変わった記録です" actions={<Button variant="default" leftSection={<Icons.back size={IconSize.menu} />} onClick={() => go("settings")}>設定に戻る</Button>} />
-      {history.isPending ? <Skeleton height={240} radius="lg" mt={24} /> : history.isError ? <Text className="adm-none">読み込めませんでした。</Text> : history.data.length === 0
+      {history.isPending ? <Skeleton height={240} radius="lg" mt={24} /> : history.isError ? <LoadFailed query={history} /> : history.data.length === 0
         ? <EmptyState icon={Icons.history} title="まだ更新していません" description="サーバーを更新すると、ここに並びます。" />
         : (
           <table className="adm-table" aria-label="更新の履歴">
@@ -39,9 +35,9 @@ export function UpdateHistoryPage({ go }: { go: (page: AdminPage) => void }) {
                     <td data-tone={entry.result === "failed" ? "bad" : undefined}>
                       {updateResult(entry)}
                       {entry.reason && <small>{entry.reason}</small>}
-                      <small data-only-narrow>{versions}{entry.downtimeSeconds !== null && `・${downtime(entry.downtimeSeconds)}間停止`}</small>
+                      <small data-only-narrow>{versions}{entry.downtimeSeconds !== null && `・${formatDuration(entry.downtimeSeconds)}間停止`}</small>
                     </td>
-                    <td className="adm-end" data-only-wide>{downtime(entry.downtimeSeconds)}</td>
+                    <td className="adm-end" data-only-wide>{formatDuration(entry.downtimeSeconds)}</td>
                   </tr>
                 );
               })}

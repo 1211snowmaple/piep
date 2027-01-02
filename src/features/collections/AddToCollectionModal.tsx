@@ -200,6 +200,12 @@ export function AddToCollectionModal({
               maxLength={200}
               required
               autoFocus
+              data-autofocus
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || blocked || !runtime || mutation.isPending) return;
+                event.preventDefault();
+                mutation.mutate();
+              }}
               placeholder="前後編、非公式の連載、テーマなど"
             />
             <Radio.Group value={kind} onChange={(value) => setKind(value as CollectionKind)} label="並び方">

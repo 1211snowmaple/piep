@@ -6,6 +6,7 @@ import type {
 import { invoke } from "@tauri-apps/api/core";
 import type { CollectionCoverMode } from "@shared/collectionCover";
 import { markRead, nextReadRevision } from "./readFreshness";
+import { trackSaving } from "./savingWorks";
 import { listShelfCollections, listShelfEntities, listShelfEntitySeries, lookupShelfWork, connectedShelf, NO_SHELF, searchShelf, shelfCollectionDetail, shelfEntityDetail, shelfMetadata, shelfSuggestions, shelfWork, shelfWorkCollections, shelfWorkNeighbors, shelfWorkNextReads } from "./shelf";
 
 export interface PcConnectionStatus {
@@ -38,7 +39,7 @@ const pcConnectionIssueText: Record<NonNullable<PcConnectionStatus["issue"]>, st
   revoked: "端末の登録が解除されました。デスクトップ版の「携帯を追加」で登録文字列を出し直して再登録してください。",
   not_ready: "サーバーはライブラリの準備中です。しばらくしてからもう一度試してください。",
   remote_error: "サーバーは応答していますが、作品を読み込めません。サーバーの状態を確認してください。",
-  no_library: "この端末ではライブラリを開けません。デスクトップ版の「設定 → サーバー」で、未送信なら「今すぐ送る」を押し、送信済みなら「ライブラリを読める携帯」でこの端末をオンにしてください。",
+  no_library: "この端末ではライブラリを開けません。デスクトップ版の「設定 → サーバー」で「今すぐ同期」を押し、「携帯」の欄でこの端末の「閲覧」にチェックを付けてください。",
 };
 
 export function pcConnectionIssue(status: PcConnectionStatus): string | null {
@@ -334,7 +335,7 @@ export const listOfflineWorks = () => invoke<StoredOfflineWork[]>("offline_list_
 export const saveOfflineWork = (workId: string) => {
   const library = connectedShelf();
   if (!library) return noShelf();
-  return invoke<StoredOfflineWork>("offline_save_shelf_work", { library, work: workId }).then(offlineWork);
+  return trackSaving(workId, invoke<StoredOfflineWork>("offline_save_shelf_work", { library, work: workId }).then(offlineWork));
 };
 export async function getOfflinePage(work: PcWork, page: number): Promise<OfflinePage> {
   const saved = await invoke<OfflinePage>("offline_get_page", { workId: work.id, page });

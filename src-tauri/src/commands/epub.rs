@@ -1696,7 +1696,8 @@ pub async fn preview_epub_template(
         .content
         .cover_image
         .as_ref()
-        .and_then(|image| thumbnail_data_uri(Path::new(&image.local_path)));
+        .and_then(|image| thumbnail_data_uri(Path::new(&image.local_path)))
+        .or_else(|| resolved_id.is_none().then(sample_cover_uri));
 
     let css = format!(
         "{}{}",
@@ -1960,6 +1961,16 @@ fn field_label(path: &str) -> String {
         return known.to_string();
     }
     path.rsplit('.').next().unwrap_or(path).to_string()
+}
+
+/// 同梱の見本の表紙。無いと、表紙を作る設定でも見本に表紙が出ない。
+fn sample_cover_uri() -> String {
+    use base64::Engine;
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="480" height="680" viewBox="0 0 480 680"><rect width="480" height="680" fill="#dfe7ee"/><text x="240" y="330" font-size="40" text-anchor="middle" fill="#3b4a59">雨と硝子</text><text x="240" y="380" font-size="20" text-anchor="middle" fill="#5d6b78">見本 作者</text></svg>"##;
+    format!(
+        "data:image/svg+xml;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(svg)
+    )
 }
 
 /// 作品を選ばずにテンプレートを見比べるための見本。

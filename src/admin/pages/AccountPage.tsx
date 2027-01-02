@@ -2,15 +2,16 @@ import { THEME_CHOICES } from "@shared/themeChoices";
 import { formatFreshness } from "@shared/format";
 import { useState } from "react";
 import { Alert, Button, SegmentedControl, Skeleton, Text, useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
+import { modals } from "@mantine/modals";
 import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DangerButton } from "@/components/DangerButton";
+import { DANGER_CONFIRM, DangerButton } from "@/components/DangerButton";
 import { SettingRow } from "@/components/SettingRow";
 import { SettingsGroup } from "@/features/settings/SettingsParts";
 import { Icons, IconSize } from "@/lib/icons";
 import { adminApi, failureMessage, type AdminSession } from "../api";
 import { NewPasswordFields, newPasswordReady } from "../Entry";
-import { PageHead, showFailure, useReauth } from "../shared";
+import { LoadFailed, PageHead, showFailure, useReauth } from "../shared";
 
 /** ブラウザの名前を読める形にする。正確さより見分けやすさを優先する。 */
 function browserLabel(agent: string | null): string {
@@ -55,7 +56,7 @@ function PasswordForm() {
   );
 }
 
-function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]; currentId: string | null; onEnd: (id: string) => void }) {
+function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]; currentId: string | null; onEnd: (session: AdminSession) => void }) {
   return (
     <table className="adm-table" aria-label="ログイン中のブラウザ">
       <thead><tr><th>ブラウザ</th><th data-only-wide>接続元</th><th className="adm-end" data-only-wide>ログイン</th><th className="adm-end" data-only-wide>最後の操作</th><th aria-label="操作" /></tr></thead>
@@ -69,7 +70,7 @@ function SessionTable({ sessions, currentId, onEnd }: { sessions: AdminSession[]
               <td className="adm-num" data-only-wide data-tone="dim">{session.ip ?? "不明"}</td>
               <td className="adm-end" data-only-wide>{formatFreshness(session.createdAt)}</td>
               <td className="adm-end" data-only-wide>{formatFreshness(session.lastSeenAt)}</td>
-              <td className="adm-act adm-act--text">{!current && <DangerButton size="xs" aria-label={`${name}をログアウト`} onClick={() => onEnd(session.id)}>ログアウト</DangerButton>}</td>
+              <td className="adm-act adm-act--text">{!current && <DangerButton size="xs" aria-label={`${name}・接続元 ${session.ip ?? "不明"}をログアウト`} onClick={() => onEnd(session)}>ログアウト</DangerButton>}</td>
             </tr>
           );
         })}
@@ -82,14 +83,20 @@ export function AccountPage({ username, onLogout }: { username: string; onLogout
   const client = useQueryClient();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const sessions = useQuery({ queryKey: ["sessions"], queryFn: adminApi.sessions, refetchInterval: 30_000 });
-  const endSession = (id: string) => {
-    void adminApi.endSession(id).then(() => client.invalidateQueries({ queryKey: ["sessions"] })).catch(showFailure);
-  };
+  const endSession = (session: AdminSession) => modals.openConfirmModal({
+    title: `${browserLabel(session.label)}をログアウトさせますか？`,
+    children: <><Text size="sm" mb="xs">接続元 {session.ip ?? "不明"}・最後の操作 {formatFreshness(session.lastSeenAt)}</Text><Text size="sm">そのブラウザで使うには、もう一度ログインが必要です。</Text></>,
+    labels: { confirm: "ログアウト", cancel: "キャンセル" },
+    confirmProps: DANGER_CONFIRM,
+    onConfirm: () => {
+      void adminApi.endSession(session.id).then(() => client.invalidateQueries({ queryKey: ["sessions"] })).catch(showFailure);
+    },
+  });
   return (
     <>
       <PageHead title="管理者アカウント" status={`${username}でログインしています`} actions={<Button variant="default" leftSection={<Icons.logout size={IconSize.menu} />} onClick={onLogout}>ログアウト</Button>} />
       <SettingsGroup title="ログイン中のブラウザ" bare description="見覚えのないブラウザがあるときは、ログアウトさせてからパスワードを変更してください。">
-        {sessions.isPending ? <Skeleton height={120} radius="lg" /> : sessions.isError ? <Text className="adm-none">読み込めませんでした。</Text> : <SessionTable sessions={sessions.data.sessions} currentId={sessions.data.currentId} onEnd={endSession} />}
+        {sessions.isPending ? <Skeleton height={120} radius="lg" /> : sessions.isError ? <LoadFailed query={sessions} /> : <SessionTable sessions={sessions.data.sessions} currentId={sessions.data.currentId} onEnd={endSession} />}
       </SettingsGroup>
       <PasswordForm />
       <SettingsGroup title="表示">

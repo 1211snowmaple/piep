@@ -4,7 +4,8 @@
 //! 読む。数え方・並べ方は、切り替えの前に突き合わせて合わせたもの。
 
 use crate::library::{EntityKind, Library, LibraryId, Result, WorkFilter};
-use crate::library_entity::{contains_nocase, fingerprint, id, nocase, text};
+use crate::library_entity::{fingerprint, id, nocase, text};
+use crate::search_engine::text::NameQuery;
 use piep_mobile_api::MobileEntitySort;
 use rusqlite::{params, params_from_iter, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -185,6 +186,7 @@ impl Library {
         scope: EntityScope,
     ) -> Result<Vec<EntityRow>> {
         let series = series_kind(kind)?;
+        let wanted = NameQuery::new(query);
         let conn = self.reader()?;
         let (condition, values) = self.work_filter_sql(&conn, filter)?;
         let relation = if series {
@@ -316,12 +318,7 @@ impl Library {
                     .unwrap_or_else(|| key.clone()),
             };
             let description = metadata.and_then(|m| text(m.get("description")));
-            if !query.is_empty()
-                && !contains_nocase(&name, query)
-                && !description
-                    .as_deref()
-                    .is_some_and(|d| contains_nocase(d, query))
-            {
+            if !query.is_empty() && !wanted.matches(&name, description.as_deref()) {
                 continue;
             }
             let published_count = if series {

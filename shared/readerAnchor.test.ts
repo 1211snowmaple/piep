@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
+import { atFlowEdge, atReadingEnd, currentAnchor, flowOffset, holdLine, isLinePlace, linePlace, lineShift, readingLength, scrollByScreen, scrollToFlowOffset } from "./readerAnchor";
 
 /** 縦書き・横書きの箱を、寸法だけ本物らしく作る。jsdom は組版をしない。 */
 function viewportWith(box: { top: number; right: number }, size: { width: number; height: number }) {
@@ -111,4 +111,67 @@ describe("読み進む向きの送り", () => {
     scrollToFlowOffset(horizontal, false, 900);
     expect(horizontal.scrollTop).toBe(900);
   });
+});
+
+it("控えた行は、上の絵が伸びても、段落の途中と行の先のどちらも同じ所へ戻る", () => {
+  const viewport = viewportWith({ top: 0, right: 800 }, { width: 800, height: 600 });
+  const article = document.createElement("article");
+  const boxes = [{ top: -900, height: 100 }, { top: -500, height: 1_000 }, { top: 500, height: 20 }];
+  const marks = boxes.map((box) => {
+    const mark = document.createElement("p");
+    mark.getBoundingClientRect = () => new DOMRect(0, box.top, 400, box.height);
+    return mark;
+  });
+  article.append(...marks);
+  article.getBoundingClientRect = () => new DOMRect(0, boxes[0].top, 400, 3_000);
+  const inside = linePlace(viewport, article);
+  expect(inside).toEqual({ index: 1, ratio: 0.5, past: 0 });
+  // 上の絵で 300px 下がり、段落も折り返しで倍に伸びた。
+  Object.assign(boxes[1], { top: -200, height: 2_000 });
+  expect(lineShift(viewport, article, inside)).toBe(800);
+  Object.assign(boxes[1], { top: -500, height: 20 });
+  const past = linePlace(viewport, article);
+  expect(past).toEqual({ index: 1, ratio: 1, past: 480 });
+  expect(lineShift(viewport, article, { index: -1, ratio: 0, past: 40 })).toBe(-860);
+  expect(lineShift(viewport, article, { ...past, index: 9 })).toBeNull();
+});
+
+it("本文の頭では、上の余白が見えたまま戻る", () => {
+  const viewport = viewportWith({ top: 0, right: 800 }, { width: 800, height: 600 });
+  const article = document.createElement("article");
+  article.getBoundingClientRect = () => new DOMRect(0, 68, 400, 3_000);
+  const top = linePlace(viewport, article);
+  expect(top).toEqual({ index: -1, ratio: 0, past: -68 });
+  expect(lineShift(viewport, article, top)).toBe(0);
+});
+
+it("開いた行は、上の挿絵があとから伸びても同じ所に保ち、利用者が動かしたらやめる", () => {
+  let grow: () => void = () => undefined;
+  const disconnect = vi.fn();
+  const original = window.ResizeObserver;
+  window.ResizeObserver = class { constructor(callback: () => void) { grow = callback; } observe() {} unobserve() {} disconnect = disconnect; } as unknown as typeof ResizeObserver;
+  const viewport = viewportWith({ top: 0, right: 800 }, { width: 800, height: 600 });
+  document.body.append(viewport);
+  const article = document.createElement("article");
+  const mark = document.createElement("img");
+  let above = 0;
+  mark.getBoundingClientRect = () => new DOMRect(0, above - viewport.scrollTop, 400, 1_000);
+  article.append(mark);
+  const placed = vi.fn();
+  const release = holdLine(viewport, article, { index: 0, ratio: 0.5, past: 0 }, placed);
+  expect(viewport.scrollTop).toBe(500);
+  above = 700;
+  grow();
+  expect(viewport.scrollTop).toBe(1_200);
+  expect(placed).toHaveBeenCalledTimes(2);
+  document.dispatchEvent(new Event("wheel"));
+  expect(disconnect).toHaveBeenCalled();
+  expect(release).not.toBeNull();
+  expect(holdLine(viewport, article, { index: 9, ratio: 0, past: 0 }, placed)).toBeNull();
+  window.ResizeObserver = original;
+});
+
+it("壊れた記録は、場所として使わない", () => {
+  expect(isLinePlace({ index: -1, ratio: 0, past: -68 })).toBe(true);
+  for (const broken of [null, {}, { index: 1.5, ratio: 0, past: 0 }, { index: 1, ratio: 2, past: 0 }, { index: 1, ratio: 0, past: null }]) expect(isLinePlace(broken)).toBe(false);
 });

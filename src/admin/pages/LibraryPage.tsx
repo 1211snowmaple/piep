@@ -12,7 +12,8 @@ import { Icons, IconSize } from "@/lib/icons";
 import { backupPlan, backupProblems, backupState, type ServerBackup, type ServerBackupCopy, type ServerBackupList } from "@/lib/serverBackup";
 import { adminApi, failureMessage, type AdminStatus } from "../api";
 import { bytes, LOW_FREE_BYTES, shipmentLabel } from "../format";
-import { CodeLine, copyText, Facts, PageHead, showFailure, useReauth, useStatus } from "../shared";
+import type { Restart } from "./SettingsPage";
+import { CodeLine, copyText, Facts, LoadFailed, PageHead, showFailure, useReauth, useStatus } from "../shared";
 import { TimeField } from "@/components/TimeField";
 
 function headline(data: AdminStatus | undefined): Pick<Parameters<typeof PageHead>[0], "status" | "sub" | "tone" | "icon"> {
@@ -39,6 +40,8 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
   // 開いている間の読み直しで、書きかけを消さない。
   useEffect(() => { if (!opened) setDraft({ time, keep, weekly }); }, [opened, time, keep, weekly]);
   const complete = draft.time !== "" && draft.keep !== "" && draft.weekly !== "";
+  const keepProblem = outOfRange(draft.keep, 1, 30, "日分");
+  const weeklyProblem = outOfRange(draft.weekly, 0, 52, "週分");
   const dirty = draft.time !== time || draft.keep !== keep || draft.weekly !== weekly;
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -59,13 +62,13 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
         <Stack gap="md">
           <TimeField label="作成する時刻" disabled={false} value={draft.time} onChange={(value) => setDraft((current) => ({ ...current, time: value }))} />
           <Group grow gap="sm" align="flex-start">
-            <NumberInput label="日ごとに残す数" min={1} max={30} clampBehavior="strict" allowDecimal={false} suffix="日分" value={draft.keep} onChange={(value) => setDraft((current) => ({ ...current, keep: value }))} />
-            <NumberInput label="週ごとに残す数" min={0} max={52} clampBehavior="strict" allowDecimal={false} suffix="週分" value={draft.weekly} onChange={(value) => setDraft((current) => ({ ...current, weekly: value }))} />
+            <NumberInput label="日ごとに残す数" min={1} max={30} clampBehavior="none" error={keepProblem} allowDecimal={false} suffix="日分" value={draft.keep} onChange={(value) => setDraft((current) => ({ ...current, keep: value }))} />
+            <NumberInput label="週ごとに残す数" min={0} max={52} clampBehavior="none" error={weeklyProblem} allowDecimal={false} suffix="週分" value={draft.weekly} onChange={(value) => setDraft((current) => ({ ...current, weekly: value }))} />
           </Group>
           <Text size="sm" c="dimmed">数を減らすと、次のバックアップのあとに古いものから消えます。</Text>
           <Group justify="flex-end" gap={8}>
             <Button variant="default" onClick={onClose}>キャンセル</Button>
-            <Button type="submit" loading={pending} disabled={!dirty || !complete}>保存</Button>
+            <Button type="submit" loading={pending} disabled={!dirty || !complete || Boolean(keepProblem ?? weeklyProblem)}>保存</Button>
           </Group>
         </Stack>
       </form>
@@ -73,9 +76,13 @@ function PlanDialog({ backup, opened, onClose }: { backup: ServerBackup; opened:
   );
 }
 
+/** 打った数と違う数で黙って保存しない。減った分のバックアップが消える。 */
+const outOfRange = (value: number | string, min: number, max: number, unit: string) =>
+  value === "" || (Number(value) >= min && Number(value) <= max) ? null : `${min}〜${max}${unit}で入力してください`;
+
 function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opened: boolean; onClose: () => void }) {
   const client = useQueryClient();
-  const { confirmed } = useReauth();
+  const { confirmed, asking } = useReauth();
   const [folder, setFolder] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -96,7 +103,7 @@ function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opene
     }
   };
   return (
-    <Modal opened={opened} onClose={onClose} centered title="バックアップの保存先">
+    <Modal opened={opened} onClose={onClose} closeOnEscape={!asking} centered title="バックアップの保存先">
       <form onSubmit={(event) => { event.preventDefault(); void save(folder.trim()); }}>
         <Stack gap="md">
           <TextInput
@@ -104,7 +111,7 @@ function FolderDialog({ list, opened, onClose }: { list: ServerBackupList; opene
             description="別のドライブに置くと、ライブラリのドライブが壊れてもバックアップが残ります。変更した後の最初の1回は、ライブラリ全体をコピーします。"
             value={folder}
             error={problem}
-            onChange={(event) => setFolder(event.currentTarget.value)}
+            onChange={(event) => { setFolder(event.currentTarget.value); setProblem(null); }}
             data-autofocus
           />
           {list.copies.length > 0 && <Text size="sm" c="dimmed">今の保存先にある{list.copies.length}回分は、そのまま残ります。</Text>}
@@ -138,13 +145,16 @@ function CopyTable({ copies, running }: { copies: ServerBackupCopy[]; running: b
   return (
     <>
       <table className="adm-table" data-inset aria-label="残っているバックアップ">
-        <thead><tr><th>作成日時</th><th className="adm-end">作品数</th><th className="adm-end">増えた分</th><th aria-label="操作" /></tr></thead>
+        <thead><tr><th>作成日時</th><th className="adm-end" data-only-wide>作品数</th><th className="adm-end" data-only-wide>増えた分</th><th aria-label="操作" /></tr></thead>
         <tbody>
           {copies.map((copy) => (
             <tr key={copy.name}>
-              <td className="adm-num">{label(copy)}</td>
-              <td className="adm-end">{copy.works === null ? "—" : formatNumber(copy.works)}</td>
-              <td className="adm-end">{copy.addedBytes === null ? "—" : bytes(copy.addedBytes)}</td>
+              <td className="adm-num">
+                {label(copy)}
+                <small data-only-narrow>{[copy.works !== null && `${formatNumber(copy.works)}作品`, copy.addedBytes !== null && `増えた分 ${bytes(copy.addedBytes)}`].filter(Boolean).join("・")}</small>
+              </td>
+              <td className="adm-end" data-only-wide>{copy.works === null ? "—" : formatNumber(copy.works)}</td>
+              <td className="adm-end" data-only-wide>{copy.addedBytes === null ? "—" : bytes(copy.addedBytes)}</td>
               <td className="adm-act">
                 <Menu position="bottom-end" width={220}>
                   <Menu.Target><ActionIcon size={36} variant="subtle" color="gray" aria-label={`${label(copy)}のバックアップの操作`}><Icons.more size={IconSize.menu} /></ActionIcon></Menu.Target>
@@ -211,14 +221,14 @@ function Backups({ data }: { data: AdminStatus }) {
         description={list.data ? <><span className="adm-path">{list.data.folder}</span>{list.data.sameDrive ? "（ライブラリと同じドライブ）" : ""}{list.data.unreachable ? <span className="settings-error"> 開けません。ドライブがつながっているか確かめるか、別の場所に変えてください。</span> : <>・空き容量 <span className={typeof list.data.freeBytes === "number" && list.data.freeBytes < LOW_FREE_BYTES ? "settings-error" : undefined}>{bytes(list.data.freeBytes)}</span></>}</> : list.isError ? "読み込めませんでした" : "確認しています"}
         control={<Button variant="default" disabled={!list.data} onClick={() => setDialog("folder")}>変更</Button>}
       />
-      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && !list.data.unreachable && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
+      {list.isPending ? <div className="setting-row"><Skeleton height={160} /></div> : list.isError && !list.data ? <div className="setting-row"><LoadFailed query={list} /></div> : list.data && list.data.copies.length > 0 ? <CopyTable copies={list.data.copies} running={running} /> : list.data && !list.data.unreachable && <div className="setting-row"><Text className="adm-none">{running ? "最初のバックアップを作っています。ライブラリの大きさによって、時間がかかります。" : "まだありません。"}</Text></div>}
       <PlanDialog backup={backup} opened={dialog === "plan"} onClose={() => setDialog(null)} />
       {list.data && <FolderDialog list={list.data} opened={dialog === "folder"} onClose={() => setDialog(null)} />}
     </SettingsGroup>
   );
 }
 
-export function LibraryPage() {
+export function LibraryPage({ onRestart }: { onRestart: (restart: Restart) => void }) {
   const status = useStatus();
   const client = useQueryClient();
   const { confirmed } = useReauth();
@@ -243,7 +253,11 @@ export function LibraryPage() {
     title: "再起動しますか？",
     children: <Text size="sm">数秒間、携帯から接続できません。起動すると、同期した内容に切り替わります。</Text>,
     labels: { confirm: "再起動", cancel: "キャンセル" },
-    onConfirm: () => void perform(() => confirmed(adminApi.restart)),
+    onConfirm: () => void perform(async () => {
+      const startedAt = data?.startedAt ?? null;
+      const done = await confirmed(async () => { await adminApi.restart(); return true; });
+      if (done) onRestart({ startedAt, expected: null, moveTo: null });
+    }),
   });
   const admin = data?.devices.find((device) => device.role === "admin");
   const used = storage.data && storage.data.contentBytes + storage.data.databaseBytes + storage.data.indexBytes;
@@ -268,7 +282,7 @@ export function LibraryPage() {
             ]} />
           </SettingsGroup>
           <SettingsGroup title="容量" bare>
-            {storage.isPending ? <Skeleton height={150} /> : !storage.data ? <Text className="adm-none">読み込めませんでした。</Text> : (
+            {storage.isPending ? <Skeleton height={150} /> : !storage.data ? <LoadFailed query={storage} /> : (
               <Facts items={[
                 ["使用容量", bytes(used)],
                 ["本文と画像", bytes(storage.data.contentBytes)],

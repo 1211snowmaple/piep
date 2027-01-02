@@ -198,7 +198,13 @@ export function usePagingMode(scope: PagingScope): [PagingMode, (mode: PagingMod
  * 件数の横に切り替えを置き、二つの読み込み方のどちらかを開かずに見分けられるようにする。
  * 一覧の下に置くと、行が次々に増えて切り替えまでたどり着けない。
  */
-export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; size?: "xs" | "sm" }) {
+export function PagingModeToggle({ scope, size = "xs", page }: {
+  scope: PagingScope;
+  size?: "xs" | "sm";
+  /** 開いているページ。二ページ目以降にいる間は、設定によらず番号で出ている。 */
+  page?: { current: number; onGoTo: (page: number) => void };
+}) {
+  const numbered = (page?.current ?? 1) > 1;
   const [mode, setMode] = usePagingMode(scope);
   const options: { value: PagingMode; label: string; icon: LucideIcon; hint: string }[] = [
     { value: "auto", label: "続けて", icon: Icons.pagingContinuous, hint: "スクロールすると続きを自動で読み込みます" },
@@ -207,8 +213,11 @@ export function PagingModeToggle({ scope, size = "xs" }: { scope: PagingScope; s
   return (
     <SegmentedControl
       size={size}
-      value={mode}
-      onChange={(value) => setMode(value as PagingMode)}
+      value={numbered ? "pages" : mode}
+      onChange={(value) => {
+        setMode(value as PagingMode);
+        if (value === "auto" && numbered) page?.onGoTo(1);
+      }}
       aria-label="一覧の読み込み方"
       data={options.map((option) => ({
         value: option.value,
@@ -235,8 +244,8 @@ interface ListPagerProps {
   /** 確認できている総件数。 */
   total: number | null;
   onLoad: () => void;
-  /** 上限で読み込みを止めた場合に出す案内。 */
-  endMessage?: string;
+  /** 続きはあるが、一度に並べる上限で止めた。 */
+  stopped?: boolean;
   unit?: string;
   /** ページ番号で移動できる一覧だけに渡す。 */
   pages?: {
@@ -312,11 +321,12 @@ function usePageSlots(ref: React.RefObject<HTMLDivElement | null>): number {
  * 自動読み込みは長い一覧を追いやすい。末尾の操作に移りたい場合は、
  * 行が増えて末尾が逃げないページ番号を選べる。
  */
-export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endMessage, unit = "件", pages }: ListPagerProps) {
+export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, stopped = false, unit = "件", pages }: ListPagerProps) {
   const [stored] = usePagingMode(scope);
   // 番号を指定できない一覧では自動読み込みを使う。
+  // 続けて読む設定でも、ページ番号の付いた住所を開いている間は番号で出す。設定は変えない。
   const numbersUnavailable = stored === "pages" && (!pages || Boolean(pages.unavailableReason));
-  const mode: PagingMode = numbersUnavailable ? "auto" : stored;
+  const mode: PagingMode = numbersUnavailable ? "auto" : pages && pages.current > 1 && !pages.unavailableReason ? "pages" : stored;
   const sentinelRef = useRef<HTMLDivElement>(null);
   const pagerRef = useRef<HTMLDivElement>(null);
   const slots = usePageSlots(pagerRef);
@@ -340,7 +350,7 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
   }, [hasNext, mode]);
 
   const remaining = total === null ? null : Math.max(0, total - loaded);
-  const reason = numbersUnavailable && pages?.unavailableReason
+  const reason = (numbersUnavailable || (stopped && !hasNext)) && pages?.unavailableReason
     ? <Text size="xs" c="dimmed" ta="center" maw={420}>{pages.unavailableReason}</Text>
     : null;
 
@@ -367,7 +377,10 @@ export function ListPager({ scope, hasNext, loading, loaded, total, onLoad, endM
         />
       ) : !hasNext ? (
         <>
-          {loaded > 0 && <Text size="xs" c="dimmed">{endMessage ?? `すべて表示しました（${formatNumber(loaded)}${unit}）`}</Text>}
+          {loaded > 0 && <Text size="xs" c="dimmed">{stopped ? `続けて表示できるのは${formatNumber(loaded)}${unit}までです` : `すべて表示しました（${formatNumber(loaded)}${unit}）`}</Text>}
+          {stopped && pages && !pages.unavailableReason && (
+            <Button variant="default" onClick={() => pages.onGoTo(Math.floor(loaded / pages.size) + 1)}>続きをページ番号で開く</Button>
+          )}
           {reason}
         </>
       ) : (
@@ -442,7 +455,7 @@ function PageNumbers({ current, actualLast, maxDirectPage, limitNotice = false, 
         : <Text size="xs" c="dimmed">{current}ページ目{openEnded ? "" : "（最後）"}</Text>}
       {(directLimitReached || limitNotice) && (
         <Text size="xs" c="dimmed" ta="center" maw={520}>
-          負荷を抑えるため、ページ番号で直接移動できるのは{maxDirectPage ?? last}ページ目までです。それより先は「自動」を選び、検索や絞り込みを使ってください。
+          ページ番号で開けるのは{maxDirectPage ?? last}ページ目までです。それより先の{unit === "件" ? "もの" : unit}は、並び順を逆にするか、絞り込んでください。
         </Text>
       )}
     </>

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Loader, PasswordInput, Stack, Text, TextInput, Title } from "@mantine/core";
 import { PiepLockup } from "@shared/ui/PiepLockup";
 import { adminApi, ApiFailure, failureMessage } from "./api";
@@ -118,6 +118,7 @@ function SetupForm({ ticket, onDone }: { ticket: TicketState; onDone: () => void
 }
 
 export function LoginForm({ onDone, notice = null }: { onDone: () => void; notice?: string | null }) {
+  const field = useRef<HTMLInputElement>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
@@ -131,6 +132,7 @@ export function LoginForm({ onDone, notice = null }: { onDone: () => void; notic
       onDone();
     } catch (error) {
       setPassword("");
+      field.current?.focus();
       if (error instanceof ApiFailure && error.retryAfterSeconds !== null) {
         setProblem(`${error.message}。${Math.ceil(error.retryAfterSeconds / 60)}分ほど待ってから、もう一度試してください。`);
       } else {
@@ -145,7 +147,7 @@ export function LoginForm({ onDone, notice = null }: { onDone: () => void; notic
       <Stack gap="md">
         {notice && <Alert color="gray" variant="light">{notice}</Alert>}
         <TextInput label="アカウント名" value={username} onChange={(event) => setUsername(event.currentTarget.value)} autoComplete="username" required />
-        <PasswordInput label="パスワード" value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete="current-password" required />
+        <PasswordInput ref={field} label="パスワード" value={password} onChange={(event) => setPassword(event.currentTarget.value)} autoComplete="current-password" required />
         {problem && <Alert color="red" variant="light">{problem}</Alert>}
         <Button type="submit" loading={pending} disabled={!username || !password} fullWidth mt={4}>ログイン</Button>
         <Text size="sm" c="dimmed">パスワードを忘れたときは、サーバーのPCで <span className="adm-code">piep-server admin-password --data &lt;置き場所&gt;</span> を実行すると、変更用のリンクが出ます。</Text>

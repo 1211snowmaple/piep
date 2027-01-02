@@ -34,7 +34,7 @@ function accountRow({ data, failed, retry }: Read<ConnectionStatus>, open: () =>
     .map((source) => `${PROVIDER_BRANDS[source].label} ${unreadable.includes(source) ? "読み込めません" : data[source] ? "接続済み" : "未接続"}`)
     .join("・");
   const missing = !data.pixiv || !data.fanbox || unreadable.length > 0;
-  return { ...row, note, problem: unreadable.length > 0, action: missing ? { label: "設定", run: open } : undefined };
+  return { ...row, note, problem: unreadable.length > 0 || (!data.pixiv && !data.fanbox), action: missing ? { label: "設定", run: open } : undefined };
 }
 
 function serverRow({ data, failed, retry }: Read<DesktopServerStatus>, open: () => void): StatusRow | null {
@@ -44,11 +44,11 @@ function serverRow({ data, failed, retry }: Read<DesktopServerStatus>, open: () 
   if (!data || (!data.remote && !data.connectionIssue)) return null;
   const action = { label: "設定", run: open };
   if (data.connectionIssue) return { ...row, note: "接続の設定を読み込めません", problem: true, action };
-  if (data.send.running) return { ...row, note: "送信しています" };
-  if (data.lastSend.error) return { ...row, note: `送信できませんでした：${data.lastSend.error}`, problem: true, action };
+  if (data.send.running) return { ...row, note: "同期しています" };
+  if (data.lastSend.error) return { ...row, note: `同期できませんでした：${data.lastSend.error}`, problem: true, action };
   if (data.lastReceived.error) return { ...row, note: `受け取れませんでした：${data.lastReceived.error}`, problem: true, action };
-  const sent = data.lastSend.finishedAt ? `前回の送信 ${formatFreshness(data.lastSend.finishedAt)}` : "まだ送信していません";
-  return { ...row, note: data.hasUnsentChanges ? `未送信の変更があります・${sent}` : sent, action: data.hasUnsentChanges ? action : undefined };
+  const sent = data.lastSend.finishedAt ? `前回の同期 ${formatFreshness(data.lastSend.finishedAt)}` : "まだ同期していません";
+  return { ...row, note: data.hasUnsentChanges ? `同期していない変更があります・${sent}` : sent, action: data.hasUnsentChanges ? action : undefined };
 }
 
 function indexRow({ data, failed, retry }: Read<SearchIndexStatus>): StatusRow {
@@ -80,7 +80,8 @@ export function HomeStatus() {
     ({ data: query.data, failed: query.isError, retry: () => void query.refetch() });
   const active = jobs.find((job) => isUpdateJobActive(job.status));
   const stopped = jobs.find((job) => job.status === "auth_required");
-  const last = jobs.find((job) => job.finishedAt);
+  // 作品を保存しただけの処理は、新作や改稿を確かめたことにならない。
+  const last = jobs.find((job) => job.finishedAt && job.mode !== "save");
   const rows = statusRows([
     accountRow(read(auth), () => go("/settings")),
     {

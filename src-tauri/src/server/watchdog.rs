@@ -555,7 +555,7 @@ fn run_watchdog(
                         tell_from_watchdog(
                             paths,
                             Event::ServerDown,
-                            "続けて起動に失敗しています。サーバーの PC の記録を確かめてください",
+                            "続けて起動に失敗しています。サーバーのPC の記録を確かめてください",
                         );
                     }
                 }

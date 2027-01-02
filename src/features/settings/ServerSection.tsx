@@ -49,7 +49,7 @@ const REGISTRATION_LOST = "登録が残っていません";
 /** 送信の段どりを、そのまま画面の言葉にする。 */
 const SEND_PHASE: Record<string, string> = {
   pull: "携帯のお気に入りを取り込んでいます",
-  prepare: "送信の準備をしています",
+  prepare: "同期の準備をしています",
   snapshot: "ライブラリの写しを作っています",
   manifest: "サーバーにある部分と照合しています",
   upload: "送っています",
@@ -415,7 +415,7 @@ function ConnectedRemote(props: CardProps) {
             key={phone.id}
             icon={<Icons.phone size={IconSize.menu} />}
             label={phone.name || "Android 端末"}
-            description={phone.lastSeenAt ? `最後の接続 ${formatFreshness(phone.lastSeenAt)}` : "まだ接続していません"}
+            description={phone.lastSeenAt ? `最終接続 ${formatFreshness(phone.lastSeenAt)}` : "まだ接続していません"}
             control={(phone.readsShelf !== undefined || phone.requestsSaves !== undefined) && <div className="settings-checks">
               {phone.readsShelf !== undefined && permission("read", phone.readsShelf === true, true)}
               {phone.requestsSaves !== undefined && permission("save", phone.requestsSaves === true, Boolean(phone.readsShelf))}

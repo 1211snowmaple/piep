@@ -9,6 +9,9 @@ import { notifyIfExpired } from "./queryClient";
 
 type HeadProps = Parameters<typeof SettingsHead>[0];
 
+/** 更新の間に届かなくなってから、止まったかもしれないと知らせるまで。 */
+const UPDATE_LIMIT_MS = 150_000;
+
 /** ページの頭。サーバーに届かない間と更新の間は、どのページでも状態の一行をそれに替える。 */
 export function PageHead(props: HeadProps) {
   const status = useStatus();
@@ -16,6 +19,9 @@ export function PageHead(props: HeadProps) {
   // 一度も読めていない間は、聞き直すたびに失敗の印が消える。前に失敗していれば、届いていないままとして扱う。
   const failed = status.data ? status.isError : status.errorUpdateCount > 0;
   const unreachable = failed && !(status.error instanceof ApiFailure);
+  if (phase?.state === "applying" && failed && Date.now() - status.dataUpdatedAt > UPDATE_LIMIT_MS) {
+    return <SettingsHead {...props} tone="bad" icon={undefined} status="更新に時間がかかっています" sub="まだ接続できません。サーバーのPCを確認してください" />;
+  }
   if (phase?.state === "applying") {
     return <SettingsHead {...props} tone="plain" icon={<Loader size={14} />} status={`サーバーを${phase.version}に更新しています`} sub="数十秒ほど操作できません。戻ったら続けます" />;
   }
@@ -75,6 +81,8 @@ export function useStatus() {
 interface ReauthContextValue {
   /** 大事な操作を通す。パスワードを聞き直されたら、入力のあとにもう一度試す。 */
   confirmed: <T>(action: () => Promise<T>) => Promise<T | undefined>;
+  /** パスワードを聞いている間。下の入力の窓は、この間 Esc で閉じない。 */
+  asking: boolean;
 }
 
 const ReauthContext = createContext<ReauthContextValue | null>(null);
@@ -85,11 +93,43 @@ export function useReauth(): ReauthContextValue {
   return value;
 }
 
+/** 入力の窓の上に開いても隠れない高さ。 */
+const ABOVE_FORMS = 300;
+/** 窓が閉じる動きと、無効になったボタンが戻るのを待つ。 */
+const FOCUS_RETURN_MS = 260;
+
+/** 読み込めなかったときの一行。理由と、やり直す押し所を一緒に出す。 */
+export function LoadFailed({ query }: { query: { error: unknown; isFetching: boolean; refetch: () => unknown } }) {
+  return (
+    <Group className="adm-none" gap={12} justify="space-between">
+      <Text size="sm">{query.error ? failureMessage(query.error) : "読み込めませんでした。"}</Text>
+      <Button size="xs" variant="default" loading={query.isFetching} onClick={() => void query.refetch()}>再試行</Button>
+    </Group>
+  );
+}
+
 export function ReauthProvider({ children }: { children: ReactNode }) {
   const [opened, setOpened] = useState(false);
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // 閉じる Esc を、下の入力の窓まで受け取らせない。同じ押下の処理が終わってから戻す。
+  const [lingering, setLingering] = useState(false);
+  useEffect(() => {
+    if (opened) { setLingering(true); return; }
+    const timer = window.setTimeout(() => setLingering(false));
+    return () => window.clearTimeout(timer);
+  }, [opened]);
+  // 押したボタンは送信中に無効になり、焦点が外れる。確認をやめたら、元の所か、窓の外で最後に居た所へ戻す。
+  const origin = useRef<HTMLElement | null>(null);
+  const outside = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && !event.target.closest("[role=dialog],[role=alertdialog]")) outside.current = event.target;
+    };
+    document.addEventListener("focusin", remember);
+    return () => document.removeEventListener("focusin", remember);
+  }, []);
   const waiting = useRef<{ result: Promise<boolean>; resolve: (passed: boolean) => void } | null>(null);
 
   useEffect(() => () => {
@@ -109,12 +149,20 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const confirmed = useCallback(async <T,>(action: () => Promise<T>): Promise<T | undefined> => {
+    const pressed = document.activeElement;
     try {
       return await action();
     } catch (error) {
       if (!(error instanceof ApiFailure && error.code === "reauth_required")) throw error;
     }
-    if (!(await ask())) return undefined;
+    origin.current = pressed instanceof HTMLElement ? pressed : null;
+    if (!(await ask())) {
+      window.setTimeout(() => {
+        if (document.activeElement !== document.body) return;
+        [origin.current, outside.current].find((element) => element?.isConnected && !element.matches(":disabled, [inert] *"))?.focus();
+      }, FOCUS_RETURN_MS);
+      return undefined;
+    }
     return action();
   }, [ask]);
 
@@ -126,6 +174,13 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
     setPending(false);
     request?.resolve(passed);
   };
+
+  // 「戻る」でページを移ったら、前のページの確認は取りやめる。
+  useEffect(() => {
+    const cancel = () => { if (waiting.current) finish(false); };
+    window.addEventListener("hashchange", cancel);
+    return () => window.removeEventListener("hashchange", cancel);
+  });
 
   const submit = async () => {
     const request = waiting.current;
@@ -146,9 +201,9 @@ export function ReauthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <ReauthContext.Provider value={{ confirmed }}>
+    <ReauthContext.Provider value={{ confirmed, asking: opened || lingering }}>
       {children}
-      <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered>
+      <Modal opened={opened} onClose={() => finish(false)} title="パスワードの確認" centered zIndex={ABOVE_FORMS}>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>
           <Stack gap="md">
             <Text size="sm">この操作には、パスワードの入力が必要です。</Text>

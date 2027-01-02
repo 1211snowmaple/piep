@@ -1,6 +1,8 @@
+import { ranksByRelevance, unsearchable } from "@shared/searchText";
+import { EDIT_LABEL, REVISION_LABEL } from "@shared/filterLabels";
 import { foldText } from "@shared/searchText";
 import { getIpc } from "@/services/ipc";
-import { DATE_FIELD_OPTIONS, dateFieldLabel } from "@shared/dateFields";
+import { DATE_FIELD_OPTIONS } from "@shared/dateFields";
 import { SeriesFilterSelect } from "./SeriesFilterSelect";
 import { ActionRow } from "@/components/ActionRow";
 import { parseSearchMode, useDefaultSearchMode } from "@/lib/searchPreferences";
@@ -21,7 +23,6 @@ import {
   Menu,
   Modal,
   NumberInput,
-  Popover,
   SegmentedControl,
   Select,
   SimpleGrid,
@@ -89,14 +90,15 @@ import {
 } from "@/features/library/sortOptions";
 import type { CollectionSortBy } from "@/types/collections";
 import type { EntityFacet, EntityFacetScope, EntitySortBy, FacetCount, LibrarySortBy, LibrarySortOrder, LibraryVersionScope, SavedSearchRecord, SearchParams, SearchResult } from "@/types/library";
-import { type EntityScopeFilters, type Filters, type LibraryTab, MAX_SEARCH_LENGTH, READING_STATES, READING_STATE_LABEL, decimalFilter, entityScopeCount, filterConditions, LIBRARY_TAB_LABEL, summarizeConditions, initialEntityScope, initialFilters, normalizeFilters, numericFilter, numericFilterOrNull, parseAssetFilter, parseCoverFilter, parseDateField, parseEditFilter, parseLibraryTab, parseReadingState, parseRevisionFilter, parseSavedParams, parseSeriesFilter, parseSortBy, parseWatchFilter, readEntityScope, readFilters, resolveSortBy, sizeMbToBytesOrNull, sourceOptions, sourceSearchKeywords, writeEntityScope, writeFilters } from "@/features/library/libraryFilters";
+import { type EntityScopeFilters, type FilterCondition, type Filters, type LibraryTab, MAX_SEARCH_LENGTH, READING_STATES, READING_STATE_LABEL, decimalFilter, entityScopeCount, filterConditions, LIBRARY_TAB_LABEL, savedSearchSummary, summarizeConditions, initialEntityScope, initialFilters, normalizeFilters, numericFilter, numericFilterOrNull, parseAssetFilter, parseCoverFilter, parseDateField, parseEditFilter, parseLibraryTab, parseReadingState, parseRevisionFilter, parseSavedParams, parseSeriesFilter, parseSortBy, parseWatchFilter, readEntityScope, readFilters, resolveSortBy, sizeMbToBytesOrNull, sourceOptions, sourceSearchKeywords, writeEntityScope, writeFilters } from "@/features/library/libraryFilters";
 
 /** 一括で EPUB キューへ送るとき、1つの作者・シリーズから取る作品数の上限。 */
 const ENTITY_BULK_WORK_LIMIT = 500;
 
-function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onConfirm: (name: string) => void }) {
+function SaveSearchForm({ defaultName, saved, onConfirm }: { defaultName: string; saved: SavedSearchRecord[]; onConfirm: (name: string) => void }) {
   const [name, setName] = useState(defaultName);
   const trimmed = name.trim();
+  const replaced = saved.find((item) => item.name === trimmed);
   const submit = () => { if (trimmed) onConfirm(trimmed); };
   return (
     <Stack gap="sm">
@@ -109,10 +111,10 @@ function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onCon
         onChange={(event) => setName(event.currentTarget.value)}
         onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }}
       />
-      <Text size="xs" c="dimmed">同じ名前で保存すると、その検索を置き換えます。</Text>
+      <Text size="xs" c="dimmed" aria-live="polite">{replaced ? `同じ名前の検索があります。今の中身（${savedSearchSummary(replaced)}）と置き換えます。` : "同じ名前で保存すると、その検索を置き換えます。"}</Text>
       <ActionRow>
         <Button variant="default" onClick={() => modals.close(SAVE_SEARCH_MODAL)}>キャンセル</Button>
-        <Button disabled={!trimmed} onClick={submit}>保存</Button>
+        <Button disabled={!trimmed} onClick={submit}>{replaced ? "置き換える" : "保存"}</Button>
       </ActionRow>
     </Stack>
   );
@@ -120,11 +122,11 @@ function SaveSearchForm({ defaultName, onConfirm }: { defaultName: string; onCon
 
 const SAVE_SEARCH_MODAL = "save-search";
 
-function openSaveSearchModal(defaultName: string, onConfirm: (name: string) => void) {
+function openSaveSearchModal(defaultName: string, saved: SavedSearchRecord[], onConfirm: (name: string) => void) {
   modals.open({
     modalId: SAVE_SEARCH_MODAL,
     title: "この検索条件を保存",
-    children: <SaveSearchForm defaultName={defaultName} onConfirm={(name) => { modals.close(SAVE_SEARCH_MODAL); onConfirm(name); }} />,
+    children: <SaveSearchForm defaultName={defaultName} saved={saved} onConfirm={(name) => { modals.close(SAVE_SEARCH_MODAL); onConfirm(name); }} />,
   });
 }
 
@@ -177,8 +179,8 @@ export default function LibraryPage() {
     const q = patch.q ?? searchText;
     const nextTab = patch.tab ?? tab;
     const nextSort = patch.sortBy === null
-      ? resolveSortBy(null, Boolean(q), preferredSortRef.current)
-      : patch.sortBy ?? resolveSortBy(urlParams.get("sort"), Boolean(q), preferredSortRef.current);
+      ? resolveSortBy(null, ranksByRelevance(q), preferredSortRef.current)
+      : patch.sortBy ?? resolveSortBy(urlParams.get("sort"), ranksByRelevance(q), preferredSortRef.current);
     // 何か変えれば、元の保存した検索ではなくなる。呼び出し側が適用している場合を除き、
     // 印を外す。
     if (patch.saved) next.set("saved", String(patch.saved)); else next.delete("saved");
@@ -232,7 +234,7 @@ export default function LibraryPage() {
     if (patch.sortBy === null) {
       next.delete("sort");
       next.delete("order");
-    } else if (nextSort !== resolveSortBy(null, Boolean(q), preferredSortRef.current)) next.set("sort", nextSort); else next.delete("sort");
+    } else if (nextSort !== resolveSortBy(null, ranksByRelevance(q), preferredSortRef.current)) next.set("sort", nextSort); else next.delete("sort");
     if (patch.sortBy !== null && (patch.sortBy !== undefined || patch.sortOrder !== undefined)) {
       const order = patch.sortOrder ?? defaultSortOrderFor(nextSort);
       if (order !== defaultSortOrderFor(nextSort)) {
@@ -325,7 +327,7 @@ export default function LibraryPage() {
   const preferredSort = parseSortBy(storedSort);
   const preferredSortOrder = parseSortOrder(storedSortOrder, defaultSortOrderFor(preferredSort));
   preferredSortRef.current = preferredSort;
-  const urlSortBy = resolveSortBy(urlParams.get("sort"), Boolean(searchText), preferredSort);
+  const urlSortBy = resolveSortBy(urlParams.get("sort"), ranksByRelevance(searchText), preferredSort);
   const [sortBy, setSortByState] = useState<LibrarySortBy>(urlSortBy);
   useEffect(() => setSortByState((current) => current === urlSortBy ? current : urlSortBy), [urlSortBy]);
   const sortOrder = parseSortOrder(
@@ -333,14 +335,14 @@ export default function LibraryPage() {
     // 共有された URL で明示した並びのキーは、その自然な向きも持つ。そうしないと、覚えている
     // 好みがたまたま同じキーの端末では、キーの既定の向きなので `order` を省いた URL が
     // 黙って逆順になりうる。
-    !urlParams.has("sort") && !searchText && sortBy === preferredSort
+    !urlParams.has("sort") && !ranksByRelevance(searchText) && sortBy === preferredSort
       ? preferredSortOrder
       : defaultSortOrderFor(sortBy),
   );
   // 関連度順の作品には点数の cursor しかない。entity のタブと、順を明示した作品は、
   // 範囲の決まったページを直接取れる。それ以外では、古い page の引数を黙って無視せず
   // 取り除く。
-  const numberedPageEnabled = pagingMode === "pages" && (tab !== "works" || sortBy !== "relevance");
+  const numberedPageEnabled = (pagingMode === "pages" || urlParams.has("page")) && (tab !== "works" || sortBy !== "relevance");
   const {
     page: pageParam,
     maxPage: maxDirectPage,
@@ -447,10 +449,6 @@ export default function LibraryPage() {
   // 外れなくなる。写しを持つこと自体が、作品から戻ると引き出しの条件が消える原因だった。
   // ページが unmount されても残るのは URL だけ。
   const filters = useMemo<Filters>(() => readFilters(urlParams), [urlParams]);
-  // 値で比べる。引数のオブジェクトは移動のたびに新しくなり、変化のたびに選択を消すと、
-  // ページを送った瞬間に選択が捨てられた。
-  const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
-  const entityScopeKey = useMemo(() => JSON.stringify(entityScopeParam), [entityScopeParam]);
 
   // 「読みかけ」の絞り込みには、棚の持ち主の読書位置を使う。
   const shelfParam = urlParams.get("shelf");
@@ -543,26 +541,21 @@ export default function LibraryPage() {
   // 画面に並べる作品。
   const listedItems = useMemo(() => uniqueWorks(listing.data?.pages), [listing.data?.pages]);
   const workSelection = useWorkSelection(listedItems);
-  const { active: selectionMode, clear: clearSelectedWorks } = workSelection;
-  useEffect(() => { clearSelectedWorks(); setSelectedEntities([]); }, [clearSelectedWorks, searchText, filterKey, sortBy, sortOrder, tab, entitySortBy, entitySortOrder, collectionSortBy, collectionSortOrder, entityScopeKey]);
+  const { active: selectionMode } = workSelection;
+  // 選んだ物は、検索語・条件・並び順を変えても残す。探しては選ぶ、を繰り返してまとめられる。
+  // 作者とシリーズは別の物なので、タブを移ったら選び直す。
+  useEffect(() => setSelectedEntities([]), [tab]);
   const listingPages = listing.data?.pages;
   const worksAtCacheLimit = !numberedPages
     && (listingPages?.length ?? 0) >= INFINITE_LIST_MAX_PAGES
     && Boolean(listing.hasNextPage);
   const totalCount = listingPages?.[0]?.totalEstimate ?? null;
   const searchMeta = listingPages?.[0]?.searchMeta;
-  const workFilterCount = filters.sources.length + Number(Boolean(filters.contentType)) + Number(filters.favorite || filters.excludeFavorite) + Number(Boolean(filters.readingState)) + Number(Boolean(filters.watch)) + filters.authorsInclude.length + filters.authorsExclude.length + filters.tagsInclude.length + filters.tagsExclude.length + Number(filters.minChars !== "") + Number(filters.maxChars !== "") + Number(filters.minAssets !== "") + Number(filters.maxAssets !== "") + Number(filters.minSizeMb !== "") + Number(filters.maxSizeMb !== "") + Number(Boolean(filters.assetFilter)) + Number(Boolean(filters.seriesFilter)) + Number(Boolean(filters.seriesKey)) + Number(Boolean(filters.revisionFilter)) + Number(Boolean(filters.acquisitionFilter)) + Number(Boolean(filters.editFilter)) + Number(Boolean(filters.coverFilter)) + Number(Boolean(filters.dateFrom)) + Number(Boolean(filters.dateTo));
-  // 束ね自身の条件も「適用中」に数える。数えないと、絞られている理由が
-  // どこにも出ない一覧ができる。
-  const visibleEntityScopeCount = entityScopeCount({
-    ...entityScope,
-    concluded: tab === "series" ? entityScope.concluded : null,
-  });
+  // 数は、検索欄に並ぶ条件の数と同じにする。
+  const workFilterCount = filterConditions("works", filters, initialEntityScope, "current").length;
   // コレクションの結果が持つのは、いまは名前の検索と並び順だけ。残している作品や
   // entity の条件が効いているとは言わず、ほかのタブに戻ったときのために条件は保つ。
-  const activeFilterCount = tab === "collections"
-    ? 0
-    : workFilterCount + (tab === "works" ? Number(versionScope === "all") : visibleEntityScopeCount);
+  const activeFilterCount = filterConditions(tab, filters, entityScope, versionScope).length;
   // 何も絞っていないときに、条件を減らすよう案内しない。棚も、利用者が足した条件ではない。
   const emptyShelf = tab !== "works" || searchText || versionScope === "all" ? null
     : workFilterCount === 0 ? { title: "作品はまだありません", description: "pixiv や FANBOX から保存すると、ここに並びます。", save: true }
@@ -571,9 +564,10 @@ export default function LibraryPage() {
           : filters.readingState === "reading" ? { title: "読みかけの作品はありません", description: "途中まで読んだ作品が、ここに並びます。", save: false }
             : filters.readingState === "finished" ? { title: "読了した作品はまだありません", description: "最後まで読んだ作品が、ここに並びます。", save: false }
               : null;
-  const suggestedName = () => query.trim()
-    || [filters.sources.join("・"), filters.authorsInclude.join("・"), filters.tagsInclude.map((tag) => `#${tag}`).join(" ")].filter(Boolean).join(" / ")
-    || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者・クリエイター" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
+  // 条件を全部入れる。一部だけだと、違う検索が同じ名前になり、続けて保存したときに置き換わる。
+  const suggestedName = () => [tab !== "works" && LIBRARY_TAB_LABEL[tab], query.trim(), ...activeConditions.map((condition) => condition.label)].filter(Boolean).join("・").slice(0, 80)
+    // 条件が無ければ、どの一覧かだけを言う。
+    .replace(/^(作者|シリーズ|コレクション)$/, "") || (tab === "collections" ? "すべてのコレクション" : tab === "people" ? "すべての作者" : tab === "series" ? "すべてのシリーズ" : "すべての作品");
 
   const saveMutation = useMutation({
     mutationFn: (name: string) => upsertSavedSearch({
@@ -596,6 +590,8 @@ export default function LibraryPage() {
     }),
     onSuccess: (record) => {
       notifications.show({ color: "green", title: "検索を保存しました", message: `サイドバーの「保存した検索」から開けます・${record.name}` });
+      // いま見ている条件を保存した物なので、読み直しの前の古い中身を当て直さない。
+      appliedSavedRef.current = record.id;
       queryClient.invalidateQueries({ queryKey: ["saved-searches"] });
       writeUrl({ saved: record.id });
     },
@@ -606,7 +602,7 @@ export default function LibraryPage() {
       notifications.show({ color: "piep", message: "検索の保存はデスクトップアプリで利用できます" });
       return;
     }
-    openSaveSearchModal(suggestedName(), (name) => saveMutation.mutate(name));
+    openSaveSearchModal(suggestedName(), savedSearches, (name) => saveMutation.mutate(name));
   };
 
   const applySavedSearch = useCallback((record: SavedSearchRecord) => {
@@ -647,8 +643,15 @@ export default function LibraryPage() {
     appliedSavedRef.current = savedIdParam;
     // ほかで削除された。存在しない検索を強調せず印を外し、見ている結果はそのままにする。
     if (!record) writeUrl({ saved: null });
-    else applySavedSearch(record);
-  }, [applySavedSearch, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, writeUrl]);
+    else {
+      // 開いた作品から戻ったときは、もう同じ条件が住所にある。当て直すと先頭のページへ戻る。
+      const labels = (of: FilterCondition[]) => JSON.stringify(of.map((condition) => condition.label));
+      const parsed = parseSavedParams(record.paramsJson);
+      const same = urlParams.has("page") && parsed.tab === tab && (record.query ?? "").trim() === searchText.trim()
+        && labels(filterConditions(parsed.tab, parsed.filters, parsed.entityScope, parsed.versionScope)) === labels(filterConditions(tab, filters, entityScope, versionScope));
+      if (!same) applySavedSearch(record);
+    }
+  }, [applySavedSearch, entityScope, filters, savedIdParam, savedSearches, savedSearchesQuery.isSuccess, searchText, tab, urlParams, versionScope, writeUrl]);
 
   const toggleVisibleEntitySelection = () => setSelectedEntities((current) => {
     const visible = entityItemsRef.current;
@@ -941,7 +944,7 @@ export default function LibraryPage() {
     works: countText(worksShown, tab === "works" && totalCount === null && Boolean(listing.hasNextPage)),
     people: entityCountText("people", personCount.data),
     series: entityCountText("series", seriesCount.data),
-    collections: countText(collectionList.data ? filterCollections(collectionList.data, searchText).length : null),
+    collections: countText(collectionList.data && workFilterCount === 0 ? filterCollections(collectionList.data, searchText).length : null),
   };
 
   const activeConditions: ActiveCondition[] = filterConditions(tab, filters, entityScope, versionScope)
@@ -966,7 +969,13 @@ export default function LibraryPage() {
             searchHint={tab === "works" ? undefined : tab === "people" ? "作者を検索" : tab === "series" ? "シリーズを検索" : "コレクションの名前と説明を検索"}
             conditions={activeConditions}
             onClearConditions={() => writeUrl({ filters: initialFilters, entityScope: initialEntityScope, versionScope: "current" })}
-            interpretation={tab === "works" && searchText && searchMeta?.explanations?.length ? <SearchInterpretation meta={searchMeta} /> : null}
+            interpretation={tab === "works" && searchText && searchMeta?.exactEntity && !searchMeta.exactEntity.label.includes('"') ? <SearchNarrow
+              entity={searchMeta.exactEntity}
+              onNarrow={({ kind, label }) => {
+                onQueryChange("");
+                writeUrl({ q: "", filters: { ...filters, ...(kind === "series" ? { seriesKey: label, seriesSource: null, seriesLabel: label } : { authorsInclude: [label] }) } });
+              }}
+            /> : null}
           />
         </Box>
             <span className="library-toolbar__slot" data-inactive={tab === "collections" || undefined} inert={tab === "collections" || undefined} aria-hidden={tab === "collections" || undefined}>
@@ -997,7 +1006,7 @@ export default function LibraryPage() {
         <div className="library-view-row__controls">
           <div ref={setCollectionTools} className="library-view-row__extra" />
           {/* 読み込み方は一覧の上で変えられるようにする。下に置くと、行が増え続けて届かない。 */}
-          <PagingModeToggle scope={pagingScope} />
+          <PagingModeToggle scope={pagingScope} page={{ current: numberedPageEnabled ? pageParam : 1, onGoTo: setPage }} />
           {/* 場所は変えず、中身だけ差し替える。タブを切り替えるたびに
               ツールバーの部品が動くのが、いちばん目に障る。 */}
           <Select
@@ -1013,7 +1022,7 @@ export default function LibraryPage() {
               else if (tab === "collections") setCollectionSortBy(parseCollectionSortBy(choice.key), choice.order);
               else setEntitySortBy(parseEntitySortBy(choice.key), choice.order);
             }}
-            data={tab === "works" ? (searchText ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
+            data={tab === "works" ? (ranksByRelevance(searchText) ? SEARCH_SORT_OPTIONS : WORK_SORT_OPTIONS) : tab === "collections" ? COLLECTION_SORT_OPTIONS : ENTITY_SORT_OPTIONS}
             allowDeselect={false}
             maxDropdownHeight={360}
             leftSection={<Icons.sort size={IconSize.menu} />}
@@ -1040,11 +1049,51 @@ export default function LibraryPage() {
 
       </div>
 
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {/* コレクションのタブは束そのものが単位なので、作品の複数選択は出さない。 */}
+      {selectionMode && tab === "works" && <WorkSelectionBar selection={workSelection} reading={shelfParam === "reading"} />}
+      {selectionMode && (tab === "people" || tab === "series") && (
+        // 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊飛ぶのかは、押す前に分かっていなければならない。
+        <SelectionBar
+          count={selectedEntities.length}
+          unit={tab === "people" ? "人" : "件"}
+          note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
+          allVisible={allVisibleEntitiesSelected}
+          onToggleVisible={toggleVisibleEntitySelection}
+          onClear={() => setSelectedEntities([])}
+          onLeave={leaveSelection}
+        >
+          {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
+              追加しました」が実際は9件だった、を無くす。 */}
+          <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
+            <Button
+              size="sm"
+              leftSection={<Icons.watch size={IconSize.menu} />}
+              disabled={!entitiesToWatch.length}
+              loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
+              onClick={() => entitySelectionMutation.mutate("watch")}
+            >
+              {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
+            </Button>
+          </Tooltip>
+          <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
+          <Menu position="top-end">
+            <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
+                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視をオフにする` : "更新監視をオフにする"}
+              </Menu.Item>
+              <Menu.Divider />
+              <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </SelectionBar>
+      )}
       <div className="library-results">
         {tab === "collections" ? <CollectionsPanel query={searchText} sortBy={collectionSortBy} sortOrder={collectionSortOrder} view={view} toolsSlot={collectionTools} createSlot={collectionCreate} /> : <>
 
         {pageLimitNotice && (
-          <ScreenNotice title={`${maxDirectPage}ページ目までを直接開けます`}>それより先は、続けて表示するか、検索と絞り込みで対象を狭めてください</ScreenNotice>
+          <ScreenNotice title={`${maxDirectPage}ページ目までを直接開けます`}>それより先は、並び順を逆にするか、絞り込んでください</ScreenNotice>
         )}
 
         {semanticPartial && (
@@ -1070,11 +1119,7 @@ export default function LibraryPage() {
                 loaded={listedItems.length}
                 total={totalCount}
                 onLoad={() => listing.fetchNextPage()}
-                endMessage={worksAtCacheLimit
-                  ? sortBy === "relevance"
-                    ? `メモリ使用量を抑えるため${formatNumber(listedItems.length)}件で停止しました。検索条件を絞ると続きへ到達できます。`
-                    : `メモリ使用量を抑えるため${formatNumber(listedItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。`
-                  : undefined}
+                stopped={worksAtCacheLimit}
                 pages={{
                   current: pageParam,
                   size: pageSize,
@@ -1087,7 +1132,7 @@ export default function LibraryPage() {
                 }}
               />
             </>
-          ) : emptyShelf ? <EmptyState icon={Icons.library} title={emptyShelf.title} description={emptyShelf.description} action={emptyShelf.save && <Button variant="default" onClick={() => navigate("/save/pixiv")}>作品を保存</Button>} /> : <EmptyState icon={Icons.search} title="一致する作品がありません" description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
+          ) : emptyShelf ? <EmptyState icon={Icons.library} title={emptyShelf.title} description={emptyShelf.description} action={emptyShelf.save && <Button variant="default" onClick={() => navigate("/save/pixiv")}>作品を保存</Button>} /> : <EmptyState icon={Icons.search} title="一致する作品がありません" description={unsearchable(searchText) ? "記号や絵文字だけでは探せません。文字を入れてください。" : "検索する言葉や、絞り込みの条件を減らしてみてください。"} action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters }); }}>条件をすべて解除</Button>} />
         ) : entities.isLoading ? <LoadingState /> : entities.error ? <ErrorState error={entities.error} retry={() => entities.refetch()} /> : entityItems.length ? (
           <>
             <VirtualizedEntityGrid
@@ -1107,12 +1152,12 @@ export default function LibraryPage() {
               loaded={entityItems.length}
               total={entityTotal.data ?? null}
               onLoad={() => entities.fetchNextPage()}
-              endMessage={entitiesAtCacheLimit ? `メモリ使用量を抑えるため${formatNumber(entityItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。` : undefined}
+              stopped={entitiesAtCacheLimit}
               pages={{ current: pageParam, size: pageSize, onGoTo: setPage, maxDirectPage, limitNotice: pageLimitNotice }}
             />
           </>
         ) : !searchText && activeFilterCount === 0 ? <EmptyState icon={Icons.people} title={tab === "series" ? "シリーズはまだありません" : "作者はまだいません"} description="作品を保存すると、ここに並びます。" />
-          : <EmptyState icon={Icons.people} title="一致する項目がありません" description="名前を変えて検索してください。" />}
+          : <EmptyState icon={Icons.people} title={tab === "series" ? "一致するシリーズがありません" : "一致する作者がいません"} description="検索する言葉や、絞り込みの条件を減らしてみてください。" action={<Button variant="default" onClick={() => { onQueryChange(""); writeUrl({ q: "", filters: initialFilters, entityScope: initialEntityScope }); }}>条件をすべて解除</Button>} />}
         </>}
       </div>
 
@@ -1191,85 +1236,22 @@ export default function LibraryPage() {
           });
         }}
       />
-      {/* コレクションのタブは束そのものが単位なので、作品の複数選択は出さない。 */}
-      {selectionMode && tab === "works" && <WorkSelectionBar selection={workSelection} reading={shelfParam === "reading"} />}
-      {selectionMode && (tab === "people" || tab === "series") && (
-        // 束ねを選ぶことは、その下の作品を選ぶこと。EPUBへ何冊飛ぶのかは、押す前に分かっていなければならない。
-        <SelectionBar
-          count={selectedEntities.length}
-          unit={tab === "people" ? "人" : "件"}
-          note={selectedEntities.length > 0 ? `・作品 ${formatNumber(selectedEntityWorkCount)}件` : ""}
-          allVisible={allVisibleEntitiesSelected}
-          onToggleVisible={toggleVisibleEntitySelection}
-          onClear={() => setSelectedEntities([])}
-          onLeave={leaveSelection}
-        >
-          {/* このタブの主役は監視。件数はボタン自身が名乗る - 「12件を
-              追加しました」が実際は9件だった、を無くす。 */}
-          <Tooltip label={selectedEntities.length && !entitiesToWatch.length ? `選んだ${formatNumber(selectedEntities.length)}件はすべて監視中です` : "選んだ相手の新作を追いかけます"}>
-            <Button
-              size="sm"
-              leftSection={<Icons.watch size={IconSize.menu} />}
-              disabled={!entitiesToWatch.length}
-              loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "watch"}
-              onClick={() => entitySelectionMutation.mutate("watch")}
-            >
-              {entitiesToWatch.length ? `${formatNumber(entitiesToWatch.length)}件を更新監視` : "更新監視"}
-            </Button>
-          </Tooltip>
-          <Button size="sm" variant="light" leftSection={<Icons.epubAdd size={IconSize.menu} />} disabled={!selectedEntities.length || entitySelectionMutation.isPending} loading={entitySelectionMutation.isPending && entitySelectionMutation.variables === "epub"} onClick={() => entitySelectionMutation.mutate("epub")}>EPUB</Button>
-          <Menu position="top-end">
-            <Menu.Target><Button size="sm" variant="default" rightSection={<Icons.more size={IconSize.menu} />} disabled={!selectedEntities.length}>その他</Button></Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item leftSection={<Icons.pause size={IconSize.menu} />} disabled={!entitiesToUnwatch.length} onClick={() => entitySelectionMutation.mutate("unwatch")}>
-                {entitiesToUnwatch.length ? `${formatNumber(entitiesToUnwatch.length)}件の更新監視をオフにする` : "更新監視をオフにする"}
-              </Menu.Item>
-              <Menu.Divider />
-              <Menu.Item leftSection={<Icons.archive size={IconSize.menu} />} onClick={() => entitySelectionMutation.mutate("archive")}>アーカイブを書き出す</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </SelectionBar>
-      )}
     </div>
   );
 }
 
-/**
- * 検索がどう解釈されたかを 1 行で示す。
- *
- * 以前は結果の上の全幅の alert で、検索のたびに作品が画面の下へ押し出されていた。
- * ざっと読む価値があるのは 1 行目で、残りは結果が思ったものと違うときに 1 回押せば読める。
- */
-function SearchInterpretation({ meta }: { meta: SearchResult["searchMeta"] }) {
-  const explanations = meta.explanations ?? [];
-  const [first, ...rest] = explanations;
-  const strict = meta.exactEntity?.strict;
-  const summary = (
-    <Badge
-      size="sm"
-      variant="light"
-      color={strict ? "piep" : "gray"}
-      leftSection={<Icons.search size={IconSize.inline} />}
-      className="search-interpretation"
-      style={{ cursor: rest.length ? "pointer" : "default", textTransform: "none" }}
-    >
-      {first}
-      {rest.length > 0 ? ` +${rest.length}` : ""}
-    </Badge>
-  );
-  if (rest.length === 0) return <Tooltip label={first} multiline w={280}>{summary}</Tooltip>;
+/** 検索語が作者・シリーズの名前そのものだったときに、その作品だけへ絞る。検索語の代わりに、外せる条件として付ける。 */
+function SearchNarrow({ entity, onNarrow }: { entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>; onNarrow: (entity: NonNullable<SearchResult["searchMeta"]["exactEntity"]>) => void }) {
+  const kind = entity.kind === "series" ? "シリーズ" : "作者";
+  const label = `${kind}「${entity.label}」の作品だけにする`;
   return (
-    <Popover width={340} position="bottom-start" withArrow shadow="md">
-      <Popover.Target>
-        <UnstyledButton aria-label={`この検索の解釈、全${explanations.length}件`}>{summary}</UnstyledButton>
-      </Popover.Target>
-      <Popover.Dropdown>
-        <Text size="xs" fw={700} c="dimmed" mb={6}>この検索の解釈</Text>
-        <Stack gap={4}>
-          {explanations.map((explanation) => <Text size="sm" key={explanation}>{explanation}</Text>)}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <Tooltip label={label} multiline maw={320}>
+      <Button size="compact-xs" variant="default" aria-label={label} onClick={(event) => {
+        // 押すとこのボタンは消える。焦点は検索欄へ移す。
+        event.currentTarget.closest(".library-toolbar__search")?.querySelector("input")?.focus();
+        onNarrow(entity);
+      }}>この{kind}だけ</Button>
+    </Tooltip>
   );
 }
 
@@ -1739,7 +1721,7 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     + Number(Boolean(draft.watch));
   const authorCount = draft.authorsInclude.length + draft.authorsExclude.length;
   const tagCount = draft.tagsInclude.length + draft.tagsExclude.length;
-  const dateCount = Number(Boolean(draft.dateFrom)) + Number(Boolean(draft.dateTo));
+  const dateCount = Number(Boolean(draft.dateFrom || draft.dateTo));
   const contentCount = Number(draft.minChars !== "") + Number(draft.maxChars !== "")
     + Number(draft.minAssets !== "") + Number(draft.maxAssets !== "")
     + Number(draft.minSizeMb !== "") + Number(draft.maxSizeMb !== "")
@@ -1750,7 +1732,11 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
     + Number(Boolean(draft.editFilter))
     + Number(Boolean(draft.coverFilter));
   const entityCount = entityScopeCount(scopeDraft);
-  const totalCount = basicCount + statusCount + authorCount + tagCount + dateCount + contentCount + (entityTab ? entityCount : 0);
+  // 検索欄に並ぶ条件と、同じ言葉・同じ数にする。作者とタグは、含める・除くに分けて下に出す。
+  const draftConditions = filterConditions(tab, draft, scopeDraft, versionScopeDraft);
+  const otherConditions = draftConditions.filter(({ without: { filters: rest } }) => !rest
+    || (rest.authorsInclude === draft.authorsInclude && rest.authorsExclude === draft.authorsExclude && rest.tagsInclude === draft.tagsInclude && rest.tagsExclude === draft.tagsExclude));
+  const totalCount = draftConditions.length;
   const sectionOptions: { value: FilterSection; label: string; count: number }[] = [
     ...(entityTab ? [{ value: "entity" as const, label: `${entityNoun}一覧`, count: entityCount }] : []),
     { value: "status", label: "保存状態", count: statusCount },
@@ -2055,9 +2041,9 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
           {activeSection === "status" && (
             <Stack gap="sm">
               <FilterChoiceGroup label="取得状態" value={draft.acquisitionFilter} options={acquisitionFilters} onChange={(acquisitionFilter) => setDraft({ ...draft, acquisitionFilter })} />
-              <FilterChoiceGroup label="改稿状態" value={draft.revisionFilter} options={[{ value: "revised", label: "改稿あり" }, { value: "pending_revision", label: "未保存の改稿あり", startsGroup: true }, { value: "saved_revisions", label: "保存済みの改稿あり" }, { value: "first_version", label: "保存済みの改稿なし" }]} onChange={(revisionFilter) => setDraft({ ...draft, revisionFilter })} />
+              <FilterChoiceGroup label="改稿状態" value={draft.revisionFilter} options={[{ value: "revised", label: REVISION_LABEL.revised }, { value: "pending_revision", label: REVISION_LABEL.pending_revision, startsGroup: true }, { value: "saved_revisions", label: REVISION_LABEL.saved_revisions }, { value: "first_version", label: REVISION_LABEL.first_version }]} onChange={(revisionFilter) => setDraft({ ...draft, revisionFilter })} />
               <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-                <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: "編集あり" }, { value: "unedited", label: "編集なし" }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
+                <FilterChoiceGroup label="編集版" value={draft.editFilter} options={[{ value: "edited", label: EDIT_LABEL.edited }, { value: "unedited", label: EDIT_LABEL.unedited }]} onChange={(editFilter) => setDraft({ ...draft, editFilter })} />
                 <FilterChoiceGroup label="表紙" value={draft.coverFilter} options={[{ value: "has_cover", label: "表紙あり" }, { value: "no_cover", label: "表紙なし" }]} onChange={(coverFilter) => setDraft({ ...draft, coverFilter })} />
                 {/* 読みかけと検索する版も、上と同じ枠と押し方にする。枠の外に
                     チェックボックスと横いっぱいの切り替えが浮いていた。 */}
@@ -2168,11 +2154,12 @@ function FilterForm({ value, scope, versionScope, tab, authors, tags, contentTyp
           )}
         </section>
       </div>
-      {totalCount > 0 && <Group gap={6} px="md" py="xs" className="filter-draft-summary" aria-label="適用する条件">
-        {conditions.filter((condition) => condition.active && !condition.id.startsWith("section:") && condition.id !== "versions:current" && condition.id !== "tagmode:and").map((condition) => <FilterToken key={condition.id} label={condition.label} onRemove={() => condition.id === "versions:all" ? setVersionScopeDraft("current") : applyCondition(condition.id)} />)}
-        {draft.seriesKey && <FilterToken label={`シリーズ: ${draft.seriesLabel || draft.seriesKey}`} onRemove={() => setDraft({ ...draft, seriesKey: null, seriesSource: null, seriesLabel: "" })} />}
-        {([['minChars','文字数 ≥'],['maxChars','文字数 ≤'],['minAssets','添付数 ≥'],['maxAssets','添付数 ≤'],['minSizeMb','容量(MB) ≥'],['maxSizeMb','容量(MB) ≤']] as const).filter(([key]) => draft[key] !== "").map(([key,label]) => <FilterToken key={key} label={`${label} ${draft[key]}`} onRemove={() => setDraft({ ...draft, [key]: "" })} />)}
-        {(draft.dateFrom || draft.dateTo) && <FilterToken label={`${dateFieldLabel(draft.dateField)}: ${draft.dateFrom || "指定なし"}〜${draft.dateTo || "指定なし"}`} onRemove={() => setDraft({ ...draft, dateFrom: "", dateTo: "" })} />}
+      {otherConditions.length > 0 && <Group gap={6} px="md" py="xs" className="filter-draft-summary" aria-label="適用する条件">
+        {otherConditions.map(({ label, without }) => <FilterToken key={label} label={label} onRemove={() => {
+          if (without.filters) setDraft(without.filters);
+          if (without.entityScope) setScopeDraft(without.entityScope);
+          if (without.versionScope) setVersionScopeDraft(without.versionScope);
+        }} />)}
       </Group>}
       <FacetSelectionSummary filters={draft} onRemove={toggleFacet} />
       <div className="filter-form__actions">

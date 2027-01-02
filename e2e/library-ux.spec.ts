@@ -96,7 +96,7 @@ test("acquisition conditions remain staged and can be removed before applying", 
   })).toEqual({top:24,right:0,bottom:24});
   await expect(dialog.getByRole("tab", { name: /^保存状態/ })).toHaveAttribute("aria-selected", "true");
   await dialog.getByRole("group", { name: "取得状態", exact:true }).getByRole("button", { name: "一部保存", exact: true }).click();
-  await expect(dialog.getByLabel("適用する条件").getByRole("button", { name: "一部保存の作品を解除" })).toBeVisible();
+  await expect(dialog.getByLabel("適用する条件").getByRole("button", { name: "一部保存を解除" })).toBeVisible();
   await expect(page).not.toHaveURL(/acquisition=/);
   await dialog.getByRole("button", { name: "適用", exact: true }).click();
   await expect(page).toHaveURL(/acquisition=incomplete/);

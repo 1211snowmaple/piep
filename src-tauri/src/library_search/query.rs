@@ -12,6 +12,7 @@
 //!   両方を満たす作品（つまりなし）にする。
 
 use crate::library::{Error, Library, LibraryId, Result, WorkFilter};
+use crate::search_engine::text::settle_exclusion_marks;
 
 /// 問い合わせから読み取った絞り込みと、本文の検索に残る語。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -107,12 +108,30 @@ pub fn work_from_url(value: &str) -> Option<(&'static str, String)> {
         .then_some((provider, id))
 }
 
+/// 絞り込みに使える項目名。
+const FIELDS: [&str; 14] = [
+    "tag",
+    "tags",
+    "author",
+    "creator",
+    "series",
+    "series_key",
+    "series_id",
+    "title",
+    "series_title",
+    "source",
+    "id",
+    "source_id",
+    "sourceid",
+    "url",
+];
+
 /// 問い合わせを絞り込みと本文の語に分ける。知らない項目名（`foo:bar`）と、除外を書けない
 /// 項目の除外（`-series:` `-source:` `-id:`）は、語のまま本文の検索に残す。
 pub fn parse_query(query: &str) -> QueryParts {
     let mut parts = QueryParts::default();
     let mut text = Vec::new();
-    for raw in split_terms(query) {
+    for raw in split_terms(&settle_exclusion_marks(query)) {
         let excluded = raw.starts_with('-');
         let term = raw.trim_start_matches('-');
         // URL も `:` を含むので、項目名より先に見る。
@@ -133,6 +152,10 @@ pub fn parse_query(query: &str) -> QueryParts {
         let field = field.to_ascii_lowercase();
         let value = value.trim_matches('"').trim();
         if value.is_empty() {
+            // 打ちかけの項目名だけを捨てる。「旅: 副題」のような題の語は、語のまま探す。
+            if !FIELDS.contains(&field.as_str()) {
+                text.push(raw);
+            }
             continue;
         }
         match (field.as_str(), excluded) {
@@ -142,8 +165,12 @@ pub fn parse_query(query: &str) -> QueryParts {
             ("author" | "creator", true) => push_unique(&mut parts.excluded_authors, value),
             ("series" | "series_key" | "series_id", false) => {
                 parts.series.push(match value.split_once(':') {
+                    // 「:」を含む題と、取得元つきのキーを取り違えない。
                     Some((provider, key))
-                        if !provider.trim().is_empty() && !key.trim().is_empty() =>
+                        if matches!(
+                            provider.trim().to_ascii_lowercase().as_str(),
+                            "pixiv" | "fanbox"
+                        ) && !key.trim().is_empty() =>
                     {
                         SeriesRef::Key {
                             provider: provider.trim().to_ascii_lowercase(),

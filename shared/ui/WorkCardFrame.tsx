@@ -8,6 +8,8 @@ export interface WorkCardParts {
   title: ReactNode;
   author?: ReactNode;
   provider: ReactNode;
+  /** 読む順のある並びの中の順。ほかの所に出ないので、状態の札と違って隠さない。 */
+  order?: string;
   /** 作品の状態（未保存の改稿・読了・履歴）。大事な順に渡す。入りきらない物は後ろから隠れる。 */
   status?: ReactNode;
   /** 検索で一致した所。渡したカードは、紹介を削らずに高さを伸ばす。 */
@@ -46,17 +48,18 @@ function useFittedSummary(enabled: boolean) {
   return body;
 }
 
-function Byline({ author, provider, status }: Pick<WorkCardParts, "author" | "provider" | "status">) {
+function Byline({ author, provider, order, status }: Pick<WorkCardParts, "author" | "provider" | "order" | "status">) {
   return <>
     {author}
     {author && <span className="work-card__identity-divider" aria-hidden="true" />}
     {provider}
+    {order && <span className="work-card__mark work-card__order">{order}</span>}
     {status && <span className="work-card__status">{status}</span>}
   </>;
 }
 
 /** 表紙の横に題・作者・紹介・タグ、足元に事実と操作を置くカード。 */
-export function WorkCardFrame({ cover, series, title, author, provider, status, match, summary, count, tags, facts, actions, overlay, inert }: WorkCardParts) {
+export function WorkCardFrame({ cover, series, title, author, provider, order, status, match, summary, count, tags, facts, actions, overlay, inert }: WorkCardParts) {
   const body = useFittedSummary(Boolean(summary) && !match);
   const locked = { inert: inert || undefined, "aria-hidden": inert || undefined };
   return (
@@ -64,7 +67,7 @@ export function WorkCardFrame({ cover, series, title, author, provider, status, 
       <div className="work-card__cover-rail">{cover}</div>
       <div className="work-card__body" ref={body} {...locked}>
         <div className="work-card__heading" data-series={series ? true : undefined}>{series}{title}</div>
-        <div className="work-card__identity"><Byline author={author} provider={provider} status={status} /></div>
+        <div className="work-card__identity"><Byline author={author} provider={provider} order={order} status={status} /></div>
         {summary && <div className="work-card__summary" data-summary data-lines={match ? undefined : "0"}>{summary}</div>}
         {match && <div className="work-card__match">{match}</div>}
         {(count || tags) && <div className="work-card__tagslot">{count}{tags}</div>}

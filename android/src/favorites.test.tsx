@@ -77,11 +77,11 @@ const shelfWork = {
 it("つながった棚が閲覧専用になったら、お気に入りの印を残して操作を外す", () => {
   const favorite = <WorkFavoriteButton work={{ ...shelfWork, favorite: true }} className="favorite" />;
   const view = render(favorite, { wrapper });
-  expect(screen.getByRole("button", { name: "お気に入りを外す" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "お気に入りから外す" })).toBeTruthy();
 
   api.canWriteFavorites = false;
   view.rerender(<WorkFavoriteButton work={{ ...shelfWork, favorite: true }} className="favorite" />);
-  expect(screen.queryByRole("button", { name: "お気に入りを外す" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "お気に入りから外す" })).toBeNull();
   expect(screen.getByRole("img", { name: "お気に入り" })).toBeTruthy();
   expect(api.setShelfFavorite).not.toHaveBeenCalled();
 });

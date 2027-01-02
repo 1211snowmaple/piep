@@ -1,3 +1,4 @@
+import { ReturnFocus } from "@/components/ReturnFocus";
 import { NoImageMark } from "@/components/NoImageMark";
 import { getProvider } from "@/lib/providers";
 import { memo, useCallback, useState } from "react";
@@ -440,7 +441,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
     }
   };
   const readLabel = work.reading === "reading" ? "続きを読む" : "読む";
-  const favoriteLabel = work.favorite ? "お気に入りを解除" : "お気に入りに追加";
+  const favoriteLabel = work.favorite ? "お気に入りから外す" : "お気に入りに追加";
   const watchLabel = work.watchUpdates ? "更新監視をオフにする" : "更新監視をオンにする";
   const queueLabel = queued ? "EPUBキューから外す" : "EPUBキューに追加";
   return (
@@ -467,7 +468,7 @@ function WorkActions({ work, queued, onQueue }: { work: ShelfEntry; queued: bool
           <Menu.Item color="red" leftSection={<Icons.delete size={IconSize.menu} />} onClick={() => confirmRemoveWork(queryClient, work)}>ライブラリから外す</Menu.Item>
         </Menu.Dropdown>
       </Menu>
-      {collecting && <AddToCollectionModal opened onClose={() => setCollecting(false)} works={[{ source: work.source, sourceId: work.sourceId }]} />}
+      {collecting && <><ReturnFocus /><AddToCollectionModal opened onClose={() => setCollecting(false)} works={[{ source: work.source, sourceId: work.sourceId }]} /></>}
     </Group>
   );
 }

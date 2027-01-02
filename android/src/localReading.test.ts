@@ -123,10 +123,19 @@ describe("端末の読書の記録", () => {
     store.rememberReading(work, 1, true);
     expect(store.localFinished(work)).toBe(true);
     expect(store.hasLocalPosition(work)).toBe(false);
-    store.adoptLocalPosition(work, { ...position, page: 0, top: 0, ratio: 0 }, 2_000, 0, "cleared");
+    store.adoptLocalPosition(work, { ...position, page: 0, ratio: 0 }, 2_000, 0, "cleared");
     expect(store.localFinished(work)).toBe(false);
     expect(await store.loadShelf()).toEqual([]);
     expect(await store.loadShelf(true)).toEqual([]);
+  });
+
+  it("ほかの端末の続きから開いただけの作品も、読みかけの一覧に残る", async () => {
+    const store = await fresh();
+    store.setReadingScope(scope);
+    await store.loadLocalReading(work);
+    // 一覧には少しでも読んだ作品が並ぶので、1% に足りない位置でも消さない。
+    store.adoptLocalPosition(work, { page: 0, ratio: 0.002 }, 1_000, 0.002);
+    expect(await store.loadShelf()).toMatchObject([{ work }]);
   });
 
   it("書いた位置は SQLite に残り、開き直しても同じ位置を返す", async () => {

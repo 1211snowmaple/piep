@@ -1,4 +1,5 @@
 import type { MobileWork } from "@shared/mobileApi";
+import type { PcConnectionStatus } from "./pcApi";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -111,4 +112,22 @@ it("同じ棚と同期世代で保存版や反映中の編集が変われば、�
   await expect(readCurrent()).resolves.toMatchObject({ view: { kind: "edit", id: snapshot } });
   await expect(readCurrent()).resolves.toMatchObject({ view: { kind: "edit", id: snapshot } });
   expect(api.invoke.mock.calls.filter(([command]) => command === "pc_open")).toHaveLength(4);
+});
+
+it("接続を確かめている間は待ち、確かめ終えたら棚か、つながらないことを返す", async () => {
+  const { adoptShelf, onShelfConnected, shelfWhenConnected } = await import("./shelf");
+  adoptShelf(null);
+  const waited = shelfWhenConnected();
+  adoptShelf({ reachable: true, shelf: { scope: { libraryId: "l", subjectId: "u", syncEpoch: "e", connectionGeneration: 9 }, readerBundle: true } } as unknown as PcConnectionStatus);
+  expect((await waited)?.connectionGeneration).toBe(9);
+  const connected = vi.fn();
+  const stop = onShelfConnected(connected);
+  adoptShelf({ reachable: false } as unknown as PcConnectionStatus);
+  expect(await shelfWhenConnected()).toBeNull();
+  expect(connected).not.toHaveBeenCalled();
+  adoptShelf({ reachable: true, shelf: { scope: { libraryId: "l", subjectId: "u", syncEpoch: "e", connectionGeneration: 9 }, readerBundle: true } } as unknown as PcConnectionStatus);
+  await Promise.resolve();
+  expect(connected).toHaveBeenCalledOnce();
+  stop();
+  adoptShelf(null);
 });

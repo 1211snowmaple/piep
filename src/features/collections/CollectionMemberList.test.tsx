@@ -79,7 +79,9 @@ describe("CollectionMemberList", () => {
     fireEvent.click(screen.getByRole("button", { name: `${demoWorks[0].title}を一つ後へ` }));
     expect(props.onMove).toHaveBeenCalledWith(0, 1);
     // 先頭は前へ動かせない。端で操作子が生きていると、押しても何も起きない。
-    expect(screen.getByRole("button", { name: `${demoWorks[0].title}を一つ前へ` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `${demoWorks[0].title}を一つ前へ` })).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(screen.getByRole("button", { name: `${demoWorks[0].title}を一つ前へ` }));
+    expect(props.onMove).toHaveBeenCalledOnce();
   });
 
   // HTML5 の drag は使わない。取っ手は button で、Chromium は button の上で

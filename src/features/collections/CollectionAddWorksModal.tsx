@@ -1,3 +1,4 @@
+import { ranksByRelevance } from "@shared/searchText";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Badge, Button, Chip, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -101,7 +102,7 @@ export function CollectionAddWorksModal({
   const params = useMemo<SearchParams>(() => {
     const base: SearchParams = {
       query: debouncedQuery.trim() || null,
-      sortBy: debouncedQuery.trim() ? "relevance" : "saved",
+      sortBy: ranksByRelevance(debouncedQuery) ? "relevance" : "saved",
       sortOrder: "desc",
       limit: PAGE_SIZE,
       projection: "libraryGallery",
@@ -141,7 +142,7 @@ export function CollectionAddWorksModal({
           onChange={(event) => setQuery(event.currentTarget.value)}
           leftSection={<Icons.search size={IconSize.action} />}
           placeholder="題名・作者・本文を検索"
-          autoFocus
+          data-autofocus
         />
         <Chip.Group multiple={false} value={scope} onChange={(value) => setScope(value as Scope)}>
           <Group gap={6} wrap="wrap">

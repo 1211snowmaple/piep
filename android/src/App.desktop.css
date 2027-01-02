@@ -40,7 +40,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* ロゴの組み方は shared/brand/lockup.css（PiepLockup が読み込む）。 */
 .brand .piep-lockup__mark { width: calc(var(--lockup-size) * 1.99); height: auto; }
 
-.sidebar { width: 244px; flex-basis: 244px; height: calc(100dvh - var(--piep-visual-viewport-bottom-inset, 0px)); overflow-y: auto; scroll-padding-block: 16px; padding: 13px 11px 8px; border-right: 1px solid var(--piep-line); background: var(--piep-rail); }
+/* 文字を大きくした端末では、項目の名前が入るだけ広げる。倍率は長さの単位には表れないので、測った値（textScale.ts）を掛ける。 */
+:root { --phone-sidebar: max(244px, min(244px * var(--piep-text-scale, 1), 32vw)); }
+.sidebar { width: var(--phone-sidebar); flex-basis: var(--phone-sidebar); height: calc(100dvh - var(--piep-visual-viewport-bottom-inset, 0px)); overflow-y: auto; scroll-padding-block: 16px; padding: 13px 11px 8px; border-right: 1px solid var(--piep-line); background: var(--piep-rail); }
 .brand { padding: 10px 8px 15px; border-bottom: 1px solid var(--piep-line); border-radius: 0; }
 .side-nav { gap: 4px; margin-top: 10px; }
 .nav-item { min-height: 48px; padding: 11px 12px; border-radius: 8px; color: var(--piep-text); font-size: var(--fs-control); font-weight: 500; }
@@ -262,14 +264,14 @@ button.work-tag-overflow:active { background: var(--piep-tag-bg); }
 }
 
 @media (min-width: 901px) and (orientation: portrait) {
-  :root { --phone-sidebar: 220px; }
-  .sidebar { width: 220px; flex-basis: 220px; padding-right: 13px; padding-left: 13px; }
+  :root { --phone-sidebar: max(220px, min(220px * var(--piep-text-scale, 1), 32vw)); }
+  .sidebar { padding-right: 13px; padding-left: 13px; }
   .sidebar-group-label { padding-right: 8px; padding-left: 8px; }
 }
 
 @media (min-width: 600px) and (max-width: 720px) and (orientation: landscape) {
-  :root { --phone-sidebar: 180px; }
-  .sidebar { width: 180px; flex-basis: 180px; padding-right: 9px; padding-left: 9px; }
+  :root { --phone-sidebar: max(180px, min(180px * var(--piep-text-scale, 1), 32vw)); }
+  .sidebar { padding-right: 9px; padding-left: 9px; }
   .sidebar-group-label { padding-right: 6px; padding-left: 6px; }
 }
 

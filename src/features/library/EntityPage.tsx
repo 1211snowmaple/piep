@@ -55,6 +55,7 @@ import { shelfExportEntityArchive } from "@/services/shelfBackupApi";
 import { openSingleDialog } from "@/services/dialogApi";
 import { AuthorAssist } from "@/features/assist/AuthorAssist";
 import { CollectionCard } from "@/features/collections/CollectionCard";
+import { ranksByRelevance } from "@shared/searchText";
 import { sortCollections } from "@/features/collections/CollectionsPanel";
 import {
   getUpdateTarget,
@@ -152,11 +153,12 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     getInitialValueInEffect: false,
   });
   const preferredWorkSort = parseEntityWorkSort(storedWorkSort, builtInWorkSort, kind, false);
-  const defaultWorkSort: LibrarySortBy = workQuery ? "relevance" : preferredWorkSort;
-  const sortBy = parseEntityWorkSort(urlParams.get("sort"), defaultWorkSort, kind, Boolean(workQuery));
+  const ranked = ranksByRelevance(workQuery);
+  const defaultWorkSort: LibrarySortBy = ranked ? "relevance" : preferredWorkSort;
+  const sortBy = parseEntityWorkSort(urlParams.get("sort"), defaultWorkSort, kind, ranked);
   const sortOrder = parseSortOrder(
     urlParams.get("order"),
-    !urlParams.has("sort") && !workQuery && sortBy === preferredWorkSort
+    !urlParams.has("sort") && !ranked && sortBy === preferredWorkSort
       ? parseSortOrder(storedWorkSortOrder, defaultSortOrderFor(sortBy))
       : defaultSortOrderFor(sortBy),
   );
@@ -169,8 +171,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
     const columnOptions = kind === "series"
       ? [...SERIES_ORDER_SORT_OPTIONS, ...workOptions]
       : workOptions;
-    return workQuery ? [RELEVANCE_SORT_OPTION, ...columnOptions] : columnOptions;
-  }, [kind, workQuery]);
+    return ranked ? [RELEVANCE_SORT_OPTION, ...columnOptions] : columnOptions;
+  }, [kind, ranked]);
   // 検索は打ち終えるまで待って書く。待つ間にタグや並び順を変えても消さないよう、書く時の URL に足す。
   const latestParams = useRef(urlParams);
   latestParams.current = urlParams;
@@ -208,8 +210,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
   const [view, setView] = useViewMode("entity");
   const [pageSize] = usePageSize();
   // 関連度順は点数の続きから読み進めるので、何ページ目という位置が無い。ほかの並び順だけ番号で開ける。
-  const searchingByRelevance = Boolean(workQuery) && sortBy === "relevance";
-  const numberedPages = pagingMode === "pages" && !searchingByRelevance;
+  const searchingByRelevance = ranked && sortBy === "relevance";
+  const numberedPages = (pagingMode === "pages" || urlParams.has("page")) && !searchingByRelevance;
   const {
     page: pageParam,
     maxPage: maxDirectPage,
@@ -713,7 +715,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
             </Tabs.List>
             {/* 場所は変えず、使わない道具だけ隠す。タブを切り替えても段の高さと並びは動かない。 */}
             <div className="library-view-row__controls">
-              <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" /></Tools>
+              <Tools hidden={tab !== "works"}><PagingModeToggle scope="entity" page={{ current: numberedPages ? pageParam : 1, onGoTo: setPage }} /></Tools>
               <Tools hidden={tab === "history" || tab === "json"}>
                 <Select
                   className={kind === "series" ? "library-toolbar__sort library-toolbar__sort--series" : "library-toolbar__sort"}
@@ -726,7 +728,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                     setStoredWorkSort(choice.key);
                     setStoredWorkSortOrder(choice.order);
                     patchUrl({
-                      sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, Boolean(workQuery)),
+                      sortBy: parseEntityWorkSort(choice.key, defaultWorkSort, kind, ranked),
                       sortOrder: choice.order,
                     });
                   }}
@@ -752,6 +754,8 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               </Tools>
             </div>
             </div>
+      {/* 画面では下に浮く。読み上げと Tab の順では一覧の前に置く。後ろだと、続きを読み込む一覧を越えられない。 */}
+      {selection.active && <WorkSelectionBar selection={selection} />}
             <Tabs.Panel value="works" pt={0}>
               <Stack gap="sm">
                 {/* 作風のメモ。作者のときだけ、設定してあるときだけ出る。 */}
@@ -781,7 +785,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
               </Stack>
               {pageLimitNotice && (
                 <Alert color="yellow" title="ページ番号を調整しました" role="status" mt="md">
-                  負荷を抑えるため、直接開けるのは{maxDirectPage}ページ目までです。それより先は「自動」で続きを読み込むか、作品検索・タグで対象を狭めてください。
+                  ページ番号で開けるのは{maxDirectPage}ページ目までです。それより先の作品は、並び順を逆にするか、検索やタグで絞り込んでください。
                 </Alert>
               )}
               <Box mt="md">
@@ -795,11 +799,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                       loaded={workItems.length}
                       total={works.data?.pages[0]?.totalEstimate ?? null}
                       onLoad={() => works.fetchNextPage()}
-                      endMessage={worksAtCacheLimit
-                        ? searchingByRelevance
-                          ? `メモリ使用量を抑えるため${formatNumber(workItems.length)}件で停止しました。検索条件を絞ると続きへ到達できます。`
-                          : `メモリ使用量を抑えるため${formatNumber(workItems.length)}件で停止しました。「ページ番号」に切り替えると続きへ移動できます。`
-                        : undefined}
+                      stopped={worksAtCacheLimit}
                       pages={{
                         current: pageParam,
                         size: pageSize,
@@ -863,9 +863,7 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
                         loaded={authorSeriesItems.length}
                         total={authorSeriesTotal}
                         onLoad={() => authorSeries.fetchNextPage()}
-                        endMessage={authorSeriesAtCacheLimit
-                          ? `メモリ使用量を抑えるため${formatNumber(authorSeriesItems.length)}件で停止しました。検索語を追加すると残りのシリーズへ到達できます。`
-                          : undefined}
+                        stopped={authorSeriesAtCacheLimit}
                         pages={{
                           current: 1,
                           size: ENTITY_SERIES_PAGE_SIZE,
@@ -901,7 +899,6 @@ export default function EntityPage({ kind }: { kind: "person" | "series" }) {
       </div>
       {/* 多作の作者の作品一覧は、ライブラリの一覧と同じくらい長い。 */}
       <ScrollToTop offsetBottom={selection.active ? 104 : undefined} />
-      {selection.active && <WorkSelectionBar selection={selection} />}
     </div>
   );
 }

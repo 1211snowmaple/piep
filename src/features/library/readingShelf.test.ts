@@ -20,6 +20,14 @@ describe("reading shelf membership", () => {
     expect(readReadingPosition(shelfWork, null)).toMatchObject({ page: 2, top: 40 });
   });
 
+  it("keeps how far into a line or an image the reader was, and drops a broken one", () => {
+    const line = { index: 5, ratio: 0.4, past: 0 };
+    writeReadingPosition("21", null, { page: 2, top: 40, anchor: 5, line });
+    expect(readReadingPosition("21", null)).toMatchObject({ anchor: 5, line });
+    setPosition("22", "current", JSON.stringify({ page: 2, top: 40, line: { index: "5" } }));
+    expect(readReadingPosition("22", null)).toEqual({ page: 2, top: 40 });
+  });
+
   it("reads bare numeric values and ignores corrupt entries", () => {
     window.localStorage.setItem("piep.reader-position.11.current", "\"340\"");
     window.localStorage.setItem("piep.reader-position.12.current", "not-a-number");

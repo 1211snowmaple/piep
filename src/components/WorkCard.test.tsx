@@ -160,7 +160,7 @@ describe("WorkCard", () => {
     renderCard({ work: { ...demoWorks[0], reading: null } });
 
     expect(screen.getByRole("button", { name: /雨上がりの図書室で：読む/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "雨上がりの図書室で：お気に入りを解除" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "雨上がりの図書室で：お気に入りから外す" })).toBeInTheDocument();
     // 毎回は使わない操作は「その他」に入れ、カードの足元を読む・お気に入り・更新監視だけにする。
     expect(screen.queryByRole("button", { name: /EPUBキュー/ })).toBeNull();
     expect(screen.getByRole("button", { name: "雨上がりの図書室で：その他" })).toBeInTheDocument();

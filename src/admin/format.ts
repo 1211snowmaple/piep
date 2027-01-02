@@ -16,11 +16,11 @@ function stampParts(at: Date) {
   };
 }
 
-/** 記録の日時。並べたときに桁がそろうよう、秒まで同じ形で出す。年は今年でなければ付ける。 */
-export function stamp(at: Date, now = new Date()): string {
+/** 記録の日時。並べたときに桁がそろうよう、秒まで同じ形で出す。年は、並べる中に今年でない物があれば全部に付ける。 */
+export function stamp(at: Date, withYear: boolean): string {
   const { year, month, day, time } = stampParts(at);
   const date = `${month}/${day}`;
-  return year === now.getFullYear() ? `${date} ${time}` : `${year}/${date} ${time}`;
+  return withYear ? `${year}/${date} ${time}` : `${date} ${time}`;
 }
 
 /** コピーする日時には、年とその日時の UTC オフセットを付ける。 */
@@ -47,6 +47,20 @@ export function pageFromName(name: string): AdminPage | null {
 
 const isOpen = (address: string) => !address.startsWith("127.") && !address.startsWith("[::1]") && !address.startsWith("localhost");
 const isAnyAddress = (address: string) => address.startsWith("0.0.0.0:") || address.startsWith("[::]:");
+
+/** 形の違うアドレスを、確認の窓やパスワードの前に知らせる。 */
+export function addressProblem({ listen, adminListen, publicUrl, tls }: Connection): string | null {
+  const isAddress = (address: string) => {
+    const [, ip, port] = /^(\[[0-9a-fA-F:.]+\]|\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(address) ?? [];
+    return ip !== undefined && (ip.startsWith("[") || ip.split(".").every((part) => Number(part) < 256)) && Number(port) > 0 && Number(port) < 65536;
+  };
+  if (!isAddress(listen)) return "携帯用のアドレスは、127.0.0.1:38777 のように「IPアドレス:番号」で入力してください";
+  if (adminListen && !isAddress(adminListen)) return "管理画面用のアドレスは、127.0.0.1:38778 のように「IPアドレス:番号」で入力してください";
+  const open = tls === "none" ? [listen, adminListen].find((address) => address && !/^(127\.|\[::1\])/.test(address)) : undefined;
+  if (open) return `${open} で待ち受けるには HTTPS が要ります。127.0.0.1 にするか、証明書を選んでください`;
+  if (publicUrl && !/^https:\/\/[^/\s]/i.test(publicUrl)) return "公開URLは https:// から入力してください";
+  return null;
+}
 
 /** 管理画面を開く場所。出さない設定なら null。 */
 export function adminPlace(connection: Connection): { url: string; thisMachineOnly: boolean; /** アドレスの所が言葉で、そのままでは開けない。 */ placeholder?: true } | null {
@@ -120,10 +134,7 @@ export function findIssues(status: AdminStatus, storage: Storage | undefined, no
     issues.push({ message: `ドライブの空きが少なくなっています（${bytes(storage.freeBytes)}）`, page: "library" });
   }
   if (status.update?.lastError) {
-    issues.push({ message: `更新に失敗しました（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
-  }
-  for (const version of status.update?.skipped ?? []) {
-    issues.push({ message: `${version}は起動できなかったため、飛ばしています`, page: "settings" });
+    issues.push({ message: `サーバーの更新に問題があります（${formatFreshness(status.update.lastCheckedAt)}に確認）`, page: "settings", shown: true });
   }
   if (status.shipment?.state === "failed") {
     issues.push({ message: "ライブラリを同期できませんでした", page: "library", shown: true });

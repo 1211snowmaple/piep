@@ -21,7 +21,7 @@ const shelf = { libraryId: "0195f1c2-0000-7000-8000-0000000000a1", subjectId: "0
 const onSaved = vi.fn();
 const onRead = vi.fn();
 
-function List({ works, onDeleteSaved, saved = new Set<string>(), reading, more }: { works: PcWork[]; onDeleteSaved?: (works: PcWork[]) => Promise<void>; saved?: Set<string>; reading?: boolean; more?: (limit: number) => Promise<PcWork[]> }) {
+function List({ works, onDeleteSaved, saved = new Set<string>(), reading, more }: { works: PcWork[]; onDeleteSaved?: (works: PcWork[]) => Promise<void>; saved?: Set<string>; reading?: "reading" | "finished"; more?: (limit: number) => Promise<PcWork[]> }) {
   const selection = useWorkSelection();
   return <><SelectButton selection={selection} />
     {works.map((item) => <WorkCard key={item.id} work={item} select={selectionOf(selection, item)} onRead={onRead} onDetail={vi.fn()} />)}
@@ -109,11 +109,11 @@ describe("まとめて選ぶ", () => {
     await waitFor(() => expect(onDeleteSaved).toHaveBeenCalledWith([expect.objectContaining({ id: work(2).id })]));
   });
 
-  it("読みかけから外すと、端末の位置を頭へ戻し、ほかの端末にも伝える", async () => {
-    show({ works: [work(1)], reading: true });
+  it.each([["reading", "読みかけから外す"], ["finished", "未読に戻す"]] as const)("%s の一覧で「%s」を押すと、端末の位置を頭へ戻し、ほかの端末にも伝える", async (reading, label) => {
+    show({ works: [work(1)], reading });
     pick("作品1");
     fireEvent.click(screen.getByRole("button", { name: "その他" }));
-    fireEvent.click(screen.getByRole("button", { name: "読みかけから外す" }));
+    fireEvent.click(screen.getByRole("button", { name: label }));
     await waitFor(() => expect(sent("pc_reading_sync").length).toBeGreaterThan(0));
     expect(sent("pc_reading_record")[0]).toMatchObject({ work: work(1).id, finished: false, location: { page: 0, ratioPpm: 0 } });
     expect(sent("reading_local_put").slice(-1)[0]).toMatchObject({ reading: { page: 0, shelved: false, finished: false, progress: 0 } });

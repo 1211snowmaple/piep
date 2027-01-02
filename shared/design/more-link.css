@@ -15,7 +15,7 @@
   color: var(--more-link-ink, light-dark(#5b6673, #a9b4c1));
   cursor: pointer;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.4;
   white-space: nowrap;

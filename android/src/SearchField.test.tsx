@@ -43,3 +43,15 @@ it("古い応答が後から届いても今の候補へ混ぜず、日本語の�
   fireEvent.submit(input.closest("form")!);
   expect(onSubmit).not.toHaveBeenCalled();
 });
+it("字を全部消したら、× を使わなくても絞り込みを解く。変換中に空になった間は待つ", () => {
+  const onSubmit = vi.fn();
+  const view = render(<SearchField value="雨" placeholder="検索" label="作品を検索" onChange={() => {}} onSubmit={onSubmit} />);
+  const input = view.getByRole("searchbox");
+  fireEvent.compositionStart(input);
+  fireEvent.change(input, { target: { value: "" } });
+  expect(onSubmit).not.toHaveBeenCalled();
+  cleanup();
+  const again = render(<SearchField value="雨" placeholder="検索" label="作品を検索" onChange={() => {}} onSubmit={onSubmit} />);
+  fireEvent.change(again.getByRole("searchbox"), { target: { value: "" } });
+  expect(onSubmit).toHaveBeenCalledWith("");
+});
